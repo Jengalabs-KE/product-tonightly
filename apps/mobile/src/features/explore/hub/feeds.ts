@@ -58,21 +58,34 @@ const missingSet = (s: HubSource) => (s.missing ??= new Set());
 /**
  * One page of a feed. The route being missing (404 "No such endpoint") gives mode "none" so the screen
  * says the feed is coming; any other failure is thrown for the screen's error state and retry.
- * A collection that is not published or has no places never comes through: the route leaves those out,
- * and a card that says so itself (no places, not published) is dropped here too.
+ * A collection that is not published or has nothing in it never comes through: the route leaves those out,
+ * and a card that says so itself (no places or events, not published) is dropped here too.
  */
 export async function loadFeed(s: HubSource, feed: FeedName, where: Where, o: FeedOptions = {}): Promise<FeedPage> {
   const now = s.now?.() ?? new Date();
   if (missingSet(s).has("getFeed")) return { items: [], hasMore: false, mode: "none" };
   try {
     const r = await s.api.call("getFeed", { params: { feed }, query: feedQuery(where, o) });
-    const rows = feed === "collections" ? r.items.filter((i) => !(i.kind === "list" && (i.display.published === false || i.display.places === 0))) : r.items;
+    const rows = feed === "collections" ? r.items.filter((i) => !(i.kind === "list" && (i.display.published === false || (i.display.places === 0 && !i.display.events)))) : r.items;
     const items = rows.map((i) => fromRanking(i as never, now)).filter((x): x is HubItem => !!x);
-    return { items, hasMore: r.hasMore, mode: "ranked", coldStart: r.coldStart, prompt: r.prompt };
+    let coldStart = r.coldStart;
+    // The route sets "no_follows" only when trusted locals' Takes come back. An empty friends feed with no
+    // cold start may still be a person who follows nobody, so ask who they follow.
+    if (feed === "friends" && !coldStart && (o.page ?? 0) === 0 && !items.length && (await followsNobody(s))) coldStart = "no_follows";
+    return { items, hasMore: r.hasMore, mode: "ranked", coldStart, prompt: r.prompt };
   } catch (e) {
     if (!isMissingRoute(e)) throw e;
     missingSet(s).add("getFeed");
     return { items: [], hasMore: false, mode: "none" };
+  }
+}
+
+/** True only when GET /me/following answers with nobody; a failed answer is not taken as "nobody". */
+async function followsNobody(s: HubSource): Promise<boolean> {
+  try {
+    return (await s.api.call("listFollowing")).users.length === 0;
+  } catch {
+    return false;
   }
 }
 

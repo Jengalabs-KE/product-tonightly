@@ -141,6 +141,7 @@ describe("a feed that returns nothing", () => {
     const s = await setup();
     restore = s.restore;
     s.api.feedState[feed] = "empty";
+    s.api.friends.follows = true; // a person who follows someone; follows nobody is its own test below
     params.value = { feed };
     render(s.wrap(<ExploreScreen />));
     await screen.findByText("Nothing here right now.");
@@ -230,6 +231,26 @@ describe("Friends' picks with no friends", () => {
     expect(screen.queryByText("Try again")).toBeNull();
   });
 
+  it("follows nobody and the route sends no trusted Takes and no cold start: still Follow your crew, on both screens", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "friends" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Follow your crew");
+    expect(screen.queryByText("Nothing here right now.")).toBeNull();
+  });
+
+  it("follows someone, nothing posted yet: the quiet text, not Follow your crew", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.friends.follows = true;
+    s.api.feedState.friends = "empty";
+    params.value = { feed: "friends" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Nothing here right now.");
+    expect(screen.queryByText("Follow your crew")).toBeNull();
+  });
+
   it("with friends followed, the picks show and there is no Follow your crew", async () => {
     const s = await setup();
     restore = s.restore;
@@ -243,7 +264,7 @@ describe("Friends' picks with no friends", () => {
 });
 
 describe("collections", () => {
-  it("Explore lists only the published collections that have places", async () => {
+  it("Explore lists only the published collections that have places or events", async () => {
     const s = await setup();
     restore = s.restore;
     // Even if the route sent an unpublished or emptied collection, the phone would not show it.
@@ -252,11 +273,13 @@ describe("collections", () => {
     params.value = { feed: "collections" };
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("feed-item-0");
-    for (const c of COLLECTIONS.filter((x) => x.kind === "places")) expect(screen.getAllByText(c.title).length).toBeGreaterThan(0);
+    for (const c of COLLECTIONS) expect(screen.getAllByText(c.title).length).toBeGreaterThan(0);
+    // The event collection counts events, not places.
+    expect(screen.getByText("4 events · Plansy collection")).toBeTruthy();
     expect(screen.queryByText("Not published yet")).toBeNull();
     expect(screen.queryByText("Emptied collection")).toBeNull();
     // No placeholder venues either: every card on this screen is a collection.
-    expect(screen.getAllByTestId(/^feed-item-/).length).toBe(COLLECTIONS.filter((x) => x.kind === "places").length);
+    expect(screen.getAllByTestId(/^feed-item-/).length).toBe(COLLECTIONS.length);
   });
 
   it("opening a collection asks the route for that collection and lists its places", async () => {

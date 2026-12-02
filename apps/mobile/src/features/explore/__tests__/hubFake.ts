@@ -12,7 +12,7 @@ export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?
 /** What one feed answers: its list, nothing, or a failure (503). Tests change it between calls. */
 export type FeedState = "ok" | "empty" | "error";
 
-/** Made-up collections (the route's own rule is that only published ones with places come back). */
+/** Made-up collections (the route's own rule is that only published, non-empty ones come back). */
 const cid = (n: number) => `5c0ffee0-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const COLLECTIONS = [
   { id: cid(1), slug: "friday-westlands", title: "Friday night in Westlands", kind: "places" },
@@ -37,7 +37,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
   const hits: string[] = [];
   const feedState: Record<string, FeedState> = {};
   // Friends: nobody followed (the route's cold start) unless a test says the person has friends.
-  const friends = { follows: false, trusted: false };
+  const friends = { follows: false, trusted: false, followsError: false };
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
   let n = 0;
@@ -123,7 +123,8 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
         return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });
       }
       if (feed === "collections") {
-        const items = [...COLLECTIONS.filter((c) => c.kind === "places").map((c) => listRow(c, 10)),
+        // As the route does: a collection of events says places: 0 and how many events.
+        const items = [...COLLECTIONS.map((c) => (c.kind === "events" ? listRow(c, 0, { events: 4 }) : listRow(c, 10))),
           ...(leaks.unpublished ? [listRow({ id: cid(90), title: "Not published yet" }, 8, { published: false })] : []),
           ...(leaks.empty ? [listRow({ id: cid(91), title: "Emptied collection" }, 0)] : [])];
         return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });
@@ -133,7 +134,11 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
         : feed === "friends" ? (friends.trusted ? [takeRow(1)] : [])
           : feed === "right_now" ? places.slice(0, 5).map((p) => placeRow(p, ["no_live_info"]))
           : places.slice(0, 8).map((p, i) => placeRow(p, i === 0 ? ["unconfirmed:allergy:peanut"] : i === 1 ? ["adults_only", "hours_unknown"] : []));
-      return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
+      return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" && friends.trusted ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
+    }
+    if (path === "/me/following" && method === "GET") {
+      if (friends.followsError) return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
+      return json(200, { users: friends.follows ? [{ id: "6f0e2c1a-0000-4000-8000-0000000000f1", handle: "made.up", firstName: "Made-up", photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null }] : [] });
     }
     if (path === "/search") {
       if (!mount.feeds) return missing();

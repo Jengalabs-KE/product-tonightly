@@ -49,8 +49,8 @@ Places and events always come from the API; data for tests and previews comes fr
 The five feeds (Events tonight, This weekend, New this week, Right now, Seen by friends) and the
 curated collections all come from `GET /feeds/:feed` through the shared typed client
 (`hub/feeds.ts` `loadFeed`). Collections are the `collections` feed: the list, then one collection
-by `collectionId`. Only published collections with places come back from the route; a card that says
-it is unpublished or has no places is dropped on the phone too.
+by `collectionId`. Only published collections with places or upcoming events come back from the
+route; a card that says it is unpublished or empty is dropped on the phone too.
 
 | State | What the person sees |
 | --- | --- |
@@ -63,8 +63,8 @@ it is unpublished or has no places is dropped on the phone too.
 | Pull down | Tonight, Explore and every feed screen load again in place (`hub/refresh.tsx`). The old list stays until the new one arrives. If it fails, the list stays with "Couldn't refresh" |
 
 Collections open by ID, never by occasion tag (an occasion alone would list every place with the tag).
-The route lists places only: a collection of events (Live music this week, Big dates in Nairobi) has
-nothing to show yet, so it stays hidden until the route can list events.
+A collection holds places, events or both (Live music this week and Big dates in Nairobi hold events).
+The card counts each; past and cancelled events are left out.
 
 ## Rules the screens keep
 

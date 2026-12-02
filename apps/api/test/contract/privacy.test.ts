@@ -159,6 +159,29 @@ describe("download my data", () => {
     for (const v of Object.values(mine)) expect(other).not.toContain(v);
   });
 
+  it("leaves out cases a staff member decided: no reporter or requester text, only counts", async () => {
+    const staff = await signIn(env);
+    const reporter = await signIn(env);
+    const note = marker("reporternote");
+    const reqText = marker("takedownwhy");
+    await env.admin.sql`
+      insert into public.reports (reporter_id, target_table, target_id, reason, status, decided_by, decision)
+      values (${reporter.userId}, 'takes', gen_random_uuid(), ${note}, 'dismissed', ${staff.userId}, 'not a breach')`;
+    await env.admin.sql`
+      insert into public.takedown_requests (channel, scope, due_at, state, decided_by, decision_reason)
+      values ('email', 'item', now() + interval '1 day', 'rejected', ${staff.userId}, ${reqText})`;
+    const { res, files } = await download(staff);
+    expect(res.status).toBe(200);
+    const data = files["plansy-data/data.json"]!;
+    const doc = JSON.parse(data) as { tables: Record<string, unknown>; staff_decisions: Record<string, number> };
+    expect(data).not.toContain(note);
+    expect(data).not.toContain(reqText);
+    expect(data).not.toContain(reporter.userId);
+    expect(doc.tables["reports.decided_by"]).toBeUndefined();
+    expect(doc.tables["takedown_requests.decided_by"]).toBeUndefined();
+    expect(doc.staff_decisions).toMatchObject({ "reports.decided_by": 1, "takedown_requests.decided_by": 1 });
+  });
+
   it("works for a web guest, and is rate-limited", async () => {
     const g = await signIn(env, { guest: "Wanjiru" });
     expect((await download(g)).res.status).toBe(200);

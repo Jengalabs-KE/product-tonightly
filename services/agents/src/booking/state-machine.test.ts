@@ -291,6 +291,22 @@ describe('the table covers plan/03 8.2', () => {
     }
   });
 
+  it('DESIGN.md quotes every row of the table and every state of 8.2, and the plan has all 24 states', () => {
+    const design = readFileSync(fileURLToPath(new URL('./DESIGN.md', import.meta.url)), 'utf8');
+    for (const t of TRANSITIONS) {
+      const line = design.split('\n').find((l) => l.startsWith(`| ${t.id} |`));
+      expect(line, t.id).toBeTruthy();
+      expect(line).toContain(`\`${t.on}\``);
+      expect(line).toContain(t.to === 'same' ? '(stays)' : `\`${t.to}\``);
+      for (const f of t.from.length === BOOKING_STATES.length ? [] : t.from) expect(line).toContain(`\`${f}\``);
+    }
+    const plan = readFileSync(fileURLToPath(new URL('../../../../plan/03-ai-and-agents.md', import.meta.url)), 'utf8');
+    const section = plan.slice(plan.indexOf('### 8.2 States'), plan.indexOf('### 8.3 Timers'));
+    const planStates = [...section.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]);
+    expect(new Set(planStates)).toEqual(new Set(BOOKING_STATES));
+    for (const st of BOOKING_STATES) expect(design, st).toMatch(new RegExp(`^\\| \`${st}\` \\|`, 'm'));
+  });
+
   it('the bookingIn helper reaches each state through next() alone', () => {
     for (const s of BOOKING_STATES) expect(bookingIn(s).state).toBe(s);
   });

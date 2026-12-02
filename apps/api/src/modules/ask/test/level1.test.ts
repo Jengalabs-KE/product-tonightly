@@ -163,4 +163,33 @@ describe("the same route with a model switched on", () => {
     expect(r.answer.meta?.parsedBy).toBe("rules");
     expect(model.calls).toHaveLength(0);
   });
+
+  it("a live find on the model route is kept, never dropped by the hub check (review finding 2)", async () => {
+    const base = { requestId: "r2", cost: { totalUsd: 0.005, lines: [] }, levelReached: 2 as const, cached: false };
+    const live: FinderOption = {
+      refId: "live:found-1", origin: "live", kind: "place", title: "Found Cafe", why: "x", trust: "unconfirmed", trustLabel: "Unconfirmed", confidence: 0.5,
+      freshness: { checkedAt: NOW, label: "" }, sources: [], cautions: [], actions: [], level: 2,
+    };
+    const stub = (mode: "live" | "fixture"): Level1Runtime => ({
+      ...runtime().rt,
+      setup: { modes: { model: mode } },
+      tilly: { finder: { ask: async () => ({ ...base, kind: "options", intro: "Here is 1 pick for cafe.", options: [live], notes: [], feedback: "f", followUps: [] }) as FinderAnswer } },
+    });
+    const kept = await askLevel1(stub("live"), member(), "cafe");
+    expect(kept.answer.kind).toBe("options");
+    expect(cardsOf(kept.answer).map((o) => o.refId)).toEqual(["live:found-1"]);
+    // On the rules route a live card is still never shown.
+    const dropped = await askLevel1(stub("fixture"), member(), "cafe");
+    expect(dropped.answer.kind).toBe("no_results");
+  });
+
+  it("the rules route does not run level 2 even with web search on (review finding 7)", async () => {
+    const clock = new ManualClock(NOW);
+    const ids = new CounterIds();
+    const finder = new Finder({ model: new FixtureProvider({}), tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), liveWeb: true, limits: MVP_LIMITS });
+    const rt: Level1Runtime = { tilly: { finder }, setup: { modes: { model: "off" } }, limits: MVP_LIMITS };
+    const r = await askLevel1(rt, member(), "sushi in Karen");
+    expect(r.answer.levelReached).toBeLessThanOrEqual(1);
+    expect(r.answer.cost.totalUsd).toBe(0);
+  });
 });

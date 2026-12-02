@@ -5,7 +5,7 @@
  *
  * - **No model host switched on** (`TILLY_MODEL_PROVIDER` unset, `fixture` or `off`): the finder's rules
  *   read the Ask and our places and events answer it. Nothing is booked against the person's month or
- *   the company breakers, because nothing is paid.
+ *   the company breakers, because nothing is paid, and level 2 (the live web) does not run on this route.
  * - **A model host switched on** (`TILLY_MODEL_PROVIDER=http`, with its key): the same call goes through
  *   the model's parse behind the existing switch, the per-person month and the company breakers
  *   (router.ts `paidStep`). If the breaker trips, the finder falls back to the rules by itself.
@@ -54,7 +54,7 @@ export interface Level1Result {
 export async function askLevel1(rt: Level1Runtime, user: UserContext, text: string, opts: AskOptions = {}): Promise<Level1Result> {
   const route = level1Route(rt.setup.modes.model);
   const raw = await rt.tilly.finder.ask(user, text, { ...opts, rulesOnly: opts.rulesOnly || route === "rules" });
-  const { answer, check } = verifyCards(raw);
+  const { answer, check } = verifyCards(raw, { allowLive: route === "model" });
   if (answer.kind === "rate_limited") {
     // The line says the real cap for this person: 20 for members and Plan guests, 10 for visitors.
     const perDay = user.signedIn ? rt.limits.requestsPerDay : ANON_ASKS_PER_DAY;

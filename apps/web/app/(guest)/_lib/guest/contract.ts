@@ -77,7 +77,7 @@ export type GuestCard = {
 
 export type JoinResult = { token: string; card: GuestCard };
 
-export type GuestErrorCode = "link_gone" | "guest_token_invalid" | "plan_closed" | "bad_request" | "unavailable";
+export type GuestErrorCode = "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable";
 
 const STATUSES: readonly string[] = ["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"];
 const STATES: readonly string[] = ["invited", "in", "out"];

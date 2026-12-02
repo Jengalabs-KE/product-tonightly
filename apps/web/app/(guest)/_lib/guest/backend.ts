@@ -19,8 +19,14 @@ export interface GuestBackend {
 export const planMockOn = (): boolean =>
   process.env.GUEST_PLAN_MOCK === "1" && ["local", "test"].includes(process.env.TONIGHTLY_ENV ?? "");
 
-function apiBase(): string {
-  return (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5185").replace(/\/$/, "");
+/** On a real site (staging, production) the API address must be set. A local default would point at nothing. */
+export const isRealSite = (): boolean => ["staging", "production"].includes(process.env.TONIGHTLY_ENV ?? "");
+
+/** The API this site calls, or null when a real site has no API address (then the page says so, it never guesses). */
+export function apiBase(): string | null {
+  const set = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+  if (set) return set.replace(/\/$/, "");
+  return isRealSite() ? null : "http://127.0.0.1:5185";
 }
 
 type Fetch = typeof fetch;
@@ -34,9 +40,14 @@ async function send(
   body?: unknown,
 ): Promise<Outcome<unknown>> {
   if (!isLinkCode(code)) return fail("gone");
+  const base = apiBase();
+  if (base === null) {
+    console.error("guest page: API_URL is not set on this site, so guest links cannot be opened");
+    return fail("unavailable");
+  }
   let res: Response;
   try {
-    res = await f(`${apiBase()}/guest/plans/${encodeURIComponent(code)}${path}`, {
+    res = await f(`${base}/guest/plans/${encodeURIComponent(code)}${path}`, {
       method,
       headers: {
         accept: "application/json",
@@ -55,8 +66,12 @@ async function send(
   const code2 = json?.error?.code as GuestErrorCode | undefined;
   const reason = code2 ? REASON_OF[code2] : undefined;
   if (reason) return fail(reason);
+  if (res.status === 429) return fail("unavailable", "Too many tries. Wait a minute and try again.");
   // An API without the guest routes answers 404, 405 or 501 with its own codes: the page falls back.
-  if (res.status === 404 || res.status === 405 || res.status === 501) return fail("unsupported");
+  if (res.status === 404 || res.status === 405 || res.status === 501) {
+    console.warn(`guest page: the API has no guest route for ${method} /guest/plans/:code${path} (HTTP ${res.status}); falling back to the phone-and-code page`);
+    return fail("unsupported");
+  }
   return fail("unavailable");
 }
 

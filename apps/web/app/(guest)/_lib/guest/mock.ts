@@ -144,6 +144,8 @@ export function mockBackend(): GuestBackend {
       if (!guest) return fail("bad_token");
       if (state !== "in" && state !== "out") return fail("bad_request");
       if (!takesPeople(plan.status)) return fail("closed");
+      // The rule (contract.ts): out clears the pick. In again keeps no old pick.
+      if (state === "out") guest.pick = null;
       guest.state = state;
       return ok(cardOf(plan, guest));
     },

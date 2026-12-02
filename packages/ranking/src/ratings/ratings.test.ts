@@ -218,3 +218,24 @@ describe("reading outside ratings", () => {
     }
   });
 });
+
+describe("the UI kits' sample states say exactly what ranking says", () => {
+  // packages/ui-web/src/ratings/states.ts and packages/ui-native/src/ratings/states.ts repeat these words.
+  it("all three sources", () => {
+    const v = ratingsBySource({ place, takes: { ...rated(4.2, 38, 0.62), friends: { rating: 4.5, count: 2 } }, outside: [google(4.4)] });
+    expect(v.rows.map((r) => r.spoken)).toEqual([
+      "Friends: 4.5 out of 5 from 2 friends.",
+      "Plansy Takes: 4.2 out of 5 from 38 Takes, 62% backed by a visit.",
+      "Google: 4.4 out of 5 from 1,210 ratings, via third-party data, checked 12 Nov.",
+    ]);
+    expect(cardRatingLine({ takes: rated(4.2, 38), outside: [google(4.4)] })?.spoken).toBe("4.2 out of 5 on Plansy from 38 Takes.");
+  });
+
+  it("new on Plansy with Google, and empty", () => {
+    const fresh = { tonightly: { state: "new" as const, rating: null, count: 3, verifiedShare: 0 }, friends: null };
+    expect(ratingsBySource({ place, takes: fresh, outside: [google(4.4)] }).rows[0]!.spoken).toBe("Plansy Takes: New on Plansy, 3 Takes so far.");
+    expect(cardRatingLine({ takes: fresh, outside: [google(4.4)] })).toEqual({ text: "★ 4.4 Google (1.2k)", source: "Google", value: 4.4, spoken: "4.4 out of 5 on Google from 1,210 ratings." });
+    const none = { tonightly: { state: "new" as const, rating: null, count: 0, verifiedShare: 0 }, friends: null };
+    expect(ratingsBySource({ place, takes: none }).rows[0]!.spoken).toBe("Plansy Takes: No Takes yet.");
+  });
+});

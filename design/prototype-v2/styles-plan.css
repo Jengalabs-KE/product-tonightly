@@ -53,14 +53,14 @@
 .pl-stage{position:relative;height:224px;margin-top:var(--space-6)}
 .pl-c{position:absolute;top:24px;left:50%;width:120px;height:168px;margin-left:-60px;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--elev-lg)}
 .pl-c .ov{left:var(--space-3);right:var(--space-3);bottom:var(--space-3)}
-.pl-c.a{transform:translateX(-112px) rotate(-8deg)}
+.pl-c.a{transform:translateX(-124px) rotate(-8deg)}
 .pl-c.b{transform:translateY(-6px);z-index:2}
-.pl-c.c{transform:translateX(112px) rotate(8deg)}
+.pl-c.c{transform:translateX(124px) rotate(8deg)}
 .pl-c.a{animation:pl-a 1.6s var(--ease-standard) 1 forwards}
 .pl-c.b{animation:pl-b 1.6s var(--ease-standard) 1 forwards}
 .pl-c.c{animation:pl-cc 1.6s var(--ease-standard) 1 forwards}
-@keyframes pl-a{0%,100%{transform:translateX(-112px) rotate(-8deg)}30%{transform:translateX(-36px) rotate(-3deg)}60%{transform:translateX(-112px) rotate(-8deg)}85%{opacity:1}100%{opacity:.5}}
-@keyframes pl-cc{0%,100%{transform:translateX(112px) rotate(8deg)}45%{transform:translateX(36px) rotate(3deg)}75%{transform:translateX(112px) rotate(8deg)}85%{opacity:1}100%{opacity:.5}}
+@keyframes pl-a{0%,100%{transform:translateX(-124px) rotate(-8deg)}30%{transform:translateX(-44px) rotate(-3deg)}60%{transform:translateX(-124px) rotate(-8deg)}85%{opacity:1}100%{opacity:.5}}
+@keyframes pl-cc{0%,100%{transform:translateX(124px) rotate(8deg)}45%{transform:translateX(44px) rotate(3deg)}75%{transform:translateX(124px) rotate(8deg)}85%{opacity:1}100%{opacity:.5}}
 @keyframes pl-b{0%,70%{transform:translateY(-6px) scale(1)}100%{transform:translateY(-14px) scale(1.08)}}
 .shoot .pl-c,.pl-reduce .pl-c{animation:none}
 @media (prefers-reduced-motion:reduce){.pl-c{animation:none}}
@@ -119,3 +119,4 @@
 .pl-th56{width:56px;height:56px;border-radius:var(--radius-md)}
 .pl-th72{width:72px;height:72px;border-radius:var(--radius-md)}
 .pl-glass{position:absolute;top:0;left:0;right:0;height:106px;z-index:59;background:var(--glass);box-shadow:0 .5px 0 var(--hair);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+.pl-sk150{height:150px;border-radius:0}

@@ -160,7 +160,7 @@ ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: fal
   ${plTop()}${plSuggestTop()}
   <div class="grp-h big">Tilly's picks</div>
   <div class="pad">${tillyLine('Checking 5 diets, 5 budgets and travel from 5 places…')}</div>
-  <div class="pad mt-3">${skeleton('card', { w: 361 })}</div>
+  <div class="pad mt-3">${kitCard(`<span class="skel pl-sk150"></span><div class="pl-body">${skeleton('text')}</div>`, { pad: 'flush' })}</div>
   <div class="mt-4">${skeleton('row', { n: 2 })}</div>
 </div>${hbar()}`);
 screen('suggest-error', { group: 'plan', name: "Suggest, error: Tilly's picks did not load" }, () => `
@@ -390,7 +390,7 @@ ${plCrewsTop()}
 const plChatHead = () => `
 ${sbar()}<div class="pl-glass"></div>${nav({ back: 'plan-home', title: `<span class="pl-ct">${avStack(['Wanjiru', 'Kamau', 'Brian'], 24)}<span class="col"><b>${PL.title}</b><span>5 people · ${PL.day} · 8pm</span></span></span>`, collapses: false, right: gb('info') })}`;
 const plSys = (t, icon = '', tone = '') => `<div class="pl-sys">${tag(`${icon ? IF(icon, tone) : ''}${t}`)}</div>`;
-const plMsg = (who, inner, tilly = false) => `<div class="pl-msg">${tilly ? tillyAv(28) : av(who, 28)}<div class="grow"><div class="who ${tilly ? 'at' : ''}">${who}</div>${inner}</div></div>`;
+const plMsg = (who, inner, tilly = false, label = who) => `<div class="pl-msg">${tilly ? tillyAv(28) : av(who, 28)}<div class="grow"><div class="who ${tilly ? 'at' : ''}">${label}</div>${inner}</div></div>`;
 const plChatComposer = () => composer({ placeholder: 'Message the crew', chips: [chip('Ask Tilly', { size: 'sm', icon: 'sparkle' }), chip('Poll', { size: 'sm', icon: 'chart-bar' }), chip('Running late', { size: 'sm', icon: 'clock' })] });
 screen('plan-chat', { group: 'plan', name: 'Plan chat: Tilly card, a poll, system lines (Amani)' }, () => `
 ${plChatHead()}
@@ -402,10 +402,10 @@ ${plChatHead()}
     ${[['saffron', 'Saffron Yard', 'KSh 2,400 · 10 to 21 min'], ['lantern', 'Lantern House', 'KSh 1,800 · 9 to 22 min']].map(([p, n, m]) => `<div class="pl-row" data-go="place">${ph(p, { w: 40, h: 40, cls: 'pl-th40' })}<div class="grow"><div class="fn-em">${n}</div><div class="cp mu">${m}</div></div>${I('caret-right', 'mu')}</div>`).join('')}`, { cls: 'pl-chatcard', pad: 'dense' }), true)}
   ${plSys('Wanjiru is in', 'check-circle', 'ok')}
   ${plMsg('Wanjiru', '<div class="bub-in">Saffron Yard. Their lamb chops are unreal.</div>')}
-  ${plMsg('Kamau · poll', kitCard(`<div class="fn-em">Start at 8:00 or 8:30?</div>
+  ${plMsg('Kamau', kitCard(`<div class="fn-em">Start at 8:00 or 8:30?</div>
     <div class="pl-opt mine"><span class="fill pl-w60"></span>${IF('check-circle', 'pt')}<span class="grow">8:00pm</span><b class="tnum">3</b></div>
     <div class="pl-opt"><span class="fill pl-w40"></span><span class="grow">8:30pm</span><b class="tnum">2</b></div>
-    <div class="cp mu mt-2">Poll closes 9pm tonight · counts only</div>`, { cls: 'pl-chatcard', pad: 'dense' }))}
+    <div class="cp mu mt-2">Poll closes 9pm tonight · counts only</div>`, { cls: 'pl-chatcard', pad: 'dense' }), false, 'Kamau · poll')}
   <div class="bub-out">8 it is. I'll book once picks close.</div>
   ${plSys('Picks close Fri 6pm · 1 still to vote', 'timer')}
 </div></div>

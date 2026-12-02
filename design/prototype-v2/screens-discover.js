@@ -180,7 +180,7 @@ screen('filters', { group: 'discover', name: 'Filters sheet: one header style, e
     ${grp([`<div class="dz-in">${chips([chip('Any'), chip('Under 1k'), chip('1k – 2.5k', { on: true }), chip('2.5k – 4k'), chip('4k+')], { wrap: true }).replace('chips wrap', 'chips dz-wrap')}</div>`], { head: 'Price a head, KSh' })}
     ${grp([`<div class="dz-in"><div class="row between mb-3"><span class="bd">Up to <b class="semi">15 min</b></span><span class="fn mu">${I('car')} by car</span></div>${slider({ value: 1 / 3, ticks: ['5 min', '15 min', '25 min', '45+ min'], on: 1 })}</div>`], { head: 'Distance' })}
     ${grp([li({ icon: 'shield-check', iconBg: 'var(--success)', title: 'Safe for my crew', sub: 'Amani’s crew: no peanuts, no shellfish', sw: true, cls: 'dz-top' }),
-      li({ plainIcon: 'question', title: 'Hide places that can’t confirm', sub: 'Off: they show, marked “not confirmed”', sw: false, cls: 'dz-top' })], { head: 'Allergies', cls: 'ico-rows' })}
+      li({ plainIcon: 'question', title: 'Hide places that can’t confirm', sub: 'On because Peanuts is set to Severe · change in Tune Tilly', right: toggle(true, { disabled: true }), cls: 'dz-top', go: 'allergies' })], { head: 'Allergies', cls: 'ico-rows' })}
     ${grp([`<div class="dz-in">${chips([chip('Halal', { on: true, check: true }), chip('Vegetarian'), chip('Vegan'), chip('No alcohol'), chip('Gluten-free')], { wrap: true }).replace('chips wrap', 'chips dz-wrap')}</div>`], { head: 'Diet and faith' })}
     ${grp([`<div class="dz-in">${chips([chip('Rooftop', { on: true, check: true }), chip('Chill'), chip('Lively'), chip('Date night'), chip('Outdoor'), chip('Live music'), chip('Dancing')], { wrap: true }).replace('chips wrap', 'chips dz-wrap')}</div>`], { head: 'Vibe' })}
     ${grp([li({ plainIcon: 'users-three', title: 'Room for', sub: 'A table or space for the whole group', right: stepper(6, { min: 1, max: 30 }) })], { head: 'Group size', cls: 'ico-rows' })}
@@ -295,11 +295,10 @@ screen('right-now-error', { group: 'discover', name: 'Right now: location off' }
 </div>${hbar()}`;
 screen('menu', { group: 'discover', name: 'Menu: allergens per dish; unconfirmed dishes show no allergen chips' }, () => menuPage(`
   <div class="pad mt-4">${callout({ icon: 'seal-check', tone: 'ok', title: 'Allergens checked by the venue', body: '24 Nov · 36 of 42 dishes confirmed. The other 6 say “not confirmed”.' })}</div>
-  <div class="pad mt-3 fn mu">${I('eye-slash')} 7 dishes with peanuts or shellfish hidden. <span class="pt semi" data-go="menu">Show them</span></div>
+  <div class="pad mt-3 fn mu">${I('eye-slash')} 8 dishes hidden: 7 with peanuts or shellfish, 1 not confirmed (Peanuts is set to Severe). <span class="pt semi" data-go="menu">Show them</span></div>
   ${grp([
     dish({ img: 'saffronFood', name: 'Tandoori lamb chops', desc: 'Four chops, mint chutney, onion salad', price: 'KSh 1,850', al: ['dairy'], st: safe, note: 'most ordered' }),
     dish({ img: 'saffronDish', name: 'Paneer tikka', desc: 'Charred paneer, peppers, green chutney. Vegetarian.', price: 'KSh 1,100', al: ['dairy'], st: safe }),
-    dish({ name: 'Chicken malai kebab', desc: 'Cream and cardamom marinade', price: 'KSh 1,350', confirmed: false, st: `${statusText('Allergens not confirmed', { tone: 'wn', icon: 'warning' })} <span class="pt fn semi">Ask the venue</span>` }),
   ], { head: 'From the grill · 12 dishes', bigHead: true, foot: '<span class="pt semi" data-go="menu">See all 12 grill dishes</span>' })}
   ${grp([
     dish({ name: 'Garlic naan', desc: 'From the clay oven, butter on top', price: 'KSh 350', al: ['gluten', 'dairy', 'sesame'], st: safe }),

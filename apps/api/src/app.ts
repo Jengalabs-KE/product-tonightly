@@ -8,16 +8,19 @@ import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
-import { crewHandlers } from "./modules/crews/routes";
+import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
+import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { nightHandlers } from "./modules/night/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
+import { squareUpHandlers } from "./modules/squareup/routes";
 import { submissionHandlers } from "./modules/submissions/routes";
-import { systemHandlers } from "./modules/system/routes";
+import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system/routes";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
@@ -46,6 +49,11 @@ export const allHandlers: Handlers = {
   ...approvalHandlers,
   ...partyHandlers, // B31
   ...submissionHandlers, // B31
+  ...notifyHandlers, // B24 settings, Activity, opened, staff dry run (B42 step 2)
+  ...nightHandlers, // B16 "We're here", home safe, "Did you go?" (B42 step 2)
+  ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
+  ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
+  ...plannedWithHandlers, // "people you planned with" (B42 step 2)
 };
 
 /**
@@ -54,6 +62,8 @@ export const allHandlers: Handlers = {
  */
 export const extraRouteTables = {
   takes: takeRoutes, // B30
+  ask: askRoutes, // B28, mounted by mountAsk
+  askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
 } as const;
 
 /**
@@ -61,8 +71,7 @@ export const extraRouteTables = {
  * route-table test allows on purpose; everything else under src/modules with routes must be mounted.
  */
 export const PENDING_MODULES: Record<string, string> = {
-  ask: "B28's Tilly routes and the /ask stream: B42 step 2 (Ask mounted)",
-  whatsapp: "B22's venue claims, WhatsApp settings and the Meta webhook need WhatsApp config at start-up; mounted by modules/whatsapp/server-main.ts until the integrator adds mountWhatsapp to buildApp",
+  whatsapp: "Mounted elsewhere on purpose: B22's venue claims, WhatsApp settings and the Meta webhook need WhatsApp config at start-up; mounted by modules/whatsapp/server-main.ts until the integrator adds mountWhatsapp to buildApp",
 };
 
 export interface AppOptions {
@@ -89,6 +98,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
+  mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

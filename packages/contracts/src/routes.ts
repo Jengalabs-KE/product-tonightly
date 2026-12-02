@@ -8,6 +8,8 @@ import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
+import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
+import { notifyRoutes } from "./notify";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 
@@ -269,6 +271,13 @@ export const routes = {
   // Parties and submissions (B31: packages/contracts/src/parties.ts, submissions.ts) ---------------
   ...partyRoutes,
   ...submissionRoutes,
+
+  // B42 step 2: notifications (B24), the night and Square up (B16, B23), upload links, people you planned with
+  ...notifyRoutes,
+  ...nightRoutes,
+  ...squareUpRoutes,
+  ...uploadRoutes,
+  ...plannedWithRoutes,
 } as const;
 
 export type Routes = typeof routes;

@@ -182,6 +182,30 @@ describe("download my data", () => {
     expect(doc.staff_decisions).toMatchObject({ "reports.decided_by": 1, "takedown_requests.decided_by": 1 });
   });
 
+  it("leaves out other people's Take text that a staff member or venue owner only changed", async () => {
+    const mod = await signIn(env);
+    const author = await signIn(env);
+    const text = marker("taketext");
+    // The old row of someone else's Take, written when the moderator removed it.
+    await env.admin.sql`
+      insert into public.takes_history (row_id, changed_by, op, row_data)
+      values (gen_random_uuid(), ${mod.userId}, 'update', ${env.admin.sql.json({ author_id: author.userId, body: text })})`;
+    const { res, files } = await download(mod);
+    expect(res.status).toBe(200);
+    const data = files["plansy-data/data.json"]!;
+    expect(data).not.toContain(text);
+    expect(data).not.toContain(author.userId);
+    const doc = JSON.parse(data) as { tables: Record<string, unknown>; staff_decisions: Record<string, number> };
+    expect(doc.tables["takes_history.changed_by"]).toBeUndefined();
+    expect(doc.staff_decisions["takes_history.changed_by"]).toBe(1);
+    // The author's own old row stays in their own download.
+    const own = marker("owntext");
+    await env.admin.sql`
+      insert into public.takes_history (row_id, changed_by, op, row_data)
+      values (gen_random_uuid(), ${author.userId}, 'update', ${env.admin.sql.json({ author_id: author.userId, body: own })})`;
+    expect((await download(author)).files["plansy-data/data.json"]!).toContain(own);
+  });
+
   it("works for a web guest, and is rate-limited", async () => {
     const g = await signIn(env, { guest: "Wanjiru" });
     expect((await download(g)).res.status).toBe(200);

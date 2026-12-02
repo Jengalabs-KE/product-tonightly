@@ -308,6 +308,28 @@ describe("lock", () => {
   });
 });
 
+describe("K1 then K2 timers", () => {
+  it("K1 only asks the organiser and the plan stays open; K2 then locks (default_pick)", async () => {
+    const { org, plan, places, pitch } = await loopPlan({ friends: 2 });
+    await vote(org, plan.id, pitch(places[1]!), "in");
+    // K1 passed one minute ago, K2 (K1 + 15 min) not yet: only the deadline timer is due.
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute',
+                          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${plan.id} and kind = 'plan_deadline' and fired_at is null`;
+    await env.worker.tick();
+    expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.status).not.toBe("locked");
+    const prompts = await env.admin.sql`select 1 from public.notifications where type = 'plan_lock_prompt' and payload->>'planId' = ${plan.id}`;
+    expect(prompts.length).toBeGreaterThan(0);
+    // Now K2 is due: the plan_lock_confirm timer must be fired by the worker and lock.
+    await env.admin.sql`update public.plans set deadline = now() - interval '16 minutes' where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${plan.id} and kind = 'plan_lock_confirm' and fired_at is null`;
+    await env.worker.tick();
+    const v = await org.client.call("getPlan", { params: { planId: plan.id } });
+    expect(v.plan.status).toBe("locked");
+    expect(v.plan.loop).toMatchObject({ lockReason: "default_pick" });
+  });
+});
+
 describe("re-pick", () => {
   it("Swap to the runner-up, or Pick another; the organiser's, not a friend's; logged as a change", async () => {
     const { org, friends, plan, places, pitch } = await loopPlan({ friends: 3, mode: "open" });

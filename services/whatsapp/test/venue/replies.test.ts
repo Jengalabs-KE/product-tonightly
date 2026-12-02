@@ -85,7 +85,7 @@ describe('button replies update the booking (request)', () => {
     const r = await tapRequest('no');
     expect(r).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' }, notify: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
     expect(events()).toContain('needs_human');
-    expect(booking().state).toBe('confirmed');
+    expect(booking().state).toBe('needs_human');
   });
 
   it('an Another time tap on the request buttons after the venue\'s yes goes to the desk as venue_wants_other_time', async () => {
@@ -322,7 +322,7 @@ describe('after a venue\'s yes: reminder, change and cancel', () => {
     const r = await reminder('no');
     expect(r).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' }, notify: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
     expect(events()).toContain('needs_human');
-    expect(booking().state).toBe('confirmed');
+    expect(booking().state).toBe('needs_human');
   });
   it('reminder: Another time asks which time and tells the desk', async () => {
     await confirmed();
@@ -449,5 +449,66 @@ describe('friendly replies that start with "no" are not a refusal', () => {
     expect(r.handled && r.notify).toBeFalsy();
     expect(r.handled && r.desk).toBeFalsy();
     expect(booking().state).toBe('confirmed');
+  });
+});
+
+describe('round 2 fixes: a negation in front of a friendly phrase is never a yes', () => {
+  const NEGATED = ['not still on', 'not all good', 'Not still on, we had a fire', 'not all good, the kitchen is down', "we're not good tonight"];
+  it.each(NEGATED)('request: "%s" never reads as yes and never confirms', async (text) => {
+    const r = await typed(d, ctx, V, text, requestId);
+    expect(r.handled && r.reading.answer).not.toBe('yes');
+    expect(booking().state).not.toBe('confirmed');
+  });
+  it.each(NEGATED)('reminder: "%s" goes to the desk, not still_on', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    const r = await typed(d, ctx, V, text);
+    expect(r.handled && r.reading.answer).not.toBe('yes');
+    expect(r).toMatchObject({ handled: true });
+    expect(r.handled && r.update.kind).not.toBe('still_on');
+    expect(r.handled && r.desk).toBeTruthy();
+    expect(r.handled && r.notify).toBeFalsy();
+  });
+});
+
+describe('round 2 fixes: friendly "no, it is fine" and "no change" wording', () => {
+  it.each(['no, it is fine', 'No, that is ok', 'no everything is good', 'No changes'])('reminder: "%s" is still_on', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    const r = await typed(d, ctx, V, text);
+    expect(r).toMatchObject({ handled: true, update: { kind: 'still_on' } });
+  });
+  it.each(['no changes possible tonight', "no, it's ok we will close early"])('reminder: "%s" goes to the desk, not still_on', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    const r = await typed(d, ctx, V, text);
+    expect(r.handled && r.update.kind).not.toBe('still_on');
+    expect(r.handled && r.desk).toBeTruthy();
+  });
+});
+
+describe('round 2 fixes: a venue cancel with the desk is not repeated', () => {
+  const noTap = (kind: 'request' | 'reminder') => tapped(d, ctx, V, tapId(kind, 'no'), 'No', kind === 'request' ? requestId : undefined);
+  beforeEach(async () => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+  });
+  it('a repeat No tap goes to the desk with no new notice, no Tilly event and no message', async () => {
+    const first = await noTap('request');
+    expect(first).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' } });
+    expect(booking().state).toBe('needs_human');
+    const before = events().length;
+    for (const kind of ['request', 'reminder'] as const) {
+      const r = await noTap(kind);
+      expect(r).toMatchObject({ handled: true, update: { kind: 'sent_to_desk' } });
+      expect(r.handled && r.notify).toBeFalsy();
+      expect(r.handled && r.venueMessage).toBeFalsy();
+      expect(r.handled && r.desk).toBeTruthy();
+    }
+    expect(events().length).toBe(before);
+  });
+  it('a later Yes tap after the cancel reaches the desk, not "closed"', async () => {
+    await noTap('request');
+    const r = await tapRequest('yes');
+    expect(r).toMatchObject({ handled: true, update: { kind: 'sent_to_desk' } });
+    expect(r.handled && r.desk).toBeTruthy();
+    expect(r.handled && r.venueMessage).toBeFalsy();
+    expect(r.handled && r.notify).toBeFalsy();
   });
 });

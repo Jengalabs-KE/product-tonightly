@@ -23,7 +23,7 @@ const nightPass = () => kitCard(`${stats([[codeText(NF.code), 'Booking code'], [
 screen('night', { group: 'night', name: "Tonight's plan (the night)" }, () => `
 <div class="ambient"><img src="${photoURL('saffron', 200, 300)}" alt=""></div>
 ${sbar(true, '7:48')}${nav({ back: 'plans', title: NF.title, onPhoto: true, right: gb('export', 'plan-share', { onPhoto: true }) })}
-<div class="main no-tabs layer">
+<div class="main no-tabs">
   ${nHero('saffron', { tagHtml: tag('Tonight', { glass: true, icon: 'moon-stars' }), title: `${NF.placeName}, ${NF.time}`, meta: 'Mpaka Rd, Westlands · table for 5 · 9 min by car' })}
   <div class="pad mt-3">${nightPass()}</div>
   ${grp([
@@ -78,6 +78,7 @@ ${dock(btnRow(btn('Directions', { icon: 'navigation-arrow' }), btn('Running late
 
 /* night, empty: no plan tonight */
 screen('night-empty', { group: 'night', name: "Tonight's plan · nothing tonight" }, () => `
+<div class="ambient n-amb-soft"><img src="${photoURL('lantern', 200, 300)}" alt=""></div>
 ${sbar(false, '7:48')}${nNav({ back: 'plans', title: 'Tonight' })}
 <div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
@@ -99,13 +100,13 @@ ${nBehind('saffron', '7:49')}
     tile({ value: '30', sub: 'min', center: true, badge: false }),
     tile({ icon: 'clock', sub: 'Other', center: true }),
   ], 4)}</div>
-  <div class="pad fn mu center mt-2">You arrive about <b class="strong">8:20pm</b>. The others are on time.</div>
+  <div class="pad fn mu center mt-2">You arrive about <b class="strong">8:20pm</b>. Brian is about 20 min late too; the others are on their way.</div>
   ${grp([
     li({ img: 'saffron', title: NF.placeName, sub: 'Hold the table till 8:25pm', sw: true }),
     li({ lead: avStack(['Wanjiru', 'Kamau'], 22, { more: 2, ring: 'var(--card-raised)' }), title: 'Your crew', sub: 'In the app, and 2 on WhatsApp', sw: true }),
   ], { head: 'Tilly tells', cls: 'img-rows' })}
   <div class="grp-h">What ${NF.placeName} reads</div>
-  <div class="pad">${callout({ icon: 'whatsapp-logo', body: `Hi ${NF.placeName}, this is Tilly from Plansy. Table for 5 at 8:00pm, booking ${codeText(NF.code)}: Amani is running 20 min late. The others are on time. Please hold the table until 8:25pm. Thank you.` })}</div>
+  <div class="pad">${callout({ icon: 'whatsapp-logo', body: `Hi ${NF.placeName}, this is Tilly from Plansy. Table for 5 at 8:00pm, booking ${codeText(NF.code)}: Amani is running 20 min late. Please hold the table until 8:25pm. Thank you.` })}</div>
   ${dock(btn("Tell them I'm 20 min late", { go: 'night' }), `If ${NF.placeName} can't hold it, Tilly tells you at once.`)}
 </div>${hbar()}`);
 
@@ -113,7 +114,7 @@ ${nBehind('saffron', '7:49')}
 screen('home-safe', { group: 'night', name: 'Home safe check' }, () => `
 <div class="ambient n-amb-soft"><img src="${photoURL('bar', 200, 300)}" alt=""></div>
 ${sbar(false, '11:52')}${nNav({ back: 'night', close: true, right: gb('dots-three') })}
-<div class="main no-tabs layer">
+<div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
   <div class="pad">
     <div class="t1">Did you get home?</div>
@@ -132,11 +133,21 @@ ${dock(btn("I'm home safe", { icon: 'house-line', go: 'home-safe-done' }) + btn(
 
 /* home safe, done: thanks, and the Take waits for the morning */
 screen('home-safe-done', { group: 'night', name: 'Home safe · thanks' }, () => `
+<div class="ambient n-amb-soft"><img src="${photoURL('bar', 200, 300)}" alt=""></div>
 ${sbar(false, '11:53')}${nNav({ back: 'home-safe', close: true })}
 <div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
-  <div class="n-center">${emptyState({ icon: 'check-circle', title: 'The crew knows you\'re home', body: 'Your live location has stopped. Sleep well.' })}</div>
-  ${grp([li({ lead: avStack(['Wanjiru', 'Kamau'], 28, { ring: 'var(--card)' }), title: 'Wanjiru and Kamau are home', sub: 'Brian is 8 min away. Tilly is still checking on Achieng.' })], { head: 'Your crew' })}
+  <div class="pad n-done mt-4">
+    ${withBadge(avStack(['Wanjiru', 'Kamau', 'Brian'], 52, { ring: 'var(--bg)' }), 'check', 'var(--success)')}
+    <div class="t1 mt-4">The crew knows you're home</div>
+    <div class="sb t-2 mt-1">Your live location has stopped. Sleep well, Amani.</div>
+  </div>
+  ${grp([
+    li({ lead: crewLead('Wanjiru', 'check', 'var(--success)'), title: 'Wanjiru', sub: 'Home safe · 11:31pm' }),
+    li({ lead: crewLead('Kamau', 'check', 'var(--success)'), title: 'Kamau', sub: 'Home safe · 11:44pm' }),
+    li({ lead: crewLead('Brian', 'car-profile', 'var(--primary-fill)'), title: 'Brian', sub: '8 min away · shared his trip' }),
+    li({ lead: crewLead('Achieng', 'question', 'var(--warning)'), title: 'Achieng', sub: 'Tilly is still checking on her' }),
+  ], { head: 'Your crew', cls: 'av-rows' })}
   ${grp([
     li({ img: 'saffron', title: 'How was Saffron Yard?', sub: 'Tilly asks tomorrow at 11am. Or say it now in 30 seconds.', chev: true, go: 'take-voice' }),
   ], { head: 'Tomorrow', cls: 'img-rows' })}
@@ -298,16 +309,16 @@ ${sbar()}<div class="sbar-bg"></div>
 <div class="dock n-web-dock">${btn('Confirm', { go: 'party-guest-done' })}</div>
 ${nSafari()}${hbar()}`);
 
-/* guest: RSVP sent */
-screen('party-guest-done', { group: 'night', name: 'Party invite (guest) · RSVP sent', cls: 'plain' }, () => `
-${sbar()}<div class="sbar-bg"></div>
+/* guest: request sent (the host still approves) */
+screen('party-guest-done', { group: 'night', name: 'Party invite (guest) · request sent', cls: 'plain' }, () => `
+${sbar(true)}<div class="sbar-bg"></div>
 <div class="main n-web">
-  <div class="sb-space"></div>
-  <div class="n-center">${emptyState({ icon: 'check-circle', title: "You're going", body: 'Amani has your RSVP. We text you the exact address once Amani accepts you, usually the same day.', action: btn('Add to calendar', { kind: 'tinted', size: 'md', icon: 'calendar-plus', full: false }) })}</div>
+  ${nHero('crew2', { h: 256, pre: `<div class="n-wm">${wordmark(22, 'mono-white')}</div>`, tagHtml: tag('Request sent', { glass: true, icon: 'paper-plane-tilt' }), title: "Amani's 30th", meta: 'Sat 13 Dec · 7pm till late · Kileleshwa' })}
+  <div class="pad mt-4">${kitCard(`<div class="row gap-3">${av('Amani', 40)}<div class="grow"><div class="hl">Amani approves guests</div><div class="fn mu">We text you the exact address once you're accepted, usually the same day.</div></div></div>${hr()}<div class="row between"><span class="fn mu">Your answer</span><span class="sb strong">Going · Sami</span></div>`, { pad: 'dense' })}</div>
   ${grp([
     li({ plainIcon: 'gift', title: 'Chip in KSh 1,000', sub: 'Cake and drinks · M-Pesa, optional', chev: true }),
     li({ plainIcon: 'pencil-simple', title: 'Change your answer', sub: 'Until Wed 10 Dec', chev: true, go: 'party-guest' }),
-  ], { cls: 'ico-rows' })}
+  ], { cls: 'ico-rows', style: 'margin-top:16px' })}
   <div class="pad fn mu mt-6 center">Plan your own nights with friends. ${btn('Get Plansy', { kind: 'plain', size: 'sm', full: false })}</div>
 </div>
 ${nSafari()}${hbar()}`);
@@ -364,6 +375,7 @@ screen('submit-event-error', { group: 'night', name: 'Forwarded poster · could 
 ${sbar()}${nNav({ back: 'explore', close: true, title: 'Add an event' })}
 <div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
+  ${posterHead('The poster you forwarded on WhatsApp at 2:14pm.')}
   <div class="n-center">${errorState({ icon: 'image-broken', title: "We couldn't read this poster", body: 'The photo is too blurry to read the date and place. Forward a sharper one on WhatsApp, or type the details.', retry: '' })}</div>
 </div>
 ${dock(btn('Choose another photo', { icon: 'image', go: 'submit-event' }) + btn('Type it in', { kind: 'plain', icon: 'keyboard' }))}${hbar()}`);
@@ -400,8 +412,16 @@ screen('report-safety', { group: 'night', name: 'Report a problem · safety conc
 /* report: sent */
 screen('report-sent', { group: 'night', name: 'Report a problem · sent' }, () => reportSheet(`
   ${sheetHead({ title: '', back: 'place' })}
-  <div class="n-center">${emptyState({ icon: 'check-circle', title: 'Thanks. We have it.', body: 'We reply in Activity. A person reads safety reports within 2 hours; listing fixes take up to 48 hours.' })}</div>
-  ${grp([li({ plainIcon: 'bell-simple', title: 'Report #R-2207', sub: 'Saffron Yard · sent 6:43pm', value: 'Open', chev: true, go: 'activity' })], { cls: 'ico-rows' })}`, dock(btn('Done', { go: 'place' }))));
+  <div class="pad n-done mt-2">
+    <div class="t1 ok">${IF('check-circle')}</div>
+    <div class="t1 mt-3">Thanks. We have it.</div>
+    <div class="sb t-2 mt-1">We reply in Activity. Most listing fixes take up to 48 hours.</div>
+  </div>
+  ${placeSubject()}
+  ${grp([
+    li({ plainIcon: 'clock', title: 'Wrong hours', sub: 'Fridays · listed closes 11pm', value: '12pm – 1am' }),
+    li({ plainIcon: 'bell-simple', title: 'Report #R-2207', sub: 'Sent 6:42pm', value: 'Open', chev: true, go: 'activity' }),
+  ], { cls: 'ico-rows', head: 'What you reported' })}`, dock(btn('Done', { go: 'place' }))));
 
 /* ================= 45. Privacy ================= */
 screen('privacy', { group: 'night', name: 'Privacy and your data' }, () => `
@@ -452,7 +472,7 @@ ${sbar()}${nav({ back: 'settings', title: 'Notifications' })}
   ], { head: 'Your plans' })}
   ${grp([
     li({ title: 'Invites', sub: 'Plans and parties you are asked to', sw: true }),
-    li({ title: "Friends' Takes and visits", sub: 'One summary a day, 7pm', sw: true }),
+    li({ title: "Friends' Takes and visits", sub: 'One summary a day, 7pm · in the app only, never a push', sw: true }),
   ], { head: 'Friends' })}
   <div class="grp-h">Ideas and alerts</div>
   <div class="pad">${kitCard(`<div class="row between"><span class="hl">This week</span><span class="hl tnum">2 of 5</span></div><div class="mt-3">${barSeg(2, 5, { size: 'md' })}</div><div class="fn mu mt-2">Up to 1 a day and 5 a week, never more. Plan updates don't count. Next idea: today around 5pm.</div>`, { pad: 'dense' })}</div>

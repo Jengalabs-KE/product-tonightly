@@ -3,6 +3,7 @@ import * as A from "./auth";
 import * as Ap from "./approvals";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
 import * as C from "./crews";
+import * as D from "./discovery";
 import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
@@ -241,6 +242,14 @@ export const routes = {
     response: P.PublicProfileList, status: 200, summary: "People you follow." }),
   listFollowers: r({ method: "GET", path: "/me/followers", access: "member", limit: "read",
     response: P.PublicProfileList, status: 200, summary: "People who follow you." }),
+
+  // Search and feeds (B25's ranking, wired in B42) --------------------------------------------------
+  search: r({ method: "GET", path: "/search", access: "public", limit: "read", query: D.SearchQuery,
+    response: D.SearchResponse, status: 200,
+    summary: "One search bar for places and events: words, chips and filters. The caller's hard limits always apply." }),
+  getFeed: r({ method: "GET", path: "/feeds/:feed", access: "public", limit: "read", params: D.FeedParams, query: D.FeedQuery,
+    response: D.FeedResponse, status: 200,
+    summary: "One page of a feed (For You, Friends, Nearby, Trending, Events tonight and the rest)." }),
 
   // Places and events ------------------------------------------------------------------------------
   searchPlaces: r({ method: "GET", path: "/places", access: "public", limit: "read", query: Pl.PlaceSearchQuery,

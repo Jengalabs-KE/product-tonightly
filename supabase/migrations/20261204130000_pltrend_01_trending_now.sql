@@ -39,6 +39,10 @@ create table ranking.trending_lists (
   last24h     integer not null,
   is_new      boolean not null,
   hour        timestamptz not null,
+  -- Where the item stood in the run of an earlier hour, so a repeat of this hour compares with the
+  -- same "before" (null: not on that list).
+  prev_rank   integer,
+  prev_score  real,
   primary key (kind, id)
 );
 create index trending_lists_city_idx on ranking.trending_lists (city_id, kind, rank);
@@ -195,8 +199,15 @@ begin
     from public.events e
    where e.id in (select (x ->> 'id')::uuid from jsonb_array_elements(obs) x where x ->> 'kind' = 'event');
 
-  select coalesce(jsonb_object_agg(l.kind || ':' || l.id, jsonb_build_object('rank', l.rank, 'score', l.score)), '{}'::jsonb)
-    into prev from ranking.trending_lists l where l.hour < date_trunc('hour', as_of);
+  -- The list before this hour: the stored list if it is from an earlier hour, or, when this hour is run
+  -- again, the "before" that the first run of the hour kept.
+  select coalesce(jsonb_object_agg(x.k, jsonb_build_object('rank', x.rank, 'score', x.score)), '{}'::jsonb)
+    into prev
+    from (select l.kind || ':' || l.id as k,
+                 case when l.hour < date_trunc('hour', as_of) then l.rank else l.prev_rank end as rank,
+                 case when l.hour < date_trunc('hour', as_of) then l.score else l.prev_score end as score
+            from ranking.trending_lists l) x
+   where x.rank is not null;
 
   select coalesce(jsonb_agg(distinct q.kind || ':' || q.item_id), '[]'::jsonb)
     into queued from ranking.trending_entries q
@@ -240,13 +251,20 @@ begin
     return jsonb_build_object('hour', h, 'skipped', 'a newer hour has already run', 'newest', newest);
   end if;
 
+  drop table if exists pg_temp.pltrend_before;
+  create temp table pltrend_before on commit drop as
+  select l.kind, l.id,
+         case when l.hour < h then l.rank else l.prev_rank end as rank,
+         case when l.hour < h then l.score else l.prev_score end as score
+    from ranking.trending_lists l;
   delete from ranking.trending_lists;
-  insert into ranking.trending_lists (kind, id, city_id, rank, score, reasons, total, last24h, is_new, hour)
+  insert into ranking.trending_lists (kind, id, city_id, rank, score, reasons, total, last24h, is_new, hour, prev_rank, prev_score)
   select x.kind, x.id, x."cityId", x.rank, x.score, coalesce(x.reasons, '[]'), coalesce(x.total, 0), coalesce(x.last24h, 0),
-         coalesce(x."isNew", false), h
+         coalesce(x."isNew", false), h, b.rank, b.score
     from jsonb_to_recordset(p_lists) as x(kind text, id uuid, "cityId" uuid, rank int, score real, reasons jsonb, total int,
                                           last24h int, "isNew" boolean)
-   where x.score > 0 and ranking.trending_live(x.kind, x.id, h);
+    left join pltrend_before b on b.kind = x.kind and b.id = x.id
+   where x.score > 0 and x.rank > 0 and x."cityId" is not null and ranking.trending_live(x.kind, x.id, h);
   get diagnostics n_items = row_count;
 
   -- Entries whose item left the list end; a published one leaves the feed with it.

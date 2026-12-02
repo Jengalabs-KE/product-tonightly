@@ -32,11 +32,12 @@ export interface RideLink {
   fillsDropOff: boolean;
 }
 
-/** Ride links to the venue. Uber takes a drop-off point; Bolt and Little open the app. */
-export function rideLinks(v: Where | null): RideLink[] {
-  const canDrop = v !== null && v.lat !== null && v.lng !== null;
+/** Ride links to the venue (going) or, with `home`, a plain open of each app (going home). Uber takes a
+ * drop-off point; Bolt and Little open the app. Same as the phone's rideLinks. */
+export function rideLinks(v: Where | null, opts: { home?: boolean } = {}): RideLink[] {
+  const canDrop = !opts.home && v !== null && v.lat !== null && v.lng !== null;
   const uber = canDrop
-    ? `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${v.lat}&dropoff[longitude]=${v.lng}&dropoff[nickname]=${encodeURIComponent(v.name)}`
+    ? `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${v!.lat}&dropoff[longitude]=${v!.lng}&dropoff[nickname]=${encodeURIComponent(v.name)}`
     : "https://m.uber.com/ul/?action=setPickup&pickup=my_location";
   return [
     { key: "uber", label: "Uber", url: uber, fillsDropOff: canDrop },

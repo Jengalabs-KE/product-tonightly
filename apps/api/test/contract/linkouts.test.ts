@@ -251,6 +251,35 @@ describe("counting once per user per target per day", () => {
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
   });
 
+  it("25 `v` people on one IP, each with the cookie an earlier `v` tap set, still count in full on a second listing (with and without `v`)", async () => {
+    const people: { v: string; jar: string }[] = [];
+    for (let i = 0; i < 25; i++) {
+      const v = mintVisitorToken(deps, randomUUID());
+      const jar = (await tap(`/out/event/${EVENT}/ticket?v=${v}`)).headers.get("set-cookie")!.split(";")[0]!;
+      people.push({ v, jar });
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(25);
+    for (const [i, p] of people.entries()) await tap(`/out/place/${PLACE}/venue_site${i % 2 ? `?v=${p.v}` : ""}`, { cookie: p.jar });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(25);
+  });
+
+  it("a cookie value replayed as `?v=` is not a valid `v`: 50 cookie-less taps replayed still count 21", async () => {
+    const jars: string[] = [];
+    for (let i = 0; i < 50; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!.slice("lo_v=".length));
+    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
+    for (const j of jars) await tap(`/out/place/${PLACE}/venue_site?v=${j}`);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
+    // and the same link: replaying a cookie value as `v` adds nothing beyond the cap
+    for (const j of jars) await tap(`/out/event/${EVENT}/ticket?v=${j}`);
+    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
+  });
+
+  it("a `v` token is not a valid cookie value either", async () => {
+    const v = mintVisitorToken(deps, randomUUID());
+    const r = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${v}` });
+    expect(r.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
+  });
+
   it("IPv6 networks are capped per /48, not per /64", async () => {
     for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": `2001:db8:1:${i.toString(16)}::1` });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21);

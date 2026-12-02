@@ -28,20 +28,43 @@ import { verifyAccessToken } from "../auth/tokens";
 const COOKIE = "lo_v";
 const TOKEN_SECONDS = 24 * 3600;
 
-const sign = (deps: Deps, id: string, exp: number) => hmac(deps.config.hashKey, `linkout-v|${id}|${exp}`).slice(0, 32);
+/**
+ * Two signing domains, so a cookie value is never a valid `v` and the other way round:
+ *   cookie `lo_v`: `id.exp.flag.sig`, flag 1 when the id came from a Bearer token or a valid `v`
+ *   (the flag is inside the HMAC), 0 when it was made up by a cookie-less tap;
+ *   link token `v`: `id.exp.sig`, minted only by `mintVisitorToken`.
+ */
+const signCookie = (deps: Deps, id: string, exp: number, flag: string) =>
+  hmac(deps.config.hashKey, `linkout-c|${id}|${exp}|${flag}`).slice(0, 32);
+const signToken = (deps: Deps, id: string, exp: number) => hmac(deps.config.hashKey, `linkout-vt|${id}|${exp}`).slice(0, 32);
 
-function parse(deps: Deps, raw: string | undefined, nowMs: number): string | null {
+const validExp = (expS: string | undefined, nowMs: number): number | null => {
+  if (!expS || !/^\d{1,12}$/.test(expS)) return null;
+  const exp = Number(expS);
+  return exp * 1000 < nowMs || exp * 1000 > nowMs + 2 * TOKEN_SECONDS * 1000 ? null : exp;
+};
+const validId = (id: string | undefined): id is string => !!id && /^[0-9a-f]{8,64}$/.test(id);
+
+function parseToken(deps: Deps, raw: string | undefined, nowMs: number): string | null {
   if (!raw || raw.length > 200) return null;
   const [id, expS, sig, extra] = raw.split(".");
-  if (!id || !expS || !sig || extra !== undefined || !/^[0-9a-f]{8,64}$/.test(id) || !/^\d{1,12}$/.test(expS)) return null;
-  const exp = Number(expS);
-  if (exp * 1000 < nowMs || exp * 1000 > nowMs + 2 * TOKEN_SECONDS * 1000) return null;
-  return safeEqual(sig, sign(deps, id, exp)) ? id : null;
+  const exp = validExp(expS, nowMs);
+  if (!validId(id) || exp === null || !sig || extra !== undefined) return null;
+  return safeEqual(sig, signToken(deps, id, exp)) ? id : null;
 }
 
-function mint(deps: Deps, id: string, nowMs: number): string {
+function parseCookie(deps: Deps, raw: string | undefined, nowMs: number): { id: string; verified: boolean } | null {
+  if (!raw || raw.length > 200) return null;
+  const [id, expS, flag, sig, extra] = raw.split(".");
+  const exp = validExp(expS, nowMs);
+  if (!validId(id) || exp === null || (flag !== "0" && flag !== "1") || !sig || extra !== undefined) return null;
+  return safeEqual(sig, signCookie(deps, id, exp, flag)) ? { id, verified: flag === "1" } : null;
+}
+
+function mintCookie(deps: Deps, id: string, verified: boolean, nowMs: number): string {
   const exp = Math.floor(nowMs / 1000) + TOKEN_SECONDS;
-  return `${id}.${exp}.${sign(deps, id, exp)}`;
+  const flag = verified ? "1" : "0";
+  return `${id}.${exp}.${flag}.${signCookie(deps, id, exp, flag)}`;
 }
 
 /**
@@ -49,7 +72,9 @@ function mint(deps: Deps, id: string, nowMs: number): string {
  * when it lapses). The id inside is a salted hash of the account, not the account id.
  */
 export function mintVisitorToken(deps: Deps, userId: string, nowMs = Date.now()): string {
-  return mint(deps, hmac(deps.config.hashKey, `linkout-vid|${userId}`).slice(0, 32), nowMs);
+  const id = hmac(deps.config.hashKey, `linkout-vid|${userId}`).slice(0, 32);
+  const exp = Math.floor(nowMs / 1000) + TOKEN_SECONDS;
+  return `${id}.${exp}.${signToken(deps, id, exp)}`;
 }
 
 export interface Visitor {
@@ -71,16 +96,21 @@ export async function identify(deps: Deps, c: Context, day: string, nowMs: numbe
       verified = true;
     }
   }
-  const cookieId = parse(deps, getCookie(c, COOKIE), nowMs);
+  const cookie = parseCookie(deps, getCookie(c, COOKIE), nowMs);
+  const vId = parseToken(deps, c.req.query("v"), nowMs);
   const fromBearer = id !== null;
-  if (!id) id = cookieId; // a cookie is made up by anyone, so it stays under the cap
-  if (!id) {
-    id = parse(deps, c.req.query("v"), nowMs);
-    verified = id !== null;
+  if (!id && cookie) {
+    id = cookie.id; // a cookie from a cookie-less tap is made up by anyone, so it stays under the cap
+    // verified if it was set from a Bearer or `v`, or if the same tap carries the same valid `v`
+    verified = cookie.verified || vId === cookie.id;
+  }
+  if (!id && vId) {
+    id = vId;
+    verified = true;
   }
   id ??= randomBytes(16).toString("hex");
-  if (!cookieId && !fromBearer) {
-    setCookie(c, COOKIE, mint(deps, id, nowMs), {
+  if (!fromBearer && (!cookie || (verified && !cookie.verified))) {
+    setCookie(c, COOKIE, mintCookie(deps, id, verified, nowMs), {
       httpOnly: true,
       sameSite: "Lax",
       secure: deps.config.env === "production" || deps.config.env === "staging",

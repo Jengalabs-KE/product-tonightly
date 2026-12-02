@@ -1,28 +1,35 @@
-import { TabBar } from "@tonightly/ui-native";
 import { Tabs } from "expo-router";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { APP_TABS } from "./tabs";
+import { APP_TABS, routeForTab, tabForRoute } from "./tabs";
+import { TabBar, useTheme } from "./ui";
 
-/** The bottom bar on the five main tabs, drawn by the UI kit's TabBar. */
+/**
+ * The bottom bar on the five main tabs, drawn by the kit's v2 TabBar (decision 41: Today, Explore, Plans, Activity, Me).
+ * The routes keep their names (tonight, explore, plans, activity, me); only the labels and the look change.
+ */
 export function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const bg = useTheme().colors.bg;
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
       tabBar={({ state, emitter, navigateToTab }) => {
         const active = state.routes[state.index]?.name ?? "tonight";
         return (
-          <TabBar
-            items={APP_TABS}
-            active={active}
-            bottomInset={insets.bottom}
-            onChange={(key) => {
-              const route = state.routes.find((r) => r.name === key);
-              if (!route) return;
-              const ev = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-              if (route.name !== active && !ev.defaultPrevented) navigateToTab(route.key);
-            }}
-          />
+          // In the layout flow under the screens, on the page colour, so it never covers the last row of a list.
+          <View style={{ backgroundColor: bg }}>
+            <TabBar
+              active={tabForRoute(active)}
+              bottomInset={insets.bottom}
+              onChange={(key) => {
+                const route = state.routes.find((r) => r.name === routeForTab(key));
+                if (!route) return;
+                const ev = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+                if (route.name !== active && !ev.defaultPrevented) navigateToTab(route.key);
+              }}
+            />
+          </View>
         );
       }}
     >

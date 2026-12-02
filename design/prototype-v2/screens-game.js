@@ -285,8 +285,8 @@ ${sbar()}${nav({ back: 'feed-live', close: true, collapses: false })}
 <div class="main no-tabs">
   ${NAV_SPACE}
   <div class="pad"><div class="fn mu">Tue 2 Dec</div><div class="t1">Tonight's drop</div></div>
-  <div class="gm-wrapstage">${gmWrapped('lg', '5pm')}</div>
-  <div class="pad gm-measure-c"><div class="hl">One surprise pick, just for you</div><div class="sb t-2 mt-1">A real place or event near you, with hours checked today. Tap at 5pm to unwrap it.</div><div class="mt-3">${countdown('Opens at 5pm', 'in 1h 12m')}</div></div>
+  <div class="gm-wrapstage" data-go="drop">${gmWrapped('lg', '5pm')}</div>
+  <div class="pad gm-measure-c"><div class="hl">One surprise pick, just for you</div><div class="sb t-2 mt-1">A real place or event near you, with hours checked today. Tap it at 5pm to unwrap.</div><div class="mt-3">${countdown('Opens at 5pm', 'in 1h 12m')}</div></div>
   <div class="mt-6">${grp([li({ title: 'Tell me at 5pm', sub: 'Uses your 1 alert for the day', sw: false })], { foot: 'Off unless you turn it on. Never in quiet hours.' })}</div>
 </div>
 ${dock(btn('Back to Today', { kind: 'tinted', go: 'feed-live' }))}${hbar()}`);

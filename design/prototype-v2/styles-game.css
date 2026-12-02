@@ -20,8 +20,8 @@
 .gm-docksp{height:56px}
 
 /* ---------- warm marks: derived from the status roles (light mode lifts the text-safe amber to a flame) ---------- */
-.theme-light{--gm-warm:oklch(from var(--warning) calc(l + .2) calc(c + .04) h);--gm-warm-2:oklch(from var(--error) calc(l + .06) c h)}
-.theme-dark{--gm-warm:var(--warning);--gm-warm-2:var(--error)}
+.theme-light,.theme-dark{--gm-warm:var(--warning);--gm-warm-2:var(--error)}
+@supports (color:oklch(from red l c h)){.theme-light{--gm-warm:oklch(from var(--warning) calc(l + .2) calc(c + .04) h);--gm-warm-2:oklch(from var(--error) calc(l + .06) c h)}}
 
 /* ---------- the flame ---------- */
 .gm-flame{display:inline-block;line-height:1;vertical-align:-.12em;transform-origin:50% 90%}

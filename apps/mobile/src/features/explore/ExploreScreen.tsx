@@ -179,7 +179,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const ready = loc.state.kind !== "loading";
   // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
   const who = useWho();
-  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
+  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: link.feed === "collections" ? 12 : 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
     width: link.feed === "collections" ? 200 : 250,

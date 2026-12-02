@@ -398,7 +398,7 @@ export function ChallengeList({ challenges, done = [], loading, onPress }: Chall
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
                   <Text variant="body-lg" weight={600} lines={1} style={{ flexShrink: 1 }}>{ch.title}</Text>
-                  <Text variant="footnote" color="text-muted">{ch.done} of {ch.of}</Text>
+                  <Text variant="footnote" color="text-muted" lines={1} style={{ flexShrink: 0 }}>{ch.done} of {ch.of}</Text>
                 </View>
                 <Text variant="footnote" color="text-muted" lines={1}>{ch.sub}</Text>
                 <ProgressBar value={ch.done / ch.of} label={`${ch.title}: ${ch.done} of ${ch.of}`} />
@@ -490,7 +490,7 @@ export function CrewBoard({ rows, loading, reduceMotion }: CrewBoardProps) {
                 <View style={{ alignItems: "flex-end" }}>
                   <Text variant="headline">{r.xp}</Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 1, opacity: r.move === 0 ? 0.6 : 1 }}>
-                    <Icon name={r.move > 0 ? "caret-up" : r.move < 0 ? "caret-down" : "minus"} size={11} fill color={r.move > 0 ? c.success : c["text-muted"]} />
+                    <Icon name={r.move > 0 ? "caret-up" : r.move < 0 ? "caret-down" : "minus"} size={11} fill={r.move !== 0} color={r.move > 0 ? c.success : c["text-muted"]} />
                     {r.move ? <Text variant="caption" weight={700} color="inherit" style={{ color: r.move > 0 ? c.success : c["text-muted"] }}>{Math.abs(r.move)}</Text> : null}
                   </View>
                 </View>
@@ -577,7 +577,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
           {variant === "full" ? (
             <View style={{ gap: 6 }}>
               {onAddToPlan ? <Button full onPress={onAddToPlan}>Add to a plan</Button> : null}
-              <View style={{ flexDirection: "row", gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 {onSend ? <Button kind="tinted" icon="paper-plane-tilt" onPress={onSend}>Send to crew</Button> : null}
                 {onNotForMe ? <Button kind="tinted" icon="x" onPress={onNotForMe}>Not for me</Button> : null}
               </View>

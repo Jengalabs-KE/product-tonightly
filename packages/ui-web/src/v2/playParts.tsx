@@ -286,7 +286,7 @@ export function ChallengeList({ challenges, done = [], loading, onClick }: Chall
             <button key={ch.id} type="button" className="li pl-ch" aria-label={`${ch.title}. ${ch.done} of ${ch.of}. Reward: ${ch.reward.label}`} onClick={() => onClick?.(ch.id)}>
               <Photo uri={ch.photo} width={52} height={52} radius={12} quiet><span className="ic" aria-hidden><Icon name={ch.icon} size={13} fill /></span></Photo>
               <div className="grow">
-                <div className="pl-row between"><Text variant="body-lg" weight={600} lines={1}>{ch.title}</Text><Text variant="footnote" color="muted">{ch.done} of {ch.of}</Text></div>
+                <div className="pl-row between"><Text variant="body-lg" weight={600} lines={1}>{ch.title}</Text><Text variant="footnote" color="muted" style={{ whiteSpace: "nowrap" }}>{ch.done} of {ch.of}</Text></div>
                 <Text variant="footnote" color="muted" lines={1} as="div">{ch.sub}</Text>
                 <ProgressBar value={ch.done / ch.of} label={`${ch.title}: ${ch.done} of ${ch.of}`} />
                 <div className="pl-row between" style={{ marginTop: 6 }}>
@@ -362,7 +362,7 @@ export function CrewBoard({ rows, loading, reduceMotion }: CrewBoardProps) {
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <Text variant="headline" as="div">{r.xp}</Text>
-                  <span className={cx("pl-mv", r.move > 0 ? "up" : r.move < 0 ? "dn" : "eq")}><Icon name={r.move > 0 ? "caret-up" : r.move < 0 ? "caret-down" : "minus"} size={11} fill />{r.move ? Math.abs(r.move) : null}</span>
+                  <span className={cx("pl-mv", r.move > 0 ? "up" : r.move < 0 ? "dn" : "eq")}><Icon name={r.move > 0 ? "caret-up" : r.move < 0 ? "caret-down" : "minus"} size={11} fill={r.move !== 0} />{r.move ? Math.abs(r.move) : null}</span>
                 </div>
               </div>
             </Pop>
@@ -434,7 +434,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
           {variant === "full" ? (
             <div style={{ display: "grid", gap: 6 }}>
               {onAddToPlan ? <Button full onClick={onAddToPlan}>Add to a plan</Button> : null}
-              <div className="pl-row" style={{ gap: 6 }}>
+              <div className="pl-row pl-btns" style={{ gap: 6 }}>
                 {onSend ? <Button kind="tinted" icon="paper-plane-tilt" onClick={onSend}>Send to crew</Button> : null}
                 {onNotForMe ? <Button kind="tinted" icon="x" onClick={onNotForMe}>Not for me</Button> : null}
               </div>

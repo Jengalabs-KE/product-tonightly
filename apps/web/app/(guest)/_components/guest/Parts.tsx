@@ -18,8 +18,9 @@ export function Avatar({ name, size = 26, onPhoto = false }: { name: string; siz
   );
 }
 
+/** A photo from the API, as a background. Only https addresses; anything else falls back to the calm tile. */
 const photoStyle = (url: string | null): CSSProperties | undefined =>
-  url ? { backgroundImage: `url("${url.replace(/["\\\n\r]/g, "")}")` } : undefined;
+  url && /^https:\/\//i.test(url) ? { backgroundImage: `url("${url.replace(/["\\\n\r]/g, "")}")` } : undefined;
 
 /** The poster: the leading place's photo (or the night colours), the organiser, the plan, who is in. */
 export function Hero({ card, photo }: { card: GuestCard; photo: string | null }) {
@@ -39,9 +40,10 @@ export function Hero({ card, photo }: { card: GuestCard; photo: string | null })
 }
 
 export function Thumb({ url }: { url: string | null }) {
+  const style = photoStyle(url);
   return (
-    <span className="pg-thumb" style={photoStyle(url)} role={url ? undefined : "img"} aria-label={url ? undefined : "No photo yet"}>
-      {url ? null : <ImageIcon />}
+    <span className="pg-thumb" style={style} role={style ? undefined : "img"} aria-label={style ? undefined : "No photo yet"}>
+      {style ? null : <ImageIcon />}
     </span>
   );
 }

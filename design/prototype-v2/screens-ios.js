@@ -140,7 +140,7 @@ ${sheetBehind()}
   </div>
   <div style="margin-top:20px">${grp([
     li({ title: 'Picks close', value: 'Fri 6pm', chev: true }),
-    li({ title: 'More options', sub: 'Swipe In or Pass, private needs, suggestions, time slider', chev: true, go: 'huddle' }),
+    li({ title: 'More options', sub: 'Swipe In, Maybe or Pass, private needs, suggestions, time slider', chev: true, go: 'huddle' }),
   ], { foot: 'At 6pm the place with the most picks wins. You can lock it sooner.' })}</div>
   ${dock(btn('Share to WhatsApp', { go: 'plan-home', icon: 'whatsapp-logo' }) + btn('Copy link', { kind: 'plain' }))}
 </div>${hbar()}`);
@@ -155,7 +155,7 @@ ${sbar(true)}${nav({ back: 'plans', title: 'Friday dinner', onPhoto: true, right
 ${dock(btn('Lock Saffron Yard now', { go: 'its-on' }) + btn("I can't make it", { kind: 'plain' }))}${hbar()}`);
 
 /* ================= Full Huddle (More options path) ================= */
-screen('huddle', { group: 'core', name: 'Full Huddle, from More options (swipe: In or Pass)', audit: [7] }, () => `
+screen('huddle', { group: 'core', name: 'Full Huddle, from More options (swipe: In, Maybe, Pass)', audit: [7] }, () => `
 <div class="ambient">${`<img src="${photoURL('lantern', 200, 300)}" alt="">`}</div>
 ${sbar()}${nav({ back: 'plan-home', title: 'Full Huddle', collapses: false, right: gb('list-bullets') })}
 <div class="main no-tabs layer" style="padding-bottom:0">
@@ -167,11 +167,12 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Full Huddle', collapses: false, righ
     ${ph('lantern', { w: 345, h: 440, cls: 'r-xl', style: 'position:absolute;inset:0;box-shadow:var(--elev-lg)', scrim: true, inner: `<div class="tl">${tag("Tilly's pick", 'tilly')}</div><div class="ov" style="bottom:18px"><div class="t1">Lantern House</div><div class="sb" style="color:var(--on-photo-2);margin-top:2px">Rooftop grill · Westlands · KSh 1,800</div><div class="sb" style="margin-top:8px">${IF('check-circle')} Halal grill fits everyone · 9 – 22 min for all</div></div>` })}
   </div>
   <div class="dots ink" style="margin-top:30px"><span></span><span class="on"></span><span></span><span></span></div>
-  <div class="votes" style="margin-top:16px;gap:56px">
+  <div class="votes" style="margin-top:16px;gap:28px">
     <div class="vb pass"><span class="c">${IB('x')}</span>Pass</div>
+    <div class="vb maybe"><span class="c">${IB('question')}</span>Maybe</div>
     <div class="vb in" data-go="its-on"><span class="c">${IB('check')}</span>In</div>
   </div>
-  <div class="center fn mu" style="margin-top:14px">Swipe right for In, left for Pass. Votes save as you tap.<br><span class="pt semi">Can't make it?</span></div>
+  <div class="center fn mu" style="margin-top:14px">Swipe right In, up Maybe, left Pass. Votes save on tap.<br><span class="pt semi">Can't make it?</span></div>
 </div>${hbar()}`);
 
 /* ================= It's on: the one Book tap ================= */

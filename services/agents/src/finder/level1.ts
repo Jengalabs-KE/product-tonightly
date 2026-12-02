@@ -1,0 +1,103 @@
+/**
+ * Ask level 1 on our own hub, with no model (B28, plan/13 section 3.3).
+ *
+ * With the model host switched off, the finder's rules read the Ask and our places and events answer
+ * it. Three small jobs live here, kept apart from the router so each can be tested on its own:
+ *
+ * 1. `ruleTopic`: the polite refusal. A request that is clearly not about going out ("write me a
+ *    poem", "andika shairi", "capital of France") is refused, in English, Swahili and Sheng. Anything
+ *    with a going-out word in it ("poetry night in Parklands", "dress code for Skyline") is not.
+ * 2. `verifyCards`: the card check. A level 1 card is a hub record: it carries the place or event id
+ *    and the date it was checked. Anything else is dropped, so an answer never shows a place we do
+ *    not hold.
+ * 3. `capMessage`: the line shown when the free Asks of the day are used up.
+ */
+import type { FinderAnswer, FinderOption } from './answer.js';
+import type { StructuredQuery } from './query.js';
+import { searchable } from './rules.js';
+
+export type RuleTopic = 'going_out' | 'off_topic';
+
+/**
+ * Whole-request patterns for what Tilly does not do. English, Swahili and Sheng.
+ * Only used when the rules found nothing to search on, so a going-out word always wins.
+ */
+const OFF_TOPIC: RegExp[] = [
+  // Writing, school and study
+  /\b(?:write|compose|draft)\s+(?:me\s+)?(?:a|an|some|my)?\s*(?:poem|essay|story|song|speech|letter|cv|resume|cover letter|email|code|script|function|program)\b/i,
+  /\b(?:poem|essay|homework|assignment|thesis|lyrics|horoscope|riddle|joke)s?\b/i,
+  /\b(?:python|javascript|typescript|java|sql|html|css)\b|\bdebug\b|\bregex\b/i,
+  /\b(?:solve|calculate|equation|algebra|calculus|derivative|integral|square root)\b/i,
+  /\b(?:translate|translation)\b/i,
+  // General knowledge
+  /\bcapital (?:city )?of\b/i,
+  /\b(?:who|what|when|where|why|how)\s+(?:is|was|are|were|did|does|do)\s+(?:the\s+)?(?:president|prime minister|king|queen|inventor|author|population|meaning|difference|history|speed|distance|boiling|tallest|biggest|largest|oldest)\b/i,
+  /\b(?:explain|define|meaning of|difference between)\b/i,
+  // News, money, politics
+  /\b(?:news|election|elections|politics|political|president|parliament|bitcoin|crypto|stocks?|shares|forex|exchange rate|dollar rate|inflation|tax return|kra pin)\b/i,
+  // Health, law, weather
+  /\b(?:diagnos[ei]s?|symptoms?|medicine|medication|prescription|pregnan(?:t|cy)|lawyer|legal advice|sue|divorce|weather|forecast)\b/i,
+  // Swahili and Sheng
+  /\b(?:andika|tunga)\s+(?:shairi|insha|hadithi|barua|wimbo|nyimbo|code)\b/i,
+  /\b(?:shairi|insha|hadithi|kazi ya shule|homework|mtihani|mitihani|hesabu|fizikia|kemia|biolojia)\b/i,
+  /\b(?:nitafsirie|tafsiri|tafsiria)\b/i,
+  /\b(?:hali ya hewa|habari za siasa|siasa|uchaguzi|rais|bunge|bei ya dola|dollar ya leo|mapishi|dawa za|daktari|hospitali|mwanasheria|kesi ya mahakama)\b/i,
+  /\b(?:nani ni|nini maana ya|mji mkuu wa|nisaidie na (?:kazi|homework|assignment|insha|hesabu))\b/i,
+];
+
+/**
+ * Whether the words are about going out. A request the rules could search on is going out, whatever
+ * else it says. A request with nothing to search on that matches an out-of-scope pattern is refused;
+ * everything else ("hello", "something fun") is a question back, never a refusal.
+ */
+export function ruleTopic(text: string, parsed: StructuredQuery): RuleTopic {
+  if (searchable(parsed)) return 'going_out';
+  return OFF_TOPIC.some((re) => re.test(text)) ? 'off_topic' : 'going_out';
+}
+
+/** A hub record: a place or event id from our database, never a live find. */
+export function isHubCard(o: FinderOption): boolean {
+  return o.origin === 'database' && o.level === 1 && o.refId.length > 0 && !o.refId.startsWith('live:') && Number.isFinite(Date.parse(o.freshness?.checkedAt ?? ''));
+}
+
+/** What `verifyCards` took out, for the run log. */
+export interface CardCheck {
+  kept: number;
+  dropped: number;
+}
+
+/**
+ * The card check. Every option that is not a hub record with its checked date is dropped. If that
+ * leaves a list with no cards, the answer becomes the plain "nothing on our list yet", with no
+ * invented place in its place.
+ */
+export function verifyCards(a: FinderAnswer): { answer: FinderAnswer; check: CardCheck } {
+  if (a.kind === 'options') {
+    const options = a.options.filter(isHubCard);
+    const check = { kept: options.length, dropped: a.options.length - options.length };
+    if (check.dropped === 0) return { answer: a, check };
+    if (options.length) return { answer: { ...a, options }, check };
+    return {
+      check,
+      answer: {
+        requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,
+        kind: 'no_results', message: NOTHING_YET, closest: [], notes: a.notes, offerAlert: true, feedback: a.feedback, followUps: a.followUps, searched: a.searched,
+      },
+    };
+  }
+  if (a.kind === 'no_results') {
+    const closest = a.closest.filter(isHubCard);
+    const check = { kept: closest.length, dropped: a.closest.length - closest.length };
+    if (check.dropped === 0) return { answer: a, check };
+    return { answer: { ...a, closest, message: closest.length ? a.message : NOTHING_YET }, check };
+  }
+  return { answer: a, check: { kept: 0, dropped: 0 } };
+}
+
+export const NOTHING_YET = 'Nothing on our list yet for that. Try another area or day, and I can tell you if one shows up.';
+
+/** The line for a person whose free Asks of the day are used up (the day ends at midnight Nairobi time). */
+export function capMessage(perDay: number, signedIn: boolean): string {
+  const base = `You’ve used today’s ${perDay} Asks. Come back tomorrow, or browse what’s on tonight.`;
+  return signedIn ? base : `${base} Sign in to get more.`;
+}

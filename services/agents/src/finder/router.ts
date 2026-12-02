@@ -30,6 +30,7 @@ import { extractFromText, type ExtractResult, type ExtractedItem } from './extra
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
 import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
 import { resolveWindow, type StructuredQuery, type Window } from './query.js';
+import { ruleTopic } from './level1.js';
 import { DEFAULT_VOCABULARY, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
@@ -65,6 +66,11 @@ export interface AskOptions {
   signal?: AbortSignal;
   /** The run's ID when the caller made it first (the Ask stream sends it before the answer). */
   requestId?: string;
+  /**
+   * Read the Ask with the rules and answer from our data: no model call, nothing booked against the
+   * person's month or the company breakers (Ask level 1 with the model host switched off, level1.ts).
+   */
+  rulesOnly?: boolean;
 }
 
 /** A "good" result: high confidence, fresh, not unconfirmed, meets every hard limit. */
@@ -184,7 +190,8 @@ export class Finder {
       }
     }
     if (!query) {
-      const step = await this.paidStep(user, this.est.classify, 'asks', ledger, async () => {
+      // The model is skipped when the caller says so (no host switched on): no spend is booked at all.
+      const step = opts.rulesOnly ? ({ ok: true, value: undefined } as const) : await this.paidStep(user, this.est.classify, 'asks', ledger, async () => {
         try {
           return await this.classify(user, text, ledger);
         } catch (e) {
@@ -203,6 +210,11 @@ export class Finder {
       }
       if (!query) {
         const r = ruleParse(text, this.vocab);
+        if (ruleTopic(text, r) === 'off_topic') {
+          parsed = { ...r, topic: 'off_topic' };
+          parsedBy = 'rules';
+          return done({ ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
+        }
         if (!searchable(r)) {
           return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Drinks', 'Party', 'Event'] });
         }
@@ -825,7 +837,7 @@ export class Finder {
     const wide: Window = { from: startOfLocalDay(now, this.tz), to: new Date(now.getTime() + 14 * DAY), checkHours: false, label: '' };
     const relaxed: StructuredQuery = { ...q, area: undefined };
     const out = new Map<string, Candidate>();
-    if (!q.tags.length && !q.venueName) return [];
+    if (!q.tags.length && !q.venueName && !q.categories.length) return [];
     await this.level1(relaxed, limits, wide, [], user, out, grounding);
     return [...out.values()]
       .sort((a, b) => b.score - a.score)
@@ -1021,11 +1033,13 @@ function introLine(q: StructuredQuery, w: Window, n: number, l: HardLimits): str
 function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[], tz: CityTime): string {
   const where = q.area ? ` in ${q.area}` : '';
   const when = w.label ? ` ${w.label}` : '';
-  let m = `I couldn't find ${subjectOf(q)}${where}${when}.`;
+  let m = `Nothing on our list yet for ${subjectOf(q)}${where}${when}.`;
   if (closest.length) {
-    m += ` Closest: ${closest
+    m += ` Closest on our list: ${closest
       .map((o) => `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`)
       .join(', or ')}.`;
+  } else {
+    m += ' Try another area or day.';
   }
   return `${m} Want me to tell you if one shows up?`;
 }

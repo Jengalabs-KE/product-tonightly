@@ -114,6 +114,8 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
 | `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`) until Nilay says yes for it after its terms are read.** Mookh: public pages only, never `/api/`. |
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
+| `ig_business_discovery` | Newest posts of a list of public Instagram business and creator accounts, through Meta's official Business Discovery API | **Off.** See "Social sources" below. Needs the Meta app and App Review. |
+| `ig_connected` | A claimed venue's own Instagram posts, with that venue's own token | **Off.** See "Social sources" below. |
 
 ### Rules every adapter follows
 
@@ -126,6 +128,33 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
+
+## Social sources (Instagram)
+
+Instagram is a discovery source through Meta's official APIs only. No Instagram page is ever fetched. Both sources are **off** (`enabled = false` in `config/cities/nairobi.toml`), there is no key in git, and no real Meta call is made anywhere in the tests (they use made-up, recorded answers in `tests/fixtures/social/ig/`).
+
+| Source id | Adapter | Reads | List file | Token (environment variable names) |
+| --- | --- | --- | --- | --- |
+| `ig:business_discovery` | `ig_business_discovery` | The newest posts of public business and creator accounts we name (Instagram API with Facebook Login) | `config/seeds/nairobi-ig-accounts.txt`: one handle per line; add " | personal" after a personal one | `PLANSY_IG_DISCOVERY_TOKEN` and `PLANSY_IG_DISCOVERY_USER_ID` (our own Instagram professional account) |
+| `ig:connected` | `ig_connected` | A venue's own posts, after the venue connects its account (Instagram Login, `instagram_business_basic`) | `config/seeds/nairobi-ig-connected.txt`: one line per venue: handle, venue name, token variable name, split by " | " | One variable per venue, named on its line, for example `PLANSY_IG_TOKEN_<VENUE>` |
+
+The config holds only the **names** of the variables. A name that is not a plain variable name is ignored. Tokens are never logged: they travel in an `Authorization` header, not in the URL, and any error text has them cut out.
+
+**What a post becomes.** Facts and links only; the caption is never stored. A caption that passes the keyword pre-filter (`prefilter.py`) gives an event lead, or the model-read events when an extractor is set. A caption that announces an opening, move, pop-up or closure gives a venue-change lead. A lead has no date, so it always goes to a person, and it is never auto-published. Every item has the source, the post link, the licence class and `fetched_at`, and the Instagram handle, so the opt-out list drops it (by venue name or by handle).
+
+**Limits we obey** (plan/10 section 4):
+
+- Rate-limit headers (`X-App-Usage`, `X-Business-Use-Case-Usage`) are read after every call. At `stop_at_percent` (90) or above, or when Meta says when access returns, a 429, or a Meta rate-limit error code, the run stops with a logged reason ("stopped: rate limit ..."). No crash; the rest is read next run, least recently checked first.
+- Newest-post check: one call per account, always. The newest post and the ids already seen are remembered per account in `var/social/<source>-state.json` (ids and times only; written on a real run, not on a dry run). An unchanged account yields nothing new.
+- Business accounts only. An account marked `personal` in the list is "not reachable" and never called. An account Meta refuses as not a business account (personal or age-gated) is flagged in the state file and never called again; delete its entry in the state file to try again.
+- At most `max_calls_per_run` calls (400). Three failed calls in a row stop the run.
+- HTTP goes only through the run's `Fetcher`.
+
+**Before it can run live** (Nilay, plan/10 section 13, all free): finish Meta business verification (step 1); create the Plansy Instagram professional account and Facebook Page and link them (step 2); create a separate discovery app with a privacy policy and data-deletion URL (step 3); pass App Review for `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list` (Business Discovery) and `instagram_business_basic` (venues connect) (step 4). Then put the token and user id in the server's environment (never in git), fill the account list, switch `enabled = true` and run `discovery run --source ig:business_discovery --dry-run` first.
+
+**One code change is still needed in `fetch.py` before a live run** (it is not part of this change; see the hand-over): the fetcher refuses social hosts (`graph.facebook.com` and `graph.instagram.com` end in a blocked name), drops the usage headers (`KEEP_HEADERS`), and turns a 4xx answer into an error without its body. The adapters are written against the `Response` shape and work as soon as the fetcher lets the two official API hosts through and keeps `x-app-usage`, `x-business-use-case-usage` and the error body.
+
+Tests: `uv run pytest tests/test_social_ig.py`.
 
 ## Confidence score
 

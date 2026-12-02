@@ -1,0 +1,370 @@
+/**
+ * B42 step 2 contract tests, against the real local test database through the built app: the notify
+ * routes and the notify drain, the night, Square up, upload links (private buckets), "people you
+ * planned with" and the Ask mount. For every new route: a 200 for a valid call, a 4xx for a bad or
+ * unsigned one.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { jobHandlers } from "../../src/worker/handlers";
+import { notifyJobHandlers } from "../../src/modules/system/notify";
+import { MemoryUploadSigner, setUploadSigner } from "../../src/modules/system/uploads";
+import { MockPush } from "../../src/modules/whatsapp/notify-lib";
+import { caller, expectApiError, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+
+let env: TestEnv;
+type Signed = Awaited<ReturnType<typeof signIn>>;
+
+beforeAll(async () => {
+  env = await testEnv();
+});
+afterAll(async () => {
+  setUploadSigner(null);
+  await env.close();
+});
+
+/** A Plan by `owner` that `others` joined by its link, moved to `status` (booked: decided). */
+async function planWith(owner: Signed, others: Signed[], status = "booked"): Promise<string> {
+  const { plan } = await owner.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  for (const o of others) await o.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+  await env.admin.sql`update public.plans set status = ${status} where id = ${plan.id}`;
+  return plan.id;
+}
+
+// Notifications (B24) ---------------------------------------------------------------------------------
+
+describe("notification routes", () => {
+  it("settings: 200 to read and to switch a type off; 400 for a type that can't be switched off alone", async () => {
+    const a = await signIn(env);
+    const s = await a.client.call("getNotificationSettings", {});
+    expect(s.types.length).toBeGreaterThan(3);
+    const after = await a.client.call("updateNotificationSetting", { params: { type: "thursday_plan" }, body: { push: false } });
+    expect(after.types.find((t) => t.type === "thursday_plan")?.push).toBe(false);
+    const all = await a.client.call("updateNotificationSetting", { params: { type: "all" }, body: { quietHours: { from: 1320, to: 480 } } });
+    expect(all.all.quietHours).toEqual({ from: 1320, to: 480 });
+    await expectApiError(a.client.call("updateNotificationSetting", { params: { type: "home_safe" }, body: { push: false } }), 400);
+    await expectApiError(a.client.call("updateNotificationSetting", { params: { type: "thursday_plan" }, body: { quietHours: { from: 1, to: 2 } } }), 400);
+    expect((await a.raw("PUT", "/me/notification-settings/thursday_plan", { push: false, colour: "red" })).status).toBe(400);
+    await expectApiError(caller(env).client.call("getNotificationSettings", {}), 401);
+    await expectApiError(caller(env).client.call("updateNotificationSetting", { params: { type: "all" }, body: { push: true } }), 401);
+  });
+
+  it("Activity and opened: 200 for your own; 404 for someone else's; 400 for a bad cursor or id", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    const [n] = await env.admin.sql<{ id: string }[]>`
+      insert into public.notifications (user_id, type, payload, state, channel, content, sent_at)
+      values (${a.userId}, 'plan_reminder', '{}', 'sent', 'push', ${env.admin.sql.json({ title: "Tonight", body: "Dinner at 8", url: "tonightly://plans" })}, now())
+      returning id`;
+    const list = await a.client.call("listActivity", { query: { limit: 10 } });
+    expect(list.items.map((i) => i.id)).toContain(n!.id);
+    expect((await b.client.call("listActivity", {})).items.map((i) => i.id)).not.toContain(n!.id);
+    await expectApiError(a.client.call("listActivity", { query: { before: "not-a-cursor" } }), 400);
+    await expectApiError(a.client.call("listActivity", { query: { limit: 500 } }), 400);
+    await expectApiError(caller(env).client.call("listActivity", {}), 401);
+
+    await expectApiError(b.client.call("markNotificationOpened", { params: { notificationId: n!.id } }), 404);
+    expect(await a.client.call("markNotificationOpened", { params: { notificationId: n!.id } })).toEqual({ ok: true });
+    expect((await a.client.call("listActivity", {})).items.find((i) => i.id === n!.id)?.opened).toBe(true);
+    expect((await a.raw("POST", "/me/notifications/nope/opened")).status).toBe(400);
+    await expectApiError(caller(env).client.call("markNotificationOpened", { params: { notificationId: n!.id } }), 401);
+  });
+
+  it("the staff dry run: 200 for ops with a reason, logged; 403 for anyone else; 400 without a reason", async () => {
+    const staff = await signIn(env);
+    const someone = await signIn(env);
+    await env.admin.sql`insert into public.staff_roles (user_id, role) values (${staff.userId}, 'ops')`;
+    const r = await staff.client.call("notifyDryRun", { query: { userId: someone.userId, days: 1, reason: "checking the reminder schedule" } });
+    expect(r.userId).toBe(someone.userId);
+    const [log] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.audit_log where action = 'notify.dry_run' and target_id = ${someone.userId}`;
+    expect(log!.n).toBe(1);
+    await expectApiError(someone.client.call("notifyDryRun", { query: { userId: staff.userId, reason: "just looking around" } }), 403);
+    await expectApiError(staff.client.call("notifyDryRun", { query: { userId: someone.userId, reason: "x" } }), 400);
+    await expectApiError(staff.client.call("notifyDryRun", { query: { userId: randomUUID(), reason: "nobody by that id" } }), 404);
+    await expectApiError(caller(env).client.call("notifyDryRun", { query: { userId: someone.userId, reason: "signed out caller" } }), 401);
+  });
+
+  it("the notify drain runs in its own worker and decides every queued notification", async () => {
+    // The standalone worker keeps its jobs; the notify worker (server-main.ts) takes only notify kinds.
+    const notify = notifyJobHandlers(env.deps, new MockPush());
+    expect(Object.keys(notify).sort()).toEqual(["notify.alerts", "notify.drain", "notify.receipts", "notify.reminders", "notify.review_nudges", "notify.thursday_ideas"]);
+    for (const k of Object.keys(notify)) expect(k in jobHandlers, k).toBe(false);
+
+    const a = await signIn(env);
+    const [n] = await env.admin.sql<{ id: string }[]>`
+      insert into public.notifications (user_id, type, payload) values (${a.userId}, 'plan_reminder', '{}') returning id`;
+    // B24's trigger wakes the drain whenever a notification is queued.
+    const [woke] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind = 'notify.drain' and state = 'queued'`;
+    expect(woke!.n).toBeGreaterThan(0);
+    const out = await notify["notify.drain"]!(env.deps, { id: 0, kind: "notify.drain", payload: {}, attempts: 1, maxAttempts: 3 });
+    expect(out.processed as number).toBeGreaterThan(0);
+    const [row] = await env.admin.sql<{ state: string }[]>`select state from public.notifications where id = ${n!.id}`;
+    expect(row!.state).not.toBe("queued");
+  });
+});
+
+// The night ------------------------------------------------------------------------------------------
+
+describe("the night", () => {
+  it("We're here, home safe and Did you go: 200 for a member of a decided Plan", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    const planId = await planWith(a, [b]);
+    expect((await b.client.call("getNight", { params: { planId } })).here).toEqual([]);
+    const here = await b.client.call("nightHere", { params: { planId } });
+    expect(here.here.map((h) => h.userId)).toEqual([b.userId]);
+    expect(here.me.hereAt).not.toBeNull();
+    const again = await b.client.call("nightHere", { params: { planId } });
+    expect(again.me.hereAt).toBe(here.me.hereAt); // the first tap counts
+    const safe = await b.client.call("nightHomeSafe", { params: { planId } });
+    expect(safe.homeSafe.map((h) => h.userId)).toEqual([b.userId]);
+    const seen = await a.client.call("getNight", { params: { planId } });
+    expect(seen.here.map((h) => h.userId)).toEqual([b.userId]);
+    expect(seen.me).toEqual({ hereAt: null, homeSafeAt: null, went: null });
+
+    // "Did you go?" waits for the night to start.
+    await expectApiError(b.client.call("nightWent", { params: { planId }, body: { went: true } }), 409);
+    await env.admin.sql`update public.plans set proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 hour'),
+                          agreed_window = tstzrange(now() - interval '3 hours', now() - interval '1 hour') where id = ${planId}`;
+    expect((await b.client.call("nightWent", { params: { planId }, body: { went: true } })).went).toEqual({ yes: 1, no: 0 });
+    expect((await a.client.call("nightWent", { params: { planId }, body: { went: false } })).went).toEqual({ yes: 1, no: 1 });
+  });
+
+  it("4xx: signed out, a stranger, a Plan not decided yet, a bad body", async () => {
+    const a = await signIn(env);
+    const stranger = await signIn(env);
+    const planId = await planWith(a, []);
+    await expectApiError(caller(env).client.call("getNight", { params: { planId } }), 401);
+    await expectApiError(caller(env).client.call("nightHere", { params: { planId } }), 401);
+    await expectApiError(caller(env).client.call("nightHomeSafe", { params: { planId } }), 401);
+    await expectApiError(caller(env).client.call("nightWent", { params: { planId }, body: { went: true } }), 401);
+    await expectApiError(stranger.client.call("nightHere", { params: { planId } }), 404);
+    await expectApiError(stranger.client.call("getNight", { params: { planId } }), 404);
+    const open = await planWith(a, [], "voting");
+    await expectApiError(a.client.call("nightHere", { params: { planId: open } }), 409);
+    expect((await a.raw("PUT", `/plans/${planId}/night/went`, { went: "yes" })).status).toBe(400);
+    expect((await a.raw("POST", "/plans/not-a-plan/night/here")).status).toBe(400);
+  });
+
+  it("leaving the Plan takes the person's night row with it", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    const planId = await planWith(a, [b]);
+    await b.client.call("nightHere", { params: { planId } });
+    await env.admin.sql`delete from public.plan_members where plan_id = ${planId} and user_id = ${b.userId}`;
+    expect((await a.client.call("getNight", { params: { planId } })).here).toEqual([]);
+  });
+});
+
+// Square up ------------------------------------------------------------------------------------------
+
+describe("Square up", () => {
+  let a: Signed, b: Signed, c: Signed, planId: string;
+  const NUMBER = "+254700000001"; // made up
+  beforeEach(async () => {
+    a = await signIn(env);
+    b = await signIn(env);
+    c = await signIn(env);
+    planId = await planWith(a, [b, c]);
+  });
+  const even = (members: string[], totalCents = 300_000) => ({
+    split: { mode: "even" as const, members, totalCents }, payToNumber: NUMBER, shareNumber: true as const, venueName: "Made-up Grill",
+  });
+
+  it("the collector shares B23's amounts; the payer marks paid; the collector confirms; settled hides the number", async () => {
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+    const { squareUp } = await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId, c.userId]) });
+    expect(squareUp!.totalShillings).toBe(3000);
+    expect(squareUp!.lines.map((l) => [l.userId, l.due, l.state])).toEqual([
+      [a.userId, 1000, "confirmed"], [b.userId, 1000, "owed"], [c.userId, 1000, "owed"],
+    ]);
+    const seen = (await b.client.call("getSquareUp", { params: { planId } })).squareUp!;
+    expect(seen.payTo).toEqual({ kind: "mpesa", number: NUMBER });
+    // Each payer is told (B24's squareup_request), through the queue the drain delivers.
+    const [q] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications where type = 'squareup_request' and user_id in (${b.userId}, ${c.userId})`;
+    expect(q!.n).toBe(2);
+
+    expect((await a.client.call("squareUpPosted", { params: { planId } })).squareUp!.postedAt).not.toBeNull();
+    await b.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "mark_paid" } });
+    await a.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "confirm" } });
+    await a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "remind" } });
+    const done = (await a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "waive" } })).squareUp!;
+    expect(done.status).toBe("settled");
+    expect(done.payTo).toBeNull();
+    const [row] = await env.admin.sql<{ n: string | null }[]>`select pay_to_number as n from public.square_ups where id = ${done.id}`;
+    expect(row!.n).toBeNull();
+  });
+
+  it("by item and custom splits use B23's maths", async () => {
+    const r = await a.client.call("createSquareUp", { params: { planId }, body: {
+      split: { mode: "by_item", members: [a.userId, b.userId], tip: { kind: "percent", percent: 10 },
+        items: [{ id: "1", unitPriceCents: 120_000, quantity: 1, sharedBy: [a.userId] }, { id: "2", unitPriceCents: 80_000, quantity: 1, sharedBy: [b.userId] }] },
+      payToNumber: NUMBER, shareNumber: true,
+    } });
+    expect(r.squareUp!.lines.reduce((s, l) => s + l.share, 0)).toBe(r.squareUp!.totalShillings);
+    expect(r.squareUp!.totalShillings).toBe(2200);
+    await a.client.call("discardSquareUp", { params: { planId } });
+    const custom = await a.client.call("createSquareUp", { params: { planId }, body: {
+      split: { mode: "custom", members: [a.userId, b.userId, c.userId], totalCents: 100_000, fixed: [{ memberId: b.userId, shillings: 600 }] },
+      payToNumber: NUMBER, shareNumber: true,
+    } });
+    expect(custom.squareUp!.lines.find((l) => l.userId === b.userId)!.due).toBe(600);
+  });
+
+  it("only the payer marks paid; only the collector confirms, reminds or starts over; two reminders at most", async () => {
+    await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId, c.userId]) });
+    await expectApiError(c.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "mark_paid" } }), 403);
+    await expectApiError(b.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "confirm" } }), 403);
+    await expectApiError(b.client.call("squareUpPosted", { params: { planId } }), 403);
+    await expectApiError(b.client.call("discardSquareUp", { params: { planId } }), 403);
+    await a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "remind" } });
+    await a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "remind" } });
+    await expectApiError(a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "remind" } }), 409);
+    await expectApiError(a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "not_received" } }), 409);
+    // Starting over: allowed while nobody has paid, refused after.
+    await b.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "mark_paid" } });
+    await expectApiError(a.client.call("discardSquareUp", { params: { planId } }), 409);
+    await a.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "not_received" } });
+    expect(await a.client.call("discardSquareUp", { params: { planId } })).toEqual({ ok: true });
+    expect((await b.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+  });
+
+  it("4xx: signed out, a stranger, not decided, already open, a bad split or number, no consent to share it", async () => {
+    const stranger = await signIn(env);
+    const body = even([a.userId, b.userId]);
+    await expectApiError(caller(env).client.call("getSquareUp", { params: { planId } }), 401);
+    await expectApiError(caller(env).client.call("createSquareUp", { params: { planId }, body }), 401);
+    await expectApiError(caller(env).client.call("squareUpShare", { params: { planId, userId: a.userId }, body: { action: "mark_paid" } }), 401);
+    await expectApiError(caller(env).client.call("squareUpPosted", { params: { planId } }), 401);
+    await expectApiError(caller(env).client.call("discardSquareUp", { params: { planId } }), 401);
+    await expectApiError(stranger.client.call("getSquareUp", { params: { planId } }), 404);
+    await expectApiError(stranger.client.call("createSquareUp", { params: { planId }, body: even([stranger.userId]) }), 404);
+    await expectApiError(a.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId]) }), 400);
+    await expectApiError(a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, stranger.userId]) }), 400);
+    await expectApiError(a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, a.userId]) }), 400);
+    await expectApiError(a.client.call("createSquareUp", { params: { planId }, body: { ...body, payToNumber: "0700 000 001" } }), 400);
+    expect((await a.raw("POST", `/plans/${planId}/square-up`, { ...body, shareNumber: false })).status).toBe(400);
+    await expectApiError(a.client.call("squareUpPosted", { params: { planId } }), 404); // nothing open yet
+    await expectApiError(a.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "confirm" } }), 404);
+    await a.client.call("createSquareUp", { params: { planId }, body });
+    await expectApiError(a.client.call("createSquareUp", { params: { planId }, body }), 409);
+    await expectApiError(a.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "confirm" } }), 404); // not in the split
+    expect((await a.raw("POST", `/plans/${planId}/square-up/shares/${b.userId}`, { action: "pay_for_them" })).status).toBe(400);
+    const open = await planWith(a, [b], "voting");
+    await expectApiError(a.client.call("createSquareUp", { params: { planId: open }, body }), 409);
+  });
+});
+
+// Upload links and the private buckets ---------------------------------------------------------------
+
+describe("upload links", () => {
+  let signer: MemoryUploadSigner;
+  beforeEach(() => {
+    signer = new MemoryUploadSigner();
+    setUploadSigner(signer);
+  });
+
+  it("201: a one-time link into your own folder, written down; Takes accept the path", async () => {
+    const a = await signIn(env);
+    const photo = await a.client.call("createUploadLink", { body: { kind: "take_photo", contentType: "image/jpeg" } });
+    expect(photo.bucket).toBe("takes");
+    expect(photo.path).toMatch(new RegExp(`^${a.userId}/[0-9a-f-]{36}\\.jpg$`));
+    expect(photo.uploadUrl).toContain("/upload/sign/takes/");
+    expect(signer.signed).toEqual([{ bucket: "takes", path: photo.path }]);
+    const avatar = await a.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/png" } });
+    expect(avatar.bucket).toBe("avatars");
+    expect(avatar.path.endsWith(".png")).toBe(true);
+    const rows = await env.admin.sql<{ bucket: string }[]>`select bucket from public.upload_links where user_id = ${a.userId} order by bucket`;
+    expect(rows.map((r) => r.bucket)).toEqual(["avatars", "takes"]);
+    // The path is the one the Takes module requires for photos (takes.ts checkPhotoPaths).
+    expect(new RegExp(`^${a.userId}/[A-Za-z0-9][A-Za-z0-9._-]{0,200}\\.(jpe?g|png|webp)$`, "i").test(photo.path)).toBe(true);
+  });
+
+  it("4xx: signed out, a web guest, a bad type or kind; 503 with no Storage set up", async () => {
+    const a = await signIn(env);
+    await expectApiError(caller(env).client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 401);
+    const guest = await signIn(env, { guest: "Guest" });
+    await expectApiError(guest.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 403);
+    expect((await a.raw("POST", "/uploads", { kind: "avatar", contentType: "image/gif" })).status).toBe(400);
+    expect((await a.raw("POST", "/uploads", { kind: "menu", contentType: "image/jpeg" })).status).toBe(400);
+    expect((await a.raw("POST", "/uploads", { kind: "avatar", contentType: "image/jpeg", path: "someone-else/x.jpg" })).status).toBe(400);
+    setUploadSigner(null);
+    await expectApiError(a.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 503);
+    expect(signer.signed).toEqual([]);
+  });
+
+  it("the buckets are private and no policy lets anyone write to them without a signed link", async () => {
+    const buckets = await env.admin.sql<{ id: string; public: boolean; fileSizeLimit: number }[]>`
+      select id, public, file_size_limit from storage.buckets where id in ('takes', 'avatars') order by id`;
+    expect(buckets.map((b) => [b.id, b.public])).toEqual([["avatars", false], ["takes", false]]);
+    // Row-level security on storage.objects with no policy for signed-in people or visitors: only the
+    // service key (which signs the links) can write.
+    const [rls] = await env.admin.sql<{ on: boolean }[]>`select relrowsecurity as on from pg_class where oid = 'storage.objects'::regclass`;
+    expect(rls!.on).toBe(true);
+    const policies = await env.admin.sql<{ policyname: string }[]>`
+      select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects'
+         and (roles && array['anon', 'authenticated', 'public']::name[])`;
+    expect(policies).toEqual([]);
+  });
+});
+
+// People you planned with -----------------------------------------------------------------------------
+
+describe("people you planned with", () => {
+  it("only people who shared a Crew or an answered Plan with you; no parties, guests, blocks or strangers", async () => {
+    const me = await signIn(env);
+    const crewMate = await signIn(env);
+    const planMate = await signIn(env);
+    const invitedOnly = await signIn(env);
+    const partyGuest = await signIn(env);
+    const blocked = await signIn(env);
+    const stranger = await signIn(env);
+    const guest = await signIn(env, { guest: "Guest" });
+
+    await crewMate.client.call("follow", { params: { userId: me.userId } });
+    await me.client.call("createCrew", { body: { name: "Friday crew", memberIds: [crewMate.userId] } });
+    const planId = await planWith(me, [planMate, blocked, guest], "voting");
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state) values (${planId}, ${invitedOnly.userId}, 'member', 'invited')`;
+    const partyId = await planWith(me, [partyGuest], "voting");
+    await env.admin.sql`update public.plans set kind = 'party' where id = ${partyId}`;
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${me.userId}, ${blocked.userId})`;
+    // Someone else's Plan the stranger and the crew mate share does not count for me.
+    await planWith(stranger, [crewMate], "voting");
+
+    const { people } = await me.client.call("plannedWith", {});
+    expect(people.map((p) => p.userId).sort()).toEqual([crewMate.userId, planMate.userId].sort());
+    expect(people.find((p) => p.userId === crewMate.userId)).toMatchObject({ sharedCrews: 1, sharedPlans: 0, following: false });
+    expect(people.find((p) => p.userId === planMate.userId)).toMatchObject({ sharedCrews: 0, sharedPlans: 1 });
+    await me.client.call("follow", { params: { userId: planMate.userId } });
+    expect((await me.client.call("plannedWith", {})).people.find((p) => p.userId === planMate.userId)!.following).toBe(true);
+    // It works both ways, and a stranger has nobody from my Plans.
+    expect((await planMate.client.call("plannedWith", {})).people.map((p) => p.userId)).toContain(me.userId);
+    expect((await stranger.client.call("plannedWith", {})).people.map((p) => p.userId)).toEqual([crewMate.userId]);
+  });
+
+  it("4xx: signed out, or a web guest", async () => {
+    await expectApiError(caller(env).client.call("plannedWith", {}), 401);
+    const guest = await signIn(env, { guest: "Guest" });
+    await expectApiError(guest.client.call("plannedWith", {}), 403);
+  });
+});
+
+// Ask (B28), mounted by buildApp ----------------------------------------------------------------------
+
+describe("Ask through the app", () => {
+  it("GET /ask/quota is 200; POST /ask streams; a bad body is 400; members-only Ask routes are 401 signed out", async () => {
+    const q = await caller(env).raw("GET", "/ask/quota");
+    expect(q.status).toBe(200);
+    expect(await q.json()).toHaveProperty("asksLeft");
+    const a = await signIn(env);
+    const ask = await a.raw("POST", "/ask", { text: "somewhere for nyama choma tonight", mode: "text", conversationId: "c1" });
+    expect(ask.status).toBe(200);
+    const lines = (await ask.text()).trim().split("\n").map((l) => JSON.parse(l) as { type: string });
+    expect(lines.length).toBeGreaterThan(0);
+    expect((await a.raw("POST", "/ask", { nonsense: true })).status).toBe(400);
+    expect((await caller(env).raw("POST", "/ask/voice-uploads", { contentType: "audio/mp4" })).status).toBe(401);
+    expect((await caller(env).raw("POST", `/ask/${randomUUID()}/feedback`, { kind: "wrong" })).status).toBe(401);
+  });
+});

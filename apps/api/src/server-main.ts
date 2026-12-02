@@ -1,0 +1,37 @@
+/**
+ * The API with the notify drain (B42 step 2).
+ *
+ * Starts the API (`buildApp`, every module but WhatsApp, which `modules/whatsapp/server-main.ts`
+ * mounts) and, in the same process, a worker for the notify jobs only: `notify.drain` (every minute,
+ * and at once whenever a notification is queued), receipts, reminders, the review nudge, alerts and
+ * Thursday ideas. The worker claims only the kinds it has handlers for, so it runs safely beside
+ * `src/worker.ts`, which keeps every other job. One process on one free host is enough for the beta
+ * (zero spend). Set NOTIFY_WORKER=0 to run the API alone.
+ *
+ * Run: tsx src/server-main.ts  (port from API_PORT; locally 5180-5189 only)
+ */
+import { serve } from "@hono/node-server";
+import { buildApp } from "./app";
+import { loadConfig } from "./config";
+import { notifyJobHandlers } from "./modules/system/notify";
+import { runtimeDeps } from "./runtime";
+import { Worker } from "./worker/worker";
+
+const config = loadConfig();
+const deps = runtimeDeps(config, "api");
+const app = buildApp(deps);
+const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
+  deps.log.info("api listening", { host: info.address, port: info.port, env: config.env, pid: process.pid });
+});
+
+const notifyWorker = process.env.NOTIFY_WORKER === "0" ? null : new Worker({ ...deps, config: { ...config, workerId: `${config.workerId}-notify` } }, notifyJobHandlers(deps), {});
+notifyWorker?.start();
+if (notifyWorker) deps.log.info("notify worker started", { workerId: `${config.workerId}-notify` });
+
+function shutdown() {
+  notifyWorker?.stop();
+  server.close();
+  void deps.db.close().then(() => process.exit(0));
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

@@ -108,6 +108,26 @@ describe("route table", () => {
     ]) expect(mounted.has(r), r).toBe(true);
   });
 
+  it("step 2: notify, the night, Square up, uploads, people you planned with and Ask are in the table", () => {
+    const mounted = new Set(mountedOf(buildApp(fakeDeps)));
+    for (const r of [
+      "GET /me/notification-settings", "PUT /me/notification-settings/:type", "GET /me/activity",
+      "POST /me/notifications/:notificationId/opened", "GET /staff/notify/dry-run",
+      "GET /plans/:planId/night", "POST /plans/:planId/night/here", "POST /plans/:planId/night/home-safe", "PUT /plans/:planId/night/went",
+      "GET /plans/:planId/square-up", "POST /plans/:planId/square-up", "POST /plans/:planId/square-up/shares/:userId",
+      "POST /plans/:planId/square-up/posted", "DELETE /plans/:planId/square-up",
+      "POST /uploads", "GET /me/planned-with",
+      "POST /ask", "GET /ask/quota", "POST /ask/:runId/feedback", "POST /ask/voice-uploads", "POST /ask/take-drafts", "POST /plans/:planId/tilly-picks",
+    ]) expect(mounted.has(r), r).toBe(true);
+  });
+
+  it("every module is mounted except WhatsApp, which is named as mounted by its own server-main", () => {
+    expect(Object.keys(PENDING_MODULES)).toEqual(["whatsapp"]);
+    expect(PENDING_MODULES.whatsapp).toMatch(/^Mounted elsewhere on purpose/);
+    expect(PENDING_MODULES.whatsapp).toContain("modules/whatsapp/server-main.ts");
+    expect(existsSync(join(MODULES, "whatsapp", "server-main.ts"))).toBe(true);
+  });
+
   it("pending modules are real folders, say why, and are not half-mounted", async () => {
     const mounted = new Set(mountedOf(buildApp(fakeDeps)));
     for (const [name, why] of Object.entries(PENDING_MODULES)) {

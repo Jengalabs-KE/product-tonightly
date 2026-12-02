@@ -13,8 +13,8 @@ const gmWeeks = weeks => `<div class="gm-weeks">${weeks.map(([d, st]) => `<div c
 /* kit Stamp at a list size (KIT REQUEST: a size option on .stamp) */
 const gmStamp = (icon, k = 'lock', s = 40) => `<span class="stamp ${k}" style="width:${s}px;height:${s}px">${k === 'lock' ? I(icon) : IF(icon)}</span>`;
 /* the big Stamp on its moment: drops in, shines once (KIT REQUEST: stamp size + shine) */
-const gmMedal = icon => `<div class="gm-medal">${IF(icon)}</div>`;
-/* confetti frozen mid-fall in shots, falls once live; brand colours, no Jacaranda; seeded so shots are stable */
+const gmMedal = icon => `<div class="gm-medal"><span class="face">${IF(icon)}</span></div>`;
+/* confetti falls once live and is gone at rest and in shots (MOTION-AND-PLAY: rest state); brand colours, no Jacaranda; seeded so shots are stable */
 function gmConfetti(n = 30, seed = 11) {
   let x = seed; const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
   return `<div class="gm-confetti">${Array.from({ length: n }, (_, i) => {
@@ -68,8 +68,8 @@ ${sbar()}${nav({ back: 'crews', title: 'Crew streak', right: gb('export') })}
 
 /* ================= Stamp earned (full-screen moment) ================= */
 screen('stamp-earned', { group: 'game', name: 'Stamp earned: Rooftop regular', cls: 'plain' }, () => `
-<div class="ambient"><img src="${photoURL('lantern2', 200, 300)}" alt=""></div>
-${sbar()}${nav({ back: 'profile', close: true, collapses: false, right: gb('export') })}
+<div class="ambient"><img src="${photoURL('sundowner', 200, 300)}" alt=""></div>
+${sbar()}${nav({ back: 'profile', close: true, collapses: false })}
 <div class="main no-tabs">
   ${NAV_SPACE}
   <div class="gm-moment">
@@ -79,7 +79,7 @@ ${sbar()}${nav({ back: 'profile', close: true, collapses: false, right: gb('expo
     <div class="dsp mt-2">Rooftop regular</div>
     <div class="sb t-2 mt-1 gm-measure">3 rooftops in Westlands since October. 4% of Plansy people in Nairobi hold it.</div>
   </div>
-  <div class="pad mt-6"><div class="gm-trio">${gmProof('lantern', 'Lantern House', '14 Nov · Booked')}${gmProof('kanzi', 'Kanzi Rooftop', '22 Nov · Visited')}${gmProof('skyline', 'Skyline Terrace', 'Last night · Booked')}</div></div>
+  <div class="pad mt-6"><div class="gm-trio">${gmProof('lantern', 'Lantern House', '14 Nov · Booked')}${gmProof('kanzi', 'Kanzi Rooftop', '22 Nov · Visited')}${gmProof('lantern2', 'Skyline Terrace', 'Last night · Booked')}</div></div>
   <div class="mt-6">${grp([
     li({ lead: gmStamp('crown-simple'), title: 'Next: Rooftop royalty', sub: `3 of 6 rooftops<div class="mt-2">${barProgress(.5, '', { size: 'md' })}</div>` }),
     li({ lead: avStack(['Kamau', 'Zara'], 28, { ring: 'var(--surface-alt)' }), title: 'Kamau and Zara have it too', right: btn('Plan a rooftop', { kind: 'plain', size: 'sm', full: false, go: 'new-plan' }) }),
@@ -101,12 +101,13 @@ ${sbar()}${nav({ back: 'tonight', title: 'Challenges' })}
 <div class="main">
   <div class="sb-space"></div>
   ${largeTitle('Challenges', '<div class="subt">December in Nairobi · <b>29 days left</b></div>')}
-  <div class="pad mt-4" data-go="explore">${ph('lantern2', { w: 361, h: 250, cls: 'r-xl gm-hero', scrim: 'strong', inner: `<div class="tl">${tag("This month's big one", { glass: true, icon: 'buildings' })}</div>
+  <div class="pad mt-4" data-go="explore">${ph('lantern', { w: 361, h: 250, cls: 'r-xl gm-hero', scrim: true, pos: 'center 35%', inner: `<div class="tl">${tag("This month's big one", { glass: true, icon: 'buildings' })}</div>
     <div class="ov"><div class="row between gm-end"><div class="grow"><div class="t2">3 new rooftops</div><div class="fn gm-onph">Wanjiru, Kamau and 4,812 in Nairobi joined</div></div>${ringProgress(.34, { size: 56, stroke: 6, inner: '<span class="fn-em tnum">1/3</span>' })}</div></div>` })}</div>
-  <div class="mt-6">${grp(GM_CHALLENGES.map(c => li({ img: c.p, title: c.t, sub: `${c.n} · ${c.r}<div class="mt-2">${barProgress(c.f, '', { size: 'md' })}</div>`, cls: 'gm-ch' })), { head: 'Yours this month', cls: 'img-rows' })}</div>
+  <div class="mt-6">${grp(GM_CHALLENGES.map(c => li({ img: c.p, title: c.t, sub: `${c.n} · ${c.r}<div class="mt-2">${barProgress(c.f, '', { size: 'md' })}</div>`, cls: 'gm-ch', chev: true, go: 'explore' })), { head: 'Yours this month', cls: 'img-rows' })}</div>
   <div class="mt-6">${grp([
     li({ lead: gmStamp('map-pin', 'prim'), title: 'Westlands week', sub: 'November · earned 28 Nov' }),
     li({ lead: gmStamp('chat-circle-text', 'ink'), title: 'Takes in Swahili or Sheng', sub: 'November · earned 19 Nov' }),
+    li({ plainIcon: 'list-bullets', title: 'See all 5', chev: true, go: 'profile' }),
   ], { head: 'Done this year · 5 of 12', cls: 'ico-rows' })}</div>
   <div class="grp-f mt-2">Rewards are Stamps and profile flair, never money or discounts. Places count when you went (Visited, or Booked with Plansy). A Take counts whatever its rating. Venues can't sponsor a challenge.</div>
 </div>${tabbar('home')}${hbar()}`);
@@ -122,29 +123,29 @@ screen('crew-board', { group: 'game', name: 'Crew board: this month' }, () => {
   <div class="pad mt-4">${kitCard(`<div class="gm-pod">${pod.map(([n, r, xp]) => `<div class="p p${r}"><span class="a">${av(n, r === 1 ? 72 : 56)}<span class="rk tnum">${r}</span></span><div class="${r === 1 ? 'hl' : 'fn-em'} mt-3">${n === 'Amani' ? 'You' : n}</div><div class="fn mu tnum">${xp} XP</div>${n === 'Amani' ? `<div class="mt-1">${statusText('Up 2', { tone: 'ok', icon: 'arrow-up' })}</div>` : ''}</div>`).join('')}</div>`, { hero: true })}</div>
   <div class="pad mt-3">${callout({ icon: 'trend-up', tone: 'pri', title: '50 XP to 1st place', body: 'A Take on Skyline Terrace from last night would do it.', action: btn('Write a Take', { kind: 'tinted', size: 'sm', full: false, go: 'take' }) })}</div>
   <div class="mt-6">${grp([
-    li({ avatar: 'Achieng', title: 'Achieng', sub: '2 nights out · 2 Takes' }),
-    li({ avatar: 'Brian', title: 'Brian', sub: '2 nights out · 1 Take' }),
-  ], { head: 'Also out this month', cls: 'av-rows', foot: 'A to Z. Only the top 3 get a place, so nobody comes last.' })}</div>
-  <div class="pad mt-6"><div class="fn-em mu mb-2">Together in December</div>${stats([['14', 'nights out'], ['12', 'Takes'], ['9', 'new places']])}<div class="fn mu mt-2">Your crew's best month yet.</div></div>
+    li({ avatar: 'Achieng', title: 'Achieng' }),
+    li({ avatar: 'Brian', title: 'Brian' }),
+  ], { head: 'Also out with the crew this month', cls: 'av-rows', foot: 'A to Z, no counts. Only the top 3 get a place, so nobody comes last.' })}</div>
+  <div class="mt-6">${grp([`<div class="pad">${stats([['14', 'nights out'], ['12', 'Takes'], ['9', 'new places']])}</div>`], { head: 'Together in December', foot: "Your crew's best month yet." })}</div>
   <div class="grp-f mt-4">Only your crew sees this board. It counts what each person already shares with the crew. Leave the board any time in Settings; you stay in the crew.</div>
 </div>${tabbar('plan')}${hbar()}`;
 });
 
 /* ================= Tonight's drop (5pm, unwrapped) ================= */
 screen('drop', { group: 'game', name: "Tonight's drop: unwrapped at 5pm", cls: 'plain' }, () => `
-<div class="ambient"><img src="${photoURL('jazz', 200, 300)}" alt=""></div>
+<div class="ambient"><img src="${photoURL('kanzi', 200, 300)}" alt=""></div>
 ${sbar()}${nav({ back: 'tonight', close: true, collapses: false, right: gb('dots-three') })}
 <div class="main no-tabs">
   ${NAV_SPACE}
   <div class="pad row between gm-end"><div><div class="fn mu">Tue 2 Dec · opened 5:02pm</div><div class="t1">Tonight's drop</div></div>${tag('6 days in a row', { icon: 'gift' })}</div>
-  <div class="pad mt-4">${kitCard(`${ph('jazz', { w: 361, h: 240, cls: 'gm-dropph', scrim: true, inner: `<div class="ov"><div class="t2">Jazz on the Terrace</div><div class="fn gm-onph">Mercato Verde · Kilimani · 7:30pm · Free · 14 min</div></div>` })}
+  <div class="pad mt-4">${kitCard(`${ph('sundowner', { w: 361, h: 240, cls: 'gm-dropph', scrim: true, inner: `<div class="ov"><div class="t2">Jazz on the Terrace</div><div class="fn gm-onph">Mercato Verde · Kilimani · 7:30pm · Free · 14 min away</div></div>` })}
     <div class="gm-in">
       ${tillyLine('You saved 2 live music spots this month and haven\'t been to Mercato Verde. <b>Achieng is going.</b>')}
       <div class="mt-3">${statusText('Hours checked today · no booking needed', { tone: 'ok', icon: 'seal-check' })}</div>
       <div class="fn t-2 mt-1">Counts for your challenge "Live music, twice"</div>
     </div>`, { hero: true, pad: 'flush', raised: true })}</div>
   <div class="mt-6">${grp([
-    li({ lead: gmWrapped('xs'), title: 'Next drop tomorrow, 5pm', sub: 'One a day, no extras · in 23h 58m' }),
+    li({ lead: gmWrapped('xs'), title: 'Next drop tomorrow, 5pm', sub: 'One a day, no extras · in 22h 18m' }),
   ], { cls: 'ico-rows' })}</div>
   <div class="pad mt-6"><div class="row between"><span class="fn-em mu">Your last drops</span><span class="fn mu">2 of 6 you went to</span></div>
     <div class="gm-hist mt-2">${[['saffronDish', 'Biryani night', 'Mon', 0], ['bar', 'Copper Pot', 'Sun · went', 1], ['thornhill', 'Garden brunch', 'Sat · went', 1], ['openmic', 'Open mic', 'Fri', 0]].map(([p, t, d, w]) => gmProof(p, t, d, w)).join('')}</div></div>
@@ -176,11 +177,11 @@ ${composer({ placeholder: 'Add a comment', plus: false })}`);
 
 /* ================= Today feed, live ================= */
 screen('feed-live', { group: 'game', name: 'Today feed: live, new from friends, drop and challenge inline', cls: 'scrolled' }, () => `
-${sbar()}${nav({ title: homeTitle(), right: `<div class="row gap-2">${chip(`${gmFlame()}<span class="tnum">3</span>`, { glass: true, go: 'streak' })}${meBtn()}</div>` })}
+${sbar(false, '3:48')}${nav({ title: homeTitle(), right: `<div class="row gap-2">${chip(`${gmFlame()}<span class="tnum">3</span>`, { glass: true, go: 'streak' })}${meBtn()}</div>` })}
 <div class="gm-newpill">${btn(`${avStack(['Wanjiru', 'Kamau', 'Nia'], 20, { ring: 'var(--primary-fill)' })}3 new from friends`, { size: 'sm', full: false, iconAfter: 'arrow-up' })}</div>
 <div class="main">
   <div class="sb-space"></div><div class="gm-feedsp"></div>
-  <div class="pad">${kitCard(`<div class="row gap-3"><div class="grow"><div class="row gap-2">${tag('Live', { tone: 'live' })}<span class="hl"><span class="tnum">12</span> friends out tonight</span></div><div class="fn mu mt-1">Westlands 7 · Kilimani 3 · CBD 2</div></div>${avStack(['Wanjiru', 'Kamau', 'Zara', 'Dev', 'Nia'], 28, { max: 3, ring: 'var(--card)' })}</div>`)}</div>
+  <div class="pad">${kitCard(`<div class="row gap-3"><div class="grow"><div class="row gap-2">${tag('Live', { tone: 'live' })}<span class="hl"><span class="tnum">12</span> friends out tonight</span></div><div class="fn mu mt-1">Westlands 7 · Kilimani 3 · CBD 2</div></div>${avStack(['Wanjiru', 'Kamau', 'Zara', 'Dev', 'Nia'], 28, { max: 3, more: 7, ring: 'var(--card)' })}</div>`)}</div>
   <div class="pad mt-3">${kitCard(`<div class="row gap-4">${gmWrapped('sm')}<div class="grow"><div class="fn mu">Tonight's drop · 6 days in a row</div><div class="hl mt-1">A surprise pick, just for you</div><div class="mt-2">${countdown('Opens at 5pm', 'in 1h 12m')}</div></div></div>`, { go: 'drop-wrapped' })}</div>
   <div class="mt-6">${shelfHead('From your friends', 'See all', 'seen')}</div>
   <div class="pad">${kitCard(`
@@ -189,7 +190,7 @@ ${sbar()}${nav({ title: homeTitle(), right: `<div class="row gap-2">${chip(`${gm
     <div class="sb mt-3">The passion fruit mojito is the move. Get there by 6 for the rail.</div>
     <div class="row gap-2 mt-3">${gmReact('Yummy', 'heart', 13, true, false, 'sm')}${gmReact('Helpful', 'thumbs-up', 4, false, false, 'sm')}<span class="grow"></span>${gmReact('', 'bookmark-simple', '', false, false, 'sm')}</div>`, { go: 'reactions' })}</div>
   <div class="pad mt-3">${kitCard(`<div class="row gap-3">${withBadge(av('Wanjiru', 40), 'fire', 'var(--warning)')}<div class="grow"><div class="hl">Wanjiru's crew hit 5 Fridays</div><div class="fn mu">Lantern House last Friday</div></div>${gmReact('', 'hands-clapping', 8, false, false, 'sm')}</div>`)}</div>
-  <div class="pad mt-3">${kitCard(`<div class="row gap-3">${ringProgress(.34, { size: 48, stroke: 5, inner: `<span class="gm-ricon">${I('buildings')}</span>` })}<div class="grow"><div class="fn mu">December challenge · 1 of 3</div><div class="hl">3 new rooftops</div><div class="fn t-2">Kanzi Rooftop is 12 min away and new to you.</div></div>${I('caret-right', 'mu')}</div>`, { go: 'challenges' })}</div>
+  <div class="pad mt-3">${kitCard(`<div class="row gap-3">${ringProgress(.34, { size: 48, stroke: 5, inner: `<span class="gm-ricon">${I('buildings')}</span>` })}<div class="grow"><div class="fn mu">December challenge · 1 of 3</div><div class="hl">3 new rooftops</div><div class="fn t-2">Vista Rooftop is 12 min away and new to you.</div></div>${I('caret-right', 'mu')}</div>`, { go: 'challenges' })}</div>
   <div class="mt-3">${grp([
     li({ avatar: 'Kamau', title: 'Kamau earned <b class="semi">Night owl</b>', sub: '5 nights out after 10pm · 40m', right: gmReact('', 'hands-clapping', 5, false, false, 'sm') }),
     li({ avatar: 'Nia', title: 'Nia is going to Salsa Social', sub: 'Thu 8pm · Kilimani · 3 friends going', go: 'event', right: ph('salsa', { w: 44, h: 44, cls: 'thumb' }) }),
@@ -248,7 +249,7 @@ const GM_STATES = {
   'feed-live': { name: 'Today feed', tab: 'home', shell: b => `${nav({ title: homeTitle(), right: meBtn() })}<div class="main"><div class="sb-space"></div>${largeTitle(homeTitle())}${b}</div>`,
     empty: { icon: 'moon-stars', title: 'Quiet tonight', body: 'None of your friends share their nights out yet. Invite your crew and their Takes show up here.', action: btn('Invite your crew', { size: 'md', full: false, go: 'invite' }) },
     loading: `<div class="pad mt-4">${kitCard(skeleton('text'))}</div><div class="pad mt-3">${kitCard(`<span class="skel ph gm-skfeed"></span><div class="mt-3">${skeleton('text')}</div>`)}</div>`,
-    error: { title: "Couldn't refresh Today", body: 'Showing what was saved at 4:12pm. Pull down to try again.' } },
+    error: { title: "Couldn't refresh Today", body: 'Showing what was saved at 3:12pm. Pull down to try again.' } },
   level: { name: 'Your level', tab: 'me', shell: b => `${nav({ back: 'me', title: 'Your level' })}<div class="main">${NAV_SPACE}${b}</div>`,
     empty: { icon: 'map-pin', title: 'New to Kilimani', body: 'Levels are per area, so you start fresh here. Your first night out in Kilimani gets you going.', action: btn('See Westlands, level 7', { kind: 'tinted', size: 'md', full: false, go: 'level' }) },
     loading: `<div class="gm-lvl"><span class="skel gm-skring"></span><span class="skel t gm-skline mt-4"></span></div><div class="mt-6">${skeleton('row', { n: 4 })}</div>`,
@@ -281,7 +282,7 @@ screen('level-error', ...gmState('level', 'error'));
 
 /* the drop before 5pm: wrapped, one honest countdown (the feed card opens this) */
 screen('drop-wrapped', { group: 'game', name: "Tonight's drop: wrapped till 5pm", cls: 'plain' }, () => `
-${sbar()}${nav({ back: 'feed-live', close: true, collapses: false })}
+${sbar(false, '3:48')}${nav({ back: 'feed-live', close: true, collapses: false })}
 <div class="main no-tabs">
   ${NAV_SPACE}
   <div class="pad"><div class="fn mu">Tue 2 Dec</div><div class="t1">Tonight's drop</div></div>

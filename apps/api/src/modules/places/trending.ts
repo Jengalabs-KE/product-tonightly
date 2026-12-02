@@ -117,10 +117,17 @@ export async function trendingFeed(deps: Deps, viewer: string | null, cityId: st
   });
 }
 
+/** Where Plansy starts (CLAUDE.md): the city when a request names none. */
+const LAUNCH_CITY = "nairobi";
+
 export const trendingHandlers = {
   getTrending: handler("getTrending", async ({ deps, auth, query }) => {
-    const items = await trendingFeed(deps, auth?.userId ?? null, query.cityId, query.kind, query.limit);
-    return { kind: query.kind, cityId: query.cityId, items };
+    const [c] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<{ id: string }[]>`
+      select id from public.cities
+       where ${query.cityId ? tx`id = ${query.cityId}` : tx`slug = ${query.city ?? LAUNCH_CITY}`}`);
+    if (!c) throw notFound("We don't know that city.");
+    const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit);
+    return { kind: query.kind, cityId: c.id, items };
   }),
 
   staffTrendingQueue: handler("staffTrendingQueue", async ({ deps, query }) => {

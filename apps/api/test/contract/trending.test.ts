@@ -127,6 +127,11 @@ describe("Trending now", () => {
 
   it("asks for a city and a kind, and only staff may run the job", async () => {
     await expectApiError(caller(env).client.call("getTrending", { query: { cityId: "nope", kind: "place" } as never }), 400);
+    await expectApiError(caller(env).client.call("getTrending", { query: { city: "atlantis", kind: "place" } }), 404);
+    // With no city named, the launch city (Nairobi).
+    const nbo = await caller(env).client.call("getTrending", { query: { kind: "place" } });
+    const [n] = await env.admin.sql<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
+    expect(nbo.cityId).toBe(n!.id);
     await expectApiError(caller(env).client.call("getTrending", { query: { cityId: randomUUID(), kind: "party" } as never }), 400);
     const curator = await staff("curator");
     await expectApiError(curator.client.call("staffTrendingRefresh", {}), 403);

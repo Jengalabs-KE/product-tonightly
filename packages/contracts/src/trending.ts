@@ -11,8 +11,10 @@ export const TrendingKind = z.enum(["place", "event"]);
 export const TrendingSignal = z.enum(["save", "take", "rsvp", "link_out", "buzz_mention", "new_source"]);
 export const TrendingReason = z.object({ signal: TrendingSignal, count: z.number().int().nonnegative() });
 
+/** The city by id or by slug ("nairobi"); with neither, the launch city. */
 export const TrendingQuery = z.strictObject({
-  cityId: Uuid,
+  cityId: Uuid.optional(),
+  city: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(),
   kind: TrendingKind,
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

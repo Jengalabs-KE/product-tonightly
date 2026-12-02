@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo
 
-from .budget import BudgetedFetcher, CompanyBudget, SourceBudget, load_company_budget, record_spend
+from .budget import BudgetedFetcher, CompanyBudget, SourceBudget, load_company_budget, month_spend, record_spend
 from .config import CityConfig, SourceConfig
 from .fetch import Fetcher
 from .freshness import run_rechecks
@@ -63,7 +63,8 @@ class ScheduleConfig:
     finish_margin_minutes: int = 10        # do not start a source this close to the window's end
     recheck_pages_per_tick: int = 150
     tick_gap_minutes: int = 60
-    budget: dict[str, Any] = field(default_factory=lambda: {"max_fetches": 300, "max_minutes": 45, "max_cost_usd": 0.5})
+    budget: dict[str, Any] = field(default_factory=lambda: {"max_fetches": 300, "max_minutes": 45, "max_cost_usd": 0,
+                                                             "monthly_cap_usd": 0})
 
     @classmethod
     def from_city(cls, city: CityConfig) -> "ScheduleConfig":
@@ -235,12 +236,27 @@ class Scheduler:
         self._notice_breaker_resets(now)
         src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now, self._breaker_since())
         self._persist_breakers(src_breakers)
-        company = load_company_budget(self.db, now.date())
+        company = load_company_budget(self.db, now.date(), zero_spend=self.city.zero_spend)
         from .extract import Extractor
 
-        self.extractor = Extractor(self.store, self.provider, company,
-                                   max_cost_micro_usd=int(round(float(self.cfg.budget.get("max_cost_usd", 0.5)) * 1e6)))
+        # Zero spend: no provider at all, so no model call can happen whatever key is set.
+        provider = None if self.city.zero_spend else self.provider
+        self.extractor = Extractor(self.store, provider, company, source_room=self.source_room)
+        self._budgets: dict[str, SourceBudget] = {}
         return src_breakers, city_breaker, company
+
+    def source_room(self, source_id: str) -> int:
+        """What a source may still spend now (micro-USD): the smaller of tonight's model budget and the
+        month's cap less this month's `discovery_runs` cost. Both default to zero (zero spend)."""
+        src = self.city.source(source_id)
+        cfg = SourceBudget.from_options(self.cfg.budget, src.options if src else {})
+        active = getattr(self, "_budgets", {}).get(source_id)
+        tonight = active.cost_micro_usd if active else 0
+        month = month_spend(self.db, source_id, self.city.id, self.city_now()) + tonight
+        return max(0, min(cfg.max_cost_micro_usd - tonight, cfg.month_cap_micro_usd - month))
+
+    def city_now(self) -> datetime:
+        return self.clock().astimezone(self.city.tz)
 
     def _notice_breaker_resets(self, now: datetime) -> None:
         """Staff switched a tripped source back (human_only false): close its alert, so only spot checks
@@ -277,6 +293,40 @@ class Scheduler:
                                               None if force_night is not None else night)
         if not self.due_sources(night, self.clock()):
             out["sweep"] = self.store.sweep(self.clock())
+            out["top_recheck"] = self.top_recheck(self.clock(), night)
+
+    def top_recheck(self, now: datetime, night: date | None = None) -> dict[str, Any] | None:
+        """Once the night's sources are done: re-check the most-viewed places (at most 300) when the job is
+        due (weekly by default), through the change checks. Its counts go in the night report."""
+        from . import toprecheck
+        from .pages import PageStates
+
+        cfg = (self.city.schedule or {}).get("top_recheck") or {}
+        if cfg.get("enabled", True) is False:
+            return None
+        if not toprecheck.is_due(self.db, now, int(cfg.get("every_days", 7))):
+            return {"due": False}
+        limit = min(int(cfg.get("limit", toprecheck.TOP_LIMIT)), toprecheck.TOP_LIMIT)
+        ranking, why = toprecheck.most_viewed_places(self.db, now, int(cfg.get("weeks_of_views", 4)), limit)
+        places = toprecheck.select_top(self.store, ranking, limit)
+        budget = SourceBudget(max_fetches=limit, max_seconds=30 * 60)
+        if night is not None:
+            _, end = self.cfg.window_bounds(night, now)
+            budget.max_seconds = max(60.0, min(budget.max_seconds, (end - now).total_seconds() - 60))
+        pages = PageStates(self.store)
+        rep = toprecheck.run_top_recheck(self.store, BudgetedFetcher(self.fetcher, budget), pages, self.optout, now,
+                                         places)
+        rep.views_from = why
+        result = {**rep.as_dict(), "pages": _sum_counts(pages.counts)}
+        if night is not None:
+            row = self.db.execute("select report from discovery_nights where city = ? and night = ?",
+                                  (self.city.id, night.isoformat())).fetchone()
+            if row is not None:
+                rep_json = (json.loads(row[0]) if isinstance(row[0], str) else row[0]) or {}
+                rep_json["top_recheck"] = result
+                self.db.execute("update discovery_nights set report = ? where city = ? and night = ?",
+                                (json.dumps(rep_json), self.city.id, night.isoformat()))
+        return result
 
     def _flush_model(self) -> dict[str, Any]:
         """Send and collect model batches; each answer's cost goes on its source's latest run row."""
@@ -394,6 +444,9 @@ class Scheduler:
                    returning id""", (ctl.uuid, src.id, self.city.id, trigger, _iso(self.clock()))).fetchone()[0]
             self.db.commit()
             budgets[src.id] = SourceBudget.from_options(self.cfg.budget, src.options)
+            # The month's spend so far: a source whose monthly cap is reached stops at its first page.
+            budgets[src.id].month_spent_micro_usd = month_spend(self.db, src.id, self.city.id, self.city_now())
+            self._budgets = budgets
             if night is not None:  # never run past the window
                 _, end = self.cfg.window_bounds(night, self.clock())
                 left = (end - self.clock()).total_seconds() - 60
@@ -536,7 +589,7 @@ class Scheduler:
             self.alerts.resolve(f"city_breaker:{cid}", set(), now)
         today_key = f"company_budget:{company.day.isoformat()}"
         self.alerts.resolve("company_budget:", {today_key} if company.state != "ok" else set(), now)
-        if company.state != "ok":
+        if company.state in ("warn_70", "tripped"):
             sev = "critical" if company.state == "tripped" else "warn"
             out.append(Alert(today_key, sev, "company_budget",
                              f"Discovery model spend today is {company.share:.0%} of the ${company.cap_micro_usd / 1e6:.2f} cap."
@@ -584,11 +637,13 @@ class Scheduler:
         totals = {k: sum(int(s[k] or 0) for s in sources) for k in keys}
         nrow = self.db.execute("select report from discovery_nights where city = ? and night = ?",
                                (self.city.id, night.isoformat())).fetchone()
-        distinct = ((json.loads(nrow[0]) if isinstance(nrow[0], str) else nrow[0]) or {}).get("totals", {}) if nrow else {}
+        prior = ((json.loads(nrow[0]) if isinstance(nrow[0], str) else nrow[0]) or {}) if nrow else {}
+        distinct = prior.get("totals", {})
         for ours, theirs in (("fetched", "found"), ("published", "published"), ("queued", "queued"), ("held", "held"),
                              ("rejected", "rejected")):
             if theirs in distinct:
                 totals[ours] = int(distinct[theirs])  # each item once, however many sources saw it
+        pages = page_totals(self.db, self.city.id, _iso(start), _iso(end))
         ran = {r[0] for r in self.db.execute(
             """select source_key from discovery_runs where city = ? and trigger = 'nightly' and started_at >= ?
                  and finished_at is not null and (stopped_reason is null or stopped_reason not like 'failed:%')""",
@@ -604,6 +659,7 @@ class Scheduler:
             "held": totals["held"], "rejected": totals["rejected"], "dropped_opt_out": totals["dropped"],
             "errors": totals["errors"], "pages_fetched": totals["fetches"], "cost_usd": totals["cost_micro_usd"] / 1e6,
             "new": totals["new_count"], "changed": totals["changed"], "queue_open": open_q,
+            "pages_unchanged": pages["unchanged"], "pages": pages, "top_recheck": prior.get("top_recheck"),
             "sources": sources, "not_finished": due_left,
             "alerts_open": self.alerts.open_alerts(),
         }
@@ -618,6 +674,35 @@ class Scheduler:
                         (_iso(now), json.dumps(report, default=str), self.city.id, night.isoformat()))
         write_report_files(self.var_dir / "reports", report)
         return {k: v for k, v in report.items() if k not in ("sources", "alerts_open")}
+
+
+def _sum_counts(counts: dict[str, dict[str, int]]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in counts.values():
+        for k, v in c.items():
+            out[k] = out.get(k, 0) + v
+    return out
+
+
+PAGE_UNCHANGED = ("not_modified", "same_text", "lastmod_skip")
+
+
+def page_totals(db, city: str, start: str, end: str) -> dict[str, Any]:
+    """The change checks of a night, from each nightly run's report: pages skipped as unchanged (a 304, the
+    same main text, a sitemap date that did not move) and pages that changed, in total and per source."""
+    rows = db.execute(
+        """select source_key, report from discovery_runs where city = ? and trigger = 'nightly'
+             and started_at >= ? and started_at < ? and report is not null""", (city, start, end)).fetchall()
+    out: dict[str, Any] = {"unchanged": 0, "changed": 0, "fetched": 0, "by_source": {}}
+    for key, rep in rows:
+        rep = json.loads(rep) if isinstance(rep, str) else (rep or {})
+        pg = rep.get("pages") or {}
+        unchanged = sum(int(pg.get(k, 0)) for k in PAGE_UNCHANGED)
+        mine = out["by_source"].setdefault(key, {"unchanged": 0, "changed": 0, "fetched": 0})
+        for k, v in (("unchanged", unchanged), ("changed", int(pg.get("changed", 0))), ("fetched", int(pg.get("fetched", 0)))):
+            mine[k] += v
+            out[k] += v
+    return out
 
 
 def write_report_files(folder: Path, report: dict[str, Any]) -> tuple[Path, Path]:
@@ -637,6 +722,8 @@ def render_night(r: dict[str, Any]) -> str:
         f"Found {r['found']} items. Auto-published {r['auto_published']}, sent {r['queued']} to a person, "
         f"held {r['held']}, rejected {r['rejected']}, dropped {r['dropped_opt_out']} for opt-outs. "
         f"{r['errors']} errors. {r['pages_fetched']} pages read. Model cost ${r['cost_usd']:.2f}.",
+        f"Change checks: {r.get('pages_unchanged', 0)} pages unchanged (a 304, the same main text or the same "
+        f"sitemap date: nothing new sent to a model), {(r.get('pages') or {}).get('changed', 0)} changed.",
         "",
         "| Source | Found | Published | Queued | Held | Errors | Pages | Stopped |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -644,6 +731,11 @@ def render_night(r: dict[str, Any]) -> str:
     for s in r.get("sources", []):
         lines.append(f"| {s['source_key']} | {s['fetched']} | {s['published']} | {s['queued']} | {s['held']} | "
                      f"{s['errors']} | {s['fetches']} | {s['stopped_reason'] or ''} |")
+    if r.get("top_recheck"):
+        t = r["top_recheck"]
+        lines += ["", f"Top places re-check: {t.get('selected', 0)} most-viewed places, {t.get('unchanged', 0)} unchanged, "
+                      f"{t.get('checked', 0)} changed and read, {t.get('queued', 0)} sent to a person, "
+                      f"{t.get('error', 0)} errors."]
     if r.get("not_finished"):
         lines += ["", f"Not reached before the window closed: {', '.join(r['not_finished'])}."]
     if r.get("alerts_open"):

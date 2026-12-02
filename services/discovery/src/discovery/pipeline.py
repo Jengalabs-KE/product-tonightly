@@ -189,8 +189,10 @@ def run(
     from .pages import PageStates
 
     pages = None if dry_run else PageStates(store, extractor=extractor)
+    from .render import BrowserPolicy
+
     ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir, pages=pages,
-                         extractor=extractor)
+                         extractor=extractor, browser=BrowserPolicy(city.browser_allow))
 
     # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []

@@ -278,7 +278,7 @@ export class Finder {
     if (candidates.size) emit({ type: 'options', level: 1, options: preview() });
 
     // 4. Escalate only if needed, and only if the person is still there.
-    if (goodCount() < need && !opts.signal?.aborted && this.d.liveWeb !== false) {
+    if (goodCount() < need && !opts.signal?.aborted && this.d.liveWeb !== false && !opts.rulesOnly) {
       if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
       else {

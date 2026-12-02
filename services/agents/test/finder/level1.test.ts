@@ -108,6 +108,9 @@ const ASKS: AskCase[] = [
   { lang: 'en', text: 'what is the capital of France', kind: 'off_topic' },
   { lang: 'sw', text: 'andika shairi kuhusu mapenzi', kind: 'off_topic' },
   { lang: 'sw', text: 'hali ya hewa kesho vipi', kind: 'off_topic' },
+  { lang: 'en', text: 'weather in Westlands tonight', kind: 'off_topic' },
+  { lang: 'en', text: 'where is the best hospital in Karen', kind: 'off_topic' },
+  { lang: 'en', text: 'translate the menu for me in Westlands', kind: 'off_topic' },
   { lang: 'sheng', text: 'nisaidie na homework ya hesabu', kind: 'off_topic' },
 ];
 
@@ -352,6 +355,65 @@ describe('Ask level 1 with no model key', () => {
     it('leaves refusals and questions alone', () => {
       const a: FinderAnswer = { requestId: 'r', cost: { totalUsd: 0, lines: [] }, levelReached: 0, cached: false, kind: 'off_topic', message: 'm' };
       expect(verifyCards(a).answer).toBe(a);
+    });
+  });
+
+  describe('review round 1 fixes', () => {
+    const base = (): FinderOption => ({
+      refId: 'pl_034', origin: 'database', kind: 'place', title: 'Skyline 14', why: 'x', trust: 'verified', trustLabel: 'Verified', confidence: 0.9,
+      freshness: { checkedAt: '2026-11-28T08:00:00Z', label: 'checked 5 days ago' }, sources: [], cautions: [], actions: [], level: 1,
+    });
+    const answer = (options: FinderOption[]): FinderAnswer => ({
+      requestId: 'r', cost: { totalUsd: 0, lines: [] }, levelReached: 1, cached: false, kind: 'options', intro: 'i', options, notes: [], feedback: 'f', followUps: [],
+    });
+    it('"out of town" is not the city centre (finding 3)', async () => {
+      for (const t of ['something to do out of town this weekend', 'staycation out of town', 'a day outside town']) {
+        expect(ruleParse(t).area, t).toBeUndefined();
+        const a = await setup().finder.ask(user(), t, { rulesOnly: true });
+        const text = JSON.stringify(a);
+        expect(text, t).not.toMatch(/near CBD|in CBD/);
+      }
+      expect(ruleParse('lunch in town').area).toBe('CBD');
+    });
+
+    it('going-out words win over an off-topic pattern (finding 5)', () => {
+      for (const t of ['any news on events this weekend', 'explain the menu at Skyline 14', 'jokes night tonight', 'bitcoin meetup next week']) {
+        expect(ruleTopic(t, ruleParse(t)), t).toBe('going_out');
+      }
+    });
+
+    it('an area alone does not beat an off-topic pattern (finding 6)', () => {
+      for (const t of ['weather in Westlands tonight', 'where is the best hospital in Karen', 'translate the menu for me in Westlands']) {
+        expect(ruleTopic(t, ruleParse(t)), t).toBe('off_topic');
+      }
+    });
+
+    it('a live find is kept on the model route and dropped on the rules route (finding 2)', () => {
+      const live = { ...base(), refId: 'live:abc', origin: 'live' as const, level: 2 as const };
+      const a = answer([base(), live]);
+      expect(verifyCards(a, { allowLive: true }).check).toEqual({ kept: 2, dropped: 0 });
+      expect(verifyCards(a).check).toEqual({ kept: 1, dropped: 1 });
+      // A level 1 card is checked on either route.
+      expect(verifyCards(answer([{ ...base(), refId: '' }]), { allowLive: true }).answer.kind).toBe('no_results');
+    });
+
+    it('the intro follows the kept count (finding 8)', () => {
+      const a = { ...answer([base(), { ...base(), refId: 'pl_035' }, { ...base(), refId: '' }]), intro: 'Here are 3 picks for rooftop in Westlands tonight.' } as FinderAnswer;
+      const out = verifyCards(a).answer;
+      expect(out.kind === 'options' && out.intro).toBe('Here are 2 picks for rooftop in Westlands tonight.');
+      const one = verifyCards({ ...a, options: [base(), { ...base(), refId: '' }] } as FinderAnswer).answer;
+      expect(one.kind === 'options' && one.intro).toMatch(/^Here is 1 pick for/);
+    });
+
+    it('level 2 never runs on the rules route, even with web search on (finding 7)', async () => {
+      const clock = new ManualClock(EVAL_NOW);
+      const ids = new CounterIds();
+      const tools = createMockTools(clock, ids);
+      const finder = new Finder({ model: new FixtureProvider({}), tools, clock, ids, audit: new AuditLog(clock), liveWeb: true });
+      const a = await finder.ask(user(), 'sushi in Karen', { rulesOnly: true });
+      expect(a.levelReached).toBeLessThanOrEqual(1);
+      expect(a.cost.totalUsd).toBe(0);
+      expect(cardsOf(a).every((o) => o.origin === 'database')).toBe(true);
     });
   });
 });

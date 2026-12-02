@@ -198,7 +198,10 @@ function areaFromText(lower: string, vocab: RuleVocabulary): string | undefined 
   const direct = vocab.areas.find((a) => hasWord(lower, a));
   if (direct) return direct;
   for (const [alias, name] of Object.entries(AREA_ALIASES)) {
-    if (hasWord(lower, alias) && vocab.areas.includes(name)) return name;
+    if (!hasWord(lower, alias) || !vocab.areas.includes(name)) continue;
+    // "out of town" and "outside town" mean a trip away, not the city centre.
+    if (alias === 'town' && /\b(?:out\s+of|outside|away\s+from)\s+(?:the\s+)?town\b/.test(lower)) continue;
+    return name;
   }
   return undefined;
 }

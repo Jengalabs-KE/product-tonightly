@@ -36,7 +36,7 @@ const OFF_TOPIC: RegExp[] = [
   // News, money, politics
   /\b(?:news|election|elections|politics|political|president|parliament|bitcoin|crypto|stocks?|shares|forex|exchange rate|dollar rate|inflation|tax return|kra pin)\b/i,
   // Health, law, weather
-  /\b(?:diagnos[ei]s?|symptoms?|medicine|medication|prescription|pregnan(?:t|cy)|lawyer|legal advice|sue|divorce|weather|forecast)\b/i,
+  /\b(?:diagnos[ei]s?|symptoms?|medicine|medication|prescription|pregnan(?:t|cy)|lawyer|legal advice|sue|divorce|weather|forecast|hospitals?|clinics?|pharmacy|doctors?)\b/i,
   // Swahili and Sheng
   /\b(?:andika|tunga)\s+(?:shairi|insha|hadithi|barua|wimbo|nyimbo|code)\b/i,
   /\b(?:shairi|insha|hadithi|kazi ya shule|homework|mtihani|mitihani|hesabu|fizikia|kemia|biolojia)\b/i,
@@ -51,13 +51,31 @@ const OFF_TOPIC: RegExp[] = [
  * everything else ("hello", "something fun") is a question back, never a refusal.
  */
 export function ruleTopic(text: string, parsed: StructuredQuery): RuleTopic {
-  if (searchable(parsed)) return 'going_out';
+  // Something to search on other than an area: going out.
+  if (searchable(parsed) && (parsed.tags.length > 0 || parsed.venueName || parsed.categories.length > 0)) return 'going_out';
+  // Event, when and venue words: going out, whatever else the Ask says.
+  if (GOING_OUT_WORDS.test(text)) return 'going_out';
+  // An area on its own is not enough to search: an out-of-scope match wins ("weather in Westlands").
   return OFF_TOPIC.some((re) => re.test(text)) ? 'off_topic' : 'going_out';
 }
+
+/** Words that mean a night out even when an out-of-scope word is in the Ask ("jokes night", "bitcoin meetup"). */
+const GOING_OUT_WORDS = /\b(?:events?|nights?|meet-?ups?|parties|party|gigs?|concerts?|matukio|menu (?:at|of|for the)|usiku wa)\b/i;
 
 /** A hub record: a place or event id from our database, never a live find. */
 export function isHubCard(o: FinderOption): boolean {
   return o.origin === 'database' && o.level === 1 && o.refId.length > 0 && !o.refId.startsWith('live:') && Number.isFinite(Date.parse(o.freshness?.checkedAt ?? ''));
+}
+
+/** A level 1 card must be a hub record. A live find (level 2 or 3) is checked by the finder's own grounding, not here. */
+export function cardPasses(o: FinderOption, allowLive: boolean): boolean {
+  if (o.level === 1) return isHubCard(o);
+  return allowLive && o.origin === 'live' && o.refId.length > 0;
+}
+
+/** "Here are 5 picks for ..." with the number of cards actually kept. */
+function introForCount(intro: string, n: number): string {
+  return intro.replace(/^Here (?:is 1 pick|are \d+ picks)/, n === 1 ? 'Here is 1 pick' : `Here are ${n} picks`);
 }
 
 /** What `verifyCards` took out, for the run log. */
@@ -67,16 +85,17 @@ export interface CardCheck {
 }
 
 /**
- * The card check. Every option that is not a hub record with its checked date is dropped. If that
+ * The card check. On the rules route (`allowLive` false) every option that is not a hub record with its checked date is dropped. On the model route a live find (level 2 or 3) that the finder's own grounding let through is kept; a level 1 card is always checked. If that
  * leaves a list with no cards, the answer becomes the plain "nothing on our list yet", with no
  * invented place in its place.
  */
-export function verifyCards(a: FinderAnswer): { answer: FinderAnswer; check: CardCheck } {
+export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {}): { answer: FinderAnswer; check: CardCheck } {
+  const allowLive = opts.allowLive === true;
   if (a.kind === 'options') {
-    const options = a.options.filter(isHubCard);
+    const options = a.options.filter((o) => cardPasses(o, allowLive));
     const check = { kept: options.length, dropped: a.options.length - options.length };
     if (check.dropped === 0) return { answer: a, check };
-    if (options.length) return { answer: { ...a, options }, check };
+    if (options.length) return { answer: { ...a, options, intro: introForCount(a.intro, options.length) }, check };
     return {
       check,
       answer: {
@@ -86,7 +105,7 @@ export function verifyCards(a: FinderAnswer): { answer: FinderAnswer; check: Car
     };
   }
   if (a.kind === 'no_results') {
-    const closest = a.closest.filter(isHubCard);
+    const closest = a.closest.filter((o) => cardPasses(o, allowLive));
     const check = { kept: closest.length, dropped: a.closest.length - closest.length };
     if (check.dropped === 0) return { answer: a, check };
     return { answer: { ...a, closest, message: closest.length ? a.message : NOTHING_YET }, check };

@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiCallError, CreatePartyBody, createClient, PartyPreview as PreviewSchema, PartyView as ViewSchema } from "@tonightly/contracts";
 import { rsvpProblem } from "../../_lib/party";
-import { createBody, draftProblem, fromClocks, newDraft, partyInvite, partyLink, toClock } from "../_lib/create";
-import { partyCalls, stageOf, WrongPartyError, type GuestCall, type PartyView } from "../_lib/guest";
+import { createBody, withQuestion, draftProblem, fromClocks, newDraft, partyInvite, partyLink, toClock } from "../_lib/create";
+import { keepAnswers, partyCalls, stageOf, WrongPartyError, type GuestCall, type PartyView } from "../_lib/guest";
 import { _clearPartyPreviewCache, getPartyPreview, isPartyCode } from "../_lib/server";
 
 const PLAN = "0b8f2b5e-3c1d-4a2b-9c8d-7e6f5a4b3c2d";
@@ -175,5 +175,30 @@ describe("hosting a party on the web (createParty)", () => {
     const text = partyInvite("Amani", v.party.title, "Sat 5 Jan, 7pm", link);
     expect(text).toBe(`Amani invited you to Amani's 30th, Sat 5 Jan, 7pm. RSVP here, no app needed: ${link}`);
     expect(text).not.toMatch(/Fixture Court/);
+  });
+});
+
+describe("review round 1 fixes", () => {
+  it("a guest who answered can open the party when the link is off: getMyParty by id, no link code, no address in the list", async () => {
+    const calls: Array<{ name: string; req: unknown }> = [];
+    const call: GuestCall = (async (name: string, req: unknown) => {
+      calls.push({ name, req });
+      return view({ rsvp: { answer: "going", accepted: true, declined: false, answers: {}, plusOnes: 0, updatedAt: "2030-01-01T00:00:00Z" }, address: "Hse 5" });
+    }) as GuestCall;
+    const v = await partyCalls(call, { planId: PLAN, code: "" }).view();
+    expect(v.address).toBe("Hse 5");
+    expect(calls[0]).toEqual({ name: "getMyParty", req: { params: { planId: PLAN }, query: {} } });
+  });
+
+  it("answers to a question the host removed or reworded are dropped before the check and the send", () => {
+    const kept = keepAnswers(["Food?"], { "Food?": " none ", "Old question": "x", "Blank?": "  " });
+    expect(kept).toEqual({ "Food?": "none" });
+    expect(rsvpProblem(preview({ questions: ["Food?"] }), { answer: "going", answers: kept, plusOnes: 0, confirmed18Plus: false })).toBeNull();
+  });
+
+  it("Enter in the question box adds the question; the same question twice is refused", () => {
+    expect(withQuestion([], "  Food? ")).toEqual({ questions: ["Food?"] });
+    expect(withQuestion(["Food?"], "food?")).toEqual({ error: "Ask each question once." });
+    expect(withQuestion([], "  ")).toBeNull();
   });
 });

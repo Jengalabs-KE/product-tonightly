@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LinkGone } from "../../_components/LinkGone";
 import GuestPartyPage, { generateMetadata } from "../[code]/page";
 import NewPartyPage from "../new/page";
+import { PartyGone } from "../_components/PartyGone";
 import { GuestParty } from "../_components/GuestParty";
 import { _clearPartyPreviewCache } from "../_lib/server";
 
@@ -59,11 +60,14 @@ describe("/party/<code>", () => {
   it("an ended link and an outage each get their own page", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(404, { error: { code: "not_found", message: "This link has expired." } })));
     const gone = await open("GONE1234");
-    expect(gone.type).toBe(LinkGone);
-    expect(gone.props).toMatchObject({ reason: "expired", what: "party" });
+    // The real route answers 404 for a link that is off or a party called off: guests who already answered get a way back in.
+    expect(gone.type).toBe(PartyGone);
+    expect(renderToStaticMarkup(gone)).toContain("I&#x27;m already in this party");
     vi.stubGlobal("fetch", vi.fn(async () => json(503, { error: { code: "unavailable", message: "Down." } })));
-    expect((await open("DOWN1234")).props).toMatchObject({ reason: "unavailable" });
-    expect((await open("../x")).props).toMatchObject({ reason: "expired" });
+    const down = await open("DOWN1234");
+    expect(down.type).toBe(LinkGone);
+    expect(down.props).toMatchObject({ reason: "unavailable" });
+    expect((await open("../x")).type).toBe(PartyGone);
   });
 });
 

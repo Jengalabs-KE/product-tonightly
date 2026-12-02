@@ -7,7 +7,7 @@ import { SITE_URL } from "@/src/consumer/lib/config";
 import { cityDate } from "@/src/consumer/lib/time";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { formatWhen } from "../../_lib/format";
-import { createBody, draftProblem, fromClocks, newDraft, PARTY_TYPES, partyInvite, partyLink, toClock, type PartyDraft } from "../_lib/create";
+import { createBody, draftProblem, fromClocks, newDraft, PARTY_TYPES, partyInvite, partyLink, toClock, withQuestion, type PartyDraft } from "../_lib/create";
 
 type Created = { planId: string; title: string; linkCode: string; when: string; host: string | null };
 
@@ -76,9 +76,10 @@ export function NewParty({ site = SITE_URL }: { site?: string }) {
   }
 
   const addQuestion = () => {
-    const q = question.trim();
-    if (!q || d.questions.length >= 5) return;
-    set({ questions: [...d.questions, q] });
+    const r = withQuestion(d.questions, question);
+    if (!r) return;
+    if ("error" in r) return setError(r.error);
+    set({ questions: r.questions });
     setQuestion("");
   };
 
@@ -124,14 +125,14 @@ export function NewParty({ site = SITE_URL }: { site?: string }) {
       <fieldset className="c-fieldset">
         <legend className="c-label">Ask your guests (optional)</legend>
         {d.questions.map((q, i) => (
-          <div key={q} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div key={`${i}-${q}`} style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Text variant="body" as="span" style={{ flex: 1 }}>{q}</Text>
             <Button size="xs" variant="ghost" onClick={() => set({ questions: d.questions.filter((_, j) => j !== i) })}>Remove</Button>
           </div>
         ))}
         {d.questions.length < 5 ? (
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-            <div style={{ flex: 1 }}><TextField label="A question" placeholder="Any food we should know about?" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={120} /></div>
+            <div style={{ flex: 1 }}><TextField label="A question" placeholder="Any food we should know about?" value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addQuestion(); } }} maxLength={120} /></div>
             <Button size="sm" variant="secondary" disabled={!question.trim()} onClick={addQuestion}>Add</Button>
           </div>
         ) : null}

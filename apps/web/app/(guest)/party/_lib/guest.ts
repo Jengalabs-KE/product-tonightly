@@ -29,10 +29,10 @@ function only(planId: string, v: PartyView): PartyView {
 export function partyCalls(call: GuestCall, link: { planId: string; code: string }) {
   return {
     /** The party as this guest may see it. The link code lets a guest who has not answered yet in. */
-    view: async () => only(link.planId, await call("getMyParty", { params: { planId: link.planId }, query: { linkCode: link.code } })),
+    view: async () => only(link.planId, await call("getMyParty", { params: { planId: link.planId }, query: link.code ? { linkCode: link.code } : {} })),
     /** Going, maybe or can't go. The link code goes with every answer (the API needs it the first time). */
     rsvp: async (input: RsvpInput) =>
-      only(link.planId, await call("rsvpParty", { params: { planId: link.planId }, body: { linkCode: link.code, ...input } })),
+      only(link.planId, await call("rsvpParty", { params: { planId: link.planId }, body: { ...(link.code ? { linkCode: link.code } : {}), ...input } })),
   };
 }
 
@@ -55,4 +55,9 @@ export function stageOf(v: PartyView): Stage {
   if (r.declined) return "declined";
   if (r.answer === "cant") return "cant";
   return r.accepted ? "in" : "waiting";
+}
+
+/** Keep only answers to questions still on the invite (the host may have removed or reworded one), trimmed and non-empty. */
+export function keepAnswers(questions: string[], answers: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(answers).map(([q, a]) => [q, a.trim()] as const).filter(([q, a]) => a && questions.includes(q)));
 }

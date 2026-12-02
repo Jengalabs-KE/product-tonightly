@@ -51,7 +51,7 @@
 
 /* deciding: three cards face-on, one shuffle, then the winner lifts. Runs once, 1.6s. Fan clears the 16 gutter */
 .pl-dtop{margin-top:var(--space-12)}
-.pl-stage{position:relative;height:300px;margin-top:var(--space-12)}
+.pl-stage{position:relative;height:300px;margin-top:calc(var(--space-12) + var(--space-8))}
 .pl-c{position:absolute;top:40px;left:50%;width:140px;height:196px;margin-left:-70px;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--elev-lg)}
 .pl-cph{position:absolute;inset:0;width:100%;height:100%}
 .pl-c-cap{left:var(--space-3);right:var(--space-3);bottom:var(--space-3)}
@@ -69,8 +69,10 @@
 .shoot .pl-c,.pl-reduce .pl-c{animation:none}
 @media (prefers-reduced-motion:reduce){.pl-c{animation:none}}
 .pl-count-line{display:flex;gap:var(--space-2);align-items:center;justify-content:center;margin-top:var(--space-2)}
-/* the same soft ambient in light as in dark (dark is set by the kit) */
-.theme-light .pl-amb{opacity:.32}
+/* own glow behind the stage only: the page keeps the kit's paper in light, a soft tint in dark */
+.pl-glow{position:absolute;left:0;right:0;top:150px;height:440px;z-index:0;pointer-events:none;opacity:.2;-webkit-mask-image:radial-gradient(ellipse 70% 50% at 50% 50%,black 30%,transparent 100%);mask-image:radial-gradient(ellipse 70% 50% at 50% 50%,black 30%,transparent 100%)}
+.pl-glow img{width:100%;height:100%;object-fit:cover;filter:blur(48px) saturate(1.3)}
+.theme-dark .pl-glow{opacity:.5}
 
 /* a quiet per-place action under the voters line */
 .pl-cant{display:flex;justify-content:flex-end;margin-top:var(--space-1)}
@@ -90,8 +92,10 @@
 .pl-track .hd span{font:var(--t-footnote);letter-spacing:var(--ls-footnote);color:var(--text-muted);font-variant-numeric:tabular-nums}
 .pl-track .sub{font:var(--t-footnote);letter-spacing:var(--ls-footnote);color:var(--text-muted);margin-top:var(--space-0-5)}
 
-/* sheets over the plan */
+/* sheets over the plan (private needs keeps its tall sheet) */
 .pl-sheet{top:56px}
+.pl-dockpad{height:136px}
+.pl-note{padding:var(--space-2) var(--space-4) var(--space-3)}
 
 /* plan chat: title with faces, pinned bar, system lines, chat cards, poll */
 .pl-ct{display:inline-flex;align-items:center;gap:var(--space-2);text-align:left}
@@ -126,6 +130,8 @@
 .pl-wide{width:100%;border-radius:var(--radius-lg)}
 .pl-skbtn{width:100%;height:44px;border-radius:var(--radius-pill)}
 .pl-th56{width:56px;height:56px;border-radius:var(--radius-md)}
+.pl-th40{width:40px;height:40px;border-radius:var(--radius-sm)}
+.pl-rm{align-items:center}.pl-rm-i{min-width:0;opacity:.6}
 .pl-th72{width:72px;height:72px;border-radius:var(--radius-md)}
 .pl-glass{position:absolute;top:0;left:0;right:0;height:106px;z-index:59;background:var(--glass);box-shadow:0 .5px 0 var(--hair);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
 .pl-sk150{height:150px;border-radius:0}

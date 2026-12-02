@@ -95,6 +95,10 @@ type RequestOut = Out<VenueRoutes["createVenueRequest"]>["request"];
 
 // Access ------------------------------------------------------------------------------------------------
 
+const LISTING_STATUSES = ["open", "closed_temporarily", "opening_soon", "closed_permanently", "unverified"] as const;
+/** The only statuses a venue can set or confirm; the others are ours to change (Help request). */
+const VENUE_SETTABLE_STATUS = ["open", "closed_temporarily"];
+
 async function placeExists(tx: Tx, placeId: string): Promise<boolean> {
   const [p] = await tx<{ ok: boolean }[]>`select exists (select 1 from public.places where id = ${placeId} and listing_status <> 'removed') as ok`;
   return !!p?.ok;
@@ -247,7 +251,7 @@ async function buildListing(tx: Tx, placeId: string, role: VenueStaffRole, files
     fields: {
       hours,
       specialDays: special,
-      status: p.status === "closed_temporarily" ? "closed_temporarily" : "open",
+      status: LISTING_STATUSES.find((x) => x === p.status) ?? "unverified",
       reopensOn: p.status === "closed_temporarily" ? p.reopensOn : null,
       phone: p.phone,
       whatsapp: p.whatsapp,
@@ -463,6 +467,11 @@ export function venueHandlers(rt: VenueRuntime): ExtraHandlers<VenueRoutes> {
           if (typeof value === "string") value = value.trim();
           values[COLUMN[k]] = value;
         }
+        if (body.status !== undefined) {
+          const [cur] = await tx<{ status: string }[]>`select status from public.places where id = ${params.placeId}`;
+          if (cur && !VENUE_SETTABLE_STATUS.includes(cur.status) && cur.status !== body.status)
+            throw bad("This place is shown as " + cur.status.replace(/_/g, " ") + ". Send us a request (Help) to change that.");
+        }
         // Opening again clears the reopening day; a temporary closure is recorded as a venue change.
         if (body.status === "open") values.reopens_on = null;
         await writeVenueValues(tx, params.placeId, values);
@@ -487,6 +496,8 @@ export function venueHandlers(rt: VenueRuntime): ExtraHandlers<VenueRoutes> {
         const values: Record<string, unknown> = {};
         for (const f of fields) {
           const v = listing.fields[f];
+          if (f === "status" && !VENUE_SETTABLE_STATUS.includes(v as string))
+            throw bad("This place is shown as " + String(v).replace(/_/g, " ") + ". Send us a request (Help) to change that.");
           if (v === null || (Array.isArray(v) && v.length === 0)) throw bad("Add the detail first, then confirm it.");
           if (f === "tags") {
             await tx`update public.place_tags set updated_at = now() where place_id = ${params.placeId} and origin = 'venue'`;
@@ -530,6 +541,7 @@ export function venueHandlers(rt: VenueRuntime): ExtraHandlers<VenueRoutes> {
         const role = await requireEditor(tx, params.placeId, user.userId);
         const gone = await tx`delete from public.place_photos where id = ${params.photoId} and place_id = ${params.placeId} and origin = 'venue' returning id`;
         if (!gone.length) throw notFound("That photo is not one of yours. Ask us to remove it (Help).");
+        await touchFreshness(tx, params.placeId);
         await audit(tx, "venue.photo_removed", params.placeId, { fields: ["photos"], photoId: params.photoId, role });
         return { photos: await photosOf(tx, params.placeId, rt.files) };
       });
@@ -664,7 +676,9 @@ export function venueHandlers(rt: VenueRuntime): ExtraHandlers<VenueRoutes> {
         const rows = await tx<{ id: string; code: string; state: string; slot: Date; partySize: number; tableName: string | null; route: string; createdAt: Date }[]>`
           with b as (
             select id, code, state, coalesce(confirmed_slot, requested_slot) as slot, party_size, table_name, route, created_at
-              from public.bookings where place_id = ${params.placeId} and state not in ('draft', 'approved'))
+              from public.bookings where place_id = ${params.placeId}
+               and route in ('whatsapp', 'human', 'partner')
+               and state not in ('draft', 'approved', 'sending', 'send_failed', 'venue_opted_out'))
           select * from b
            where ${upcoming ? tx`slot >= now() - interval '3 hours'` : tx`slot < now() - interval '3 hours' and slot >= now() - interval '90 days'`}
              and ${query.before

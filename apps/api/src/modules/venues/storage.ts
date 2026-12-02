@@ -1,5 +1,5 @@
 /**
- * Venue files in Supabase Storage (buckets from migration b44v_01): venue-photos (public read),
+ * Venue files in Supabase Storage (buckets from migration b44v_01): place-photos (public read; the deletion worker empties it),
  * venue-menus and venue-claims (private). The API hands out one-time upload links with the service
  * key, so the venue page never gets rights on a bucket. Same approach as B31's posters.
  */

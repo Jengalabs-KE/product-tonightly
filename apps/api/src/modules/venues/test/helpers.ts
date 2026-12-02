@@ -66,7 +66,7 @@ export async function call(p: Caller, method: string, path: string, body?: unkno
 export async function uploaded(e: VenueEnv, p: Caller, url: string, purpose: "photo" | "menu" | "claim_document", contentType = "image/jpeg", bytes = 1000): Promise<string> {
   const r = await call(p, "POST", url, { purpose, contentType, bytes });
   if (r.status !== 201) throw new Error(`upload start answered ${r.status}: ${JSON.stringify(r.json)}`);
-  const bucket = purpose === "photo" ? "venue-photos" : purpose === "menu" ? "venue-menus" : "venue-claims";
+  const bucket = purpose === "photo" ? "place-photos" : purpose === "menu" ? "venue-menus" : "venue-claims";
   e.files.put(bucket, r.json.path, contentType, bytes);
   return r.json.path as string;
 }

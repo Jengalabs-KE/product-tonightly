@@ -253,7 +253,7 @@ describe("POST and DELETE /venues/:placeId/photos", () => {
     const path = await uploaded(e, v.owner, `/venues/${v.placeId}/uploads`, "photo");
     const r = await call(v.owner, "POST", `/venues/${v.placeId}/photos`, { paths: [path] });
     expect(r.status).toBe(201);
-    expect(r.json.photos).toEqual([expect.objectContaining({ origin: "venue", url: `http://storage.test/public/venue-photos/${path}` })]);
+    expect(r.json.photos).toEqual([expect.objectContaining({ origin: "venue", url: `http://storage.test/public/place-photos/${path}` })]);
     photoId = r.json.photos[0].id;
     // An upload is used once.
     expect((await call(v.owner, "POST", `/venues/${v.placeId}/photos`, { paths: [path] })).status).toBe(400);
@@ -389,7 +389,7 @@ describe("GET /venues/:placeId/bookings", () => {
       insert into public.bookings (place_id, attempt, route, state, requested_slot, party_size, table_name, notes, code) values
         (${v.placeId}, 1, 'whatsapp', 'sent', now() + interval '1 day', 4, 'Achieng', 'private note', ${code()}),
         (${v.placeId}, 1, 'whatsapp', 'draft', now() + interval '1 day', 2, 'Draft', null, ${code()}),
-        (${v.placeId}, 1, 'call_self', 'completed', now() - interval '5 days', 6, 'Otieno', null, ${code()}),
+        (${v.placeId}, 1, 'whatsapp', 'completed', now() - interval '5 days', 6, 'Otieno', null, ${code()}),
         (${v.placeId}, 1, 'whatsapp', 'completed', now() - interval '120 days', 3, 'Old', null, ${code()})`;
     const up = await call(v.host, "GET", `/venues/${v.placeId}/bookings?when=upcoming`);
     expect(up.status).toBe(200);

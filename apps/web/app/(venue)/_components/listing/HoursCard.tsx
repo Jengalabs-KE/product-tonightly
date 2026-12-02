@@ -112,6 +112,15 @@ export function OpenStatusCard({ listing, canEdit }: { listing: Listing; canEdit
   const today = cityDate();
   const changed = closed !== (listing.fields.status === "closed_temporarily") || (closed && until !== (listing.fields.reopensOn ?? ""));
   useUnsaved("status", changed);
+  const readOnlyStatus = listing.fields.status !== "open" && listing.fields.status !== "closed_temporarily";
+  if (readOnlyStatus) {
+    const said = { opening_soon: "Opening soon", closed_permanently: "Closed for good", unverified: "Not checked yet" }[listing.fields.status as "opening_soon" | "closed_permanently" | "unverified"];
+    return (
+      <Section title="Open or closed for now" intro={`Guests see this place as "${said}". To change that, send us a request (Help).`}>
+        <p className="v-note">{said}</p>
+      </Section>
+    );
+  }
   return (
     <Section title="Open or closed for now" intro="Closed for a while? Guests see it at once, and Tilly stops suggesting you until you open again.">
       <fieldset className="v-fieldset" disabled={!canEdit}>

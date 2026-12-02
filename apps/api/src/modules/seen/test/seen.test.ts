@@ -237,8 +237,9 @@ describe("Seen feed: takedowns", () => {
     const me = await env.person();
     const them = await env.person();
     await follow(me, them);
+    await follow(them, me);
     const livePlace = await env.place();
-    const goneTake = await take(them, await env.place());
+    const otherTake = await take(them, await env.place());
     const keepTake = await take(them, livePlace);
     const removedPlace = await env.place();
     const removedPlaceTake = await take(them, removedPlace);
@@ -250,17 +251,30 @@ describe("Seen feed: takedowns", () => {
     const ev = await env.event(evPlace, 5);
     const [et] = await env.admin.sql<{ id: string }[]>`
       insert into public.takes (author_id, event_id, overall, body) values (${them.userId}, ${ev}, 4, 'Great gig') returning id`;
+    // A live event whose venue place is later removed, and a live event with no venue row at all.
+    const venueGone = await env.place();
+    const evVenueGone = await env.event(venueGone, 5);
+    const [vgt] = await env.admin.sql<{ id: string }[]>`
+      insert into public.takes (author_id, event_id, overall, body) values (${them.userId}, ${evVenueGone}, 4, 'Venue closed') returning id`;
+    const evNoVenue = await env.event(await env.place(), 5);
+    await env.admin.sql`update public.events set place_id = null, venue_text = 'Pop-up on the lawn' where id = ${evNoVenue}`;
+    const [nvt] = await env.admin.sql<{ id: string }[]>`
+      insert into public.takes (author_id, event_id, overall, body) values (${them.userId}, ${evNoVenue}, 4, 'No venue row') returning id`;
     const before = ids(await seen(me).call("getSeenFeed"));
-    expect(before).toEqual(expect.arrayContaining([removedPlaceTake, hv!.id, et!.id, keepTake, goneTake]));
+    expect(before).toEqual(expect.arrayContaining([removedPlaceTake, hv!.id, et!.id, keepTake, otherTake, vgt!.id, nvt!.id]));
 
     await env.admin.sql`update public.places set listing_status = 'removed' where id = ${removedPlace}`;
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${hiddenPlace}`;
     await env.admin.sql`update public.events set listing_status = 'removed' where id = ${ev}`;
+    await env.admin.sql`update public.places set listing_status = 'removed' where id = ${venueGone}`;
     const after = ids(await seen(me).call("getSeenFeed"));
     expect(after).not.toContain(removedPlaceTake);
     expect(after).not.toContain(hv!.id);
     expect(after).not.toContain(et!.id);
+    expect(after).not.toContain(vgt!.id);
     expect(after).toContain(keepTake);
+    expect(after).toContain(otherTake);
+    expect(after).toContain(nvt!.id);
   });
 });
 

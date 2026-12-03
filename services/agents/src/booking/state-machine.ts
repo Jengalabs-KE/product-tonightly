@@ -588,7 +588,8 @@ export type Notice =
   | 'size_note_refused'
   | 'late_refused'
   | 'late_unanswered'
-  | 'ask_open';
+  | 'ask_open'
+  | 'deposit_paid_directly';
 
 export type Option = 'call_yourself' | 'message_yourself' | 'replan' | 'keep_waiting' | 'walk_in' | 'accept' | 'try_elsewhere' | 'i_have_paid' | 'reply';
 
@@ -661,7 +662,7 @@ export const TRANSITIONS: readonly Transition[] = [
   // 8.2 status webhooks
   { id: 'T10', from: ['sent'], on: 'message_status', to: 'delivered', when: 'delivered status for the request', plan: '8.2 sent / delivered / read' },
   { id: 'T11', from: ['sent', 'delivered'], on: 'message_status', to: 'read', when: 'read status for the request', plan: '8.2 read: "Seen"' },
-  { id: 'T12', from: ['sent'], on: 'message_status', to: 'send_failed', when: 'failed status for the request before delivery', plan: '8.2 send_failed: "Could not send."' },
+  { id: 'T12', from: ['sent', 'followed_up'], on: 'message_status', to: 'send_failed', when: 'failed status for the request before delivery (also when it arrives after the follow-up)', plan: '8.2 send_failed: "Could not send."' },
   { id: 'T13', from: ['counter_offered'], on: 'message_status', to: 'confirmed', when: 'delivered status for the counter-offer acceptance', plan: '8.5 OTHER_TIME: "On accept: send the acceptance; confirmed when it is delivered."' },
   // 8.3 timers on the open request
   { id: 'T14', from: ['sent', 'delivered', 'read'], on: 'timer_fired', to: 'followed_up', when: 'T1 reply window ends with no reply: one follow-up template', plan: '8.3 T1: "Send one follow-up template. State followed_up."' },
@@ -822,6 +823,7 @@ class Step {
     if (!approvalId) throw new Error(`invariant: send ${step} without an approval`);
     if (this.b.venueOptedOut) {
       this.actions.push({ type: 'offer_self_route', routes: ['call_self'], reason: `venue said stop: ${step} not sent` });
+      this.actions.push({ type: 'log_refusal', reason: `venue_opted_out: ${step} not sent`, approvalId });
       return null;
     }
     // Outside the 24-hour window a closing note or a cancel goes as the approved "no longer needs the table" template.
@@ -829,10 +831,12 @@ class Step {
     const template = step === 'request' ? 'venue_booking_request' : step === 'followup' ? 'venue_booking_followup' : closes && !this.windowOpen() ? 'venue_booking_closed' : undefined;
     if (!template && !this.windowOpen()) {
       this.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `free-form ${step} outside the 24-hour window` });
+      this.actions.push({ type: 'log_refusal', reason: `outside_24h_window: ${step} not sent`, approvalId });
       return null;
     }
     if (this.b.messagesSent >= LIMITS.messageBudget) {
       this.actions.push({ type: 'hand_to_desk', reason: `message budget: ${step} would be message ${this.b.messagesSent + 1}` });
+      this.actions.push({ type: 'log_refusal', reason: `message_budget: ${step} not sent`, approvalId });
       return null;
     }
     this.b.messagesSent += 1;
@@ -849,6 +853,13 @@ class Step {
    * desk handing it back): start a fresh 45-minute window, capped by the hard stop, so silence ends in `no_reply`
    * with its options and not days later at the hard stop (plan/03 8.3 T2).
    */
+  /** The booking ends after the organiser paid the venue directly: tell them to ask the venue for it back, and the desk. */
+  depositPaidNotice(): void {
+    if (!this.b.deposit?.paidByUser) return;
+    this.notify('deposit_paid_directly', ['call_yourself']);
+    this.actions.push({ type: 'hand_to_desk', reason: 'the booking ended after the organiser paid a deposit to the venue' });
+  }
+
   ensureReplyWindow(): void {
     if (this.b.timers.some((t) => t.kind === 'final_window' || t.kind === 'keep_waiting')) return;
     const hardStop = new Date(this.b.details.slot).getTime() - LIMITS.hardStopBeforeMs;
@@ -1002,6 +1013,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.b.closedToVenue = true;
       s.actions.push({ type: 'replan', reason: 'organiser declined the other time' });
       s.notify('declined', ['replan']);
+      s.depositPaidNotice();
       return result(s, b, 'declined');
     }
     case 'organiser_answer': {
@@ -1034,6 +1046,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       const s = new Step(b, now, cfg);
       s.cancel('all');
       s.closeWithVenue();
+      s.depositPaidNotice();
       return result(s, b, 'withdrawn');
     }
     case 'user_reported_confirmed': {
@@ -1051,6 +1064,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.cancel('all');
       s.actions.push({ type: 'replan', reason: 'desk read the reply as a no' });
       s.notify('declined', ['replan']);
+      s.depositPaidNotice();
       return result(s, b, 'declined');
     }
     case 'desk_resume': {
@@ -1070,6 +1084,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.b.venueNotTold = true; // until the cancel is delivered
       if (sentKey) s.b.closedToVenue = true;
       else s.notify('venue_not_told', ['call_yourself', 'message_yourself']);
+      s.depositPaidNotice();
       return result(s, b, 'cancelled_by_user');
     }
     case 'change': {
@@ -1128,6 +1143,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.cancel('all');
       s.notify('venue_cancelled', ['replan']);
       s.actions.push({ type: 'replan', reason: 'venue cancelled a confirmed table' });
+      s.depositPaidNotice();
       return result(s, b, 'cancelled_by_venue');
     }
     case 'organiser_told_venue': {
@@ -1255,7 +1271,8 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
   if (b.openAsk && ev.key === b.openAsk.key) return ignore(b, 'ask status; the venue\'s answer decides');
   if (ev.key !== b.requestKey) return ignore(b, 'status for another message');
   if (ev.status === 'failed') {
-    if (b.state !== 'sent') return ignore(b, 'late failed status');
+    // A failure that arrives after the follow-up still means the venue never got the request (r2 finding 15).
+    if (!(b.state === 'sent' || (b.state === 'followed_up' && !b.delivered && !b.venueAnswered))) return ignore(b, 'late failed status');
     const s = new Step(b, now, cfg);
     s.cancel('all');
     s.notify('send_failed', ['call_yourself', 'message_yourself', 'replan']);
@@ -1427,6 +1444,8 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
 
   if (TERMINAL_STATES.includes(b.state) || b.state === 'send_failed' || b.state === 'sending' || b.state === 'approved') {
     s.notify('reply_after_close', ['call_yourself'], quote);
+    // A yes after the booking expired with no closing note: the venue may now hold a table nobody needs.
+    if (answer === 'YES' && b.state === 'expired' && !b.closedToVenue) s.actions.push({ type: 'hand_to_desk', reason: 'a venue yes after the booking expired' });
     return result(s, b, b.state);
   }
 
@@ -1590,6 +1609,7 @@ function onReplyConfirmed(s: Step, b: Booking, r: VenueReply, answer: VenueAnswe
       s.cancel('all');
       s.notify('venue_cancelled', ['replan'], quote);
       s.actions.push({ type: 'replan', reason: 'venue cancelled a confirmed table' });
+      s.depositPaidNotice();
       return result(s, b, 'cancelled_by_venue');
     }
     s.notify('reply_noted', ['reply', 'call_yourself'], quote);
@@ -1605,6 +1625,7 @@ function declineFromVenue(s: Step, b: Booking, quote: { quoteMessageId: string }
   s.cancel('all');
   s.actions.push({ type: 'replan', reason: 'venue said no' });
   s.notify('declined', ['replan'], quote);
+  s.depositPaidNotice();
   return result(s, b, 'declined');
 }
 

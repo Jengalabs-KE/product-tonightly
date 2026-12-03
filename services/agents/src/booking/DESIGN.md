@@ -115,7 +115,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T09 | `sending` | `timer_fired` | `sending` | retry timer: resend under the same key | 8.4 temporary failure |
 | T10 | `sent` | `message_status` | `delivered` | delivered status for the request | 8.2 sent / delivered / read |
 | T11 | `sent`, `delivered` | `message_status` | `read` | read status for the request | 8.2 read: "Seen" |
-| T12 | `sent` | `message_status` | `send_failed` | failed status for the request before delivery | 8.2 send_failed: "Could not send." |
+| T12 | `sent`, `followed_up` | `message_status` | `send_failed` | failed status for the request before delivery (also when it arrives after the follow-up) | 8.2 send_failed: "Could not send." |
 | T13 | `counter_offered` | `message_status` | `confirmed` | delivered status for the counter-offer acceptance | 8.5 OTHER_TIME: "On accept: send the acceptance; confirmed when it is delivered." |
 | T14 | `sent`, `delivered`, `read` | `timer_fired` | `followed_up` | T1 reply window ends with no reply: one follow-up template | 8.3 T1: "Send one follow-up template. State followed_up." |
 | T15 | `sent`, `delivered`, `read`, `waiting`, `followed_up` | `timer_fired` | `no_reply` | T2 (45 min from the first send) or the one keep-waiting extension ends | 8.3 T2: "State no_reply." |
@@ -236,14 +236,26 @@ B22's folder: part 2 asks the orchestrator for a one-line switch there, and does
 One database transaction per event, with `update bookings ... where state_version = $loaded`:
 
 1. `bookings` row (state, version, counters).
-2. `booking_events`: one row for a `moved` outcome (`from_state`, `to_state`, `cause`, IDs only in `detail`).
+2. `booking_events`: one row for a `moved` outcome (`from_state`, `to_state`, `cause`, IDs only in `detail`), and
+   one row for a `stayed` outcome too (same `from_state` and `to_state`, the event type in `detail`), so steps that
+   change facts but not the state ("I've paid", the accept tap, a venue yes to a change, a size note, STOP on a
+   confirmed table) leave a trail (8.7, r2 finding 10).
 3. `booking_messages`: one row per `send` (outbound, `dedupe_key` = the action's `key`), and the inbound row
    (`wa_message_id`, `parsed_answer`, `parse_confidence`) for a reply.
 4. `agent_actions`: one row per `send` with the approval ID, and one per `log_refusal`.
 5. `audit_log` last.
 
-Spend the approval only when `next` returns `moved` or `stayed`. A `refused` outcome (a failed 8.1 check) leaves the
+Spend the approval only when `next` returns `moved` or `stayed` **and** the step produced the `send` the approval
+was for. A step whose message was blocked inside the machine (STOP, the 24-hour window, the message budget) carries a
+`log_refusal` action instead; its approval stays unspent. A `refused` outcome (a failed 8.1 check) leaves the
 approval unspent, so the organiser can tap again after, say, a pause is lifted.
+
+Timer IDs: the machine's timer ID is text (`<booking>:<kind>:<seq>`); `job_timers.id` is a uuid. Part 3 stores the
+machine's ID in `job_timers.payload.timerId` and the worker passes that back in `timer_fired` (the uuid is never shown
+to the machine). Guard refusals: when `guardSend` refuses a send the machine already counted (for example a pause
+switched on mid-booking), the executor writes the refusal and feeds the machine `send_failed_perm` for that key, so
+the organiser is told and sizes and asks are put back as for any message that fails for good. Plan/03 8.3 still says
+"the worker checks the version": the plan owner is asked to amend it to this timer contract (r2 finding 16).
 
 `job_timers`: `schedule_timer` inserts a row with `expected_version`. That value is the timer's own generation
 (`timerSeq` when it was scheduled), not the booking's `state_version`: it does not change while the timer lives.
@@ -290,7 +302,21 @@ Goal: the API runs bookings end to end on the database, with timers and the desk
 | `supabase/migrations/<new>_b29_booking_agent.sql` | **New file, needs the owner's yes (B08 / G2):** the seven timer kinds marked "no" above, and `bookings.agent_memory jsonb` for the machine's counters (retries, rounds, counter, deposit, live timer IDs). |
 | `apps/api/src/modules/bookings/README.md` | Updated. |
 
+Two more writers and one index (r2 findings 12 and 13):
+- **The desk's SQL function `private.admin_booking_resolve`** (B21, its owner) moves a booking to `confirmed`,
+  `declined` or `needs_info` without `next()`. Part 3 changes the desk screen to call the machine instead
+  (`desk_confirm`, `desk_decline`, and a new desk-to-`needs_info` row), with B21's yes. Until then the loader rebuilds
+  `confirmed` from `bookings.confirmed_slot` and schedules `complete`, and `next` must never meet a `confirmed` booking
+  with `confirmed` null (part 3 test). The bookings README line "Every state change goes through next()" is true only
+  after that change.
+- **The index `bookings_one_active_per_plan`** treats `draft` as active and `no_reply` as finished;
+  `checkOnePerPlan` does the opposite. Part 3 withdraws a left-behind draft before it makes a new one, and refuses to
+  wake a `no_reply` booking (keep waiting, a late venue yes) while a newer attempt is open. Which side is right for
+  `no_reply` is a migration and needs the owner's yes.
+
 Done when:
+- A `stayed` step writes one `booking_events` row, and a blocked send writes a `log_refusal` row and leaves the
+  approval unspent (test).
 - A booking runs from tap to `confirmed` and to `expired` on the database, with every `job_timers` row fired or
   cancelled at the end (test).
 - Two events for the same booking at once: one wins, the other retries on the new version (test).

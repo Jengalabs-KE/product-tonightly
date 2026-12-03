@@ -370,9 +370,9 @@ const CASES: Record<string, (from: BookingState) => Case> = {
     const b = bookingIn(from);
     return { booking: b, event: { type: 'message_status', key: b.requestKey!, status: 'read' }, now: at(b, 4) };
   },
-  T12: () => {
-    const b = sent();
-    return { booking: b, event: { type: 'message_status', key: b.requestKey!, status: 'failed' }, now: at(b, 1) };
+  T12: (from) => {
+    const b = from === 'followed_up' ? bookingIn('followed_up') : sent();
+    return { booking: b, event: { type: 'message_status', key: b.requestKey!, status: 'failed' }, now: at(b, 31) };
   },
   T13: () => {
     const b0 = bookingIn('counter_offered');
@@ -1648,5 +1648,39 @@ describe('r2 findings 5 to 8 (F4): counter acceptance and human_review exits', (
     const r = next(bookingIn('human_review'), { type: 'user_reported_confirmed' }, at(sent(), 20));
     expect(r.booking.state).toBe('confirmed');
     expect(r.booking.confirmed!.by).toBe('user_reported');
+  });
+});
+
+describe('r2 findings 10, 11 and 15 (F4)', () => {
+  it('finding 10: a send blocked inside the machine is logged as a refusal', () => {
+    const b = { ...bookingIn('confirmed'), messagesSent: 6 };
+    const r = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 30));
+    expect(sends(r)).toEqual([]);
+    expect(r.actions).toContainEqual(expect.objectContaining({ type: 'log_refusal', reason: expect.stringMatching(/^message_budget/) }));
+  });
+
+  it('finding 11: a booking that ends after "I\'ve paid" tells the organiser to ask the venue for it, and the desk', () => {
+    const paid = ok(next(bookingIn('deposit_info'), { type: 'deposit_paid' }, at(sent(), 10)));
+    const w = next(paid, { type: 'withdraw', reason: 'organiser' }, at(sent(), 11));
+    expect(w.booking.state).toBe('withdrawn');
+    expect(w.actions).toContainEqual(expect.objectContaining({ type: 'notify_organiser', notice: 'deposit_paid_directly' }));
+    expect(has(w, 'hand_to_desk')).toBe(true);
+    const no = next(paid, reply('NO'), at(sent(), 11));
+    expect(no.actions).toContainEqual(expect.objectContaining({ type: 'notify_organiser', notice: 'deposit_paid_directly' }));
+  });
+
+  it('finding 15: a failed status for the request after the follow-up is send_failed, not no reply', () => {
+    const b = bookingIn('followed_up');
+    const r = next(b, { type: 'message_status', key: b.requestKey!, status: 'failed' }, at(b, 32));
+    expect(r.booking.state).toBe('send_failed');
+  });
+
+  it('finding 15: a venue yes after an expiry with no closing note goes to the desk', () => {
+    const b0 = sent();
+    const replied = ok(next(b0, reply('DEPOSIT', { deposit: { amountMinor: 100_000, currency: 'KES' } }), at(b0, 3)));
+    const exp = ok(fire(replied, 'hard_stop'));
+    expect(exp.closedToVenue).toBe(false);
+    const r = next(exp, reply('YES'), new Date(new Date(exp.details.slot).getTime() - ms(60)));
+    expect(has(r, 'hand_to_desk')).toBe(true);
   });
 });

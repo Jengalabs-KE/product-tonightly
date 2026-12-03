@@ -28,8 +28,11 @@ class Query {
     this.call = { table, filters: [], order: [] };
     state.calls.push(this.call);
   }
-  select(cols: string) {
+  max: number | null = null;
+  wantCount = false;
+  select(cols: string, opts?: { count?: string }) {
     this.call.select = cols;
+    this.wantCount = opts?.count === "exact";
     return this;
   }
   eq(col: string, v: unknown) {
@@ -44,7 +47,8 @@ class Query {
     this.call.order.push([col, o]);
     return this;
   }
-  limit() {
+  limit(n: number) {
+    this.max = n;
     return this;
   }
   rows() {
@@ -59,11 +63,13 @@ class Query {
   maybeSingle() {
     return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
   }
-  then<T = { data: unknown; error: null }, U = never>(
-    ok?: ((v: { data: unknown; error: null }) => T | PromiseLike<T>) | null,
+  then<T = { data: unknown; error: null; count?: number | null }, U = never>(
+    ok?: ((v: { data: unknown; error: null; count?: number | null }) => T | PromiseLike<T>) | null,
     bad?: ((e: unknown) => U | PromiseLike<U>) | null,
   ) {
-    return Promise.resolve({ data: this.rows(), error: null }).then(ok, bad);
+    const all = this.rows();
+    const data = this.max === null ? all : all.slice(0, this.max);
+    return Promise.resolve({ data, count: this.wantCount ? all.length : null, error: null } as never).then(ok as never, bad);
   }
 }
 
@@ -323,10 +329,29 @@ describe("the claimant's contact is never shown", () => {
 describe("the audit trail on the detail", () => {
   it("shows the decision, the role and the reason", async () => {
     state.data.venue_claims = [row({ id: ID_A, status: "rejected", ended_at: "2026-12-02T09:00:00Z" })];
-    state.data.audit_log = [{ target_table: "venue_claims", target_id: ID_A, seq: 1, action: "admin.claim.reject", actor_role: "curator", detail: { reason: "Documents do not match" }, created_at: "2026-12-02T09:00:00Z" }];
+    state.data.audit_log = [{ target_table: "venue_claims", target_id: ID_A, seq: 1, action: "admin.claim.reject", actor_role: "service_role", detail: { reason: "Documents do not match", staff_role: "curator" }, created_at: "2026-12-02T09:00:00Z" }];
     const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
     expect(html).toContain("admin.claim.reject");
     expect(html).toContain("Documents do not match");
+    expect(html).toContain("<td>curator</td>"); // detail.staff_role, never the service connection's role
+    expect(html).not.toContain("service_role");
     expect(html).not.toContain('data-testid="claim-decision"'); // decided: no form
+  });
+});
+
+describe("the pending list limit", () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => row({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, created_at: `2026-12-01T08:${String(i % 60).padStart(2, "0")}:00Z` }));
+
+  it("says 'showing the oldest 200 of 201' when more wait", async () => {
+    state.data.venue_claims = many(201);
+    const html = renderToStaticMarkup(await Claims());
+    expect(html).toContain("showing the oldest 200 of 201");
+    expect((html.match(/data-testid="claim-row"/g) ?? []).length).toBe(200);
+  });
+
+  it("says nothing at exactly 200", async () => {
+    state.data.venue_claims = many(200);
+    expect(renderToStaticMarkup(await Claims())).not.toContain("showing the oldest");
   });
 });

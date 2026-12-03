@@ -1,14 +1,15 @@
 # Booking agent: design (B29)
 
-Status: part 1 of 3 done (2 Dec 2026). Part 1 is the rules as code. Parts 2 and 3 put them on the gateway
-and the API. This note says what part 1 built, how it reads `plan/03` section 8, and exactly what parts 2
+Status: part 1 of 3 done (2 Dec 2026). On 3 Dec the three states `plan/03` 8.2 gained from `plan/12`
+(`handed_off`, `held`, `released`) were added; see "The hold and the self routes" below. Part 1 is the rules as
+code. Parts 2 and 3 put them on the gateway and the API. This note says what part 1 built, how it reads `plan/03` section 8, and exactly what parts 2
 and 3 do, so each fits one guarded run.
 
 ## What part 1 built
 
 | File | What it is |
 | --- | --- |
-| `state-machine.ts` | The 24 states of 8.2, the transition table, the timers of 8.3 as data, the retry and budget limits of 8.4, the reply rules of 8.5 and the after-confirmation rules of 8.6, in one pure function. |
+| `state-machine.ts` | The 27 states of 8.2, the transition table, the timers of 8.3 as data, the retry and budget limits of 8.4, the reply rules of 8.5 and the after-confirmation rules of 8.6, in one pure function. |
 | `rules.ts` | The 8.1 checks as pure functions: the approval, the venue's opt-in, the 2-hour lead, quiet hours (and the pilot's desk hours, `plan/12` K6 and K24), attempts, pauses, one attempt and one hold per Plan, and `guardSend`, the last check before each message. |
 | `state-machine.test.ts`, `rules.test.ts` | A test for every row of the table from every state it lists, every illegal (state, event) pair, every timer on a fake clock, every 8.1 rule passing and failing, and a seeded random walk. |
 | `tests/fake-venues/venues.json` | 40 made-up venues, each a script of replies with the answer the reader should give. |
@@ -72,22 +73,25 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 
 | State | Meaning (8.2, quoted) | Tracker shows (8.2) | Leaves by (rows below) |
 | --- | --- | --- | --- |
-| `draft` | Tilly prepared the request. | Ready to send | T01, T41 |
+| `draft` | Tilly prepared the request or hold. | Ready to send | T01, T41, T61 |
+| `handed_off` | A self route: the organiser tapped "Message the venue" or "Call the venue". K12 runs. Left by "Did they say yes?" answers. | Waiting for your answer: did they say yes? | T41, T62, T63 |
+| `held` | The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop. | Held until <time> | T27, T32, T69, T70, T71, T73, T74 |
+| `released` | A hold released: the plan locked elsewhere, was cancelled or moved, or K7 passed with no confirm and no deposit paid. Terminal. Also a confirmed table released under K14. | Released | terminal |
 | `approved` | The tap is recorded. | Sending | T02, T04, T17, T32, T41 |
 | `sending` | Handed to the gateway. | Sending | T05, T07, T08, T17, T32, T41 |
-| `sent` | WhatsApp status webhooks. | Sent | T10, T11, T12, T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42 |
-| `delivered` | WhatsApp status webhooks. | Sent | T11, T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42 |
-| `read` | WhatsApp status webhooks. | Seen | T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42 |
-| `waiting` | Waiting for the venue. | Usually replies in about N min | T15, T17, T24, T25, T26, T27, T28, T30, T31, T32, T41, T42 |
-| `followed_up` | One follow-up sent. | Nudged the venue | T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42 |
-| `clarifying` | We asked the venue to confirm in one word. | Checking a detail | T17, T21, T24, T26, T27, T28, T29, T30, T31, T32, T41, T42 |
-| `needs_info` | The venue asked a question we cannot answer from the approved details. | The venue asked: … | T17, T24, T25, T26, T27, T28, T31, T32, T38, T41, T42 |
-| `counter_offered` | The venue offered another time. | They can do <time>. Take it? | T13, T17, T20, T27, T32, T37, T41 |
-| `deposit_info` | The venue asks for a deposit. | Amount, payee, the venue's rule | T17, T18, T24, T27, T28, T32, T41, T42 |
-| `human_review` | The desk is reading an unclear reply. | Our team is checking | T17, T32, T41, T43, T44, T45 |
-| `confirmed` | A clear yes. Terminal until changed. | You're booked + code | T23, T35, T46, T47, T48 |
+| `sent` | WhatsApp status webhooks. | Sent | T10, T11, T12, T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42, T66 |
+| `delivered` | WhatsApp status webhooks. | Sent | T11, T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42, T66 |
+| `read` | WhatsApp status webhooks. | Seen | T14, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42, T66 |
+| `waiting` | Waiting for the venue. | Usually replies in about N min | T15, T17, T24, T25, T26, T27, T28, T30, T31, T32, T41, T42, T66 |
+| `followed_up` | One follow-up sent. | Nudged the venue | T12, T15, T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T41, T42, T66 |
+| `clarifying` | We asked the venue to confirm in one word. | Checking a detail | T17, T21, T24, T26, T27, T28, T29, T30, T31, T32, T41, T42, T66 |
+| `needs_info` | The venue asked a question we cannot answer from the approved details. | The venue asked: … | T17, T24, T25, T26, T27, T28, T31, T32, T38, T41, T42, T66 |
+| `counter_offered` | The venue offered another time. | They can do <time>. Take it? | T13, T17, T20, T27, T32, T37, T41, T59 |
+| `deposit_info` | The venue asks for a deposit. | Amount, payee, the venue's rule | T17, T18, T24, T27, T28, T32, T41, T42, T66 |
+| `human_review` | The desk is reading an unclear reply. | Our team is checking | T17, T32, T41, T42, T43, T44, T45, T67 |
+| `confirmed` | A clear yes, or a hold confirmed, or "They said yes" on a self route. Terminal until changed. | You're booked + code | T23, T35, T46, T47, T48, T78 |
 | `declined` | A clear no. Terminal. | Re-plan | terminal |
-| `no_reply` | 45 minutes with no answer. | Options | T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T40, T41, T42 |
+| `no_reply` | 45 minutes with no answer. | Options | T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T40, T41, T42, T66 |
 | `expired` | Hard stop reached. Terminal. | Options | terminal |
 | `send_failed` | Could not send. | Options | T32, T41 |
 | `withdrawn` | The user moved on before an answer. Terminal. | — | terminal |
@@ -127,23 +131,23 @@ and changes nothing. The tests run each row from every state it lists.
 | T21 | `clarifying` | `timer_fired` | `human_review` | clarify window ends inside desk hours | 8.3 clarify: "human_review in desk hours" |
 | T22 | `clarifying` | `timer_fired` | `clarifying` | clarify window ends outside desk hours: the organiser sees the venue's words | 8.3 clarify: "otherwise show the organiser the venue's words" |
 | T23 | `confirmed` | `timer_fired` | `completed` | 3 hours after the booked time | 8.6: "3 hours after the booked time: completed" |
-| T24 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info` | `venue_reply` | `confirmed` | YES with confidence 0.90 or more and nothing changes the time, date or size | 8.5 YES: "confirmed" |
+| T24 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info` | `venue_reply` | `confirmed` | a request: YES with confidence 0.90 or more and nothing changes the time, date or size | 8.5 YES: "confirmed" |
 | T25 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `needs_info`, `no_reply` | `venue_reply` | `clarifying` | YES under 0.90, a bare "ok" to a follow-up, or Unclear: the first time | 8.5 YES, unsure / Unclear: "clarifying" |
 | T26 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply` | `venue_reply` | `human_review` | a second unclear reply | 8.5: "A second unclear reply goes to human_review." |
-| T27 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info`, `counter_offered` | `venue_reply` | `declined` | NO: a clear refusal or fully booked with no offer | 8.5 NO: "declined, then re-plan" |
+| T27 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info`, `counter_offered`, `held` | `venue_reply` | `declined` | NO: a clear refusal or fully booked with no offer; on a held table only by button or at confidence 0.90 or more (a less sure no goes to the desk) | 8.5 NO: "declined, then re-plan" |
 | T28 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info`, `counter_offered` | `venue_reply` | `counter_offered` | OTHER_TIME, or a yes that changes time, date or size; in `counter_offered` the latest offer replaces the open one, and an acceptance already sent for the old one counts for nothing | 8.5 OTHER_TIME: "counter_offered. Always the organiser's tap." |
 | T29 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `no_reply` | `venue_reply` | `waiting` | NEEDS_INFO answerable from the approved details, rounds 1 and 2 | 8.5 NEEDS_INFO: "Answer alone only from the approved details … At most 2 rounds." |
 | T30 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply` | `venue_reply` | `needs_info` | NEEDS_INFO we cannot answer, or after 2 rounds: to the organiser | 8.5 NEEDS_INFO: "Anything else goes to the organiser." |
 | T31 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply` | `venue_reply` | `deposit_info` | DEPOSIT: the venue asks for money | 8.5 DEPOSIT: "deposit_info" |
-| T32 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `venue_reply` | `venue_opted_out` | STOP, in English or Swahili | 8.5 STOP: "venue_opted_out at once. Opt-out recorded. No further messages. Ops told." |
-| T33 | `approved`, `sending`, `send_failed`, `confirmed`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `declined`, `expired`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `venue_reply` | (stays) | a reply that does not move the state: noted and shown (by message ID) to the organiser or the desk; a STOP after the end is still recorded | 8.5 and 8.7; plan/03 section 4 layer 4: "Its words are shown to the organiser as a quote" |
+| T32 | `held`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `venue_reply` | `venue_opted_out` | STOP, in English or Swahili | 8.5 STOP: "venue_opted_out at once. Opt-out recorded. No further messages. Ops told." |
+| T33 | `approved`, `sending`, `send_failed`, `confirmed`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `released`, `declined`, `expired`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `venue_reply` | (stays) | a reply that does not move the state: noted and shown (by message ID) to the organiser or the desk; a STOP after the end is still recorded | 8.5 and 8.7; plan/03 section 4 layer 4: "Its words are shown to the organiser as a quote" |
 | T35 | `confirmed` | `venue_reply` | `cancelled_by_venue` | NO after confirmation with no ask open, by button or at confidence 0.90 or more: the venue cancels. A no to an open ask answers that ask only; a less sure no is noted and goes to the desk | 8.6: "The venue cancels: cancelled_by_venue. Re-plan starts at once; the organiser is told first." |
 | T36 | `counter_offered` | `accept_counter` | `counter_offered` | organiser's tap matches the offered time: the acceptance is sent | 8.5 OTHER_TIME: "Always the organiser's tap. On accept: send the acceptance" |
 | T37 | `counter_offered` | `decline_counter` | `declined` | organiser says no to the other time | 8.2 declined: "Re-plan" |
 | T38 | `needs_info` | `organiser_answer` | `waiting` | the organiser's answer, on a tap, is sent | 8.5 NEEDS_INFO: "Anything else goes to the organiser." |
 | T39 | `deposit_info` | `deposit_paid` | `deposit_info` | the organiser paid the venue directly and tapped "I've paid" | 8.5 DEPOSIT: "the organiser pays the venue directly and taps I've paid" |
 | T40 | `no_reply` | `keep_waiting` | `waiting` | once, and only if 30 more minutes still end 3 hours before the booking | 8.3 T2: "keep waiting once more for 30 minutes" |
-| T41 | `draft`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `withdraw` | `withdrawn` | the user or the Plan moved on before an answer (GD-5: released automatically) | 8.2 withdrawn: "The user moved on before an answer." |
+| T41 | `draft`, `handed_off`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `withdraw` | `withdrawn` | the user or the Plan moved on before an answer (GD-5: released automatically) | 8.2 withdrawn: "The user moved on before an answer." |
 | T42 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `deposit_info`, `human_review`, `no_reply` | `user_reported_confirmed` | `confirmed` | the organiser says the venue said yes: confirmed_by user_reported | 8.5: "stored as confirmed_by: user_reported" |
 | T43 | `human_review` | `desk_confirm` | `confirmed` | a person on the desk confirms | 8.5: "confirmed only by a venue's clear yes or a person on the desk" |
 | T44 | `human_review` | `desk_decline` | `declined` | the desk reads it as a no | 8.2 declined |
@@ -157,12 +161,32 @@ and changes nothing. The tests run each row from every state it lists.
 | T58 | `confirmed` | `timer_fired` | `confirmed` | the ask window (45 minutes) ends with no answer: an unanswered change is not applied and the tapped size goes back | 8.6 change: a draft for the organiser's tap; applied only on the venue's yes |
 | T59 | `counter_offered` | `venue_reply` | `confirmed` | a clear YES (0.90 or more) after the acceptance was sent: the reply proves delivery | 8.5 OTHER_TIME: "On accept: send the acceptance; confirmed when it is delivered." |
 | T60 | `cancelled_by_user` | `organiser_told_venue` | `cancelled_by_user` | the organiser says they told the venue themselves: clears "venue not told" | 8.6: "A tap, then a cancel message. cancelled_by_user." |
+| T61 | `draft` | `self_route_tapped` | `handed_off` | the organiser tapped "Message the venue" or "Call the venue" and no other attempt of the Plan is open: nothing is sent by Plansy; K12 starts | 8.2 handed_off: "A self route: the organiser tapped Message the venue or Call the venue. K12 runs." |
+| T62 | `handed_off` | `self_answer` | `confirmed` | the organiser answers Yes, or Another time with the time they agreed: confirmed_by user_reported | 8.2 confirmed: "They said yes on a self route (confirmed_by: user_reported)"; plan/12 3: "Another time: the organiser types it; accepting confirms." |
+| T63 | `handed_off` | `self_answer` | `declined` | the organiser answers No or Wrong number (the place is flagged for ops): re-plan | 8.2 handed_off: "Left by Did they say yes? answers."; plan/12 3: No and Wrong number, T9b |
+| T64 | `handed_off` | `self_answer` | `handed_off` | the organiser answers Still waiting: K12 continues | plan/12 3: "Still waiting: K12 continues." |
+| T65 | `handed_off` | `timer_fired` | `handed_off` | K12: push "Did they say yes?"; the first check schedules the second and last | 8.3 self-route check (K12): "No timer moves a handed_off booking back." |
+| T66 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info` | `venue_reply` | `held` | a hold: YES with confidence 0.90 or more and nothing changes the time, date or size; the hard stop is cancelled and K7 is armed | 8.2 held: "The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop." |
+| T67 | `human_review` | `desk_confirm` | `held` | a hold: a person on the desk reads the venue's reply as a yes to the hold | 8.2 held: "The venue said yes to a hold." |
+| T68 | `held` | `hold_confirm` | `held` | the Plan locked on the held place before K7, at the sheet's time: with the guards passed, or on the organiser's tap, the confirm goes out under the standing approval at the sheet's count; with a guard failed, one push asks the organiser | 8.3 K7: "Confirm (inside the standing approval and the guards)"; plan/12 2.3: "A guard fails: one push" |
+| T69 | `held` | `message_status` | `confirmed` | delivered or read status for the hold confirm | 8.2 confirmed: "a hold confirmed (inside the standing approval and the guards of plan/12 2.3)" |
+| T70 | `held` | `venue_reply` | `confirmed` | a clear YES (0.90 or more) after the hold confirm was sent: the reply proves delivery | 8.2 confirmed: "a hold confirmed" |
+| T71 | `held` | `timer_fired` | `released` | K7 arrives with no confirm sent and no deposit marked paid: the release note goes out under the standing approval | 8.2 released: "K7 passed with no confirm and no deposit paid. Terminal." |
+| T72 | `held` | `timer_fired` | `held` | K7 with "Deposit paid" set: the confirm goes at the sheet's count, the organiser is pushed, the desk is alarmed; K7 with a confirm in flight or failed: the desk takes it, nothing is released | 8.3 K7: "With Deposit paid set, never release: confirm at the sheet's count, push the organiser, alarm the desk." |
+| T73 | `held` | `withdraw` | `released` | the Plan locked elsewhere, was cancelled or moved, or the organiser drops the hold: released at once (not when the Plan moved on with a deposit marked paid) | 8.2 released: "the plan locked elsewhere, was cancelled or moved" |
+| T74 | `held` | `desk_confirm` | `confirmed` | a person on the desk confirmed the held table with the venue | 8.5: "confirmed only by a venue's clear yes or a person on the desk" |
+| T75 | `held` | `deposit_paid` | `held` | the venue asked for a deposit on the held table and the organiser tapped "Deposit paid" | 8.3 K7: "With Deposit paid set, never release" |
+| T76 | `held` | `venue_reply` | `held` | any other reply on a held table: a deposit ask is stored and shown; the rest is noted (by message ID) and, when it is not a plain yes, goes to the desk | 8.5 DEPOSIT and 8.7; plan/03 section 4 layer 4 |
+| T77 | `confirmed` | `still_on` | `confirmed` | any reachable person tapped "Still on": a fresh tap, so K14 no longer releases this table | 8.3 still on (K14): "Any one Still on keeps it." |
+| T78 | `confirmed` | `still_on_lapsed` | `released` | K14: a table confirmed from a hold with no fresh tap, fewer than 2 people in, inside 2 hours of the table, no deposit marked paid: the cancel wording goes out under the standing release approval | 8.2 released: "Also a confirmed table released under K14." |
+| T79 | `confirmed` | `still_on_lapsed` | `confirmed` | K14 with no answer in every other case: the table is kept and the desk is alarmed | 8.3 still on (K14): "Released by timer only when confirmed with no fresh tap and fewer than 2 people are in at 2 hours before" |
+| T80 | `released` | `organiser_told_venue` | (stays) | the release note could not go: the organiser says they told the venue themselves | plan/12 2.5: "Tell them you no longer need it" |
 | T52 | `withdrawn`, `expired` | `send_accepted` | (stays) | a request in flight went out after the booking ended: send the closing note | 8.3 hard stop: "Send the venue one no longer needed, thank you message" |
 | T53 | every state | `timer_fired` | (stays) | a timer the state moved past, or one not due: ignored | 8.3: "If the state moved on, the timer does nothing." |
-| T54 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `message_status` | (stays) | a status that does not move this state (late, repeated, another message): ignored | 8.4 duplicates |
-| T55 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_accepted` | (stays) | a repeated acceptance (a retried unit of work): ignored | 8.4: "The gateway refuses a repeat." |
-| T56 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_temp` | (stays) | a temporary failure of a message after the request (cancel, change, acceptance, follow-up, closing note): retried like the request; after the third retry the organiser is told | 8.4 "Retry up to 3 times"; the organiser must not be told it is done when the venue was not |
-| T57 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_perm` | (stays) | a permanent failure of a message after the request: no retry, the organiser is told, the venue is flagged for ops | 8.4 permanent failure: "No retry. … Flag the venue for ops." |
+| T54 | `handed_off`, `held`, `released`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `message_status` | (stays) | a status that does not move this state (late, repeated, another message): ignored | 8.4 duplicates |
+| T55 | `handed_off`, `held`, `released`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_accepted` | (stays) | a repeated acceptance (a retried unit of work): ignored | 8.4: "The gateway refuses a repeat." |
+| T56 | `handed_off`, `held`, `released`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_temp` | (stays) | a temporary failure of a message after the request (cancel, change, acceptance, follow-up, closing note): retried like the request; after the third retry the organiser is told | 8.4 "Retry up to 3 times"; the organiser must not be told it is done when the venue was not |
+| T57 | `handed_off`, `held`, `released`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_perm` | (stays) | a permanent failure of a message after the request: no retry, the organiser is told, the venue is flagged for ops | 8.4 permanent failure: "No retry. … Flag the venue for ops." |
 
 ### Timers (8.3), as data
 
@@ -182,12 +206,16 @@ fire for a timer that is not live, or not yet due, is `ignored` (8.3: "If the st
 | `clarify` | `booking_clarify` | **no: needs a migration** | 10 min after the clarifying question | human_review in desk hours; otherwise show the organiser the venue's words | 8.3 clarify: 10 minutes for the venue to answer a one-word confirmation. |
 | `not_delivered` | `booking_not_delivered` | **no: needs a migration** | 5 min after sent | keep other timers; show "They may be offline" and the call option early | 8.3 not delivered: no delivered status 5 minutes after sent. |
 | `ask_window` | `booking_ask_window` | **no: needs a migration** | 45 min after a change, size note or running-late note is sent | close the open ask; an unanswered change is not applied (the organiser is told, call yourself) | 8.6 change, size note and running late: the venue's next reply answers the open message; T2 length (45 minutes) for it to answer. |
-| `complete` | `booking_complete` | **no: needs a migration** | booked time plus 3 hours | state completed | 8.6: 3 hours after the booked time, completed, unless the venue reported a no-show. |
+| `complete` | `booking_complete` | yes | booked time plus 3 hours | state completed | 8.6: 3 hours after the booked time, completed, unless the venue reported a no-show. |
+
+| `self_check` | `booking_selfcheck` | yes | 45 min after the tap; then 2 hours after the first, or 3 hours before the table if sooner | push "Did they say yes?" with Call them; the state stays handed_off | 8.3 self-route check (K12): 45 minutes after the tap; a second and last one later. None inside 2 hours of the table. No timer moves a handed_off booking back. |
+| `hold_confirm_by` | `hold_confirm_by` | yes | at K7, the confirm-by time on the hold sheet | no confirm sent: the release note, state released; deposit paid: the confirm at the sheet's count and the desk | 8.3 hold confirm-by (K7): confirm or release. With "Deposit paid" set, never release: confirm at the sheet's count, push the organiser, alarm the desk. |
 
 ### Numbers (8.4 to 8.6)
 
 All in `LIMITS` in `state-machine.ts`: retries after 10 s, 60 s and 5 min; at most 6 messages a booking (a seventh goes
-to the desk); YES needs confidence 0.90; 2 rounds of answers alone; size changes of 1 or 2 inside the booking;
+to the desk); YES needs confidence 0.90; 2 rounds of answers alone; size changes of 1 or 2 inside the booking; K12 at
+45 minutes; a hold confirmed without a tap only with 2 people in;
 completed 3 hours after the table; free-form only inside 24 hours of the venue's last reply.
 
 ## How part 1 reads the plan where it is silent
@@ -214,9 +242,76 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
 9. **Clarify outside desk hours** shows the organiser the venue's words and keeps `clarifying`; the organiser can then
    report "they said yes" (`user_reported`), call, or re-plan.
 10. **A size change of 1 or 2** is sent under the request's tap (8.6: "inside the approved booking").
-11. **The hold** (`plan/12` 2.3, state `held`, standing approvals) is G8's, in `bookings/hold/`. Part 1 has no `held`
-    state. `checkOnePerPlan` already refuses a second hold and a request beside a live hold. When G0 adds `held`,
-    `handed_off` and `released` to `plan/03`, G8 adds rows; the table and its tests are built to take them.
+11. **The hold and the self routes** are in the table since 3 Dec (rows T61 to T80); the next section says how.
+
+## The hold and the self routes (added 3 Dec, after G0 put them in `plan/03` 8.2)
+
+The machine stays pure. What only the Plan knows arrives on the event; G4 (`bookings/self/`) and G8
+(`bookings/hold/`) supply it and own the screens, the routes and the desk console.
+
+### A self route: `handed_off`
+
+- **Nothing is ever sent.** The tap (`self_route_tapped`, with the Plan's other attempts) moves a `draft` to
+  `handed_off` and sets `route` to `self_whatsapp` or `call_self` (the database stores `message` and `call`). From
+  then on `send` refuses every message for this booking, whatever the state: a later cancel gives the organiser the
+  text and "venue not told", never a WhatsApp from Plansy.
+- **One attempt per Plan** holds here too: the tap is refused while another attempt of the Plan is open.
+- **K12** is the `self_check` timer: 45 minutes after the tap, then one more 2 hours later or 3 hours before the
+  table if sooner; none inside 2 hours of the table. It pushes "Did they say yes?" and never moves the state.
+- **The answers** (`self_answer`): Yes confirms (`user_reported`); Another time confirms at the time the organiser
+  typed; No and Wrong number end `declined` with a re-plan (Wrong number also flags the place for ops); Still
+  waiting changes nothing. `withdraw` ends `withdrawn` and tells the organiser to tell the venue themselves.
+- A venue reply cannot reach a `handed_off` booking (the venue never had a message from us), so `venue_reply` is
+  refused there. The forwarded-reply reader of `plan/12` section 3 needs the live number and is not built.
+
+### A hold: `held` and `released`
+
+- **A hold is an attempt with `intent: 'hold'`** and a confirm-by time (K7), made with
+  `createBooking({ hold: { confirmBy } })`. Its tap is a `hold_send` approval for the request details plus the
+  confirm-by time, and the `approve` event must carry the two standing approvals the same tap made (`hold_confirm`,
+  `hold_release`; `plan/12` 2.4). Without both the hold is refused: it could never be confirmed or let go.
+- **8.1 row 4** is `checkHoldConfirmBy`: K7 is after the hold message goes out, inside 09:00 to 21:00 (the pilot's
+  desk hours too) and not inside 2 hours of the table. Otherwise `hold_not_offered`, with the self routes. The other
+  half of the row (no other plan of the same crew holds a table that night) needs the crew's plans: G8 checks it
+  before the sheet is shown.
+- **The venue's yes gives `held`, not `confirmed`** (T66; the desk reading a yes, T67). Every timer stops, the hard
+  stop too, and K7 (`hold_confirm_by`) is armed. Until then a hold attempt runs like a request: follow-up, no reply
+  at K11, the hard stop.
+- **The lock** is the `hold_confirm` event (T68), with the standing record, the Plan's time and head count, how many
+  are in, and whether the organiser or co-organiser is active. It is refused after K7, for another time
+  (`time_changed`: a moved Plan releases the hold), or when the record is not the one the hold tap made. With the
+  guards passed (active, at least 2 in), or on the organiser's tap on the push, the confirm goes out **at the sheet's
+  count**. A head count 2 or more away adds a draft for a tap. With a guard failed there is one push, once.
+- **`confirmed` only when the venue has the confirm** (T69 delivered or read; T70 a clear yes after it; T74 the
+  desk), as for a counter-offer acceptance. A confirm that cannot be sent or fails for good goes to the desk and
+  **stops K7 from releasing** the table the group locked on.
+- **K7** (T71, T72): no confirm sent and no deposit marked paid: the release note goes out under `hold_release`,
+  state `released`. "Deposit paid" set: never released; the confirm goes at the sheet's count, the organiser is
+  pushed, the desk is alarmed.
+- **`withdraw` on a held table releases it** (T73): the Plan locked elsewhere, was cancelled or moved. The Plan
+  moving on with a deposit marked paid is refused, as for a request.
+- **A reply on a held table** moves it only on a clear no (button or 0.90: `declined`, re-plan) or STOP. A deposit
+  ask is stored and shown ("Deposit paid" is T75). Anything else that is not a plain yes goes to the desk.
+- **K14** (T77 to T79): the caller sends `still_on` for any "Still on" tap and `still_on_lapsed` when the check
+  went unanswered. The table is released (`released`, the cancel wording under `hold_release`, re-plan) only when
+  it was confirmed from a hold with no fresh tap, fewer than 2 people are in, it is inside 2 hours of the table and
+  no deposit is marked paid. In every other case it is kept and the desk is alarmed.
+- **Choices where the plan is silent.** (a) A counter-offer accepted on a hold attempt is the organiser's own tap
+  for that time, so it ends `confirmed`, not `held`; the standing approvals are for the sheet's time only. (b) "They
+  said yes" is refused on a hold attempt: the organiser withdraws it and uses a self route. (c) A venue that says
+  yes to a hold after K7 is held and released at once (the K7 timer is already due). (d) A release whose note
+  cannot go, or is not delivered, keeps "venue not told" until the organiser taps "I told them" (T80).
+
+### Left for G8 and G4
+
+- **A hold template.** The hold message goes as `venue_hold_request`, and the confirm is free-form inside the
+  24-hour window the venue's yes opened. Neither a hold request template nor a confirm template is in
+  `services/whatsapp/src/templates/pack.ts` yet. Until G8 adds them (and Meta approves them), no hold can be sent,
+  and a confirm more than 24 hours after the venue's yes goes to the desk.
+- `hold_extend` (K8, "may we confirm by X instead?"), the venue naming an earlier limit, the swap and
+  `booking_cancel_on_swap`, the desk screen of holds, and the 15-minute alarm before K7.
+- The head-count range of `hold_confirm` and the use counts are the database gate's (`modules/approvals/gate.ts`).
+
 
 ## What parts 2 and 3 do
 
@@ -327,6 +422,7 @@ Done when:
 
 ### Not in B29
 
-`bookings/self/` (G4: self routes, the sheet's answers, the log, check-in) and `bookings/hold/` (G8: hold, guards,
-release, T25, swap). The live run on the Meta test number with a team phone playing the venue (B29's last step) waits
+`bookings/self/` (G4: the self-route screens and routes, the log, check-in) and `bookings/hold/` (G8: the hold
+sheet, where the guards' facts come from, the extend message, T25, swap, the desk console). The states and their
+rows are in this machine; see "The hold and the self routes". The live run on the Meta test number with a team phone playing the venue (B29's last step) waits
 for the founder's Meta account.

@@ -97,7 +97,21 @@ describe("the brand samples", () => {
     expect(render(ctx("plan_place_changed")).body).toBe("Now at Saffron Yard, tonight, 8pm.");
     expect(render(ctx("plan_rsvp_prompt")).body).toBe("5 are in. Give Saffron Yard the final number?");
     expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
-    expect(render(ctx("plan_were_here")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
+    expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
+  });
+  it("the table's other ids have words, each with the id the other parts write", () => {
+    for (const t of [
+      "plan_first_reply", "plan_new_places", "plan_keep_or_cancel", "plan_limit_check", "plan_repick_ask",
+      "plan_walkin_offer", "crew_weekly_prompt", "plan_checkin",
+    ]) {
+      const c = render(ctx(t));
+      expect(c.title.length, t).toBeGreaterThan(0);
+      expect(c.body.length, t).toBeGreaterThan(0);
+    }
+    expect(render(ctx("plan_first_reply", { recipientIsOrganiser: true })).title).toBe("First reply");
+    expect(render(ctx("plan_walkin_offer")).title).toBe("Walk-in places");
+    expect(render(ctx("crew_weekly_prompt")).title).toBe("Same again?");
+    for (const old of ["plan_walk_in", "plan_weekly_prompt", "plan_were_here"]) expect(hasTemplate(old), old).toBe(false);
   });
   it("votes", () => {
     expect(render(ctx("plan_nudge", { payload: { missing: ["vote"] } })).body).toBe("3 of 5 voted. Polls close at 6pm.");

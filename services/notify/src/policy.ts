@@ -190,6 +190,14 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (def.sms) return { action: "send", channel: "sms", class: cls, fallback: null, why: "sign-in code" };
 
   const pushAllowedByPrefs = pushOn(all) && pushOn(own);
+
+  // In-app only: the row stays in Activity and on the plan card, and never pushes or goes to
+  // WhatsApp. It is recorded as suppressed with channel in_app, so it uses no cap or daily slot
+  // (only sent rows are counted). A person who turned the type off does not get it at all. The
+  // reason column has no "in_app" value yet (a migration would add it), so it reads `no_channel`.
+  if (def.inApp) {
+    return pushAllowedByPrefs ? suppress("no_channel", "in-app only: shown in Activity, never pushed") : suppress("type_off", "notifications are off");
+  }
   const canPush = pushAllowedByPrefs && f.consent.notifications === true && f.devices > 0;
 
   const planToday = f.plan ? isDayOf(f.plan, f.now, f.tz, cfg) : false;

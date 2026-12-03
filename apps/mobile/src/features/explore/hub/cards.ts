@@ -60,7 +60,14 @@ export type EventItem = Base & {
 };
 
 export type DealItem = Base & { kind: "deal"; placeId: string | null; title: string; place: string; meta: string; until: string | null; terms: string | null };
-export type ListItem = Base & { kind: "list"; title: string; count: number | null; occasion: string | null; curated: boolean };
+export type ListItem = Base & { kind: "list"; title: string; count: number | null; events: number | null; occasion: string | null; curated: boolean };
+
+/** "10 places", "4 events" or both: a collection holds places, events or a mix. */
+export function listCountText(item: ListItem): string | null {
+  const n = (v: number | null, word: string) => (v ? `${v} ${word}${v === 1 ? "" : "s"}` : null);
+  const parts = [n(item.count, "place"), n(item.events, "event")].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
 export type TakeItem = Base & {
   kind: "take" | "visit";
   author: string;
@@ -201,6 +208,7 @@ function list(row: { id: string; flags: string[]; display: Record<string, unknow
     id: row.id,
     title: str(d.title) ?? "A list",
     count: num(d.places),
+    events: num(d.events),
     occasion: str(d.occasion),
     curated,
     art: artFor(str(d.occasion), null),
@@ -209,7 +217,7 @@ function list(row: { id: string; flags: string[]; display: Record<string, unknow
     flags: row.flags,
     source: curated ? "Picked by the Plansy team" : "A member's public list",
     // A list is not "checked": each place in it carries its own check. Say when it changed, neutrally.
-    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false, neutral: true } : { text: "Places checked one by one", stale: false, neutral: true },
+    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false, neutral: true } : { text: `${num(d.events) && !num(d.places) ? "Events" : "Places"} checked one by one`, stale: false, neutral: true },
   };
 }
 

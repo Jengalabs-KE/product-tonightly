@@ -15,6 +15,7 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { organiserLimitLine } from "./list";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
@@ -398,8 +399,11 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
   }
 }
 
-/** The group-loop block of the Plan view. */
-export async function loopView(tx: Tx, planId: string) {
+/**
+ * The group-loop block of the Plan view. `viewerId` is who is looking: only the organiser gets the
+ * count of places one limit is hiding ("One limit is hiding 5 places"), and never who or how much.
+ */
+export async function loopView(tx: Tx, planId: string, viewerId?: string) {
   const loop = await loadLoop(tx, planId);
   const t = loopTimes(loop.plan);
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
@@ -415,5 +419,8 @@ export async function loopView(tx: Tx, planId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
+    // TODO(plg3l follow-up): the Plan contract (`PlanLoop` in packages/contracts/src/plans.ts) names no
+    // `limitHiding` field yet, so the API drops it, and `readPlanView` does not pass the viewer yet.
+    limitHiding: viewerId !== undefined && viewerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
   };
 }

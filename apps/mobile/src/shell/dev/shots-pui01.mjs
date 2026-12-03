@@ -17,7 +17,10 @@
  *
  * Settings: PREVIEW_PORT (5180 to 5189, default 5187), PREVIEW_DIST (the web build), SHOTS_OUT (the
  * folder to write), CHROMIUM_PATH (a Chromium to use when playwright-core has not downloaded its own).
- * It also measures every tab in the bar and fails if one is under 44 by 44 points.
+ * It also measures every tab in the bar and fails if one is under 44 by 44 points. The Tilly bar on
+ * Today is measured at 390, 360 and 320 wide: the run fails if the field or its text button is under
+ * 44 high, the mic is under 44 by 44, or the line takes more than one line. It also saves
+ * today-360-<light|dark>.png, Today on a 360 wide phone.
  */
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
@@ -46,6 +49,8 @@ const DIST = resolve(process.env.PREVIEW_DIST ?? join(here, "../../../dist"));
 const OUT = resolve(process.env.SHOTS_OUT ?? join(here, "../../../../../.shots/pui01"));
 const BASE = `http://127.0.0.1:${PORT}`;
 const VIEWPORT = { width: 390, height: 844 };
+/** The Tilly bar is measured again at these widths (360: the usual Android phone; 320: the narrowest). */
+const NARROW_WIDTHS = [360, 320];
 
 if (PORT < 5180 || PORT > 5189) throw new Error("preview port must be in 5180-5189");
 if (!(await stat(join(DIST, "index.html")).catch(() => null))) {
@@ -161,19 +166,56 @@ async function run(browser, scheme) {
     await page.screenshot({ path: join(OUT, `${t.file}-${scheme}.png`) });
   }
   const labels = await bar.getByRole("tab").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
-  // The Tilly bar on Today, measured for the hand-over (the kit draws it).
+  // The Tilly bar on Today (the kit draws it): measured, and the run fails if it is too small.
   await bar.getByRole("tab", { name: "Today", exact: true }).click();
   const today = page.getByTestId("tonight").first();
   await today.waitFor();
-  const size = async (loc) => {
-    const b = await loc.boundingBox();
-    return b ? `${Math.round(b.width)}x${Math.round(b.height)}` : "not drawn";
-  };
-  const tilly = `Tilly bar ${await size(today.getByRole("button", { name: /^Ask Tilly/ }))}, mic ${await size(today.getByRole("button", { name: "Ask by voice", exact: true }))}`;
+  const tilly = `at ${VIEWPORT.width} wide: ${await tillySizes(page, today, scheme, VIEWPORT.width)}`;
+  // The same bar on narrower phones (360 is the usual Android width): still 44 by 44, still one line.
+  const narrow = [];
+  for (const width of NARROW_WIDTHS) {
+    await page.setViewportSize({ width, height: VIEWPORT.height });
+    await page.waitForTimeout(300);
+    narrow.push(`at ${width} wide: ${await tillySizes(page, today, scheme, width)}`);
+    if (width === 360) await page.screenshot({ path: join(OUT, `today-360-${scheme}.png`) });
+  }
   await ctx.close();
-  return { scheme, labels, sizes, tilly, errors: [...new Set(errors)] };
+  return { scheme, labels, sizes, tilly: [tilly, ...narrow].join("; "), errors: [...new Set(errors)] };
 }
 
+/**
+ * Measures the Tilly bar on Today and throws if it breaks the 44 by 44 rule or the line wraps:
+ * the field and its text button at least 44 high, the mic at least 44 by 44, the line one line high
+ * and inside the field.
+ */
+async function tillySizes(page, today, scheme, width) {
+  const textButton = today.getByRole("button", { name: /^Ask Tilly/ });
+  const mic = today.getByRole("button", { name: "Ask by voice", exact: true });
+  const t = await textButton.boundingBox();
+  const m = await mic.boundingBox();
+  if (!t) throw new Error(`${scheme} ${width}: the Tilly bar is not drawn`);
+  if (!m) throw new Error(`${scheme} ${width}: the Tilly bar's mic is not drawn`);
+  // The field is the box around both buttons; the line is the text inside the first.
+  const f = await textButton.evaluate((el) => {
+    const r = el.parentElement.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  const line = await textButton.evaluate((el) => {
+    const text = el.querySelector('[dir="auto"]');
+    const r = text.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, right: r.right, height: r.height, lineHeight: parseFloat(getComputedStyle(text).lineHeight), cut: text.scrollWidth > text.clientWidth };
+  });
+  const wh = (b) => `${Math.round(b.width)}x${Math.round(b.height)}`;
+  const where = `${scheme} ${width}`;
+  if (f.height < 44) throw new Error(`${where}: the Tilly field is ${f.height} high, under 44`);
+  if (t.height < 44) throw new Error(`${where}: the Tilly bar's text button is ${t.height} high, under 44`);
+  if (m.width < 44 || m.height < 44) throw new Error(`${where}: the mic is ${m.width} by ${m.height}, under 44 by 44`);
+  if (line.height > line.lineHeight + 1) throw new Error(`${where}: the Tilly line is ${line.height} high, more than one line of ${line.lineHeight}`);
+  if (line.top < f.y || line.bottom > f.y + f.height) throw new Error(`${where}: the Tilly line runs outside the field (top and bottom)`);
+  if (line.right > m.x + 0.5) throw new Error(`${where}: the Tilly line runs under the mic`);
+  if (m.x + m.width > f.x + f.width + 0.5) throw new Error(`${where}: the mic runs outside the field`);
+  return `field ${wh(f)}, text button ${wh(t)}, mic ${wh(m)}, line ${Math.round(line.height)} high${line.cut ? " (shortened with …)" : ""}`;
+}
 mkdirSync(OUT, { recursive: true });
 await new Promise((ok, fail) => {
   server.once("error", fail);

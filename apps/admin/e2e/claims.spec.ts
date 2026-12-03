@@ -81,6 +81,9 @@ test("rejecting needs a reason; the decision is in the audit trail", async ({ pa
   await page.reload();
   await expect(page.getByTestId("claim-status")).toHaveText("rejected");
   await expect(page.getByTestId("claim-audit")).toContainText("Documents do not match the venue");
+  // The curator who decided reads the trail, and it names the staff role, not the service connection.
+  await expect(page.getByTestId("claim-audit")).toContainText("curator");
+  await expect(page.getByTestId("claim-audit")).not.toContainText("service_role");
   await expect(page.getByTestId("claim-decision")).toHaveCount(0);
 });
 

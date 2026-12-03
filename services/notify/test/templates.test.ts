@@ -109,12 +109,15 @@ describe("the brand samples", () => {
     expect(r.body).not.toContain("Salsa night");
     expect(render(ctx("favourite_place_event", { payload: { via: "saves" } })).title).toBe("New at Hornbill Taproom");
   });
-  it("a friend got home safe: the first name from the payload, and a link to the plan's night page", () => {
+  it("a friend got home safe: the first name from the payload, and a link to the plan's night page (directions)", () => {
     expect(render(ctx("night_home_safe", { payload: { planId: plan().id, memberId: "00000000-0000-4000-8000-000000000009", firstName: "Baraka" } }))).toEqual({
       title: "Home safe",
       body: "Baraka got home safe.",
-      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/night",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/directions",
     });
+  });
+  it("a friend got home safe: with no plan the link goes to Tonight", () => {
+    expect(render(ctx("night_home_safe", { plan: null })).url).toBe("tonightly://tonight");
   });
   it("a friend got home safe: a missing name says Someone", () => {
     for (const payload of [{}, { firstName: "" }, { firstName: "   " }, { firstName: 42 }, { firstName: null }]) {

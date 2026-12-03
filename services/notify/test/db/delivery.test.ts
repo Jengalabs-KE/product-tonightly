@@ -61,9 +61,9 @@ describe("B09's queued rows are delivered", () => {
     expect(r.outcomes.filter((o) => o.result === "failed")).toHaveLength(0);
     const [row] = await rows(otieno.id);
     expect(row).toMatchObject({ state: "sent", channel: "push", class: "tonight", attempts: 1, lastError: null });
-    expect(row!.content).toEqual({ title: "Home safe", body: "Amani got home safe.", url: `tonightly://plan/${p.id}/night` });
+    expect(row!.content).toEqual({ title: "Home safe", body: "Amani got home safe.", url: `tonightly://plan/${p.id}/directions` });
     expect(push.sent.map((m) => ({ title: m.title, body: m.body, data: m.data }))).toEqual([
-      { title: "Home safe", body: "Amani got home safe.", data: { notificationId: row!.id, url: `tonightly://plan/${p.id}/night`, type: "night_home_safe" } },
+      { title: "Home safe", body: "Amani got home safe.", data: { notificationId: row!.id, url: `tonightly://plan/${p.id}/directions`, type: "night_home_safe" } },
     ]);
   });
 

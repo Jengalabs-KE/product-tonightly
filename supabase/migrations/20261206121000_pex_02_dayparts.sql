@@ -11,8 +11,8 @@
 
 -- 1. The setting -------------------------------------------------------------------------------
 -- Scope: 'global', then 'country:KE', then 'city:nairobi'. A narrower row overrides key by key,
--- so a city row holds only what differs (for example its own day_parts, or its own
--- event_default_minutes).
+-- so a city row holds only what differs (for example one day part of its own, or its own
+-- event_default_minutes). day_parts merges part by part; the global row names all five.
 --   day_start               the city day starts here. "Saturday late" runs to Sunday 05:00.
 --   day_parts               from and to of each part, city clock. A part that ends at or before it
 --                           starts runs past midnight. The stretch from day_start to the first
@@ -83,13 +83,14 @@ exception when invalid_parameter_value then
 end $$;
 
 -- The setting for a city (its slug), merged key by key: global, then the city's country, then the
--- city. With no city: the global row.
+-- city. day_parts is merged part by part. With no city: the global row.
 create or replace function private.explore_time(city text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare
   for_all jsonb;
   for_country jsonb;
   for_city jsonb;
+  merged jsonb;
 begin
   select a.value into for_all from public.app_config a
    where a.key = 'explore.time' and a.scope = 'global' and jsonb_typeof(a.value) = 'object';
@@ -100,10 +101,22 @@ begin
     select a.value into for_city from public.app_config a
      where a.key = 'explore.time' and a.scope = 'city:' || explore_time.city and jsonb_typeof(a.value) = 'object';
   end if;
-  return coalesce(for_all, '{}'::jsonb) || coalesce(for_country, '{}'::jsonb) || coalesce(for_city, '{}'::jsonb);
+  merged := coalesce(for_all, '{}'::jsonb) || coalesce(for_country, '{}'::jsonb) || coalesce(for_city, '{}'::jsonb);
+  -- day_parts is merged one level deeper, part by part: a row that names only sundowner changes
+  -- sundowner and leaves the other four as the row before it set them.
+  if jsonb_typeof(for_all -> 'day_parts') = 'object' or jsonb_typeof(for_country -> 'day_parts') = 'object'
+     or jsonb_typeof(for_city -> 'day_parts') = 'object' then
+    merged := jsonb_set(merged, '{day_parts}',
+      case when jsonb_typeof(for_all -> 'day_parts') = 'object' then for_all -> 'day_parts' else '{}'::jsonb end
+      || case when jsonb_typeof(for_country -> 'day_parts') = 'object' then for_country -> 'day_parts' else '{}'::jsonb end
+      || case when jsonb_typeof(for_city -> 'day_parts') = 'object' then for_city -> 'day_parts' else '{}'::jsonb end);
+  end if;
+  return merged;
 end $$;
 
 -- A bad setting would give every place and event wrong day parts (or none), so it is refused.
+-- A country or city row may name some of the five day parts (the rest come from the row before
+-- it, see explore_time), or none. The global row must name all five, so no city is left without.
 create or replace function private.explore_time_check() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -132,6 +145,9 @@ begin
         bad := format('day part %L needs "from" and "to" as "HH:MM"', k);
       end if;
     end loop;
+  end if;
+  if bad is null and new.scope = 'global' and not coalesce(v -> 'day_parts' ?& private.day_part_names(), false) then
+    bad := format('the global row must name all five day parts (%s)', array_to_string(private.day_part_names(), ', '));
   end if;
   if bad is null then
     foreach k in array array['place_min_minutes', 'event_min_minutes', 'event_default_minutes'] loop

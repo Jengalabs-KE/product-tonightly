@@ -22,7 +22,11 @@ What the change does: check-in now needs the person to be In, the time to be fro
 
 Tests (this session; base for typecheck and lint: the branch tip 919cba1):
 - `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done (exit 0).
-- Typecheck and lint: see the hand-over for the pasted result lines.
+- Built `@tonightly/huddle-engine` and `@tonightly/geo` (the API typecheck needs them): done.
+- `timeout 900 pnpm --filter @tonightly/api typecheck`: pass (`$ tsc --noEmit`, no errors).
+- `timeout 900 pnpm --filter @tonightly/contracts typecheck`: pass (`$ tsc --noEmit`, no errors).
+- `timeout 900 pnpm --filter @tonightly/api lint`: pass (`$ eslint .`, no output).
+- `timeout 900 pnpm --filter @tonightly/contracts lint`: pass (`$ eslint .`, no output).
 - NOT RUN here, so not counted as passed: `apps/api/test/contract/approvals-standing.test.ts`, `bookings-self-checkin.test.ts`, `bookings-self.test.ts` (and `bookings-self-helpers.ts`, which is a helper, not a test file), and `supabase/tests/g4_self_booking_test.sql`. All of them need Postgres with PostGIS and pgvector. This container has Postgres 16 without either extension, and no Docker daemon (`/var/run/docker.sock` missing). Their latest recorded results are in `.handover/plself2-dbtest.md` run A: 330 of 330 API tests and 2667 of 2667 pgTAP pass on main plus this work.
 Tests: pass (typecheck and lint only; the database tests were not run here)
 Verdict: minors only

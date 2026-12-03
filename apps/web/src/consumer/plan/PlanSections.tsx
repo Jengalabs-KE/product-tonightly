@@ -1,21 +1,23 @@
 "use client";
 // Invite, time answers and private needs on the plan home (screens 22, 24, 25).
+// Each part may be given `initial` state: tests and the screenshot script use it to draw a state
+// without the API. The pages never pass it.
 import { useEffect, useRef, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider } from "@tonightly/ui-web";
-import { ButtonLink } from "../components/links";
+import { Button, GroupedList, Text } from "@tonightly/ui-web/v2";
 import { SITE_URL } from "../lib/config";
 import { clock, dayLabel } from "../lib/format";
 import { wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
+import { ActionButton, Chip, ChipRow, Heading, LinkButton, Notice, TextField, TimeRangeSlider } from "./kit";
 import { planLinkPath, planTitle, windowText, type Plan } from "./words";
 
 export function Card({ title, id, children, note }: { title: string; id: string; children: React.ReactNode; note?: string }) {
   return (
-    <section className="c-panel-flat" aria-labelledby={`${id}-h`}>
-      <Text variant="title-3" as="h2" id={`${id}-h`}>{title}</Text>
-      {note ? <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{note}</Text> : null}
-      <div style={{ marginTop: "0.875rem" }}>{children}</div>
+    <section className="plw-card" aria-labelledby={`${id}-h`}>
+      <Heading id={`${id}-h`}>{title}</Heading>
+      {note ? <Text variant="footnote" color="muted" as="p" className="plw-card-note">{note}</Text> : null}
+      <div className="plw-card-body">{children}</div>
     </section>
   );
 }
@@ -27,7 +29,7 @@ export function Invite({ plan }: { plan: Plan }) {
   if (!plan.linkCode || !plan.settings.anyoneWithLink) {
     return (
       <Card id="invite" title="Invite your crew">
-        <Text variant="body" color="text-2" as="p">The share link is off for this plan, so only people you invite from the app can join.</Text>
+        <Text variant="body" color="2" as="p">The share link is off for this plan, so only people you invite from the app can join.</Text>
       </Card>
     );
   }
@@ -44,14 +46,14 @@ export function Invite({ plan }: { plan: Plan }) {
   };
   return (
     <Card id="invite" title="Invite your crew" note="They vote from the link. No app needed.">
-      <div className="c-stack" style={{ gap: "0.75rem" }}>
-        <ButtonLink href={`https://wa.me/?text=${encodeURIComponent(message)}`} variant="whatsapp" icon="whatsapp-logo" full external>Share on WhatsApp</ButtonLink>
-        <div className="c-share">
+      <div className="plw-stack">
+        <LinkButton href={`https://wa.me/?text=${encodeURIComponent(message)}`} kind="tinted" icon="export" full external>Share on WhatsApp</LinkButton>
+        <div className="plw-share">
           <code aria-label="Plan link">{url}</code>
-          <Button size="sm" variant="secondary" icon="link" onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
+          <Button kind="tinted" size="sm" onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</Button>
         </div>
-        {plan.keycode ? <Text variant="caption" color="muted" as="p">Or say the code out loud: <span className="c-keycode" style={{ fontSize: "1.125rem" }}>{plan.keycode}</span></Text> : null}
-        {plan.settings.approvalNeeded ? <Text variant="caption" color="muted" as="p">{plan.myRole === "organiser" ? "You approve each person who joins by the link." : "The organiser approves each person who joins by the link."}</Text> : null}
+        {plan.keycode ? <Text variant="footnote" color="muted" as="p">Or say the code out loud: <span className="c-keycode">{plan.keycode}</span></Text> : null}
+        {plan.settings.approvalNeeded ? <Text variant="footnote" color="muted" as="p">{plan.myRole === "organiser" ? "You approve each person who joins by the link." : "The organiser approves each person who joins by the link."}</Text> : null}
       </div>
     </Card>
   );
@@ -60,16 +62,18 @@ export function Invite({ plan }: { plan: Plan }) {
 // ---------- time ----------
 
 type AvailabilityList = ResponseOf<"listAvailability">;
+type TimeChoice = "works" | "other_time" | "cant";
+export type TimeAnswerInitial = { list?: AvailabilityList; answer?: TimeChoice };
 
 function minutesOf(iso: string, planDate: string): number {
   const base = Date.parse(wallToIso(planDate, 0));
   return Math.round((Date.parse(iso) - base) / 60000);
 }
 
-export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: string; tick: number; onChange: () => void }) {
+export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan; meId: string; tick: number; onChange: () => void; initial?: TimeAnswerInitial }) {
   const { api } = useSession();
-  const [list, setList] = useState<AvailabilityList | null>(null);
-  const [answer, setAnswer] = useState<"works" | "other_time" | "cant" | null>(null);
+  const [list, setList] = useState<AvailabilityList | null>(initial?.list ?? null);
+  const [answer, setAnswer] = useState<TimeChoice | null>(initial?.answer ?? null);
   const date = plan.planDate ?? "";
   const pw = plan.proposedWindow;
   const [range, setRange] = useState<[number, number]>(() => (pw && date ? [minutesOf(pw.start, date), minutesOf(pw.end, date)] : [19 * 60, 22 * 60]));
@@ -89,7 +93,7 @@ export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: s
     }, () => undefined);
   useEffect(() => { void load(); }, [plan.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async (a: "works" | "other_time" | "cant") => {
+  const save = async (a: TimeChoice) => {
     setBusy(a);
     setError(null);
     try {
@@ -125,37 +129,39 @@ export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: s
   const organiser = plan.myRole === "organiser";
   return (
     <Card id="time" title="Does the time work?" note={pw ? `Proposed: ${windowText({ planDate: plan.planDate, proposedWindow: pw })}` : undefined}>
-      {plan.agreedWindow ? (
-        <Notice tone="success">Time agreed: {windowText({ planDate: plan.planDate, proposedWindow: plan.agreedWindow })}</Notice>
-      ) : null}
-      <ChipRow label="Your answer">
-        <Chip selected={answer === "works"} onClick={() => save("works")} icon="check-circle" disabled={!!busy}>Works for me</Chip>
-        <Chip selected={answer === "other_time"} onClick={() => { dirty.current = true; setAnswer("other_time"); }} icon="clock" disabled={!!busy}>Different time</Chip>
-        <Chip selected={answer === "cant"} onClick={() => save("cant")} icon="calendar-x" disabled={!!busy}>Can&apos;t do that day</Chip>
-      </ChipRow>
-      {answer === "other_time" && date ? (
-        <div className="c-soft" style={{ marginTop: "0.75rem" }}>
-          <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={range} onChange={(v) => { dirty.current = true; setRange(v); }} label="When works for you" />
-          <Button size="sm" style={{ marginTop: "0.75rem" }} onClick={() => save("other_time")} loading={busy === "other_time"}>Save my time</Button>
-        </div>
-      ) : null}
-      {list && list.answers.length ? (
-        <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
-          {list.answers.filter((a) => plan.members.some((m) => m.userId === a.userId && m.joinApproved)).length} of {plan.members.filter((m) => m.joinApproved).length} answered.
-          {best ? ` Best so far: ${dayLabel(best.range.start)}, ${clock(best.range.start)} – ${clock(best.range.end)} (${best.available.length} can make it).` : ""}
-        </Text>
-      ) : null}
-      {organiser && !plan.agreedWindow && list?.options.length ? (
-        <div className="c-stack" style={{ marginTop: "0.75rem", gap: "0.5rem" }}>
-          {list.options.slice(0, 3).map((o) => (
-            <div key={o.range.start + o.range.end} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
-              <Text variant="label" as="span">{clock(o.range.start)} – {clock(o.range.end)} · {o.available.length} can make it</Text>
-              <Button size="xs" variant="secondary" onClick={() => confirm(o.range)} loading={busy === "confirm"}>Confirm this time</Button>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {error ? <p className="c-error" role="alert">{error}</p> : null}
+      <div className="plw-stack">
+        {plan.agreedWindow ? (
+          <Notice tone="success">Time agreed: {windowText({ planDate: plan.planDate, proposedWindow: plan.agreedWindow })}</Notice>
+        ) : null}
+        <ChipRow label="Your answer">
+          <Chip selected={answer === "works"} onClick={() => void save("works")} icon="check" disabled={!!busy}>Works for me</Chip>
+          <Chip selected={answer === "other_time"} onClick={() => { dirty.current = true; setAnswer("other_time"); }} icon="hourglass-medium" disabled={!!busy}>Different time</Chip>
+          <Chip selected={answer === "cant"} onClick={() => void save("cant")} icon="x" disabled={!!busy}>Can&apos;t do that day</Chip>
+        </ChipRow>
+        {answer === "other_time" && date ? (
+          <div className="plw-stack">
+            <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={range} onChange={(v) => { dirty.current = true; setRange(v); }} label="When works for you" />
+            <div><ActionButton kind="tinted" size="sm" onClick={() => void save("other_time")} loading={busy === "other_time"}>Save my time</ActionButton></div>
+          </div>
+        ) : null}
+        {list && list.answers.length ? (
+          <Text variant="footnote" color="muted" as="p">
+            {list.answers.filter((a) => plan.members.some((m) => m.userId === a.userId && m.joinApproved)).length} of {plan.members.filter((m) => m.joinApproved).length} answered.
+            {best ? ` Best so far: ${dayLabel(best.range.start)}, ${clock(best.range.start)} – ${clock(best.range.end)} (${best.available.length} can make it).` : ""}
+          </Text>
+        ) : null}
+        {organiser && !plan.agreedWindow && list?.options.length ? (
+          <GroupedList inset={16}>
+            {list.options.slice(0, 3).map((o) => (
+              <div key={o.range.start + o.range.end} className="li plw-wrap">
+                <span className="grow t-label">{clock(o.range.start)} – {clock(o.range.end)} · {o.available.length} can make it</span>
+                <ActionButton kind="tinted" size="sm" onClick={() => void confirm(o.range)} loading={busy === "confirm"}>Confirm this time</ActionButton>
+              </div>
+            ))}
+          </GroupedList>
+        ) : null}
+        {error ? <p className="plw-err t-label" role="alert">{error}</p> : null}
+      </div>
     </Card>
   );
 }
@@ -174,11 +180,13 @@ const NOT_TONIGHT: Array<{ tag: string; label: string }> = [
   { tag: "fine-dining", label: "Fine dining" },
 ];
 
-export function PrivateNeeds({ plan }: { plan: Plan }) {
+export type PrivateNeedsInitial = { budget?: string; tags?: string[]; saved?: "none" | "saved" };
+
+export function PrivateNeeds({ plan, initial }: { plan: Plan; initial?: PrivateNeedsInitial }) {
   const { api } = useSession();
-  const [budget, setBudget] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [saved, setSaved] = useState<"none" | "saved" | "loading">("loading");
+  const [budget, setBudget] = useState(initial?.budget ?? "");
+  const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+  const [saved, setSaved] = useState<"none" | "saved" | "loading">(initial?.saved ?? "loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -229,20 +237,20 @@ export function PrivateNeeds({ plan }: { plan: Plan }) {
 
   return (
     <Card id="needs" title="Just for you: budget and no-gos" note="Only you see this. The crew sees “fits everyone” or a shorter list, never your answer.">
-      <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField label="Most I want to spend a head (KSh)" inputMode="numeric" placeholder="e.g. 2,500" value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9, ]/g, ""))} maxLength={9} error={bad ? "Enter an amount in shillings." : undefined} />
-        <fieldset className="c-fieldset">
-          <legend className="c-label">Not tonight</legend>
+        <fieldset className="plw-fieldset">
+          <legend className="plw-label t-overline">Not tonight</legend>
           <ChipRow label="Not tonight">
-            {NOT_TONIGHT.map((n) => <Chip key={n.tag} size="sm" selected={tags.includes(n.tag)} onClick={() => toggle(n.tag)}>{n.label}</Chip>)}
+            {NOT_TONIGHT.map((n) => <Chip key={n.tag} selected={tags.includes(n.tag)} onClick={() => toggle(n.tag)}>{n.label}</Chip>)}
           </ChipRow>
         </fieldset>
-        <div className="c-wrap-row">
-          <Button type="submit" size="sm" loading={busy} disabled={bad}>{saved === "saved" ? "Update" : "Save privately"}</Button>
-          {saved === "saved" ? <Button type="button" size="sm" variant="ghost" onClick={clear} disabled={busy}>Clear</Button> : null}
-          {saved === "saved" ? <Text variant="caption" color="success">Saved. Only you can see it.</Text> : null}
+        <div className="plw-row">
+          <ActionButton type="submit" kind="tinted" loading={busy} disabled={bad}>{saved === "saved" ? "Update" : "Save privately"}</ActionButton>
+          {saved === "saved" ? <Button kind="plain" onClick={() => void clear()} disabled={busy}>Clear</Button> : null}
+          {saved === "saved" ? <Text variant="footnote" className="plw-ok">Saved. Only you can see it.</Text> : null}
         </div>
-        {error ? <p className="c-error" role="alert">{error}</p> : null}
+        {error ? <p className="plw-err t-label" role="alert">{error}</p> : null}
       </form>
     </Card>
   );
@@ -271,18 +279,18 @@ export function PendingJoins({ plan, onChange }: { plan: Plan; onChange: () => v
   };
   return (
     <Card id="waiting" title="Waiting to join" note="You asked to approve each person who joins by the link.">
-      <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
+      <GroupedList inset={16}>
         {waiting.map((m) => (
-          <li key={m.userId} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
-            <Text variant="label" as="span">{m.firstName ?? "Guest"}</Text>
-            <span className="c-wrap-row">
-              <Button size="xs" onClick={() => act(m.userId, true)} loading={busy === m.userId}>Let them in</Button>
-              <Button size="xs" variant="ghost" onClick={() => act(m.userId, false)} disabled={!!busy}>Not this time</Button>
+          <div key={m.userId} className="li plw-wrap">
+            <span className="grow t-label">{m.firstName ?? "Guest"}</span>
+            <span className="plw-row">
+              <ActionButton kind="tinted" size="sm" onClick={() => void act(m.userId, true)} loading={busy === m.userId}>Let them in</ActionButton>
+              <Button kind="plain" onClick={() => void act(m.userId, false)} disabled={!!busy}>Not this time</Button>
             </span>
-          </li>
+          </div>
         ))}
-      </ul>
-      {error ? <p className="c-error" role="alert">{error}</p> : null}
+      </GroupedList>
+      {error ? <p className="plw-err t-label plw-gap-top" role="alert">{error}</p> : null}
     </Card>
   );
 }
@@ -309,11 +317,13 @@ export function deadlineChoices(startIso: string, now = Date.now()): Array<{ lab
     });
 }
 
-export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () => void }) {
+type DeadlineMsg = { tone: "success" | "error"; text: string };
+
+export function DeadlineControl({ plan, onChange, initial }: { plan: Plan; onChange: () => void; initial?: { msg?: DeadlineMsg } }) {
   const { api } = useSession();
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<DeadlineMsg | null>(initial?.msg ?? null);
   const start = plan.agreedWindow?.start ?? plan.proposedWindow?.start;
   // During the 30-minute extension the API adds it to any new deadline; leave it alone then.
   if (plan.myRole !== "organiser" || !start || plan.extended) return null;
@@ -338,17 +348,17 @@ export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () =
   };
   return (
     <Card id="deadline" title="When voting closes" note={plan.deadline ? `Closes ${dayLabel(plan.deadline)}, ${clock(plan.deadline)}` : undefined}>
-      <form className="c-searchrow" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <form className="plw-formrow" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div>
-          <label className="tn-sr" htmlFor="deadline-choice">New deadline</label>
-          <select id="deadline-choice" className="c-select" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <label className="plw-sr" htmlFor="deadline-choice">New deadline</label>
+          <select id="deadline-choice" className="plw-select t-body-lg" value={choice} onChange={(e) => setChoice(e.target.value)}>
             <option value="">Change it to…</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
         </div>
-        <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy} disabled={!choice}>Change</Button>
+        <ActionButton type="submit" kind="tinted" loading={busy} disabled={!choice}>Change</ActionButton>
       </form>
-      {msg ? <div style={{ marginTop: "0.75rem" }}><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
+      {msg ? <div className="plw-gap-top"><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
     </Card>
   );
 }

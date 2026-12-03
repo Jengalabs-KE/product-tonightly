@@ -100,16 +100,29 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
  * With no deadline asked, the K1 rule sets the cutoff; when that time has passed or is too near, the
  * cutoff is one hour from now, never after the table time.
  */
-export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDeadline?: string): Promise<void> {
+export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDeadline?: string): Promise<ToSend[]> {
   if (row.shape === "rsvp") throw new ApiError(409, "conflict", "This plan has one place and no vote. Cancel it or start a new one.");
   const booked = () =>
     new ApiError(409, "plan_closed", "There is a booking on this Plan. Cancel the booking first, then open the vote again.");
-  if (row.status === "booking" || row.status === "booked") throw booked();
-  if (row.status !== "locked") throw new ApiError(409, "plan_closed", "Only a decided Plan can be opened again.");
+  if (row.status === "booking") throw booked();
+  if (row.status !== "locked" && row.status !== "booked") throw new ApiError(409, "plan_closed", "Only a decided Plan can be opened again.");
   // A locked Plan can still have a live booking (one waiting for the organiser's OK).
   const live = await liveBookings(tx, row.id);
   if (live.some((b) => !isSelfRoute(b.route))) throw bookingSheet();
-  if (live.length > 0) throw booked();
+  // Locked with a live booking keeps today's refusal. A booked Plan ends its self-route table first.
+  if (row.status === "locked" && live.length > 0) throw booked();
+  if (row.status === "booked") {
+    const [arrived] = await tx`select 1 from public.bookings where plan_id = ${row.id} and arrived_at is not null limit 1`;
+    if (arrived) throw new ApiError(409, "plan_closed", "You have checked in. This Plan can't be opened again now.");
+  }
+  // Same end as a cancel: the booking is cancelled with its log row, and the text goes back to the
+  // organiser to send. Nothing goes to the venue. A walk-in has no text.
+  const toSend: ToSend[] = [];
+  for (const b of live) {
+    await changeBooking(tx, b, { state: "cancelled_by_user", awaitingApproval: null, approvalReasons: null }, "cancelled");
+    if (b.route !== "walk_in")
+      toSend.push({ bookingId: b.id, placeId: b.placeId, messageToSend: cancelText(b, row.timeZone ?? "Africa/Nairobi") });
+  }
 
   const loop = await loadLoop(tx, row.id, { forUpdate: true });
   const now = loop.state.now;
@@ -140,6 +153,7 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
   await tx`insert into public.notifications (user_id, type, payload)
            select user_id, 'plan_reopened', ${tx.json({ planId: row.id })} from public.plan_members
             where plan_id = ${row.id} and join_approved and state <> 'out' and user_id <> ${userId}`;
+  return toSend;
 }
 
 /**

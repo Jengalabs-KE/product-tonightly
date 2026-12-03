@@ -1,6 +1,7 @@
 """Tests for ops/tools/opscheck.py. Run: python3 -m unittest discover -s ops/tools/tests -v
 All rows here are made up (repo rule 2)."""
 
+import csv
 import datetime as dt
 import sys
 import unittest
@@ -186,6 +187,12 @@ class EventFeeds(unittest.TestCase):
     def test_not_allowed_and_off_passes(self):
         for status in ("disallowed", "unreadable"):
             self.assertEqual(self.errs(feed(robots_status=status)), [], status)
+
+    def test_repo_rows_barred_by_robots_are_disallowed_and_off(self):
+        with (oc.OPS / "sources/event-feeds.csv").open(newline="", encoding="utf-8") as fh:
+            rows = {r["source_name"]: r for r in csv.DictReader(fh)}
+        for name in ("Business Today", "Ghafla"):
+            self.assertEqual((rows[name]["robots_status"], rows[name]["switch"]), ("disallowed", "off"), name)
 
 
 class Due(unittest.TestCase):

@@ -2,6 +2,7 @@ import type { Deps } from "../../deps";
 import { notFound, unauthorised } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
+import { gateWhere, viewerSwitches } from "../consents/switch";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
@@ -72,12 +73,14 @@ export const discoveryHandlers: Handlers = {
   search: handler("search", async ({ deps, auth, query: q }) => {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
+    // A position goes to ranking only with the location consent; it is used for this request only.
+    const pos = gateWhere({ lat: q.lat, lng: q.lng }, await viewerSwitches(deps.db, viewer));
     const r = await rankingFor(deps)
       .search(viewer, {
         q: q.q,
         city: q.city,
-        lat: q.lat,
-        lng: q.lng,
+        lat: pos.lat,
+        lng: pos.lng,
         planId: q.planId,
         at: q.at,
         kinds: q.kinds,
@@ -108,11 +111,12 @@ export const discoveryHandlers: Handlers = {
   getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
+    const pos = gateWhere({ lat: q.lat, lng: q.lng }, await viewerSwitches(deps.db, viewer));
     return rankingFor(deps)
       .feed(viewer, params.feed, {
         city: q.city,
-        lat: q.lat,
-        lng: q.lng,
+        lat: pos.lat,
+        lng: pos.lng,
         planId: q.planId,
         at: q.at,
         page: q.page,

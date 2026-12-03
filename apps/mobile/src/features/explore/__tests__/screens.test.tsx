@@ -1,6 +1,6 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { ThemeProvider } from "@tonightly/ui-native";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -183,6 +183,37 @@ describe("Trending now (pltrend)", () => {
     await screen.findByText("Events tonight");
     await waitFor(() => expect(quiet.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
     expect(screen.queryByTestId("tonight-trending")).toBeNull();
+  });
+
+  // Review round 1, finding 9: the strip used to vanish, switch included, when one kind was empty.
+  it("on Tonight: when only places trend the strip shows them, and the Events/Places switch never disappears", async () => {
+    const s = await setup({ trending: { events: 0, places: 2 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    // No event trends, places do: the strip is there and opens on Places.
+    const row = await screen.findByTestId("tonight-trending-0");
+    expect(row.textContent).toContain(s.api.places[0]!.name);
+    const strip = within(screen.getByTestId("tonight-trending"));
+    // Events is empty: a one-line note, and the switch stays so the person can get back.
+    fireEvent.click(strip.getByText("Events"));
+    await screen.findByTestId("tonight-trending-none");
+    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No events are trending yet. Places are.");
+    expect(screen.queryByTestId("tonight-trending-0")).toBeNull();
+    fireEvent.click(strip.getByText("Places"));
+    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.places[0]!.name));
+  });
+
+  it("on Tonight: when only events trend, tapping Places keeps the strip and the way back to Events", async () => {
+    const s = await setup({ trending: { events: 2, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByTestId("tonight-trending-0");
+    const strip = within(screen.getByTestId("tonight-trending"));
+    fireEvent.click(strip.getByText("Places"));
+    await screen.findByTestId("tonight-trending-none");
+    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No places are trending yet. Events are.");
+    fireEvent.click(strip.getByText("Events"));
+    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.events[0]!.title));
   });
 
   it("without the route on the API, Explore and Tonight say nothing about it", async () => {

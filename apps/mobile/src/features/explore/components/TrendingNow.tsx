@@ -23,22 +23,38 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   const analytics = useAnalytics();
   const saves = useSaves();
   const lowData = useLowData();
-  const [kind, setKind] = useState<TrendingKind>("event");
-  const data = useAsync(`trending-now:${kind}`, () => loadTrending(api, kind));
+  // What the person tapped; until they tap, Events (on Tonight: Places when only places trend).
+  const [picked, setPicked] = useState<TrendingKind | null>(null);
+  // Explore loads the kind on show. Tonight (compact) loads both, so it knows when both are empty.
+  const wants = (k: TrendingKind) => compact || (picked ?? "event") === k;
+  const events = useAsync(wants("event") ? "trending-now:event" : null, () => loadTrending(api, "event"));
+  const places = useAsync(wants("place") ? "trending-now:place" : null, () => loadTrending(api, "place"));
+  const none = (d: typeof events) => d.status === "ready" && d.data.length === 0;
+  const kind: TrendingKind = picked ?? (compact && none(events) && places.status === "ready" && places.data.length > 0 ? "place" : "event");
+  const data = kind === "event" ? events : places;
+  const other = kind === "event" ? places : events;
   // The route is not on this API yet: say nothing rather than show an error.
   if (data.status === "error" && !data.data && isMissingRoute(data.error)) return null;
   const rows = (data.data ?? []).slice(0, compact ? 3 : 10);
-  if (compact && data.status === "ready" && rows.length === 0) return null;
+  // Tonight hides the strip only when nothing trends at all: no events and no places. If one kind
+  // is empty and the other is not, the strip and its switch stay, so the person can always get back.
+  if (compact && none(events) && none(places)) return null;
+  // Tonight, before the first tap: wait for the other kind rather than flash an empty note.
+  const waiting = compact && picked === null && none(data) && other.status === "loading";
   return (
     <View testID={testID}>
       <SectionHead title="Trending now" icon="sparkle" sub="From real saves, plans and buzz in Nairobi" />
-      <SegmentedControl label="Trending" value={kind} onChange={(v) => setKind(v as TrendingKind)}
+      <SegmentedControl label="Trending" value={kind} onChange={(v) => setPicked(v as TrendingKind)}
         options={[{ value: "event", label: "Events" }, { value: "place", label: "Places" }]} />
       <View style={{ marginTop: 12 }}>
         {data.status === "error" && !data.data ? (
           <LoadError error={data.error} onRetry={data.reload} />
-        ) : !data.data ? (
+        ) : !data.data || waiting ? (
           <Loading label="Loading Trending now" height={200} />
+        ) : rows.length === 0 && compact ? (
+          <Text variant="caption" color="muted" testID={`${testID}-none`}>
+            {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
+          </Text>
         ) : rows.length === 0 ? (
           <Empty kind="quiet-feed" title={kind === "event" ? "No events are trending yet." : "No places are trending yet."}
             body="When people here start saving, planning and talking about somewhere, it shows up here. We never fill this with made-up picks." />

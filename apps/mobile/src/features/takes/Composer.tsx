@@ -522,7 +522,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
                 <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
               ) : (
-                // A stored photo with no address to show it from yet (EXPO_PUBLIC_TAKES_PHOTO_BASE unset).
+                // A stored photo with no address to show it from (no signed link and no public base).
                 <View accessible aria-label="Photo" style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center" }}>
                   <Icon name="seal-check" size={22} color={c["text-muted"]} />
                 </View>

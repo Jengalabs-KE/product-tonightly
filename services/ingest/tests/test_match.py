@@ -80,10 +80,14 @@ def test_unsure_matches_go_to_review_not_merged():
 
 
 def test_shared_phone_confirms_a_looser_name():
+<<<<<<< HEAD
     # A spelling variant 120 m away: review on the name alone, the same venue with a shared phone.
     alone = match([om(1, "Fixture Ruftop", 0.0011)], [ov("o1", "Fixture Rooftop")])
     assert alone.counts() == {"matched": 0, "new": 0, "unsure": 1}
     r = match([om(1, "Fixture Ruftop", 0.0011, phone="+254 20 000 0001")],
+=======
+    r = match([om(1, "Fixture Rooftop Lounge Westlands", 0.0011, phone="+254 20 000 0001")],
+>>>>>>> origin/main
               [ov("o1", "Fixture Rooftop", phone="020 000 0001")])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
@@ -157,9 +161,15 @@ def test_chain_website_on_two_osm_branches_is_ignored():
 
 def test_unique_contact_still_proves_the_same_venue():
     # Different spelling of the name, 200 m apart, one phone shared by exactly one place each side.
+<<<<<<< HEAD
     a = om(1, "Fixture Fryd Chikn", 0.0, phone="+254 20 000 0001")
     b = ov("o1", "Fixture Fried Chicken", 0.0018, phone="020 000 0001")
     assert 0.85 <= name_similarity(a.name, b.name) < 0.92
+=======
+    a = om(1, "Fixture Roof", 0.0, phone="+254 20 000 0001")
+    b = ov("o1", "Fixture Roof Terrace", 0.0018, phone="020 000 0001")
+    assert 0.6 <= name_similarity(a.name, b.name) < 0.92
+>>>>>>> origin/main
     r = match([a], [b])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
@@ -200,6 +210,7 @@ def test_type_clash_with_shared_site_goes_to_review():
 
 
 def test_twin_of_a_removed_place_is_skipped_not_new():
+<<<<<<< HEAD
     """Finding 1: the best match is removed or held: insert nothing."""
     removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
     r = match([om(1, "Fixture Rooftop Bar")], [removed])
@@ -208,6 +219,15 @@ def test_twin_of_a_removed_place_is_skipped_not_new():
     r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
     assert (r.counts(), r.skipped) == ({"matched": 0, "new": 0, "unsure": 1}, [])
     assert r.unsure[0].reason == "weak_match_blocked"
+=======
+    """Finding 1: the best match or unsure target is removed or held: insert nothing."""
+    removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
+    r = match([om(1, "Fixture Rooftop Bar")], [removed])
+    assert (r.counts(), [p.osm.key for p in r.skipped]) == ({"matched": 0, "new": 0, "unsure": 0}, ["node/1"])
+    # A weak (unsure-grade) twin of a held place is skipped too.
+    r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
+    assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 0}, 1)
+>>>>>>> origin/main
     # A live place of that name stays a normal match.
     r = match([om(1, "Fixture Rooftop Bar")], [ov("o2", "Fixture Rooftop Bar")])
     assert r.counts()["matched"] == 1 and not r.skipped
@@ -218,6 +238,7 @@ def test_branch_suffix_220_m_apart_is_not_merged_on_the_website():
     r = match([om(1, "Java House", 0.0, category="food", website=site, brand=True)],
               [ov("o1", "Java House Westlands", 0.0021, category="food", website=site)])  # ~234 m
     assert r.counts()["matched"] == 0
+<<<<<<< HEAD
 
 
 # Final fix (3 Dec): the two majors left open by the targeted check -------------------------------
@@ -276,3 +297,5 @@ def test_unsure_twin_of_removed_place_is_not_pinned():
     # A live target keeps the plain reason.
     r = match([om(1, "Java House", 0.0038, category="food")], [ov("o1", "Java House", category="food")])
     assert r.unsure[0].reason == "weak_match" and not r.unsure[0].other.blocked
+=======
+>>>>>>> origin/main

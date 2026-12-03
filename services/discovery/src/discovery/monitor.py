@@ -19,6 +19,7 @@ Checks (plan/03 sections 7, 10.2 and 11; docs/product/16):
   optout_violation    a live listing matches an opt-out (should never happen)
   queue_overdue       queue items past their due time
   writer_errors       the live writer could not write some items
+  local_reader_silent the model server of the reader on our own server gave no answer
 """
 
 from __future__ import annotations
@@ -131,6 +132,24 @@ class AlertBook:
 
 
 # ------------------------------------------------------------------ checks
+
+
+def local_reader_alert(city_id: str, book: AlertBook, flushed: dict[str, Any], now: datetime) -> Alert | None:
+    """After the reader on our own server had its turn (`flushed` is the model step's out-dict): raise one
+    alert when the server gave no answer and either answered nothing else or the reader had to stop;
+    resolve it after a turn in which the server answered. A turn that sent nothing changes nothing."""
+    key = f"local_reader_silent:{city_id}"
+    silent, answered = flushed.get("no_answer", 0), flushed.get("answered", 0)
+    stopped = "no answer" in flushed.get("local_stopped", "")
+    if silent and (stopped or not answered):
+        alert = Alert(key, "warn", "local_reader_silent",
+                      "The model server of the page reader gave no answer. Its pages wait in the queue and are "
+                      "asked again.", {"no_answer": silent, "answered": answered})
+        book.raise_(alert, now)
+        return alert
+    if answered:
+        book.resolve(key, set(), now)
+    return None
 
 
 def source_run_alerts(source_id: str, summary: dict[str, Any]) -> list[Alert]:

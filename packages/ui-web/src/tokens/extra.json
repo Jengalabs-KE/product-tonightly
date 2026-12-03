@@ -26,7 +26,9 @@
     "on-glass": "#FFFFFF",
     "scrim": "#1C1A2180",
     "whatsapp": "#1D8248",
-    "on-whatsapp": "#FFFFFF"
+    "on-whatsapp": "#FFFFFF",
+    "button-dark": "{color.neutral.ink}",
+    "on-button-dark": "#FFFFFF"
   },
   "dark": {
     "shadow-glow": "0 0 0 0 #00000000",
@@ -45,6 +47,8 @@
     "on-glass": "#FFFFFF",
     "scrim": "#000000A3",
     "whatsapp": "#1D8248",
-    "on-whatsapp": "#FFFFFF"
+    "on-whatsapp": "#FFFFFF",
+    "button-dark": "{color.neutral.grey-200}",
+    "on-button-dark": "{color.neutral.grey-950}"
   }
 }

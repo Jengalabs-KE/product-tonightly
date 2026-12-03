@@ -40,7 +40,7 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
     glow: { bg: "transparent", fg: ink },
     secondary: { bg: c["primary-soft"], fg: c["primary-text"] },
     ghost: { bg: "transparent", fg: c.text, border: c.line },
-    dark: { bg: ink, fg: "#FFFFFF" },
+    dark: { bg: c["button-dark"], fg: c["on-button-dark"] },
     white: { bg: "#FFFFFF", fg: ink },
     whatsapp: { bg: c.whatsapp, fg: c["on-whatsapp"] },
     danger: { bg: "transparent", fg: c.error, border: c.line },

@@ -521,6 +521,22 @@ const CASES: Record<string, (from: BookingState) => Case> = {
     const b = bookingIn(from);
     return { booking: b, event: { type: 'send_failed_perm', key: 'not-in-flight', reason: 'blocked' }, now: NOON };
   },
+  T58: () => {
+    const c = CASES.T50!('confirmed');
+    const b = ok(next(c.booking, c.event, c.now));
+    const t = timerOf(b, 'ask_window');
+    return { booking: b, event: { type: 'timer_fired', timerId: t.id }, now: new Date(t.dueAt) };
+  },
+  T59: () => {
+    const { b, t } = counterAccepted();
+    return { booking: b, event: reply('YES'), now: new Date(t.getTime() + ms(2)) };
+  },
+  T60: () => {
+    const b = bookingIn('confirmed');
+    const t = new Date(new Date(b.lastVenueReplyAt!).getTime() + 30 * 60 * 60_000);
+    const { b: c } = cancelled(b, t);
+    return { booking: c, event: { type: 'organiser_told_venue' }, now: t };
+  },
   T55: (from) => {
     const b = bookingIn(from);
     return { booking: b, event: { type: 'send_accepted', key: b.requestKey ?? 'none' }, now: NOON };
@@ -817,8 +833,8 @@ describe('8.4 sending and retries', () => {
   it('free-form outside the 24-hour window is not sent: the organiser gets the self route', () => {
     const b = bookingIn('confirmed');
     const late = new Date(new Date(b.lastVenueReplyAt!).getTime() + LIMITS.freeformWindowMs + 1);
-    const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: b.confirmed!.slot, partySize: 6 } }, late);
-    const r = next(b, { type: 'cancel', approval: ap }, late);
+    const ap = approvalFor(b, { action: 'venue_message', details: { placeId: b.details.placeId, kind: 'running_late', minutes: 30 } }, late);
+    const r = next(b, { type: 'running_late', approval: ap, minutes: 30 }, late);
     expect(sends(r)).toEqual([]);
     expect(has(r, 'offer_self_route')).toBe(true);
   });
@@ -841,7 +857,7 @@ describe('8.6 after confirmation', () => {
   it('a change on a tap is sent and applied only when the venue says yes', () => {
     const c = CASES.T50!('confirmed');
     const r = next(c.booking, c.event, c.now);
-    expect(r.booking.pendingChange).toMatchObject({ partySize: 10 });
+    expect(r.booking.openAsk).toMatchObject({ kind: 'change', partySize: 10 });
     expect(r.booking.confirmed?.partySize).toBe(6);
     const yes = next(r.booking, reply('YES'), new Date(c.now.getTime() + ms(5)));
     expect(yes.booking.confirmed?.partySize).toBe(10);
@@ -1195,9 +1211,8 @@ function counterAccepted(): { b: Booking; key: string; t: Date } {
   const c = CASES.T13!('counter_offered'); // already accepted (the acceptance is sent, not delivered)
   return { b: c.booking, key: c.booking.counter!.acceptKey!, t: c.now };
 }
-function cancelled(b = bookingIn('confirmed')): { b: Booking; key: string; t: Date } {
+function cancelled(b = bookingIn('confirmed'), t = at(b, 10)): { b: Booking; key: string; t: Date } {
   const c = b.confirmed!;
-  const t = at(b, 10);
   const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize } }, t);
   const r = next(b, { type: 'cancel', approval: ap }, t);
   return { b: ok(r), key: sends(r)[0]?.key ?? '', t };
@@ -1239,7 +1254,9 @@ describe('fix1 finding 1: waiting always has a reply timer', () => {
 
 describe('fix1 finding 2: every outbound message is retried and failure is told', () => {
   it('a cancel that fails temporarily is retried 10 s, 60 s, 5 min under the same key, then the organiser is told the venue was not', () => {
-    let { b, key, t } = cancelled();
+    const first = cancelled();
+    const key = first.key;
+    let { b, t } = first;
     expect(b.venueNotTold).toBe(true);
     for (const delay of [10_000, 60_000, 5 * 60_000]) {
       const r = next(b, { type: 'send_failed_temp', key }, t);
@@ -1393,15 +1410,243 @@ describe('fix1 finding 9: a second unclear reply outside desk hours shows the wo
 });
 
 describe('fix1 finding 10: a cancel the venue was not told of says so', () => {
-  it('a booking confirmed more than 24 hours ago: the cancel cannot go free-form, the organiser is told', () => {
+  it('a booking confirmed more than 24 hours ago: the cancel goes as the approved closed template (fix2, r2 finding 9)', () => {
     const b = bookingIn('confirmed');
     const c = b.confirmed!;
     const t = new Date(new Date(b.lastVenueReplyAt!).getTime() + 30 * 60 * 60_000);
     const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize } }, t);
     const r = next(b, { type: 'cancel', approval: ap }, t);
+    expect(sends(r)).toEqual([expect.objectContaining({ step: 'cancel', mode: 'template', template: 'venue_booking_closed' })]);
+    expect(r.booking.venueNotTold).toBe(true); // until it is delivered
+    expect(r.booking.closedToVenue).toBe(true);
+  });
+  it('after STOP, a cancel cannot be sent: the organiser is told, and "I told them" clears the flag', () => {
+    const b0 = bookingIn('confirmed');
+    const b = ok(next(b0, reply('STOP', { confidence: 1 }), at(b0, 5)));
+    const c = b.confirmed!;
+    const t = at(b0, 10);
+    const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize } }, t);
+    const r = next(b, { type: 'cancel', approval: ap }, t);
     expect(sends(r)).toEqual([]);
-    expect(r.booking.venueNotTold).toBe(true);
-    expect(r.booking.closedToVenue).toBe(false);
     expect(r.actions.find((a) => a.type === 'notify_organiser')).toMatchObject({ notice: 'venue_not_told' });
+    const told = next(r.booking, { type: 'organiser_told_venue' }, t);
+    expect(told.outcome).toBe('stayed');
+    expect(told.booking.venueNotTold).toBe(false);
+    expect(next(told.booking, { type: 'organiser_told_venue' }, t).outcome).toBe('ignored');
+  });
+});
+
+// ---------- review round 2 fixes (p10b29 fix2, the last fix part) ----------
+
+function changeTo(b: Booking, t: Date, over: { partySize?: number; slot?: string }): StepResult {
+  const c = b.confirmed!;
+  const slot = over.slot ?? c.slot;
+  const partySize = over.partySize ?? c.partySize;
+  const ap = approvalFor(b, { action: 'booking_change', details: { placeId: b.details.placeId, slot, partySize } }, t);
+  return next(b, { type: 'change', approval: ap, ...over }, t);
+}
+function runningLate(b: Booking, t: Date): StepResult {
+  const ap = approvalFor(b, { action: 'venue_message', details: { placeId: b.details.placeId, kind: 'running_late', minutes: 30 } }, t);
+  return next(b, { type: 'running_late', approval: ap, minutes: 30 }, t);
+}
+const notice = (r: StepResult) => (r.actions.find((a) => a.type === 'notify_organiser') as Extract<Action, { type: 'notify_organiser' }> | undefined)?.notice;
+
+describe('r2 finding 1 (F1): after confirmation a venue reply answers the open message only', () => {
+  it('a no to a size note keeps the table and puts the size back to 6', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 30);
+    const s8 = ok(next(b, { type: 'party_size_changed', partySize: 8 }, t));
+    expect(s8.confirmed!.partySize).toBe(8);
+    expect(s8.openAsk).toMatchObject({ kind: 'size_note', prevSize: 6 });
+    const no = next(s8, reply('NO'), new Date(t.getTime() + ms(5)));
+    expect(no.booking.state).toBe('confirmed');
+    expect(no.booking.confirmed!.partySize).toBe(6);
+    expect(no.booking.tappedPartySize).toBe(6);
+    expect(no.booking.openAsk).toBeNull();
+    expect(notice(no)).toBe('size_note_refused');
+    expect(has(no, 'replan')).toBe(false);
+  });
+
+  it('a no to a running-late note keeps the table, tells the organiser with the quote and the desk', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 30);
+    const late = ok(runningLate(b, t));
+    const no = next(late, reply('NO', { confidence: 0.55 }), new Date(t.getTime() + ms(3)));
+    expect(no.booking.state).toBe('confirmed');
+    expect(no.actions.find((a) => a.type === 'notify_organiser')).toMatchObject({ notice: 'late_refused', options: ['call_yourself'], quoteMessageId: expect.any(String) });
+    expect(has(no, 'hand_to_desk')).toBe(true);
+  });
+
+  it('a low-confidence no with nothing open keeps the table and goes to the desk; a sure one cancels', () => {
+    const b = bookingIn('confirmed');
+    const unsure = next(b, reply('NO', { confidence: 0.55 }), at(b, 30));
+    expect(unsure.booking.state).toBe('confirmed');
+    expect(has(unsure, 'hand_to_desk')).toBe(true);
+    expect(has(unsure, 'replan')).toBe(false);
+    expect(next(b, reply('NO', { confidence: 0.55, button: true }), at(b, 30)).booking.state).toBe('cancelled_by_venue');
+    expect(next(b, reply('NO', { confidence: 0.95 }), at(b, 30)).booking.state).toBe('cancelled_by_venue');
+  });
+
+  it('a second change while one is open is refused, with no send', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 60);
+    const first = ok(changeTo(b, t, { partySize: 10 }));
+    const second = changeTo(first, new Date(t.getTime() + ms(5)), { slot: eat('2026-12-04T21:00').toISOString() });
+    expect(second.outcome).toBe('refused');
+    expect(second.reason).toBe('change_already_open');
+    expect(sends(second)).toEqual([]);
+  });
+
+  it('a change the venue never answered is not applied by a later yes to something else', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 60);
+    const nine = eat('2026-12-04T21:00').toISOString();
+    const ch = ok(changeTo(b, t, { slot: nine }));
+    const closed = fire(ch, 'ask_window');
+    expect(closed.booking.openAsk).toBeNull();
+    expect(notice(closed)).toBe('change_unanswered');
+    const late = ok(runningLate(closed.booking, new Date(t.getTime() + ms(50))));
+    const okReply = next(late, reply('YES'), new Date(t.getTime() + ms(55)));
+    expect(okReply.booking.confirmed!.slot).toBe(b.confirmed!.slot);
+    const after = next(closed.booking, reply('YES'), new Date(t.getTime() + ms(60)));
+    expect(after.booking.confirmed!.slot).toBe(b.confirmed!.slot);
+    expect(notice(after)).toBe('reply_noted');
+  });
+
+  it('6, tap for 9, venue says no, then 11 needs a tap (the refused tap does not count)', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 60);
+    const ch = ok(changeTo(b, t, { partySize: 9 }));
+    expect(ch.tappedPartySize).toBe(9);
+    const no = ok(next(ch, reply('NO'), new Date(t.getTime() + ms(5))));
+    expect(no.state).toBe('confirmed');
+    expect(no.tappedPartySize).toBe(6);
+    expect(no.confirmed!.partySize).toBe(6);
+    const eleven = next(no, { type: 'party_size_changed', partySize: 11 }, new Date(t.getTime() + ms(10)));
+    expect(sends(eleven)).toEqual([]);
+    expect(notice(eleven)).toBe('change_needs_tap');
+    expect(eleven.booking.confirmed!.partySize).toBe(6);
+  });
+
+  it('a size note that fails for good puts the size back', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 30);
+    const r = next(b, { type: 'party_size_changed', partySize: 7 }, t);
+    expect(r.booking.confirmed!.partySize).toBe(7);
+    const f = next(r.booking, { type: 'send_failed_perm', key: sends(r)[0]!.key, reason: 'blocked' }, t);
+    expect(f.booking.confirmed!.partySize).toBe(6);
+    expect(f.booking.openAsk).toBeNull();
+    expect(f.booking.timers.some((x) => x.kind === 'ask_window')).toBe(false);
+  });
+
+  it('a change that fails for good puts the tapped size back and closes the ask', () => {
+    const b = bookingIn('confirmed');
+    const t = at(b, 60);
+    const r = changeTo(b, t, { partySize: 10 });
+    const f = next(r.booking, { type: 'message_status', key: sends(r)[0]!.key, status: 'failed' }, t);
+    expect(f.booking.tappedPartySize).toBe(6);
+    expect(f.booking.openAsk).toBeNull();
+  });
+
+  it('a size of 0 or over 40 is refused', () => {
+    const b = bookingIn('confirmed');
+    expect(next(b, { type: 'party_size_changed', partySize: 0 }, at(b, 30)).outcome).toBe('refused');
+    expect(next(b, { type: 'party_size_changed', partySize: 41 }, at(b, 30)).outcome).toBe('refused');
+  });
+});
+
+describe('r2 finding 2 (F2): the venue\'s latest word replaces the open offer', () => {
+  const NINE = eat('2026-12-04T21:00').toISOString();
+  const acceptFor = (b: Booking, slot: string, t: Date) =>
+    next(b, { type: 'accept_counter', approval: approvalFor(b, { action: 'counter_accept', details: { placeId: b.details.placeId, slot, partySize: 6, tableName: 'Amani' } }, t) }, t);
+
+  it('offer 20:45 then 21:00: a tap for 20:45 is refused, a tap for 21:00 confirms 21:00', () => {
+    const b0 = bookingIn('counter_offered');
+    const t = at(b0, 5);
+    const r = next(b0, reply('OTHER_TIME', { offer: { slot: NINE } }), t);
+    expect(r.booking.counter!.slot).toBe(NINE);
+    expect(notice(r)).toBe('counter_offer');
+    expect(r.booking.timers.filter((x) => x.kind === 'counter_expiry')).toHaveLength(1);
+    const old = acceptFor(r.booking, OFFER, new Date(t.getTime() + ms(1)));
+    expect(old.outcome).toBe('refused');
+    expect(old.reason).toBe('details_mismatch');
+    const acc = ok(acceptFor(r.booking, NINE, new Date(t.getTime() + ms(1))));
+    const c = ok(next(acc, { type: 'message_status', key: acc.counter!.acceptKey!, status: 'delivered' }, new Date(t.getTime() + ms(2))));
+    expect(c.state).toBe('confirmed');
+    expect(c.confirmed!.slot).toBe(NINE);
+  });
+
+  it('a late delivered status for the acceptance of the old offer confirms nothing', () => {
+    const { b, key, t } = counterAccepted();
+    const r = ok(next(b, reply('OTHER_TIME', { offer: { slot: NINE } }), new Date(t.getTime() + ms(1))));
+    expect(r.counter!.acceptKey).toBeNull();
+    expect(r.pendingSends.some((p) => p.action.key === key)).toBe(false);
+    const d = next(r, { type: 'message_status', key, status: 'delivered' }, new Date(t.getTime() + ms(2)));
+    expect(d.booking.state).toBe('counter_offered');
+    expect(d.booking.confirmed).toBeNull();
+  });
+
+  it('a deposit of 5,000 then 3,000 stores 3,000 and shows it again; after "I\'ve paid" the desk is told', () => {
+    const b0 = sent();
+    const d = ok(next(b0, reply('DEPOSIT', { deposit: { amountMinor: 500_000, currency: 'KES' } }), at(b0, 3)));
+    const r = next(d, reply('DEPOSIT', { deposit: { amountMinor: 300_000, currency: 'KES' } }), at(b0, 5));
+    expect(r.booking.deposit).toMatchObject({ amountMinor: 300_000, paidByUser: false });
+    expect(notice(r)).toBe('deposit_asked');
+    const paid = ok(next(d, { type: 'deposit_paid' }, at(b0, 4)));
+    const r2 = next(paid, reply('DEPOSIT', { deposit: { amountMinor: 300_000, currency: 'KES' } }), at(b0, 5));
+    expect(r2.booking.deposit).toMatchObject({ amountMinor: 300_000, paidByUser: true });
+    expect(has(r2, 'hand_to_desk')).toBe(true);
+  });
+
+  it('a deposit ask with no amount stores null, not 0', () => {
+    const b0 = sent();
+    const d = ok(next(b0, reply('DEPOSIT'), at(b0, 3)));
+    expect(d.deposit!.amountMinor).toBeNull();
+  });
+});
+
+describe('r2 findings 5 to 8 (F4): counter acceptance and human_review exits', () => {
+  it('finding 5: a failed acceptance opens the offer again; a new tap works and the expiry sends the release note', () => {
+    const { b, key, t } = counterAccepted();
+    const f = next(b, { type: 'send_failed_perm', key, reason: 'blocked' }, t);
+    expect(f.booking.counter!.acceptKey).toBeNull();
+    expect(has(f, 'hand_to_desk')).toBe(true);
+    const exp = timerOf(f.booking, 'counter_expiry');
+    expect(new Date(exp.dueAt).getTime()).toBeGreaterThanOrEqual(t.getTime() + ms(5));
+    const again = next(f.booking, { type: 'accept_counter', approval: approvalFor(f.booking, { action: 'counter_accept', details: { placeId: b.details.placeId, slot: OFFER, partySize: 6, tableName: 'Amani' } }, t) }, t);
+    expect(sends(again).map((s) => s.step)).toEqual(['counter_accept']);
+    const released = fire(f.booking, 'counter_expiry');
+    expect(released.booking.state).toBe('no_reply');
+    expect(sends(released).map((s) => s.step)).toEqual(['counter_release']);
+  });
+
+  it('finding 6: a clear yes after the acceptance confirms even if the delivered status was lost; other replies go to the desk', () => {
+    const { b, t } = counterAccepted();
+    const yes = next(b, reply('YES'), new Date(t.getTime() + ms(2)));
+    expect(yes.booking.state).toBe('confirmed');
+    expect(yes.booking.confirmed!.slot).toBe(OFFER);
+    const unsure = next(b, reply('UNCLEAR', { confidence: 0.3 }), new Date(t.getTime() + ms(2)));
+    expect(unsure.booking.state).toBe('counter_offered');
+    expect(has(unsure, 'hand_to_desk')).toBe(true);
+  });
+
+  it('finding 7: a tap after the hold ended is refused; a past-time offer is unclear; a hard stop with an open offer releases it', () => {
+    const b = bookingIn('counter_offered');
+    const lateTap = new Date(new Date(b.counter!.expiresAt).getTime() + ms(30));
+    const r = next(b, { type: 'accept_counter', approval: approvalFor(b, { action: 'counter_accept', details: { placeId: b.details.placeId, slot: OFFER, partySize: 6, tableName: 'Amani' } }, lateTap) }, lateTap);
+    expect(r.outcome).toBe('refused');
+    expect(r.reason).toBe('counter_hold_ended');
+    const s0 = sent();
+    const past = next(s0, reply('OTHER_TIME', { offer: { slot: eat('2026-12-04T11:00').toISOString() } }), at(s0, 3));
+    expect(past.booking.state).toBe('clarifying');
+    const hs = fire(b, 'hard_stop');
+    expect(hs.booking.state).toBe('expired');
+    expect(sends(hs).map((s) => s.step)).toEqual(['counter_release']);
+  });
+
+  it('finding 8: "they said yes" is allowed from human_review', () => {
+    const r = next(bookingIn('human_review'), { type: 'user_reported_confirmed' }, at(sent(), 20));
+    expect(r.booking.state).toBe('confirmed');
+    expect(r.booking.confirmed!.by).toBe('user_reported');
   });
 });

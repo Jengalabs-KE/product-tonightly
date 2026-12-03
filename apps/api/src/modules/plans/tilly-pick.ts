@@ -131,16 +131,14 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
   const rt = await askRuntime(deps);
   const city = await citySlugFor(deps, userId, req.cityId);
 
-  const search = async (areaIds: string[] | undefined) =>
-    rt.catalog.rankingSearch(userId, { city, kinds: ["place"], filters: { areaIds, openAt: window.start }, limit: 30 });
-  const first = await search(req.areaId ? [req.areaId] : undefined);
-  const display = new Map(first.results.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
-  let ids = first.results.map((r) => r.id);
-  if (ids.length < 5 && req.areaId) {
-    const wider = await search(undefined);
-    for (const r of wider.results) if (!display.has(r.id)) display.set(r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string });
-    ids = [...new Set([...ids, ...wider.results.map((r) => r.id)])];
-  }
+  const found = await rt.catalog.rankingSearch(userId, {
+    city,
+    kinds: ["place"],
+    filters: { areaIds: req.areaId ? [req.areaId] : undefined, openAt: window.start },
+    limit: 30,
+  });
+  const display = new Map(found.results.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
+  const ids = found.results.map((r) => r.id);
   if (!ids.length) return { kind: "nothing", message: NOTHING };
 
   let picked: { id: string; name: string; reason: string; area?: string; category?: string; priceFromKes?: number } | null = null;
@@ -150,10 +148,13 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
       // become a plan (a window already over, someone they cannot invite) fails here, with the
       // same words it would fail with at the tap.
       const planId = await createPlan(tx, userId, { ...req, preset: "simple" });
+      // Listed and open (or opening), and in the area the organiser chose. The area is held here
+      // too, not only in the search: a place outside it is never offered, whatever the search did.
       const live = new Set(
         (await tx<{ id: string }[]>`
           select id from public.places where id = any(${ids}::uuid[])
-             and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')`).map((r) => r.id),
+             and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')
+             and (${req.areaId ?? null}::uuid is null or area_id = ${req.areaId ?? null}::uuid)`).map((r) => r.id),
       );
       const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids.filter((id) => live.has(id)) });
       const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));

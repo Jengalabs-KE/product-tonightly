@@ -367,7 +367,7 @@ describe("Let Tilly pick (plg3d)", () => {
   /**
    * An organiser (declared 18+, first name Wanjiru) and a friend who follows them (so they can be
    * invited, not declared 18+), and five made-up places in one area. Each test uses its own area, so
-   * places made by another test are never candidates. Five places keep the search from widening.
+   * places made by another test are never candidates (the proposal keeps to the chosen area).
    */
   async function pickWorld(area: string, opts: { adultsOnly?: number } = {}) {
     const org = await signIn(env);

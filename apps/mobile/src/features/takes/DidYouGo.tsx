@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { API_URL } from "@/src/shell/config";
 import { useShell } from "@/src/shell/Shell";
-import { askLine, askSub, makeDidYouGoClient, type DidYouGoAsk, type DidYouGoClient } from "./didYouGo";
+import { askLine, askSub, makeDidYouGoClient, type DidYouGoAsk, type DidYouGoClient } from "./didYouGoClient";
 
 export function useDidYouGoClient(): DidYouGoClient {
   const { session, deviceId } = useShell();

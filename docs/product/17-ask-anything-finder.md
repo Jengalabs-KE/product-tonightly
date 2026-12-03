@@ -14,14 +14,14 @@ Input: `knowledge/research/2026-11-29-ask-anything-finder-research.md`.
 | Channel | What it does | Why |
 | --- | --- | --- |
 | App and web: the **Ask** bar | The open finder: any going-out, food, events, hospitality or business-events request, by text or voice. Same input on each tab, pre-scoped (Events, Places, Food). | Full product, no platform limits. |
-| Plansy WhatsApp number | A **narrow business service**: start a plan, vote, get reminders, check a booking, receive forwarded posters, and short "find" requests about going out that end in a plan or a link. Off-topic requests are politely refused. | Since 15 Jan 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. A task-specific service where AI supports plans and bookings is allowed. The open "ask me anything" bar stays in the app and web. |
+| Plansy WhatsApp number | A **narrow business service**: start a plan, pick or vote (one tap in Simple mode; In / Maybe / Pass in the open vote), get reminders, check a booking, receive forwarded posters, and short "find" requests about going out that end in a plan or a link. Off-topic requests are politely refused. | Since 15 Jan 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. A task-specific service where AI supports plans and bookings is allowed. The open "ask me anything" bar stays in the app and web. |
 
 WhatsApp rules we follow:
 - Users message us first (click-to-WhatsApp from the app, share links, QR codes at venues). Replies are service messages; reminders on plans the user created use utility templates.
 - A topic classifier and buttons keep the number on going-out tasks.
 - We get written confirmation of the use case from Meta or our WhatsApp Business Solution Provider before launch.
 - The app works fully if the number is ever suspended; a second compliant number is kept ready.
-- We never read private WhatsApp groups, Communities or Status, and never read Channels without an official route. Posters people **forward to us** are fine, with a clear notice of how we use them.
+- We never read private WhatsApp groups, Communities or Status, and never read Channels without an official route. Posters people **forward to us** are fine, with a clear notice of how we use them. The only exceptions are for plans (decision 36, `07` rule 9): a Plansy-made Plan group that each member joins by their own yes, where Tilly acts only on messages meant for it (V1 at the earliest), and the hand-run desk test (WG-T), run by a person. The finder never reads either.
 
 ## Flow
 

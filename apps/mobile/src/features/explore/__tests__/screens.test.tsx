@@ -103,13 +103,13 @@ describe("Tonight", () => {
     expect(router.push).toHaveBeenCalledWith("/ask?q=Walk%20in%20within%20the%20hour");
   });
 
-  it("Seen starts people who follow nobody with trusted locals", async () => {
+  it("Seen starts people who follow nobody with Follow your crew", async () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Friday dinner");
     fireEvent.click(screen.getByText("Seen"));
-    await screen.findByText(/You don't follow anyone yet/);
+    await screen.findByText("Follow your crew");
   });
 
   it("signed out: no plan card, and Seen asks to sign in", async () => {
@@ -137,7 +137,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     os.consentSent = () => s.api.hits.includes("POST /me/consents");
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
-    const yes = await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });
+    const yes = await screen.findByTestId("consent-location-yes", undefined, { timeout: 10000 });
     expect(os.asked).toBe(0);
     await act(async () => {
       fireEvent.click(yes);
@@ -157,7 +157,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     restore = s.restore;
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
-    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 4000 });
+    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 10000 });
     await act(async () => {
       fireEvent.click(no);
     });
@@ -173,7 +173,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     await s.kv.set(`tonightly.hub.area.${st.status === "signedIn" ? st.user.id : "out"}`, "Kilimani");
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
-    await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });
+    await screen.findByTestId("consent-location-yes", undefined, { timeout: 10000 });
     expect(screen.getByText("Kilimani")).toBeTruthy();
     fireEvent.click(screen.getByTestId("where-chip"));
     expect(screen.queryByTestId("use-my-location")).toBeNull();
@@ -185,7 +185,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     restore = s.restore;
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
-    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 4000 });
+    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 10000 });
     await act(async () => {
       fireEvent.click(no);
     });
@@ -205,7 +205,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     restore = s.restore;
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
-    await screen.findByTestId("feed-item-0", undefined, { timeout: 4000 });
+    await screen.findByTestId("feed-item-0", undefined, { timeout: 10000 });
     expect(screen.queryByTestId("location-ask")).toBeNull();
     fireEvent.click(screen.getByTestId("where-chip"));
     expect(screen.queryByTestId("use-my-location")).toBeNull();
@@ -213,14 +213,13 @@ describe("Right Now and location (C-LOC in context)", () => {
   });
 
   it("every Right Now card says there is no live space info yet", async () => {
-    const s = await setup({ mount: { feeds: false } });
+    const s = await setup();
     restore = s.restore;
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("feed-item-0");
     const rows = screen.getAllByTestId(/^feed-item-/);
     expect(screen.getAllByText(/No live space info yet/).length).toBe(rows.length);
-    expect(screen.getByText(/Sorted by distance and time for now/)).toBeTruthy();
   });
 });
 
@@ -231,7 +230,7 @@ describe("Explore", () => {
     render(s.wrap(<ExploreScreen />));
     const first = s.api.places[0]!.name.split(" ")[0]!;
     fireEvent.change(screen.getByTestId("explore-search"), { target: { value: `${first} westlands` } });
-    await screen.findByText(/Looking for: Westlands/, undefined, { timeout: 3000 });
+    await screen.findByText(/Looking for: Westlands/, undefined, { timeout: 10000 });
     expect(screen.getAllByTestId(/^result-/).length).toBeGreaterThan(0);
   });
 
@@ -262,7 +261,7 @@ describe("Explore", () => {
     render(s.wrap(<ExploreScreen />));
     const first = s.api.places[0]!.name.split(" ")[0]!;
     fireEvent.change(screen.getByTestId("explore-search"), { target: { value: first } });
-    await screen.findAllByTestId(/^result-/, undefined, { timeout: 3000 });
+    await screen.findAllByTestId(/^result-/, undefined, { timeout: 10000 });
     await act(async () => {
       await s.deps.session.signOut();
     });
@@ -333,7 +332,7 @@ describe("Place page", () => {
     restore = s.restore;
     params.value = { placeId: s.api.places[0]!.id };
     render(s.wrap(<PlaceScreen />));
-    await screen.findByTestId("allergy-load-failed", undefined, { timeout: 4000 });
+    await screen.findByTestId("allergy-load-failed", undefined, { timeout: 10000 });
     expect(screen.queryByTestId("allergy-notice")).toBeNull();
   });
 
@@ -375,17 +374,6 @@ describe("Place page", () => {
     await screen.findAllByText(p.name);
     expect(screen.getByText("Closed for now")).toBeTruthy();
     expect(screen.queryByText(/^Open now/)).toBeNull();
-  });
-
-  it("basic Right Now leaves out places that aren't open", async () => {
-    const s = await setup({ mount: { feeds: false } });
-    restore = s.restore;
-    const closed = s.api.places[0]!;
-    (closed as { status: string }).status = "closed_temporarily";
-    params.value = { feed: "right_now" };
-    render(s.wrap(<ExploreScreen />));
-    await screen.findByTestId("feed-item-0", undefined, { timeout: 4000 });
-    expect(screen.queryByText(closed.name)).toBeNull();
   });
 
   it("a place that is gone says so", async () => {

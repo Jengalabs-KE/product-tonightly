@@ -112,9 +112,9 @@ Every threshold is in `app_config` (`ranking.buzz`) and changes without a releas
 - **Takedown:** a purge of a source deletes its buzz observations in the same transaction (a trigger on `purge_runs`), and the warehouse drops them from the lake (`specs.py`, purged with source). A paused or opted-out source stops counting at the next run. A listing taken down is not live, so `ranking.buzz_labels()` stops returning its label at once.
 - **Personal data:** outside accounts are stored as a keyed fingerprint, never a handle or name. Forwarded posters are stored as a count of people per day, never a phone number. Plansy actions stay in their own tables; the buzz row holds counts only. The warehouse gets counts only: no link, no fingerprint.
 
-## Card spec (for the redesign; not built yet)
+## Card spec
 
-The UI is being redesigned (D8 to D10), so the label is specified here and built into the new kit.
+Built in both kits in step 3 (`packages/ui-web/src/buzz`, `packages/ui-native/src/buzz`). The app screens that show it come with the redesigned screens (D8 to D10).
 
 **On a card (feed, search, map sheet, Plan pitch):**
 - One small pill under the title line, after the category and area. Never over the photo.
@@ -137,4 +137,39 @@ The UI is being redesigned (D8 to D10), so the label is specified here and built
 - `packages/ranking`: `ranking.buzz(items)` and `ranking.buzzSources(kind, id)` on the client; `buzzText()`, `countText()`, `roundDownTwoFigures()` and `buzzAllowedWith()` for the wording and rules above. pgTAP checks in `sql-tests/b46_001_buzz_test.sql`, unit tests in `test/buzz.test.ts`.
 - `services/warehouse`: the `buzz_observations` table spec (purged with its source) and `fact_buzz_daily` (one row per item, source, channel and local day: observations, voices, mentions, engagement, self, paid and suspect rows, ticket signals), with `tests/test_buzz.py`.
 
-Step 3 (the label on cards) waits for the redesigned kit. The Instagram adapters that write observations come with the social connectors (plan/10, "B40 social connectors", to be renumbered) once Meta approves the app.
+## What step 3 adds (built 2 Dec 2026)
+
+**The hourly job.** The warehouse worker runs `bin/run.sh buzz-hourly` a few minutes past every hour. It calls `wh_export.refresh_buzz_hourly(hour)` (migration `20261203123000_b46_02_buzz_hourly.sql`), which rebuilds `ranking.buzz` through `ranking.refresh_buzz()`. It is safe to repeat:
+- Each run is pinned to the start of its hour. The same hour run twice gives exactly the same labels.
+- One run at a time: a lock in the database, and a lock file on the worker host.
+- A late or retried run for an older hour is skipped, so labels never roll back.
+- An hour in the future is refused.
+- `ranking.buzz_runs` keeps one row per hour (items, labels, held, how many times it ran) for 90 days, so ops can see the job is alive.
+
+The warehouse role may run this one function and nothing else in `ranking`.
+
+**The discovery writer.** `writeDiscoverySignals()` in `packages/ranking` (`src/buzzSignals.ts`) turns what discovery already sees into observations, each with its source:
+- **Ticket pages:** "few left", "a tier sold out" or "an extra date added", on events only.
+- **Press:** one mention per outlet per day. The outlet is stored as a keyed fingerprint, never its name. Sponsored pieces are marked paid.
+- **Forwarded posters:** a count of different people that day, never a number or a name.
+
+The writer fetches nothing. It cannot write Instagram, Facebook or TikTok rows, and it refuses credit links to those sites. Links lose their query and fragment, and a link with a login is refused. Bad signals are reported one by one, so one bad page never loses a run. Wiring it into the Python discovery service (`services/discovery`) is left to B26's owner.
+
+**The label and the sheet.** `BuzzPill` (on cards), `BuzzLine` (on the detail page) and `BuzzSheet` ("Where this buzz comes from") are in both kits:
+- They draw what `ranking.buzzText()` and the new `ranking.buzzSheet()` return. With no label, they draw nothing.
+- The sheet's words (one line per family, credit links newest first, the ticket line for Selling fast, the footer) come from `ranking.buzzSheet()`, so web and phone say the same thing.
+- There is one story and test per state: none, held, hot (Talked about), rising, Selling fast, Saved on Plansy.
+
+To wire them in, the integrator adds three lines (outside this workstream's files):
+- `export * from "./buzz";` to each kit's `src/index.ts`.
+- `...buzzStories` to the gallery stories.
+- An exclude for `src/**/*.test.tsx` and `src/buzz/vitest.config.ts` in `ui-web/tsconfig.build.json`.
+
+**Tests.**
+- pgTAP: `packages/ranking/sql-tests/b46_002_buzz_hourly_test.sql`.
+- Database test of the writer: `packages/ranking/test/db/buzz-signals.test.ts`.
+- Unit tests in `packages/ranking`: `buzz-signals.test.ts` and `buzz-sheet.test.ts`.
+- Warehouse: `services/warehouse/tests/test_buzz_hourly.py`.
+- Both kits: `src/buzz/buzz.test.tsx`. Run it with `vitest run --config src/buzz/vitest.config.ts`.
+
+**Still to come.** The Instagram adapters arrive with the social connectors (plan/10, "B40 social connectors", to be renumbered) once Meta approves the app. Tracked events `buzz_label_shown`, `buzz_sheet_opened` and `buzz_source_tapped` (`18`) are sent by the app screens.

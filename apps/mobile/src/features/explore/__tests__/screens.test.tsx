@@ -525,7 +525,7 @@ describe("Link-out taps carry the item's ID (Trending now signals)", () => {
   const taps = (t: ReturnType<typeof memoryTransport>) => t.sent.filter((e) => e.name === "ticket_link_tapped" || e.name === "outbound_link_tapped");
 
   it("Get tickets on an event page tracks both events with the event's ID", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const s = await setup();
     restore = s.restore;
     // An event that has not ended: Get tickets is switched off once it has.
@@ -548,7 +548,7 @@ describe("Link-out taps carry the item's ID (Trending now signals)", () => {
   });
 
   it("Directions on a place page tracks the tap with the place's ID", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const s = await setup();
     restore = s.restore;
     const p = s.api.places[0]!;
@@ -565,7 +565,7 @@ describe("Link-out taps carry the item's ID (Trending now signals)", () => {
   });
 
   it("the Book sheet's website link tracks the tap with the place's ID", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const s = await setup();
     restore = s.restore;
     const p = s.api.places.find((x) => x.website)!;

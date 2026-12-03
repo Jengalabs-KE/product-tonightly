@@ -398,3 +398,34 @@
 .p2 .pl-week .bars span { width: 18px; border-radius: 6px; background: var(--fill-2); }
 .p2 .pl-week .bars span.now { background: var(--primary); }
 .p2 .pl-week .bars b { font: 500 0.625rem/0.75rem var(--font-family-body); color: var(--text-muted); }
+
+/* ---------- good-for chips and buzz parts (UI plan row pui04): classes .gf- and .bz- only ----------
+   Chips: the kit's one selected look (KIT.md "Selected"): ink fill, light text, a tick. The button is the
+   44pt tap area and holds the 34pt pill, so the scrolling row never clips it; the focus ring sits on the pill.
+   Buzz: the pill is the kit tag in the neutral pri tone (.tag.new), or glass on a photo. No Jacaranda, no status colour. */
+.p2 .gf-sr, .p2 .bz-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.p2 .gf { display: grid; gap: 4px; min-width: 0; }
+.p2 .gf-label { color: var(--text-muted); padding: 0 var(--gutter); }
+.p2 .gf-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 var(--gutter); scroll-padding: var(--gutter); }
+.p2 .gf-row::-webkit-scrollbar { display: none; }
+.p2 .gf-chip { flex: none; min-width: var(--space-cell-min); min-height: var(--space-cell-min); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); }
+.p2 .gf-chip:focus-visible { outline: none; }
+.p2 .gf-chip:focus-visible .gf-pill { outline: 2.5px solid var(--primary); outline-offset: 2px; }
+.p2 .gf-pill { height: 34px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); white-space: nowrap; }
+.p2 .gf-chip.on .gf-pill { background: var(--text); color: var(--bg); }
+.p2 .gf-sheet { display: grid; justify-items: center; gap: 20px; padding: 16px var(--gutter) 0; }
+.p2 .gf-stp { display: inline-flex; align-items: center; height: 36px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); }
+.p2 .gf-step { flex: none; width: var(--space-cell-min); height: var(--space-cell-min); margin: -6px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--text); }
+.p2 .gf-step[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
+.p2 .gf-step:focus-visible { outline-offset: -6px; }
+.p2 .gf-val { position: relative; min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
+.p2 .bz-pill { position: relative; display: inline-flex; vertical-align: middle; }
+.p2 .bz-vis { display: inline-flex; }
+.p2 .bz-line { display: inline-flex; align-items: center; gap: 6px; min-width: var(--space-cell-min); min-height: var(--space-cell-min); max-width: 100%; color: var(--text-muted); text-align: left; }
+.p2 .bz-sheet { display: grid; gap: 12px; padding-top: 8px; }
+.p2 .bz-pad { display: grid; gap: 8px; justify-items: start; padding: 0 var(--gutter); }
+.p2 .bz-foot, .p2 .bz-done { padding: 0 var(--gutter); }
+.p2 .bz-fam { display: grid; gap: 2px; padding: 11px var(--gutter); }
+.p2 .bz-src { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.p2 .bz-link { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--space-cell-min); min-height: var(--space-cell-min); color: var(--primary-text); text-decoration: none; }
+.p2 .bz-ticket { position: relative; text-decoration: none; }

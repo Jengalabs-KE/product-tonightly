@@ -7,6 +7,8 @@ import {
   // play and rewards (decision 43)
   ArrowUp, BowlFood, Export, Buildings, CalendarCheck, Camera, CaretUp, ChatCircleText, Check, CrownSimple, Fire, FlagBanner, Gift, GlobeHemisphereEast,
   HandsClapping, HourglassMedium, Lightning, LockSimple, MapPin, MapTrifold, Minus, MoonStars, MusicNotes, PaperPlaneTilt, PencilSimpleLine, Snowflake, SunHorizon,
+  // buzz: the Selling fast pill
+  Ticket,
 } from "phosphor-react-native";
 import type { Person } from "./feed";
 import { useHaptics, type HapticKind } from "./haptics";
@@ -26,6 +28,7 @@ export const ICONS = {
   "globe-hemisphere-east": GlobeHemisphereEast, "hands-clapping": HandsClapping, "hourglass-medium": HourglassMedium, lightning: Lightning,
   "lock-simple": LockSimple, "map-pin": MapPin, "map-trifold": MapTrifold, minus: Minus, "moon-stars": MoonStars, "music-notes": MusicNotes,
   "paper-plane-tilt": PaperPlaneTilt, "pencil-simple-line": PencilSimpleLine, snowflake: Snowflake, "sun-horizon": SunHorizon,
+  ticket: Ticket,
 } as const satisfies Record<string, ComponentType<PhosphorProps>>;
 export type IconName = keyof typeof ICONS;
 

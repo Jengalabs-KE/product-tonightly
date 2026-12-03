@@ -37,3 +37,11 @@ export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/m
 export { GoodForChips, GOOD_FOR, type GoodForChipsProps, type GoodForId, type GoodForOption } from "./goodFor";
 export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, type BuzzPillProps, type BuzzSheetLike, type BuzzSheetProps, type BuzzTextLike } from "./buzz";
 export { goodForBuzzStories } from "./goodForBuzzStories";
+// kit controls and states the app kits lacked (UI plan row pui29); same names in both kits
+export {
+  Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,
+  type ChipProps, type ErrorStateProps, type FieldProps, type NoticeProps, type NoticeTone, type OfflineBarProps, type SegmentedProps, type Step,
+  type StepBarProps, type StepperProps, type SwitchProps, type ToastProps,
+} from "./controls";
+export { controlsStories } from "./controlsStories";
+export { contrast, passesAA, type Level } from "../a11y/contrast";

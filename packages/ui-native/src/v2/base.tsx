@@ -9,6 +9,8 @@ import {
   HandsClapping, HourglassMedium, Lightning, LockSimple, MapPin, MapTrifold, Minus, MoonStars, MusicNotes, PaperPlaneTilt, PencilSimpleLine, Snowflake, SunHorizon,
   // the Explore card (its "More" button and "Get tickets")
   DotsThree, Ticket,
+  // kit controls and states (pui29)
+  CheckCircle, Warning, WarningCircle, WifiSlash,
 } from "phosphor-react-native";
 import type { Person } from "./feed";
 import { useHaptics, type HapticKind } from "./haptics";
@@ -29,6 +31,7 @@ export const ICONS = {
   "lock-simple": LockSimple, "map-pin": MapPin, "map-trifold": MapTrifold, minus: Minus, "moon-stars": MoonStars, "music-notes": MusicNotes,
   "paper-plane-tilt": PaperPlaneTilt, "pencil-simple-line": PencilSimpleLine, snowflake: Snowflake, "sun-horizon": SunHorizon,
   "dots-three": DotsThree, ticket: Ticket,
+  "check-circle": CheckCircle, warning: Warning, "warning-circle": WarningCircle, "wifi-slash": WifiSlash,
 } as const satisfies Record<string, ComponentType<PhosphorProps>>;
 export type IconName = keyof typeof ICONS;
 
@@ -128,12 +131,14 @@ export function GlassButton({ icon, label, onPress, onPhoto, size = 44 }: { icon
 
 /* ---------------- tags: at most one per card ---------------- */
 
-export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly";
+/** `pri` is Cobalt soft (new, buzz); `warning` is amber text on its soft fill (Unconfirmed, hours may be out of date). */
+export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly" | "pri" | "warning";
 export function Tag({ children, kind = "neutral", icon }: { children: string; kind?: TagKind; icon?: IconName }) {
   const theme = useTheme();
   const c = theme.colors;
   const [bg, fg] =
-    kind === "live" || kind === "new" ? [c["primary-soft"], c["primary-text"]]
+    kind === "live" || kind === "new" || kind === "pri" ? [c["primary-soft"], c["primary-text"]]
+    : kind === "warning" ? [c["warning-soft"], c["warning-text"]]
     : kind === "glass" ? [c["photo-glass"], c["on-photo"]]
     : kind === "tilly" ? [c["accent-soft"], c["accent-text"]]
     : [c.fill, c["text-2"]];

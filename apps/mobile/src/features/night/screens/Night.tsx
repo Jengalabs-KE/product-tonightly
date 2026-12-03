@@ -21,7 +21,11 @@ import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
 import { whatsappToUrl, whatsappShareUrl } from "../../plan/logic/invite";
 import { useNightPorts } from "../data/ports";
+<<<<<<< HEAD
 import { homeSafeRefusal, onHomeSafeTold } from "../data/homeSafeTell";
+=======
+import { onHomeSafeTold } from "../data/homeSafeTell";
+>>>>>>> origin/main
 import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";

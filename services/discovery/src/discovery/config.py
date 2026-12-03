@@ -9,6 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .models import SourceType
+from .sites import check_source
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = PACKAGE_ROOT / "config"
@@ -40,6 +41,50 @@ class Rules:
 
 
 @dataclass
+class LocalReaderConfig:
+    """`[reader.local]` in the city file: the reader for pages with no markup, on a small open model
+    served on our own server (decision PX-D3 b). It costs nothing and is off unless `endpoint` is set.
+
+        [reader.local]
+        endpoint = "http://127.0.0.1:8080/v1/chat/completions"   # this machine, or a host in own_hosts
+        model = "the-model-name"
+        nightly_page_cap = 20          # pages a night, counted across ticks
+        page_timeout_seconds = 60      # the time one page may take
+        own_hosts = []                 # our own machines other than this one, by exact host name
+
+    The rules for the endpoint are in `extract.check_local_endpoint`; the caps are in `budget.py`."""
+
+    endpoint: str = ""
+    model: str = ""
+    nightly_page_cap: int = 20
+    page_timeout_seconds: float = 60.0
+    own_hosts: list[str] = field(default_factory=list)
+
+
+def local_reader_from(reader: Any) -> LocalReaderConfig:
+    """The `[reader]` table of a city file as settings. No table, or one that is not a table: the reader is
+    off. A cap or time limit that is not a number becomes 0, which also leaves the reader off."""
+    t = reader.get("local") if isinstance(reader, dict) else None
+    if not isinstance(t, dict):
+        return LocalReaderConfig()
+
+    def number(key: str, default: float) -> float:
+        v = t.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+            return 0
+        return v
+
+    hosts = t.get("own_hosts")
+    return LocalReaderConfig(
+        endpoint=str(t.get("endpoint") or "").strip(),
+        model=str(t.get("model") or "").strip(),
+        nightly_page_cap=int(number("nightly_page_cap", 20)),
+        page_timeout_seconds=float(number("page_timeout_seconds", 60.0)),
+        own_hosts=[str(h) for h in hosts] if isinstance(hosts, list) else [],
+    )
+
+
+@dataclass
 class CityConfig:
     id: str
     name: str
@@ -57,6 +102,8 @@ class CityConfig:
     zero_spend: bool = True
     # Hosts whose pages may be opened in a headless browser (Playwright). Empty by default: nothing is.
     browser_allow: list[str] = field(default_factory=list)
+    # The reader on our own server ([reader.local]). Off unless the city file names an endpoint.
+    local_reader: LocalReaderConfig = field(default_factory=LocalReaderConfig)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -103,6 +150,8 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
     sources = []
     for s in data.get("sources", []):
         known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
+        options = {k: v for k, v in s.items() if k not in known}
+        check_source(s["id"], s["adapter"], options)  # a site with no parser is refused before any fetch
         sources.append(
             SourceConfig(
                 id=s["id"],
@@ -112,7 +161,7 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
                 risk_tier=s.get("risk_tier", "low"),
                 onboarded=bool(s.get("onboarded", False)),
                 enabled=bool(s.get("enabled", True)),
-                options={k: v for k, v in s.items() if k not in known},
+                options=options,
             )
         )
     rules = Rules(**data.get("rules", {}))
@@ -130,4 +179,5 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         schedule=dict(data.get("schedule", {})),
         zero_spend=bool((data.get("spend") or {}).get("zero_spend", True)),
         browser_allow=[str(h).lower() for h in (data.get("render") or {}).get("browser_allow", [])],
+        local_reader=local_reader_from(data.get("reader")),
     )

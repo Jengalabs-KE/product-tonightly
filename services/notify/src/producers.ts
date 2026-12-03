@@ -127,7 +127,10 @@ export async function produceReviewNudges(tx: Tx, env: ProducerEnv): Promise<num
      where p.kind = 'plan' and p.status in ('locked', 'booking', 'booked', 'happened')
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) >= ${from}
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) < ${to}
-       and (${env.onlyUserId ?? null}::uuid is null or m.user_id = ${env.onlyUserId ?? null}::uuid)`;
+       and (${env.onlyUserId ?? null}::uuid is null or m.user_id = ${env.onlyUserId ?? null}::uuid)
+       and not exists (select 1 from public.plan_night n where n.plan_id = p.id and n.user_id = m.user_id and n.went is not null)
+       and not exists (select 1 from public.notifications x where x.user_id = m.user_id and x.dedupe_key = 'did_you_go:' || p.id::text)
+       and not exists (select 1 from public.takes t where t.plan_id = p.id and t.author_id = m.user_id)`;
   const expiresAt = at(today, "21:00", tz).toISOString();
   let n = 0;
   for (const r of rows) {

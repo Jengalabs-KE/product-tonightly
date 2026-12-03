@@ -171,6 +171,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
+<<<<<<< HEAD
             <Text variant="body" color="text-2">{s?.told
               ? "Your crew can see it on the night card. Sleep well."
               : refusal
@@ -180,6 +181,10 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
             {s?.told ? null : refusal
               ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="check-again">Check again</Button>
               : <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button>}
+=======
+            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it on the night card. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
+            {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button> : null}
+>>>>>>> origin/main
           </View>
         </Card>
       ) : asking ? (

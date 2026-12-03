@@ -76,12 +76,19 @@ export function homeSafeRefusal(userId: string, planId: string): Refusal | null 
 }
 
 /**
+<<<<<<< HEAD
  * Sends "I'm home safe." for one plan if it is waiting, and says how it ended: "told", "waiting"
  * (couldn't reach Plansy: retries), or "not-on" / "left" (the route refused: no retry, show
  * `refusedText`). The route call goes out once per plan (one guard, and `told` is kept), and the route
  * itself keeps the first tap. `isCurrent` says whether `userId` is still the account signed in: the API
  * client always speaks for whoever is signed in now, so nothing is ever sent for one account under
  * another's name.
+=======
+ * Sends "I'm home safe." for one plan if it is waiting. True when the crew has been told. The route
+ * call goes out once per plan (one guard, and `told` is kept), and the route itself keeps the first tap.
+ * `isCurrent` says whether `userId` is still the account signed in: the API client always speaks
+ * for whoever is signed in now, so nothing is ever sent for one account under another's name.
+>>>>>>> origin/main
  */
 export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<TellOutcome> {
   const key = `${userId}:${planId}`;
@@ -94,6 +101,7 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
     if (!isCurrent()) return "waiting";
     try {
       await api.call("nightHomeSafe", { params: { planId } });
+<<<<<<< HEAD
     } catch (e) {
       const o = outcomeOfError(e);
       const r = refusalOf(o);
@@ -101,6 +109,10 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
       if (r) refused.set(key, r);
       else refused.delete(key);
       return o;
+=======
+    } catch {
+      return false;
+>>>>>>> origin/main
     }
     refused.delete(key);
     // Read again: the person may have changed something while the post was on its way.

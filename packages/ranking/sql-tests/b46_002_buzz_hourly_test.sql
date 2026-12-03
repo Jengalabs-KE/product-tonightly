@@ -7,6 +7,10 @@ select * from no_plan();
 create or replace function pg_temp.h0() returns timestamptz language sql stable as $$ select date_trunc('hour', now()) - interval '1 hour' $$;
 create or replace function pg_temp.pid(n text) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-8000-' || lpad(n, 12, '0'))::uuid $$;
+-- The ticket signal's local day (Nairobi). Observations are keyed by day, so "seen again" in step 4b only
+-- means the same row when it is on the same day; the hour after midnight would otherwise split it in two.
+create or replace function pg_temp.sday() returns date language sql stable as $$
+  select ((date_trunc('hour', now()) - interval '3 hours') at time zone 'Africa/Nairobi')::date $$;
 create or replace function pg_temp.snap() returns jsonb language sql stable as $$
   select coalesce(jsonb_agg(to_jsonb(b) - 'computed_at' order by b.kind, b.id), '[]') from ranking.buzz b $$;
 
@@ -22,7 +26,7 @@ insert into public.events (id, place_id, title, category, starts_at, ends_at, st
 -- A ticket signal two hours before the run hour, and press mentions over the week.
 select ranking.record_buzz(jsonb_build_array(jsonb_build_object(
   'kind', 'event', 'item_id', pg_temp.pid('6801'), 'source_id', pg_temp.pid('6001'), 'family', 'ticketing',
-  'channel', 'ticket_signal', 'voice_key', 'few_left', 'ticket_signal', 'few_left', 'observed_at', pg_temp.h0() - interval '2 hours')));
+  'channel', 'ticket_signal', 'voice_key', 'few_left', 'ticket_signal', 'few_left', 'observed_at', pg_temp.h0() - interval '2 hours', 'day', pg_temp.sday())));
 select ranking.record_buzz((select jsonb_agg(jsonb_build_object(
   'kind', 'place', 'item_id', pg_temp.pid('6701'), 'source_id', pg_temp.pid('6002'), 'family', 'press', 'channel', 'mention',
   'voice_key', md5('outlet' || n), 'observed_at', pg_temp.h0() - make_interval(hours => 3 + n * 7))) from generate_series(1, 12) n));
@@ -68,7 +72,7 @@ select throws_like($$ select wh_export.refresh_buzz_hourly(null) $$, '%needs an 
 -- 4b. Seen again after the hour: a retry gives the same rows (review fix 1) ---------------------------------
 select ranking.record_buzz(jsonb_build_array(jsonb_build_object(
   'kind', 'event', 'item_id', pg_temp.pid('6801'), 'source_id', pg_temp.pid('6001'), 'family', 'ticketing',
-  'channel', 'ticket_signal', 'voice_key', 'few_left', 'ticket_signal', 'few_left', 'observed_at', pg_temp.h0() + interval '20 minutes')));
+  'channel', 'ticket_signal', 'voice_key', 'few_left', 'ticket_signal', 'few_left', 'observed_at', pg_temp.h0() + interval '20 minutes', 'day', pg_temp.sday())));
 select ranking.record_buzz(jsonb_build_array(jsonb_build_object(
   'kind', 'place', 'item_id', pg_temp.pid('6701'), 'source_id', pg_temp.pid('6002'), 'family', 'press', 'channel', 'mention',
   'voice_key', md5('first-seen-after-the-hour'), 'observed_at', pg_temp.h0() + interval '25 minutes')));

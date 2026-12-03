@@ -3,39 +3,42 @@
 // the organiser from their own M-Pesa; Tonightly never holds or moves money (plan/00, payments).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, Chip, ChipRow, ErrorState, Notice, SegmentedControl, Text, TextField } from "@tonightly/ui-web";
+import { LoadingState, Text } from "@tonightly/ui-web/v2";
 import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, Chip, ChipRow, ErrorState, Heading, Notice, SegmentedControl, TextField } from "./kit";
 import { calculateSquareUp, type SquareUpReply } from "./squareup-action";
 import { planTitle, type Plan } from "./words";
 
 const TIPS = [0, 5, 10, 15];
 
-export function SquareUp({ planId }: { planId: string }) {
+const payers = (plan: Plan) => plan.members.filter((m) => m.joinApproved && m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId);
+
+/** `initial` starts the page without the API (tests and the screenshot script); pages never pass it. */
+export function SquareUp({ planId, initial }: { planId: string; initial?: { plan?: Plan; total?: string; mode?: "even" | "custom"; reply?: SquareUpReply; failed?: boolean } }) {
   const { api } = useSession();
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [included, setIncluded] = useState<string[]>([]);
-  const [mode, setMode] = useState<"even" | "custom">("even");
-  const [total, setTotal] = useState("");
+  const [plan, setPlan] = useState<Plan | null>(initial?.plan ?? null);
+  const [included, setIncluded] = useState<string[]>(() => (initial?.plan ? payers(initial.plan) : []));
+  const [mode, setMode] = useState<"even" | "custom">(initial?.mode ?? "even");
+  const [total, setTotal] = useState(initial?.total ?? "");
   const [tip, setTip] = useState(10);
   const [fixed, setFixed] = useState<Record<string, string>>({});
-  const [reply, setReply] = useState<SquareUpReply | null>(null);
+  const [reply, setReply] = useState<SquareUpReply | null>(initial?.reply ?? null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(initial?.failed ?? false);
 
   useEffect(() => {
     let gone = false;
     api.call("getPlan", { params: { planId } }).then((r) => {
       if (gone) return;
       setPlan(r.plan);
-      setIncluded(r.plan.members.filter((m) => m.joinApproved && m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId));
+      setIncluded(payers(r.plan));
     }, () => !gone && setFailed(true));
     return () => { gone = true; };
   }, [api, planId]);
 
-  if (failed && !plan) return <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
-  if (!plan) return <div className="c-wrap" style={{ paddingTop: "3rem" }}><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
+  if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
+  if (!plan) return <div className="plw-page"><LoadingState label="Loading" /></div>;
   const name = (id: string) => plan.members.find((m) => m.userId === id)?.firstName ?? "Guest";
   const organiser = plan.members.find((m) => m.role === "organiser");
   const totalNum = Math.round(Number(total.replace(/[, ]/g, "")));
@@ -54,51 +57,51 @@ export function SquareUp({ planId }: { planId: string }) {
   };
 
   return (
-    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }}>
-      <div>
-        <Link href={`/plans/${plan.id}`} className="tn-t-label">← {planTitle(plan)}</Link>
-        <Text variant="title-1" as="h1" style={{ marginTop: 8 }}>Square up</Text>
-        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Work out who owes what. Everyone pays {organiser?.firstName ?? "the organiser"} from their own M-Pesa. Tonightly never touches the money.</Text>
+    <div className="plw-page plw-narrow">
+      <div className="plw-pad">
+        <Link href={`/plans/${plan.id}`} className="plw-back t-label">← {planTitle(plan)}</Link>
+        <Heading level={1} variant="large-title">Square up</Heading>
+        <Text variant="body" color="2" as="p" className="plw-intro">Work out who owes what. Everyone pays {organiser?.firstName ?? "the organiser"} from their own M-Pesa. Tonightly never touches the money.</Text>
       </div>
       <Card id="bill" title="The bill">
-        <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void calc(); }}>
+        <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void calc(); }}>
           <TextField label="Bill total (KSh)" inputMode="numeric" placeholder="e.g. 14,600" value={total} onChange={(e) => setTotal(e.target.value.replace(/[^0-9, ]/g, ""))} maxLength={11} />
-          <fieldset className="c-fieldset">
-            <legend className="c-label">Tip</legend>
-            <ChipRow label="Tip">{TIPS.map((t) => <Chip key={t} size="sm" selected={tip === t} onClick={() => setTip(t)}>{t ? `${t}%` : "No tip"}</Chip>)}</ChipRow>
+          <fieldset className="plw-fieldset">
+            <legend className="plw-label t-overline">Tip</legend>
+            <ChipRow label="Tip">{TIPS.map((t) => <Chip key={t} selected={tip === t} onClick={() => setTip(t)}>{t ? `${t}%` : "No tip"}</Chip>)}</ChipRow>
           </fieldset>
           <SegmentedControl label="How to split" value={mode} onChange={(v) => setMode(v as "even" | "custom")} options={[{ value: "even", label: "Split evenly" }, { value: "custom", label: "Some pay a set amount" }]} />
-          <fieldset className="c-fieldset">
-            <legend className="c-label">Who&apos;s paying</legend>
-            <div className="c-stack" style={{ gap: "0.5rem" }}>
+          <fieldset className="plw-fieldset">
+            <legend className="plw-label t-overline">Who&apos;s paying</legend>
+            <div className="plw-stack">
               {plan.members.filter((m) => m.joinApproved).map((m) => {
                 const on = included.includes(m.userId);
                 return (
-                  <div key={m.userId} className="c-row-between c-soft" style={{ padding: "0.5rem 0.75rem" }}>
-                    <Chip size="sm" selected={on} onClick={() => setIncluded((xs) => (on ? xs.filter((x) => x !== m.userId) : [...xs, m.userId]))}>{m.firstName ?? "Guest"}{m.role === "organiser" ? " (organiser)" : ""}</Chip>
+                  <div key={m.userId} className="plw-payer">
+                    <Chip selected={on} onClick={() => setIncluded((xs) => (on ? xs.filter((x) => x !== m.userId) : [...xs, m.userId]))}>{m.firstName ?? "Guest"}{m.role === "organiser" ? " (organiser)" : ""}</Chip>
                     {mode === "custom" && on ? (
-                      <TextField label={`Set amount for ${m.firstName ?? "Guest"} (optional)`} hideLabel placeholder="Set amount" inputMode="numeric" value={fixed[m.userId] ?? ""} onChange={(e) => setFixed((f) => ({ ...f, [m.userId]: e.target.value.replace(/[^0-9, ]/g, "") }))} maxLength={10} style={{ width: "8rem" }} />
+                      <TextField className="plw-amount" label={`Set amount for ${m.firstName ?? "Guest"} (optional)`} hideLabel placeholder="Set amount" inputMode="numeric" value={fixed[m.userId] ?? ""} onChange={(e) => setFixed((f) => ({ ...f, [m.userId]: e.target.value.replace(/[^0-9, ]/g, "") }))} maxLength={10} />
                     ) : null}
                   </div>
                 );
               })}
             </div>
           </fieldset>
-          <Button type="submit" loading={busy} disabled={!included.length || !(totalNum > 0)}>Work it out</Button>
+          <ActionButton type="submit" full loading={busy} disabled={!included.length || !(totalNum > 0)}>Work it out</ActionButton>
         </form>
       </Card>
       {reply && !reply.ok ? <Notice tone="error">{reply.message}</Notice> : null}
       {reply && reply.ok ? (
         <Card id="shares" title="Each person's share" note={`Bill ${money(reply.billShillings * 100, "KES")}${reply.tipShillings ? ` + tip ${money(reply.tipShillings * 100, "KES")}` : ""} = ${money(reply.totalShillings * 100, "KES")}`}>
-          <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
+          <ul className="plw-plain-list">
             {reply.lines.map((l) => (
-              <li key={l.memberId} className="c-row-between">
-                <Text variant="label" as="span">{name(l.memberId)}</Text>
-                <Text variant="title-3" as="span">{money(l.share * 100, "KES")}</Text>
+              <li key={l.memberId} className="plw-share-line">
+                <span className="t-label">{name(l.memberId)}</span>
+                <span className="t-headline plw-tnum">{money(l.share * 100, "KES")}</span>
               </li>
             ))}
           </ul>
-          <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>Shares are whole shillings and add up to the total. Pay {organiser?.firstName ?? "the organiser"} from your own M-Pesa.</Text>
+          <Text variant="footnote" color="muted" as="p" className="plw-gap-top">Shares are whole shillings and add up to the total. Pay {organiser?.firstName ?? "the organiser"} from your own M-Pesa.</Text>
         </Card>
       ) : null}
     </div>

@@ -23,6 +23,7 @@ import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
+import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
 import { askRuntime, isOptedOut, limitsOf, type AskRuntime } from "./runtime";
 import { VOICE_MAX_BYTES } from "./voice";
@@ -185,7 +186,7 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           await send({ type: "heard", text });
         }
         const events: Promise<void>[] = [];
-        const answer = await rt.tilly.finder.ask(asker.user, text, {
+        const { answer } = await askLevel1(rt, asker.user, text, {
           requestId: runId,
           previous,
           signal,

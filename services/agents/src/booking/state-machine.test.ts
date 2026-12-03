@@ -2372,7 +2372,7 @@ describe('r4 finding 3: a cancel, change or late notice outside K6 is not sent; 
     expect(has(late, 'offer_self_route')).toBe(true);
   });
   it('pilot: a cancel on a Monday (no desk) is not sent', () => {
-    const b = createBooking({ ...fresh('2026-12-09T20:00'), id: 'bk-mon' });
+    const b = fresh('2026-12-09T20:00', 'bk-mon');
     const conf: Booking = { ...b, state: 'confirmed', approvalId: 'ap-x', confirmed: { slot: b.details.slot, partySize: 6, by: 'venue', at: eat('2026-12-07T11:00').toISOString() }, lastVenueReplyAt: eat('2026-12-07T11:00').toISOString() };
     const t = eat('2026-12-07T12:00');
     const r = next(conf, { type: 'cancel', approval: approvalFor(conf, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: b.details.slot, partySize: 6 } }, t) }, t, PILOT_RULES);

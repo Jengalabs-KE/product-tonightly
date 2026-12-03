@@ -15,3 +15,5 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | main (item 0) | 86ccbc8f | notify `vitest run --config vitest.db.config.ts test/db/delivery.test.ts` | 32 / 0 / 0 (1 file) | none |
 | oracle/plb43 | 9964860d | `TEST_DB_NAME=pdbgate2_plb43 bash apps/api/scripts/test-db.sh` | built from 48 migrations, 0 failed | none |
 | oracle/plb43 | 9964860d | `DATABASE_URL=…/pdbgate2_plb43 PYTHONPATH=services/ingest python -m pytest services/ingest/tests -rs -p no:cacheprovider`, run in a throwaway `tonightly-ingest:dev` container (see note 1) | 77 / 0 / 0 (includes test_match.py and test_osm_load.py) | none |
+| oracle/plself2 | f8a5d926 | `TEST_DB_NAME=pdbgate2_plself2 bash apps/api/scripts/test-db.sh` | built from 48 migrations (all of the branch, up to `20261205130000_plfeeds_event_collections`, with `20261204130000`–`130200` g2 and `20261205120000_g4_01_self_booking`) | none |
+| oracle/plself2 | f8a5d926 | apps/api `vitest run` bookings-self, bookings-self-checkin, approvals-standing, `TEST_DB_REUSE=1` | 57 / 0 / 0 (3 files) | none |

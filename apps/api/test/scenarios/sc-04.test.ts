@@ -98,9 +98,9 @@ describe("SC-4 end to end: a tie", () => {
 });
 
 /*
- * Step 4. Two members share a start point next to Baobab Terrace; Kito Grill is about 7 km away but
- * books at once and so has the better fit. Each place has one In. plan/12 1.9: the shorter trip for
- * the person travelling furthest decides before the fit score.
+ * Step 4. Two members share a start point next to Baobab Terrace. Kito Grill is about 2 km further
+ * on, but books at once and is rated far higher, so it has the better fit. Each place has one In.
+ * plan/12 1.9: the shorter trip for the person travelling furthest decides before the fit score.
  */
 describe("SC-4 finding: step 4 (the shorter trip) is never applied", () => {
   let c: Crew;
@@ -110,8 +110,14 @@ describe("SC-4 finding: step 4 (the shorter trip) is never applied", () => {
     const home = { lat: -1.29, lng: 36.8 };
     c = await crew(env, {
       mode: "open",
-      places: [{ ...KITO, bookingMethod: "partner", lat: -1.29, lng: 36.865 }, { ...BAOBAB, bookingMethod: "walk_in", ...home }],
+      places: [{ ...KITO, bookingMethod: "partner", lat: -1.29, lng: 36.82 }, { ...BAOBAB, bookingMethod: "walk_in", ...home }],
     });
+    for (const [id, rating, takes] of [[c.places[0]!, 5, 500], [c.places[1]!, 1.5, 500]] as const) {
+      await env.admin.sql`
+        insert into public.place_stats (place_id, tonightly_rating, take_counts)
+        values (${id}, ${rating}, ${env.admin.sql.json({ verified: takes })})
+        on conflict (place_id) do update set tonightly_rating = excluded.tonightly_rating, take_counts = excluded.take_counts`;
+    }
     for (const who of [c.brian, c.sam]) {
       await who.client.call("recordConsent", { body: { type: "location", granted: true, wordingVersion: "v1", surface: "test" } });
       await who.client.call("putNeeds", { params: { planId: c.planId }, body: { startPoint: home } });
@@ -124,10 +130,10 @@ describe("SC-4 finding: step 4 (the shorter trip) is never applied", () => {
     expect(r.winningPitchId).not.toBeNull();
   });
 
-  // Differs: the API gives the engine no travel times, so a tie that the trip should settle goes to the
-  // fit score ("fit_score", Kito Grill, the far place) instead of "shorter_trip", Baobab Terrace.
+  // Differs: step 4 never runs (the API gives the engine's winner rule no travel times), so the fit score
+  // decides: the Plan locks on Kito Grill, the far place ("fit_score"), not Baobab Terrace ("shorter_trip").
   it.fails("a tie on In and Pass goes to the shorter trip for whoever travels furthest", () => {
-    expect(r.why!.code).toBe("shorter_trip");
     expect(r.winningPitchId).toBe(c.pitch(c.places[1]!));
+    expect(r.why!.code).toBe("shorter_trip");
   });
 });

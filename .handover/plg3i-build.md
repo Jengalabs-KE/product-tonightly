@@ -96,3 +96,6 @@ saw odd failures around 01:21, it should re-run them. No other data was touched.
 - 2026-12-04 01:01 EAT (time I logged it; typed into this chat, signed "Orchestrator"), word for word:
   "Orchestrator, from the G3 plan review (major 3): this part owns the guest's 'We're here ends the plan'; plg3g2 will not build it. Also major 2: use only notification types plg3n1 adds to the notify catalogue; otherwise leave a TODO naming plg3n2."
 - What I changed because of it: the guest part now counts as this part's work, so the status is `blocked`, not `finished` (see "Blocked on"). Nothing changed for notifications.
+- 2026-12-04 01:45 EAT (time I logged it; same chat, signed "Orchestrator"), word for word:
+  "Orchestrator: yes, add packages/contracts/src/guests.ts and apps/api/src/modules/guests/routes.ts to this part and build the guest We're here route as your hand-over describes (plg3g2 left it to you on purpose), with a test; then update the hand-over to Status: finished. Use TEST_DB_REUSE=1 for DB tests."
+- What I changed because of it: added those two files to this part, building the guest route; DB tests run with `TEST_DB_REUSE=1`.

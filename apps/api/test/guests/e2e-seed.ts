@@ -2,7 +2,8 @@
  * Seed for the guest page's real-API browser run (apps/web/app/(guest)/_e2e/guest-real.e2e.ts).
  * Makes two made-up plans the way an organiser would (sign-in, createPlan, createPitch, all through
  * the API's own handlers), one in Simple mode and one in Open mode. Each has two live options and
- * one withdrawn option. Prints one line of JSON with the link codes and the option names.
+ * one withdrawn option. A third plan is an RSVP plan, locked from the start on one place.
+ * Prints one line of JSON with the link codes and the option names.
  *
  * Run from apps/api, against the database the API under test uses:
  *   TEST_DATABASE_URL=postgresql://... node_modules/.bin/tsx test/guests/e2e-seed.ts
@@ -38,9 +39,22 @@ async function plan(env: TestEnv, mode: "simple" | "open") {
   return { code: made.linkCode!, planId: made.id };
 }
 
+/** An RSVP plan (shape D): one place, locked from the start. Guests only say in or out. */
+async function rsvpPlan(env: TestEnv) {
+  const a = await signIn(env);
+  await env.admin.sql`update public.users set first_name = ${ORGANISER} where id = ${a.userId}`;
+  const { plan: made } = await a.client.call("createPlan", {
+    body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [await place(env, LIVE[0], 0)] },
+  });
+  return { code: made.linkCode!, planId: made.id, status: made.status };
+}
+
 const env = await testEnv();
 try {
-  const out = { simple: await plan(env, "simple"), open: await plan(env, "open"), live: LIVE, withdrawn: WITHDRAWN, organiser: ORGANISER, area: AREA };
+  const out = {
+    simple: await plan(env, "simple"), open: await plan(env, "open"), rsvp: await rsvpPlan(env),
+    live: LIVE, withdrawn: WITHDRAWN, organiser: ORGANISER, area: AREA,
+  };
   process.stdout.write(`${JSON.stringify(out)}\n`);
 } finally {
   await env.close();

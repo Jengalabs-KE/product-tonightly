@@ -14,8 +14,12 @@ import type { RouteDef } from "./routes";
  *    the winner) while they are out; saying "in" again keeps no old pick;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
+ *  - votes are taken while the plan is open (gathering, voting). Joining, in or out and the name
+ *    are taken until the night has happened (also locked, booking, booked): a decided plan still
+ *    needs to know who is coming, and an RSVP plan is locked from the start;
  *  - errors: 404 link_gone (no such link, link reset or switched off, plan ended), 401
- *    guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full.
+ *    guest_token_invalid, 409 plan_closed (the plan no longer takes this: a vote once it is locked,
+ *    anything once it has happened), 409 plan_full.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 

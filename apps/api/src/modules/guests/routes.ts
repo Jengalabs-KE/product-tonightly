@@ -12,7 +12,7 @@ import { handler, type Handlers } from "../../lib/http";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
-const closed = () => new ApiError(409, "plan_closed", "This plan is decided. Answers are closed.");
+const closed = () => new ApiError(409, "plan_closed", "This plan no longer takes that answer.");
 
 interface PlanRow {
   id: string;
@@ -31,7 +31,13 @@ interface PlanRow {
 }
 interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean }
 
+/** Votes are taken while the plan is open. */
 const OPEN = ["gathering", "voting"];
+/**
+ * In or out (and a guest's name) are taken until the night has happened: a decided plan still needs
+ * to know who is coming, and an RSVP plan is locked from the start. Same as a member's own answer.
+ */
+const TAKES_PEOPLE = [...OPEN, "locked", "booking", "booked"];
 
 async function loadPlan(tx: Tx, code: string): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -148,12 +154,12 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
 /** The token header: absent is fine on a read; on a change it must be there. */
 const headerToken = (h: string | undefined): string | null => (h && h.length >= 16 && h.length <= 200 ? h : null);
 
-/** A change: the plan is open and the token is a guest of this plan. Locks the guest row. */
-async function asGuest(tx: Tx, code: string, tok: string | null): Promise<{ p: PlanRow; g: GuestRow }> {
+/** A change: the plan still takes it (`when`) and the token is a guest of this plan. Locks the guest row. */
+async function asGuest(tx: Tx, code: string, tok: string | null, when: readonly string[]): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code);
   const g = await loadGuest(tx, p.id, tok);
   if (!g) throw badToken();
-  if (!OPEN.includes(p.status)) throw closed();
+  if (!when.includes(p.status)) throw closed();
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
 }
@@ -171,7 +177,7 @@ export const guestHandlers: Handlers = {
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
       if (p.settings.anyone_with_link !== true) throw gone();
-      if (!OPEN.includes(p.status)) throw closed();
+      if (!TAKES_PEOPLE.includes(p.status)) throw closed();
       await tx`select 1 from public.plans where id = ${p.id} for update`;
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
@@ -188,8 +194,8 @@ export const guestHandlers: Handlers = {
 
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
+      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")), OPEN);
+      const [pitch] =await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
       if (!pitch) throw bad("That option is not on this plan.");
       if (p.mode === "simple") {
         // One tap is the RSVP and the pick: only In moves the pick. Maybe or Pass clears just this option.
@@ -217,9 +223,10 @@ export const guestHandlers: Handlers = {
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
-      if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")), TAKES_PEOPLE);
+      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard). Once
+      // the plan is decided the votes are its record and stay as they are.
+      if (body.state === "out" && OPEN.includes(p.status)) await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);
@@ -227,7 +234,7 @@ export const guestHandlers: Handlers = {
 
   renameGuest: handler("renameGuest", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
+      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")), TAKES_PEOPLE);
       await tx`update public.plan_guests set first_name = ${body.firstName}, updated_at = now() where id = ${g.id}`;
       g.firstName = body.firstName;
       return buildCard(tx, p, g);

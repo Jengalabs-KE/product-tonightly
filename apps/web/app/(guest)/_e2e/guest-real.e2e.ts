@@ -14,7 +14,8 @@
  * GUEST_REAL_WEB_PORT (5184), PW_CHROMIUM (path to a Chromium). Ports 5180 to 5189 only.
  *
  * The seed (`apps/api/test/guests/e2e-seed.ts`) makes two new made-up plans on every run, through
- * the API's own handlers: one Simple, one Open, each with two live options and one withdrawn one.
+ * the API's own handlers: one Simple, one Open, each with two live options and one withdrawn one,
+ * and one RSVP plan, which is locked from the start.
  * The link codes exist only in that database, so a page that shows them is talking to the real API.
  */
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
@@ -24,6 +25,7 @@ import { API, apiDir, DB_URL } from "./real-api.playwright.config";
 type Seed = {
   simple: { code: string; planId: string };
   open: { code: string; planId: string };
+  rsvp: { code: string; planId: string; status: string };
   live: [string, string];
   withdrawn: string;
   organiser: string;
@@ -184,7 +186,39 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
   });
 
-  test("an unknown code shows the link-gone page", async ({ page }) => {
+  test("an RSVP plan (locked from the start): a guest says in, can't, and adds a name", async ({ page, context }) => {
+    await page.goto(`/p/${seed.rsvp.code}`);
+    await noOldPage(page);
+    await expect(page.getByRole("heading", { name: "You're invited." })).toBeVisible();
+    await expect(page.getByText(seed.live[0])).toBeVisible();
+    await page.getByRole("button", { name: "I'm coming" }).click();
+    await expect(page.getByTestId("coming")).toContainText("You're coming");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByTestId("who-in")).toContainText(seed.organiser);
+    await page.reload();
+    await expect(page.getByTestId("coming")).toContainText("You're coming");
+    expect((await apiCard(context, seed.rsvp.code)).you?.state).toBe("in");
+
+    await page.getByLabel(/Add your name/).fill("Baraka");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
+    expect((await apiCard(context, seed.rsvp.code)).you?.firstName).toBe("Baraka");
+
+    await page.getByTestId("coming").getByRole("button", { name: "I can't make it" }).click();
+    await expect(page.getByTestId("coming")).toContainText("You can't make it");
+    await page.reload();
+    await expect(page.getByTestId("coming")).toContainText("You can't make it");
+    expect((await apiCard(context, seed.rsvp.code)).you?.state).toBe("out");
+  });
+
+  test("an RSVP plan: a guest whose first answer is can't is kept as out", async ({ page, context }) => {
+    await page.goto(`/p/${seed.rsvp.code}`);
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await expect(page.getByTestId("coming")).toContainText("You can't make it");
+    expect((await apiCard(context, seed.rsvp.code)).you?.state).toBe("out");
+  });
+
+  test("an unknown code shows the link-gone page",async ({ page }) => {
     const res = await page.goto("/p/NoSuchLink1");
     expect(res!.status()).toBe(200);
     await expect(page.getByTestId("msg-gone")).toBeVisible();

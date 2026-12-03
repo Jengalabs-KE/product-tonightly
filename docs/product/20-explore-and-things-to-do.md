@@ -261,3 +261,49 @@ Tapping "Why this?" opens a sheet with:
 - the personalisation switch, with the approved words (D7).
 
 It needs no extra route: everything is in the card.
+
+## 4. Reason codes and their sentences
+
+Reasons are **built in code from facts in the row**, never written by a model (`pex34`). Each reason is a code and a sentence. The sentence below is exact; `{…}` is filled from the row. Times are city time, 24-hour.
+
+| Code | Exact sentence | Shown when | Personal? |
+| --- | --- | --- | --- |
+| `time.starts_in` | "Starts in {n} minutes" | An event starts within 2 hours | No |
+| `time.starts_at` | "Starts at {HH:MM}" | An event starts later in the window | No |
+| `time.on_now` | "On now, till {HH:MM}" | An event is running now | No |
+| `time.open_till` | "Open till {HH:MM}" | A place or thing to do is open now or in the window | No |
+| `time.open_all_day` | "Open all day" | Open across the whole window | No |
+| `time.best_at_sunset` | "Best at sunset, {HH:MM} today" | Best-at is sunset and the window holds sunset. "today" becomes "tomorrow" or the weekday | No |
+| `time.day_part` | "Good for a {weekday} {day part}" | The item's day parts match the window: "Good for a Saturday afternoon" | No |
+| `time.takes` | "Takes about {n} hours, done by {HH:MM}" | A thing to do with a known length, started now | No |
+| `taste.saved_similar` | "You saved {n} {category, plural}" | The person saved at least 3 items of this category | Yes |
+| `taste.been_before` | "You've been here {n} times" | At least 2 visits or plan wins here | Yes |
+| `taste.follows` | "You follow {venue or organiser}" | The person follows the venue or organiser | Yes |
+| `taste.matches` | "Matches your taste for {tag}" | A strong match to the person's taste tags | Yes |
+| `taste.asked` | "Like what you asked Tilly for" | It matches a recent parsed request of theirs | Yes |
+| `friends.going` | "{n} friends are going" | At least 1 friend is going. With names: "{name} and {n} other friends are going", only when every named friend allows it | Yes |
+| `friends.saved` | "{n} friends saved this" | At least 2 friends saved it | Yes |
+| `distance.minutes` | "{n} minutes from you" | Location is on and travel time is known | Yes |
+| `distance.area` | "In {area}" | The person picked that area | No |
+| `price.under_budget` | "Under your KES {amount} a head" | The request has a budget and the item fits. The currency follows the city | No |
+| `price.free` | "Free" | The item costs nothing | No |
+| `group.fits` | "Takes groups of up to {n}" | The request or Plan has a group size and it fits | No |
+| `kids.ok` | "Good with kids" | The request asks for kids and the item is marked good with kids | No |
+| `fresh.checked` | "Checked {age} on the {source kind}" | Checked within 24 hours: "Checked 2 hours ago on the ticket page" | No |
+| `fresh.venue` | "Confirmed by the venue {age}" | The venue confirmed it within 7 days | No |
+| `buzz.label` | The buzz label that exists (`ranking.buzzText()`, `19`) | A buzz label applies | No |
+| `weather.dry` | "Dry {day part}, good for outdoors" | Outdoor, weather matters, and the forecast for its day part is dry | No |
+| `weather.indoors` | "Rain from {HH:MM}, and this one is indoors" | Rain is forecast in the window and the item is indoors | No |
+| `new.this_week` | "New this week" | First seen in the last 7 days | No |
+
+Ages read: "just now" (under 10 minutes), "{n} minutes ago", "{n} hours ago", "yesterday", "on {d Mon}".
+
+### Rules
+
+- **At most 2 reasons on a card.** The order is: time first for Now and Tonight; then friends, taste, distance, price, weather, fresh, new, buzz. For Today and the weekend, day-part and weather reasons come first.
+- **Personal reasons** (marked "Yes") show only to that person, only with personalisation on (location for `distance.minutes`), and **never on a shared screen** such as a Plan, a shared link or a group vote.
+- **A sensitive fact is never the stated reason.** A halal kitchen can show "Halal" as a fact on the card for everyone. It is never "Because you eat halal".
+- Hard limits remove items silently. The reply counts them in `leftOut` with neutral words ("2 left out for your diet settings"), seen only by the person.
+- **Buzz never sits beside a warning.** A card marked "Sold out", "Cancelled" or "Not re-checked yet" shows no buzz reason (`buzzAllowedWith`, built).
+- English now. Swahili sentences come with the Swahili copy pass; codes do not change.
+- A new reason needs a code, a sentence here, and a test that builds it from a row.

@@ -28,6 +28,46 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/pex24 | 090c7e8a | `supabase test db --db-url <pdbgate1_t4a> supabase/tests/pex_dayparts_test.sql` | 102 / 0 / 0 | - |
 | oracle/pex24 | 090c7e8a | apps/admin `vitest run --project db` | 99 / 0 / 0 (4 files) | - |
 | oracle/pex24 | 090c7e8a | notify `vitest --config vitest.db.config.ts` (all test/db) | 70 / 0 / 0 (5 files) | - |
+| oracle/pllomount (the newer tip, as asked) | e1f90ecd | test-db.sh (database build) | 49 migrations applied | - |
+| oracle/pllomount | e1f90ecd | apps/api `vitest run test/contract/linkouts-db.test.ts` | 9 / 0 / 0 | - |
+| oracle/pllomount | e1f90ecd | `supabase test db --db-url <pdbgate1_t4b> supabase/tests/001_coverage_test.sql` | 1480 / 0 / 0 | - |
+| oracle/pllomount | e1f90ecd | apps/admin `vitest run --project db` (rebuilt database) | 99 / 0 / 0 (4 files) | - |
+| oracle/pllomount | e1f90ecd | notify `vitest --config vitest.db.config.ts` (all test/db) | 70 / 0 / 0 (5 files) | - |
+| pllomount + b44v migrations | e1f90ecd + 110fa2fe | test-db.sh on a throwaway folder with both sets | 51 migrations applied (not a sign it is safe, see below) | - |
+
+## Migration number clash: CONFIRMED
+
+Checked after `git fetch origin`, with `git ls-tree -r --name-only <ref> supabase/migrations/` (the lines from `20261205` on):
+
+origin/oracle/pllomount (e1f90ecd):
+
+```
+supabase/migrations/20261205120000_g4_01_self_booking.sql
+supabase/migrations/20261205130000_plfeeds_event_collections.sql
+supabase/migrations/20261205140000_lo_01_linkout_counts.sql
+```
+
+origin/oracle/b44v (110fa2fe):
+
+```
+supabase/migrations/20261205120000_g4_01_self_booking.sql
+supabase/migrations/20261205130000_plfeeds_event_collections.sql
+supabase/migrations/20261205140000_b44v_01_venue_routes.sql
+supabase/migrations/20261205140100_b44v_02_photo_bucket.sql
+```
+
+origin/main (bbbc46b5):
+
+```
+supabase/migrations/20261205120000_g4_01_self_booking.sql
+supabase/migrations/20261205130000_plfeeds_event_collections.sql
+supabase/migrations/20261205150000_g2_04_review_fixes.sql
+```
+
+- Both branches use version `20261205140000`. origin/main holds neither file.
+- Both sets applied together on one fresh database with the test-db.sh loop (51 migrations, no error). The loop runs files by name and does not look at version numbers.
+- Supabase would not be fine with it: `supabase_migrations.schema_migrations` has `PRIMARY KEY (version)` (read from the local server), so two files with one number cannot both be recorded. I did not run `supabase db push` or `migration up` to show the failure.
+- main now also holds `20261205150000_g2_04_review_fixes.sql`, which is later than both clashing files. Whichever branch merges should renumber to a version after it.
 
 ## Notes
 

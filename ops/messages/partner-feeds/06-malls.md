@@ -1,23 +1,20 @@
 # Draft 6: shopping centre
 
-Send to: [PUBLIC CONTACT PAGE]
+To: [PUBLIC CONTACT PAGE]
 
-Subject: Events at [MALL NAME] on Plansy: feed or permission
+Subject: Events at [MALL NAME] on Plansy
 
-Hello [ORGANISATION NAME] team,
+Hello [MALL NAME] team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Please send an iCal feed of the events at [MALL NAME], or a monthly email that lists them. If you have neither, may we read your public events page once a night for the title, date, time, place, price and link? A reply saying yes is enough.
+Please send an iCal feed of your events, or a monthly email. If not, may we read your public events page once a night for the title, date, time, place, price and link? A reply saying yes is enough.
 
-What we offer:
+Every event credits [MALL NAME] with a link. We count clicks to your pages and share the totals once the beta opens.
 
-- Credit to [MALL NAME] on every listing, with the mall name and a link.
-- Tracked clicks: we count each event page opened from Plansy and send you the monthly total.
+We store facts and links only, never descriptions or posters. Ask and we hide any event within 24 hours.
 
-We store facts and links only. We do not copy descriptions, images or posters. If you want an item removed, reply and we will hide it within 24 hours.
-
-Thank you,
+Not interested? Reply and we will not write again.
 
 [SENDER NAME AND ROLE]
-Plansy
+[PLANSY LINK]

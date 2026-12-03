@@ -110,7 +110,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
-  opts.onVenueMount?.(mountVenues(app, deps, opts.venues)); // B44v (extraRouteTables.venues)
+  const venues = mountVenues(app, deps, opts.venues); // B44v (extraRouteTables.venues)
+  opts.onVenueMount?.(venues);
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

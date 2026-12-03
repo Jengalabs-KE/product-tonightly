@@ -193,7 +193,7 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByText(seed.live[0])).toBeVisible();
     await page.getByRole("button", { name: "I'm coming" }).click();
     await expect(page.getByTestId("coming")).toContainText("You're coming");
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".pg-error")).toHaveCount(0);
     await expect(page.getByTestId("who-in")).toContainText(seed.organiser);
     await page.reload();
     await expect(page.getByTestId("coming")).toContainText("You're coming");

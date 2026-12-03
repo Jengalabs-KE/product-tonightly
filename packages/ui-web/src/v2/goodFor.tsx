@@ -76,7 +76,7 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   };
 
   return (
-    <div className="gf" role="group" aria-label={label}>
+    <div className="gf-wrap" role="group" aria-label={label}>
       <span className="gf-label t-footnote" aria-hidden="true">{label}</span>
       <div className="gf-row">
         {GOOD_FOR.map((o) => {

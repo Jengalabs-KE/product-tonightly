@@ -22,6 +22,7 @@ const WARNINGS: Record<ExploreCardWarning, string> = {
 };
 const BUZZ = { pill: "Selling fast", spoken: "Selling fast: the ticket site shows few tickets left." };
 const OWN = { shared: false, personalised: true } as const;
+const OWN_LOC = { shared: false, personalised: true, locationOn: true } as const;
 /** Every audience that must not see a personal line. */
 const CLOSED: Array<[string, { shared?: boolean; personalised?: boolean }]> = [
   ["shared", { shared: true, personalised: true }],
@@ -116,7 +117,7 @@ describe("warning hides buzz", () => {
 });
 
 describe("two reasons", () => {
-  const five: ExploreReason[] = ["Open till 23:00", "Has a rooftop", "Live music tonight", "Takes cards", "Step-free"].map((text, i) => ({ code: `fact.r${i}`, text }));
+  const five: ExploreReason[] = ["Open till 23:00", "Has a rooftop", "Live music tonight", "Takes cards", "Step-free"].map((text, i) => ({ code: ["time.open_till", "fresh.venue", "time.on_now", "time.takes", "kids.ok"][i]!, text }));
   for (const [given, drawn] of [[0, 0], [1, 1], [2, 2], [5, 2]] as const) {
     it(`with ${given} reasons the card draws ${drawn}`, () => {
       const reasons = five.slice(0, given);
@@ -184,6 +185,49 @@ describe("reasons fail closed", () => {
     expect(cardReasons(given, OWN)).toHaveLength(1);
     expect(given).toEqual(copy);
     expect(cardReasons(undefined)).toEqual([]);
+  });
+});
+
+describe("distance reason follows location, not personalisation", () => {
+  const dist: ExploreReason = { code: "distance.minutes", text: "12 minutes from you" };
+  const open: ExploreReason = { code: "time.open_till", text: "Open till 23:00" };
+  const drawn = (audience: Partial<ExploreCardProps>) => {
+    const { container, unmount } = draw({ reasons: [dist, open], ...audience });
+    const all = container.innerHTML + label(container);
+    unmount();
+    return all.includes(dist.text);
+  };
+
+  it("shows with not shared and location on, also with personalisation off or left out", () => {
+    for (const personalised of [false, true, undefined]) {
+      const audience = { shared: false, personalised, locationOn: true };
+      expect(cardReasons([dist, open], audience)).toEqual([dist, open]);
+      expect(drawn(audience)).toBe(true);
+    }
+  });
+
+  it("is hidden with location off or left out, even with personalisation on", () => {
+    for (const audience of [{ shared: false, personalised: true, locationOn: false }, { shared: false, personalised: true }, { shared: false }, {}]) {
+      expect(cardReasons([dist, open], audience)).toEqual([open]);
+      expect(drawn(audience)).toBe(false);
+    }
+  });
+
+  it("is hidden on a shared screen, with location on", () => {
+    for (const audience of [{ shared: true, personalised: true, locationOn: true }, { personalised: true, locationOn: true }, { locationOn: true }]) {
+      expect(cardReasons([dist, open], audience)).toEqual([open]);
+      expect(drawn(audience)).toBe(false);
+    }
+  });
+
+  it("odd-case and padded distance codes are hidden with location off, shown only as the location rule allows", () => {
+    for (const code of ["Distance.Minutes", " distance.minutes ", "DISTANCE.MINUTES", "\tdistance.minutes\n"]) {
+      const r = { code, text: "12 minutes from you" };
+      for (const audience of [{ shared: false, personalised: true, locationOn: false }, { shared: false, personalised: true }, { shared: true, personalised: true, locationOn: true }]) {
+        expect(cardReasons([r, open], audience), code).toEqual([open]);
+      }
+      expect(cardReasons([r, open], { shared: false, personalised: false, locationOn: true }), code).toEqual([r, open]);
+    }
   });
 });
 
@@ -575,10 +619,10 @@ describe("a11y", () => {
   it("the card's label holds the title, the meta line, each shown reason, the social line and the tag in words", () => {
     const { container } = draw({
       verified: true,
-      reasons: [{ code: "time.open_till", text: "Open till 23:00" }, { code: "distance.minutes", text: "12 minutes from you" }, { code: "fact.third", text: "Has a rooftop" }],
+      reasons: [{ code: "time.open_till", text: "Open till 23:00" }, { code: "distance.minutes", text: "12 minutes from you" }, { code: "fresh.venue", text: "Has a rooftop" }],
       social: { rating: 4.6, source: "Plansy", count: 58 },
       buzz: BUZZ,
-      ...OWN,
+      ...OWN_LOC,
     });
     const main = container.querySelector("button.xc-main")!;
     expect(main.getAttribute("aria-label")).toBe(
@@ -709,9 +753,9 @@ describe("parity", () => {
     const web = propNames(read("src/v2/exploreCard.tsx"));
     expect(web).toContain("onClick");
     // The 27 props of the brief (26 named below and onClick), and menuInline for the open-menu story.
-    expect(web).toHaveLength(28);
+    expect(web).toHaveLength(29);
     expect(web.map((p) => (p === "onClick" ? "onPress" : p))).toEqual(propNames(native("src/v2/exploreCard.tsx")));
-    for (const p of ["kind", "title", "verified", "photo", "meta", "reasons", "shared", "personalised", "social", "warning", "unconfirmed", "buzz", "isNew", "loading", "onBook", "onTickets", "onDirections", "onPlanThis", "onSave", "saved", "onWhy", "onNotForMe", "onUndo", "onShare", "onReport", "hidden"]) expect(web).toContain(p);
+    for (const p of ["kind", "title", "verified", "photo", "meta", "reasons", "shared", "personalised", "locationOn", "social", "warning", "unconfirmed", "buzz", "isNew", "loading", "onBook", "onTickets", "onDirections", "onPlanThis", "onSave", "saved", "onWhy", "onNotForMe", "onUndo", "onShare", "onReport", "hidden"]) expect(web).toContain(p);
   });
 
   it("the rules (one tag, reasons, social line, actions, Not for me) are the same text in both kits", () => {

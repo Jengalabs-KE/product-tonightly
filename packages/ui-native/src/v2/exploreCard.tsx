@@ -52,31 +52,18 @@ export function cardTag(props: { warning?: ExploreCardWarning; unconfirmed?: boo
   return null;
 }
 
-type Audience = { shared?: boolean; personalised?: boolean };
+type Audience = { shared?: boolean; personalised?: boolean; locationOn?: boolean };
 
 /** Personal lines show only to the person, with personalisation on. Left out counts as shared and as off. */
 const mayShowPersonal = (a: Audience) => a.shared === false && a.personalised === true;
 
-const PERSONAL_CODE = /^(taste|friends|distance)\./;
-
-/** Personal by flag, by code, or because there is no code to judge it by. */
-function isPersonalReason(r: ExploreReason): boolean {
-  const code = typeof r.code === "string" ? r.code.trim().toLowerCase() : "";
-  return !!r.personal || !code || PERSONAL_CODE.test(code);
-}
-
 /**
- * The reasons the card may draw, at most MAX_CARD_REASONS. It fails closed: a reason about taste, friends or
- * distance, or one with no code, is personal even without the flag, and personal reasons show only when the
- * screen is not shared and personalisation is on. A sensitive reason is never drawn.
- * (This check belongs in explore/model.ts once the Explore parts fix lands there.)
+ * The reasons the card may draw, at most MAX_CARD_REASONS. The rule is shownReasons() in explore/model.ts:
+ * it fails closed, a sensitive reason is never drawn, and the card adds only the empty-text filter and the limit.
  */
 export function cardReasons(reasons: readonly ExploreReason[] | undefined, opts: Audience = {}): ExploreReason[] {
-  const personalOk = mayShowPersonal(opts);
-  const marked = (reasons ?? [])
-    .filter((r) => !!r && typeof r.text === "string" && r.text.trim() !== "")
-    .map((r) => (isPersonalReason(r) ? { ...r, personal: true } : r));
-  return shownReasons(marked, { shared: !personalOk, personalised: personalOk }).slice(0, MAX_CARD_REASONS);
+  const given = (reasons ?? []).filter((r) => !!r && typeof r.text === "string" && r.text.trim() !== "");
+  return shownReasons(given, { shared: opts.shared, personalised: opts.personalised, locationOn: opts.locationOn }).slice(0, MAX_CARD_REASONS);
 }
 
 /** The social line that may be drawn: a rating always, a personal line under the same rule as personal reasons. */
@@ -195,6 +182,8 @@ export type ExploreCardProps = {
   shared?: boolean;
   /** Personalisation is on for this person. Left out counts as off. */
   personalised?: boolean;
+  /** Location is on for this person. Only the distance reason needs it. Left out counts as off. */
+  locationOn?: boolean;
   social?: ExploreCardSocial;
   warning?: ExploreCardWarning;
   unconfirmed?: boolean;
@@ -267,7 +256,7 @@ function usePhotoFailed(uri: string | null | undefined): boolean {
 }
 
 export function ExploreCard(props: ExploreCardProps) {
-  const { title, verified, photo, meta, reasons, shared, personalised, social, loading, onPress, onWhy, onNotForMe, onUndo, onShare, onReport, hidden, menuInline } = props;
+  const { title, verified, photo, meta, reasons, shared, personalised, locationOn, social, loading, onPress, onWhy, onNotForMe, onUndo, onShare, onReport, hidden, menuInline } = props;
   const c = useTheme().colors;
   const [menuOpen, setMenuOpen] = useState(false);
   const notForMe = useNotForMe(onNotForMe, onUndo);
@@ -300,7 +289,7 @@ export function ExploreCard(props: ExploreCardProps) {
     );
   }
 
-  const audience = { shared, personalised };
+  const audience = { shared, personalised, locationOn };
   const tag = cardTag(props);
   const shown = cardReasons(reasons, audience);
   const line = shownSocial(social, audience);

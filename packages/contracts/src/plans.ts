@@ -132,6 +132,14 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
+/** POST /plans/:planId/cancel. */
+export const CancelPlanResponse = PlanResponse.extend({
+  /**
+   * Group loop: one entry per self-route booking the cancel ended (walk-ins have none). The organiser
+   * sends the text to the place themselves; Plansy sends nothing to a venue. Given once, here only.
+   */
+  toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
 
 export const PlanSummary = z.object({
   id: Uuid,

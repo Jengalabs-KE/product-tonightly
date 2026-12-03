@@ -9,6 +9,7 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
+import { askKeepOrCancel, closePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -238,19 +239,9 @@ export const planHandlers: Handlers = {
   }),
 
   cancelPlan: handler("cancelPlan", async ({ deps, user, params }) => {
-    await deps.db.service(user.userId, async (tx) => {
-      const row = await lockPlanRow(tx, params.planId, true);
-      await requireOrganiser(tx, row, user.userId);
-      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already closed.");
-      await tx`update public.plans set status = 'cancelled', state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-      await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
-                where target_id = ${row.id} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
-      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${row.id}, 'system', 'cancelled', 'The organiser called this Plan off.')`;
-      await tx`insert into public.notifications (user_id, type, payload)
-               select user_id, 'plan_cancelled', ${tx.json({ planId: row.id })} from public.plan_members
-                where plan_id = ${row.id} and join_approved and user_id <> ${user.userId}`;
-    });
-    return readPlanView(deps, params.planId, user.userId);
+    const toSend = await deps.db.service(user.userId, (tx) => closePlan(tx, params.planId, user.userId));
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return toSend ? { ...view, toSend } : view;
   }),
 
   // Share link ------------------------------------------------------------------------------------
@@ -398,6 +389,7 @@ export const planHandlers: Handlers = {
                   where plan_id = ${row.id} and user_id = ${user.userId} and answer = 'cant'`;
       }
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+      if (body.state === "out") await askKeepOrCancel(tx, row);
     });
     const view = await readPlanView(deps, params.planId, user.userId);
     return { member: view.plan.members.find((m) => m.userId === user.userId)! };
@@ -423,6 +415,7 @@ export const planHandlers: Handlers = {
                  updated_at = now()
                where plan_id = ${row.id} and user_id = ${user.userId}`;
       await queueLockCheck(tx, row.id);
+      if (body.answer === "cant") await askKeepOrCancel(tx, row);
       return a!;
     });
     return {

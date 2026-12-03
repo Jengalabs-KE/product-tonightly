@@ -1,9 +1,10 @@
 "use client";
-// The plan's header: night gradient, who and when, the deadline, the steps, and your own answer.
+// The plan's header: the poster (who, what, when, the deadline), the steps, and your own answer.
 // "Can't make it" is always visible (design principle 5).
 import { useState } from "react";
-import { AvatarStack, Badge, Button, Countdown, Text } from "@tonightly/ui-web";
+import { AvatarStack, Icon, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
+import { Chip, Countdown, Heading } from "./kit";
 import { isOpen, occasionLabel, planTitle, STATUS_TEXT, windowText, type Plan } from "./words";
 
 const STEPS = ["Time", "Suggest", "Vote", "Decided", "Booked"] as const;
@@ -41,41 +42,40 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   };
 
   return (
-    <header className="c-plan-head">
-      <div className="c-row-between" style={{ alignItems: "flex-start" }}>
-        <div>
-          <Text variant="caption" color="inherit" as="p" className="tn-c-muted">
-            {plan.myRole === "organiser" ? "You're organising" : `${organiser?.firstName ?? "Someone"} is organising`} · {occasionLabel(plan.occasion)}
-          </Text>
-          <Text variant="title-1" color="inherit" as="h1" style={{ marginTop: 2 }}>{planTitle(plan)}</Text>
-          <Text variant="body" color="inherit" as="p" style={{ marginTop: 4 }}>{windowText(plan)}</Text>
+    <header className="plw-stack">
+      <div className="plw-hero">
+        <div className="plw-hero-top">
+          <div className="plw-grow">
+            <Text variant="footnote" color="on-photo-2" as="p">
+              {plan.myRole === "organiser" ? "You're organising" : `${organiser?.firstName ?? "Someone"} is organising`} · {occasionLabel(plan.occasion)}
+            </Text>
+            <Heading level={1} variant="title-1">{planTitle(plan)}</Heading>
+            <Text variant="body" color="on-photo-2" as="p">{windowText(plan)}</Text>
+          </div>
+          {open && plan.deadline ? <Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /> : <Tag kind="glass">{STATUS_TEXT[plan.status]}</Tag>}
         </div>
-        {open && plan.deadline ? <Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /> : <Badge tone="glass">{STATUS_TEXT[plan.status]}</Badge>}
+        <div className="plw-hero-people">
+          <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" }))} size={30} ring="transparent" label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
+          <Text variant="footnote" color="on-photo">{coming.length} coming{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
+        </div>
       </div>
-      <div className="c-row-between" style={{ marginTop: "1rem" }}>
-        <span className="c-wrap-row">
-          <span style={{ ["--surface" as string]: "#2A2140" }}>
-            <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", away: m.state === "out" }))} size={30} label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
-          </span>
-          <Text variant="caption" color="inherit">{coming.length} coming{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
-        </span>
-      </div>
-      <ol className="c-steps" aria-label="Plan progress">
+      <ol className="plw-steps" aria-label="Plan progress">
         {STEPS.map((s, i) => (
-          <li key={s} className={i < step ? "c-done" : undefined} aria-current={i === step ? "step" : undefined}>
-            <span className="tn-sr">{i < step ? "Done: " : i === step ? "Now: " : "Next: "}</span>{s}
+          <li key={s} className={i < step ? "plw-done t-footnote" : "t-footnote"} aria-current={i === step ? "step" : undefined}>
+            <span className="plw-step-dot" aria-hidden>{i < step ? <Icon name="check" size={14} /> : null}</span>
+            <span><span className="plw-sr">{i < step ? "Done: " : i === step ? "Now: " : "Next: "}</span>{s}</span>
           </li>
         ))}
       </ol>
       {open || plan.status === "locked" ? (
-        <div className="c-wrap-row" style={{ marginTop: "1rem" }} role="group" aria-label="Are you coming?">
-          <Button size="sm" variant={plan.myState === "in" ? "white" : "dark"} onClick={() => setState("in")} loading={busy === "in"} aria-pressed={plan.myState === "in"}>I&apos;m in</Button>
-          <Button size="sm" variant={plan.myState === "maybe" ? "white" : "dark"} onClick={() => setState("maybe")} loading={busy === "maybe"} aria-pressed={plan.myState === "maybe"}>Maybe</Button>
-          <Button size="sm" variant={plan.myState === "out" ? "white" : "dark"} icon="calendar-x" iconWeight="regular" onClick={() => setState("out")} loading={busy === "out"} aria-pressed={plan.myState === "out"}>Can&apos;t make it</Button>
+        <div className="plw-chips plw-pad" role="group" aria-label="Are you coming?">
+          <Chip selected={plan.myState === "in"} onClick={() => void setState("in")} disabled={busy === "in"}>I&apos;m in</Chip>
+          <Chip selected={plan.myState === "maybe"} onClick={() => void setState("maybe")} disabled={busy === "maybe"}>Maybe</Chip>
+          <Chip selected={plan.myState === "out"} onClick={() => void setState("out")} disabled={busy === "out"}>Can&apos;t make it</Chip>
         </div>
       ) : null}
-      {plan.myState === "out" ? <Text variant="caption" color="inherit" as="p" style={{ marginTop: 8 }}>You said you can&apos;t make it. Your pitches and votes don&apos;t count. You can change your mind here.</Text> : null}
-      {error ? <p className="c-error" role="alert" style={{ color: "#FFB3BA", marginTop: 8 }}>{error}</p> : null}
+      {plan.myState === "out" ? <Text variant="footnote" color="2" as="p" className="plw-pad">You said you can&apos;t make it. Your pitches and votes don&apos;t count. You can change your mind here.</Text> : null}
+      {error ? <p className="plw-err t-label plw-pad" role="alert">{error}</p> : null}
     </header>
   );
 }

@@ -3,17 +3,20 @@
 // Coming from a place or event page, that spot is pitched as the first suggestion.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider, Toggle } from "@tonightly/ui-web";
+import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
+import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, TimeRangeSlider, Toggle } from "./kit";
 import { deadlineChoices } from "./PlanSections";
 import { OCCASIONS, type Occasion } from "./words";
 
 type Day = "today" | "tomorrow" | "other";
 type Crew = { id: string; name: string; memberCount: number };
+type Target = { name: string; category: string };
 
-export function NewPlan() {
+/** `initial` starts the form without the API (tests and the screenshot script); pages never pass it. */
+export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew[] } } = {}) {
   const { api } = useSession();
   const router = useRouter();
   const sp = useSearchParams();
@@ -22,14 +25,14 @@ export function NewPlan() {
   const now = useMemo(() => new Date(), []);
   const lateNow = cityParts(now).hh >= 21;
 
-  const [target, setTarget] = useState<{ name: string; category: string } | null>(null);
+  const [target, setTarget] = useState<Target | null>(initial?.target ?? null);
   const [occasion, setOccasion] = useState<Occasion>(eventId ? "event" : "dinner");
   const [title, setTitle] = useState("");
   const [day, setDay] = useState<Day>(lateNow ? "tomorrow" : "today");
   const [otherDate, setOtherDate] = useState(cityDate(now, 2));
   const [window, setWindow] = useState<[number, number]>([19 * 60, 22 * 60]);
   const [approval, setApproval] = useState(false);
-  const [crews, setCrews] = useState<Crew[]>([]);
+  const [crews, setCrews] = useState<Crew[]>(initial?.crews ?? []);
   const [crewId, setCrewId] = useState("");
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,60 +107,60 @@ export function NewPlan() {
   };
 
   return (
-    <form className="c-wrap c-narrow c-form" style={{ paddingTop: "1.5rem", maxWidth: 640 }} onSubmit={(e) => { e.preventDefault(); void create(); }}>
-      <div>
-        <Text variant="title-1" as="h1">New plan</Text>
-        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>
+    <form className="plw-page plw-narrow" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+      <div className="plw-pad">
+        <Heading level={1} variant="large-title">New plan</Heading>
+        <Text variant="body" color="2" as="p" className="plw-intro">
           {target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
         </Text>
       </div>
-      <fieldset className="c-fieldset">
-        <legend className="c-label">What for?</legend>
-        <ChipRow label="Occasion">
-          {OCCASIONS.slice(0, 8).map((o) => <Chip key={o.value} size="sm" selected={occasion === o.value} onClick={() => setOccasion(o.value)}>{o.label}</Chip>)}
-        </ChipRow>
-      </fieldset>
-      <fieldset className="c-fieldset">
-        <legend className="c-label">Which day?</legend>
-        <ChipRow label="Day">
-          <Chip size="sm" selected={day === "today"} onClick={() => setDay("today")}>{lateNow ? "Today" : "Tonight"}</Chip>
-          <Chip size="sm" selected={day === "tomorrow"} onClick={() => setDay("tomorrow")}>Tomorrow</Chip>
-          <Chip size="sm" selected={day === "other"} onClick={() => setDay("other")}>Another day</Chip>
-        </ChipRow>
-        {day === "other" ? (
-          <div style={{ marginTop: "0.75rem" }}>
-            <label className="c-label" htmlFor="plan-date">Date</label>
-            <input id="plan-date" className="c-date" type="date" min={cityDate(now)} max={cityDate(now, 90)} value={otherDate} onChange={(e) => setOtherDate(e.target.value)} required />
-          </div>
-        ) : null}
-      </fieldset>
-      <div className="c-soft">
+      <div className="plw-card plw-stack">
+        <fieldset className="plw-fieldset">
+          <legend className="plw-label t-overline">What for?</legend>
+          <ChipRow label="Occasion">
+            {OCCASIONS.slice(0, 8).map((o) => <Chip key={o.value} selected={occasion === o.value} onClick={() => setOccasion(o.value)}>{o.label}</Chip>)}
+          </ChipRow>
+        </fieldset>
+        <fieldset className="plw-fieldset">
+          <legend className="plw-label t-overline">Which day?</legend>
+          <ChipRow label="Day">
+            <Chip selected={day === "today"} onClick={() => setDay("today")}>{lateNow ? "Today" : "Tonight"}</Chip>
+            <Chip selected={day === "tomorrow"} onClick={() => setDay("tomorrow")}>Tomorrow</Chip>
+            <Chip selected={day === "other"} onClick={() => setDay("other")}>Another day</Chip>
+          </ChipRow>
+          {day === "other" ? (
+            <div className="plw-gap-top">
+              <label className="plw-label t-overline" htmlFor="plan-date">Date</label>
+              <input id="plan-date" className="plw-date t-body-lg" type="date" min={cityDate(now)} max={cityDate(now, 90)} value={otherDate} onChange={(e) => setOtherDate(e.target.value)} required />
+            </div>
+          ) : null}
+        </fieldset>
         <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={(v) => setWindow(v[1] - v[0] > 18 * 60 ? (v[0] !== window[0] ? [v[1] - 18 * 60, v[1]] : [v[0], v[0] + 18 * 60]) : v)} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
       </div>
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
-      <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
-      {crews.length ? (
-        <div>
-          <label className="c-label" htmlFor="plan-crew">Crew (optional)</label>
-          <select id="plan-crew" className="c-select" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
-            <option value="">No crew: I&apos;ll share a link</option>
-            {crews.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.memberCount})</option>)}
-          </select>
-        </div>
-      ) : null}
-      <div className="c-panel-flat c-stack">
+      <div className="plw-card plw-stack">
+        <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
+        {crews.length ? (
+          <div>
+            <label className="plw-label t-overline" htmlFor="plan-crew">Crew (optional)</label>
+            <select id="plan-crew" className="plw-select t-body-lg" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
+              <option value="">No crew: I&apos;ll share a link</option>
+              {crews.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.memberCount})</option>)}
+            </select>
+          </div>
+        ) : null}
         <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
-      </div>
-      <div>
-        <label className="c-label" htmlFor="plan-deadline">When voting closes</label>
-        <select id="plan-deadline" className="c-select" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
-          <option value="">We&apos;ll pick a fair time (recommended)</option>
-          {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
-        </select>
-        <Text variant="caption" color="muted" as="p" style={{ marginTop: 4 }}>You can change it later, or lock early once enough people have voted.</Text>
+        <div>
+          <label className="plw-label t-overline" htmlFor="plan-deadline">When voting closes</label>
+          <select id="plan-deadline" className="plw-select t-body-lg" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
+            <option value="">We&apos;ll pick a fair time (recommended)</option>
+            {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
+          </select>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock early once enough people have voted.</Text>
+        </div>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <Button type="submit" variant="glow" full loading={busy} disabled={startsInPast}>Start the plan</Button>
+      <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>Start the plan</ActionButton></div>
     </form>
   );
 }

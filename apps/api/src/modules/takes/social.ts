@@ -55,7 +55,8 @@ async function readComment(deps: Deps, viewer: string, takeId: string, commentId
   if (!take) throw notFound("No such Take.");
   const rows = await deps.db.asUser(viewer, (tx) => tx<CommentRow[]>`
     select id, take_id, parent_id, author_id, body, up_count, down_count, status, created_at from public.take_comments
-     where id = ${commentId} and take_id = ${takeId} and (status = 'live' or author_id = ${viewer})`);
+     where id = ${commentId} and take_id = ${takeId} and (status = 'live' or author_id = ${viewer})
+       and (author_id is null or author_id = ${viewer} or not private.is_blocked_between(author_id, ${viewer}::uuid))`);
   if (!rows[0]) throw notFound("No such comment.");
   return { take, comment: (await commentViews(deps, viewer, take.authorId, rows))[0]! };
 }
@@ -109,6 +110,9 @@ export const takeSocialHandlers: TakeHandlers = {
       select c.id, c.take_id, c.parent_id, c.author_id, c.body, c.up_count, c.down_count, c.status, c.created_at
         from public.take_comments c
        where c.take_id = ${params.takeId} and (c.status = 'live' or (${viewer}::uuid is not null and c.author_id = ${viewer}::uuid))
+         -- Across a block neither side sees the other's comments (staff included on this route).
+         and (${viewer}::uuid is null or c.author_id is null or c.author_id = ${viewer}::uuid
+              or not private.is_blocked_between(c.author_id, ${viewer}::uuid))
          and (${query.after ?? null}::uuid is null
               or (c.created_at, c.id) > (select a.created_at, a.id from public.take_comments a where a.id = ${query.after ?? null}::uuid))
        order by c.created_at, c.id limit ${query.limit + 1}`);

@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { Deps } from "../../deps";
+import { blockHandlers } from "../blocks/routes";
 import { mountTakeRoutes, type TakeHandlers } from "./binder";
 import { takeDidYouGoHandlers } from "./didyougo";
 import { takeModerationHandlers } from "./moderation";
@@ -12,6 +13,7 @@ export const takeHandlers: TakeHandlers = {
   ...takeSocialHandlers,
   ...takeModerationHandlers,
   ...takeDidYouGoHandlers,
+  ...blockHandlers, // modules/blocks: block, unblock, list (routes are in contract.ts)
 };
 
 /** The one line `src/app.ts` needs until the routes move into packages/contracts (README). */

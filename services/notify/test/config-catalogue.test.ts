@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOGUE, settingsTypes, typeDef } from "../src/catalogue";
+import { CATALOGUE, isKnownType, settingsTypes, typeDef } from "../src/catalogue";
 import { configFrom, DEFAULT_CONFIG } from "../src/config";
 
 describe("config from app_config", () => {
@@ -44,6 +44,31 @@ describe("the catalogue", () => {
     for (const t of ["plan_invite", "plan_join_request", "plan_join_approved", "plan_nudge", "plan_extended", "plan_locked", "plan_reopened", "plan_cancelled"]) {
       expect(typeDef(t), t).toBeDefined();
     }
+  });
+  it("the group loop's types are all known, each capped or outside the cap", () => {
+    const loop = [
+      "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_walk_in", "plan_helper_request",
+      "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "plan_weekly_prompt", "plan_were_here",
+    ];
+    for (const t of loop) {
+      expect(typeDef(t), t).toBeDefined();
+      expect(typeDef(t)!.planCap, t).toBeDefined();
+    }
+    expect(isKnownType("plan_lock_prompt")).toBe(true);
+    expect(isKnownType("plan_place_changed")).toBe(true);
+  });
+  it("types nothing produces yet are marked later; the two written today are not", () => {
+    for (const t of ["plan_helper_request", "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "plan_weekly_prompt", "plan_were_here"]) {
+      expect(typeDef(t)!.later, t).toBe(true);
+    }
+    for (const t of ["plan_lock_prompt", "plan_place_changed"]) expect(typeDef(t)!.later, t).toBeUndefined();
+  });
+  it("the lock prompt fits open plans; a place change fits decided ones", () => {
+    expect(typeDef("plan_lock_prompt")!.liveStates).toEqual(["draft", "gathering", "voting"]);
+    expect(typeDef("plan_place_changed")!.liveStates).toEqual(["locked", "booking", "booked"]);
+  });
+  it("the cap numbers are 2, or 3 with a change, for a friend and 5 for the organiser", () => {
+    expect(DEFAULT_CONFIG.planCap).toEqual({ friend: 2, friendWithChange: 3, organiser: 5 });
   });
   it("only sign-in codes may use SMS", () => {
     expect(CATALOGUE.filter((d) => d.sms).map((d) => d.type)).toEqual(["sign_in_code"]);

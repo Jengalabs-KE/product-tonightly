@@ -398,7 +398,8 @@ describe("rules that hold whatever the facts (property tests)", () => {
       const d = decide(f, cfg);
       const quietNow = r.hour >= 23 || r.hour < 9;
       const around = f.plan !== null && isTonight(f.plan.start, f.now, cfg);
-      return !(d.action === "send" && quietNow) || around || d.class === "account";
+      // A lost table (T25, plan/12 1.7) is pushed at once, outside quiet hours.
+      return !(d.action === "send" && quietNow) || around || d.class === "account" || f.def.ignoresQuiet === true;
     }), { numRuns: 1000 });
   });
   it("a nudge at 03:00 for tonight's 20:00 dinner is stale by 09:00, so it is dropped", () => {

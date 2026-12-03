@@ -74,7 +74,7 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 | State | Meaning (8.2, quoted) | Tracker shows (8.2) | Leaves by (rows below) |
 | --- | --- | --- | --- |
 | `draft` | Tilly prepared the request or hold. | Ready to send | T01, T41, T61 |
-| `handed_off` | A self route: the organiser tapped "Message the venue" or "Call the venue". K12 runs. Left by "Did they say yes?" answers. | Waiting for your answer: did they say yes? | T41, T62, T63 |
+| `handed_off` | A self route: the organiser tapped "Message the venue" or "Call the venue". K12 runs. Left by "Did they say yes?" answers. | Waiting for your answer: did they say yes? | T41, T62, T63, T81 |
 | `held` | The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop. | Held until <time> | T27, T32, T69, T70, T71, T73, T74 |
 | `released` | A hold released: the plan locked elsewhere, was cancelled or moved, or K7 passed with no confirm and no deposit paid. Terminal. Also a confirmed table released under K14. | Released | terminal |
 | `approved` | The tap is recorded. | Sending | T02, T04, T17, T32, T41 |
@@ -166,6 +166,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T63 | `handed_off` | `self_answer` | `declined` | the organiser answers No or Wrong number (the place is flagged for ops): re-plan | 8.2 handed_off: "Left by Did they say yes? answers."; plan/12 3: No and Wrong number, T9b |
 | T64 | `handed_off` | `self_answer` | `handed_off` | the organiser answers Still waiting: K12 continues | plan/12 3: "Still waiting: K12 continues." |
 | T65 | `handed_off` | `timer_fired` | `handed_off` | K12: push "Did they say yes?"; the first check schedules the second and last | 8.3 self-route check (K12): "No timer moves a handed_off booking back." |
+| T81 | `handed_off` | `plan_expired` | `expired` | the Plan expired (K22) and the organiser never answered "Did they say yes?": every timer is cancelled; no notice, nothing sent | plan/12 T17: "An unanswered self-route attempt becomes expired."; section 4 rows 38 and 40 |
 | T66 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `no_reply`, `deposit_info` | `venue_reply` | `held` | a hold: YES with confidence 0.90 or more and nothing changes the time, date or size; the hard stop is cancelled and K7 is armed | 8.2 held: "The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop." |
 | T67 | `human_review` | `desk_confirm` | `held` | a hold: a person on the desk reads the venue's reply as a yes to the hold | 8.2 held: "The venue said yes to a hold." |
 | T68 | `held` | `hold_confirm` | `held` | the Plan locked on the held place before K7, at the sheet's time: with the guards passed, or on the organiser's tap, the confirm goes out under the standing approval at the sheet's count; with a guard failed, one push asks the organiser | 8.3 K7: "Confirm (inside the standing approval and the guards)"; plan/12 2.3: "A guard fails: one push" |
@@ -242,7 +243,7 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
 9. **Clarify outside desk hours** shows the organiser the venue's words and keeps `clarifying`; the organiser can then
    report "they said yes" (`user_reported`), call, or re-plan.
 10. **A size change of 1 or 2** is sent under the request's tap (8.6: "inside the approved booking").
-11. **The hold and the self routes** are in the table since 3 Dec (rows T61 to T80); the next section says how.
+11. **The hold and the self routes** are in the table since 3 Dec (rows T61 to T81); the next section says how.
 
 ## The hold and the self routes (added 3 Dec, after G0 put them in `plan/03` 8.2)
 
@@ -261,6 +262,10 @@ The machine stays pure. What only the Plan knows arrives on the event; G4 (`book
 - **The answers** (`self_answer`): Yes confirms (`user_reported`); Another time confirms at the time the organiser
   typed; No and Wrong number end `declined` with a re-plan (Wrong number also flags the place for ops); Still
   waiting changes nothing. `withdraw` ends `withdrawn` and tells the organiser to tell the venue themselves.
+- **Never answered** (`plan_expired`, T81): when the Plan expires (`plan/12` T17, K22) the Plan side (G3) sends
+  `plan_expired`, and the booking ends `expired`. Every timer is cancelled. There is no notice and nothing is sent:
+  the Plan's own expiry tells the group. The event is allowed in `handed_off` only; a hold is already closed by K7
+  and a confirmed table completes on its own timer.
 - A venue reply cannot reach a `handed_off` booking (the venue never had a message from us), so `venue_reply` is
   refused there. The forwarded-reply reader of `plan/12` section 3 needs the live number and is not built.
 

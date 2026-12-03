@@ -95,7 +95,7 @@ export const AWAITING_VENUE: readonly BookingState[] = ['sent', 'delivered', 're
 /** States a venue reply is read in as an answer to the open request. */
 const ANSWERABLE: readonly BookingState[] = [...AWAITING_VENUE, 'clarifying', 'needs_info', 'no_reply'];
 
-/** "Any waiting request becomes expired" at the hard stop (8.3). `held` is not here: only K7 ends a hold. `handed_off` is not here: no timer moves it. */
+/** "Any waiting request becomes expired" at the hard stop (8.3). `held` is not here: only K7 ends a hold. `handed_off` is not here: no booking timer moves it; the Plan's expiry does (`plan_expired`, T81). */
 export const HARD_STOP_STATES: readonly BookingState[] = [
   'approved',
   'sending',
@@ -622,6 +622,11 @@ export type BookingEvent =
   /** The organiser's answer to "Did they say yes?". `slot` is the time they typed for `another_time`. */
   | { type: 'self_answer'; answer: SelfAnswer; slot?: string }
   /**
+   * The Plan expired (plan/12 T17, K22: 48 hours after the table time with no check-in and no answer) while its
+   * self-route booking was never answered. Sent by the Plan side (G3), not by a booking timer.
+   */
+  | { type: 'plan_expired' }
+  /**
    * The Plan locked on the held place (plan/12 2.3). `approval` is the standing `hold_confirm` record. `slot` and
    * `partySize` are the Plan's now. `organiserActive`: the organiser or co-organiser tapped the lock, or opened the
    * plan in the last 3 hours. `tapped`: they answered the push "Confirm the table at <venue>?", a fresh tap.
@@ -662,6 +667,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'organiser_told_venue',
   'self_route_tapped',
   'self_answer',
+  'plan_expired',
   'hold_confirm',
   'still_on',
   'still_on_lapsed',
@@ -849,6 +855,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T63', from: ['handed_off'], on: 'self_answer', to: 'declined', when: 'the organiser answers No or Wrong number (the place is flagged for ops): re-plan', plan: '8.2 handed_off: "Left by Did they say yes? answers."; plan/12 3: No and Wrong number, T9b' },
   { id: 'T64', from: ['handed_off'], on: 'self_answer', to: 'handed_off', when: 'the organiser answers Still waiting: K12 continues', plan: 'plan/12 3: "Still waiting: K12 continues."' },
   { id: 'T65', from: ['handed_off'], on: 'timer_fired', to: 'handed_off', when: 'K12: push "Did they say yes?"; the first check schedules the second and last', plan: '8.3 self-route check (K12): "No timer moves a handed_off booking back."' },
+  { id: 'T81', from: ['handed_off'], on: 'plan_expired', to: 'expired', when: 'the Plan expired (K22) and the organiser never answered "Did they say yes?": every timer is cancelled; no notice, nothing sent', plan: 'plan/12 T17: "An unanswered self-route attempt becomes expired."; section 4 rows 38 and 40' },
   // 8.2 held and released, 8.3 K7 and K14; plan/12 2.3: the hold
   { id: 'T66', from: [...ANSWERABLE, 'deposit_info'], on: 'venue_reply', to: 'held', when: 'a hold: YES with confidence 0.90 or more and nothing changes the time, date or size; the hard stop is cancelled and K7 is armed', plan: '8.2 held: "The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop."' },
   { id: 'T67', from: ['human_review'], on: 'desk_confirm', to: 'held', when: 'a hold: a person on the desk reads the venue\'s reply as a yes to the hold', plan: '8.2 held: "The venue said yes to a hold."' },
@@ -1415,6 +1422,12 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
         default:
           return refuse(b, 'unknown answer');
       }
+    }
+    case 'plan_expired': {
+      // plan/12 T17: the Plan is over and nobody answered. Nothing to tell anyone: the Plan's own expiry speaks.
+      const s = new Step(b, now, cfg);
+      s.cancel('all');
+      return result(s, b, 'expired');
     }
     case 'hold_confirm': {
       const h = b.hold;

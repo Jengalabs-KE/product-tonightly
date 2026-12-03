@@ -532,6 +532,7 @@ const CASES: Record<string, (from: BookingState) => Case> = {
     const t = timerOf(b, 'self_check');
     return { booking: b, event: { type: 'timer_fired', timerId: t.id }, now: new Date(t.dueAt) };
   },
+  T81: () => ({ booking: bookingIn('handed_off'), event: { type: 'plan_expired' }, now: eat('2026-12-06T20:00') }),
   T66: (from) => ({ booking: asHold(() => bookingIn(from)), event: reply('YES'), now: at(sent(), 20) }),
   T67: () => ({ booking: asHold(() => bookingIn('human_review')), event: { type: 'desk_confirm' }, now: at(sent(), 20) }),
   T68: () => {
@@ -2323,5 +2324,46 @@ describe('K14: still on, and the release of a confirmed table', () => {
     const told = next(failed.booking, { type: 'organiser_told_venue' }, new Date(SIX.getTime() + ms(5)));
     expect(told.booking.venueNotTold).toBe(false);
     expect(told.booking.state).toBe('released');
+  });
+});
+
+// ---------- review round 3 (partial): the five findings, each probed first ----------
+
+/** K22 (plan/12 1.6): the plan expires 48 hours after the table time. */
+const K22 = eat('2026-12-06T20:00');
+
+describe('r3 finding 1: an unanswered self-route booking expires with its plan (plan/12 T17, section 4 rows 38 and 40)', () => {
+  it('the table has a way from handed_off to expired', () => {
+    expect(TRANSITIONS.some((t) => t.from.includes('handed_off') && t.to === 'expired')).toBe(true);
+  });
+
+  it('plan_expired: handed_off ends expired, every timer cancelled, no notice, nothing sent', () => {
+    const b = bookingIn('handed_off');
+    expect(b.timers.map((t) => t.kind)).toEqual(['self_check']);
+    const r = next(b, { type: 'plan_expired' }, K22);
+    expect(r.outcome).toBe('moved');
+    expect(r.booking.state).toBe('expired');
+    expect(r.booking.timers).toEqual([]);
+    expect(r.actions).toEqual([{ type: 'cancel_timer', timerId: b.timers[0]!.id, kind: 'self_check' }]);
+    expect(sends(r)).toEqual([]);
+    expect(r.booking.closedToVenue).toBe(false);
+    expect(r.booking.confirmed).toBeNull();
+  });
+
+  it('after both K12 checks went unanswered it still expires, with nothing to cancel and no action at all', () => {
+    let b = bookingIn('handed_off');
+    b = ok(fire(b, 'self_check'));
+    b = ok(fire(b, 'self_check'));
+    const r = next(b, { type: 'plan_expired' }, K22);
+    expect(r.booking.state).toBe('expired');
+    expect(r.actions).toEqual([]);
+  });
+
+  it('withdraw stays the wrong tool at expiry (it pushes "tell the venue yourself"), and plan_expired is for handed_off only', () => {
+    const w = next(bookingIn('handed_off'), { type: 'withdraw', reason: 'plan_moved_on' }, K22);
+    expect(w.booking.state).toBe('withdrawn');
+    expect(notice(w)).toBe('tell_venue_yourself');
+    for (const s of BOOKING_STATES) expect(isAllowed(s, 'plan_expired'), s).toBe(s === 'handed_off');
+    expect(TERMINAL_STATES).toContain('expired');
   });
 });

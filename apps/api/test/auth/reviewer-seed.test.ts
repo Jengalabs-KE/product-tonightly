@@ -21,12 +21,30 @@ const SEED_FILE = new URL("../../scripts/seed-reviewer.ts", import.meta.url);
 const PHONE = "+254000999001";
 const CODE = "482913";
 
+const FRESH_PHONE = "+254000999002";
+
 let env: TestEnv;
+
+/** Removes the demo world, so this file starts and ends clean however many times it is run on one database. */
+async function resetDemoWorld(): Promise<void> {
+  await env.admin.sql`delete from public.plans where title like '%(demo)'`;
+  await env.admin.sql`delete from public.crews where name = ${SEED_CREW_NAME}`;
+  await env.admin.sql`delete from public.places where source_ids ? 'seed'`;
+  await env.admin.sql`
+    delete from auth.users where id in (
+      select id from public.users
+       where handle like 'demo\\_%' or handle = ${REVIEWER_HANDLE}
+          or phone_hash in (private.phone_hash(${PHONE}), private.phone_hash(${FRESH_PHONE})))`;
+}
 
 beforeAll(async () => {
   env = await testEnv({ reviewerLogin: { phone: PHONE, code: CODE } });
+  await resetDemoWorld();
 });
-afterAll(async () => env.close());
+afterAll(async () => {
+  await resetDemoWorld();
+  await env.close();
+});
 
 /** Row counts of everything the seed owns, found by its fixed IDs and markers. */
 async function counts(): Promise<Record<string, number>> {
@@ -200,7 +218,7 @@ describe("the seed runs twice cleanly", () => {
 
   it("makes the reviewer account when it does not exist yet, and finds it by number when it does", async () => {
     await seedReviewer(env.admin, { phone: PHONE }); // the first number takes the reviewer handle
-    const fresh = "+254000999002";
+    const fresh = FRESH_PHONE;
     const before = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users where phone_hash = private.phone_hash(${fresh})`;
     expect(before[0]!.n).toBe(0);
     const r = await seedReviewer(env.admin, { phone: fresh });

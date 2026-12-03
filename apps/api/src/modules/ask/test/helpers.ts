@@ -133,6 +133,22 @@ export async function seedTagged(env: TestEnv, o: { area: string; tag: string; c
   return ids;
 }
 
+/** A made-up live event at a venue, `daysOut` days from today (Nairobi), starting at 20:00 there. */
+export async function seedEvent(
+  env: TestEnv,
+  o: { tag: string; placeId: string; daysOut: number; status?: string; category?: string; ageLimit?: number },
+): Promise<string> {
+  const city = await nairobi(env);
+  const nairobiToday = new Date(Date.now() + 3 * 3600_000);
+  const day = new Date(Date.UTC(nairobiToday.getUTCFullYear(), nairobiToday.getUTCMonth(), nairobiToday.getUTCDate() + o.daysOut, 17, 0, 0));
+  const [ev] = await env.admin.sql<{ id: string }[]>`
+    insert into public.events (title, category, subcategories, starts_at, city_id, place_id, listing_status, label, status, age_limit, confidence, last_checked)
+    values (${`Made-up ${o.tag} night ${randomUUID().slice(0, 6)}`}, ${o.category ?? "events"}, ${[o.tag.replace(/-/g, "_")]}, ${day}, ${city}, ${o.placeId}, 'live', 'verified',
+            ${o.status ?? "scheduled"}, ${o.ageLimit ?? null}, 0.9, now())
+    returning id`;
+  return ev!.id;
+}
+
 export function parse(q: Record<string, unknown>) {
   return { reply: { topic: "going_out", categories: [], tags: [], near: true, diet: [], forGroup: false, language: "en", ...q }, inputTokens: 400, outputTokens: 80 };
 }

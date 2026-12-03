@@ -7,18 +7,18 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ExploreReplySchema, ExploreRequestSchema } from "../../../../../../services/agents/src/finder/explore";
-import { askEnv, seedTagged, type AskEnv } from "./helpers";
+import { askEnv, seedEvent, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 let ids: string[];
 
 // Tomorrow, so the test reads the same at any hour: the made-up places open 10:00 to 02:00 every day.
 const request = (over: Record<string, unknown> = {}) =>
-  ExploreRequestSchema.parse({ window: "tomorrow", where: { areas: ["westlands"] }, kinds: ["place"], categories: ["pex44_rooftop"], source: "tilly", limit: 8, ...over });
+  ExploreRequestSchema.parse({ window: "tomorrow", where: { areas: ["westlands"] }, kinds: ["place"], categories: ["pex44_terrace"], source: "tilly", limit: 8, ...over });
 
 beforeAll(async () => {
   env = await askEnv({ liveWeb: false, noModelKey: true });
-  ids = await seedTagged(env, { area: "Westlands", tag: "pex44-rooftop", category: "drinks", n: 3 });
+  ids = await seedTagged(env, { area: "Westlands", tag: "pex44-terrace", category: "drinks", n: 3 });
 });
 afterAll(async () => {
   await env?.close();
@@ -69,6 +69,65 @@ describe("find_things on our own places and events", () => {
     const reply = await env.rt.catalog.findThings(request({ kinds: ["activity"] }));
     expect(reply.cards).toEqual([]);
     expect(reply.empty).toBeDefined();
+  });
+
+  it("reads the category and the words: food gives food, not drinks", async () => {
+    const food = await seedTagged(env, { area: "Westlands", tag: "pex44-mixed", category: "food", n: 2 });
+    await seedTagged(env, { area: "Westlands", tag: "pex44-mixed", category: "drinks", n: 2 });
+    const reply = await env.rt.catalog.findThings(request({ categories: ["food", "pex44_mixed"] }));
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...food].sort());
+  });
+
+  it("keeps to the event window: an event ten days out is not in 'tonight' or 'tomorrow'", async () => {
+    const [venue] = await seedTagged(env, { area: "Westlands", tag: "pex44-evt", category: "events", n: 1 });
+    const soon = await seedEvent(env, { tag: "pex44-evt", placeId: venue!, daysOut: 1 });
+    const far = await seedEvent(env, { tag: "pex44-evt", placeId: venue!, daysOut: 10 });
+    for (const window of ["tonight", "tomorrow"] as const) {
+      const reply = await env.rt.catalog.findThings(request({ window, kinds: ["event"], categories: ["pex44_evt"] }));
+      const got = reply.cards.map((c) => c.id);
+      expect(got).not.toContain(far);
+      if (window === "tomorrow") expect(got).toContain(soon);
+    }
+  });
+
+  it("a no-alcohol Ask over 12 bars and 3 restaurants gives the 3 restaurants, and counts the bars", async () => {
+    const food = await seedTagged(env, { area: "Westlands", tag: "pex44-dry", category: "food", n: 3 });
+    await seedTagged(env, { area: "Westlands", tag: "pex44-dry", category: "drinks", n: 12 });
+    const limits = { diet: [], allergies: [], noAlcohol: true };
+    const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_dry"] }), { limits });
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...food].sort());
+    expect(reply.leftOut.hard_limit).toBe(12);
+    expect(reply.empty).toBeUndefined();
+  });
+
+  it("an under-18 person at drinks venues does not use up the cards", async () => {
+    const food = await seedTagged(env, { area: "Westlands", tag: "pex44-teen", category: "food", n: 2 });
+    await seedTagged(env, { area: "Westlands", tag: "pex44-teen", category: "drinks", n: 10 });
+    const limits = { diet: [], allergies: [], noAlcohol: false, ageYears: 16 };
+    const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_teen"] }), { limits });
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...food].sort());
+  });
+
+  it("sold-out and postponed events do not use up the cards", async () => {
+    const [venue] = await seedTagged(env, { area: "Westlands", tag: "pex44-evt2", category: "events", n: 1 });
+    for (let i = 0; i < 6; i++) await seedEvent(env, { tag: "pex44-evt2", placeId: venue!, daysOut: 1, status: i % 2 ? "sold_out" : "postponed" });
+    const good = [await seedEvent(env, { tag: "pex44-evt2", placeId: venue!, daysOut: 1 }), await seedEvent(env, { tag: "pex44-evt2", placeId: venue!, daysOut: 1 })];
+    const limits = { diet: [], allergies: [], noAlcohol: false };
+    const reply = await env.rt.catalog.findThings(request({ window: "tomorrow", kinds: ["event"], categories: ["pex44_evt2"] }), { limits });
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...good].sort());
+  });
+
+  it("with kids: 3 family places among 45 others come back, and the same for outdoors", async () => {
+    // 45 other places in the same area and the same words, none for kids and none outdoors.
+    await seedTagged(env, { area: "Westlands", tag: "pex44-crowd", category: "food", n: 45 });
+    const kids = await seedTagged(env, { area: "Westlands", tag: "pex44-kidsy", category: "family", n: 3 });
+    const kidsReply = await env.rt.catalog.findThings(request({ categories: [], filters: { kids: true } }));
+    expect(kidsReply.cards.map((c) => c.id).sort()).toEqual([...kids].sort());
+
+    await seedTagged(env, { area: "Westlands", tag: "pex44-crowd2", category: "food", n: 45 });
+    const out = await seedTagged(env, { area: "Westlands", tag: "garden", category: "food", n: 3 });
+    const outReply = await env.rt.catalog.findThings(request({ categories: ["food"], filters: { setting: "outdoor" } }));
+    expect(outReply.cards.map((c) => c.id).sort()).toEqual([...out].sort());
   });
 
   it("refuses a request that carries free text", async () => {

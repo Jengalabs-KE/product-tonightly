@@ -14,6 +14,7 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
+import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -485,10 +486,42 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       return false;
     };
 
+    const count = (why: string) => {
+      leftOut[why] = (leftOut[why] ?? 0) + 1;
+    };
+    // "With kids" and "outdoors" are search filters, not only checks on the first 40 places of a wide search:
+    // the request strips kids and family from the categories, so they are put back here.
+    const passes = (): { categories?: Category[]; tags?: string[] }[] => {
+      const baseCats = top.length ? top : undefined;
+      const primary = f.setting === "outdoor" ? [...OUTDOOR_TAGS] : tags.length ? tags : undefined;
+      if (!f.kids) return [{ categories: baseCats, tags: primary }];
+      const out: { categories?: Category[]; tags?: string[] }[] = [];
+      if (!top.length || top.includes("family")) out.push({ categories: ["family"], tags: primary });
+      out.push({ categories: baseCats, tags: [...KID_TAGS] });
+      return out;
+    };
+    // The asked-for words still have to match when a pass searched on the kid or outdoor tags instead.
+    const wanted = tags.map((t) => words(t).toLowerCase());
+    const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
+
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
-      const res = await this.search({ city, categories: top.length ? top : undefined, tags: tags.length ? tags : undefined, areas: w.areas, limits, limit: 40 });
-      for (const p of res.data) {
+      const seen = new Set<string>();
+      const found: Place[] = [];
+      for (const pass of passes()) {
+        for (const p of (await this.search({ city, ...pass, areas: w.areas, limits, limit: 40 })).data) {
+          if (!seen.has(p.id) && hasWords([p.name, p.subcategory ?? "", ...p.tags.map(words)])) {
+            seen.add(p.id);
+            found.push(p);
+          }
+        }
+      }
+      for (const p of found) {
+        // The finder drops these too, so they go before the cut to 8 cards, and are counted.
+        if (!checkPlace(p, limits).ok) {
+          count("hard_limit");
+          continue;
+        }
         if (f.groupSize && f.groupSize >= 10 && (p.capacity === undefined || p.capacity < f.groupSize)) continue;
         // Unknown hours are not "closed": the place stays, and the finder adds the caution.
         if (w.checkHours && p.hours.length && !openIn(p.hours, w.from, w.to, tz)) continue;
@@ -502,8 +535,26 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
 
     const events: ExploreCard[] = [];
     if (req.kinds.includes("event")) {
-      const res = await this.searchEvents({ city, from: w.from.toISOString(), to: w.to.toISOString(), categories: top.length ? top : undefined, tags: tags.length ? tags : undefined, areas: w.areas, limit: 40 });
-      for (const e of res.data) {
+      const seen = new Set<string>();
+      const found: TonightEvent[] = [];
+      for (const pass of passes()) {
+        const res = await this.searchEvents({ city, from: w.from.toISOString(), to: w.to.toISOString(), ...pass, areas: w.areas, limit: 40 });
+        for (const e of res.data) {
+          if (!seen.has(e.id) && hasWords([e.title, ...e.tags.map(words)])) {
+            seen.add(e.id);
+            found.push(e);
+          }
+        }
+      }
+      // An event's venue decides the drinks and under-18 limits.
+      const venueIds = [...new Set(found.map((e) => e.venueId).filter((v): v is string => !!v))];
+      const venues = new Map((await this.placesByIds(venueIds)).map((p) => [p.id, p]));
+      for (const e of found) {
+        if (!checkEvent(e, limits, e.venueId ? venues.get(e.venueId) : undefined).ok) {
+          // Cancelled, postponed and sold-out events are not "left out for your needs".
+          if (e.status === "scheduled") count("hard_limit");
+          continue;
+        }
         if (!priced(e.priceMinKes) || (limits.ageYears !== undefined && e.ageMin !== undefined && limits.ageYears < e.ageMin)) continue;
         if (limits.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > limits.budgetMaxKes) continue;
         if (f.kids && !(e.category === "family" || e.tags.some((t) => KID_TAGS.includes(t)))) continue;

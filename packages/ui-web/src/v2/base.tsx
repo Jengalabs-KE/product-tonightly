@@ -8,7 +8,7 @@ import {
   // the Explore card (its "More" button and "Get tickets")
   DotsThree, Ticket,
   // kit controls and states (pui29)
-  CheckCircle, Warning, WarningCircle, WifiSlash,
+  CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
 import type { tokens } from "./tokens";
@@ -28,6 +28,8 @@ export const ICONS = {
   "paper-plane-tilt": PaperPlaneTilt, "pencil-simple-line": PencilSimpleLine, snowflake: Snowflake, "sun-horizon": SunHorizon,
   "dots-three": DotsThree, ticket: Ticket,
   "check-circle": CheckCircle, warning: Warning, "warning-circle": WarningCircle, "wifi-slash": WifiSlash,
+  // the names the phone shell's stand-ins pass to these parts (plskin), so moving a screen is an import line
+  "car-simple": CarSimple, clock: Clock, eyes: Eyes, heart: Heart, storefront: Storefront, timer: Timer, users: Users,
 } as const satisfies Record<string, ComponentType<PhosphorProps>>;
 export type IconName = keyof typeof ICONS;
 

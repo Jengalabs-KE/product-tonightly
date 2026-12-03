@@ -200,7 +200,7 @@ export const tokens = {
       "seg-thumb": "#4A4D55",
       "on-status": "#17181C",
       "knob": "#FFFFFF",
-      "toast": "#202227",
+      "toast": "#383B42",
       "on-toast": "#F3F4F6",
       "toast-icon": "#4CD483",
       "toast-action": "#93B2FF"

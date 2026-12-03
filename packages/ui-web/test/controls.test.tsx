@@ -117,6 +117,21 @@ describe("segmented control", () => {
     fireEvent.keyDown(screen.getByRole("tablist", { name: "Show" }), { key: "ArrowLeft" });
     expect(onChange).toHaveBeenLastCalledWith("c");
   });
+  it("the focus moves with the choice (roving tab index), Home and End jump to the ends", () => {
+    render(<Host onChange={() => undefined} />);
+    const list = screen.getByRole("tablist", { name: "Show" });
+    const tab = (n: string) => screen.getByRole("tab", { name: n });
+    tab("Plans").focus();
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("Crews"));
+    expect(tab("Crews").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Crews").tabIndex).toBe(0);
+    fireEvent.keyDown(list, { key: "End" });
+    expect(document.activeElement).toBe(tab("Past"));
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(document.activeElement).toBe(tab("Plans"));
+    expect(tab("Plans").getAttribute("aria-selected")).toBe("true");
+  });
   it("the thumb is its own role; the segments take taps on 44", () => {
     expect(roleOf(d(".seg > button.on").background)).toBe("seg-thumb");
     expect(px(d(".seg > button::after").height)).toBe(44);
@@ -143,6 +158,9 @@ describe("field", () => {
   it("52 high, a focus ring, and error text that reads on its soft fill", () => {
     expect(px(d(".field").height)).toBe(52);
     expect(d(".field:focus-within")["box-shadow"]).toContain("var(--focus)");
+    // Focus wins over the error ring: the rule is more specific than both and comes after the error rule.
+    expect(d(".field.err:focus-within")["box-shadow"]).toContain("var(--focus)");
+    expect(block.indexOf(".p2 .field.err:focus-within")).toBeGreaterThan(block.indexOf(".p2 .field.err {"));
     expect(roleOf(d(".field.err").background)).toBe("error-soft");
     for (const t of THEMES) {
       expect(passesAA(role(t, "error-text"), mixRole(t, "error-soft"))).toBe(true);
@@ -162,6 +180,11 @@ describe("switch and stepper", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Weekend ideas" }));
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+  it("the switch's description is its accessible description", () => {
+    render(<Switch label="Weekend ideas" description="One note a week" checked={false} />);
+    const sw = screen.getByRole("switch", { name: "Weekend ideas" });
+    expect(document.getElementById(sw.getAttribute("aria-describedby")!)!.textContent).toBe("One note a week");
+  });
   it("the switch is 51 by 31, the row 44; off has a 3:1 edge, on is the switch green", () => {
     expect([px(d(".sw").width), px(d(".sw").height), px(d(".sw-row")["min-height"])]).toEqual([51, 31, 44]);
     expect(d(".sw")["box-shadow"]).toContain("var(--control-edge)");
@@ -175,7 +198,7 @@ describe("switch and stepper", () => {
     }
     render(<Host />);
     fireEvent.click(screen.getByRole("button", { name: "One more" }));
-    expect(screen.getByLabelText("4 people").textContent).toBe("4");
+    expect(screen.getByRole("status").textContent).toBe("4 people");
     expect((screen.getByRole("button", { name: "One more" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "One fewer" }));
     fireEvent.click(screen.getByRole("button", { name: "One fewer" }));
@@ -227,7 +250,8 @@ describe("notice, error state, offline bar, toast", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(px(d(".toast .ta")["min-height"])).toBe(44);
-    expect(role("light", "toast")).toBe(role("dark", "toast"));
+    // Dark mode has no shadows, so the dark pill must stand off the dark surfaces (prototype: grey 700).
+    for (const s of ["bg", "surface", "surface-2"]) expect(role("dark", "toast")).not.toBe(role("dark", s));
     for (const t of THEMES) {
       expect(passesAA(role(t, "on-toast"), role(t, "toast"))).toBe(true);
       expect(passesAA(role(t, "toast-action"), role(t, "toast"))).toBe(true);
@@ -243,6 +267,23 @@ describe("notice, error state, offline bar, toast", () => {
       expect(gone).toHaveBeenCalledTimes(1);
       act(() => { vi.advanceTimersByTime(60_000); });
       expect(stays).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a toast with an action stays at least 8 seconds, and a re-rendering parent does not restart the timer", () => {
+    vi.useFakeTimers();
+    try {
+      const gone = vi.fn();
+      const { rerender } = render(<Toast inline action="Undo" onDismiss={() => gone()} duration={3000}>Hidden</Toast>);
+      for (let i = 0; i < 7; i += 1) {
+        act(() => { vi.advanceTimersByTime(1000); });
+        rerender(<Toast inline action="Undo" onDismiss={() => gone()} duration={3000}>Hidden</Toast>);
+      }
+      act(() => { vi.advanceTimersByTime(999); });
+      expect(gone).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(gone).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
 import { ERROR_COPY, type ErrorKind } from "../lib/copy";
 import { Button, Icon, Text, type IconName } from "./base";
 import { useHaptics } from "./haptics";
@@ -14,6 +14,28 @@ import { elevation, typeStyle, useTheme, type Colors } from "./theme";
  */
 
 const space = tokens.space;
+
+/**
+ * Say a message to VoiceOver and TalkBack. `aria-live` and `role="alert"` only speak on Android, so a part whose news
+ * matters (a toast, a new field error, a stepper value) also announces itself; iOS is the launch platform.
+ */
+function announce(text: string) {
+  try {
+    AccessibilityInfo.announceForAccessibility?.(text);
+  } catch {
+    // no screen reader bridge (tests, web preview)
+  }
+}
+
+/** Calls `effect(value)` when `value` changes after the first render. */
+function useOnChange<T>(value: T, effect: (v: T) => void) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    effect(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+}
 const radius = tokens.radius;
 /** The smallest tap target (Apple HIG, WCAG 2.5.5). */
 export const TAP = space["cell-min"];
@@ -125,7 +147,9 @@ export function Field({ label, hideLabel, hint, error, icon, trailing, disabled,
   const theme = useTheme();
   const c = theme.colors;
   const [focus, setFocus] = useState(false);
-  const ring = error ? c.error : focus ? c.focus : "transparent";
+  // Focus wins over the error ring, so a keyboard user always sees where they are.
+  const ring = focus ? c.focus : error ? c.error : "transparent";
+  useEffect(() => { if (error) announce(error); }, [error]);
   return (
     <View style={{ gap: 6, opacity: disabled ? 0.6 : 1 }}>
       {hideLabel ? null : <Text variant="footnote" color="text-2" weight={600}>{label}</Text>}
@@ -164,14 +188,14 @@ export function Switch({ checked, onChange, label, description, disabled, testID
   const c = useTheme().colors;
   const play = useHaptics();
   return (
-    <Pressable role="switch" testID={testID} aria-checked={checked} aria-label={label} aria-disabled={disabled || undefined} disabled={disabled}
+    <Pressable role="switch" testID={testID} aria-checked={checked} aria-label={label} accessibilityHint={description} aria-disabled={disabled || undefined} disabled={disabled}
       onPress={() => { play("selection"); onChange?.(!checked); }}
-      style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }}>
+      style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP, opacity: disabled ? 0.4 : 1 }}>
       <View style={{ flex: 1 }}>
         <Text variant="body-lg">{label}</Text>
         {description ? <Text variant="footnote" color="text-muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: 51, height: 31, borderRadius: radius.pill, backgroundColor: checked ? c["switch-on"] : c["fill-2"], borderWidth: checked ? 0 : 1, borderColor: c["control-edge"], justifyContent: "center", paddingHorizontal: checked ? 2 : 1, alignItems: checked ? "flex-end" : "flex-start", opacity: disabled ? 0.4 : 1 }}>
+      <View aria-hidden style={{ width: 51, height: 31, borderRadius: radius.pill, backgroundColor: checked ? c["switch-on"] : c["fill-2"], borderWidth: checked ? 0 : 1, borderColor: c["control-edge"], justifyContent: "center", paddingHorizontal: checked ? 2 : 1, alignItems: checked ? "flex-end" : "flex-start" }}>
         <View style={{ width: 27, height: 27, borderRadius: radius.pill, backgroundColor: c.knob, boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` }} />
       </View>
     </Pressable>
@@ -187,6 +211,7 @@ export function Stepper({ value, onChange, min = 0, max = 99, label, format = St
   const c = useTheme().colors;
   const play = useHaptics();
   const step = (d: number) => { const v = Math.min(max, Math.max(min, value + d)); if (v !== value) { play("selection"); onChange(v); } };
+  useOnChange(value, (v) => announce(format(v)));
   const btn = (d: number, icon: IconName, name: string, off: boolean) => (
     <Pressable role="button" aria-label={name} aria-disabled={off || undefined} disabled={off} onPress={() => step(d)}
       style={{ width: TAP, height: TAP, margin: -6, alignItems: "center", justifyContent: "center" }}>
@@ -227,7 +252,7 @@ export function Notice({ tone = "plain", icon, title, children, action, onAction
   const c = useTheme().colors;
   const look = noticeLook(c, tone);
   return (
-    <View role={tone === "error" || tone === "warning" ? "alert" : undefined}
+    <View role={tone === "error" || tone === "warning" ? "alert" : undefined} accessible={typeof children === "string" && !action}
       style={{ flexDirection: "row", gap: space[3], alignItems: "flex-start", paddingVertical: space[3], paddingHorizontal: space[4], borderRadius: radius.md, backgroundColor: look.bg }}>
       <Icon name={icon ?? NOTICE_ICON[tone]} size={20} fill={tone !== "plain"} color={look.ic} />
       <View style={{ flex: 1, gap: 2 }}>
@@ -309,7 +334,7 @@ export type ToastProps = {
   onAction?: () => void;
   /** Called when the time runs out. */
   onDismiss?: () => void;
-  /** Milliseconds on screen; 0 keeps it. Default 4 seconds. */
+  /** Milliseconds on screen; 0 keeps it. Default 4 seconds; with an action at least 8, and kept while a screen reader is on. */
   duration?: number;
   /** Under the nav bar instead of above the tab bar. */
   top?: boolean;
@@ -319,15 +344,31 @@ export type ToastProps = {
   inline?: boolean;
 };
 
+/** The shortest time a toast with an action stays (WCAG 2.2.1). */
+export const ACTION_TOAST_MS = 8000;
+
 /** The dark pill in both themes: "Saved to Want to go · Undo". Spoken politely, never steals focus. */
 export function Toast({ children, icon = "check-circle", action, onAction, onDismiss, duration = 4000, top, bottomOffset = 108, inline }: ToastProps) {
   const theme = useTheme();
   const c = theme.colors;
+  // The latest onDismiss, so a parent that re-renders does not restart the timer.
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+  const [reader, setReader] = useState(false);
   useEffect(() => {
-    if (!onDismiss || !duration) return;
-    const id = setTimeout(onDismiss, duration);
+    let live = true;
+    void AccessibilityInfo.isScreenReaderEnabled?.().then((on) => { if (live) setReader(on); }).catch(() => undefined);
+    announce(action ? `${children}. ${action} is available.` : children);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // With an action (Undo), give time to reach it: at least 8 seconds, and no timeout while a screen reader is on.
+  const ms = action ? (reader ? 0 : Math.max(duration, ACTION_TOAST_MS)) : duration;
+  useEffect(() => {
+    if (!ms) return;
+    const id = setTimeout(() => dismiss.current?.(), ms);
     return () => clearTimeout(id);
-  }, [onDismiss, duration]);
+  }, [ms]);
   const place = inline ? { alignSelf: "center" as const } : { position: "absolute" as const, left: space[4], right: space[4], alignItems: "center" as const, ...(top ? { top: 64 } : { bottom: bottomOffset }) };
   return (
     <View pointerEvents="box-none" style={place}>

@@ -1,4 +1,4 @@
-import { useEffect, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { ERROR_COPY, type ErrorKind } from "../lib/copy";
 import { Button, Icon, type IconName } from "./base";
 
@@ -65,21 +65,27 @@ export type SegmentedProps<T extends string> = {
 
 /** A grey track with a white thumb (dark: a lighter grey thumb). Arrow keys move the choice, as a tab list does. */
 export function Segmented<T extends string>({ value, onChange, options, label, size = "md" }: SegmentedProps<T>) {
-  const move = (d: number) => {
-    const i = options.findIndex((o) => o.value === value);
-    const next = options[(i + d + options.length) % options.length];
-    if (next) onChange(next.value);
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Roving focus: the key moves the choice and the focus together.
+  const go = (i: number) => {
+    const next = options[i];
+    if (!next) return;
+    refs.current[i]?.focus();
+    if (next.value !== value) onChange(next.value);
   };
+  const move = (d: number) => go((options.findIndex((o) => o.value === value) + d + options.length) % options.length);
   return (
     <div role="tablist" aria-label={label} className={cx("seg", size === "sm" && "sm")}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") { e.preventDefault(); move(1); }
         if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
+        if (e.key === "Home") { e.preventDefault(); go(0); }
+        if (e.key === "End") { e.preventDefault(); go(options.length - 1); }
       }}>
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} className={on ? "on" : undefined} onClick={() => { if (!on) onChange(o.value); }}>
+          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} className={on ? "on" : undefined} onClick={() => { if (!on) onChange(o.value); }}>
             {o.icon ? <Icon name={o.icon} size={14} /> : null}
             <span>{o.label}</span>
           </button>
@@ -137,11 +143,12 @@ export type SwitchProps = { checked: boolean; onChange?: (v: boolean) => void; l
 
 /** A settings row: label (and a second line) on the left, the 51 by 31 switch on the right. Off has a 3:1 edge. */
 export function Switch({ checked, onChange, label, description, disabled, testID }: SwitchProps) {
+  const descId = `sw${useId()}`;
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} data-testid={testID} className="sw-row" onClick={() => onChange?.(!checked)}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} aria-describedby={description ? descId : undefined} disabled={disabled} data-testid={testID} className="sw-row" onClick={() => onChange?.(!checked)}>
       <span className="sw-t">
         <span className="t-body-lg">{label}</span>
-        {description ? <span className="t-footnote c-muted">{description}</span> : null}
+        {description ? <span id={descId} className="t-footnote c-muted">{description}</span> : null}
       </span>
       <span aria-hidden className={cx("sw", checked && "on", disabled && "dis")} />
     </button>
@@ -158,7 +165,8 @@ export function Stepper({ value, onChange, min = 0, max = 99, label, format = St
   return (
     <div role="group" aria-label={label} className="stp">
       <button type="button" className="b" aria-label="One fewer" disabled={value <= min} onClick={() => step(-1)}><Icon name="minus" size={16} /></button>
-      <span className="v" aria-live="polite" aria-label={format(value)}>{value}</span>
+      <span className="v" aria-hidden>{value}</span>
+      <span className="sr" role="status">{format(value)}</span>
       <button type="button" className="b" aria-label="One more" disabled={value >= max} onClick={() => step(1)}><Icon name="plus" size={16} /></button>
     </div>
   );
@@ -246,23 +254,33 @@ export type ToastProps = {
   onAction?: () => void;
   /** Called when the time runs out. */
   onDismiss?: () => void;
-  /** Milliseconds on screen; 0 keeps it. Default 4 seconds. */
+  /** Milliseconds on screen; 0 keeps it. Default 4 seconds; with an action at least 8. */
   duration?: number;
   /** Under the nav bar instead of above the tab bar. */
   top?: boolean;
+  /** Distance from the bottom edge in pixels (the tab bar's height plus the inset). Default 108. */
+  bottomOffset?: number;
   /** In the page flow (stories, tests) rather than floating. */
   inline?: boolean;
 };
 
+/** The shortest time a toast with an action stays (WCAG 2.2.1). */
+export const ACTION_TOAST_MS = 8000;
+
 /** The dark pill in both themes: "Saved to Want to go · Undo". Spoken politely, never steals focus. */
-export function Toast({ children, icon = "check-circle", action, onAction, onDismiss, duration = 4000, top, inline }: ToastProps) {
+export function Toast({ children, icon = "check-circle", action, onAction, onDismiss, duration = 4000, top, bottomOffset, inline }: ToastProps) {
+  // The latest onDismiss, so a parent that re-renders does not restart the timer.
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+  // With an action (Undo), give time to reach it: at least 8 seconds (WCAG 2.2.1).
+  const ms = action && duration ? Math.max(duration, ACTION_TOAST_MS) : duration;
   useEffect(() => {
-    if (!onDismiss || !duration) return;
-    const id = setTimeout(onDismiss, duration);
+    if (!ms) return;
+    const id = setTimeout(() => dismiss.current?.(), ms);
     return () => clearTimeout(id);
-  }, [onDismiss, duration]);
+  }, [ms]);
   return (
-    <div className={cx("toast", top && "top", inline && "inline")} role="status" aria-live="polite">
+    <div className={cx("toast", top && "top", inline && "inline")} role="status" aria-live="polite" style={!inline && !top && bottomOffset !== undefined ? { bottom: bottomOffset } : undefined}>
       {icon ? <span className="ok-i"><Icon name={icon} size={18} fill /></span> : null}
       <span className="tt">{children}</span>
       {action ? <button type="button" className="ta" onClick={onAction}>{action}</button> : null}

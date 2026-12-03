@@ -2,6 +2,7 @@
 // so the tests read the styles each element was given (jsdom does no layout).
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { useState } from "react";
 import * as v2 from "../src/v2";
 import {
@@ -60,6 +61,8 @@ describe("chip", () => {
       );
       const pill = (name: string) => screen.getByRole("button", { name }).firstElementChild as HTMLElement;
       expect(sameColour(pill("On").style.backgroundColor, c.text)).toBe(true);
+      expect(sameColour(screen.getByText("On").style.color, c.bg)).toBe(true);
+      expect(sameColour(screen.getByText("Off").style.color, c.text)).toBe(true);
       expect(sameColour(pill("Off").style.backgroundColor, c.fill)).toBe(true);
       expect(sameColour(pill("Cheers").style.backgroundColor, c["primary-soft"])).toBe(true);
       expect(sameColour(pill("Ask").style.backgroundColor, c["accent-soft"])).toBe(true);
@@ -110,6 +113,10 @@ describe("segmented control", () => {
       render(<ThemeProvider theme={theme}><Host onChange={() => undefined} /></ThemeProvider>);
       const thumb = screen.getByRole("tab", { name: "Plans" }).firstElementChild as HTMLElement;
       expect(sameColour(thumb.style.backgroundColor, c["seg-thumb"])).toBe(true);
+      const track = screen.getByRole("tablist", { name: "Show" });
+      expect(sameColour(track.style.backgroundColor, c["seg-track"])).toBe(true);
+      expect(c["seg-thumb"]).not.toBe(c["seg-track"]);
+      expect((screen.getByRole("tab", { name: "Crews" }).firstElementChild as HTMLElement).style.backgroundColor).toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
       expect(passesAA(c.text, c["seg-thumb"])).toBe(true);
     });
   }
@@ -138,6 +145,15 @@ describe("field", () => {
       fireEvent.focus(input);
       expect(sameColour((input.parentElement as HTMLElement).style.borderTopColor, c.focus)).toBe(true);
       expect(passesAA(c["error-text"], c["error-soft"])).toBe(true);
+    });
+    it(`focus wins over the error ring, so the keyboard user sees where they are (${theme})`, () => {
+      const c = colors[theme];
+      render(<ThemeProvider theme={theme}><Field label="Your number" error="Too short." /></ThemeProvider>);
+      const input = screen.getByLabelText("Your number");
+      const box = input.parentElement as HTMLElement;
+      expect(sameColour(box.style.borderTopColor, c.error)).toBe(true);
+      fireEvent.focus(input);
+      expect(sameColour(box.style.borderTopColor, c.focus)).toBe(true);
       expect(passesAA(c.text, c["error-soft"])).toBe(true);
     });
   }
@@ -265,12 +281,77 @@ describe("toast", () => {
   for (const theme of THEMES) {
     it(`the dark pill reads in both themes (${theme})`, () => {
       const c = colors[theme];
-      expect(c.toast).toBe(colors.light.toast);
+      // Dark mode has no shadows, so the dark pill must stand off the dark surfaces (prototype: grey 700).
+      if (theme === "dark") for (const s of [c.bg, c.surface, c.sheet, c.card]) expect(c.toast).not.toBe(s);
       expect(passesAA(c["on-toast"], c.toast)).toBe(true);
       expect(passesAA(c["toast-action"], c.toast)).toBe(true);
       expect(passesAA(c["toast-icon"], c.toast, "ui")).toBe(true);
     });
   }
+});
+
+describe("screen readers on iOS (announcements)", () => {
+  it("a toast, a new field error and a new stepper value are announced", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    try {
+      render(<Toast inline action="Undo">Hidden from your suggestions</Toast>);
+      expect(say).toHaveBeenLastCalledWith("Hidden from your suggestions. Undo is available.");
+      const { rerender } = render(<Field label="Name" />);
+      rerender(<Field label="Name" error="Give it a name." />);
+      expect(say).toHaveBeenLastCalledWith("Give it a name.");
+      function Host() {
+        const [v, setV] = useState(3);
+        return <Stepper label="Group size" value={v} onChange={setV} format={(n) => `${n} people`} />;
+      }
+      render(<Host />);
+      const before = say.mock.calls.length;
+      fireEvent.click(screen.getByRole("button", { name: "One more" }));
+      expect(say).toHaveBeenLastCalledWith("4 people");
+      expect(say.mock.calls.length).toBe(before + 1);
+    } finally {
+      say.mockRestore();
+    }
+  });
+  it("a toast with an action stays at least 8 seconds", () => {
+    vi.useFakeTimers();
+    try {
+      const gone = vi.fn();
+      render(<Toast inline action="Undo" onDismiss={gone} duration={3000}>Hidden</Toast>);
+      act(() => { vi.advanceTimersByTime(7999); });
+      expect(gone).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(gone).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a parent that re-renders does not restart the toast's timer", () => {
+    vi.useFakeTimers();
+    try {
+      const gone = vi.fn();
+      const { rerender } = render(<Toast inline onDismiss={() => gone()} duration={3000}>Saved</Toast>);
+      for (let i = 0; i < 5; i += 1) {
+        act(() => { vi.advanceTimersByTime(500); });
+        rerender(<Toast inline onDismiss={() => gone()} duration={3000}>Saved</Toast>);
+      }
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(gone).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("the switch speaks its description as a hint", () => {
+    render(<Switch label="Weekend ideas" description="One note a week" checked={false} />);
+    expect(screen.getByRole("switch", { name: "Weekend ideas" }).outerHTML).toContain("One note a week");
+  });
+});
+
+describe("the phone shell's icon names exist in the kit", () => {
+  it("every icon the plskin screens pass to these parts", () => {
+    for (const n of ["bell", "bookmark-simple", "buildings", "car-simple", "check-circle", "clock", "compass", "eyes", "fork-knife", "heart", "magnifying-glass", "map-pin", "moon-stars", "music-notes", "pencil-simple-line", "seal-check", "sparkle", "star", "storefront", "sun-horizon", "thumbs-up", "ticket", "timer", "user-circle", "users", "users-three", "warning", "warning-circle"]) {
+      expect(n in v2.ICONS, n).toBe(true);
+    }
+  });
 });
 
 describe("step bar", () => {

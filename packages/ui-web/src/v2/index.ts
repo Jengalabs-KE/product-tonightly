@@ -38,7 +38,7 @@ export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, t
 export { goodForBuzzStories } from "./goodForBuzzStories";
 // kit controls and states the app kits lacked (UI plan row pui29); same names in both kits
 export {
-  Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,
+  ACTION_TOAST_MS, Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,
   type ChipProps, type ErrorStateProps, type FieldProps, type NoticeProps, type NoticeTone, type OfflineBarProps, type SegmentedProps, type Step,
   type StepBarProps, type StepperProps, type SwitchProps, type ToastProps,
 } from "./controls";

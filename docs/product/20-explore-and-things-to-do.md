@@ -1,0 +1,184 @@
+# 20. Explore and things to do
+
+Written 3 Dec 2026 for tracker row `pex02`. A spec only: no code.
+
+**What a person gets.** Open Explore, pick a time (Now, Today, Tonight, Tomorrow, This weekend, or a day), and see what to do: places, events and, new, **things to do** such as a forest walk, a museum, go-karting or a pottery class. Each card says, in one or two short lines, why it is there. Ask Tilly the same thing in words ("something to do Saturday afternoon with kids, outdoors, under 1,500") and you get the same cards, from the same request, ranked the same way.
+
+**Decisions this spec assumes.**
+- D5 (a): Explore gets the Ask Tilly bar, the time switch (Now, Today, Tonight, Weekend, pick a day) and the kinds. Today keeps the feed (decision 42).
+- D6 (a): things to do are a new kind of item beside places and events, for Nairobi now: about 120 by hand plus open map data.
+- D7 (a): one personalisation switch, clearer words, checked by the advocate. `pex32` can be built and tested before the words are approved; it goes live only after.
+
+## Where this spec and the older docs disagree
+
+The plan (the context pack for `pex02`) is the decided plan. Where an older doc says something else, this spec follows the plan and says so here.
+
+| Older doc says | This spec follows the plan |
+| --- | --- |
+| `17`, step 1: "a cheap model turns the request into a structured query" | Now (no keys), the request is read **by rules**, in English, Swahili and Sheng. A model reads it only once a model key exists. Both produce the same Explore request (part 3). |
+| `17`, level 2: Firecrawl or Jina Reader read the pages | Live pages are read by **our own polite reader** (`read_page`, built; live in `pex82`). No outside reading service. |
+| `17`, level 3: "live pull of specific social accounts through a vendor", "a headless browser" | Refused. Social posts come only through `social_recent`: posts of named **business** accounts from our stored copy, filled through the official Meta API after App Review, with a refresh of at most 3 accounts per Ask. |
+| `09`, sources: "curated Instagram and Facebook public pages read logged out through a vendor" | Refused for Explore and Tilly: no route in this spec fetches an Instagram page, a Facebook page or a Google page, logged in or out, directly or through a vendor. |
+| `17`, step 5: rank by fit, taste, quality, freshness and travel | One weighted sum with ten parts, weights in settings (part 2), then a mix rule. Buzz is shown, not ranked (as `19`). |
+| `17`: Explore, Today and Tilly each read "tonight" their own way (gap G4) | One meaning of each time window, in city time, in settings (part 2). |
+
+Nothing in `19` (buzz) disagrees with the plan. Buzz stays a label, never a ranking input.
+
+## 1. The things-to-do model
+
+### What a thing to do is
+
+A thing to do is **something a place offers on most days**, not a dated event. A forest walk, a museum visit, go-karting, a pottery class, a rooftop at sunset, karaoke.
+
+The test is simple:
+- It has a fixed date and start time ("Pottery night, Friday 12 Dec, 19:00"): it is an **event** (`09`).
+- You can do it on most days within opening hours, with or without booking ("Pottery class, Tuesday to Sunday, book a slot"): it is a **thing to do**.
+- It is somewhere you go to eat or drink, with no activity beyond that: it is a **place**.
+
+One place can offer several things to do. Karura Forest offers a walk, a cycle and a waterfall picnic. A thing to do can also have no place row, only an area or a point (a hike that starts at a gate).
+
+### The three kinds side by side
+
+| | Place | Event | Thing to do (new) |
+| --- | --- | --- | --- |
+| Example | A rooftop bar | A Saturday club night | Karura Forest walk |
+| Time | Opening hours | Start and end | Its own hours, or its place's |
+| Day parts from | Hours and type | Start and end | Curated, else its hours |
+| Table | `places` (built) | `events` (built) | `activities` (new, `pex20`) |
+| Re-checked | As built | As built (`3f`) | Every 90 days |
+
+### The fields
+
+One shape for every thing to do. Every field keeps its own source, as places do.
+
+| Field | Example | Rule |
+| --- | --- | --- |
+| Title | "Karura Forest walk" | Our own words. Never copied from a source |
+| Kind | Outdoors | One of the ten kinds below |
+| Place | Karura Forest | Linked to a place where there is one |
+| Area and point | Gigiri; a map point | Always set, from the place or by hand |
+| Day parts | Morning, afternoon | Curated; else worked out from the open rule (part 2) |
+| How long | About 2 hours | Lowest and highest, in minutes |
+| Best at | Sunset | Optional: `sunrise`, `sunset`, or none |
+| Price band | Under KES 1,000 a head | Lowest and highest price a head, in the city's currency; "Free" when both are 0 |
+| Booking | Walk in, or a booking link | `walk_in`, `link`, `call`, `partner`; the link when there is one |
+| Indoor or outdoor | Outdoor | `indoor`, `outdoor`, `both` |
+| Weather matters | Yes | True when rain spoils it |
+| Group size | 1 to 20 | Smallest and largest group |
+| Age limit | All ages | The lowest age allowed, or none |
+| Good with kids | Yes | True, false, or not known |
+| Open rule | The place's hours | `place_hours`, `own_hours` (a week of hours), `daylight` (sunrise to sunset), `by_booking` |
+| Sources, check time, confidence | KFS fee page, checked 1 Dec, 0.9 | As for every item. A card with no source is never shown |
+| State | Live | `live`, `hidden`, `removed`, as places |
+
+### The ten kinds
+
+| Kind | Examples |
+| --- | --- |
+| Outdoors | Forest walks, hikes, parks, picnic spots |
+| Wildlife | Nairobi National Park, the giraffe and elephant centres |
+| Sights and culture | Museums, galleries, landmarks, markets |
+| Active and sport | Go-karting, climbing, horse riding, swimming, golf |
+| Games and fun | Bowling, escape rooms, arcades, karaoke, paintball |
+| Classes and making | Pottery, painting, cooking, dance |
+| Wellness | Spa days, yoga, saunas |
+| Family and kids | Play parks, kids' activity centres |
+| Shows and screens | Cinemas and theatres as places (no showtimes yet: no free lawful feed for Kenya) |
+| Views and sundowners | Rooftops at sunset, viewpoints |
+
+These map onto the Family, Culture and Wellness groups planned for V1 (`03`). Kinds live in `categories`, so a new kind needs no release.
+
+### Where things to do come from
+
+| Source | What it gives | Row |
+| --- | --- | --- |
+| Our own list of the top 120 Nairobi things to do | Every field above. A look-up session reads operators' own public pages for facts only; a person spot-checks each one | `pex05` |
+| OpenStreetMap tags (tourism, leisure, sport, cinema, theatre, nightclub, marketplace) | The long list, with hours where mapped | `pex21` |
+| Overture categories | A second list | `pex21` |
+| Wikidata and Wikivoyage | What well-known sights are | `pex23` |
+| Operators' own pages | Prices and hours, through schema.org markup or a per-site reader, robots.txt honoured | `pex10`, `pex19` |
+| Venue claims | The venue corrects its own facts | Built (claims) |
+
+We store facts and links only. We never copy a description, a photo or a review from a source. A row from open map data with no hours and no day parts stays hidden from Explore until a person or a source fills them.
+
+### Freshness
+
+- Every thing to do is re-checked every 90 days. The card shows the check date: "Checked 4 Nov".
+- Hours older than 30 days show "Hours may be out of date".
+- A source that says "not found" twice hides the thing to do and sends it to a person, as for events.
+- A takedown, an opt-out or a purge of a source removes its facts within 24 hours, through the same purge hooks as places.
+
+## 2. Day parts and time windows, in city time
+
+Every time in Explore is **city time**: the time zone of the city the person is looking at (`cities.time_zone`, `Africa/Nairobi` for Nairobi), not the phone's. A visitor in London looking at Nairobi sees Nairobi times. All values below live in settings (`app_config`, key `explore.time`, with a per-city override), not in code.
+
+### Day parts
+
+| Day part | From | To |
+| --- | --- | --- |
+| Morning | 06:00 | 12:00 |
+| Afternoon | 12:00 | 17:00 |
+| Sundowner | 17:00 | 19:00 |
+| Evening | 19:00 | 23:00 |
+| Late | 23:00 | 05:00 the next day |
+
+Rules:
+- **The city day starts at 05:00.** "Saturday late" is Saturday 23:00 to Sunday 05:00. At 01:00 on Sunday, the app still says "Saturday night".
+- 05:00 to 06:00 belongs to no day part. Something open only then is shown as morning.
+- **Places** get day parts from their hours and their type. A place has a day part on a weekday when it is open for at least 60 minutes inside it. Type rules then remove what makes no sense: a nightclub is never "morning", a museum never "late". Places keep a day-part list for each weekday, and one list for all days (for filters).
+- **Events** get day parts from their start and end. An event has every day part it overlaps by at least 30 minutes. With no end time, the event is taken to last 3 hours (settings: `explore.time.event_default_minutes`).
+- **Things to do** take their curated day parts. With none, they are worked out from the open rule as for places. `daylight` things to do get morning and afternoon, and sundowner when sunset is after 17:30.
+- Day parts are worked out by the database when hours, start or end change, and again each night for the week ahead. They are never typed by a model.
+
+### Time windows
+
+**One meaning of each window, used by Explore, the Today feeds, the web and Tilly** (fixes gap G4).
+
+| Window | Means | What leads |
+| --- | --- | --- |
+| Now | Open or on now, or starting within 2 hours, and reachable (travel within 45 minutes) | Time fit, travel |
+| Today | From now to 17:00: day things | Day-part fit, weather, travel |
+| Tonight | 17:00 to 05:00 | Events first (nothing is left out for its score), then places, then things to do |
+| Tomorrow, or a picked day | That day, split into day (06:00 to 17:00) and night (17:00 to 05:00) | As Today and Tonight |
+| This weekend | Friday 17:00 to Sunday 24:00; a public holiday beside it joins | A mix across kinds and areas |
+
+Edge cases, each with one answer:
+- **Today after 17:00.** The day part of today is over. Explore shows "Today's daytime is over" and two buttons: Tonight and Tomorrow. Tilly answers with Tonight and says so.
+- **Tonight before 05:00.** It means the night in progress, from now to 05:00.
+- **Tonight before 17:00.** From 17:00 today. Things open now that close before 17:00 are left out.
+- **This weekend, asked during the weekend.** From now to the end of the weekend.
+- **Holidays.** A public holiday on the Monday makes the weekend end Monday 24:00. A holiday on the Friday makes it start Thursday 17:00. Holidays come from the city calendar (Kenya's first; `pex25`).
+- **Weekend rule per city.** The weekend days are a city setting (`pex25`), so a city whose weekend is Friday and Saturday needs no release.
+- **Daylight saving.** Windows are worked out in the city's time zone, so a city with clock changes gets the right hours. Nairobi has none.
+
+### Weather and sunset
+
+- Weather comes from the MET Norway forecast API (open data, CC BY 4.0). We identify ourselves, stay under 20 requests a second, and obey its Expires header. Every weather line credits "Weather: MET Norway" (`pex33`).
+- Weather is stored by hour for each city, not per item or per person.
+- Sunrise and sunset are worked out in code from the city centre's position and the date. No outside call.
+- The sundowner day part stays 17:00 to 19:00. The real sunset time is used only in the reason "Best at sunset, 18:32 today".
+- With no fresh forecast (older than 6 hours), weather fit counts as neutral and no weather reason is shown.
+
+### Ranking inside a window
+
+The score is a weighted sum. The weights live in settings (`ranking.explore.weights`), one set per window:
+
+| Part | What it measures |
+| --- | --- |
+| Time fit | Open or on for the window; day-part match; starts soon for Now |
+| Taste | The person's taste and affinity (only with personalisation on, part 6) |
+| Friends | Friends going or saving (only with personalisation on, and each friend's sharing setting) |
+| Quality | Ratings from our own Takes and allowed outside ratings, as built |
+| Freshness and confidence | When it was last checked, and how sure we are |
+| Travel | Minutes from the person (with location on) or from the chosen area |
+| Price fit | Against the budget in the request |
+| Momentum | Rising on Plansy (`ranking.momentum`, as built) |
+| Novelty | New this week, or not yet seen by this person |
+| Weather fit | Outdoor things on a dry day score up; outdoor things in rain score down |
+
+Then:
+- **Hard limits always apply**, as built: allergy, diet, faith, age, budget cap. They remove items; they never just lower a score.
+- **The mix rule:** at most 3 items of the same category in a row, and no more than half of a screen from one area, so a screen is never all bars.
+- **Tonight:** events are placed first. An event that fits the window and the hard limits is never dropped for a low score; it can only move down among events.
+- **Buzz is shown, not ranked** (`19`). `ranking.buzz.feed_weight` stays 0.
+- With personalisation off, taste and friends weigh 0 and the order is the non-personal one.

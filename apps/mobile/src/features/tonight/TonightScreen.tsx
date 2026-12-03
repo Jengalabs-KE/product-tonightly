@@ -11,13 +11,9 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { AskBar } from "./AskBar";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
-<<<<<<< HEAD
 import { TrendingNow } from "../explore/components/TrendingNow";
-import { Empty, LoadError, Loading, ModeNote, SectionHead } from "../explore/components/Parts";
-=======
 import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
->>>>>>> origin/main
 import { FeedRow } from "../explore/ExploreScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";

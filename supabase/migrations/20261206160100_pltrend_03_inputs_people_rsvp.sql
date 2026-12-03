@@ -12,7 +12,7 @@
 --   venue's link every day can no longer put it on the list. Counts only: no ID of a person leaves the
 --   function.
 --
--- Everything else is as in 20261204130000_pltrend_01_trending_now.sql.
+-- Everything else is as in 20261205160000_pltrend_01_trending_now.sql.
 
 create or replace function ranking.trending_inputs(as_of timestamptz default now()) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$

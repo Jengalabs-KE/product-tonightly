@@ -99,6 +99,11 @@ export function readingFor(category: string, seed: string) {
     names.add(it.name);
     picked.push(it);
   }
+  // Every reading carries at least one risk to check; some seeds would otherwise pick none.
+  if (!picked.some((p) => p.allergens?.length)) {
+    const risky = items.find((it) => it.allergens?.length && !names.has(it.name));
+    if (risky) picked[picked.length - 1] = risky;
+  }
   return picked.map((it, i) => ({
     key: `d${i}-${it.id.slice(0, 8)}`,
     name: it.name,

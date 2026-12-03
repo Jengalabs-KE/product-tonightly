@@ -1,4 +1,5 @@
-// Time windows in the city's time ("tonight", "this weekend") as ISO instants for the API.
+// City-time helpers: wall-clock times in the city as ISO instants for the API.
+// The time windows (Now, Today, Tonight, a picked day, This weekend) live in windows.ts, and only there.
 import { CITY_TZ, cityParts } from "./format";
 
 /** Minutes the city's clock is ahead of UTC at this instant. */
@@ -18,30 +19,7 @@ export function cityTime(now: Date, dayOffset: number, hh: number, mm = 0, tz = 
 /** Rounded down to 5 minutes, so the same range is asked for (and cached) for 5 minutes. */
 const floor5 = (ms: number) => new Date(Math.floor(ms / 300_000) * 300_000).toISOString();
 
-/**
- * Tonight: from 3pm (or three hours ago, for things already on) to 5am. Between midnight and 5am it
- * is still last night: what is on right now, until 5am today.
- */
-export function tonightRange(now: Date): { from: string; to: string } {
-  const lateNight = cityParts(now).hh < 5;
-  const from = Math.max(now.getTime() - 3 * 3600_000, cityTime(now, lateNight ? -1 : 0, 15).getTime());
-  return { from: floor5(from), to: cityTime(now, lateNight ? 0 : 1, 5).toISOString() };
-}
-
-/** The coming weekend, Friday 5pm to Monday 5am (or the rest of it, when it has started). */
-export function weekendRange(now: Date): { from: string; to: string } {
-  const dow = cityParts(now).dow; // 0 = Monday
-  const toFriday = dow <= 4 ? 4 - dow : -(dow - 4);
-  const start = cityTime(now, toFriday, 17);
-  const end = cityTime(now, toFriday + 3, 5);
-  return { from: floor5(Math.max(start.getTime(), now.getTime() - 3 * 3600_000)), to: end.toISOString() };
-}
-
-/** Tomorrow: 6am tomorrow to 5am the day after. */
-export function tomorrowRange(now: Date): { from: string; to: string } {
-  return { from: cityTime(now, 1, 6).toISOString(), to: cityTime(now, 2, 5).toISOString() };
-}
-
+/** The next seven days of listings, with three hours back for things already on. Not a time window: those are in windows.ts. */
 export function weekRange(now: Date): { from: string; to: string } {
   return { from: floor5(now.getTime() - 3 * 3600_000), to: cityTime(now, 8, 5).toISOString() };
 }

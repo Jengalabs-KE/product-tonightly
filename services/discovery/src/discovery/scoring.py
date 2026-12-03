@@ -237,7 +237,9 @@ def hard_rejects(item: Item, ctx: ScoringContext) -> list[str]:
         out.append(f"outside {ctx.city.name}")
     if isinstance(item, Event):
         if item.start is None:
-            out.append("no date")
+            # A social lead (a post that looks like a thing to go to) has no date by design: a person reads it.
+            if "social_lead" not in item.flags:
+                out.append("no date")
         else:
             ends = item.end or item.start + timedelta(hours=3)
             if ends < ctx.now:
@@ -261,6 +263,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         if link.source in ctx.human_only:
             out.append(f"source breaker: a person checks everything from {link.source}")
     flags = item.flags
+    if "social_lead" in flags:
+        out.append("social lead: a person reads the post")
     if "personal_mpesa" in flags:
         out.append("asks for payment to a personal M-Pesa number")
     if "looks_private" in flags:

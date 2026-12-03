@@ -1,4 +1,4 @@
-import type { Config } from "./config";
+import { seedSignInActive, type Config } from "./config";
 import { connect } from "./lib/db";
 import { jsonLogger, JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, NoSmsProvider, SupabaseStorage, type Logger } from "./lib/providers";
 import { makeDeps, type Deps } from "./deps";
@@ -13,6 +13,9 @@ export function runtimeDeps(config: Config, service: string): Deps {
           if (config.env === "local") log.info("mock sms", { to: m.to.slice(0, 7) + "…", body: m.body });
         })
       : new NoSmsProvider();
+  // Say loudly when the staging seeded sign-in is on (decision 44), and when it is set but does nothing.
+  if (seedSignInActive(config)) log.warn("STAGING_SEED_SIGNIN is on: any phone number signs in with no code (staging test accounts)", {});
+  else if (config.stagingSeedSignIn) log.warn("STAGING_SEED_SIGNIN is ignored: it only works when TONIGHTLY_ENV is staging", { env: config.env });
   const storage = config.storage.url && config.storage.serviceKey ? new SupabaseStorage(config.storage.url, config.storage.serviceKey) : new MemoryStorage();
   return makeDeps({
     config,

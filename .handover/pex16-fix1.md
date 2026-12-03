@@ -23,4 +23,5 @@ Blocked on: the tool `uv` (Needs: "python3 and uv") is not installed.
   in place of `timeout 900 uv run pytest ...`. Reply "use that venv" and I will carry on.
 
 ## Founder said
-nothing
+- 2026-12-03 21:18 UTC: "use that venv"
+  What I changed because of it: the tests run with the virtualenv named above in place of `uv run pytest`.

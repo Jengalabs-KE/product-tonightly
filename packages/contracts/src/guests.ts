@@ -10,7 +10,7 @@ import type { RouteDef } from "./routes";
  *  - a guest sees only the plan their link or token names; a token of another plan, a header that
  *    is not a guest token, or a token made before the link was reset is 401, on reads too;
  *  - the link opens plans on the group loop only (`kind` is `plan`, `settings.loop` is `v2`); a
- *    party, an old-style plan, or a link the organiser switched off, is 404 on all five routes,
+ *    party, an old-style plan, or a link the organiser switched off, is 404 on every route,
  *    for guests who joined earlier too;
  *  - joining: at most 20 link joins per plan per hour (counted per plan, not per address, because
  *    the guest page's server is the only caller): the next one is 429 rate_limited and writes
@@ -27,6 +27,9 @@ import type { RouteDef } from "./routes";
  *    booked. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
+ *  - "We're here" (plan/12 T11): a guest who is in (and approved) on a decided plan; the plan has
+ *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that
+ *    is not decided, or a guest who is not in, is 409 conflict;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan,
  *    plan ended),
@@ -93,4 +96,6 @@ export const guestRoutes = {
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
+  hereGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/here", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest's \"We're here\" (header x-guest-token). The plan has happened; no visit is kept." }),
 } as const;

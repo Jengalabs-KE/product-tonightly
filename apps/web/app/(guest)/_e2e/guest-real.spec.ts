@@ -85,10 +85,32 @@ test.describe("guest page on the real routes (mock off)", () => {
   });
 
   test("a join posted to a locked plan through /guest-api is refused with the closed message", async ({ request }) => {
-    // An answer cannot even start: a guest has no token for a plan it could not join (that case: guest-mock.test.ts).
     const res = await request.post("/guest-api/REALLOCKED/join", { data: {} });
     expect(res.status()).toBe(409);
     expect(JSON.stringify(await res.json())).toContain("This plan is locked, so votes are closed.");
+  });
+
+  test("a guest who joined before the lock: an answer posted through /guest-api gets the closed message, and the page has no answer buttons", async ({ page, request }) => {
+    await page.goto("/p/REALROUTE1");
+    await page.getByRole("button", { name: /I.m in, Test Kitchen One/ }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("button", { name: "I can't make it" })).toBeVisible();
+    expect((await request.get(`${FAKE}/__lock?code=REALROUTE1`)).ok()).toBe(true);
+    // The page's own call, with this browser's token cookie: the API refuses it, and the guest reads why.
+    const res = await page.request.put("/guest-api/REALROUTE1/answer", { data: { state: "out" } });
+    expect(res.status()).toBe(409);
+    const body = await res.json();
+    expect(body.error.code).toBe("plan_closed");
+    expect(body.error.message).toBe("This plan is locked, so votes are closed.");
+    const sent = (await callsOf(request)).filter((c) => c.path.endsWith("/answer"));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.token).toMatch(/^gst_/);
+    // Opened again, the decided plan offers nothing the API would refuse; the guest is still in.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
+    await expect(page.getByTestId("answers-closed")).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm coming|I can't make it|^I.m in|Save/ })).toHaveCount(0);
+    await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
   });
 
   test("a full plan says so when a friend taps I'm in", async ({ page }) => {

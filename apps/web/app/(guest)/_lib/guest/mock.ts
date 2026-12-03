@@ -24,7 +24,7 @@ type Plan = {
   guests: Map<string, Guest>; // key: token hash
 };
 
-/** In, out and joining follow the API: only while the plan is gathering or voting (a decided plan answers 409 plan_closed). */
+/** In, out, a name and joining follow the API: only while the plan is gathering or voting (a decided plan answers 409 plan_closed). */
 const takesPeople = (s: PlanStatus): boolean => isOpenStatus(s);
 
 const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
@@ -54,6 +54,11 @@ const world = (): Map<string, Plan> => (G.__guestPlanMock ??= seedWorld());
 /** Tests start each case from the seed. */
 export function resetMock(): void {
   G.__guestPlanMock = seedWorld();
+}
+/** Tests move a plan on (the organiser locks it after a guest has joined). */
+export function setMockStatus(code: string, status: PlanStatus): void {
+  const plan = world().get(code);
+  if (plan) plan.status = status;
 }
 
 function find(code: string, token: string | null): Outcome<{ plan: Plan; guest: Guest | null }> {
@@ -154,6 +159,7 @@ export function mockBackend(): GuestBackend {
       if (!f.ok) return f;
       const { plan, guest } = f.value;
       if (!guest) return fail("bad_token");
+      if (!takesPeople(plan.status)) return fail("closed");
       const name = cleanFirstName(firstName);
       if (!name) return fail("bad_request", "Type a first name, up to 40 characters.");
       guest.name = name;

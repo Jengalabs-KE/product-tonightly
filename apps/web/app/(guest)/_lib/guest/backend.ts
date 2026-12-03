@@ -91,9 +91,10 @@ async function send(
     console.warn(`guest page: the API has no guest route for ${method} /guest/plans/:code${path} (HTTP ${res.status}); falling back to the phone-and-code page`);
     return fail("unsupported");
   }
-  // Any other code (a 409 the page does not map, say): show the API's own message.
+  // A refusal with a code the page does not map (a 409 `conflict`, say): show the API's own reason.
+  // A 5xx is an outage, not a reason: it keeps our own words.
   const apiMessage = json?.error?.message;
-  if (typeof apiMessage === "string" && apiMessage.trim()) return fail("unavailable", apiMessage.trim().slice(0, 300));
+  if (res.status < 500 && typeof apiMessage === "string" && apiMessage.trim()) return fail("unavailable", apiMessage.trim().slice(0, 300));
   return fail("unavailable");
 }
 

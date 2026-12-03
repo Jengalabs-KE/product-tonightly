@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
-import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, isOpenStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { closesLine, heroMeta, heroTitle, leadingPhoto } from "../../_lib/guest/present";
+import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
+import { closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
@@ -201,6 +201,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
 }) {
   const w = card.winner;
   const rsvp = card.shape === "rsvp";
+  const open = takesAnswers(card);
   const when = card.window ? heroTitle({ ...card, title: null }) : card.date ? formatPlanDate(card.date) : null;
   return (
     <Frame>
@@ -223,8 +224,8 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
         ) : (
           <p className="pg-sub">{heroMeta(card)}</p>
         )}
-        {/* The API takes in or out only while the plan is gathering or voting; after that the buttons would only fail. */}
-        {isOpenStatus(card.status) ? (
+        {/* The API takes in, out, a join or a name only while the plan is gathering or voting; after that the controls would only fail. */}
+        {open ? (
           <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
         ) : (
           <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
@@ -233,7 +234,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
-        {card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
+        {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
             <NameField inPanel value={name} onChange={setName} onSave={onSaveName} saving={busy !== null} />
           </div>

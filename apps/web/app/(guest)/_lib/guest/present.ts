@@ -1,6 +1,13 @@
 /** Words for the guest page: titles, lines and names, in the plan's city time (Nairobi). */
 import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
-import type { GuestCard, GuestOption } from "./contract";
+import { isOpenStatus, type GuestCard, type GuestOption } from "./contract";
+
+/**
+ * May the page offer "I'm coming", "I can't make it", a first tap that joins, or the name field?
+ * One rule, the API's: only while the plan is gathering or voting. On a decided plan (locked,
+ * booking, booked, happened) the API answers 409 plan_closed, so the page shows no such control.
+ */
+export const takesAnswers = (c: Pick<GuestCard, "status">): boolean => isOpenStatus(c.status);
 
 const weekdayLong = (iso: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TIME_ZONE, weekday: "long" }).format(new Date(iso));

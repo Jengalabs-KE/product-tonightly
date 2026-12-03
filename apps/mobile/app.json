@@ -22,7 +22,8 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#2A2140"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2457F5"
       }
     },
     "web": {
@@ -36,7 +37,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#2A2140",
+          "backgroundColor": "#2457F5",
           "image": "./assets/splash-icon.png",
           "imageWidth": 160
         }

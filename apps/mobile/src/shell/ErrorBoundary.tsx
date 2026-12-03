@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
       <View style={{ flex: 1, justifyContent: "center" }} testID="error-boundary">
         <ErrorState
           kind="broke"
-          actions={["Try again", "Go to Tonight"]}
+          actions={["Try again", "Go to Today"]}
           onAction={(i) => {
             if (i === 1) router.replace("/tonight");
             this.reset();

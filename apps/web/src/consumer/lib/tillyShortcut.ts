@@ -14,6 +14,8 @@ export type ShortcutKeyEvent = {
   isComposing?: boolean;
   defaultPrevented?: boolean;
   target?: unknown;
+  /** The elements the event passed through, innermost first. It sees into open web components; `target` does not. */
+  composedPath?: () => unknown[];
   preventDefault?: () => void;
 };
 
@@ -40,7 +42,15 @@ export function isTillyShortcut(event: ShortcutKeyEvent): boolean {
   if (event.key !== "/") return false;
   if (event.ctrlKey || event.metaKey || event.altKey) return false;
   if (event.repeat || event.isComposing || event.defaultPrevented) return false;
-  return !isTypingTarget(event.target);
+  return !isTypingTarget(typedInto(event));
+}
+
+/**
+ * The element the key was pressed in. For a field inside a web component, a listener on window is told
+ * the component is the target; the first entry of the composed path is the field itself.
+ */
+function typedInto(event: ShortcutKeyEvent): unknown {
+  return event.composedPath?.()[0] ?? event.target;
 }
 
 type KeyTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;

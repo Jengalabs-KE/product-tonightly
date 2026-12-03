@@ -122,3 +122,5 @@ Blocked on (only if blocked): not blocked.
 ## Founder said
 - 3 Dec 2026, 14:10 UTC (typed in this session; I cannot tell whether Nilay or the orchestrator sent it): "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
   What I changed because of it: nothing in the work. The part was already finished and pushed (commit 31c49f0) when this arrived. I checked that the branch on GitHub matches my local branch, added this note and pushed again.
+- 3 Dec 2026, 14:14 UTC (typed in this session; again I cannot tell whether Nilay or the orchestrator sent it): "Fable is back after the reset: carry on with your brief from where you stopped, push to your branch, and write your hand-over when done."
+  What I changed because of it: nothing in the work. No step of the brief is open: the part is finished, the hand-over above is complete and the branch on GitHub matched my local branch (commit fca6abd) when this arrived. I added this note and pushed again.

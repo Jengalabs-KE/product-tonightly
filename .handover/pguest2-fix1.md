@@ -53,4 +53,4 @@ What is left or risky:
 
 ## Founder said
 - 3 Dec 2026, 17:08 EAT, typed in this session: "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
-  What I changed because of it: the brief says "commit, never push" on the server; on these words I pushed this attempt's own branch, `oracle/pguest2-fix1-a4`, and only that branch (no force). Nothing else changed: the work was already finished and the hand-over above already written and committed (0ebbc640) before the message came.
+  What I changed because of it: the brief says "commit, never push" on the server; on these words I tried to push this attempt's own branch, `oracle/pguest2-fix1-a4`, and only that branch (`git push -u origin oracle/pguest2-fix1-a4`, no force). The push did NOT happen: the session's permission check refused it, and I did not go round it. The branch is committed here and not on GitHub; someone with the permission must push it, or allow the push in this session. Nothing else changed: the work was already finished and the hand-over above already written and committed (0ebbc640) before the message came.

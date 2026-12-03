@@ -9,7 +9,12 @@ import { occasionLabel, type Occasion } from "./rules";
 export const APP_NAME = "Plansy";
 
 /** Where the guest vote page lives (B19's /p/<code>). The public domain is the founder's call. */
-export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? "http://127.0.0.1:5180").replace(/\/$/, "");
+export const LOCAL_WEB_URL = "http://127.0.0.1:5180";
+/** Blank counts as unset, the same as the privacy link, so an invite never gets a relative link. */
+export function webUrlFrom(value: string | undefined): string {
+  return (value?.trim() || LOCAL_WEB_URL).replace(/\/$/, "");
+}
+export const WEB_URL = webUrlFrom(process.env.EXPO_PUBLIC_WEB_URL);
 
 export function planLink(linkCode: string): string {
   return `${WEB_URL}/p/${encodeURIComponent(linkCode)}`;

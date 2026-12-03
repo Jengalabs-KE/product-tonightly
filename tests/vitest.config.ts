@@ -10,7 +10,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["unit/**/*.test.ts"],
+    include: ["unit/**/*.test.ts", "scenarios/**/*.test.ts"],
     environment: "node",
   },
 });

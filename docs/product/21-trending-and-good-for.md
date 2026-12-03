@@ -29,7 +29,7 @@ Where this doc needs one of those, it says "as doc `20` part N" and adds nothing
 | No Google data as evidence (decision 8) | Part 6, "Never"; `place_review_excerpts` and `place_ratings_external` are never read for good-for |
 | Social pages are never fetched; official APIs only, after Meta approval | Part 2 (the social signal is the official-API buzz row only); part 6, family 7 (off until approval and the legal read of `pbp05` question 1) |
 | Kenya Data Protection Act 2019 and the privacy pack (`docs/legal`) | Part 9, the consent map; part 8 (no personal reason in a hand-off) |
-| Hard limits (doc `07`: allergies, diet, faith, age, budget are never traded away) | Part 7, "Order in Explore and Tilly"; part 5, "Never" column; part 8 (limits named by kind) |
+| Hard limits (doc `07`: allergies, diet, faith, age, budget are never traded away) | Part 7, "Order in Explore and Tilly"; part 5, "Never" column; part 8 (limits kept on the server, never returned; the agent re-reads them) |
 | Section 5d, no dark patterns | Part 3 (no countdowns), part 4 (numbers only from stored rows, rounded down), part 2 (nothing paid) |
 | Doc `19`: buzz is a label and its own score | Part 2 (buzz feeds Trending only through decision 21's weight); part 4 (no reason repeats a buzz label) |
 
@@ -296,11 +296,11 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | --- | --- |
 | `request` | The parsed Explore request (doc `20` part 3) with the good-for and trending parts of part 10. Kept as doc `20` keeps a parsed request: no typed words, no device position |
 | `item` | One place id |
-| `reasons` | Up to 4, in card order. Each: code, sentence, the facts it was built from, its sources with links, and the check time. **Never a personal reason**: no `friends.*`, `taste.*` or `distance.minutes`. Built by the server; a client cannot send or change one |
+| `reasons` | Up to 4, in card order. Each: code, sentence, the facts it was built from, its sources with links, and the check time. **Never a personal reason**: no `friends.*`, `taste.*` or `distance.minutes`. **Never a private limit or budget either:** in a hand-off written from a Plan, `price.under_budget` is dropped, and no reason carries an amount taken from a member's private answers (a Plan's budget is the lowest member's private cap). A hand-off from a run keeps `price.under_budget` only when the budget is in the caller's own typed request, which the caller already knows. Built by the server; a client cannot send or change one |
 | `goodFor` | The chips on the card: key and level |
 | `trend` | Window and rank, if the item was on a list |
 | `alternates` | Up to 2 more place ids from the same answer, each with its own reasons |
-| `hardLimits` | The kinds applied, by name only: `allergy`, `diet`, `faith`, `age`, `budget`. Never whose |
+| `hardLimits` | **Server only.** The kinds applied (`allergy`, `diet`, `faith`, `age`, `budget`) are kept in the server's row for the draft check and are never returned: not by `GET /handoffs/:handoffId`, not in `GET /me/data-export`, not in the booking, the venue request or any reply. In a Plan of 2 or 3 a list of kinds would tell the crew one member's faith, diet or budget. The booking agent does not read this field; it re-reads each member's limits itself (see "What the booking agent must do") |
 | `partySize`, `slot` | From the request or the Plan |
 | `occasionLine` | "It's a birthday." when the request carries an occasion. In the draft by default; the organiser can remove it before Send (decision 26) |
 | `createdBy`, `planId` | The organiser; the Plan, if any |
@@ -313,7 +313,7 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 ### What the booking agent must do (`pbp69`)
 
 1. Start a draft from the hand-off.
-2. Re-check hours, closures and every hard limit on fresh facts.
+2. Re-check hours, closures and every hard limit on fresh facts. For a Plan, the agent re-reads the members' limits from their own profiles on the server, at this step, and never from the hand-off. If a limit rules the place out, it stops (step 4) and says only "this place no longer fits the plan", never which limit or whose.
 3. Keep the reasons unchanged, and show them word for word on Booking details, the Booked pass and "It's on", under "Why this place", with "when you picked it, {day} {HH:MM}". Counts are not re-counted.
 4. Stop and say so if a fact changed: closed tonight, closed for now, over a limit. Offer the alternates.
 5. Tell the venue the occasion only if the organiser left `occasionLine` in.
@@ -337,7 +337,7 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | Confirmed bookings, as a trending count | `bookings` (built); `ranking.trending_inputs()` reads counts | Signal 7; `trend.booked` | As above | 5 crews for the sentence; `min_people` for the list | As above | As above | `pbp34` |
 | `full` replies | `ranking.full_replies` with a keyed organiser fingerprint, 35 days | "Booked out" | As above, and the venue's right to opt out (decision 24) | 2 different organisers | The venue can opt out | The organiser's rows are deleted | `pbp34` |
 | "Not right" reports | `good_for_reports`: reporter id, item, tag, when; 180 days | Hiding a chip; the curator queue | The person's own action | 3 trusted reports | The person can withdraw a report | Deleted | `pbp41`, `pbp52` |
-| Hand-offs | `handoffs`: organiser id, parsed request, reasons; deleted 30 days after it ends. The reasons copied to the booking stay with the booking, as built | The booking draft | Needed to do what the organiser asked | n/a | n/a | Deleted | `pbp68` |
+| Hand-offs | `handoffs`: organiser id, parsed request, reasons, and a server-only list of limit kinds that no route or export returns; deleted 30 days after it ends. The reasons copied to the booking stay with the booking, as built | The booking draft | Needed to do what the organiser asked | n/a | n/a | Deleted | `pbp68` |
 | Good-for and trending taps | Tracked events (`pbp96`): item, tag key, window. No words, no precise location | Measures | As the analytics rules already built | n/a | As built | As built | `pbp96` |
 
 **Rules.**
@@ -406,7 +406,7 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `ranking.explore()` (doc `20`) | **Changed.** Reads `filters.goodFor`, `filters.includeLikely`, `filters.trendingOnly`, `prefer.goodFor`, `prefer.trending`; returns each item's chips and trend facts | `pbp49` |
 | `app_config` `ranking.explore` (doc `20`) | **Changed.** Adds the `good_for` and `trend` parts to the weights (part 7) | `pbp49` |
 | Occasion collections (`ranking.feed()`, built) | **Changed.** Read good-for levels instead of raw tag strength | `pbp49` |
-| `handoffs` | **New.** Part 8. The organiser reads their own; only the service writes | `pbp68` |
+| `handoffs` | **New.** Part 8. The organiser reads their own; only the service writes. The `hard_limits` column is service-only: no read policy, no view, not in the export. **Required tests, `pbp68`:** (a) `GET /handoffs/:handoffId` and `GET /me/data-export` never return `hardLimits`, for a Plan of 2 and of 3 where one member has a faith or diet limit; (b) a hand-off from a Plan never carries `price.under_budget` or any amount taken from a member's private budget, and the booking's frozen reasons and the venue request carry none | `pbp68` |
 | `bookings` | **Changed.** Adds `handoff_id`, `reasons` (the frozen copy) and `occasion_line` | `pbp69` |
 | `ranking.trending_lists`, `ranking.trending_entries`, `good_for_evidence`, `good_for_levels` | **Changed.** Kind allows `activity` (`activities`, doc `20`) | `pbp119` |
 | `wh_export.good_for_levels` | **New** warehouse view: item, tag, level, counts. No voice, no link | `pbp41` |
@@ -443,11 +443,11 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `GET /staff/trending`, `POST /staff/trending/:entryId/decision` (`pltrend`) | **Changed.** Show the window lists and the jump hold | As built | `pbp33` |
 | `POST /staff/trending/booked-out-optouts`, `DELETE /staff/trending/booked-out-optouts/:placeId` | **New.** A venue's opt-out of the booked-out line | Staff: ops, founder | `pbp34` |
 | `POST /handoffs` | **New.** Part 8 | Members | `pbp68` |
-| `GET /handoffs/:handoffId` | **New.** Your own hand-off; another person's or an ended one is refused | Members | `pbp68` |
+| `GET /handoffs/:handoffId` | **New.** Your own hand-off; another person's or an ended one is refused. Never returns `hardLimits` (part 8; test in the `handoffs` row) | Members | `pbp68` |
 | `POST /handoffs/:handoffId/booking-draft` | **New.** The booking agent's draft from the hand-off (or from one of its alternates). The approval and send routes are unchanged | Members | `pbp69` |
 | `POST /takes`, `PATCH /takes/:takeId` | **Unchanged.** The chip row writes tag slugs into `tags`, which already takes shared slugs | Members | `pbp58` |
 | `POST /me/account-deletion` | **Changed.** Also deletes the person's reports, hand-offs, `full_replies` rows and evidence keyed to them (part 9) | Members | `pbp41`, `pbp34`, `pbp68` |
-| `GET /me/data-export` | **Changed.** Includes the person's reports and hand-offs | Members | `pbp41`, `pbp68` |
+| `GET /me/data-export` | **Changed.** Includes the person's reports and hand-offs, without `hardLimits` | Members | `pbp41`, `pbp68` |
 
 ### Jobs
 
@@ -533,12 +533,11 @@ reasons:
   trend.booked_out   "Booked out last Saturday. Book ahead."   (Plansy booking requests, Sat 5 Dec)
 goodFor: big_groups Strong · trend: tonight #1
 alternates: Baobab Terrace, Kito Grill
-hardLimits: budget
 occasionLine: "It's a birthday."
 expiresAt: 18:34
 ```
 
-- "2 friends are going" is not in it: a personal reason never is.
+- "2 friends are going" is not in it: a personal reason never is. `hardLimits` (here: budget) is kept on the server and does not appear in the hand-off she or anyone reads. The card's "Under your KES 2,000 a head" is not in it either: it is a card reason, not one of the four.
 - She leaves the occasion line in and taps **Send request**. The venue says yes at 18:20. One `booking` signal is written for "Mvua", and a family 3 row (a party of 8). The Booked pass shows the four reasons word for word, "when you picked it, Fri 18:04".
 
 **A2. A `full` reply, then the alternate.** Kevin, Saturday 12 Dec, 12:30: "date night tonight in kilimani, somewhere quiet".

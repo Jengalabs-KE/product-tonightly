@@ -370,8 +370,13 @@ def cmd_seed_probe(args) -> int:
     It needs no key and no database."""
     from .seedprobe import Seed, load_sites, probe_sites, write_proposal
 
+    out_path = Path(args.out).resolve()
+    if any(a == "ops" and b == "sources" for a, b in zip(out_path.parts, out_path.parts[1:])):
+        print("Seed finder: the proposal file is never written inside ops/sources. Pick another --out.", file=sys.stderr)
+        return 2
+    left_out: list[str] = []
     try:
-        seeds = load_sites(args.sites_file or [])
+        seeds = load_sites(args.sites_file or [], left_out)
     except OSError as e:
         print(f"Seed finder: cannot read the site list ({e}).", file=sys.stderr)
         return 2
@@ -400,6 +405,10 @@ def cmd_seed_probe(args) -> int:
           f"{c['social_handles']} social handles (text only); {c['refused_links']} links to refused hosts dropped.")
     for line in report.lines():
         print(f"  {line}")
+    if left_out or c["errors"]:
+        print(f"Left out of the list (not a web address): {len(left_out)}. Sites that failed with an error: {c['errors']}.")
+    for line in left_out:
+        print(f"  left out {line}")
     print(f"Proposal file: {out} ({c['rows']} rows, all switched off). Nothing was enabled.")
     return 0
 

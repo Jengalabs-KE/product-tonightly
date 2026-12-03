@@ -237,8 +237,8 @@ def test_waits_between_requests_to_one_host():
 def test_network_is_shut_in_tests():
     # The default transport would go to the real network; the suite's guard stops it.
     fetcher = PoliteFetcher(optout=OptOutList(), min_interval=0, sleep=lambda s: None)
-    with pytest.raises(NetworkInTest):
-        probe_site("https://kilimani-bistro.example/", fetcher)
+    site = probe_site("https://kilimani-bistro.example/", fetcher)
+    assert (site.status, site.reason_kind) == ("skipped", "error") and NetworkInTest.__name__ in site.skipped_because
 
 
 def test_no_model_key_or_database_is_used(monkeypatch):
@@ -265,9 +265,12 @@ def test_no_model_key_or_database_is_used(monkeypatch):
 
 REFUSED = {
     "google-host": ["google.com", "www.google.com", "maps.google.co.ke", "calendar.google.com", "google.de", "google.com.ng",
-                    "sites.google.com", "goo.gl", "maps.app.goo.gl", "g.co", "g.page", "lh3.googleusercontent.com", "youtu.be"],
+                    "sites.google.com", "goo.gl", "maps.app.goo.gl", "g.co", "g.page", "lh3.googleusercontent.com", "youtu.be",
+                    "calendar.app.google", "share.google", "forms.gle", "goo.gle", "blogger.com", "www.blogger.com",
+                    "some-venue.blogspot.com", "some-venue.blogspot.co.ke", "feeds.feedburner.com"],
     "social-host": ["instagram.com", "www.facebook.com", "m.facebook.com", "fb.me", "fb.com", "vm.tiktok.com", "x.com",
-                    "twitter.com", "t.co", "threads.net", "www.threads.com"],
+                    "twitter.com", "t.co", "threads.net", "www.threads.com", "ig.me", "lnkd.in", "www.linkedin.com",
+                    "ke.linkedin.com"],
 }
 
 
@@ -278,7 +281,8 @@ def test_refused_hosts_are_named(kind):
 
 
 @pytest.mark.parametrize("host", ["kilimani-bistro.example", "googleplex-cafe.example", "notgoogle.com", "google-fans.example",
-                                  "at.co.ke", "mygoo.gl.example", "xx.com", "fb.me.example"])
+                                  "at.co.ke", "mygoo.gl.example", "xx.com", "fb.me.example",
+                                  "google.example.org", "bugle.example", "big.me", "blogspot.example"])
 def test_look_alike_hosts_are_not_refused(host):
     assert refused_host(host) is None
 
@@ -400,3 +404,183 @@ def test_robots_txt_that_fails_on_the_network_skips_the_host():
     site = probe_site("https://timeout-venue.example/", fetcher)
     assert (site.status, site.reason_kind) == ("skipped", "robots-unreadable")
     assert calls == ["https://timeout-venue.example/robots.txt"]
+
+
+# ---------------------------------------------------------------- fix round 1
+
+def pages(table: dict, calls: list | None = None):
+    """A transport from {url: Response fields, text, or an exception to raise}; anything else is a 404."""
+
+    def transport(url, headers, timeout):
+        if calls is not None:
+            calls.append(url)
+        entry = table.get(url)
+        if isinstance(entry, Exception):
+            raise entry
+        if entry is None:
+            return Response(url=url, status=404, text="", final_url=url)
+        if isinstance(entry, str):
+            entry = {"text": entry}
+        return Response(url=url, final_url=url, **{"status": 200, "text": "", "content_type": "text/html", **entry})
+
+    return transport
+
+
+def run(table: dict, seeds: list):
+    calls: list[str] = []
+    fetcher = PoliteFetcher(transport=pages(table, calls), optout=OptOutList(), min_interval=0, sleep=lambda s: None)
+    return probe_sites(seeds, fetcher, NOW), calls
+
+
+FEED = '<link rel="alternate" type="application/rss+xml" href="/feed">'
+
+
+@pytest.mark.parametrize("target", ["https://calendar.app.google/abc", "https://forms.gle/abc", "https://lnkd.in/abc",
+                                    "https://some-venue.blogspot.com/"])
+def test_a_redirect_to_a_dot_google_or_short_link_host_is_stopped_before_any_request(target):
+    report, calls = run({"https://v.example/": {"status": 302, "location": target}}, ["https://v.example/"])
+    (site,) = report.sites
+    assert site.status == "skipped" and site.reason_kind in ("google-host", "social-host")
+    assert calls == ["https://v.example/robots.txt", "https://v.example/"]
+
+
+def test_feed_links_on_the_newly_refused_hosts_are_dropped_and_counted():
+    html = ('<a href="https://calendar.app.google/x.ics">a</a><a href="https://goo.gle/feed.rss">b</a>'
+            '<a href="https://venue.blogspot.com/feeds/posts/default.atom">c</a><a href="https://lnkd.in/x.rss">d</a>'
+            '<a href="https://www.linkedin.com/company/some-venue">e</a><a href="/own.ics">f</a>')
+    report, calls = run({"https://v.example/": html}, ["https://v.example/", "https://forms.gle/abc", "https://ig.me/somevenue"])
+    site = report.sites[0]
+    assert [f["url"] for f in site.feeds] == ["https://v.example/own.ics"] and site.refused_links == 4
+    assert [s.reason_kind for s in report.sites[1:]] == ["google-host", "social-host"]
+    assert calls == ["https://v.example/robots.txt", "https://v.example/"]
+    assert [r["feed_url"] for r in report.rows()] == ["https://v.example/own.ics"]
+
+
+BAD_PAGES = {
+    "template-link": '<a href="http://[your-link]">Follow us</a><a href="https://[x">x</a>' + FEED,
+    "bad-base": '<base href="http://[x">' + FEED,
+    "bad-same-as": '<script type="application/ld+json">{"@type":"Restaurant","sameAs":["http://[x","https://www.instagram.com/good.venue/"],'
+                   '"url":"http://[y"}</script><script type="application/ld+json">{"@type":"Event","name":"Quiz","url":"http://[z"}</script>' + FEED,
+}
+
+
+@pytest.mark.parametrize("case", list(BAD_PAGES))
+def test_a_malformed_link_on_a_page_does_not_stop_the_site_or_the_run(case, tmp_path):
+    table = {"https://odd.example/": BAD_PAGES[case], "https://next.example/": FEED}
+    report, _ = run(table, ["https://odd.example/", "https://next.example/"])
+    odd, nxt = report.sites
+    assert odd.status == "proposed" and [f["url"] for f in odd.feeds] == ["https://odd.example/feed"]
+    assert nxt.status == "proposed" and [f["url"] for f in nxt.feeds] == ["https://next.example/feed"]
+    if case == "bad-same-as":
+        assert [h["handle"] for h in odd.social_handles] == ["good.venue"]
+        assert [(e["name"], e["url"]) for e in odd.event_blocks] == [("Quiz", None)]
+    assert json.loads(write_proposal(report, tmp_path / "p.json").read_text())["counts"]["probed"] == 2
+
+
+def test_a_bad_seed_address_is_skipped_and_the_run_goes_on(tmp_path):
+    listing = tmp_path / "list.csv"
+    listing.write_text("source_name,site_url\nA,https://one.example\nB,https://[venue\nC,https://two.example\n")
+    left_out: list[str] = []
+    seeds = load_sites([listing], left_out)  # the list reader leaves the broken row out and says so
+    assert [s.name for s in seeds] == ["A", "C"] and len(left_out) == 1 and "[venue" in left_out[0]
+    table = {"https://one.example/": FEED, "https://two.example/": FEED}
+    bad = [Seed(url="https://[venue", name="B"), "https://[again", "http://[x]/"]  # handed straight to the finder
+    report, calls = run(table, seeds[:1] + bad + seeds[1:])
+    assert [(s.status, s.reason_kind) for s in report.sites] == [
+        ("proposed", ""), ("skipped", "unreachable"), ("skipped", "unreachable"), ("skipped", "unreachable"), ("proposed", "")]
+    assert report.sites[1].skipped_because == "not a web address" and report.sites[1].source_name == "B"
+    assert not [u for u in calls if "[" in u]
+    data = json.loads(write_proposal(report, tmp_path / "p.json").read_text())
+    assert data["counts"]["feeds"] == 2 and len(data["sites"]) == 5
+
+
+@pytest.mark.parametrize("where", ["https://odd.example/robots.txt", "https://odd.example/"])
+def test_an_unexpected_transport_error_skips_that_site_only(where, tmp_path):
+    table = {"https://first.example/": FEED, where: LookupError("unknown encoding: x-odd"), "https://last.example/": FEED}
+    calls: list[str] = []
+    transport = pages(table, calls)
+    fetcher = PoliteFetcher(transport=transport, optout=OptOutList(), min_interval=0, sleep=lambda s: None)
+    report = probe_sites(["https://first.example/", "https://odd.example/", "https://last.example/"], fetcher, NOW)
+    assert [s.status for s in report.sites] == ["proposed", "skipped", "proposed"]
+    odd = report.sites[1]
+    assert odd.reason_kind == "error" and "LookupError" in odd.skipped_because and odd.feeds == []
+    assert report.counts()["errors"] == 1 and any("odd.example" in line for line in report.lines())
+    assert fetcher.transport is transport  # the finder's wrapper is taken off again after an error
+    assert "https://last.example/" in calls
+    assert json.loads(write_proposal(report, tmp_path / "p.json").read_text())["counts"]["feeds"] == 2
+
+
+@pytest.mark.parametrize("answer", [
+    {"content_type": "text/html", "text": "<!DOCTYPE html><head><title>App</title></head><body>Hello</body>"},
+    {"content_type": "text/plain", "text": "﻿\n  <!doctype html><title>App</title>"},
+    {"content_type": "", "text": "<head><title>App</title></head>"},
+    {"content_type": "text/plain", "text": "<div id=app></div>"},
+])
+def test_a_web_page_in_place_of_robots_txt_is_unreadable_whatever_it_claims_to_be(answer):
+    report, calls = run({"https://v.example/robots.txt": answer, "https://v.example/": FEED}, ["https://v.example/"])
+    assert (report.sites[0].status, report.sites[0].reason_kind) == ("skipped", "robots-unreadable")
+    assert calls == ["https://v.example/robots.txt"]
+
+
+def test_a_plain_robots_txt_with_a_comment_or_a_byte_order_mark_is_read():
+    robots = {"content_type": "text/plain", "text": "﻿# rules\nUser-agent: *\nDisallow: /private/\n"}
+    report, _ = run({"https://v.example/robots.txt": robots, "https://v.example/": FEED}, ["https://v.example/"])
+    assert report.sites[0].status == "proposed" and report.sites[0].robots["state"] == "read"
+
+
+def test_csv_rows_with_a_bare_or_upper_case_address_are_read_and_the_rest_are_reported(tmp_path, caplog):
+    caplog.set_level(logging.WARNING, logger="discovery.seedprobe")
+    listing = tmp_path / "list.csv"
+    listing.write_text("source_name,kind,site_url\nC,venue,www.bare.example\nD,venue,HTTPS://Upper.example/Path\n"
+                       "E,venue,ask at the desk\nF,venue,\nG,venue,bare.example/whats-on\n")
+    text = tmp_path / "more.txt"
+    text.write_text("plain.example\nnot an address\n")
+    left_out: list[str] = []
+    seeds = load_sites([listing, text], left_out)
+    assert [s.url for s in seeds] == ["https://www.bare.example", "HTTPS://Upper.example/Path", "https://bare.example/whats-on",
+                                      "https://plain.example"]
+    assert len(left_out) == 2 and "E" in left_out[0] and "ask at the desk" in left_out[0] and "not an address" in left_out[1]
+    assert caplog.text.count("left out") == 2
+    table = {"https://upper.example/Path": FEED}
+    report, calls = run(table, seeds[1:2])
+    assert report.sites[0].status == "proposed" and report.sites[0].site == "https://upper.example/Path"
+
+
+def test_an_alternate_link_with_a_general_xml_type_is_a_feed_when_its_address_says_so():
+    html = ('<link rel="alternate" type="text/xml" href="/feed.rss"><link rel="alternate" type="application/xml" href="/feed/">'
+            '<link rel="alternate" href="/events.ics"><link rel="alternate" type="application/xml" href="/sitemap.xml">'
+            '<link rel="alternate" hreflang="sw" type="text/html" href="/sw/feed"><link rel="alternate" type="application/json" href="/x.rss">')
+    report, _ = run({"https://v.example/": html}, ["https://v.example/"])
+    assert [(f["url"], f["kind"]) for f in report.sites[0].feeds] == [
+        ("https://v.example/events.ics", "ical"), ("https://v.example/feed.rss", "rss"), ("https://v.example/feed/", "rss")]
+
+
+def test_robots_txt_that_redirects_to_another_path_is_read_and_the_site_is_kept():
+    table = {"https://v.example/robots.txt": {"status": 301, "location": "/static/robots.txt"},
+             "https://v.example/static/robots.txt": {"content_type": "text/plain",
+                                                     "text": "User-agent: *\nDisallow: /private/\nSitemap: /events-sitemap.xml\n"},
+             "https://v.example/": FEED + '<a href="/private/members.ics">m</a>'}
+    report, calls = run(table, ["https://v.example/"])
+    (site,) = report.sites
+    assert site.status == "proposed" and site.robots["state"] == "read"
+    assert [(f["url"], f["robots_allows"]) for f in site.feeds] == [
+        ("https://v.example/feed", True), ("https://v.example/private/members.ics", False)]
+    assert [m["url"] for m in site.event_sitemaps] == ["https://v.example/events-sitemap.xml"]
+    assert calls == ["https://v.example/robots.txt", "https://v.example/static/robots.txt", "https://v.example/"]
+
+
+def test_a_redirect_that_spells_the_host_in_capitals_is_still_one_host():
+    table = {"https://v.example/": {"status": 301, "location": "https://WWW.V.example/"},
+             "https://WWW.V.example/robots.txt": {"content_type": "text/plain", "text": "User-agent: *\nAllow: /\n"},
+             "https://WWW.V.example/": FEED}
+    report, _ = run(table, ["https://v.example/"])
+    (site,) = report.sites
+    assert site.status == "proposed", site.skipped_because
+    assert site.robots["state"] == "read" and [f["url"] for f in site.feeds] == ["https://www.v.example/feed"]
+
+
+def test_a_robots_txt_redirect_that_ends_at_a_web_page_is_unreadable_and_the_page_is_not_asked_for():
+    table = {"https://v.example/robots.txt": {"status": 302, "location": "/welcome"},
+             "https://v.example/welcome": "<!doctype html><title>Welcome</title>", "https://v.example/": FEED}
+    report, calls = run(table, ["https://v.example/"])
+    assert report.sites[0].reason_kind == "robots-unreadable" and "https://v.example/" not in calls

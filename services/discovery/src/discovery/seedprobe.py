@@ -53,8 +53,19 @@ MAX_HTML = 2_000_000  # characters of one page that are parsed
 # Hosts the finder never asks and never proposes, on top of fetch.SOCIAL_HOSTS (repo rule 1).
 GOOGLE_NAME = re.compile(r"(?:^|\.)google\.(?:[a-z]{2,}|com?\.[a-z]{2})$")
 GOOGLE_HOSTS = ("goo.gl", "g.co", "g.page", "googleusercontent.com", "googleapis.com", "withgoogle.com",
-                "gstatic.com", "youtube.com", "youtu.be", "blogspot.com", "feedburner.com")
-SOCIAL_SHORT_HOSTS = ("t.co", "fb.watch", "instagr.am", "m.me", "messenger.com")
+                "gstatic.com", "youtube.com", "youtu.be", "blogspot.com", "blogger.com", "feedburner.com")
+# Whole name endings that belong to Google: anything under them is refused (calendar.app.google, forms.gle, goo.gle).
+GOOGLE_ENDINGS = ("google", "gle", "goog", "youtube")
+BLOGSPOT_NAME = re.compile(r"(?:^|\.)blogspot\.(?:[a-z]{2,3}|com?\.[a-z]{2})$")  # blogspot.co.ke and the like
+SOCIAL_SHORT_HOSTS = ("t.co", "fb.watch", "instagr.am", "ig.me", "m.me", "messenger.com", "lnkd.in")
+
+
+def _host(url: str | None) -> str:
+    """The host name in a URL, lower case; '' when there is none or the address is malformed."""
+    try:
+        return (urlsplit(url or "").hostname or "").lower()
+    except ValueError:
+        return ""
 
 
 def refused_host(host: str | None) -> str | None:
@@ -62,7 +73,8 @@ def refused_host(host: str | None) -> str | None:
     h = (host or "").strip("[]").lower().rstrip(".")
     if is_social_host(h) or any(h == s or h.endswith("." + s) for s in SOCIAL_SHORT_HOSTS):
         return "social-host"
-    if GOOGLE_NAME.search(h) or any(h == s or h.endswith("." + s) for s in GOOGLE_HOSTS):
+    if (GOOGLE_NAME.search(h) or BLOGSPOT_NAME.search(h) or h.rsplit(".", 1)[-1] in GOOGLE_ENDINGS
+            or any(h == s or h.endswith("." + s) for s in GOOGLE_HOSTS)):
         return "google-host"
     return None
 
@@ -179,8 +191,11 @@ def _short(text: Any, limit: int = MAX_NAME) -> str | None:
 
 def _feed_kind(link: dict[str, str] | None, href: str, url: str) -> str | None:
     t = (link or {}).get("type", "").split(";")[0].strip().lower()
-    if link is not None and (t in FEED_TYPES or "alternate" in link.get("rel", "").lower().split()):
-        return FEED_TYPES.get(t)  # a <link rel=alternate>, or an anchor that names its type
+    if t in FEED_TYPES:
+        return FEED_TYPES[t]  # a <link rel=alternate>, or an anchor, that names its type
+    if link is not None and "alternate" in link.get("rel", "").lower().split() and t and "xml" not in t:
+        return None  # another kind of alternate (a translation, a print page): not a feed
+
     if re.match(r"webcals?:", href.strip(), re.I):
         return "ical"
     parts = urlsplit(url)
@@ -201,8 +216,11 @@ def social_handle(url: str) -> tuple[str, str] | None:
     """(platform, handle) for a business profile URL, or None for share buttons, posts and the like.
 
     Works on the text of the link only; nothing is fetched."""
-    parts = urlsplit(url if "://" in url else f"https://{url}")
-    host = (parts.hostname or "").lower()
+    try:
+        parts = urlsplit(url if "://" in url else f"https://{url}")
+        host = (parts.hostname or "").lower()
+    except ValueError:  # a malformed link, for example an unfilled template
+        return None
     platform = next((p for d, p in SOCIAL_PLATFORMS if host == d or host.endswith("." + d)), None)
     if platform is None:
         return None
@@ -254,7 +272,7 @@ class SiteResult:
     kind: str = ""
     status: str = "proposed"          # proposed | skipped
     skipped_because: str = ""         # why (only when skipped)
-    reason_kind: str = ""             # social-host | google-host | robots-unreadable | robots-disallows | blocked | opted-out | unreachable | not-html
+    reason_kind: str = ""             # social-host | google-host | robots-unreadable | robots-disallows | blocked | opted-out | unreachable | not-html | error
     final_url: str = ""
     robots: dict[str, Any] = field(default_factory=dict)
     feeds: list[dict[str, Any]] = field(default_factory=list)
@@ -301,6 +319,12 @@ class SiteResult:
 REDIRECTS = (301, 302, 303, 307, 308)
 
 
+def _key(url: str) -> str:
+    """A URL with scheme and host in lower case, so one host is one host however a redirect spells it."""
+    p = urlsplit(url)
+    return p._replace(scheme=p.scheme.lower(), netloc=p.netloc.lower(), fragment="").geturl()
+
+
 class _Watch:
     """Sits on the polite fetcher's transport for the length of a run. fetch.py is not changed.
 
@@ -316,6 +340,7 @@ class _Watch:
         self.original = fetcher.transport
         self.answers: dict[str, Response | None] = {}  # robots.txt URL -> its answer (None: no answer at all)
         self.refused: list[str] = []                   # URLs stopped here before any request
+        self.hops: set[str] = set()                    # where a robots.txt redirect points: also a robots.txt answer
         self.depth = 0
 
     def __enter__(self) -> "_Watch":
@@ -331,37 +356,43 @@ class _Watch:
         return False
 
     def _transport(self, url: str, headers: dict[str, str], timeout: float) -> Response:
-        kind = refused_host(urlsplit(url).hostname)
+        kind = refused_host(_host(url))
         if kind:
             self.refused.append(url)
             raise Blocked(f"{url}: {REFUSED_WHY[kind]}")
-        is_robots = urlsplit(url).path == "/robots.txt"
+        key = _key(url)
+        is_robots = key in self.hops or urlsplit(url).path == "/robots.txt"
         try:
             resp = self.original(url, headers, timeout)
         except Exception:
             if is_robots:
-                self.answers[url] = None
+                self.answers[key] = None
             raise
         if is_robots:
-            self.answers[url] = resp
+            self.answers[key] = resp
+            if resp.status in REDIRECTS and resp.location:
+                try:
+                    self.hops.add(_key(urljoin(url, resp.location)))
+                except ValueError:
+                    pass
             if resp.status == 200 and robots_state(resp) == "unreadable":
                 # A web page where robots.txt should be: the fetcher would read it as "no rules".
                 # Stop here, so the site's page is not asked for.
                 raise FetchError(f"{url}: not a robots.txt (a web page)")
         return resp
 
-    def asked(self, origin: str) -> bool:
-        return f"{origin}/robots.txt" in self.answers
-
     def robots(self, origin: str) -> tuple[str, Response | None]:
         """(state, answer) for a host's robots.txt, following the redirects the fetcher followed."""
-        url = f"{origin}/robots.txt"
+        url = _key(f"{origin}/robots.txt")
         for _ in range(7):
             resp = self.answers.get(url)
             if resp is None:
                 return "unreadable", None
             if resp.status in REDIRECTS and resp.location:
-                url = urljoin(url, resp.location)
+                try:
+                    url = _key(urljoin(url, resp.location))
+                except ValueError:
+                    return "unreadable", None
                 continue
             return robots_state(resp), resp
         return "unreadable", None
@@ -372,9 +403,8 @@ def robots_state(resp: Response | None) -> str:
     if resp is None:
         return "unreadable"  # no answer: network error, or never asked
     if resp.status == 200:
-        ctype = (resp.content_type or "").lower()
-        if "html" in ctype and "<html" in (resp.text or "")[:2000].lower():
-            return "unreadable"  # a web page where robots.txt should be
+        if (resp.text or "").lstrip("\ufeff \t\r\n").startswith("<"):
+            return "unreadable"  # a web page where robots.txt should be, whatever content type it claims
         return "read"
     if resp.status in (404, 410):
         return "none"
@@ -382,10 +412,25 @@ def robots_state(resp: Response | None) -> str:
 
 
 def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = None) -> SiteResult:
-    """Look at one site. `watch` is shared by a whole run, so a host's robots.txt is asked for once."""
+    """Look at one site. `watch` is shared by a whole run, so a host's robots.txt is asked for once.
+
+    It never raises for anything a site or a seed list can do: a bad address or an unexpected error becomes a
+    skipped result with the reason, so one odd site cannot stop a run."""
     seed = seed if isinstance(seed, Seed) else Seed(url=seed)
-    start = _site_url(seed.url.strip())
-    res = SiteResult(site=start, host=host_of(start), source_name=seed.name, kind=seed.kind)
+    raw = seed.url.strip()
+    try:
+        start = _site_url(raw)
+        res = SiteResult(site=start, host=host_of(start), source_name=seed.name, kind=seed.kind)
+    except ValueError:
+        return _skip(SiteResult(site=raw, host="", source_name=seed.name, kind=seed.kind), "unreachable", "not a web address")
+    try:
+        return _probe(res, start, fetcher, watch)
+    except Exception as e:  # noqa: BLE001 (the run goes on; this site proposes nothing)
+        blank = SiteResult(site=start, host=res.host, source_name=seed.name, kind=seed.kind)
+        return _skip(blank, "error", f"could not be read ({type(e).__name__}: {str(e)[:200]})")
+
+
+def _probe(res: SiteResult, start: str, fetcher: PoliteFetcher, watch: _Watch | None) -> SiteResult:
     start_host = urlsplit(start).hostname or ""
     refused = refused_host(start_host)
     if refused:
@@ -402,7 +447,7 @@ def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = 
             page = fetcher.get(start)
         except FetchError as e:  # Blocked, SourceBlocked, HostResting, PageRefused, 404, network
             if len(watch.refused) > before:
-                kind = refused_host(urlsplit(watch.refused[-1]).hostname) or "blocked"
+                kind = refused_host(_host(watch.refused[-1])) or "blocked"
                 return _skip(res, kind, f"leads to {REFUSED_WHY.get(kind, 'a host that is never fetched')}")
             unreadable = [u for u, r in watch.answers.items()
                           if (u not in known or host_of(u) == res.host) and (r is None or (r.status not in REDIRECTS and robots_state(r) == "unreadable"))]
@@ -413,8 +458,8 @@ def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = 
             return _skip(res, _kind_of(str(e)), str(e))
 
     final = _site_url(page.final_url or start)
-    if refused_host(urlsplit(final).hostname):
-        return _skip(res, refused_host(urlsplit(final).hostname) or "blocked", "leads to a host that is never fetched")
+    if refused_host(_host(final)):
+        return _skip(res, refused_host(_host(final)) or "blocked", "leads to a host that is never fetched")
     # The rules of the host that served the page, and of the host we first asked, must both be readable.
     state, robots = watch.robots(_origin(final))
     first_state = watch.robots(_origin(start))[0] if _origin(start) != _origin(final) else state
@@ -438,7 +483,7 @@ def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = 
         parsed.close()
     except Exception as e:  # noqa: BLE001 (a broken page proposes what was read before it broke)
         log.warning("seed finder: %s did not parse cleanly (%s)", final, type(e).__name__)
-    base = urljoin(final, parsed.base) if parsed.base else final
+    base = (_clean_url(final, parsed.base) if parsed.base else None) or final  # a broken <base> is ignored
     nodes = extract_jsonld(html)
     site_host = host_of(final)
     optout = getattr(fetcher, "optout", None)
@@ -446,7 +491,9 @@ def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = 
     def keep(u: str | None) -> bool:
         if not u:
             return False
-        host = urlsplit(u).hostname or ""
+        host = _host(u)
+        if not host:
+            return False
         if refused_host(host):
             res.refused_links += 1
             return False
@@ -579,6 +626,7 @@ class ProbeReport:
             "refused_social": sum(1 for s in self.sites if s.reason_kind == "social-host"),
             "refused_google": sum(1 for s in self.sites if s.reason_kind == "google-host"),
             "robots_unreadable": sum(1 for s in self.sites if s.reason_kind == "robots-unreadable"),
+            "errors": sum(1 for s in self.sites if s.reason_kind == "error"),
             "feeds": sum(len(s.feeds) for s in ok),
             "event_blocks": sum(len(s.event_blocks) for s in ok),
             "event_sitemaps": sum(len(s.event_sitemaps) for s in ok),
@@ -619,9 +667,12 @@ def probe_sites(seeds: Iterable[str | Seed], fetcher: PoliteFetcher, now: dateti
         seed = seed if isinstance(seed, Seed) else Seed(url=seed)
         if not seed.url.strip():
             continue
-        parts = urlsplit(_site_url(seed.url.strip()))
-        key = (host_of(parts.geturl()), parts.path.rstrip("/"), parts.query)
-        if not key[0] or key in seen:
+        try:
+            parts = urlsplit(_site_url(seed.url.strip()))
+            key = (host_of(parts.geturl()), parts.path.rstrip("/"), parts.query)
+        except ValueError:
+            key = ("", seed.url.strip(), "")  # a malformed address: probe_site records it as skipped
+        if key in seen or not (key[0] or key[1]):
             continue
         seen.add(key)
         report.sites.append(probe_site(seed, fetcher, watch))
@@ -641,7 +692,18 @@ def write_proposal(report: ProbeReport, out: Path) -> Path:
 URL_COLUMNS = ("site_url", "website", "url", "url_or_handle")
 
 
-def load_sites(files: Iterable[Path | str]) -> list[Seed]:
+WEB_ADDRESS = re.compile(r"(?:https?://)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}(?::\d+)?(?:[/?#]\S*)?$", re.I)
+
+
+def _address(text: str) -> str | None:
+    """A web address as written in a list, with https:// put in front of a bare name; None for anything else."""
+    text = text.strip()
+    if not WEB_ADDRESS.match(text):
+        return None
+    return text if re.match(r"https?://", text, re.I) else f"https://{text}"
+
+
+def load_sites(files: Iterable[Path | str], left_out: list[str] | None = None) -> list[Seed]:
     """Known websites, from the files named on the command line. Nothing is read from a fixed place.
 
     - A CSV with a `site_url`, `website`, `url` or `url_or_handle` column (the feed seed list
@@ -651,7 +713,9 @@ def load_sites(files: Iterable[Path | str]) -> list[Seed]:
     - A CSV with a `db_type` column (the main source list): only rows of type `venue` that are not switched
       off. Ticket sites, datasets and social rows are not venue websites.
     - Any other file: one address per line; `#` starts a comment.
-    Rows that are not a web address are left out. A missing file is an error."""
+    A bare name (`www.venue.example`) gets https:// in front, in either kind of file. A row or line that has
+    something in its address column that is not a web address is left out, logged, and added to `left_out`.
+    A row with no address at all is passed over silently. A missing file is an error."""
     seeds: list[Seed] = []
     for f in files:
         p = Path(f)
@@ -661,12 +725,26 @@ def load_sites(files: Iterable[Path | str]) -> list[Seed]:
                     if "db_type" in row and (row.get("db_type") != "venue" or (row.get("switch") or "").strip() == "off"):
                         continue
                     u = next(((row.get(k) or "").strip() for k in URL_COLUMNS if (row.get(k) or "").strip()), "")
-                    if re.match(r"https?://\S+$", u):
-                        seeds.append(Seed(url=u, name=(row.get("source_name") or row.get("name") or "").strip(),
-                                          kind=(row.get("kind") or "").strip()))
+                    if not u:
+                        continue
+                    name = (row.get("source_name") or row.get("name") or "").strip()
+                    if _address(u):
+                        seeds.append(Seed(url=_address(u) or u, name=name, kind=(row.get("kind") or "").strip()))
+                    else:
+                        _left_out(left_out, f"{p.name}: {name or 'a row'}: {u[:80]!r} is not a web address")
         else:
             for line in p.read_text(encoding="utf-8").splitlines():
                 line = line.split("#", 1)[0].strip()
-                if line and " " not in line:
-                    seeds.append(Seed(url=line if "://" in line else f"https://{line}"))
+                if not line:
+                    continue
+                if _address(line):
+                    seeds.append(Seed(url=_address(line) or line))
+                else:
+                    _left_out(left_out, f"{p.name}: {line[:80]!r} is not a web address")
     return seeds
+
+
+def _left_out(left_out: list[str] | None, why: str) -> None:
+    log.warning("seed finder left out %s", why)
+    if left_out is not None:
+        left_out.append(why)

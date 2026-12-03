@@ -92,3 +92,17 @@ def test_seed_probe_cli_needs_a_site_list_and_reads_no_fixed_file(tmp_path, caps
     assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--out", str(out)]) == 2
     assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--sites-file", str(tmp_path / "missing.csv"), "--out", str(out)]) == 2
     assert not out.exists() and "no sites" in capsys.readouterr().err
+
+
+def test_seed_probe_cli_never_writes_inside_the_source_lists_and_reports_rows_left_out(tmp_path, capsys):
+    target = tmp_path / "ops" / "sources" / "seed-proposals.json"
+    assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--site", "kilimani-bistro.example", "--out", str(target)]) == 2
+    assert not target.exists() and not target.parent.exists() and "ops/sources" in capsys.readouterr().err
+    listing = tmp_path / "list.csv"
+    listing.write_text("source_name,site_url\nA,kilimani-bistro.example\nB,ask at the desk\nC,https://[venue\n")
+    out = tmp_path / "p.json"
+    assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--sites-file", str(listing), "--out", str(out), "--now", NOW]) == 0
+    text = capsys.readouterr().out
+    assert "Seed finder: 1 sites, 1 read, 0 skipped" in text
+    assert "Left out of the list (not a web address): 2." in text and "'ask at the desk'" in text and "[venue" in text
+    assert json.loads(out.read_text())["counts"]["probed"] == 1

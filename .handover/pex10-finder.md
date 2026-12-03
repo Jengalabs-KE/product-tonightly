@@ -35,7 +35,7 @@ Run from `services/discovery` (virtualenv inside the worktree, Python 3.13, with
 PYTHONPATH=src .venv/bin/pytest tests/test_seedprobe.py tests/test_cli.py
 ```
 
-Result: **48 passed, 0 failed** (41 in `test_seedprobe.py`, 7 in `test_cli.py`). Offline: the suite's network guard is on, pages come from fixtures.
+Result after fix round 1: **74 passed, 0 failed** (66 in `test_seedprobe.py`, 8 in `test_cli.py`). Before the fix round: 48 passed. Offline: the suite's network guard is on, pages come from fixtures.
 
 Not run: the full suite, database tests, Docker, any live probe, CI. Lint and type check: the service has no ruff or mypy set up, and neither is installed; both files compile (`py_compile`).
 
@@ -57,8 +57,25 @@ Not run: the full suite, database tests, Docker, any live probe, CI. Lint and ty
 - A sitemap is proposed only when its address looks like an events sitemap (`event`, `calendar`, `whats-on`, `agenda`, `gigs`, `shows`). A plain `sitemap.xml` is not proposed, and no sitemap is opened.
 - Feeds are not opened, so a proposed RSS feed may be site news with no events. The approver, or pex11, must check.
 - Many venues publish their calendar as a public Google Calendar file, and some feeds sit on FeedBurner. These are dropped under the never-Google rule and only counted. If Nilay wants them, that is a decision, not a code fix.
-- A robots.txt that redirects to a different path, or to a host name in mixed case, is treated as unreadable (safe side).
 - The finder puts its refuse list and its robots.txt memory on the fetcher's transport for the length of a run and takes it off after. `fetch.py` itself still does not refuse Google hosts for other callers.
 - The proposal is JSON. pex11 (`seedapply.py`) has to read `rows` where `approved` is true; how a person marks a row approved is pex11's to settle.
 - Never run against the live web. The first live run belongs on the server (pex11 or pex62).
 - Leftover work from the stopped run in `~/Work/scratch/2026-12-03-mac-api-lane/wt/pex10-build-mac` is untouched and can be removed.
+
+## Fix round 1
+
+Answers `.review/pex10-r1.md` (2 majors, 5 minors). All seven are fixed. Tests now: **74 passed, 0 failed** (66 in `test_seedprobe.py`, 8 in `test_cli.py`), same command as above with `-q`.
+
+| Finding | What changed | Test |
+| --- | --- | --- |
+| 1 (major) refuse-list gaps | Rule by name ending: any host under `.google`, `.gle`, `.goog` or `.youtube` is refused (covers `calendar.app.google`, `share.google`, `forms.gle`, `goo.gle`). Added `blogger.com`, every `blogspot.<country>` name, `ig.me`, `lnkd.in`. LinkedIn was already refused by the fetcher's own list; now tested. Holds for a seed, a redirect target and a link | `test_refused_hosts_are_named`, `test_look_alike_hosts_are_not_refused`, `test_a_redirect_to_a_dot_google_or_short_link_host_is_stopped_before_any_request`, `test_feed_links_on_the_newly_refused_hosts_are_dropped_and_counted` |
+| 2 (major) one bad link or error stops the run | A malformed link, `<base>` or `sameAs` is ignored and the rest of the page is still read. A seed address that does not parse is skipped (`unreachable`, "not a web address"). Any other error on a site (also one that is not a fetch error) becomes a skipped result with `reason_kind: error` and the reason; the run goes on, the fetcher is left as it was, and the proposal file is written. New count `errors` | `test_a_malformed_link_on_a_page_does_not_stop_the_site_or_the_run` (3 cases), `test_a_bad_seed_address_is_skipped_and_the_run_goes_on`, `test_an_unexpected_transport_error_skips_that_site_only` (robots.txt and page) |
+| 3 (minor) web page in place of robots.txt | A 200 answer whose text starts with `<` (after a byte-order mark and blank space) is unreadable, whatever content type it claims | `test_a_web_page_in_place_of_robots_txt_is_unreadable_whatever_it_claims_to_be` (4 cases), `test_a_plain_robots_txt_with_a_comment_or_a_byte_order_mark_is_read` |
+| 4 (minor) CSV rows dropped silently | A bare name gets `https://` in both kinds of file; the scheme may be in capitals. A row whose address column holds something that is not a web address is left out, logged, and listed by the command ("Left out of the list") | `test_csv_rows_with_a_bare_or_upper_case_address_are_read_and_the_rest_are_reported`, `test_seed_probe_cli_never_writes_inside_the_source_lists_and_reports_rows_left_out` |
+| 5 (minor) `text/xml` alternate links | An alternate link with no type or a general XML type is judged by its address, like an anchor. Other typed alternates (a translation, JSON) are still not feeds | `test_an_alternate_link_with_a_general_xml_type_is_a_feed_when_its_address_says_so` |
+| 6 (minor) robots.txt redirect to another path, host in capitals | The robots.txt answer is remembered at every hop of a redirect, and hosts are compared in lower case. Both cases are now read and proposed. The line in "Known limits" is removed | `test_robots_txt_that_redirects_to_another_path_is_read_and_the_site_is_kept`, `test_a_redirect_that_spells_the_host_in_capitals_is_still_one_host`, `test_a_robots_txt_redirect_that_ends_at_a_web_page_is_unreadable_and_the_page_is_not_asked_for` |
+| 7 (minor) test gaps | Tests added for findings 1, 2 and 3 as above. The command now refuses an `--out` path inside `ops/sources` (exit 2, nothing written) | `test_seed_probe_cli_never_writes_inside_the_source_lists_and_reports_rows_left_out` |
+
+Changed behaviour to know about: a site that cannot be reached because of an error that is not a fetch error is now `reason_kind: error` (it used to raise). The real pex04 list still reads in full: 68 rows, none left out.
+
+Not fixed: nothing. `.review/pex10-r1.md` is not edited.

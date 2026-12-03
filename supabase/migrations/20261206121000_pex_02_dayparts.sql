@@ -60,12 +60,15 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- "HH:MM" (or "H:MM") as minutes from midnight; "24:00" is 1440. Anything else: null.
+-- (The calculators below are plpgsql so that their plans are kept for the session: they run once
+-- per row in a bulk load and in the nightly refresh.)
 create or replace function private.clock_minutes(clock text) returns integer
-language sql immutable set search_path = '' as $$
-  select case when clock ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+language plpgsql immutable set search_path = '' as $$
+begin
+  return case when clock ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
               then split_part(clock, ':', 1)::integer * 60 + split_part(clock, ':', 2)::integer
-              when clock = '24:00' then 1440 end
-$$;
+              when clock = '24:00' then 1440 end;
+end $$;
 
 create or replace function private.time_zone_known(tz text) returns boolean
 language plpgsql stable set search_path = '' as $$
@@ -82,15 +85,23 @@ end $$;
 -- The setting for a city (its slug), merged key by key: global, then the city's country, then the
 -- city. With no city: the global row.
 create or replace function private.explore_time(city text default null) returns jsonb
-language sql stable set search_path = '' as $$
-  select coalesce((select a.value from public.app_config a
-                   where a.key = 'explore.time' and a.scope = 'global' and jsonb_typeof(a.value) = 'object'), '{}'::jsonb)
-      || coalesce((select a.value from public.app_config a join public.cities c on a.scope = 'country:' || c.country
-                   where a.key = 'explore.time' and c.slug = explore_time.city and jsonb_typeof(a.value) = 'object'), '{}'::jsonb)
-      || coalesce((select a.value from public.app_config a
-                   where a.key = 'explore.time' and a.scope = 'city:' || explore_time.city
-                     and jsonb_typeof(a.value) = 'object'), '{}'::jsonb)
-$$;
+language plpgsql stable set search_path = '' as $$
+declare
+  for_all jsonb;
+  for_country jsonb;
+  for_city jsonb;
+begin
+  select a.value into for_all from public.app_config a
+   where a.key = 'explore.time' and a.scope = 'global' and jsonb_typeof(a.value) = 'object';
+  if explore_time.city is not null then
+    select a.value into for_country
+      from public.app_config a join public.cities c on a.scope = 'country:' || c.country
+     where a.key = 'explore.time' and c.slug = explore_time.city and jsonb_typeof(a.value) = 'object';
+    select a.value into for_city from public.app_config a
+     where a.key = 'explore.time' and a.scope = 'city:' || explore_time.city and jsonb_typeof(a.value) = 'object';
+  end if;
+  return coalesce(for_all, '{}'::jsonb) || coalesce(for_country, '{}'::jsonb) || coalesce(for_city, '{}'::jsonb);
+end $$;
 
 -- A bad setting would give every place and event wrong day parts (or none), so it is refused.
 create or replace function private.explore_time_check() returns trigger
@@ -155,7 +166,10 @@ create trigger app_config_explore_time before insert or update on public.app_con
 -- stretch before it that belongs to no part (day_start).
 create or replace function private.day_part_windows(cfg jsonb)
 returns table (part text, pos integer, lo integer, hi integer, lead_lo integer)
-language sql immutable set search_path = '' as $$
+language plpgsql immutable set search_path = '' as $$
+#variable_conflict use_column
+begin
+  return query
   with raw as (
     select p.key as part,
            private.clock_minutes(cfg ->> 'day_start') as day_start,
@@ -174,8 +188,8 @@ language sql immutable set search_path = '' as $$
     from placed q
   )
   select o.part, o.pos, o.lo, o.hi, case when o.pos = 1 and o.day_start < o.lo then o.day_start end
-  from ordered o
-$$;
+  from ordered o;
+end $$;
 
 -- 3. Places: from opening hours and type ---------------------------------------------------------
 -- hours is places.hours, in either shape the repo stores (the same two that search, B25's
@@ -197,7 +211,8 @@ $$;
 -- not a weekday) is skipped, never guessed.
 create or replace function private.day_parts_of_hours(p_hours jsonb, p_category text, p_subcategory text, p_cfg jsonb,
                                                       out day_parts_week jsonb, out day_parts text[])
-language sql immutable set search_path = '' as $$
+language plpgsql immutable set search_path = '' as $$
+begin
   with days as (
     select g.day,
            coalesce(h.week -> (array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])[g.day + 1],
@@ -221,11 +236,11 @@ language sql immutable set search_path = '' as $$
     -- Minutes from Monday 00:00, joined into stretches, and repeated one week back and one week
     -- on so that Sunday night runs into Monday morning.
     select range_agg(int4range(x.day * 1440 + x.a + w.shift,
-                               x.day * 1440 + x.b + case when x.b <= x.a then 1440 else 0 end + w.shift)) as open
+                               x.day * 1440 + x.b + case when x.b <= x.a then 1440 else 0 end + w.shift)) as stretches
     from spans x cross join (values (-10080), (0), (10080)) w(shift)
     where x.a is not null and x.b is not null
   ), blocks as (
-    select unnest(m.open) as r from merged m
+    select unnest(m.stretches) as r from merged m
   ), win as (
     select * from private.day_part_windows(p_cfg)
   ), minutes as (
@@ -254,17 +269,19 @@ language sql immutable set search_path = '' as $$
                   '{}'::jsonb),
          coalesce((select array_agg(a.part order by a.pos) from (select distinct ka.part, ka.pos from kept ka) a),
                   '{}'::text[])
-$$;
+    into day_parts_week, day_parts;
+end $$;
 
 -- The same with the setting of a city (its slug; null: the global setting).
 create or replace function private.day_parts_from_hours(hours jsonb, category text, subcategory text, city text default null,
                                                         out day_parts_week jsonb, out day_parts text[])
-language sql stable set search_path = '' as $$
-  select d.day_parts_week, d.day_parts
-  from private.day_parts_of_hours(day_parts_from_hours.hours, day_parts_from_hours.category,
-                                  day_parts_from_hours.subcategory,
-                                  private.explore_time(day_parts_from_hours.city)) d
-$$;
+language plpgsql stable set search_path = '' as $$
+begin
+  select d.day_parts_week, d.day_parts into day_parts_week, day_parts
+    from private.day_parts_of_hours(day_parts_from_hours.hours, day_parts_from_hours.category,
+                                    day_parts_from_hours.subcategory,
+                                    private.explore_time(day_parts_from_hours.city)) d;
+end $$;
 
 -- 4. Events: from start and end --------------------------------------------------------------------
 -- Every part the event overlaps by at least event_min_minutes, on the clock of p_zone. Rules:
@@ -277,7 +294,10 @@ $$;
 -- change gets the right hours.
 create or replace function private.day_parts_of_span(p_starts_at timestamptz, p_ends_at timestamptz, p_zone text, p_cfg jsonb)
 returns text[]
-language sql stable set search_path = '' as $$
+language plpgsql stable set search_path = '' as $$
+declare
+  answer text[];
+begin
   with span as (
     select p_starts_at as a,
            case when p_ends_at > p_starts_at then p_ends_at
@@ -313,22 +333,31 @@ language sql stable set search_path = '' as $$
        where m.mins >= (p_cfg ->> 'event_min_minutes')::numeric),
       (select array[m.part] from minutes m where m.mins > 0 order by m.mins desc, m.pos limit 1),
       '{}'::text[])
-  end
-$$;
+  end into answer;
+  return answer;
+end $$;
 
 -- The same with the setting of a city (its slug; null: the global setting), in the event's own
 -- time zone. A zone PostgreSQL does not know falls back to the city's; with neither, no day parts.
 create or replace function private.day_parts_from_span(starts_at timestamptz, ends_at timestamptz, time_zone text,
                                                        city text default null)
 returns text[]
-language sql stable set search_path = '' as $$
-  select case when z.tz is null then '{}'::text[]
-              else private.day_parts_of_span(day_parts_from_span.starts_at, day_parts_from_span.ends_at, z.tz,
-                                             private.explore_time(day_parts_from_span.city)) end
-  from (select case when private.time_zone_known(day_parts_from_span.time_zone) then day_parts_from_span.time_zone
-                    else (select c.time_zone from public.cities c
-                          where c.slug = day_parts_from_span.city and private.time_zone_known(c.time_zone)) end as tz) z
-$$;
+language plpgsql stable set search_path = '' as $$
+declare
+  tz text;
+begin
+  if private.time_zone_known(day_parts_from_span.time_zone) then
+    tz := day_parts_from_span.time_zone;
+  else
+    select c.time_zone into tz from public.cities c
+     where c.slug = day_parts_from_span.city and private.time_zone_known(c.time_zone);
+  end if;
+  if tz is null then
+    return '{}'::text[];
+  end if;
+  return private.day_parts_of_span(day_parts_from_span.starts_at, day_parts_from_span.ends_at, tz,
+                                   private.explore_time(day_parts_from_span.city));
+end $$;
 
 -- 5. The columns -------------------------------------------------------------------------------
 -- Empty, never null: a place with no hours has no day parts and stays out of Explore until a
@@ -437,7 +466,14 @@ begin
     from (select q.id, d.day_parts, d.day_parts_week
             from public.places q
             join cfg on cfg.id is not distinct from q.city_id
-            cross join lateral private.day_parts_of_hours(q.hours, q.category, q.subcategory, cfg.cfg) d) x
+            cross join lateral private.day_parts_of_hours(q.hours, q.category, q.subcategory, cfg.cfg) d
+           where q.hours is not null
+          union all
+          -- No hours: nothing to work out, the answer is empty.
+          select q.id, '{}'::text[], '{}'::jsonb
+            from public.places q
+            join cfg on cfg.id is not distinct from q.city_id
+           where q.hours is null) x
    where p.id = x.id
      and (p.day_parts is distinct from x.day_parts or p.day_parts_week is distinct from x.day_parts_week);
   get diagnostics n_places = row_count;

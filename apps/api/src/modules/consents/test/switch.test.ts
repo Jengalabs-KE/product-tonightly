@@ -19,15 +19,18 @@ interface Call {
 /** A tagged-template function like postgres.js's `tx`. It answers the insert and the consent read. */
 function fakeTx(opts: { consentRows?: { granted: boolean }[] } = {}) {
   const calls: Call[] = [];
+  const inserted: { granted: boolean }[] = [];
   const tx = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
     calls.push({ text, values });
     if (/^insert into public\.consents/.test(text)) {
       const [, type, granted, wordingVersion, surface] = values as [string, string, boolean, string, string];
+      inserted.unshift({ granted });
       return [{ type, granted, wordingVersion, surface, at: new Date(0) }];
     }
     if (/^select type, granted, wording_version, surface, at from public\.consents/.test(text)) {
-      return (opts.consentRows ?? []).map((r) => ({ type: "location", wordingVersion: "v1", surface: "test", at: new Date(0), ...r }));
+      // Stored answers win when given (a newer answer from another request); else what this tx inserted.
+      return (opts.consentRows ?? inserted).map((r) => ({ type: "location", wordingVersion: "v1", surface: "test", at: new Date(0), ...r }));
     }
     return [];
   }) as unknown as import("../../../lib/db").Tx;
@@ -49,8 +52,8 @@ function fakeDb(tx: import("../../../lib/db").Tx) {
   return { db, seen };
 }
 
-async function record(type: string, granted: boolean, userId = ME) {
-  const { tx, calls } = fakeTx();
+async function record(type: string, granted: boolean, userId = ME, consentRows?: { granted: boolean }[]) {
+  const { tx, calls } = fakeTx({ consentRows });
   const { db } = fakeDb(tx);
   const out = await consentHandlers.recordConsent!({
     deps: { db },
@@ -68,7 +71,7 @@ describe("personalisation copy", () => {
     expect(personalisationCopy(undefined)).toBe(false);
   });
 
-  it("latest answer decides", async () => {
+  it("each request writes the copy for its own answer", async () => {
     const table: { answers: boolean[]; copy: boolean }[] = [
       { answers: [], copy: false },
       { answers: [true], copy: true },
@@ -91,13 +94,22 @@ describe("personalisation copy", () => {
     }
   });
 
-  it("withdrawal writes the copy", async () => {
+  it("the copy follows the latest stored answer, not the row just inserted", async () => {
+    // This request says yes, but a newer stored answer (another request) is no: the copy is false.
+    const a = await record("personalisation", true, ME, [{ granted: false }]);
+    expect(onTasteProfiles(a.calls).at(-1)!.values[0]).toBe(false);
+    const b = await record("personalisation", false, ME, [{ granted: true }]);
+    expect(onTasteProfiles(b.calls).at(-1)!.values[0]).toBe(true);
+  });
+
+  it("the person's answers are locked, then read, before the copy is written (one fake tx saw all)", async () => {
     const { calls, out } = await record("personalisation", false);
     const texts = calls.map((c) => c.text);
+    const lockAt = texts.findIndex((t) => t.startsWith("select pg_advisory_xact_lock"));
     const insertAt = texts.findIndex((t) => t.startsWith("insert into public.consents"));
+    const readAt = texts.findIndex((t) => t.startsWith("select type, granted"));
     const updateAt = texts.findIndex((t) => t.startsWith("update public.taste_profiles"));
-    expect(insertAt).toBe(0);
-    expect(updateAt).toBe(1); // right after the insert, on the same tx (one fake tx saw both)
+    expect([lockAt, insertAt, readAt, updateAt]).toEqual([0, 1, 2, 3]);
     expect(calls[updateAt]!.values[0]).toBe(false);
     expect(out).toMatchObject({ consent: { type: "personalisation", granted: false } });
   });
@@ -106,6 +118,11 @@ describe("personalisation copy", () => {
     const { calls } = await record("personalisation", true);
     expect(onTasteProfiles(calls)).toHaveLength(1);
     expect(onTasteProfiles(calls)[0]!.values[0]).toBe(true);
+  });
+
+  it("other types take no lock", async () => {
+    const { calls } = await record("location", false);
+    expect(calls.some((c) => c.text.includes("pg_advisory_xact_lock"))).toBe(false);
   });
 
   it("other types leave the copy", async () => {

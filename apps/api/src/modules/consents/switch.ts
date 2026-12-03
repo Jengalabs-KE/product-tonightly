@@ -1,5 +1,31 @@
-import type { Db, Tx } from "../../lib/db";
-import { latestConsent } from "./routes";
+import type { z } from "zod";
+import type { Consent, ConsentType } from "@tonightly/contracts";
+import { isoReq, type Db, type Tx } from "../../lib/db";
+
+type ConsentT = z.infer<typeof Consent>;
+type ConsentTypeT = z.infer<typeof ConsentType>;
+
+export interface Row {
+  type: ConsentTypeT;
+  granted: boolean;
+  wordingVersion: string;
+  surface: string;
+  at: Date;
+}
+export const toConsent = (r: Row): ConsentT => ({ ...r, at: isoReq(r.at) });
+
+/** The person's latest answer for one consent, or null if they never answered. */
+export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
+  const [r] = await tx<Row[]>`
+    select type, granted, wording_version, surface, at from public.consents
+     where user_id = ${userId} and type = ${type} order by at desc, created_at desc limit 1`;
+  return r ? toConsent(r) : null;
+}
+
+/** Serialises one person's personalisation answers inside a transaction (released at commit). */
+export async function lockPersonalisation(tx: Tx, userId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${"personalisation:" + userId}))`;
+}
 
 /**
  * The consent record is the single switch (Explore spec, pex31). The person's latest answer decides.

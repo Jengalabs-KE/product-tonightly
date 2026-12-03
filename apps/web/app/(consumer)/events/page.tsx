@@ -1,11 +1,13 @@
 // Events: tonight, this weekend or the next seven days (screen 14 feeds), with category chips.
+// Tonight and This weekend mean what they mean everywhere: the shared windows in src/consumer/lib/windows.ts.
 import type { Metadata } from "next";
 import { EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { EventTile } from "@/src/consumer/components/cards";
 import { ChipLink } from "@/src/consumer/components/links";
 import { categoryName } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { tonightRange, weekendRange, weekRange } from "@/src/consumer/lib/time";
+import { weekRange } from "@/src/consumer/lib/time";
+import { windowRange } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 
 export const revalidate = 300;
@@ -27,7 +29,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const when = whenOf(sp.when);
   const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
   const now = new Date();
-  const range = when === "tonight" ? tonightRange(now) : when === "weekend" ? weekendRange(now) : weekRange(now);
+  // Tonight and This weekend are the shared windows; "Next 7 days" is a plain span of listings, not a window.
+  const range = when === "week" ? weekRange(now) : windowRange(when, now);
   const api = serverApi(300);
   const { value, failed } = await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
   const events = value.events.filter((e) => !category || e.category === category);

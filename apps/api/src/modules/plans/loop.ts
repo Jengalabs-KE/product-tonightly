@@ -60,13 +60,14 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     reachable: true,
     joinedAt: m.joinedAt.getTime(),
   }));
-  const guests = await tx<{ id: string; kind: "light" | "named"; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
-    select id, kind, first_name, state, reachable, created_at from public.plan_guests
+  const guests = await tx<{ id: string; kind: "light" | "named"; claimed: boolean; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
+    select id, kind, token_hash is not null as claimed, first_name, state, reachable, created_at from public.plan_guests
      where plan_id = ${planId} and join_approved order by created_at, id`;
   for (const g of guests) {
     people.push({
       id: g.id,
-      kind: g.kind === "light" ? "light_guest" : "named_guest",
+      // A claimed name speaks for itself on the guest page, so its vote counts like a light guest's.
+      kind: g.kind === "light" || g.claimed ? "light_guest" : "named_guest",
       name: g.firstName,
       in: g.state === "in",
       reachable: g.reachable,

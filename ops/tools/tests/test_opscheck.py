@@ -148,8 +148,55 @@ class Activities(unittest.TestCase):
     def test_good_row_passes(self):
         self.assertEqual(self.errs(), [])
         self.assertEqual(self.errs(booking="link", booking_link="https://example.org/book", open_rule="own_hours",
-                                   own_hours="mon-fri 09:00-17:00;sat 10:00-16:00", lat="", lon="",
+                                   own_hours="mon-fri 09:00-17:00;sat 10:00-16:00",
                                    price_min_kes="", price_max_kes="", minutes_min="", minutes_max=""), [])
+        self.assertEqual(self.errs(kind="Bars and clubs", day_parts="evening;late", open_rule="own_hours",
+                                   own_hours="thu 21:00-03:00;fri-sat 21:00-06:00"), [])
+
+    def test_point_is_required(self):
+        self.assertTrue(any("lat is empty" in e for e in self.errs(lat="")))
+        self.assertTrue(any("lon is empty" in e for e in self.errs(lon="")))
+
+    def test_daylight_place_has_no_night(self):
+        self.assertTrue(any("daylight" in e for e in self.errs(day_parts="evening;late")))
+        self.assertTrue(any("daylight" in e for e in self.errs(day_parts="morning;evening")))
+
+    def test_own_hours_pattern(self):
+        for bad in ("whenever the gate is open", "Mon-Fri 9am-5pm", "mon 09:00-25:00", "mon 17:00-09:00",
+                    "mon 09:00-09:00", "fri-mon 09:00-17:00", "mon 09:00-24:00"):
+            errs = self.errs(open_rule="own_hours", own_hours=bad, day_parts="morning")
+            self.assertTrue(any("own_hours" in e for e in errs), bad)
+
+    def test_day_part_outside_own_hours(self):
+        kw = dict(open_rule="own_hours", own_hours="mon-fri 09:00-17:00")
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="late", **kw)))
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="morning;evening", **kw)))
+        self.assertEqual(self.errs(day_parts="morning;afternoon", **kw), [])
+        # past midnight counts: a 21:00 to 04:00 night is open in the late part, not in the morning
+        night = dict(open_rule="own_hours", own_hours="fri 21:00-04:00")
+        self.assertEqual(self.errs(day_parts="evening;late", **night), [])
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="morning", **night)))
+
+    def test_no_number_in_booking_link(self):
+        self.assertTrue(any("long number" in e for e in
+                            self.errs(booking="link", booking_link="https://wa.example.org/send?phone=254712345678")))
+
+    def test_checked_on_not_in_future(self):
+        self.assertTrue(any("future" in e for e in self.errs(checked_on="2099-01-01")))
+
+    def test_duplicate_title(self):
+        rows = [activity(), activity()]
+        errs = oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns, rows)
+        self.assertTrue(any("duplicate title" in e for e in errs))
+
+    def test_point_not_a_number(self):
+        self.assertTrue(any("must be numbers" in e for e in self.errs(lat="north", lon="east")))
+
+    def test_half_set_minutes_pair(self):
+        self.assertTrue(any("both" in e for e in self.errs(minutes_min="30", minutes_max="")))
+
+    def test_http_booking_link(self):
+        self.assertTrue(any("https" in e for e in self.errs(booking="link", booking_link="http://example.org/book")))
 
     def test_header_is_fixed(self):
         errs = oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns[:-1], [])

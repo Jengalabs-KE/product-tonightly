@@ -93,44 +93,44 @@ describe('8.1 row 2: the venue opted in, is not opted out, not paused', () => {
 
 describe('8.1 rows 3 and 4: two hours ahead, and quiet hours', () => {
   it('sends now inside 09:00 to 21:00', () => {
-    expect(checkTiming(NOON, SLOT, false, EAT)).toEqual({ ok: true, sendAt: 'now' });
+    expect(checkTiming(NOON, SLOT, EAT)).toEqual({ ok: true, sendAt: 'now' });
   });
 
   it('exactly 2 hours before passes; one minute later fails as too close', () => {
-    expect(checkTiming(eat('2026-12-04T18:00'), SLOT, false, EAT)).toEqual({ ok: true, sendAt: 'now' });
-    expect(checkTiming(eat('2026-12-04T18:01'), SLOT, true, EAT)).toEqual({ ok: false, reason: 'too_close' });
+    expect(checkTiming(eat('2026-12-04T18:00'), SLOT, EAT)).toEqual({ ok: true, sendAt: 'now' });
+    expect(checkTiming(eat('2026-12-04T18:01'), SLOT, EAT)).toEqual({ ok: false, reason: 'too_close' });
     expect(FALLBACKS.too_close).toEqual(['call_self', 'walk_in']);
   });
 
   it('21:00 is outside the window; 20:59 is inside', () => {
     const tomorrow = eat('2026-12-05T20:00');
-    expect(checkTiming(eat('2026-12-04T20:59'), tomorrow, false, EAT)).toEqual({ ok: true, sendAt: 'now' });
-    expect(checkTiming(eat('2026-12-04T21:00'), tomorrow, false, EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-05T09:00').toISOString() });
+    expect(checkTiming(eat('2026-12-04T20:59'), tomorrow, EAT)).toEqual({ ok: true, sendAt: 'now' });
+    expect(checkTiming(eat('2026-12-04T21:00'), tomorrow, EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-05T09:00').toISOString() });
   });
 
-  it('a venue that is open now may be asked late at night', () => {
-    expect(checkTiming(eat('2026-12-04T22:30'), eat('2026-12-05T13:00'), true, EAT)).toEqual({ ok: true, sendAt: 'now' });
+  it('K6: late at night it queues for 09:00, whether or not the venue is open', () => {
+    expect(checkTiming(eat('2026-12-04T22:30'), eat('2026-12-05T13:00'), EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-05T09:00').toISOString() });
   });
 
   it('before 09:00 it queues for 09:00 the same day', () => {
-    expect(checkTiming(eat('2026-12-04T07:15'), SLOT, false, EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T09:00').toISOString() });
+    expect(checkTiming(eat('2026-12-04T07:15'), SLOT, EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T09:00').toISOString() });
   });
 
   it('queues only if 09:00 still leaves 2 hours; else call yourself', () => {
-    expect(checkTiming(eat('2026-12-04T07:00'), eat('2026-12-04T11:00'), false, EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T09:00').toISOString() });
-    expect(checkTiming(eat('2026-12-04T07:00'), eat('2026-12-04T10:59'), false, EAT)).toEqual({ ok: false, reason: 'closed_now' });
+    expect(checkTiming(eat('2026-12-04T07:00'), eat('2026-12-04T11:00'), EAT)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T09:00').toISOString() });
+    expect(checkTiming(eat('2026-12-04T07:00'), eat('2026-12-04T10:59'), EAT)).toEqual({ ok: false, reason: 'closed_now' });
     expect(FALLBACKS.closed_now).toEqual(['call_self']);
   });
 
   it('pilot (plan/12 K6 and K24): only inside desk hours, Thursday to Sunday 10:00 to 21:00', () => {
     // Friday noon: inside.
-    expect(checkTiming(NOON, SLOT, false, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'now' });
+    expect(checkTiming(NOON, SLOT, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'now' });
     // Friday 09:30: inside 09:00-21:00 but before the desk opens; open-now does not widen it.
-    expect(checkTiming(eat('2026-12-04T09:30'), SLOT, true, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T10:00').toISOString() });
+    expect(checkTiming(eat('2026-12-04T09:30'), SLOT, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-04T10:00').toISOString() });
     // Monday noon for a Friday table: waits for Thursday 10:00.
-    expect(checkTiming(eat('2026-11-30T12:00'), SLOT, false, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-03T10:00').toISOString() });
+    expect(checkTiming(eat('2026-11-30T12:00'), SLOT, EAT, PILOT_RULES)).toEqual({ ok: true, sendAt: 'queued', at: eat('2026-12-03T10:00').toISOString() });
     // Monday noon for a Monday evening table: no desk day in time.
-    expect(checkTiming(eat('2026-11-30T12:00'), eat('2026-11-30T20:00'), false, EAT, PILOT_RULES)).toEqual({ ok: false, reason: 'closed_now' });
+    expect(checkTiming(eat('2026-11-30T12:00'), eat('2026-11-30T20:00'), EAT, PILOT_RULES)).toEqual({ ok: false, reason: 'closed_now' });
   });
 
   it('desk hours: plan/03 10:00-23:00 every day; pilot Thu-Sun 10:00-21:00', () => {

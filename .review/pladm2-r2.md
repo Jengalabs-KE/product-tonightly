@@ -8,8 +8,17 @@ Majors: 1
 4. [low] supabase/tests/002_people_places_test.sql:78 The pgTAP line "a curator cannot read the audit log" is now too broad: a curator reads every venue_claims decision row. It still passes only because that fixture has no claim row. There is no pgTAP test of the new policy. Fix: reword to "a curator reads no audit row outside venue claims" and add one pgTAP check with a venue_claims row (curator 1, moderator 0).
 5. [low] supabase/migrations/20261206150000_pladm2_01_claim_audit_read.sql:6 Through the REST API a curator now reads `actor` (the staff user ID) on every claim decision, for every claim, while the staff_roles policy shows a curator only their own role. No contact data is in these rows (detail holds place_id, channel, method, reason, staff_role only; claim.decide in b21_01:971 is the only writer with target_table venue_claims). Fine for accountability, but say so in the data plan or limit the read to the columns the screen uses (a view or security-definer read without `actor`).
 6. [low] supabase/migrations/20261206150000_pladm2_01_claim_audit_read.sql:1 The migration is dated 6 Dec 2026, three days ahead of today. Any migration another part names for 3 to 6 Dec sorts before it, and on a database already migrated past it `supabase db push` refuses the older one without --include-all. Fix: confirm the name with the migration-name register before merge, or rename to the merge date (the file is new and not on main yet).
-Tests: in progress
+Tests: pass
 Verdict: fix needed
+
+Tests (this session, cloud container, branch at 553932c, each wrapped in `timeout 900`)
+- `pnpm install --frozen-lockfile`: packages installed, lockfile unchanged; ends with the known "Ignored build scripts" notice (esbuild, sharp).
+- `pnpm --filter @tonightly/admin typecheck`: pass (tsc --noEmit, no output).
+- `pnpm --filter @tonightly/admin lint`: pass (eslint ., no output).
+- `pnpm --filter @tonightly/admin test`: pass. Test Files 2 passed (2) / Tests 21 passed (21).
+- `pnpm --filter @tonightly/admin exec vitest run -c test/claims/vitest.config.ts --project unit`: pass. Test Files 1 passed (1) / Tests 27 passed (27).
+- `playwright test -c e2e/claims.config.ts --list`: lists 4 tests in 1 file (the spec loads; not run).
+- NOT RUN: `--project db` of the claims config, `pnpm --filter @tonightly/admin test:db`, the 4 browser tests and round 1's database probes. This container has no Docker daemon and no Postgres with PostGIS and pgvector, so no database with every migration of this branch can be had here. I did not build a second stand-in: the brief asks for the real stack. The server commands owed are in finding 1.
 
 Round 1 findings, one by one
 - Major 1 (curator cannot read the trail): fixed in the code. New policy `audit_log_claims_read`, for select only, `target_table = 'venue_claims' and private.is_staff(array['curator','ops','founder'])`. Checked by reading: the live `private.is_staff` is the b21_01 one (line 1632: active account, aal2 unless switched off), no later migration replaces it; `authenticated` has only SELECT on audit_log (b08_02:391, after b08_01:27 revokes all); update, delete and truncate stay blocked by the append-only triggers (b08_01 make_audit); the old ops/founder policy is unchanged. A curator gets no row with another target_table or a null one; a moderator, member or suspended account gets nothing (is_staff fails); a curator without aal2 gets nothing while admin.require_aal2 is on. The db tests that prove this ran only on the stand-in (see finding 1).

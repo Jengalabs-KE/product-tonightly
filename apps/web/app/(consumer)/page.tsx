@@ -39,7 +39,7 @@ export default async function HomePage() {
   const now = new Date();
   const api = serverApi(300);
   const [tonight, week, places] = await Promise.all([
-    orUnavailable(api.call("listEvents", { query: { ...windowRange("tonight", now), limit: 8 } }), { events: [] }),
+    orUnavailable(api.call("listEvents", { query: { ...windowRange("tonight", now, { includeStarted: true }), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("listEvents", { query: { ...weekRange(now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("searchPlaces", { query: { category: "drinks", near: `${DEFAULT_CITY.centre.lat},${DEFAULT_CITY.centre.lng}`, radiusM: 8000, limit: 8 } }), { places: [] }),
   ]);

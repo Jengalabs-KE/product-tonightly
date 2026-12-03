@@ -15,7 +15,9 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
         if (api.down) throw new Error("unavailable");
         if (name !== "listEvents") throw new Error(`unexpected route ${name}`);
         EventListQuery.parse(req.query); // the route's own contract: a strict object, so no extra key gets through
-        return { events: api.events };
+        // The route's rule (apps/api/src/modules/places/routes.ts): only events that START in [from, to).
+        const [from, to] = [Date.parse(String(req.query.from)), Date.parse(String(req.query.to))];
+        return { events: (api.events as Array<{ startsAt: string }>).filter((e) => Date.parse(e.startsAt) >= from && Date.parse(e.startsAt) < to) };
       },
     }),
   };
@@ -53,14 +55,34 @@ describe("events page on the shared windows", () => {
     expect(r.html).toContain("Events tonight");
   });
 
-  it("Tonight during the night asks from now to 05:00, after midnight too", async () => {
-    expect((await page({ when: "tonight" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 23, 30), to: z(6, 5), limit: 100 });
-    expect((await page({}, at(6, 2))).sent).toEqual({ from: z(6, 2), to: z(6, 5), limit: 100 });
+  it("Tonight during the night looks back 3 hours and ends at 05:00, after midnight too", async () => {
+    expect((await page({ when: "tonight" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 20, 30), to: z(6, 5), limit: 100 });
+    expect((await page({}, at(6, 2))).sent).toEqual({ from: z(5, 23), to: z(6, 5), limit: 100 });
   });
 
-  it("This weekend asks for Friday 17:00 to Monday 05:00, or from now once it has started", async () => {
+  it("Tonight just after 17:00 asks from 17:00, not earlier", async () => {
+    expect((await page({}, at(4, 17, 30))).sent).toEqual({ from: z(4, 17), to: z(5, 5), limit: 100 });
+  });
+
+  it("This weekend asks for Friday 17:00 to Monday 05:00, looking back 3 hours once it has started", async () => {
     expect((await page({ when: "weekend" }, at(1, 10))).sent).toEqual({ from: z(4, 17), to: z(7, 5), limit: 100 });
-    expect((await page({ when: "weekend" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 23, 30), to: z(7, 5), limit: 100 });
+    expect((await page({ when: "weekend" }, at(4, 16))).sent).toEqual({ from: z(4, 17), to: z(7, 5), limit: 100 });
+    expect((await page({ when: "weekend" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 20, 30), to: z(7, 5), limit: 100 });
+  });
+
+  const started = (title: string, startsAt: string) => ({
+    id: "00000000-0000-4000-8000-000000000002", title, category: "nightlife", startsAt, endsAt: null,
+    placeId: null, venueText: "A made-up venue", priceFromMinor: 0, currency: "KES", status: "scheduled", label: "found", lastChecked: z(4, 9),
+  });
+
+  it("at 21:00 Tonight still shows an event that started at 20:00", async () => {
+    api.events = [started("Made-up Gig On Now", z(4, 20))];
+    expect((await page({}, at(4, 21))).html).toContain("Made-up Gig On Now");
+  });
+
+  it("on Saturday at 15:00 This weekend still shows an event that started at 14:00", async () => {
+    api.events = [started("Made-up Festival On Now", z(5, 14))];
+    expect((await page({ when: "weekend" }, at(5, 15))).html).toContain("Made-up Festival On Now");
   });
 
   it("Next 7 days is still offered and is not a window", async () => {

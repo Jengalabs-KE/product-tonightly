@@ -39,7 +39,7 @@ async function loadPlan(tx: Tx, code: string): Promise<PlanRow> {
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
            u.first_name as organiser, p.decided_pitch_id, p.settings, p.max_members
       from public.plans p left join public.users u on u.id = p.organiser_id
-     where p.link_code = ${code}`;
+     where p.link_code = ${code} and p.kind = 'plan'`;
   if (!p || p.status === ("draft" as string) || p.status === "cancelled" || p.status === "expired") throw gone();
   return p;
 }
@@ -72,7 +72,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id
       left join public.events ev on ev.id = pi.event_id
-     where pi.plan_id = ${p.id} order by pi.created_at, pi.id`;
+     where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
   const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
     select v.pitch_id, v.value, count(*)::int as n from public.votes v
      where v.plan_id = ${p.id} and (
@@ -189,12 +189,16 @@ export const guestHandlers: Handlers = {
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id}`;
+      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
       if (!pitch) throw bad("That option is not on this plan.");
       if (p.mode === "simple") {
-        // One tap is the RSVP and the pick: In moves the pick; anything else clears it.
-        await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id}
-                    and (kind = 'pick' or pitch_id = ${body.pitchId})`;
+        // One tap is the RSVP and the pick: only In moves the pick. Maybe or Pass clears just this option.
+        if (body.value === "in") {
+          await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id}
+                      and (kind = 'pick' or pitch_id = ${body.pitchId})`;
+        } else {
+          await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and pitch_id = ${body.pitchId}`;
+        }
         if (body.value === "in") {
           await tx`insert into public.votes (pitch_id, plan_id, guest_id, value, kind, via)
                    values (${body.pitchId}, ${p.id}, ${g.id}, 'in', 'pick', 'guest_page')`;

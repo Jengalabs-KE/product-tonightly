@@ -68,4 +68,31 @@ describe("guest routes", () => {
     expect(card.winner?.pitchId).toBe(pitched[0]);
     void a;
   });
+
+  it("a withdrawn option is not shown and a vote on it is refused (r-c2 #2)", async () => {
+    const { code, plan, pitched } = await simplePlan();
+    await env.admin.sql`update public.pitches set status = 'withdrawn' where id = ${pitched[1]!}`;
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} });
+    const g = caller(env, { headers: { "x-guest-token": j.token } });
+    const card = await g.client.call("getGuestPlan", { params: { linkCode: code } });
+    expect(card.options.map((o) => o.pitchId)).toEqual([pitched[0]]);
+    await expectApiError(g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitched[1]!, value: "in" } }), 400);
+    void plan;
+  });
+
+  it("a party link code does not open the plan guest routes (r-c2 #3)", async () => {
+    const { code, plan } = await simplePlan();
+    await env.admin.sql`update public.plans set kind = 'party' where id = ${plan.id}`;
+    await expectApiError(caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} }), 404, "link_gone");
+  });
+
+  it("simple mode: Maybe or Pass on another option keeps the pick (r-c2 #4)", async () => {
+    const { code, pitched } = await simplePlan();
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} });
+    const g = caller(env, { headers: { "x-guest-token": j.token } });
+    const p = { linkCode: code };
+    await g.client.call("voteGuestPlan", { params: p, body: { pitchId: pitched[0]!, value: "in" } });
+    const card = await g.client.call("voteGuestPlan", { params: p, body: { pitchId: pitched[1]!, value: "maybe" } });
+    expect(card.options.map((o) => o.picked)).toEqual([true, false]);
+  });
 });

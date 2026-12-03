@@ -62,11 +62,56 @@ describe("guest routes", () => {
     const g = caller(env, { headers: { "x-guest-token": j.token } });
     expect((await g.client.call("renameGuest", { params: { linkCode: code }, body: { firstName: "Zuri" } })).you!.firstName).toBe("Zuri");
     await expectApiError(g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: "00000000-0000-4000-8000-000000000000", value: "in" } }), 400);
+    await g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitched[0]!, value: "in" } });
     await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${pitched[0]!} where id = ${plan.id}`;
-    await expectApiError(g.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } }), 409, "plan_closed");
+    // A locked plan takes no more votes.
+    await expectApiError(g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitched[1]!, value: "in" } }), 409, "plan_closed");
     const card = await g.client.call("getGuestPlan", { params: { linkCode: code } });
     expect(card.winner?.pitchId).toBe(pitched[0]);
     void a;
+  });
+
+  it("a locked plan still takes in or out, a name and a new guest; the votes stay as its record (fixz)", async () => {
+    const { code, plan, pitched } = await simplePlan();
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} });
+    const g = caller(env, { headers: { "x-guest-token": j.token } });
+    const p = { linkCode: code };
+    await g.client.call("voteGuestPlan", { params: p, body: { pitchId: pitched[0]!, value: "in" } });
+    await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${pitched[0]!} where id = ${plan.id}`;
+    const inBefore = (await g.client.call("getGuestPlan", { params: p })).inCount;
+    let card = await g.client.call("answerGuestPlan", { params: p, body: { state: "out" } });
+    expect(card.you!.state).toBe("out");
+    expect(card.inCount).toBe(inBefore - 1);
+    const [kept] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.votes where plan_id = ${plan.id} and guest_id is not null`;
+    expect(kept!.n).toBe(1);
+    card = await g.client.call("answerGuestPlan", { params: p, body: { state: "in" } });
+    expect(card.you!.state).toBe("in");
+    expect((await g.client.call("renameGuest", { params: p, body: { firstName: "Zuri" } })).you!.firstName).toBe("Zuri");
+    // Someone who opens the link after the lock can still say they are coming.
+    const late = await caller(env).client.call("joinGuestPlan", { params: p, body: { firstName: "Baraka" } });
+    expect(late.card.you).toEqual({ firstName: "Baraka", state: "in" });
+    expect(late.card.names).toEqual(expect.arrayContaining(["Baraka", "Zuri"]));
+    for (const status of ["booking", "booked"]) {
+      await env.admin.sql`update public.plans set status = ${status} where id = ${plan.id}`;
+      expect((await g.client.call("answerGuestPlan", { params: p, body: { state: "in" } })).you!.state).toBe("in");
+    }
+    // Once the night has happened nothing changes any more.
+    await env.admin.sql`update public.plans set status = 'happened' where id = ${plan.id}`;
+    await expectApiError(g.client.call("answerGuestPlan", { params: p, body: { state: "out" } }), 409, "plan_closed");
+    await expectApiError(g.client.call("renameGuest", { params: p, body: { firstName: "Late" } }), 409, "plan_closed");
+    await expectApiError(caller(env).client.call("joinGuestPlan", { params: p, body: {} }), 409, "plan_closed");
+  });
+
+  it("an RSVP plan is locked from the start and a guest can join and answer it (fixz)", async () => {
+    const a = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [placeId!] } });
+    expect(plan.status).toBe("locked");
+    const p = { linkCode: plan.linkCode! };
+    const j = await caller(env).client.call("joinGuestPlan", { params: p, body: {} });
+    expect(j.card).toMatchObject({ shape: "rsvp", status: "locked", you: { state: "in" } });
+    const g = caller(env, { headers: { "x-guest-token": j.token } });
+    expect((await g.client.call("answerGuestPlan", { params: p, body: { state: "out" } })).you!.state).toBe("out");
   });
 
   it("a withdrawn option is not shown and a vote on it is refused (r-c2 #2)", async () => {

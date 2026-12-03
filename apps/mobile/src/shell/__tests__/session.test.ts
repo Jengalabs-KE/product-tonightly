@@ -216,7 +216,7 @@ describe("phone sign-in and the session", () => {
   it("explains rate limits and network failures in plain words", () => {
     expect(messageFor(new ApiCallError(429, "rate_limited", "x", 40))).toBe("Too many tries. Try again in 40 seconds.");
     expect(messageFor(new ApiCallError(429, "rate_limited", "x", 600))).toBe("Too many tries. Try again in 10 minutes.");
-    expect(messageFor(new ApiCallError(0, "network", "x"))).toMatch(/can't reach Tonightly/);
+    expect(messageFor(new ApiCallError(0, "network", "x"))).toMatch(/can't reach Plansy/);
     expect(messageFor(new ApiCallError(500, "internal", "stack trace here"))).toBe("That didn't work on our side. Try again in a moment.");
   });
 });

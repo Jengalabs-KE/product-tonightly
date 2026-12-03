@@ -83,6 +83,15 @@ def recheck_key(url: str) -> str:
     return RECHECK_PREFIX + url.strip()
 
 
+LINKS_PREFIX = "links:"
+LINKS_PARSER = "links"
+
+
+def links_key(url: str) -> str:
+    """The key a listing page's event links are kept under, so an unchanged listing still leads to its events."""
+    return LINKS_PREFIX + url.strip()
+
+
 def url_key(url: str) -> str:
     """The full URL (query included, fragment dropped, host in lower case): two pages, two states."""
     p = urlsplit(url.strip())
@@ -280,6 +289,23 @@ class PageStates:
         self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), None, h, [],
                             RECHECK_PARSER, None, key), now, changed=not same)
         return ("same_text" if same else "changed"), resp
+
+    def remember_links(self, source_id: str, listing: str, links: list[str], now: datetime) -> None:
+        """The event links last read from a listing page (URLs on that site only, no page text)."""
+        old = self.links(listing)
+        self.save(PageState(listing, source_id, items=[], parser_version=LINKS_PARSER, body=json.dumps(links),
+                            state_key=links_key(listing)), now, changed=old != links)
+
+    def links(self, listing: str) -> list[str]:
+        """The event links kept for a listing page ([] when it was never read)."""
+        st = self.get(listing, state_key=links_key(listing))
+        if st is None or st.parser_version != LINKS_PARSER or not st.body:
+            return []
+        try:
+            links = json.loads(st.body)
+        except ValueError:
+            return []
+        return [u for u in links if isinstance(u, str)]
 
     def note_failure(self, source_id: str, url: str, now: datetime, refused: bool) -> None:
         """A page that failed goes to the back of the line; one that sent us to a login page or refused us is

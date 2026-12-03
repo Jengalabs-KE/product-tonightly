@@ -2,8 +2,10 @@ import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
-import { loadPlanState, lockPlanRow } from "../plans/engine";
+import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
+import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
+import type { Tx } from "../../lib/db";
 
 interface StoredParts {
   tiePitchIds?: string[];
@@ -16,11 +18,49 @@ import { queueLockCheck } from "../plans/routes";
 
 type Value = "love" | "in" | "maybe" | "pass";
 type Via = "list" | "swipe" | "whatsapp";
+type Kind = "pick" | "vote" | "repick";
+
+/**
+ * A vote on a group-loop Plan (plan/12 1.0, 04 steps 4 and 5). Simple mode: an In is the person's
+ * one pick (kind `pick`), and a new pick replaces the old one. The open vote: In, Maybe or Pass
+ * (kind `vote`) on each place; a vote on a place the person picked replaces that pick, so nobody is
+ * counted twice. A pick is also the "I'm in". After the lock no vote is taken.
+ */
+async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: string, value: Value, via: Via) {
+  const m = await requireMember(tx, row.id, userId);
+  requireLoopOpen(row);
+  if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
+  if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");
+  const [pitch] = await tx<{ id: string }[]>`
+    select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'`;
+  if (!pitch) throw notFound("No such place in this Plan.");
+  let kind: Kind;
+  if (row.mode === "simple") {
+    if (value !== "in") throw new ApiError(409, "conflict", "In Simple mode you pick the place that works for you.");
+    kind = "pick";
+    await tx`delete from public.votes where plan_id = ${row.id} and user_id = ${userId} and kind = 'pick' and pitch_id <> ${pitchId}`;
+  } else {
+    if (value === "love") throw new ApiError(400, "bad_request", "Vote In, Maybe or Pass.");
+    kind = "vote";
+  }
+  if (m.state !== "in") {
+    await tx`update public.plan_members set state = 'in', answered_at = coalesce(answered_at, now()), updated_at = now()
+              where plan_id = ${row.id} and user_id = ${userId}`;
+  }
+  const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
+    insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)
+    values (${pitchId}, ${userId}, ${row.id}, ${value}, ${via}, now(), ${kind})
+    on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
+      cast_at = now(), updated_at = now()
+    returning pitch_id, value, via, cast_at, kind`;
+  return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: null };
+}
 
 export const voteHandlers: Handlers = {
   castVote: handler("castVote", async ({ deps, user, params, body }) => {
     return deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
+      if (isLoop(row)) return castLoopVote(tx, row, user.userId, params.pitchId, body.value, body.via);
       const m = await requireMember(tx, row.id, user.userId);
       requireOpen(row);
       if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
@@ -61,8 +101,8 @@ export const voteHandlers: Handlers = {
     const rows = await deps.db.asUser(user.userId, async (tx) => {
       const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
       if (!p) throw notFound("No such Plan.");
-      return tx<{ pitchId: string; value: Value; via: Via; castAt: Date }[]>`
-        select pitch_id, value, via, cast_at from public.votes where plan_id = ${params.planId} and user_id = ${user.userId}
+      return tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
+        select pitch_id, value, via, cast_at, kind from public.votes where plan_id = ${params.planId} and user_id = ${user.userId}
          order by cast_at`;
     });
     return { votes: rows.map((r) => ({ ...r, castAt: isoReq(r.castAt) })) };
@@ -99,6 +139,8 @@ export const voteHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
+      // Group loop: "Lock on X now?" Yes (organiser or co-organiser; no quorum, GD-2).
+      if (isLoop(row)) return lockOnLeader(tx, row.id, user.userId);
       requireOpen(row);
       await evaluatePlan(tx, row.id, { trigger: "organiser", by: user.userId });
     });
@@ -128,6 +170,11 @@ export const voteHandlers: Handlers = {
   pickOtherWinner: handler("pickOtherWinner", async ({ deps, user, params }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
+      if (isLoop(row)) {
+        // Group loop: Swap to the runner-up (T20). "Pick another" names the place on PATCH /plans/:planId.
+        await requireMember(tx, row.id, user.userId);
+        return repickLoop(tx, row.id, user.userId);
+      }
       await requireOrganiser(tx, row, user.userId);
       const [r] = await tx<{ id: string; winner: string | null; tieBreak: string | null; picked: boolean; runnerUps: string[]; parts: StoredParts }[]>`
         select id, winning_pitch_id as winner, tie_break, runner_up_ids as runner_ups, score_parts as parts,
@@ -199,9 +246,10 @@ async function readResult(deps: Deps, planId: string, userId: string) {
     winningPitchId: string | null; runnerUpIds: string[]; scoreParts: Record<string, unknown>; reasons: string[];
     lockedHow: "all_voted" | "deadline" | "organiser" | "extension"; tieBreak: string | null; engineVersion: string; createdAt: Date;
     organiserConfirmedAt: Date | null; pickedOtherAt: Date | null;
+    lockReason: string | null; why: { code?: string; line?: string }; counts: { pitches?: { pitchId: string; in: number; maybe: number; pass: number; picks: number }[] };
   }[]>`
     select winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, tie_break, engine_version, created_at,
-           organiser_confirmed_at, picked_other_at
+           organiser_confirmed_at, picked_other_at, lock_reason, why, counts
       from public.plan_results where plan_id = ${planId} order by created_at desc limit 1`);
   if (!r) throw notFound("No decision yet.");
   const sp = r.scoreParts as {
@@ -226,6 +274,9 @@ async function readResult(deps: Deps, planId: string, userId: string) {
       scores: (sp.scores ?? []) as never,
       engineVersion: r.engineVersion,
       lockedAt: isoReq(r.createdAt),
+      lockReason: (r.lockReason ?? null) as never,
+      why: r.why?.code && r.why.line ? { code: r.why.code, line: r.why.line } : null,
+      ...(r.counts?.pitches ? { counts: r.counts.pitches } : {}),
     },
   };
 }

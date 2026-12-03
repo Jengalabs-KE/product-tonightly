@@ -54,7 +54,18 @@ export interface PlanRow {
   createdAt: Date;
   timeZone: string | null;
   citySlug: string | null;
+  /** Group loop (G2 columns). A B09 Plan reads as simple / pick_place but has `loop` false. */
+  mode: "simple" | "open";
+  shape: "pick_place" | "pick_time" | "pick_both" | "rsvp";
+  coOrganiserId: string | null;
+  headCount: number | null;
+  lockReason: string | null;
+  decidedPitchId: string | null;
+  rsvpBy: Date | null;
 }
+
+/** A Plan on the group loop of plan/12 (G3), rather than the B09 flow. */
+export const isLoop = (row: Pick<PlanRow, "settings">) => row.settings.loop === "v2";
 
 export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): Promise<PlanRow> {
   const rows = await tx<PlanRow[]>`
@@ -63,7 +74,8 @@ export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): P
            lower(p.proposed_window) as w_start, upper(p.proposed_window) as w_end,
            lower(p.agreed_window) as a_start, upper(p.agreed_window) as a_end,
            p.deadline, p.extended, p.settings, p.link_code, p.keycode, p.max_members, p.state_version, p.created_at,
-           c.time_zone, c.slug as city_slug
+           c.time_zone, c.slug as city_slug, p.mode, p.shape, p.co_organiser_id, p.head_count, p.lock_reason,
+           p.decided_pitch_id, p.rsvp_by
       from public.plans p left join public.cities c on c.id = p.city_id
      where p.id = ${planId} ${forUpdate ? tx`for update of p` : tx``}`;
   if (!rows[0]) throw notFound("No such Plan.");
@@ -275,7 +287,7 @@ async function loadProfiles(
 }
 
 /** Offset of a time zone from UTC at an instant, in ms. */
-function zoneOffset(zone: string, at: number): number {
+export function zoneOffset(zone: string, at: number): number {
   const f = new Intl.DateTimeFormat("en-US", {
     timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   });

@@ -1,6 +1,4 @@
-// Trending now on the web Explore page. apps/web/vitest.config.ts does not include app/(consumer)
-// yet; to run this file, use a config that adds "app/[(]consumer[)]/**/*.test.tsx" to `include`
-// and sets the automatic JSX runtime (esbuild: { jsx: "automatic" }). See .handover/pltrend-build.md.
+// Trending now on the web Explore page. apps/web/vitest.config.ts runs app/(consumer)/**/*.test.tsx.
 import { ApiCallError, type Client } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

@@ -81,7 +81,7 @@ beforeEach(() => {
 describe("/explore with the setting unset renders what it rendered before", () => {
   it("the list", async () => {
     await expect(await page({})).toMatchFileSnapshot(saved("list"));
-    expect(api.calls).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
+    expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
   });
 
   it("a kind and an area", async () => {

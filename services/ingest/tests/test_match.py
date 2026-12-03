@@ -79,9 +79,9 @@ def test_unsure_matches_go_to_review_not_merged():
     assert clash.unsure[0].category_fit == "clash"
 
 
-def test_shared_phone_confirms_a_looser_name():
-    r = match([om(1, "Fixture Rooftop Lounge Westlands", 0.0011, phone="+254 20 000 0001")],
-              [ov("o1", "Fixture Rooftop", phone="020 000 0001")])
+def test_shared_phone_confirms_a_spelling_variant():
+    r = match([om(1, "Fixture Rooftop Lounje", 0.0011, phone="+254 20 000 0001")],
+              [ov("o1", "Fixture Rooftop Lounge", phone="020 000 0001")])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
 
@@ -154,9 +154,9 @@ def test_chain_website_on_two_osm_branches_is_ignored():
 
 def test_unique_contact_still_proves_the_same_venue():
     # Different spelling of the name, 200 m apart, one phone shared by exactly one place each side.
-    a = om(1, "Fixture Roof", 0.0, phone="+254 20 000 0001")
-    b = ov("o1", "Fixture Roof Terrace", 0.0018, phone="020 000 0001")
-    assert 0.6 <= name_similarity(a.name, b.name) < 0.92
+    a = om(1, "Kentucky Fried", 0.0, phone="+254 20 000 0001")
+    b = ov("o1", "Kentuky Fryed", 0.0018, phone="020 000 0001")
+    assert 0.85 <= name_similarity(a.name, b.name) < 0.92
     r = match([a], [b])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
@@ -201,9 +201,11 @@ def test_twin_of_a_removed_place_is_skipped_not_new():
     removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
     r = match([om(1, "Fixture Rooftop Bar")], [removed])
     assert (r.counts(), [p.osm.key for p in r.skipped]) == ({"matched": 0, "new": 0, "unsure": 0}, ["node/1"])
-    # A weak (unsure-grade) twin of a held place is skipped too.
+    # A weak (unsure-grade) twin of a held place is NOT skipped: it may be another branch, so it
+    # goes to review, naming the blocked place (review round 3, finding A).
     r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
-    assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 0}, 1)
+    assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 1}, 0)
+    assert r.unsure[0].reason == "weak_match_blocked" and r.unsure[0].other.blocked
     # A live place of that name stays a normal match.
     r = match([om(1, "Fixture Rooftop Bar")], [ov("o2", "Fixture Rooftop Bar")])
     assert r.counts()["matched"] == 1 and not r.skipped
@@ -214,3 +216,37 @@ def test_branch_suffix_220_m_apart_is_not_merged_on_the_website():
     r = match([om(1, "Java House", 0.0, category="food", website=site, brand=True)],
               [ov("o1", "Java House Westlands", 0.0021, category="food", website=site)])  # ~234 m
     assert r.counts()["matched"] == 0
+
+
+# Review round 3 ---------------------------------------------------------------------------------
+
+
+def test_shared_site_does_not_merge_a_branch_suffix_name():
+    """Check finding 2: "KFC" and "KFC Sarit Centre" 220 m apart, site held once each side, no brand tag."""
+    site = "https://www.kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site)],
+              [ov("o1", "KFC Sarit Centre", 0.002, category="food", website=site)])
+    assert r.counts()["matched"] == 0
+    assert r.counts()["unsure"] == 1  # a person decides
+
+
+def test_contacts_are_counted_over_joined_places_too():
+    """Check finding 2: a site already held by a joined branch is not unique on a later run."""
+    site = "https://www.kfc.co.ke"
+    node = om(3, "Kentucky Fried", 0.0, category="food", website=site)
+    sarit = ov("o3", "Kentuky Fryed", 0.002, category="food", website=site)  # ~220 m, spelling differs
+    joined = ov("o2", "Kentucky Fried", 0.02, category="food", website=site)  # joined to an OSM node on run 1
+    other_node = om(2, "Kentucky Fried", 0.02, category="food", website=site)
+    # Only the unjoined lists: the site looks unique and the two branches are folded together.
+    first = match([node], [sarit])
+    assert first.counts()["matched"] == 1 and first.matched[0].contact
+    # With every place and every OSM venue counted, it is a chain site and proves nothing.
+    r = match([node], [sarit], all_osm=[node, other_node], all_others=[sarit, joined])
+    assert r.counts() == {"matched": 0, "new": 1, "unsure": 0}  # two venues: the safe side
+
+
+def test_unsure_twin_of_removed_place_is_not_pinned():
+    """Check finding A: a different branch 421 m from a removed "Java House" goes to review."""
+    removed = ov("o1", "Java House", category="food", blocked=True)
+    r = match([om(1, "Java House", 0.0038, category="food")], [removed])
+    assert r.skipped == [] and r.counts()["unsure"] == 1

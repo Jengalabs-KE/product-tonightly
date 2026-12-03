@@ -357,6 +357,14 @@ WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, 
   )
 """
 
+ALL_PLACES_SQL = """
+SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
+       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
+       (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
+FROM public.places p
+WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+"""
+
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"
 
 INSERT_PLACE = f"""
@@ -432,6 +440,13 @@ def overture_venues(conn, bbox: BBox) -> list[Venue]:
         return [Venue(*row[:8], blocked=row[8]) for row in cur.fetchall()]
 
 
+def all_place_venues(conn, bbox: BBox) -> list[Venue]:
+    """Every place in the box, joined ones included. Used only to count who holds a phone or website."""
+    with conn.cursor() as cur:
+        cur.execute(ALL_PLACES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
+        return [Venue(*row[:8], blocked=row[8]) for row in cur.fetchall()]
+
+
 def _set(cur, key: str, value: str) -> None:
     cur.execute("SELECT set_config(%s, %s, true)", (key, value))
 
@@ -503,7 +518,10 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
 
         # 2. Everything else is matched against Overture places in the box.
         todo = [as_venue(by_id[i]) for i in ids if i not in linked and i not in waiting]
-        result = match(todo, overture_venues(conn, bbox))
+        result = match(
+            todo, overture_venues(conn, bbox),
+            all_osm=[as_venue(p) for p in places], all_others=all_place_venues(conn, bbox),
+        )
 
         for pair in result.matched:
             p, place_id = by_id[pair.osm.key], pair.other.key
@@ -514,8 +532,8 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             cur.execute(UPSERT_SOURCE, {**_params(p, place_id=place_id, version=version), "raw": json.dumps(raw)})
         report.matched = len(result.matched)
 
-        # The twin of a removed or held place: add nothing, and write its OSM ID on that row so
-        # later runs skip it by ID.
+        # The clear twin of a removed or held place (a "match" grade pair only): add nothing, and
+        # write its OSM ID on that row so later runs skip it by ID.
         for pair in result.skipped:
             cur.execute(LINK_EXTERNAL_ID, {"osm_id": pair.osm.key, "place_id": pair.other.key})
         report.skipped_removed += len(result.skipped)
@@ -533,12 +551,14 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             evidence = {
                 "osm_id": p.osm_id, "url": p.raw_facts["url"], "version": version, "tags": p.raw_facts["tags"],
                 "licence": p.licence, "attribution": p.attribution, "match": pair.evidence(),
-                "possible_place": None if pair.other is None else {"id": pair.other.key, "name": pair.other.name},
+                "possible_place": None if pair.other is None else {
+                    "id": pair.other.key, "name": pair.other.name, "removed_or_held": pair.other.blocked},
             }
             fields = {**p.fields(), "lat": p.lat, "lng": p.lng}
             cur.execute(INSERT_CANDIDATE, {
                 "fields": json.dumps(fields), "evidence": json.dumps(evidence), "src": src[0],
-                "match_id": pair.other.key if pair.other else None, "score": round(pair.name_score, 3),
+                "match_id": pair.other.key if pair.other and not pair.other.blocked else None,
+                "score": round(pair.name_score, 3),
             })
             reasons = ["mid_confidence", "new_source"]
             if pair.reason == "status_conflict":

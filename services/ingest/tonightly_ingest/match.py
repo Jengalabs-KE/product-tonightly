@@ -30,7 +30,8 @@ NAME_STRONG = 0.92  # same name, allowing small spelling differences
 NAME_NEAR = 0.75  # "Java House Westlands" vs "Java House", "K1 Klubhouse" vs "K1 Club House"
 MATCH_STRONG_M = 150  # same name within this distance: same venue
 MATCH_NEAR_M = 60  # near name, same kind of venue, within this distance: same venue
-MATCH_CONTACT_M = 250  # shared phone or website and a related (not identical) name within this: same venue
+MATCH_CONTACT_M = 250  # shared phone or website and a spelling-close (not identical) name within this: same venue
+NAME_CONTACT = 0.85  # a shared contact proves nothing for names that only share a prefix ("KFC" / "KFC Sarit Centre")
 UNSURE_NEAR_M = 200  # near name within this distance, but not a match: ask a person
 CELL_DEG = 0.005  # grid cell (~550 m at the equator); 3x3 cells cover the search radius
 
@@ -225,7 +226,7 @@ def verdict(p: Pair) -> str:
     if fit != "clash" and not p.type_clash and (
         (n >= NAME_STRONG and d <= MATCH_STRONG_M)
         or (n >= NAME_NEAR and d <= MATCH_NEAR_M)
-        or (p.contact and 0.6 <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
+        or (p.contact and NAME_CONTACT <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
     ):
         return "match"
     if n >= NAME_STRONG or (n >= NAME_NEAR and d <= UNSURE_NEAR_M) or (p.contact and n >= 0.5):
@@ -254,8 +255,18 @@ class _Grid:
                 yield from self.cells.get((cx + dx, cy + dy), ())
 
 
-def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
-    """Sort every OSM venue into matched, new or unsure against the other source's venues."""
+def match(
+    osm_venues: Iterable[Venue],
+    others: Iterable[Venue],
+    *,
+    all_osm: Iterable[Venue] | None = None,
+    all_others: Iterable[Venue] | None = None,
+) -> MatchResult:
+    """Sort every OSM venue into matched, new or unsure against the other source's venues.
+
+    `all_osm` and `all_others` are every OSM venue in the extract and every place in the box, joined
+    ones included; contacts are counted over them, so a chain's site that is already joined on one
+    branch is not "unique" on a later run. They default to the lists being matched."""
     osm_venues = list(osm_venues)
     others_list = list(others)
     grid = _Grid(others_list)
@@ -265,8 +276,10 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
     # A phone or website proves the same venue only if it is unique across the whole run: held
     # by one place on the other side and one OSM venue in the extract. A chain's website or
     # call-centre number is held by many, wherever they are.
-    other_count: Counter[str] = Counter(k for c in others_list for k in _contact_keys(c))
-    osm_count: Counter[str] = Counter(k for o in osm_venues for k in _contact_keys(o))
+    count_others = others_list if all_others is None else list(all_others)
+    count_osm = osm_venues if all_osm is None else list(all_osm)
+    other_count: Counter[str] = Counter(k for c in count_others for k in _contact_keys(c))
+    osm_count: Counter[str] = Counter(k for o in count_osm for k in _contact_keys(o))
 
     def proof(o: Venue, c: Venue) -> bool:
         shared = _contact_keys(o) & _contact_keys(c)
@@ -291,12 +304,10 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
             else:
                 proposals.append(best)
         elif unsure:
-            if unsure[0].other.blocked:
-                unsure[0].reason = "removed_or_held"
-                result.skipped.append(unsure[0])
-            else:
-                unsure[0].reason = "weak_match"
-                result.unsure.append(unsure[0])
+            # Only a clear match to a removed or held place is skipped. An unsure one may be a
+            # different branch: it goes to a person, who is told the blocked place it resembles.
+            unsure[0].reason = "weak_match_blocked" if unsure[0].other.blocked else "weak_match"
+            result.unsure.append(unsure[0])
         else:
             result.new.append(o)
 

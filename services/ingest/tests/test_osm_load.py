@@ -253,3 +253,31 @@ def test_paused_osm_source_stops_the_load(db_conn):
         cur.execute("UPDATE sources SET paused = true WHERE key = 'osm'")
     with pytest.raises(RuntimeError, match="paused or opted out"):
         osm.load_osm(db_conn, places, NAIROBI, version)
+
+
+# Review round 3 ---------------------------------------------------------------------------------
+
+
+def _osm_place(osm_id, name, lng, lat, **kw):
+    places, _ = osm_places()
+    return replace(places[0], osm_id=osm_id, name=name, lng=lng, lat=lat, **kw)
+
+
+def test_unsure_twin_of_removed_place_goes_to_review_and_is_not_pinned(src_con, db_conn):
+    """Check finding A: the other branch is queued, naming the removed place; no ID is pinned."""
+    load_places(db_conn, transform(src_con, NAIROBI, "fixture-release"), "fixture-release")
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT id::text, name, extensions.st_x(location::extensions.geometry), "
+                    "extensions.st_y(location::extensions.geometry) FROM places "
+                    "WHERE source_ids ->> 'overture' = 'fixture-01'")
+        removed, name, lng, lat = cur.fetchone()
+    remove_place(db_conn, removed)
+    branch = _osm_place("node/7002", name, lng, lat + 0.0017)  # ~190 m: same name, not a match
+    report, result = osm.load_osm(db_conn, [branch], NAIROBI, "v")
+    assert (report.skipped_removed, report.unsure, report.new) == (0, 1, 0)
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM place_external_ids WHERE external_id = 'node/7002'")
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT match_id, evidence #>> '{possible_place,removed_or_held}' FROM candidates "
+                    "WHERE evidence ->> 'osm_id' = 'node/7002'")
+        assert cur.fetchone() == (None, "true")

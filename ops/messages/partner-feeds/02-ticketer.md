@@ -8,7 +8,7 @@ Hello Mookh team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-We would like to list the events you sell tickets for. Could you share a feed, or give us written permission to use your event facts?
+Please send a feed (JSON, CSV or iCal) of your public Nairobi events with ticket links, and a referral code. If not, may we have your written consent to read your public event pages once a night for the title, date, time, venue, price and ticket link? A reply saying yes is enough.
 
 What we offer:
 

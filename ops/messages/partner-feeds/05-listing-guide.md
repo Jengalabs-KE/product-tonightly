@@ -8,7 +8,7 @@ Hello [ORGANISATION NAME] team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Could we work together? Please send a feed of your listings, or give us written permission to use their facts.
+Please send a feed (JSON, CSV or iCal) of your listings. If you have no feed, may we read your public listing pages once a night for the name, address, date, time, price and link? A reply saying yes is enough.
 
 What we offer:
 

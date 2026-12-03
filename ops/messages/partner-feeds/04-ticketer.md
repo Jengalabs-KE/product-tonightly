@@ -8,7 +8,7 @@ Hello Hustlesasa team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Could you send a feed of upcoming events? If not, please give us written permission to show your event facts and ticket links.
+Please send a feed (JSON, CSV or iCal) of your public Nairobi events with ticket links, and a referral code. We do not read your site. We will list your events only from a feed you send us.
 
 What you get:
 

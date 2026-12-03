@@ -8,7 +8,7 @@ Hello [ORGANISATION NAME] team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Could you send a feed of your upcoming events? If not, please give us written permission to list the events and their facts.
+Please send a feed (JSON, CSV or iCal) of your upcoming events. If you have no feed, may we read your public event pages once a night for the title, date, time, venue, price and ticket link? A reply saying yes is enough.
 
 What we offer:
 

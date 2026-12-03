@@ -8,7 +8,7 @@ Hello [ORGANISATION NAME] team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-We would like to list the events and offers at [MALL NAME]. Could you send a feed? If not, written permission to show the facts is enough.
+Please send an iCal feed of the events at [MALL NAME], or a monthly email that lists them. If you have neither, may we read your public events page once a night for the title, date, time, place, price and link? A reply saying yes is enough.
 
 What we offer:
 

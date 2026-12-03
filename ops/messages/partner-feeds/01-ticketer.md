@@ -8,7 +8,7 @@ Hello Ticketsasa team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Could we list your events? Please send a feed of upcoming events, or give us written permission to use the event facts.
+Please send a feed (JSON, CSV or iCal) of your public Nairobi events with ticket links, and a referral code. If you have no feed, may we read your public event pages once a night for the title, date, time, venue, price and ticket link? A reply saying yes is enough.
 
 In return:
 

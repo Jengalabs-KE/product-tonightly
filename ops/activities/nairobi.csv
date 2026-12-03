@@ -1,121 +1,39 @@
-title,kind,area,place_name,day_parts,how_long_hours,price_band,booking,indoor_outdoor,weather_matters,group_size,age_limit,good_with_kids,free,open_rule,source_url,checked_on,confidence
-Nairobi National Park game drive,outdoors,Langata,Nairobi National Park,morning;afternoon,3,1000_to_5000,walk_in,outdoor,yes,1-8,all,yes,no,park gate hours,https://www.kws.go.ke/,,0.3
-Walk with giraffes at the sanctuary,wildlife,Langata,Giraffe Centre,morning;afternoon,1,under_1000,walk_in,outdoor,no,1-30,all,yes,no,daytime,https://www.giraffecentre.org/,,0.3
-Baby elephant orphanage visit,wildlife,Langata,Sheldrick Wildlife Trust,morning,1,under_1000,link,outdoor,no,1-20,all,yes,no,"one hour a day, booked",https://www.sheldrickwildlifetrust.org/,,0.3
-Nairobi Safari Walk boardwalk,wildlife,Langata,Nairobi Safari Walk,morning;afternoon,2,under_1000,walk_in,outdoor,yes,1-20,all,yes,no,park gate hours,https://www.kws.go.ke/,,0.3
-Animal Orphanage visit,wildlife,Langata,Nairobi Animal Orphanage,morning;afternoon,1,under_1000,walk_in,outdoor,yes,1-20,all,yes,no,park gate hours,https://www.kws.go.ke/,,0.3
-Karura Forest walk,outdoors,Gigiri,Karura Forest,morning;afternoon,2,under_1000,walk_in,outdoor,yes,1-20,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Karura_Forest,,0.3
-Karura Forest cycle,outdoors,Gigiri,Karura Forest,morning;afternoon,2,under_1000,walk_in,outdoor,yes,1-10,8+,yes,no,daytime,https://en.wikivoyage.org/wiki/Karura_Forest,,0.3
-Karura waterfall trail,outdoors,Gigiri,Karura Forest,morning,2,under_1000,walk_in,outdoor,yes,1-15,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Karura_Forest,,0.3
-Karura Forest picnic,outdoors,Gigiri,Karura Forest,morning;afternoon,3,under_1000,walk_in,outdoor,yes,2-20,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Karura_Forest,,0.3
-Ngong Hills ridge hike,outdoors,Ngong,Ngong Hills,morning,4,under_1000,walk_in,outdoor,yes,1-15,12+,no,no,daylight,https://en.wikivoyage.org/wiki/Ngong_Hills,,0.3
-Ngong Road Forest walk,outdoors,Kilimani,Ngong Road Forest,morning,2,free,walk_in,outdoor,yes,1-15,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Oloolua Nature Trail,outdoors,Karen,Oloolua Forest,morning,2,under_1000,walk_in,outdoor,yes,1-15,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Mount Longonot crater hike,outdoors,Naivasha road,Hell's Gate and Longonot,morning,5,1000_to_5000,walk_in,outdoor,yes,1-20,12+,no,no,daylight,https://www.kws.go.ke/,,0.3
-Hell's Gate cycling,outdoors,Naivasha,Hell's Gate National Park,morning;afternoon,4,1000_to_5000,walk_in,outdoor,yes,1-15,10+,yes,no,park gate hours,https://www.kws.go.ke/,,0.3
-Lake Naivasha boat ride,outdoors,Naivasha,Lake Naivasha,morning;afternoon,2,1000_to_5000,walk_in,outdoor,yes,1-12,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Naivasha,,0.3
-Crescent Island walk,outdoors,Naivasha,Crescent Island,morning;afternoon,2,1000_to_5000,walk_in,outdoor,yes,1-12,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Naivasha,,0.3
-Nairobi Arboretum stroll,outdoors,Kilimani,Nairobi Arboretum,morning;afternoon,2,free,walk_in,outdoor,yes,1-20,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Uhuru Park rowing boats,outdoors,CBD,Uhuru Park,morning;afternoon,1,under_1000,walk_in,outdoor,yes,1-10,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Central Park afternoon walk,outdoors,CBD,Central Park,morning;afternoon,1,free,walk_in,outdoor,yes,1-20,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-City Park Nairobi stroll,outdoors,Parklands,City Park,morning;afternoon,2,free,walk_in,outdoor,yes,1-20,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Jeevanjee Gardens break,outdoors,CBD,Jeevanjee Gardens,morning;afternoon,1,free,walk_in,outdoor,yes,1-10,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Michuki Memorial Park walk,outdoors,CBD,Michuki Park,morning;afternoon,1,free,walk_in,outdoor,yes,1-20,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Karen Blixen Museum tour,museum,Karen,Karen Blixen Museum,morning;afternoon,1.5,under_1000,walk_in,indoor,no,1-20,all,yes,no,daytime,https://www.museums.or.ke/,,0.3
-Nairobi National Museum visit,museum,Museum Hill,Nairobi National Museum,morning;afternoon,2.5,under_1000,walk_in,indoor,no,1-30,all,yes,no,daytime,https://www.museums.or.ke/,,0.3
-Snake Park at the museum,wildlife,Museum Hill,Nairobi Snake Park,morning;afternoon,1,under_1000,walk_in,mixed,no,1-20,all,yes,no,daytime,https://www.museums.or.ke/,,0.3
-Nairobi Railway Museum,museum,South C,Railway Museum,morning;afternoon,1.5,under_1000,walk_in,mixed,no,1-20,all,yes,no,daytime,https://www.museums.or.ke/,,0.3
-Nairobi Gallery visit,museum,CBD,Nairobi Gallery,morning;afternoon,1,under_1000,walk_in,indoor,no,1-15,all,no,no,daytime,https://www.museums.or.ke/,,0.3
-Kenya National Archives gallery,museum,CBD,Kenya National Archives,morning;afternoon,1,free,walk_in,indoor,no,1-15,all,no,yes,weekday daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Bomas of Kenya cultural show,culture,Langata,Bomas of Kenya,afternoon,2,1000_to_5000,link,mixed,no,1-40,all,yes,no,show times posted,https://www.bomasofkenya.co.ke/,,0.3
-Kazuri Beads factory tour,craft,Karen,Kazuri Beads,morning;afternoon,1,free,walk_in,indoor,no,1-20,all,yes,yes,weekday daytime,https://www.kazuri.com/,,0.3
-Utamaduni Craft Centre browse,shopping,Langata,Utamaduni,morning;afternoon,1.5,free,walk_in,indoor,no,1-20,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Maasai Market (rotating days),shopping,Various,Maasai Market,morning;afternoon,2,free,walk_in,outdoor,yes,1-10,all,yes,yes,rotating weekdays,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Toi Market browse,shopping,Kibera edge,Toi Market,morning,2,free,walk_in,outdoor,yes,1-6,all,no,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Gikomba market walk,shopping,Eastlands,Gikomba,morning,2,free,walk_in,outdoor,yes,1-6,16+,no,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-City Market curio browse,shopping,CBD,City Market,morning;afternoon,1.5,free,walk_in,indoor,no,1-10,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Village Market browse,shopping,Gigiri,Village Market,morning;afternoon,2,free,walk_in,mixed,no,1-20,all,yes,yes,mall hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Two Rivers Mall afternoon,shopping,Runda,Two Rivers Mall,morning;afternoon,3,free,walk_in,mixed,no,1-20,all,yes,yes,mall hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sarit Centre browse,shopping,Westlands,Sarit Centre,morning;afternoon,2,free,walk_in,indoor,no,1-20,all,yes,yes,mall hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Karen Waterfalls day trip,outdoors,Karen,Karen area,morning;afternoon,2,free,walk_in,outdoor,yes,1-10,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Go-karting,sport,Langata,Nairobi go-kart track,morning;afternoon,1.5,1000_to_5000,link,outdoor,yes,1-20,8+,yes,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Paintball session,sport,Karen,Paintball venue,morning;afternoon,2,1000_to_5000,link,outdoor,yes,4-30,12+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Quad biking,sport,Karen,Quad bike venue,morning;afternoon,1.5,1000_to_5000,link,outdoor,yes,1-12,12+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Horse riding lesson,sport,Karen,Riding school,morning,1,1000_to_5000,link,outdoor,yes,1-6,6+,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Karen Country Club golf,sport,Karen,Karen Country Club,morning,4,over_5000,link,outdoor,yes,1-4,12+,no,no,tee times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Muthaiga golf day,sport,Muthaiga,Muthaiga Golf,morning,4,over_5000,link,outdoor,yes,1-4,12+,no,no,member guest,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Windsor golf day,sport,Runda,Windsor Golf,morning,4,over_5000,link,outdoor,yes,1-4,12+,no,no,tee times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Public driving range,sport,Various,Golf range,morning;afternoon,1,under_1000,walk_in,outdoor,yes,1-4,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Swimming at a public pool,sport,Various,Public pool,morning;afternoon,2,under_1000,walk_in,outdoor,yes,1-10,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Climbing wall session,sport,Westlands,Climbing gym,morning;afternoon,2,under_1000,link,indoor,no,1-10,8+,yes,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Bowling night,games,Various,Bowling alley,afternoon;evening;late,2,under_1000,walk_in,indoor,no,2-10,all,yes,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Ice skating at a mall rink,games,Various,Mall ice rink,afternoon;evening,1,under_1000,walk_in,indoor,no,1-10,all,yes,no,mall hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Trampoline park jump,games,Various,Trampoline park,morning;afternoon,1.5,under_1000,walk_in,indoor,no,1-10,4+,yes,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Laser tag arena,games,Various,Laser tag,afternoon;evening,1,under_1000,walk_in,indoor,no,4-20,8+,yes,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Escape room,games,Various,Escape room,afternoon;evening,1,1000_to_5000,link,indoor,no,2-8,10+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Arcade games,games,Various,Mall arcade,afternoon;evening,1.5,under_1000,walk_in,indoor,no,1-8,all,yes,no,mall hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Mini golf,games,Various,Mini golf,morning;afternoon,1,under_1000,walk_in,outdoor,yes,1-8,all,yes,no,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Pottery class,class,Karen,Pottery studio,morning;afternoon,2.5,1000_to_5000,link,indoor,no,1-12,12+,no,no,class times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Painting and wine class,class,Westlands,Art studio,afternoon;evening,2.5,1000_to_5000,link,indoor,no,2-20,18+,no,no,class times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Cooking class Swahili food,class,Various,Cooking school,morning;afternoon,3,1000_to_5000,link,indoor,no,1-10,12+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Dance class salsa and kizomba,class,Various,Dance studio,afternoon;evening,1.5,under_1000,link,indoor,no,1-30,16+,no,no,class times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Yoga class,class,Various,Yoga studio,morning;afternoon,1,under_1000,link,indoor,no,1-20,14+,no,no,class times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Photography walk CBD,class,CBD,CBD streets,morning;afternoon,3,under_1000,link,outdoor,yes,1-10,16+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Nairobi walking tour CBD,tour,CBD,City centre,morning;afternoon,3,under_1000,link,outdoor,yes,1-15,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-KICC rooftop viewing,views,CBD,KICC,morning;afternoon,1,under_1000,walk_in,mixed,yes,1-20,all,yes,no,office hours,https://www.kicc.co.ke/,,0.3
-Kibera guided walk,tour,Kibera,Kibera,morning,3,1000_to_5000,link,outdoor,yes,1-10,16+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Nairobi Matatu art tour,tour,Various,Matatu culture,morning;afternoon,2,1000_to_5000,link,mixed,no,1-10,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Street food tour,food,CBD,CBD street food,morning;afternoon,3,1000_to_5000,link,outdoor,yes,1-10,12+,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Nyama choma lunch,food,Various,Nyama choma joint,morning;afternoon,2,1000_to_5000,walk_in,mixed,no,2-20,all,yes,no,lunch,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Carnivore game meat feast,food,Langata,Carnivore,afternoon;evening,2,over_5000,link,mixed,no,2-40,all,yes,no,lunch and dinner,https://www.carnivore.co.ke/,,0.3
-Coffee farm tour,food,Karen,Coffee estate,morning;afternoon,2,1000_to_5000,link,outdoor,yes,1-15,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Tea farm visit Limuru,food,Limuru,Tea estate,morning;afternoon,2,1000_to_5000,link,outdoor,yes,1-15,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sunday brunch,food,Various,Brunch spots,morning;afternoon,2,1000_to_5000,link,mixed,no,2-12,all,yes,no,Sundays,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-High tea,food,Various,Hotel tea room,afternoon,1.5,1000_to_5000,link,indoor,no,1-10,all,yes,no,afternoons,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Farmers market morning,food,Various,Farmers market,morning,2,free,walk_in,outdoor,yes,1-8,all,yes,yes,weekend mornings,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Craft beer tasting,food,Various,Craft brewery,afternoon;sundowner,1.5,1000_to_5000,walk_in,indoor,no,2-12,18+,no,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Wine tasting,food,Various,Wine bar,afternoon;sundowner,1.5,1000_to_5000,link,indoor,no,2-12,18+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sundowner on a rooftop,views,Westlands,Rooftop bar,sundowner;evening,2,1000_to_5000,walk_in,outdoor,yes,2-12,18+,no,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sundowner at the Ngong Hills,views,Ngong,Ngong Hills,sundowner,2,free,walk_in,outdoor,yes,1-10,all,yes,yes,daylight,https://en.wikivoyage.org/wiki/Ngong_Hills,,0.3
-Sunset picnic Karura,views,Gigiri,Karura Forest,sundowner,2,under_1000,walk_in,outdoor,yes,2-10,all,yes,no,park closes 18:00,https://en.wikivoyage.org/wiki/Karura_Forest,,0.3
-Sunset at Uhuru Park,views,CBD,Uhuru Park,sundowner,1,free,walk_in,outdoor,yes,1-10,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sunset at Nairobi Arboretum,views,Kilimani,Nairobi Arboretum,sundowner,1,free,walk_in,outdoor,yes,1-10,all,yes,yes,gate hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Live music night,nightlife,Various,Live music bar,evening;late,3,under_1000,walk_in,indoor,no,2-15,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Jazz night,nightlife,Various,Jazz bar,evening;late,3,1000_to_5000,walk_in,indoor,no,2-12,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Karaoke night,nightlife,Various,Karaoke bar,evening;late,3,under_1000,walk_in,indoor,no,2-15,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Open mic night,nightlife,Various,Open mic venue,evening,3,under_1000,walk_in,indoor,no,1-12,16+,no,no,weekly,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Comedy night,nightlife,Various,Comedy club,evening,2,1000_to_5000,link,indoor,no,2-15,18+,no,no,show times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Stand-up show at a theatre,nightlife,Various,Nairobi theatre,evening,2,1000_to_5000,link,indoor,no,2-15,16+,no,no,show times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Theatre play,culture,CBD,Kenya National Theatre,evening,2,under_1000,link,indoor,no,1-30,12+,no,no,show times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Cinema evening,culture,Various,Cinema,afternoon;evening,2.5,under_1000,link,indoor,no,1-12,all,yes,no,show times,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Open-air cinema,culture,Various,Outdoor cinema,evening,3,under_1000,link,outdoor,yes,2-30,all,yes,no,event nights,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Spoken word evening,culture,Various,Poetry venue,evening,2,under_1000,walk_in,indoor,no,1-20,16+,no,no,weekly,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Art gallery opening,culture,Various,Art gallery,sundowner;evening,2,free,walk_in,indoor,no,1-10,all,no,yes,opening nights,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Gallery afternoon at an art space,culture,Various,Art space,morning;afternoon,1.5,free,walk_in,indoor,no,1-8,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Nightclub dance night,nightlife,Westlands,Nightclub,late,4,1000_to_5000,walk_in,indoor,no,2-20,18+,no,no,Thu to Sun,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Afrobeat club night,nightlife,Various,Nightclub,late,4,1000_to_5000,walk_in,indoor,no,2-20,18+,no,no,Fri and Sat,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Amapiano night,nightlife,Various,Nightclub,late,4,1000_to_5000,walk_in,indoor,no,2-20,18+,no,no,weekends,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Rooftop DJ night,nightlife,Westlands,Rooftop,evening;late,4,1000_to_5000,walk_in,outdoor,yes,2-20,18+,no,no,weekends,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Sports bar match night,nightlife,Various,Sports bar,evening,3,under_1000,walk_in,mixed,no,2-30,18+,no,no,match days,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Pub quiz night,nightlife,Various,Pub,evening,2.5,under_1000,walk_in,indoor,no,3-12,18+,no,no,weekly,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Board game cafe night,games,Various,Board game cafe,afternoon;evening,3,under_1000,walk_in,indoor,no,2-8,all,yes,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Pool and darts night,games,Various,Bar,evening,3,under_1000,walk_in,indoor,no,2-8,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Cocktail bar crawl,nightlife,Westlands,Cocktail bars,evening;late,4,1000_to_5000,walk_in,indoor,no,2-10,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Hookah lounge evening,nightlife,Various,Lounge,evening;late,2,1000_to_5000,walk_in,mixed,no,2-10,18+,no,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Late-night street food run,food,Various,Night food stalls,late,1,under_1000,walk_in,outdoor,no,1-8,all,no,no,late,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Late-night nyama choma,food,Various,Nyama choma joint,evening;late,2,1000_to_5000,walk_in,mixed,no,2-20,18+,no,no,late,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Fine dining tasting menu,food,Various,Fine restaurant,evening,2.5,over_5000,link,indoor,no,2-10,all,no,no,dinner,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Dinner and live band,food,Various,Restaurant,evening,3,1000_to_5000,link,mixed,no,2-20,all,yes,no,evening,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Lakeside lodge dinner,food,Naivasha,Lake lodge,sundowner;evening,3,over_5000,link,mixed,yes,2-12,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Night game viewing at a lodge,wildlife,Various,Safari lodge,evening,2,over_5000,link,outdoor,yes,2-8,12+,no,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Stargazing at Ngong,outdoors,Ngong,Ngong Hills,evening;late,2,free,walk_in,outdoor,yes,2-10,16+,no,yes,clear nights,https://en.wikivoyage.org/wiki/Ngong_Hills,,0.3
-Bonfire evening at a campsite,outdoors,Various,Campsite,sundowner;evening,3,1000_to_5000,link,outdoor,yes,2-20,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Camping weekend near Nairobi,outdoors,Various,Campsite,morning;afternoon,24,1000_to_5000,link,outdoor,yes,2-20,all,yes,no,booked,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Spa and massage evening,wellness,Various,Spa,afternoon;evening,2,1000_to_5000,link,indoor,no,1-6,16+,no,no,opening hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Masai Mara sunrise safari,outdoors,Masai Mara,Mara operators,morning,3,over_5000,link,outdoor,yes,1-8,all,yes,no,booked,https://en.wikivoyage.org/wiki/Masai_Mara,,0.3
-Parkrun morning run,sport,Various,Parkrun Nairobi,morning,1,free,walk_in,outdoor,yes,1-50,all,yes,yes,Saturdays,https://www.parkrun.com/,,0.3
-Community football pickup,sport,Various,Public pitch,afternoon,1.5,free,walk_in,outdoor,yes,4-22,all,yes,yes,afternoons,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Free live art at an arts centre,culture,Various,Arts centre,afternoon;evening,2,free,walk_in,mixed,no,1-20,all,yes,yes,event days,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Church or temple architecture walk,culture,CBD,Heritage buildings,morning;afternoon,2,free,walk_in,outdoor,yes,1-10,all,yes,yes,daytime,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Bird watching at a city park,outdoors,Various,City park,morning,2,free,walk_in,outdoor,yes,1-8,all,yes,yes,early morning,https://en.wikivoyage.org/wiki/Nairobi,,0.3
-Library and reading room visit,culture,Various,Public library,morning;afternoon,2,free,walk_in,indoor,no,1-4,all,yes,yes,library hours,https://en.wikivoyage.org/wiki/Nairobi,,0.3
+title,kind,place_name,area,lat,lon,day_parts,minutes_min,minutes_max,best_at,price_min_kes,price_max_kes,booking,booking_link,indoor_outdoor,weather_matters,group_min,group_max,age_limit,good_with_kids,open_rule,own_hours,source_url,checked_on,confidence,state
+Meet the giraffes up close,Wildlife,Giraffe Centre,Lang'ata,,,morning;afternoon,,,,200,1500,walk_in,,outdoor,yes,,,,yes,own_hours,mon-sun 09:00-17:00,https://www.giraffecentre.org/,2026-12-03,0.8,hidden
+Orphan elephants' midday mud bath and feed,Wildlife,Sheldrick Wildlife Trust Nairobi Nursery,Lang'ata,,,morning,60,60,,,,link,https://www.sheldrickwildlifetrust.org/visiting,outdoor,yes,,,,unknown,own_hours,mon-sun 11:00-12:00,https://www.sheldrickwildlifetrust.org/visiting,2026-12-03,0.8,hidden
+Karura Forest walk or run,Outdoors,Karura Forest,Gigiri,,,morning;afternoon,,,,,,walk_in,,outdoor,yes,,,,yes,own_hours,mon-sun 06:00-17:30,https://friendsofkarura.org/essential-information/,2026-12-03,0.8,hidden
+Karura Forest trail-bike hire,Outdoors,Karura Forest,Gigiri,,,morning;afternoon,120,120,,580,580,walk_in,,outdoor,yes,,,,yes,own_hours,mon-sun 08:00-16:00,https://friendsofkarura.org/biking/,2026-12-03,0.8,hidden
+Karura Forest picnic at a marked site,Outdoors,Karura Forest,Gigiri,,,morning;afternoon,,,,,,walk_in,,outdoor,yes,,,,yes,place_hours,,https://friendsofkarura.org/picnics/,2026-12-03,0.7,hidden
+Karura Forest guided nature tour,Outdoors,Karura Forest,Gigiri,,,morning;afternoon,120,120,,,,call,,outdoor,yes,,,,unknown,by_booking,,https://friendsofkarura.org/eco-tours/,2026-12-03,0.8,hidden
+Tennis in Karura Forest,Active and sport,Karura Forest KFEET Centre,Gigiri,,,morning;afternoon,60,60,,100,200,walk_in,,outdoor,yes,,,,yes,own_hours,mon-sun 07:00-17:00,https://friendsofkarura.org/tennis/,2026-12-03,0.7,hidden
+Nairobi National Museum visit,Sights and culture,Nairobi National Museum,Museum Hill,,,morning;afternoon,,,,,,walk_in,,both,no,,,,yes,own_hours,mon-sun 08:30-17:30,https://museums.or.ke/nairobi-national-museum/,2026-12-03,0.8,hidden
+Museum night tour for a group,Sights and culture,Nairobi National Museum,Museum Hill,,,sundowner;evening,,,,,,call,,indoor,no,10,,,unknown,by_booking,,https://museums.or.ke/nairobi-national-museum/,2026-12-03,0.7,hidden
+Snakes and fish at the Snake Park,Wildlife,Nairobi Snake Park and Aquarium,Museum Hill,,,morning;afternoon,,,,,,walk_in,,both,no,,,,unknown,place_hours,,https://museums.or.ke/nairobi-snake-park-and-aquarium/,2026-12-03,0.6,hidden
+Nairobi Gallery and Point Zero,Sights and culture,Nairobi Gallery,CBD,,,morning;afternoon,,,,,,walk_in,,indoor,no,,,,yes,place_hours,,https://museums.or.ke/nairobi-gallery/,2026-12-03,0.6,hidden
+Karen Blixen Museum guided tour and nature trail,Sights and culture,Karen Blixen Museum,Karen,,,morning;afternoon,,,,,,walk_in,,both,no,,,,yes,place_hours,,https://museums.or.ke/karen-blixen/,2026-12-03,0.6,hidden
+Tea farm tour with lunch,Sights and culture,Kiambethu Farm,Limuru,,,morning;afternoon,210,240,,2450,4900,link,https://activity.reserveport.com/booking/kiambethu_farm,both,yes,,,,yes,own_hours,thu-sun 11:00-15:00,https://www.kiambethufarm.com/faqs,2026-12-03,0.8,hidden
+City view from the KICC tower,Views and sundowners,Kenyatta International Convention Centre,CBD,,,morning;afternoon,,,,,,walk_in,,outdoor,yes,,,,unknown,place_hours,,https://kicc.co.ke/visitor-facilities/,2026-12-03,0.4,hidden
+Film on the IMAX screen at Garden City,Shows and screens,Century Cinemax Garden City,Thika Road,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://centurycinemax.co.ke/movies/garden-city,2026-12-03,0.6,hidden
+Film at Century Cinemax Junction,Shows and screens,Century Cinemax Junction,Ngong Road,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://centurycinemax.co.ke/movies/junction,2026-12-03,0.6,hidden
+Film at Century Cinemax Sarit,Shows and screens,Century Cinemax Sarit,Westlands,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://centurycinemax.co.ke/movies/sarit,2026-12-03,0.6,hidden
+Film at Century Cinemax Two Rivers,Shows and screens,Century Cinemax Two Rivers,Limuru Road,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://centurycinemax.co.ke/movies/two-rivers,2026-12-03,0.6,hidden
+Indoor climbing session,Active and sport,Climb BlueSky,Parklands,,,morning;afternoon;sundowner;evening,,,,1700,1700,walk_in,,indoor,no,,,,unknown,own_hours,mon-fri 12:30-20:30;sat 10:00-18:00,https://www.blueskykenya.org/climb,2026-12-03,0.8,hidden
+Planetarium dome show,Shows and screens,Nairobi Planetarium,Riverside,,,sundowner;evening,60,60,,540,1200,link,https://travellingtelescope.co.uk/the_nairobi_planetarium/,indoor,no,,,,yes,by_booking,,https://travellingtelescope.co.uk/the_nairobi_planetarium/,2026-12-03,0.7,hidden
+Memorial park and peace museum visit,Sights and culture,August 7th Memorial Park,CBD,,,morning;afternoon,,,,50,50,walk_in,,both,no,,,,unknown,own_hours,mon-sat 06:00-18:00;sun 13:00-17:00,https://memorialparkkenya.org/about-the-park/,2026-12-03,0.8,hidden
+Arrive-and-drive go-karting,Active and sport,GP Karting,Lang'ata,,,morning;afternoon,10,10,,1100,1500,walk_in,,outdoor,yes,,,5,yes,own_hours,tue-sun 09:00-18:00,https://www.gpkarting.co.ke/index.php/about/about,2026-12-03,0.8,hidden
+Escape room game,Games and fun,Escape Room Kenya,Karen,,,afternoon;sundowner;evening,60,60,,,,link,https://escaperoomkenya.com/bookings/,indoor,no,4,10,,yes,own_hours,wed-sun 11:00-21:00,https://escaperoomkenya.com/faqs/,2026-12-03,0.8,hidden
+Nairobi Arboretum walk,Outdoors,Nairobi Arboretum,State House Road,,,morning;afternoon;sundowner,,,,63,716,walk_in,,outdoor,yes,,,,yes,own_hours,mon-sun 06:00-18:15,https://nairobiarboretum.org/visitor-information/,2026-12-03,0.8,hidden
+Trampoline jump session,Games and fun,Ozone Trampoline Park at Village Market,Gigiri,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,5,yes,own_hours,mon-sun 10:00-22:00,https://villagemarket-kenya.com/entertainment,2026-12-03,0.8,hidden
+Soft play for small children,Family and kids,Under The Sea at Village Market,Gigiri,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,,yes,own_hours,mon-sun 10:00-21:00,https://villagemarket-kenya.com/entertainment,2026-12-03,0.8,hidden
+Ten-pin bowling at Village Market,Games and fun,Village Bowl at Village Market,Gigiri,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://villagemarket-kenya.com/entertainment,2026-12-03,0.7,hidden
+Virtual reality games,Games and fun,Glitch VR at Village Market,Gigiri,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,10,unknown,own_hours,mon-sun 10:00-22:00,https://villagemarket-kenya.com/entertainment,2026-12-03,0.8,hidden
+Glow-in-the-dark mini golf,Games and fun,The Yard Mini-Golf at Village Market,Gigiri,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://villagemarket-kenya.com/entertainment,2026-12-03,0.6,hidden
+Ten-pin bowling at Westgate,Games and fun,Strikez Westgate,Westlands,,,morning;afternoon;sundowner;evening;late,,,,,,walk_in,,indoor,no,,,,unknown,own_hours,mon-sun 09:00-24:00,https://westgate.co.ke/service/strikez,2026-12-03,0.8,hidden
+Film at Westgate Cinema,Shows and screens,Westgate Cinema,Westlands,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,,unknown,own_hours,mon-sun 09:00-22:00,https://westgate.co.ke/service/westgate-cinema,2026-12-03,0.7,hidden
+Jungle play area for children,Family and kids,Westgate Kids Club,Westlands,,,morning;afternoon;sundowner;evening,,,,,,walk_in,,indoor,no,,,,yes,own_hours,mon-fri 09:00-20:00;sat-sun 09:00-22:00,https://westgate.co.ke/service/kids-club,2026-12-03,0.8,hidden
+Children's games arcade,Family and kids,Funscapes at Thika Road Mall,Roysambu,,,morning;afternoon;sundowner,,,,,,walk_in,,indoor,no,,,,yes,own_hours,mon-sun 10:30-19:00,https://www.trm.co.ke/entertainment-and-services/,2026-12-03,0.8,hidden
+Children's indoor play area,Family and kids,G-Fun Club at Galleria,Lang'ata,,,morning;afternoon;sundowner,,,,,,walk_in,,indoor,no,,,,yes,own_hours,mon-sun 09:30-18:40,https://galleria.co.ke/stores/g-fun-club/,2026-12-03,0.8,hidden
+Art gallery and sculpture garden,Sights and culture,One Off Gallery,Rosslyn,,,morning;afternoon,,,,,,walk_in,,both,no,,,,unknown,own_hours,tue-sat 10:00-17:00;sun 12:00-17:00,https://www.oneoffcontemporaryart.com/about-us-and-visiting/,2026-12-03,0.8,hidden
+Bowling and arcade games in Karen,Games and fun,Strike Arcade at The Waterfront Karen,Karen,,,afternoon;evening,,,,,,walk_in,,indoor,no,,,,unknown,place_hours,,https://thewaterfrontkaren.com/project/strike-arcade/,2026-12-03,0.5,hidden
+Go-karting at The Waterfront,Active and sport,Madmax Karting at The Waterfront Karen,Karen,,,morning;afternoon,,,,,,walk_in,,outdoor,yes,,,,unknown,place_hours,,https://thewaterfrontkaren.com/project/madmax-karting/,2026-12-03,0.5,hidden
+Traditional dance show and homesteads,Sights and culture,Bomas of Kenya,Lang'ata,,,afternoon,,,,,,walk_in,,both,no,,,,unknown,place_hours,,https://bomasofkenya.go.ke/,2026-12-03,0.5,hidden

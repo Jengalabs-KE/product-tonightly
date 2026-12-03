@@ -130,6 +130,78 @@ class Validate(unittest.TestCase):
         self.assertEqual(oc.cmd_validate(oc.OPS), 0)
 
 
+def activity(**kw):
+    r = {c: "" for c in oc.ACTIVITIES.columns}
+    r.update(title="Made-up forest walk", kind="Outdoors", place_name="Made-up Forest", area="Made-up Hill",
+             lat="-1.2500", lon="36.8000", day_parts="morning;afternoon", minutes_min="60", minutes_max="120",
+             price_min_kes="0", price_max_kes="0", booking="walk_in", indoor_outdoor="outdoor",
+             weather_matters="yes", good_with_kids="unknown", open_rule="daylight",
+             source_url="https://example.org/walk", checked_on="2026-12-03", confidence="0.7", state="hidden")
+    r.update(kw)
+    return r
+
+
+class Activities(unittest.TestCase):
+    def errs(self, **kw):
+        return oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns, [activity(**kw)])
+
+    def test_good_row_passes(self):
+        self.assertEqual(self.errs(), [])
+        self.assertEqual(self.errs(booking="link", booking_link="https://example.org/book", open_rule="own_hours",
+                                   own_hours="mon-fri 09:00-17:00;sat 10:00-16:00", lat="", lon="",
+                                   price_min_kes="", price_max_kes="", minutes_min="", minutes_max=""), [])
+
+    def test_header_is_fixed(self):
+        errs = oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns[:-1], [])
+        self.assertTrue(any("columns must be exactly" in e for e in errs))
+
+    def test_wrong_kind(self):
+        self.assertTrue(any("kind" in e for e in self.errs(kind="nightlife")))
+        self.assertTrue(any("kind" in e for e in self.errs(kind="outdoors")))
+
+    def test_wrong_day_part(self):
+        self.assertTrue(any("day_parts" in e for e in self.errs(day_parts="morning;night")))
+
+    def test_wrong_booking(self):
+        self.assertTrue(any("booking" in e for e in self.errs(booking="whatsapp")))
+
+    def test_empty_source_url(self):
+        self.assertIn("activities/nairobi.csv:2: source_url is empty", self.errs(source_url=""))
+
+    def test_empty_checked_on(self):
+        self.assertIn("activities/nairobi.csv:2: checked_on is empty", self.errs(checked_on=""))
+
+    def test_link_with_no_link(self):
+        self.assertTrue(any("needs a booking_link" in e for e in self.errs(booking="link")))
+
+    def test_min_above_max(self):
+        for lo, hi in oc.ACTIVITY_PAIRS:
+            self.assertTrue(any("is above" in e for e in self.errs(**{lo: "9", hi: "3"})), lo)
+        self.assertTrue(any("both" in e for e in self.errs(price_min_kes="500", price_max_kes="")))
+        self.assertEqual(self.errs(group_min="10"), [])     # "groups of 10 or more" states no largest size
+
+    def test_state_other_than_hidden(self):
+        self.assertTrue(any("state" in e for e in self.errs(state="live")))
+        self.assertTrue(any("state" in e for e in self.errs(state="")))
+
+    def test_own_hours_goes_with_its_rule(self):
+        self.assertTrue(any("own_hours" in e for e in self.errs(open_rule="own_hours")))
+        self.assertTrue(any("own_hours" in e for e in self.errs(own_hours="mon-sun 09:00-17:00")))
+
+    def test_no_generic_place_and_no_far_point(self):
+        self.assertTrue(any("names no real" in e for e in self.errs(area="Various")))
+        self.assertTrue(any("names no real" in e for e in self.errs(place_name="various")))
+        self.assertTrue(any("outside" in e for e in self.errs(lat="-0.7700", lon="36.4300")))
+        self.assertTrue(any("both" in e for e in self.errs(lon="")))
+
+    def test_numbers_dates_and_links(self):
+        self.assertTrue(any("whole number" in e for e in self.errs(age_limit="12+")))
+        self.assertTrue(any("not a date" in e for e in self.errs(checked_on="3 Dec 2026")))
+        self.assertTrue(any("https" in e for e in self.errs(source_url="http://example.org")))
+        self.assertTrue(any("confidence" in e for e in self.errs(confidence="1.5")))
+        self.assertTrue(any("phone" in e for e in self.errs(own_hours="call 0712 345 678", open_rule="own_hours")))
+
+
 class Due(unittest.TestCase):
     def test_window_opens_eight_weeks_before(self):
         rows = [{"id": "ev-1", "name": "Made-up fair", "date_2027": "2027-03-20", "confidence": "pattern-from-2026"},

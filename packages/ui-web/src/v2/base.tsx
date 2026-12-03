@@ -11,6 +11,7 @@ import {
   CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
+import { useDelayed } from "./motion";
 import type { tokens } from "./tokens";
 
 /* ---------------- icons: Phosphor, as in prototype v2 ---------------- */
@@ -70,13 +71,16 @@ export type ButtonProps = {
   full?: boolean;
   onPhoto?: boolean;
   disabled?: boolean;
+  /** Work is running: the button stays its size and shows a spinner only after 300 ms (rule 2). */
+  loading?: boolean;
 };
 
-export function Button({ children, onClick, kind = "filled", size = "md", icon, full, onPhoto, disabled }: ButtonProps) {
+export function Button({ children, onClick, kind = "filled", size = "md", icon, full, onPhoto, disabled, loading }: ButtonProps) {
   const cls = ["btn", kind !== "filled" ? kind : "", size === "sm" ? "sm" : "", full ? "full" : "", onPhoto ? "on-photo" : ""].filter(Boolean).join(" ");
+  const spin = useDelayed(!!loading);
   return (
-    <button type="button" className={cls} onClick={onClick} disabled={disabled}>
-      {icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
+    <button type="button" className={cls} onClick={loading ? undefined : onClick} disabled={disabled} aria-busy={loading || undefined}>
+      {spin ? <span className="spinner" aria-hidden /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
       <span className={size === "sm" ? "t-label" : "t-headline"}>{children}</span>
     </button>
   );

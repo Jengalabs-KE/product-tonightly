@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { tokens } from "../tokens/generated";
 import { useTheme, typeStyle, fontFor } from "../theme";
-import { shadow } from "../lib/util";
-import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
@@ -37,7 +35,8 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
   const ink = tokens.color.neutral.ink;
   const look: Record<ButtonVariant, { bg: string; fg: string; border?: string }> = {
     primary: { bg: c.primary, fg: c["on-primary"] },
-    glow: { bg: "transparent", fg: ink },
+    // "glow" (the v1 orange gradient) is retired: it draws as primary (design fix spec, rule 7).
+    glow: { bg: c.primary, fg: c["on-primary"] },
     secondary: { bg: c["primary-soft"], fg: c["primary-text"] },
     ghost: { bg: "transparent", fg: c.text, border: c.line },
     dark: { bg: ink, fg: "#FFFFFF" },
@@ -67,13 +66,11 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
           backgroundColor: l.bg, alignSelf: full ? "stretch" : "flex-start", overflow: "hidden",
         },
         l.border ? { borderWidth: 1.5, borderColor: l.border } : null,
-        variant === "glow" ? shadow(theme, "glow") : null,
         off ? { opacity: 0.45 } : null,
-        pressed && !off ? { transform: [{ scale: 0.97 }] } : null,
+        pressed && !off ? { transform: [{ scale: 0.97 }], opacity: 0.85 } : null,
         style,
       ]}
     >
-      {variant === "glow" ? <GradientFill name="moon" /> : null}
       {loading ? <View aria-hidden><ActivityIndicator size="small" color={l.fg} /></View> : icon ? <Icon name={icon} weight={iconWeight} size={iconSize} color={l.fg} /> : null}
       <Text variant="label" color="inherit" style={[typeStyle(theme, "label"), fontFor(theme, "body", 700), { color: l.fg, fontSize: FONT[size], lineHeight: FONT[size] * 1.25 }]}>
         {children}

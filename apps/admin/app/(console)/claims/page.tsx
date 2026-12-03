@@ -7,7 +7,7 @@ export const metadata = { title: "Venue claims" };
 
 export default async function Claims() {
   const staff = await requireStaff("claims");
-  const { pending, recent } = await claimQueue(staff);
+  const { pending, pendingTotal, recent } = await claimQueue(staff);
   return (
     <>
       <h1>Venue claims</h1>
@@ -52,6 +52,11 @@ export default async function Claims() {
           </tbody>
         </table>
       )}
+      {pendingTotal > pending.length ? (
+        <p className="small muted" data-testid="claims-limit">
+          showing the oldest {pending.length} of {pendingTotal}
+        </p>
+      ) : null}
       <h2>Recently decided</h2>
       <table className="small">
         <tbody>

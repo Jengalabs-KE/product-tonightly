@@ -46,6 +46,17 @@ const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;
 const SHARE_WHAT = ["plan", "place", "event", "take", "list", "party"] as const;
 const INVITE_CHANNELS = ["whatsapp", "link", "sms", "in_app", "keycode"] as const;
 const OUTBOUND = ["ticket", "venue_site", "menu", "directions", "ride", "phone_call"] as const;
+/**
+ * Why a plan locked. The first four are the original words (rows and tests use them); the rest are the group
+ * loop's `plans.lock_reason` values (plan/12 section 1.5 and the pilot marks in section 10.2).
+ */
+const LOCK_HOWS = ["all_voted", "deadline", "organiser", "extension",
+  "early_agree", "default_pick", "organiser_pick", "concierge_pick", "outside", "repick_swap", "repick_vote"] as const;
+/** The plan's mode and shape (plan/12 section 1). */
+const PLAN_MODES = ["simple", "open"] as const;
+const PLAN_SHAPES = ["pick_place", "pick_time", "pick_both", "rsvp"] as const;
+/** A guest joined without an account: `light` (a tap) or `named` (gave a name). */
+const GUEST_KINDS = ["light", "named"] as const;
 
 /** The occasions on the New plan screen (docs/product/04, step 3), as slugs. */
 export const OCCASIONS = ["breakfast", "brunch", "lunch", "dinner", "munchies", "drinks", "coffee", "night_out", "event",
@@ -135,8 +146,27 @@ export const TRACKING_PLAN = {
     required: ["value"] },
   swipe: { area: "group", from: "client", props: { value: VOTE_VALUES } },
   plan_locked: { area: "group", from: "server",
-    props: { how: ["all_voted", "deadline", "organiser", "extension"], tilly_pick_won: "bool" }, required: ["how"] },
+    props: { how: LOCK_HOWS, tilly_pick_won: "bool" }, required: ["how"] },
   replan_started: { area: "group", from: "client", props: { reason: ["declined", "no_reply", "cancelled", "other"] } },
+
+  // Group loop pilot marks B1 to B8 (plan/12 section 10.2). Every one carries the plan in the event's `plan_id`
+  // field, so a count per plan needs no property for it. The sender must keep a whole number under 1,000,000
+  // (the limit for an int): `create_to_share_ms` is milliseconds, so cap it at 999999 (about 16 minutes).
+  plan_shared: { area: "group", from: "server",
+    props: { mode: PLAN_MODES, shape: PLAN_SHAPES, create_to_share_ms: "int", create_to_share_taps: "int" },
+    required: ["mode", "shape"] },
+  // The first reply from someone who is not the organiser. The time from `plan_shared` to this is mark B2.
+  first_friend_reply: { area: "group", from: "server", props: {} },
+  // A friend joined without an account. `web_guest_joined` above stays for the web page.
+  guest_joined: { area: "group", from: "server", props: { kind: GUEST_KINDS }, required: ["kind"] },
+  plan_happened: { area: "group", from: "server", props: {} },
+  plan_expired: { area: "group", from: "server", props: {} },
+  // One message to one person. `capped` is true when it counts toward the per-person cap (plan/12 section 1.7).
+  message_sent: { area: "group", from: "server", props: { capped: "bool" }, required: ["capped"] },
+  // Sent by the apps (G5 guest page, G6 app).
+  link_opened: { area: "group", from: "client", props: {} },
+  taps_to_in: { area: "group", from: "client", props: { taps: "int" }, required: ["taps"] },
+  organiser_taps_total: { area: "group", from: "client", props: { taps: "int" }, required: ["taps"] },
 
   // Booking
   booking_requested: { area: "booking", from: "server", props: { route: ROUTES, attempt: "int" }, required: ["route"] },

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { errorCodeFromSqlState, type AdminResponse } from "../contract/admin.ts";
+import { canRunTrendingNow } from "../lib/roles.ts";
 import { localPool } from "./api/local.ts";
 import { env } from "./env.ts";
 import { requireStaff, type Staff } from "./session.ts";
@@ -151,4 +152,23 @@ export async function decideTrending(input: unknown): Promise<AdminResponse> {
   }
   if (result.ok) revalidatePath("/", "layout");
   return result;
+}
+
+/**
+ * "Run now" (ops and founder): runs this hour's Trending job through POST /staff/trending/refresh.
+ * The worker runs the same job every hour; this is for a first look or after a fix. Safe to repeat.
+ * The job's scoring lives in the API, so without the API (ADMIN_API_URL) there is nothing to call.
+ */
+export async function refreshTrending(): Promise<AdminResponse> {
+  const staff = await requireStaff();
+  if (!canRunTrendingNow(staff.roles)) return { ok: false, error: { code: "forbidden", message: "Your role cannot do that." } };
+  const e = env();
+  if (e.requireMfa && staff.aal !== "aal2") return { ok: false, error: { code: "unauthenticated", message: "Confirm your second factor first." } };
+  if (!e.apiUrl) {
+    return { ok: false, error: { code: "unavailable", message: "Run now needs the API (ADMIN_API_URL). The worker still runs the job every hour." } };
+  }
+  const r = await api(staff, "/staff/trending/refresh", { method: "POST" });
+  if (!r.ok) return { ok: false, error: { code: "unavailable", message: r.message } };
+  revalidatePath("/", "layout");
+  return { ok: true, result: r.body };
 }

@@ -2,6 +2,7 @@ import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { ThemeProvider } from "@tonightly/ui-native";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeClient, sessionClient } from "@/src/shell/api";
@@ -484,5 +485,70 @@ describe("Event page", () => {
     expect(screen.getByText("Source: Made-up Events (fixture)")).toBeTruthy();
     expect(screen.getByText(/Plansy doesn't sell tickets/)).toBeTruthy();
     expect(screen.getByTestId("get-tickets")).toBeTruthy();
+  });
+});
+
+// pltrend review round 1, finding 3: Trending now counts a ticket or menu tap only when the tracked
+// event names the item (ranking.trending_inputs drops rows with neither ID).
+describe("Link-out taps carry the item's ID (Trending now signals)", () => {
+  const taps = (t: ReturnType<typeof memoryTransport>) => t.sent.filter((e) => e.name === "ticket_link_tapped" || e.name === "outbound_link_tapped");
+
+  it("Get tickets on an event page tracks both events with the event's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const s = await setup();
+    restore = s.restore;
+    // An event that has not ended: Get tickets is switched off once it has.
+    const e = s.api.events.find((x) => new Date(x.ends_at ?? x.starts_at).getTime() > Date.now())!;
+    expect(e).toBeTruthy();
+    params.value = { eventId: e.id, from: "feed" };
+    render(s.wrap(<EventScreen />));
+    await screen.findByText(e.title);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("get-tickets"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("https://tickets.example.test/e/1"));
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.event_id, x.place_id])).toEqual([
+      ["ticket_link_tapped", e.id, undefined],
+      ["outbound_link_tapped", e.id, undefined],
+    ]);
+    expect(taps(s.transport)[1]!.properties).toEqual({ kind: "ticket", affiliate: false });
+    opened.mockRestore();
+  });
+
+  it("Directions on a place page tracks the tap with the place's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places[0]!;
+    params.value = { placeId: p.id, from: "feed" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    await act(async () => {
+      fireEvent.click(screen.getByText("Directions"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.properties.kind, x.place_id, x.event_id])).toEqual([["outbound_link_tapped", "directions", p.id, undefined]]);
+    opened.mockRestore();
+  });
+
+  it("the Book sheet's website link tracks the tap with the place's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places.find((x) => x.website)!;
+    expect(p).toBeTruthy();
+    params.value = { placeId: p.id, from: "feed" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    fireEvent.click(screen.getByTestId("book"));
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Open their website"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.properties.kind, x.place_id])).toEqual([["outbound_link_tapped", "venue_site", p.id]]);
+    opened.mockRestore();
   });
 });

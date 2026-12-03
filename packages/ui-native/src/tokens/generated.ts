@@ -613,7 +613,9 @@ export const extra = {
     "on-glass": "#FFFFFF",
     "scrim": "#1C1A2180",
     "whatsapp": "#1D8248",
-    "on-whatsapp": "#FFFFFF"
+    "on-whatsapp": "#FFFFFF",
+    "button-dark": "#17181C",
+    "on-button-dark": "#FFFFFF"
   },
   "dark": {
     "primary-text": "#93B2FF",
@@ -631,6 +633,8 @@ export const extra = {
     "on-glass": "#FFFFFF",
     "scrim": "#000000A3",
     "whatsapp": "#1D8248",
-    "on-whatsapp": "#FFFFFF"
+    "on-whatsapp": "#FFFFFF",
+    "button-dark": "#D3D6DC",
+    "on-button-dark": "#17181C"
   }
 } as const;

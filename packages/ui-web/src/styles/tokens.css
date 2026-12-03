@@ -189,6 +189,8 @@
   --scrim: #1C1A2180;
   --whatsapp: #1D8248;
   --on-whatsapp: #FFFFFF;
+  --button-dark: #17181C;
+  --on-button-dark: #FFFFFF;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -244,6 +246,8 @@
     --scrim: #000000A3;
     --whatsapp: #1D8248;
     --on-whatsapp: #FFFFFF;
+    --button-dark: #D3D6DC;
+    --on-button-dark: #17181C;
     color-scheme: dark;
   }
 }
@@ -299,6 +303,8 @@
   --scrim: #000000A3;
   --whatsapp: #1D8248;
   --on-whatsapp: #FFFFFF;
+  --button-dark: #D3D6DC;
+  --on-button-dark: #17181C;
   color-scheme: dark;
 }
 .tn-light {
@@ -353,5 +359,7 @@
   --scrim: #1C1A2180;
   --whatsapp: #1D8248;
   --on-whatsapp: #FFFFFF;
+  --button-dark: #17181C;
+  --on-button-dark: #FFFFFF;
   color-scheme: light;
 }

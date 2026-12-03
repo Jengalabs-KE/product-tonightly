@@ -15,6 +15,8 @@ const seedPlans = () => ({
   REALROUTE1: { status: "voting", mode: "simple", places: [FIRST, SECOND], seeded: 2 },
   REALLOCKED: { status: "locked", mode: "simple", places: [FIRST, SECOND], seeded: 3, winner: FIRST },
   REALFULL01: { status: "voting", mode: "simple", places: [FIRST, SECOND], seeded: 2, full: true },
+  REALRSVP01: { status: "locked", mode: "simple", shape: "rsvp", places: [FIRST], seeded: 2, winner: FIRST },
+  REALDONE01: { status: "happened", mode: "simple", places: [FIRST, SECOND], seeded: 3, winner: FIRST },
   // REALOFF001 and any other code: no such link (404 link_gone), like a link switched off.
 });
 
@@ -24,7 +26,7 @@ let guests = new Map(); // `${code}:${tokenHash}` -> { name, state, pick }
 const hash = (t) => createHash("sha256").update(t).digest("hex");
 
 const cardOf = (code, plan, g) => ({
-  planId: `plan-${code.toLowerCase()}`, status: plan.status, mode: plan.mode, shape: "pick_place", title: "Dinner", area: "Westlands",
+  planId: `plan-${code.toLowerCase()}`, status: plan.status, mode: plan.mode, shape: plan.shape ?? "pick_place", title: "Dinner", area: "Westlands",
   date: "2026-12-04", window: WIN, cutoff: null, organiser: "Nia",
   inCount: plan.seeded + [...guests.entries()].filter(([k, v]) => k.startsWith(`${code}:`) && v.state === "in").length,
   options: plan.places.map((p) => ({
@@ -71,10 +73,12 @@ createServer(async (req, res) => {
   const g = token ? guests.get(`${code}:${hash(token)}`) : null;
   if (token && !g) return error(res, 401, "guest_token_invalid");
   const open = plan.status === "voting" || plan.status === "gathering";
+  // As the API: join, in or out and a name stay open after the lock; only the vote closes.
+  const takesPeople = plan.status !== "happened";
 
   if (!action && req.method === "GET") return send(res, 200, cardOf(code, plan, g));
   if (action === "join" && req.method === "POST") {
-    if (!open) return error(res, 409, "plan_closed");
+    if (!takesPeople) return error(res, 409, "plan_closed");
     if (plan.full) return error(res, 409, "plan_full");
     const t = `gst_${randomBytes(18).toString("base64url")}`;
     const guest = { name: body?.firstName ?? "Guest", state: "in", pick: null };
@@ -82,15 +86,16 @@ createServer(async (req, res) => {
     return send(res, 201, { token: t, card: cardOf(code, plan, guest) });
   }
   if (!g) return error(res, 401, "guest_token_invalid");
-  if (!open) return error(res, 409, "plan_closed");
+  if (!takesPeople) return error(res, 409, "plan_closed");
   if (action === "vote" && req.method === "PUT") {
+    if (!open || plan.shape === "rsvp") return error(res, 409, "plan_closed");
     if (!plan.places.some((p) => p.pitchId === body?.pitchId)) return error(res, 400, "bad_request");
     g.pick = body.value === "in" ? body.pitchId : null;
     if (body.value === "in") g.state = "in";
     return send(res, 200, cardOf(code, plan, g));
   }
   if (action === "answer" && req.method === "PUT") {
-    if (body?.state === "out") g.pick = null; // the contract's rule: out clears the pick
+    if (body?.state === "out" && open) g.pick = null; // while the vote is open, out clears the pick
     g.state = body.state;
     return send(res, 200, cardOf(code, plan, g));
   }

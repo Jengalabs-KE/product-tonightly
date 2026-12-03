@@ -102,28 +102,40 @@ describe("voting without signing up", () => {
     expect(out.ok && out.value.options[0]!.counts?.in).toBe(3);
     expect(out.ok && out.value.inCount).toBe(4);
   });
-  it("a locked plan takes no votes, no in or out and no new guest (as the API: 409 plan_closed); an RSVP plan takes in or out but no votes", async () => {
-    expect(await be.join("LOCKEDPLAN", null)).toMatchObject({ ok: false, reason: "closed" });
+  it("an RSVP plan is locked from the start: a friend joins and says in or out, and no vote is taken", async () => {
+    expect((await card("RSVPNIGHT")).status).toBe("locked");
     const r = await join("RSVPNIGHT");
-    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, reason: "bad_request" });
-    const a = await be.answer("RSVPNIGHT", r.token, "out");
-    expect(a.ok && a.value.you?.state).toBe("out");
+    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, reason: "closed" });
+    const i = await be.answer("RSVPNIGHT", r.token, "in");
+    expect(i.ok && i.value.you?.state).toBe("in");
+    const o = await be.answer("RSVPNIGHT", r.token, "out");
+    expect(o.ok && o.value.you?.state).toBe("out");
     expect(r.card.options).toEqual([]);
   });
-  it("a guest who joined before the plan was decided gets plan_closed for in, out, a vote and a name on a locked, booking or booked plan", async () => {
+  it("on a locked, booking or booked plan a guest can join, answer and rename, but not vote", async () => {
     for (const status of ["locked", "booking", "booked"] as const) {
       resetMock();
       const { token } = await join("FRIDINNER");
-      await be.answer("FRIDINNER", token, "in");
+      await be.vote("FRIDINNER", token, "p-saffron", "in");
       setMockStatus("FRIDINNER", status);
-      expect(await be.answer("FRIDINNER", token, "out")).toMatchObject({ ok: false, reason: "closed", message: "This plan is locked, so votes are closed." });
-      expect(await be.answer("FRIDINNER", token, "in")).toMatchObject({ ok: false, reason: "closed" });
-      expect(await be.vote("FRIDINNER", token, "p-saffron", "in")).toMatchObject({ ok: false, reason: "closed" });
-      expect(await be.rename("FRIDINNER", token, "Brian")).toMatchObject({ ok: false, reason: "closed" });
-      expect(await be.join("FRIDINNER", null)).toMatchObject({ ok: false, reason: "closed" });
-      // Nothing changed: the guest is still in, and can still read the card.
-      expect((await card("FRIDINNER", token)).you?.state).toBe("in");
+      const out = await be.answer("FRIDINNER", token, "out");
+      expect(out.ok && out.value.you?.state).toBe("out");
+      expect(out.ok && out.value.options[0]).toMatchObject({ picked: false, counts: { in: 3 } });
+      // The vote row is kept, as for a member: back in, the pick is there again.
+      const back = await be.answer("FRIDINNER", token, "in");
+      expect(back.ok && back.value.options[0]!.picked).toBe(true);
+      expect(await be.vote("FRIDINNER", token, "p-lantern", "in")).toMatchObject({ ok: false, reason: "closed" });
+      const named = await be.rename("FRIDINNER", token, "Brian");
+      expect(named.ok && named.value.you?.firstName).toBe("Brian");
+      expect((await be.join("FRIDINNER", null)).ok).toBe(true);
     }
+  });
+  it("a happened plan takes no join, answer or name", async () => {
+    const { token } = await join("FRIDINNER");
+    setMockStatus("FRIDINNER", "happened");
+    expect(await be.join("FRIDINNER", null)).toMatchObject({ ok: false, reason: "closed" });
+    expect(await be.answer("FRIDINNER", token, "out")).toMatchObject({ ok: false, reason: "closed" });
+    expect(await be.rename("FRIDINNER", token, "Brian")).toMatchObject({ ok: false, reason: "closed" });
   });
 });
 

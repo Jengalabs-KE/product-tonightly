@@ -1,0 +1,69 @@
+source_name,kind,site_url,feed_url,feed_type,found_on_url,robots_status,checked_on,switch,notes
+Carnivore Restaurant,venue,https://www.tamarind.co.ke,,none,https://www.tamarind.co.ke/,allowed,2026-12-03,off,events page link: https://www.tamarind.co.ke/events
+Nairobi Railway Museum,venue,https://www.museums.or.ke/nairobi-railway-museum,https://museums.or.ke/feed/,rss,https://museums.or.ke/nairobi-railway-museum,allowed,2026-12-03,off,shared museums feed; eventON calendar plugin seen; site news feed  check it carries events
+Nairobi National Museum,venue,https://www.museums.or.ke,https://museums.or.ke/feed/,rss,https://museums.or.ke/,allowed,2026-12-03,off,shared museums feed; eventON calendar plugin seen; site news feed  check it carries events
+Sarova Stanley,venue,https://www.sarovahotels.com/stanley,,none,https://www.sarovahotels.com/stanley,allowed,2026-12-03,off,
+Karura Forest,venue,https://www.friendsofkarura.org,https://friendsofkarura.org/feed/,rss,https://friendsofkarura.org/,allowed,2026-12-03,off,site news feed  check it carries events
+Fairmont The Norfolk,venue,https://www.fairmont.com/nairobi,,none,https://www.fairmont.com/en/nairobi,allowed,2026-12-03,off,events page link: https://www.fairmont.com/en/social-events.html
+Nairobi Serena Hotel,venue,https://www.serenahotels.com/nairobi,,none,https://www.serenahotels.com/nairobi,allowed,2026-12-03,off,events page link: https://www.serenahotels.com/meetings-events/rfp
+Tribe Hotel,venue,https://www.tribe-hotel.com,https://www.tribe-hotel.com/feed/,rss,https://www.tribe-hotel.com/,allowed,2026-12-03,off,events page link: https://www.tribe-hotel.com/meetings-events-nairobi/; site news feed  check it carries events
+Alchemist Bar,venue,https://www.thealchemistbar.com,,none,https://thealchemistbar.com/,allowed,2026-12-03,off,
+Giraffe Centre,venue,https://www.giraffecentre.org,https://www.giraffecentre.org/feed/,rss,https://www.giraffecentre.org/,allowed,2026-12-03,off,site news feed  check it carries events
+Villa Rosa Kempinski,venue,https://www.kempinski.com/en/nairobi/villa-rosa-kempinski,,none,https://www.kempinski.com/en/hotel-villa-rosa,allowed,2026-12-03,off,events page link: https://www.kempinski.com/en/hotel-villa-rosa/meetings-events
+Artcaffe,venue,https://www.artcaffe.co.ke,,none,https://artcaffe.co.ke/,allowed,2026-12-03,off,
+Uhuru Gardens,venue,https://www.museums.or.ke/uhuru-gardens,https://museums.or.ke/feed/,rss,https://museums.or.ke/uhuru-gardens,allowed,2026-12-03,off,shared museums feed; eventON calendar plugin seen; site news feed  check it carries events
+Nairobi Gallery,venue,https://www.museums.or.ke/nairobi-gallery,https://museums.or.ke/feed/,rss,https://museums.or.ke/nairobi-gallery/,allowed,2026-12-03,off,shared museums feed; eventON calendar plugin seen; site news feed  check it carries events
+Two Rivers Mall,mall,https://www.tworivers.co.ke,,none,https://www.tworivers.co.ke/,allowed,2026-12-03,off,
+Circle Art Gallery,venue,https://www.circleartagency.com,,none,https://circleartagency.com/,allowed,2026-12-03,off,
+Westgate Shopping Mall,mall,https://www.westgate.co.ke,,none,https://www.westgate.co.ke/,allowed,2026-12-03,off,events page link: https://www.westgate.co.ke/events
+Thika Road Mall,mall,https://www.trm.co.ke,,none,https://www.trm.co.ke/,allowed,2026-12-03,off,events page link: https://www.trm.co.ke/events-and-offers/
+Prestige Plaza,mall,https://www.prestigeplaza.co.ke,,none,https://prestigeplaza.co.ke/,allowed,2026-12-03,off,
+The Hub Karen,mall,https://www.thehubkaren.com,https://thehubkaren.com/feed/,rss,https://thehubkaren.com/,allowed,2026-12-03,off,events page link: https://thehubkaren.com/events/; site news feed  check it carries events
+Kenya Railways Nairobi,venue,https://www.krc.co.ke,https://krc.co.ke/feed/,rss,https://krc.co.ke/,allowed,2026-12-03,off,site news feed  check it carries events
+Kenya Cultural Centre,culture_centre,https://www.kenyaculturalcentre.go.ke,https://www.kenyaculturalcentre.go.ke/feed/,rss,https://www.kenyaculturalcentre.go.ke/,allowed,2026-12-03,off,events page link: https://www.kenyaculturalcentre.go.ke/events/; site news feed  check it carries events
+British Institute in Eastern Africa,culture_centre,https://www.biea.ac.uk,,none,https://biea.ac.uk/,allowed,2026-12-03,off,events page link: https://biea.ac.uk/events/
+Kenya Museum Society,culture_centre,https://www.kenyamuseumsociety.org,https://www.kenyamuseumsociety.org/feed/,rss,https://www.kenyamuseumsociety.org/,allowed,2026-12-03,off,events page link: https://www.kenyamuseumsociety.org/events/?ical=1; site news feed  check it carries events
+iHub Nairobi,culture_centre,https://ihub.co.ke,https://ihub.co.ke/feed/,rss,https://ihub.co.ke/,allowed,2026-12-03,off,events page link: https://ihub.co.ke/events-community/; site news feed  check it carries events
+Italian Cultural Institute Nairobi,culture_centre,https://iicnairobi.esteri.it,https://iicnairobi.esteri.it/it/feed/,rss,https://iicnairobi.esteri.it/it/,allowed,2026-12-03,off,site news feed  check it carries events
+Kenyatta University,culture_centre,https://www.ku.ac.ke,,none,https://www.ku.ac.ke/,allowed,2026-12-03,off,events page link: https://www.ku.ac.ke/media#events
+Capital Centre,mall,https://www.capitalcentre.co.ke,https://capitalcentre.co.ke/feed/,rss,https://capitalcentre.co.ke/,allowed,2026-12-03,off,events page link: https://capitalcentre.co.ke/seasonal-events/; site news feed  check it carries events
+Blankets and Wine,organiser,https://www.blanketsandwine.com,,none,https://www.blanketsandwine.com/,allowed,2026-12-03,off,events page link: https://www.blanketsandwine.com/event/blankets-wine-alusa-continua-album-show
+USIU Africa,culture_centre,https://www.usiu.ac.ke,https://www.usiu.ac.ke/feed/,rss,https://www.usiu.ac.ke/,allowed,2026-12-03,off,events page link: https://www.usiu.ac.ke/upcoming-events/; site news feed  check it carries events
+Nairobi Garage,culture_centre,https://www.nairobigarage.com,https://nairobigarage.com/feed/,rss,https://nairobigarage.com/,allowed,2026-12-03,off,events page link: https://nairobigarage.com/meeting-room-events/; site news feed  check it carries events
+The Junction Mall,mall,https://www.thejunction.co.ke,https://thejunction.co.ke/feed/,rss,https://thejunction.co.ke/,allowed,2026-12-03,off,site news feed  check it carries events
+Magical Kenya,organiser,https://www.magicalkenya.com,,none,https://www.magicalkenya.com/,allowed,2026-12-03,off,
+Nairobi Design Week,organiser,https://www.nairobidesignweek.com,,none,https://www.nairobi.design/,allowed,2026-12-03,off,
+Kenya Tourism Board,organiser,https://www.ktb.go.ke,,none,https://www.ktb.go.ke/,allowed,2026-12-03,off,events page link: https://www.ktb.go.ke/events
+Aga Khan Museum Nairobi,culture_centre,https://www.akdn.org,https://the.akdn/en/feed.xml,rss,https://the.akdn/en/home,allowed,2026-12-03,off,site news feed  check it carries events
+Kenya Rugby Union,organiser,https://www.kru.co.ke,,none,https://www.kru.co.ke/,allowed,2026-12-03,off,events page link: https://tikohub.com/events/hsbc-svns-2-nairobi
+Slum Film Festival,organiser,https://www.slumfilmfestival.org,https://slumfilmfestival.org/feed/,rss,https://slumfilmfestival.org/,allowed,2026-12-03,off,site news feed  check it carries events
+Nairobi Marathon Standard Chartered,organiser,https://www.sc.com/ke,,none,https://www.sc.com/ke/,allowed,2026-12-03,off,
+Luma Nairobi,organiser,https://luma.com/nairobi,https://luma.com/nairobi,schema_org,https://luma.com/nairobi,allowed,2026-12-03,off,schema.org Event markup on home page
+Kenya Breweries EABL,organiser,https://www.eabl.com,,none,https://www.eabl.com/,allowed,2026-12-03,off,
+Sarakasi Trust,culture_centre,https://www.sarakasi.org,https://sarakasi.org/feed/,rss,https://sarakasi.org/,allowed,2026-12-03,off,site news feed  check it carries events
+Meetup Nairobi,organiser,https://www.meetup.com/find/ke--nairobi,https://www.meetup.com/find/ke--nairobi,schema_org,https://www.meetup.com/find/ke--nairobi/,allowed,2026-12-03,off,schema.org Event markup on home page
+Nation Africa,media,https://nation.africa,,none,https://nation.africa/,allowed,2026-12-03,off,
+Kenya Cricket,organiser,https://www.cricketkenya.co.ke,,none,https://crickexinbd.com/,allowed,2026-12-03,off,
+East African Wildlife Society,organiser,https://www.eawildlife.org,https://eawildlife.org/feed/,rss,https://eawildlife.org/,allowed,2026-12-03,off,site news feed  check it carries events
+Institute of Economic Affairs Kenya,organiser,https://www.ieakenya.or.ke,,none,https://ieakenya.or.ke/,allowed,2026-12-03,off,events page link: https://ieakenya.or.ke/all_events/events/
+Kenya Bankers Association,organiser,https://www.kba.co.ke,https://www.kba.co.ke/feed/,rss,https://www.kba.co.ke/,allowed,2026-12-03,off,events page link: https://events.kba.co.ke/events/1/kba-institute; site news feed  check it carries events
+The Standard,media,https://www.standardmedia.co.ke,,none,https://www.standardmedia.co.ke/,allowed,2026-12-03,off,events page link: https://www.standardmedia.co.ke/entertainment/category/61/events
+Kenya Society of Naturalists Nature Kenya,organiser,https://naturekenya.org,https://naturekenya.org/feed/,rss,https://naturekenya.org/,allowed,2026-12-03,off,events page link: https://naturekenya.org/events/; site news feed  check it carries events
+The Star Kenya,media,https://www.the-star.co.ke,,none,https://www.the-star.co.ke/,allowed,2026-12-03,off,events page link: https://www.the-star.co.ke/sports/tennis/2026-12-03-oduor-calls-for-better-prep-after-boys-finish-seventh-in-cairo
+Kenyans.co.ke,media,https://www.kenyans.co.ke,https://www.kenyans.co.ke/feeds/news,rss,https://www.kenyans.co.ke/,allowed,2026-12-03,off,
+Tuko,media,https://www.tuko.co.ke,https://www.tuko.co.ke/rss/all.rss,rss,https://www.tuko.co.ke/,allowed,2026-12-03,off,
+Business Daily,media,https://www.businessdailyafrica.com,https://www.businessdailyafrica.com/bd/rss.xml,rss,https://www.businessdailyafrica.com/bd,allowed,2026-12-03,off,events page link: https://kenyabuzz.com/events
+Nairobi News,media,https://nairobinews.nation.africa,,none,https://nairobinews.nation.africa/,allowed,2026-12-03,off,
+Techweez,media,https://techweez.com,,none,https://techweez.com/,allowed,2026-12-03,off,
+Kenyan Wall Street,media,https://kenyanwallstreet.com,,none,https://kenyanwallstreet.com/,allowed,2026-12-03,off,
+Capital FM Kenya,media,https://www.capitalfm.co.ke,https://capitalfm.africa/feed/,rss,https://capitalfm.africa/,allowed,2026-12-03,off,events page link: https://capitalfm.africa/lifestyle/events/
+The Elephant,media,https://www.theelephant.info,https://www.theelephant.info/feed/,rss,https://www.theelephant.info/,allowed,2026-12-03,off,
+Citizen Digital,media,https://www.citizen.digital,https://www.citizen.digital/feed.xml,rss,https://citizen.digital/,allowed,2026-12-03,off,
+Africa Business Communities,media,https://africabusinesscommunities.com,,none,https://africabusinesscommunities.com/,allowed,2026-12-03,off,events page link: https://africabusinesscommunities.com/events/
+Pulse Live Kenya,media,https://www.pulselive.co.ke,,none,https://www.pulse.co.ke/,allowed,2026-12-03,off,
+Standard Entertainment,media,https://www.standardmedia.co.ke/entertainment,,none,https://www.tnx.africa/,allowed,2026-12-03,off,events page link: https://www.tnx.africa/category/510/events
+Capital Lifestyle,media,https://www.capitalfm.co.ke/lifestyle,,none,https://capitalfm.africa/lifestyle,allowed,2026-12-03,off,
+Kenyan Digest,media,https://www.kenyandigest.com,https://kenyandigest.com/rss.xml,rss,https://kenyandigest.com/,allowed,2026-12-03,off,
+Nairobi Wire,media,https://nairobiwire.com,https://nairobiwire.com/feed,rss,https://nairobiwire.com/,allowed,2026-12-03,off,
+Kenya Insights,media,https://kenyainsights.com,,none,https://kenyainsights.com/,allowed,2026-12-03,off,
+Hapa Kenya Travel,media,https://www.hapakenya.com,https://hapakenya.com/feed/,rss,https://hapakenya.com/,allowed,2026-12-03,off,events page link: https://hapakenya.com/events/

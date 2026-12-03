@@ -159,11 +159,25 @@ OFFERS = Spec(
     unique="id",
 )
 
+EVENT_FEEDS = Spec(
+    columns=["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status",
+             "checked_on", "switch", "notes"],
+    required={"source_name", "kind", "site_url", "found_on_url", "feed_type", "robots_status", "checked_on", "switch"},
+    enums={"kind": {"venue", "organiser", "mall", "culture_centre", "media"},
+           "feed_type": {"ical", "rss", "schema_org", "none"},
+           "robots_status": {"allowed", "disallowed", "unreadable"},
+           "switch": {"off", "on"}},
+    dates={"checked_on"},
+    urls={"site_url", "feed_url", "found_on_url"},
+    unique="site_url",
+)
+
 SPECS: dict[str, Spec] = {
     "venues/top500-checklist.csv": CHECKLIST,
     "events/recurring-2027.csv": RECURRING,
     "sources/sources.csv": SOURCES,
     "sources/business-event-sources.csv": BUSINESS_EVENT_SOURCES,
+    "sources/event-feeds.csv": EVENT_FEEDS,
     "sources/hashtags.csv": HASHTAGS,
     "accounts/instagram-business-accounts.csv": ACCOUNTS,
     "partners/hotels.csv": HOTELS,
@@ -250,6 +264,18 @@ def check_rows(name: str, spec: Spec, header: list[str], rows: list[dict[str, st
         errs += _check_accounts(name, rows)
     if spec is SOURCES:
         errs += _check_sources(name, rows)
+    if spec is EVENT_FEEDS:
+        errs += _check_event_feeds(name, rows)
+    return errs
+
+
+def _check_event_feeds(name: str, rows: list[dict[str, str]]) -> list[str]:
+    errs: list[str] = []
+    for i, r in enumerate(rows, start=2):
+        if not (r.get("feed_url") or r.get("site_url")):
+            errs.append(f"{name}:{i}: needs a feed_url or a site_url")
+        if r.get("robots_status") != "allowed" and r.get("switch") != "off":
+            errs.append(f"{name}:{i}: robots_status is not 'allowed', so switch must be 'off'")
     return errs
 
 

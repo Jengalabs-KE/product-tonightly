@@ -398,3 +398,34 @@
 .p2 .pl-week .bars span { width: 18px; border-radius: 6px; background: var(--fill-2); }
 .p2 .pl-week .bars span.now { background: var(--primary); }
 .p2 .pl-week .bars b { font: 500 0.625rem/0.75rem var(--font-family-body); color: var(--text-muted); }
+
+/* ---------- Explore card (row pui03): one card for a place, an event or a thing to do ----------
+   Every class here starts .xc- and uses kit variables only. Cobalt and neutral roles; no Jacaranda.
+   Buttons are at least 44 by 44 (--space-cell-min) and show the kit's focus ring. */
+.p2 .xc-card { display: block; min-width: 0; }
+.p2 .xc-main { display: block; width: 100%; min-width: var(--space-cell-min); min-height: var(--space-cell-min); border-radius: var(--radius-lg); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.p2 .xc-pho { aspect-ratio: 4 / 3; }
+.p2 .xc-tag { position: absolute; top: var(--space-3); right: var(--space-3); z-index: 2; display: inline-flex; border-radius: var(--radius-pill); background: var(--photo-glass); }
+.p2 .xc-title { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2); min-width: 0; }
+.p2 .xc-title > :first-child { min-width: 0; }
+.p2 .xc-seal { display: inline-flex; flex: none; color: var(--primary-text); }
+.p2 .xc-line { margin-top: 2px; }
+.p2 .xc-social { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); min-width: 0; color: var(--text-muted); }
+.p2 .xc-social .xc-star { display: inline-flex; flex: none; color: var(--text); }
+.p2 .xc-social b { color: var(--text); font-weight: 600; }
+.p2 .xc-acts { display: flex; align-items: center; margin: var(--space-1) -11px 0; }
+.p2 .xc-sp { flex: 1; }
+.p2 .xc-act { width: var(--space-cell-min); height: var(--space-cell-min); min-width: var(--space-cell-min); min-height: var(--space-cell-min); flex: none; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--text-2); }
+.p2 .xc-act:hover, .p2 .xc-act:active { background: var(--fill); }
+.p2 .xc-act[aria-pressed="true"] { color: var(--primary-text); }
+.p2 .xc-row { min-width: var(--space-cell-min); min-height: var(--space-cell-min); color: var(--text); }
+.p2 .xc-row:hover, .p2 .xc-row:active { background: var(--fill); }
+.p2 .xc-ico { display: inline-flex; flex: none; color: var(--text-2); }
+.p2 .xc-gone { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--space-cell-min); padding: 0 var(--space-1) 0 var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
+.p2 .xc-undo { min-width: var(--space-cell-min); min-height: var(--space-cell-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--primary-text); }
+.p2 .xc-main:focus-visible, .p2 .xc-act:focus-visible, .p2 .xc-undo:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
+.p2 .xc-row:focus-visible { outline: 2.5px solid var(--primary); outline-offset: -2.5px; }
+.p2 .xc-skel { display: block; aspect-ratio: 4 / 3; border-radius: var(--radius-lg); }
+.p2 .xc-skel-l { display: flex; align-items: center; height: 20px; margin-top: 2px; }
+.p2 .xc-skel-t { height: 22px; margin-top: var(--space-2); }
+.p2 .xc-skel-a { display: block; height: var(--space-cell-min); margin-top: var(--space-1); }

@@ -1,5 +1,5 @@
-Status: blocked
-Model and effort I ran as: sonnet (Sonnet 5.5), medium
+Status: started
+Model and effort I ran as: fable (Fable 5.2), medium (attempt a4; the text below is from the earlier attempts until a4 rewrites it)
 What I did: Fixed major 1 (guest address sent to the API, trusted only with a shared secret, guest routes only) and major 2 (no in/can't buttons on a decided plan; mock and stand-in API follow the real API rule).
 Files changed: apps/api/src/lib/http.ts, apps/api/test/guest-site-ip.test.ts (new), apps/web/app/(guest)/{_components/guest/GuestApp.tsx, _lib/guest/backend.ts, _lib/guest/mock.ts, _e2e/fake-api.mjs, _e2e/guest-real.spec.ts, _e2e/guest-v2.spec.ts, _tests/guest-mock.test.ts, _tests/guest-routes.test.ts, _tests/guest-site-ip.test.ts (new)}
 

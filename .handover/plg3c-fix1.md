@@ -73,4 +73,6 @@ What is left or risky:
 2. Review minor 5: no "before you join" preview route. The app can show "Join Otieno's crew" only by joining at once. It needs a signed-in route in `packages/contracts/src/routes.ts` and `link.ts` that turns a code into the owner's first name and the Crew name, with the same 404 for a dead code, a blocked pair or a removed person. For the screen part.
 
 ## Founder said
-nothing
+- 3 Dec 2026, 17:08 EAT: "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
+
+What I changed because of it: the brief says "commit, never push". His words win, so I pushed this attempt's own branch, `oracle/plg3c-fix1-a2`, to `origin` (a plain push, no force, no other branch). Nothing else changed: the brief's work was already finished and committed (ead8db99) when he wrote, so there was nothing left to carry on with. The open item is still item 1 under "What is left or risky".

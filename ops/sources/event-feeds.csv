@@ -57,7 +57,7 @@ People Daily,media,https://peopledaily.digital,https://peopledaily.digital/feed,
 Khusoko,media,https://khusoko.com,https://khusoko.com/feed/,rss,https://khusoko.com/,allowed,2026-12-03,off,press leads; business news
 Nairobi Leo,media,https://nairobileo.co.ke,https://nairobileo.co.ke/feed/news,rss,https://nairobileo.co.ke/feeds,allowed,2026-12-03,off,press leads; general news
 The Standard,media,https://www.standardmedia.co.ke,https://www.standardmedia.co.ke/rss/headlines.php,rss,https://www.standardmedia.co.ke/,allowed,2026-12-03,off,press leads; headlines; the feed is not linked on the home page (read once; it answers)
-Business Today,media,https://businesstoday.co.ke,https://businesstoday.co.ke/feed/,rss,https://businesstoday.co.ke/,allowed,2026-12-03,off,press leads; business news
+Business Today,media,https://businesstoday.co.ke,https://businesstoday.co.ke/feed/,rss,https://businesstoday.co.ke/,disallowed,2026-12-03,off,press leads; business news; robots.txt bars /feed/; asks 30 s crawl delay
 Nairobi Business Monthly,media,https://nairobibusinessmonthly.com,https://nairobibusinessmonthly.com/feed/,rss,https://nairobibusinessmonthly.com/,allowed,2026-12-03,off,press leads; business news
 The Kenya Times,media,https://thekenyatimes.com,https://thekenyatimes.com/feed/,rss,https://thekenyatimes.com/,allowed,2026-12-03,off,press leads; general news with a culture section
 Kahawa Tungu,media,https://kahawatungu.com,https://kahawatungu.com/feed/,rss,https://kahawatungu.com/,allowed,2026-12-03,off,press leads; general and entertainment news
@@ -67,4 +67,4 @@ TechArena,media,https://www.techarena.co.ke,https://www.techarena.co.ke/feed/,rs
 Nairobi Fashion Hub,media,https://nairobifashionhub.co.ke,https://nairobifashionhub.co.ke/feed/,rss,https://nairobifashionhub.co.ke/,allowed,2026-12-03,off,press leads; fashion and lifestyle
 TechMoran,media,https://techmoran.com,https://techmoran.com/feed/,rss,https://techmoran.com/,allowed,2026-12-03,off,press leads; technology and start-up news
 CIO Africa,media,https://cioafrica.co,https://cioafrica.co/feed/,rss,https://cioafrica.co/,allowed,2026-12-03,off,press leads; technology and business news
-Ghafla,media,https://www.ghafla.co.ke,https://www.ghafla.co.ke/feed/,rss,https://www.ghafla.co.ke/,allowed,2026-12-03,off,press leads; entertainment news
+Ghafla,media,https://www.ghafla.co.ke,https://www.ghafla.co.ke/feed/,rss,https://www.ghafla.co.ke/,disallowed,2026-12-03,off,press leads; entertainment news; robots.txt bars /feed/

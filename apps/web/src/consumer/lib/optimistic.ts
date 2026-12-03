@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from "react";
+
+/*
+ * Optimistic writes and undo for the web app (FIX-SPEC pdes03): the twin of apps/mobile/src/shell/optimistic.ts,
+ * with the same core and the same words. Client components only.
+ *
+ *   const { run, toastProps } = useOptimistic(patch, call, { key, undo });
+ *   ...
+ *   {toastProps ? <Toast {...toastProps} /> : null}     // Toast from @tonightly/ui-web/v2
+ *
+ * - `patch(arg)` changes local state at once and returns `revert()`, which puts the value back to what it was before
+ *   this patch (a snapshot, not an inverse step).
+ * - `call(arg)` saves it. Failure: the value goes back and the toast says "Couldn't save that. Try again." with
+ *   Try again. Never a red block in the page.
+ * - `undo`: the page changes at once, the toast offers Undo for 6 seconds (10 for calling a plan off), and the call is
+ *   made only when the window closes. Undo in the window means no call. Leaving the page does not cancel it: the call
+ *   is still made, once, when the window closes.
+ * - `key`: a late failure of an older write never overwrites a newer one; if the newest fails, the value goes back to
+ *   the last one the server confirmed.
+ * Not for payments, cancelling a confirmed booking or deleting the account.
+ */
+
+export const UNDO_MS = 6000;
+export const UNDO_CALL_OFF_MS = 10000;
+export const SAVE_FAILED = "Couldn't save that. Try again.";
+export const TRY_AGAIN = "Try again";
+export const UNDO = "Undo";
+/** The state-change time: the page fades a reverted value over this long (`.optimistic-revert` in a screen's CSS). */
+export const REVERT_FADE_MS = 180;
+
+export type Patch<A> = (arg: A) => () => void;
+export type Call<A> = (arg: A) => Promise<unknown>;
+export type OptimisticOptions<A> = {
+  key?: (arg: A) => string;
+  undo?: { text: string | ((arg: A) => string); ms?: number };
+};
+export type ToastState = { id: number; text: string; action: string; onAction: () => void; icon: "check-circle" | "warning-circle"; kind: "undo" | "failed" };
+export type Sink = { toast: (t: ToastState | null) => void; beforeRevert?: () => void };
+export type Controller<A> = { run: (arg: A) => void; attach: () => void; detach: () => void; dismissToast: () => void };
+
+type Op = { revert: () => void; state: "pending" | "ok" | "failed" };
+
+/** The framework-free core: the hook wraps it, and tests drive it directly. */
+export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () => OptimisticOptions<A> | undefined, sink: Sink): Controller<A> {
+  const chains = new Map<string, Op[]>();
+  let attached = true;
+  let toastId = 0;
+  let shown: ToastState | null = null;
+
+  const show = (t: Omit<ToastState, "id"> | null) => {
+    if (!attached) return;
+    shown = t ? { ...t, id: ++toastId } : null;
+    sink.toast(shown);
+  };
+  const clearIf = (id: number) => {
+    if (shown?.id === id) show(null);
+  };
+  const keyOf = (arg: A) => options()?.key?.(arg) ?? "";
+
+  function begin(arg: A): { op: Op; key: string } {
+    const key = keyOf(arg);
+    const op: Op = { revert: patch(arg), state: "pending" };
+    const chain = chains.get(key) ?? [];
+    chain.push(op);
+    chains.set(key, chain);
+    return { op, key };
+  }
+
+  function settle(arg: A, key: string, op: Op, ok: boolean) {
+    const chain = chains.get(key);
+    const at = chain ? chain.indexOf(op) : -1;
+    if (!chain || at < 0) return;
+    if (ok) {
+      chain.splice(0, at + 1);
+      if (chain.length === 0) chains.delete(key);
+      return;
+    }
+    op.state = "failed";
+    if (at !== chain.length - 1) return;
+    sink.beforeRevert?.();
+    chain[0]!.revert();
+    chains.delete(key);
+    show({ text: SAVE_FAILED, action: TRY_AGAIN, icon: "warning-circle", kind: "failed", onAction: () => run(arg) });
+  }
+
+  function send(arg: A, key: string, op: Op) {
+    let p: Promise<unknown>;
+    try {
+      p = call(arg);
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    p.then(() => settle(arg, key, op, true), () => settle(arg, key, op, false));
+  }
+
+  function run(arg: A) {
+    const opts = options();
+    const { op, key } = begin(arg);
+    if (!opts?.undo) {
+      send(arg, key, op);
+      return;
+    }
+    const ms = opts.undo.ms ?? UNDO_MS;
+    const text = typeof opts.undo.text === "function" ? opts.undo.text(arg) : opts.undo.text;
+    let closed = false;
+    let id = 0;
+    const timer = setTimeout(() => {
+      if (closed) return;
+      closed = true;
+      clearIf(id);
+      send(arg, key, op);
+    }, ms);
+    show({
+      text, action: UNDO, icon: "check-circle", kind: "undo",
+      onAction: () => {
+        if (closed) return;
+        closed = true;
+        clearTimeout(timer);
+        clearIf(id);
+        const chain = chains.get(key);
+        const at = chain ? chain.indexOf(op) : -1;
+        if (chain && at >= 0) {
+          chain.splice(at, 1);
+          if (chain.length === 0) chains.delete(key);
+        }
+        op.revert();
+      },
+    });
+    id = shown?.id ?? 0;
+  }
+
+  return {
+    run,
+    attach: () => void (attached = true),
+    detach: () => {
+      attached = false;
+      shown = null;
+    },
+    dismissToast: () => {
+      if (shown) show(null);
+    },
+  };
+}
+
+/** Props for the kit Toast from @tonightly/ui-web/v2. */
+export type OptimisticToastProps = { children: string; action: string; onAction: () => void; icon: ToastState["icon"]; duration: number; onDismiss: () => void };
+
+export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options?: OptimisticOptions<A>) {
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const latest = useRef({ patch, call, options });
+  latest.current = { patch, call, options };
+  const ctl = useRef<Controller<A> | null>(null);
+  if (!ctl.current) {
+    ctl.current = createOptimistic<A>((a) => latest.current.patch(a), (a) => latest.current.call(a), () => latest.current.options, { toast: setToast });
+  }
+  useEffect(() => {
+    const c = ctl.current!;
+    c.attach();
+    return () => c.detach();
+  }, []);
+  const c = ctl.current;
+  const toastProps: OptimisticToastProps | null = toast
+    ? { children: toast.text, action: toast.action, onAction: toast.onAction, icon: toast.icon, duration: toast.kind === "undo" ? 0 : 4000, onDismiss: c.dismissToast }
+    : null;
+  return { run: c.run, toast, toastProps, dismissToast: c.dismissToast };
+}

@@ -43,6 +43,8 @@ create trigger plans_co_not_organiser before update of organiser_id, co_organise
   for each row execute function private.g2_co_not_organiser();
 
 -- A co-organiser who leaves, or whose role changes (to organiser on a hand-over), is no longer named.
+-- An organiser or co-organiser who leaves or steps down also loses the standing approvals they gave
+-- on the plan's bookings (check 1, new minor 1): someone no longer on the plan cannot act for it.
 create or replace function private.g2_co_organiser_left() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -50,6 +52,12 @@ begin
     update public.plans
        set co_organiser_id = null, state_version = state_version + 1
      where id = old.plan_id and co_organiser_id = old.user_id;
+  end if;
+  if old.role in ('organiser', 'co_organiser') and (tg_op = 'DELETE' or new.role is distinct from old.role) then
+    update public.user_approvals a set stopped_at = now()
+      from public.bookings b
+     where b.plan_id = old.plan_id and a.target_table = 'bookings' and a.target_id = b.id
+       and a.user_id = old.user_id and a.standing and a.used_at is null and a.stopped_at is null;
   end if;
   return null;
 end $$;

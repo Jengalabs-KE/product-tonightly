@@ -75,7 +75,12 @@ select is((select co_organiser_id from public.plans where id = pg_temp.z('C')), 
 -- A new co-organiser who then leaves is no longer named, and cannot approve a swap cancel.
 update public.plans set co_organiser_id = pg_temp.uid('dave') where id = pg_temp.z('C');
 select pg_temp.hold(pg_temp.z('Chold'), pg_temp.z('C'), pg_temp.uid('bob'), 'held', pg_temp.slot());
+select is(pg_temp.approve(pg_temp.uid('dave'), 'booking_cancel_on_swap', pg_temp.z('Chold'),
+  jsonb_build_object('place_id', pg_temp.id('P1'), 'slot', pg_temp.slot()), '20 minutes',
+  '00000000-0000-4000-8000-0000000b9a33'), 'ok', 'the co-organiser approves a swap cancel ahead');
 delete from public.plan_members where plan_id = pg_temp.z('C') and user_id = pg_temp.uid('dave');
+select isnt((select stopped_at from public.user_approvals where id = '00000000-0000-4000-8000-0000000b9a33'), null::timestamptz,
+  'leaving the plan stops the approvals they gave on its bookings');
 select is((select co_organiser_id from public.plans where id = pg_temp.z('C')), null::uuid,
   'a co-organiser who leaves is no longer named on the plan');
 select is(pg_temp.approve(pg_temp.uid('dave'), 'booking_cancel_on_swap', pg_temp.z('Chold'),

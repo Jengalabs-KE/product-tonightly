@@ -31,8 +31,8 @@ async function readCrew(tx: Tx, crewId: string, me: string) {
  * A Crew counts only if neither of you joined it by its invite link: a stranger who got a forwarded
  * link is not a person's say. A follow still counts for someone who joined by link.
  * Following someone yourself is not enough, and neither is a shared Plan (an invitation nobody
- * answered, is not a person's say): either would let anyone pull a
- * person into a group, and its matching on their private limits, without their say.
+ * answered is not a person's say): either would let anyone pull a person into a group, and its
+ * matching on their private limits, without their say.
  */
 export async function canInvite(tx: Tx, inviter: string, invitee: string): Promise<boolean> {
   const [r] = await tx<{ ok: boolean }[]>`

@@ -6,7 +6,7 @@ import { handler, type Handlers } from "../../lib/http";
 /** The most people a Crew can hold. Adding by hand and joining by link share this one number. */
 export const MAX_CREW = 40;
 
-/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew a blocked person or a removed person. */
+/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew, or is used by a blocked or removed person. */
 const gone = () => notFound("This link has expired.");
 
 interface LiveLink {

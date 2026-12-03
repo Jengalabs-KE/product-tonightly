@@ -25,5 +25,15 @@ select is((select array_agg(confdeltype::text order by conname) from pg_constrai
             where conrelid = 'public.crew_removals'::regclass and contype = 'f'), array['c', 'n', 'c'],
   'records go with the Crew or the account; a deleted remover is cleared (by constraint name)');
 
+-- Account deletion: the removed person's record goes; a record they made stays, without their name.
+insert into public.crew_removals (crew_id, user_id, removed_by) values
+  ('00000000-0000-4000-8000-0000000c0001', pg_temp.uid('bob'), pg_temp.uid('alice')),
+  ('00000000-0000-4000-8000-0000000c0001', pg_temp.uid('carol'), pg_temp.uid('bob'));
+select lives_ok(format('select private.delete_account(%L, false)', pg_temp.uid('bob')), 'an account with removal records can be deleted');
+select is((select count(*)::int from public.crew_removals where user_id = pg_temp.uid('bob')), 0, 'the deleted person''s removal record is gone');
+select is((select removed_by from public.crew_removals where user_id = pg_temp.uid('carol')), null, 'a record they made stays, with no remover');
+delete from public.crews where id = '00000000-0000-4000-8000-0000000c0001';
+select is((select count(*)::int from public.crew_removals), 0, 'records go with the Crew');
+
 select * from finish();
 rollback;

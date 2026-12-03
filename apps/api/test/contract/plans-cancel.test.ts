@@ -327,18 +327,94 @@ describe("re-open the vote (T10)", () => {
     expect(await status(r.planId)).toBe("locked");
   });
 
-  it("refuses from booking and booked, and after cancelling the booking it works", async () => {
-    for (const saidYes of [false, true]) {
-      const p = await lockedLoop();
-      const b = await book(p, { saidYes });
-      const e = await expectApiError(reopen(p.org, p.planId), 409, "plan_closed");
-      expect(e.message).toContain("Cancel the booking first");
-      expect(await status(p.planId)).toBe(saidYes ? "booked" : "booking");
-      await ok(p.org, "POST", `/plans/${p.planId}/bookings/${b.id}/cancel`);
-      expect((await reopen(p.org, p.planId)).plan.status).toBe("voting");
-      await refused(p.org, "POST", `/plans/${p.planId}/bookings/self`, 409, "conflict",
-        { route: "call", placeId: p.places[0]!, slot: p.slot, partySize: 4, saidYes: true });
-    }
+  it("from booked (self route): gives the cancel text, ends the booking with a log row, then opens the vote", async () => {
+    const p = await lockedLoop();
+    const b = await book(p, { saidYes: true });
+    expect(await status(p.planId)).toBe("booked");
+    const lockRows = (await changes(p.planId, "lock")).length;
+    const before = await sentCounts(env);
+
+    const r = await reopen(p.org, p.planId);
+    expect(r.toSend).toHaveLength(1);
+    expect(r.toSend![0]).toMatchObject({ bookingId: b.id, placeId: p.places[0] });
+    expect(r.toSend![0]!.messageToSend).toContain(`Ref ${b.code}`);
+    expect(r.toSend![0]!.messageToSend).toContain("no longer need the table for 4");
+
+    expect(r.plan.status).toBe("voting");
+    expect(r.plan.loop).toMatchObject({ lockReason: null, decidedPitchId: null });
+    const cutoff = Date.parse(r.plan.loop!.cutoff!);
+    expect(cutoff).toBeGreaterThan(Date.now() + 60_000);
+    expect(cutoff).toBeLessThanOrEqual(Date.parse(p.slot));
+    const timers = await pending(p.planId);
+    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(timers[0]!.due.getTime()).toBe(cutoff);
+    expect(await changes(p.planId, "lock")).toHaveLength(lockRows + 1);
+
+    const [row] = await env.admin.sql<{ state: string }[]>`select state from public.bookings where id = ${b.id}`;
+    expect(row!.state).toBe("cancelled_by_user");
+    const log = await env.admin.sql<{ what: string }[]>`
+      select detail ->> 'what' as what from public.booking_events where booking_id = ${b.id} and to_state = 'cancelled_by_user'`;
+    expect(log.map((l) => l.what)).toEqual(["cancelled"]);
+
+    // Nothing to or about the venue: no booking message, no agent action.
+    const after = await sentCounts(env);
+    expect(after.booking_messages).toBe(before.booking_messages);
+    expect(after.agent_actions).toBe(before.agent_actions);
+
+    // The vote is open: a new self booking is refused until the Plan locks again.
+    await refused(p.org, "POST", `/plans/${p.planId}/bookings/self`, 409, "conflict",
+      { route: "call", placeId: p.places[0]!, slot: p.slot, partySize: 4, saidYes: true });
+  });
+
+  it("from booking: refuses and nothing changes; after cancelling the booking it works", async () => {
+    const p = await lockedLoop();
+    const b = await book(p, { saidYes: false });
+    const snap = async () => ({
+      plan: (await env.admin.sql`select status, state_version from public.plans where id = ${p.planId}`)[0],
+      bookings: await env.admin.sql`select state, state_version from public.bookings where plan_id = ${p.planId}`,
+      timers: await pending(p.planId),
+      changes: await changes(p.planId, "lock"),
+      sent: await sentCounts(env),
+    });
+    const before = await snap();
+    const e = await expectApiError(reopen(p.org, p.planId), 409, "plan_closed");
+    expect(e.message).toContain("Cancel the booking first");
+    expect(await snap()).toEqual(before);
+    expect(await status(p.planId)).toBe("booking");
+    await ok(p.org, "POST", `/plans/${p.planId}/bookings/${b.id}/cancel`);
+    expect((await reopen(p.org, p.planId)).plan.status).toBe("voting");
+  });
+
+  it("from booked with an agent booking: refuses and nothing changes", async () => {
+    const p = await lockedLoop();
+    await env.admin.sql`
+      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+      values (${p.planId}, ${p.places[0]!}, ${p.org.userId}, 1, 'whatsapp', 'confirmed', ${p.slot}, 4, ${testCode()})`;
+    await env.admin.sql`update public.plans set status = 'booked' where id = ${p.planId}`;
+    const snap = async () => ({
+      plan: (await env.admin.sql`select status, state_version from public.plans where id = ${p.planId}`)[0],
+      bookings: await env.admin.sql`select state, state_version from public.bookings where plan_id = ${p.planId}`,
+      timers: await pending(p.planId),
+      changes: await changes(p.planId, "lock"),
+      sent: await sentCounts(env),
+    });
+    const before = await snap();
+    const e = await expectApiError(reopen(p.org, p.planId), 409, "conflict");
+    expect(e.message).toContain("booking sheet");
+    expect(await snap()).toEqual(before);
+  });
+
+  it("from booked with a walk-in: no text, the booking ends, the vote opens; only the organiser can", async () => {
+    const p = await lockedLoop();
+    const b = await book(p, { route: "walk_in", saidYes: true });
+    expect(await status(p.planId)).toBe("booked");
+    await expectApiError(reopen(p.friends[0]!, p.planId), 403);
+    expect(await status(p.planId)).toBe("booked");
+    const r = await reopen(p.org, p.planId);
+    expect(r.toSend ?? []).toEqual([]);
+    expect(r.plan.status).toBe("voting");
+    const [row] = await env.admin.sql<{ state: string }[]>`select state from public.bookings where id = ${b.id}`;
+    expect(row!.state).toBe("cancelled_by_user");
   });
 
   it("refuses on shape D, which has one place and no vote", async () => {

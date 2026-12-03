@@ -222,7 +222,7 @@ export const routes = {
     params: PlanParams, response: Pn.ResultResponse, status: 200,
     summary: "After a coin flip, the organiser takes the other tied place instead (once)." }),
   reopenPlan: r({ method: "POST", path: "/plans/:planId/reopen", access: "user", limit: "write", params: PlanParams,
-    body: Pn.ReopenPlanBody, response: Pn.PlanResponse, status: 200,
+    body: Pn.ReopenPlanBody, response: Pn.ReopenPlanResponse, status: 200,
     summary: "Open a locked Plan again (organiser), for example when nothing could win. New pitches and votes; a new deadline." }),
 
   listMessages: r({ method: "GET", path: "/plans/:planId/messages", access: "user", limit: "read", params: PlanParams,

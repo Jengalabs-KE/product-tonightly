@@ -212,7 +212,7 @@ export const voteHandlers: Handlers = {
   }),
 
   reopenPlan: handler("reopenPlan", async ({ deps, user, params, body }) => {
-    await deps.db.service(user.userId, async (tx) => {
+    const toSend = await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
       // Group loop: its own re-open (plan/12 T10). The rest of this handler is the older flow.
@@ -234,8 +234,10 @@ export const voteHandlers: Handlers = {
       await tx`insert into public.notifications (user_id, type, payload)
                select user_id, 'plan_reopened', ${tx.json({ planId: row.id })} from public.plan_members
                 where plan_id = ${row.id} and join_approved and state <> 'out' and user_id <> ${user.userId}`;
+      return undefined;
     });
-    return readPlanView(deps, params.planId, user.userId);
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return toSend ? { ...view, toSend } : view;
   }),
 };
 

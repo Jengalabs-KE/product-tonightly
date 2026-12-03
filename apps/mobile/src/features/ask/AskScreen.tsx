@@ -1,7 +1,8 @@
-import { Chip, IconButton, Icon, Notice, Text, TillyAvatar, TillyBubble, useTheme } from "@tonightly/ui-native";
+import { Chip, IconButton, Icon, Notice, Sheet, Text, TillyAvatar, TillyBubble, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
+import { C_AI } from "@/src/features/settings/consents";
 import { hasRoute } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
@@ -10,6 +11,8 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import world from "./fixture/world.json";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
+import { aiAnswer, recordAi, VOICE_NEEDS_AI, type AiAnswer } from "./consent/aiConsent";
+import { AiConsentCard } from "./consent/AiConsentCard";
 import { FeedbackSheet } from "./components/FeedbackSheet";
 import { CHAT_STARTERS, EXAMPLES, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
@@ -27,6 +30,11 @@ import { VoiceSheet } from "./voice/VoiceSheet";
 /** Level 2 may take 15 s (plan/03); past this the phone gives up and says so. */
 const TIME_LIMIT_MS = 25_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What the account has said to C-AI. "unknown": signed out, or the answer could not be read (the server still decides). */
+type AiState = "loading" | AiAnswer | "unknown";
+type AskInput = { text?: string; voice?: VoiceNote };
+type AskOpts = { followUp?: boolean };
 
 /**
  * Ask and Tilly chat (B15; screens "Ask results" and "Tilly chat" in design/prototype).
@@ -58,6 +66,11 @@ export function AskScreen() {
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
+  // C-AI: asked once, before the first request to Tilly. The request waits here until it is answered.
+  const [ai, setAi] = useState<AiState>("loading");
+  const [pending, setPending] = useState<{ input: AskInput; opts: AskOpts } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -88,7 +101,17 @@ export function AskScreen() {
 
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
-  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+  // The account's own answer to C-AI, read from the server (Settings can withdraw it at any time).
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    void aiAnswer(api).then((a) => live && setAi(a), () => live && setAi("unknown"));
+    return () => {
+      live = false;
+    };
+  }, [api, signedIn]);
+
+  const run = useCallback(async (input: AskInput, opts: AskOpts = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
       inflight.current.ctrl.abort();
@@ -147,6 +170,62 @@ export function AskScreen() {
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
   }, [tilly, analytics, recorder, thread.turns]);
+
+  /**
+   * Every request goes through here. Signed in and never asked: the request waits and the C-AI card
+   * shows; nothing is sent until the answer is in. A no is sent on (the server answers from our listings
+   * only), except a voice note, which needs a speech provider and is dropped with a plain line.
+   */
+  const ask = useCallback(async (input: AskInput, opts: AskOpts = {}) => {
+    if (signedIn && (ai === "loading" || ai === "unasked")) {
+      if (pending?.input.voice && pending.input.voice !== input.voice) recorder.discard(pending.input.voice);
+      setPending({ input, opts });
+      return;
+    }
+    if (signedIn && ai === "no" && input.voice) {
+      // Settings may have turned it on since this screen opened: read the answer again before refusing.
+      const now: AiState = await aiAnswer(api).catch(() => "no" as const);
+      setAi(now);
+      if (now !== "yes") {
+        recorder.discard(input.voice);
+        setNotice(VOICE_NEEDS_AI);
+        return;
+      }
+    }
+    await run(input, opts);
+  }, [signedIn, ai, pending, recorder, api, run]);
+
+  // A waiting request is sent as soon as the answer is known (after this render, not inside the effect).
+  const flushed = useRef<unknown>(null);
+  useEffect(() => {
+    if (!pending || flushed.current === pending) return;
+    if (signedIn && (ai === "loading" || ai === "unasked")) return;
+    flushed.current = pending;
+    void Promise.resolve().then(() => {
+      setPending(null);
+      return ask(pending.input, pending.opts);
+    });
+  }, [pending, ai, signedIn, ask]);
+
+  async function onAiAnswer(yes: boolean) {
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      await recordAi(api, yes, "ask");
+      setAi(yes ? "yes" : "no");
+    } catch {
+      // Not saved: ask again next time rather than lose the record. Nothing was sent.
+      setAiError("We couldn't save your answer. Check your connection and try again.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+  /** Closing the card without answering sends nothing: the waiting request (and its voice note) is dropped. */
+  function cancelAi() {
+    if (pending?.input.voice) recorder.discard(pending.input.voice);
+    setPending(null);
+    setAiError(null);
+  }
 
   // Opened with a question (the microphone and poster sheets open from their own params above).
   const started = useRef(false);
@@ -261,6 +340,7 @@ export function AskScreen() {
               <Icon name="cards" size={18} color={c["primary-text"]} />
               <Text variant="label" color="primary">Got a poster or an invite? Send it to Tilly</Text>
             </Pressable>
+            {signedIn && ai === "no" ? <Text variant="caption" color="muted" style={{ marginLeft: 42 }} testID="ai-off-line">AI is off, so Tilly answers from our listings only. Turn it on in Settings, Privacy, Permissions.</Text> : null}
             {thread.quota ? <QuotaLine q={thread.quota} /> : null}
           </View>
         ) : null}
@@ -275,6 +355,12 @@ export function AskScreen() {
           setVoiceOpen(false);
           void ask({ voice: note }, { followUp: thread.turns.length > 0 });
         }} />
+      <Sheet open={signedIn && ai === "unasked" && pending !== null} title="Tilly and AI" onClose={cancelAi}>
+        <View style={{ gap: 12 }}>
+          {aiError ? <Notice tone="error">{aiError}</Notice> : null}
+          <AiConsentCard words={C_AI} busy={aiBusy} onAnswer={(y) => void onAiAnswer(y)} />
+        </View>
+      </Sheet>
       <PosterSheet open={posterOpen} onClose={() => setPosterOpen(false)} port={posters} signedIn={signedIn}
         onSignIn={() => {
           setPosterOpen(false);

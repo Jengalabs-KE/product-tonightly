@@ -6,6 +6,8 @@
 import { Button, Chip, Notice, Sheet, Text, Toggle } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { recordAi } from "@/src/features/ask/consent/aiConsent";
+import { AiConsentCard } from "@/src/features/ask/consent/AiConsentCard";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
@@ -19,7 +21,7 @@ import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+import { ASKS, C_AI, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
 
 type Audience = "everyone" | "friends" | "only_me";
 const AUDIENCE: Array<{ value: Audience; label: string }> = [
@@ -100,7 +102,8 @@ export function PermissionsPage() {
     try {
       // A withdrawal is its own row, against the words that were agreed to (rule 7).
       await api.call("recordConsent", { body: { type, granted: false, wordingVersion: row.wordingVersion, surface: `${PLATFORM}.settings` } });
-      analytics.track("consent_declined", { type });
+      // The analytics plan has no ai_chat value yet (packages/analytics); a strict client would refuse it.
+      if (type !== "ai_chat") analytics.track("consent_declined", { type });
       await consents.reload();
     } catch (e) {
       setError(messageFor(e));
@@ -109,12 +112,13 @@ export function PermissionsPage() {
     }
   };
   const answer = (yes: boolean) => once(async () => {
-    const words = ask ? ASKS[ask] : undefined;
+    const words = ask === "ai_chat" ? C_AI : ask ? ASKS[ask] : undefined;
     if (!words) return;
     setBusy(words.type);
     setAskNote(null);
     try {
-      await recordAnswer({ api, analytics }, words, yes, "settings");
+      if (words.type === "ai_chat") await recordAi(api, yes, "settings");
+      else await recordAnswer({ api, analytics }, words, yes, "settings");
       await consents.reload();
       // After a No, say what still works (rule 4); after a Yes, close.
       if (yes || !words.ifNo) setAsk(null);
@@ -136,7 +140,7 @@ export function PermissionsPage() {
             {SETTINGS_LINES.map((l, i) => {
               const row = latest.get(l.type);
               const on = row?.granted === true;
-              const canAsk = !!ASKS[l.type];
+              const canAsk = !!ASKS[l.type] || l.type === "ai_chat";
               return (
                 <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
                   right={on ? (
@@ -155,7 +159,8 @@ export function PermissionsPage() {
       )}
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
         {askNote ? <View style={{ marginBottom: 12 }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
-        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {ask === "ai_chat" && !(askNote && askNote.tone === "plain") ? <AiConsentCard words={C_AI} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {ask && ask !== "ai_chat" && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );

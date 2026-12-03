@@ -159,7 +159,36 @@ OFFERS = Spec(
     unique="id",
 )
 
+# Things to do (docs/product/20, part 1). Facts and links only; every row starts hidden.
+ACTIVITY_KINDS = {"Outdoors", "Wildlife", "Sights and culture", "Active and sport", "Games and fun",
+                  "Classes and making", "Wellness", "Family and kids", "Shows and screens", "Views and sundowners"}
+ACTIVITY_DAY_PARTS = {"morning", "afternoon", "sundowner", "evening", "late"}
+ACTIVITY_PAIRS = (("minutes_min", "minutes_max"), ("price_min_kes", "price_max_kes"), ("group_min", "group_max"))
+ACTIVITY_BOX = (-1.60, -0.90, 36.50, 37.20)   # lat south, lat north, lon west, lon east: Nairobi and its edge
+
+ACTIVITIES = Spec(
+    columns=["title", "kind", "place_name", "area", "lat", "lon", "day_parts", "minutes_min", "minutes_max",
+             "best_at", "price_min_kes", "price_max_kes", "booking", "booking_link", "indoor_outdoor",
+             "weather_matters", "group_min", "group_max", "age_limit", "good_with_kids", "open_rule", "own_hours",
+             "source_url", "checked_on", "confidence", "state"],
+    required={"title", "kind", "place_name", "area", "day_parts", "booking", "indoor_outdoor", "weather_matters",
+              "good_with_kids", "open_rule", "source_url", "checked_on", "confidence", "state"},
+    enums={"kind": ACTIVITY_KINDS,
+           "best_at": {"", "sunrise", "sunset"},
+           "booking": {"walk_in", "link", "call", "partner"},
+           "indoor_outdoor": {"indoor", "outdoor", "both"},
+           "weather_matters": {"yes", "no"},
+           "good_with_kids": {"yes", "no", "unknown"},
+           "open_rule": {"place_hours", "own_hours", "daylight", "by_booking"},
+           "state": {"hidden"}},
+    multi={"day_parts": ACTIVITY_DAY_PARTS},
+    dates={"checked_on"},
+    urls={"booking_link", "source_url"},
+    unique="title",
+)
+
 SPECS: dict[str, Spec] = {
+    "activities/nairobi.csv": ACTIVITIES,
     "venues/top500-checklist.csv": CHECKLIST,
     "events/recurring-2027.csv": RECURRING,
     "sources/sources.csv": SOURCES,
@@ -250,6 +279,48 @@ def check_rows(name: str, spec: Spec, header: list[str], rows: list[dict[str, st
         errs += _check_accounts(name, rows)
     if spec is SOURCES:
         errs += _check_sources(name, rows)
+    if spec is ACTIVITIES:
+        errs += _check_activities(name, rows)
+    return errs
+
+
+def _check_activities(name: str, rows: list[dict[str, str]]) -> list[str]:
+    errs = []
+    for i, r in enumerate(rows, start=2):
+        where = f"{name}:{i}"
+        for c in ("place_name", "area"):
+            if r[c].lower() in {"various", "nairobi", "n/a", "unknown"}:
+                errs.append(f"{where}: {c}={r[c]!r} names no real place or area")
+        for c in ("minutes_min", "minutes_max", "price_min_kes", "price_max_kes", "group_min", "group_max",
+                  "age_limit"):
+            if r[c] and not r[c].isdecimal():
+                errs.append(f"{where}: {c}={r[c]!r} must be a whole number or empty")
+        for lo, hi in ACTIVITY_PAIRS:
+            if lo != "group_min" and bool(r[lo]) != bool(r[hi]):   # an operator may state only one group limit
+                errs.append(f"{where}: {lo} and {hi} must both be set or both be empty")
+            elif r[lo].isdecimal() and r[hi].isdecimal() and int(r[lo]) > int(r[hi]):
+                errs.append(f"{where}: {lo} is above {hi}")
+        if bool(r["lat"]) != bool(r["lon"]):
+            errs.append(f"{where}: lat and lon must both be set or both be empty")
+        elif r["lat"]:
+            try:
+                lat, lon = float(r["lat"]), float(r["lon"])
+            except ValueError:
+                errs.append(f"{where}: lat and lon must be numbers")
+            else:
+                s, n, w, e = ACTIVITY_BOX
+                if not (s <= lat <= n and w <= lon <= e):
+                    errs.append(f"{where}: the point {lat},{lon} is outside the Nairobi list's box")
+        if r["booking"] == "link" and not r["booking_link"]:
+            errs.append(f"{where}: booking=link needs a booking_link")
+        if (r["open_rule"] == "own_hours") != bool(r["own_hours"]):
+            errs.append(f"{where}: own_hours is filled when, and only when, open_rule=own_hours")
+        try:
+            ok = 0 <= float(r["confidence"]) <= 1
+        except ValueError:
+            ok = False
+        if r["confidence"] and not ok:
+            errs.append(f"{where}: confidence={r['confidence']!r} must be a number from 0 to 1")
     return errs
 
 

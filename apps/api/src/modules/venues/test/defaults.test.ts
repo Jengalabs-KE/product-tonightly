@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../../app";
-import { mountVenues } from "../index";
 import { call, venueEnv, venueWithTeam, type Venue, type VenueEnv } from "./helpers";
 import { caller } from "../../../../test/helpers";
 
@@ -34,8 +33,7 @@ describe("defaults", () => {
   });
 
   it("with no Storage, uploads answer 503 'open soon' and nothing is recorded", async () => {
-    const app = buildApp(e.deps);
-    mountVenues(app, e.deps, { files: null });
+    const app = buildApp(e.deps, { venues: { files: null } });
     const owner = caller(e, { token: v.owner.token });
     const raw = (path: string, body: unknown) =>
       app.request(`http://api.test${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${owner.token}`, "x-forwarded-for": owner.ip }, body: JSON.stringify(body) });

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { buildApp } from "../../../app";
 import { seedPlaces, signIn, testEnv, type Caller, type TestEnv } from "../../../../test/helpers";
 import { verifyClaim } from "../../whatsapp/adapters";
-import { mountVenues, type VenueMount } from "../index";
+import type { VenueMount } from "../index";
 import type { MenuReader } from "../reader";
 import { MemoryVenueFiles } from "../storage";
 
@@ -26,7 +27,11 @@ export async function venueEnv(opts: { reader?: MenuReader | null } = {}): Promi
       return e.reading.items as never;
     },
   };
-  e.venues = mountVenues(base.app, base.deps, { files: e.files, reader: opts.reader === null ? undefined : (opts.reader ?? fake) });
+  // The venue routes are in buildApp's route table; rebuild the app with the fake file store and reader.
+  e.app = buildApp(base.deps, {
+    venues: { files: e.files, reader: opts.reader === null ? undefined : (opts.reader ?? fake) },
+    onVenueMount: (m) => { e.venues = m; },
+  });
   return e;
 }
 

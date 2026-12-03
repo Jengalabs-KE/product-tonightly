@@ -1,0 +1,140 @@
+"""Command line for the OpenStreetMap step: python -m tonightly_ingest.cli osm --area nairobi
+
+Run it after the Overture import (python -m tonightly_ingest overture), so OSM venues can join the
+Overture places already loaded. It prints the counts: loaded, matched, new and unsure.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+import duckdb
+import psycopg
+
+from . import match, osm, overture
+from .areas import AREAS
+from .categories import PLACE_CATEGORIES
+from .load import category_counts
+
+DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
+
+
+def print_counts(title: str, counts: dict[str, int]) -> None:
+    print(f"\n{title}")
+    for key, value in counts.items():
+        print(f"  {key:<16} {value:>7,}")
+
+
+def print_categories(title: str, counts: Counter) -> None:
+    print_counts(title, {c: counts.get(c, 0) for c in sorted(PLACE_CATEGORIES, key=lambda c: -counts.get(c, 0))})
+
+
+def cached_overture(area: str) -> Path | None:
+    found = sorted(DATA_DIR.glob(f"overture-*-{area}.parquet"))
+    return found[-1] if found else None
+
+
+def overture_venues_from_file(path: Path, area: str) -> list[match.Venue]:
+    """Overture places from a cached Parquet extract, or ndjson in Overture's shape (dry runs)."""
+    bbox = AREAS[area]
+    con = duckdb.connect()
+    if path.suffix == ".parquet":
+        overture.load_parquet_as_src(con, path)
+    else:
+        con.execute(f"CREATE OR REPLACE TABLE src AS SELECT * FROM read_json('{path}', format = 'newline_delimited')")
+    return [
+        match.Venue(r.overture_id, r.name, r.lng, r.lat, r.category, r.status, r.phone, r.website)
+        for r in overture.transform(con, bbox, "file")
+    ]
+
+
+def write_review(path: Path, result: match.MatchResult) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as fh:
+        for pair in result.unsure:
+            row = {
+                "osm_id": pair.osm.key,
+                "osm_name": pair.osm.name,
+                "possible": None if pair.other is None else {"key": pair.other.key, "name": pair.other.name},
+                **pair.evidence(),
+            }
+            fh.write(json.dumps(row) + "\n")
+    print(f"Review list: {len(result.unsure):,} unsure matches -> {path}")
+
+
+def cmd_osm(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    if args.input:
+        path = Path(args.input)
+    else:
+        path = DATA_DIR / f"osm-{args.area}.json"
+        if path.exists() and not args.refresh:
+            print(f"Using cached extract {path}")
+        else:
+            print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
+            t = time.time()
+            osm.fetch_overpass(bbox, path)
+            print(f"  done in {time.time() - t:.0f}s -> {path}")
+
+    elements, version = osm.read_elements(path)
+    places = list(osm.shape(elements, bbox, version))
+    print_categories(
+        f"Shaped {len(places):,} named venues from OpenStreetMap {version} ({args.area})",
+        Counter(p.category for p in places),
+    )
+
+    if args.dry_run:
+        ov_path = Path(args.overture_input) if args.overture_input else cached_overture(args.area)
+        if ov_path is None:
+            print("No Overture extract to match against: pass --overture-input or run the overture step first.",
+                  file=sys.stderr)
+            return 2
+        result = match.match([osm.as_venue(p) for p in places], overture_venues_from_file(ov_path, args.area))
+        print_counts(f"Match against {ov_path.name} (dry run)", {"loaded": len(places), **result.counts()})
+        if args.review_file:
+            write_review(Path(args.review_file), result)
+        print("\nDry run: nothing written to the database.")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        report, result = osm.load_osm(conn, places, bbox, version)
+        conn.commit()
+        in_db = Counter(dict(category_counts(conn, bbox)))
+    print_counts(f"OpenStreetMap load ({args.area})", report.__dict__)
+    if args.review_file:
+        write_review(Path(args.review_file), result)
+    print_categories(f"Places in the database for {args.area} (not permanently closed)", in_db)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    q = sub.add_parser("osm", help="Import OpenStreetMap venues for an area and join them to Overture places")
+    q.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    q.add_argument("--input", help="Use a local Overpass JSON file instead of pulling the area")
+    q.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    q.add_argument("--overture-input",
+                   help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
+    q.add_argument("--review-file", help="Also write the unsure matches to this JSON-lines file")
+    q.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    q.add_argument("--dry-run", action="store_true", help="Shape and match, but do not write to the database")
+    q.set_defaults(func=cmd_osm)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

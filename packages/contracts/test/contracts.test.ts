@@ -94,12 +94,12 @@ describe("client", () => {
 });
 
 describe("guest link error codes", () => {
-  it("the typed client reads link_gone and guest_token_invalid as themselves", async () => {
-    for (const [status, code] of [[404, "link_gone"], [401, "guest_token_invalid"]] as const) {
+  it("the typed client reads link_gone, guest_token_invalid and join_needs_approval as themselves", async () => {
+    for (const [status, code] of [[404, "link_gone"], [401, "guest_token_invalid"], [409, "join_needs_approval"]] as const) {
       const fetchStub = (async () =>
         new Response(JSON.stringify({ error: { code, message: "Plain words." } }), { status, headers: { "content-type": "application/json" } })) as typeof fetch;
       const client = createClient({ baseUrl: "http://api.test", fetch: fetchStub });
-      const err = await client.call("guestPlanGet", { params: { linkCode: "abc123" } }).catch((e: unknown) => e);
+      const err = await client.call("getGuestPlan",{ params: { linkCode: "abc123" } }).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(ApiCallError);
       expect((err as ApiCallError).code).toBe(code);
       expect((err as ApiCallError).status).toBe(status);

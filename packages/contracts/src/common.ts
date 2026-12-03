@@ -54,10 +54,9 @@ export const ErrorCode = z.enum([
   // plans
   "plan_closed",
   "plan_full",
-  "join_needs_approval",
-  // guest plan links
   "link_gone",
   "guest_token_invalid",
+  "join_needs_approval",
   "pitch_limit",
   "pool_full",
   "already_pitched",

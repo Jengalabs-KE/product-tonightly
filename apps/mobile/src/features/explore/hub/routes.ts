@@ -5,8 +5,9 @@
  * - B30 (Takes, merged): ratings and Takes lists. Their contract is
  *   `apps/api/src/modules/takes/contract.ts`; B30 asked B09 to move it into packages/contracts. A test
  *   (`__tests__/routes.test.ts`) checks these lines still match it.
- * - B25 (search and feeds, merged as a package): B25 asked B09 for `GET /feeds/:feed` and
- *   `GET /search`; the shapes are `packages/ranking/src/types.ts`. Query names below are the app's
+ * - B25 (search and feeds, merged as a package): `GET /feeds/:feed` is in packages/contracts now (the
+ *   feeds go through `useApi().call("getFeed")`); `GET /search` is still here. The shapes are
+ *   `packages/ranking/src/types.ts`. Query names below are the app's
  *   proposal (STATUS.md, B13 requests).
  * - Proposed by B13: `GET /places/:placeId/menu` (screen 17) and place or event targets on
  *   `POST /reports` (C11 "Report a problem").
@@ -60,8 +61,7 @@ export interface HubRoute {
 }
 
 export const hubRoutes = {
-  // B25 (proposed query names: see feedQuery/searchQuery in feeds.ts)
-  getFeed: { method: "GET", path: "/feeds/:feed", owner: "B25" },
+  // B25 (proposed query names: see searchQuery in feeds.ts). `GET /feeds/:feed` is in packages/contracts now.
   search: { method: "GET", path: "/search", owner: "B25" },
   // B30
   getPlaceRatings: { method: "GET", path: "/places/:placeId/ratings", owner: "B30" },
@@ -75,7 +75,6 @@ export const hubRoutes = {
 export type HubRouteName = keyof typeof hubRoutes;
 
 export interface HubResponses {
-  getFeed: FeedResponse;
   search: SearchResponse;
   getPlaceRatings: PlaceRatings;
   listPlaceTakes: TakeList;

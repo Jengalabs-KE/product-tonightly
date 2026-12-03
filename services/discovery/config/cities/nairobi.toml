@@ -36,10 +36,27 @@ finish_margin_minutes = 10      # a source is not started this close to the end 
 recheck_pages_per_tick = 60     # re-check pages per tick, soonest events first
 tick_gap_minutes = 60           # no tick for longer than this raises an alert
 
-[schedule.budget]               # per source per night (plan/03 section 7); a source may set its own
+[schedule.budget]               # per source (plan/03 section 7); a source may set its own
 max_fetches = 300
 max_minutes = 45
-max_cost_usd = 0.50
+# Zero spend (Nilay, 2 Dec 2026): every money cap is zero. A source stops when its cap is reached;
+# fetching and rules cost nothing and still run, model readings never do.
+max_cost_usd = 0                # model spend per source per night
+monthly_cap_usd = 0             # model spend per source per calendar month (cost from discovery_runs)
+
+[schedule.top_recheck]          # re-check the most-viewed places through the change checks
+limit = 300                     # never more than 300
+every_days = 7
+weeks_of_views = 4
+
+[spend]
+# While on, nothing is paid for: the company cap is zero whatever app_config says, and no model is
+# called even if a key is set. Only Nilay switches this off.
+zero_spend = true
+
+[render]
+# Hosts whose pages may be opened in a headless browser (Playwright). Empty: none is.
+browser_allow = []
 
 # Each source: id, adapter, source_type (sets starting reliability), licence class, risk tier,
 # onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
@@ -66,6 +83,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "ticketsasa"
 # robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
 listing_urls = ["https://www.ticketsasa.com/events"]
@@ -80,11 +99,13 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
 # others disallowed and never fetched. Event pages from the public sitemap; site pages left out.
 sitemap_url = "https://mookh.com/sitemap.xml"
-exclude = "^https://mookh\\.com/(calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
+exclude = "^https://mookh\\.com/((api|ticket|checkout|embed)/.*|calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
 max_pages = 150
 
 [[sources]]
@@ -95,11 +116,79 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "quicket"
 # robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
 # carries every event's facts; event pages are not read.
 listing_urls = ["https://www.quicket.co.ke/events/kenya/"]
 include = "^$"
+
+[[sources]]
+id = "ig:business_discovery"
+adapter = "ig_business_discovery"
+source_type = "curated_social"
+licence = "instagram-business-discovery-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay has Meta App Review approval (plan/10 section 13, steps 1 to 4). Official Business
+# Discovery API only; public business and creator accounts we name; never a page fetch.
+enabled = false
+# Names of environment variables, never the values. The token is never kept in this file or in git.
+token_env = "PLANSY_IG_DISCOVERY_TOKEN"        # long-lived token of our own Instagram professional account
+user_id_env = "PLANSY_IG_DISCOVERY_USER_ID"    # that account's Instagram user id
+accounts_file = "config/seeds/nairobi-ig-accounts.txt"
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400          # plan/10 section 4: about 2,600 calls a day for 1,000 accounts, under 4,800
+stop_at_percent = 90             # stop the run when X-App-Usage or X-Business-Use-Case-Usage reaches this
+
+[[sources]]
+id = "ig:connected"
+adapter = "ig_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-instagram-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Instagram after the claim (B20) and Meta approves instagram_business_basic.
+enabled = false
+venues_file = "config/seeds/nairobi-ig-connected.txt"   # handle | venue name | TOKEN_ENV_NAME
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400
+stop_at_percent = 90
+
+[[sources]]
+id = "fb_page_connected:nairobi"
+adapter = "fb_page_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-facebook"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Facebook Page after the claim (B20) and Meta approves the permissions.
+enabled = false
+# Each venue: { id, name, page_id, token_env = "PLANSY_FB_TOKEN_<VENUE>", account_type = "business", area }
+# token_env is the NAME of an environment variable. Never put a token here.
+venues = []
+usage_stop_pct = 80
+full_read_days = 7
+
+[[sources]]
+id = "tiktok_connected:nairobi"
+adapter = "tiktok_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-tiktok"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own TikTok account after the claim (B20) and TikTok approves the app.
+enabled = false
+# Each venue: { id, name, open_id, token_env = "PLANSY_TIKTOK_TOKEN_<VENUE>", account_type = "business", area }
+venues = []
+full_read_days = 7
 
 [[sources]]
 id = "ical:venues"

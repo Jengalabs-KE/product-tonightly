@@ -1,0 +1,92 @@
+/* styles for screens-night.js (the night, after the night, parties and the rest).
+   Kit first: this file holds only n- prefixed layout one-offs and the WhatsApp mock.
+   It never restyles a kit class. Every colour is a role token, except the WhatsApp mock (.wa),
+   which shows WhatsApp's own look on purpose (exempt in check-kit.sh). */
+
+/* layout rhythm */
+.n-navspace{height:52px}
+.n-done{text-align:left}
+.n-end{height:var(--space-6)}
+.n-center{padding-top:var(--space-6)}
+.n-hero{width:100%}
+.n-hero .ov{bottom:var(--space-4)}
+.n-op2{color:var(--on-photo-2)}
+.n-wm{position:absolute;top:58px;left:var(--gutter);z-index:2}
+.n-skel-hero{height:180px}
+.n-base{align-items:baseline}
+.n-top{align-items:flex-start;gap:var(--space-4)}
+.n-poster{width:92px;height:120px}
+.n-fact{align-items:flex-start;gap:var(--space-3)}
+.n-fact>i{font-size:1.25em;margin-top:var(--space-0-5)}
+.n-safe{gap:var(--space-2)}
+.n-trans{font-style:italic}
+.n-dim .ttl{color:var(--text-muted)}
+.n-more .ttl{color:var(--primary-text)}
+.n-chipwrap{flex-wrap:wrap}
+
+/* the screen behind a sheet */
+.n-behind{transform:scale(.93) translateY(8px);overflow:hidden}
+.n-fill{position:absolute;inset:0;opacity:.85}
+.n-sheet-m{top:128px}
+.n-sheet-l{top:58px}
+.n-sheet-scroll{position:absolute;top:60px;left:0;right:0;bottom:0;overflow-y:auto;scrollbar-width:none;padding-bottom:150px}
+.n-sheet-scroll::-webkit-scrollbar{display:none}
+
+/* light mode gets a little of the photo's warmth too */
+.theme-light .n-amb-soft{opacity:.12}
+
+/* Take: photo thumbs and the add-photo tile */
+.n-thumb{width:72px;height:72px}
+.n-add{width:72px;height:72px;border-radius:var(--radius-md);display:grid;place-items:center;font-size:1.5em;color:var(--text-muted);box-shadow:inset 0 0 0 1.5px var(--control-edge);flex:none;cursor:pointer}
+
+/* party new: cover, suggested covers (selected = the kit's photo-tile ring) */
+.n-cover{width:100%;aspect-ratio:16/9}
+.n-covers{gap:var(--space-2)}
+.n-cov{display:block;border-radius:var(--radius-md);cursor:pointer;flex:none}
+.n-cov-ph{width:48px;height:48px}
+.n-cov.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)}
+
+/* party guest in a phone browser: the dock sits above Safari's bar */
+.n-web{padding-bottom:220px}
+.n-web-dock{bottom:86px;padding-bottom:var(--space-3)}
+
+/* ---------- WhatsApp chat mock (shows WhatsApp's own look) ---------- */
+.wa{--wa-bg:#EFEAE2;--wa-in:#FFFFFF;--wa-out:#D9FDD3;--wa-bar:#F6F5F3;--wa-link:#027EB5;--wa-meta:#667781;--wa-tick:#53BDEB;--wa-sys:#FFF5C4;--wa-sys-t:#54656F;--wa-green:#25D366;--wa-text:#111B21}
+.theme-dark .wa{--wa-bg:#0B141A;--wa-in:#202C33;--wa-out:#005C4B;--wa-bar:#1F2C34;--wa-link:#53BDEB;--wa-meta:#8696A0;--wa-sys:#182229;--wa-sys-t:#FFD279;--wa-text:#E9EDEF}
+.wa{position:absolute;inset:0;background:var(--wa-bg);color:var(--wa-text)}
+.wa-bg{position:absolute;inset:0;opacity:.06;background-image:radial-gradient(currentColor 1px,transparent 1.5px);background-size:18px 18px}
+.wa-head{position:absolute;top:0;left:0;right:0;height:108px;padding:58px 12px 0;background:var(--wa-bar);display:flex;align-items:center;gap:10px;z-index:20;box-shadow:0 .5px 0 #0000001F}
+.wa-head .bk{font-size:24px;color:var(--wa-link)}
+.wa-head .nm{font:600 17px/20px var(--font-body);letter-spacing:-.4px;display:flex;align-items:center;gap:4px}
+.wa-head .nm i{color:var(--wa-green);font-size:16px}
+.wa-head .sub{font:12px/15px var(--font-body);color:var(--wa-meta)}
+.wa-head .ic{font-size:23px;color:var(--wa-link)}
+.wa-body{position:absolute;top:108px;left:0;right:0;bottom:84px;padding:16px 10px 8px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden}
+.wa-body>*,.wa-btns>div{flex:none}
+.wa-day{align-self:center;font:500 12px/1 var(--font-body);padding:6px 10px;border-radius:8px;background:var(--wa-in);color:var(--wa-meta);margin:4px 0;box-shadow:0 1px .5px #0000001A}
+.wa-sys{align-self:center;max-width:88%;text-align:center;font:12.5px/16px var(--font-body);padding:6px 10px;border-radius:8px;background:var(--wa-sys);color:var(--wa-sys-t);box-shadow:0 1px .5px #0000001A;margin-bottom:4px}
+.wa-m{max-width:82%;padding:6px 8px 5px 9px;border-radius:9px;font:15px/20px var(--font-body);letter-spacing:-.2px;box-shadow:0 1px .5px #00000021;position:relative}
+.wa-m.in{align-self:flex-start;background:var(--wa-in);border-top-left-radius:2px}
+.wa-m.out{align-self:flex-end;background:var(--wa-out);border-top-right-radius:2px}
+.wa-m .t{float:right;margin:6px 0 -4px 10px;font:11px/1 var(--font-body);color:var(--wa-meta);display:inline-flex;gap:3px;align-items:center}
+.wa-m .t i{color:var(--wa-tick);font-size:14px}
+.wa-m b{font-weight:600}
+.wa-btns{align-self:flex-start;width:82%;display:flex;flex-direction:column;gap:3px;margin-top:-1px}
+.wa-btns.two{flex-direction:row}
+.wa-btns.two>div{flex:1}
+.wa-btns>div{height:34px;border-radius:9px;background:var(--wa-in);display:flex;align-items:center;justify-content:center;gap:6px;font:500 15px/1 var(--font-body);color:var(--wa-link);box-shadow:0 1px .5px #00000021;cursor:pointer}
+.wa-card{margin:-2px -4px 6px -5px;border-radius:7px;overflow:hidden;background:color-mix(in srgb,var(--wa-meta) 12%,transparent)}
+.wa-card .wa-ph{height:64px}
+.wa-card .tx{padding:6px 9px 7px}
+.wa-card .tx b{display:block;font:600 14px/18px var(--font-body)}
+.wa-card .tx span{font:12.5px/16px var(--font-body);color:var(--wa-meta)}
+.wa .sbar{color:var(--wa-text)}
+.wa-in-bar{position:absolute;left:0;right:0;bottom:0;height:84px;padding:8px 10px 34px;background:var(--wa-bar);display:flex;align-items:center;gap:10px;z-index:20}
+.wa-in-bar>i{font-size:25px;color:var(--wa-link)}
+.wa-in-bar .f{flex:1;height:36px;border-radius:18px;background:var(--wa-in);box-shadow:inset 0 0 0 .5px #0000001F;display:flex;align-items:center;padding:0 12px;color:var(--wa-meta);font:16px/1 var(--font-body)}
+
+/* party new: the name is the first row of the Details group */
+.n-name{width:100%;min-height:44px;border:0;background:transparent;color:var(--text);font:inherit;font-size:var(--fs-title-3,1.25em);font-weight:600;outline:none}
+.n-name::placeholder{color:var(--text-muted);font-weight:400}
+/* flow-end tick sized with its title */
+.n-tick{font-size:3em;line-height:1}

@@ -1,7 +1,7 @@
 /* Plansy prototype v2: the ONE place tab labels live.
    Decision #32 (DECISIONS.md) is the decision of record. To try another set across the whole
    prototype (tab bars, the home title, the web nav), change TAB_SET below. That is the only line. */
-const TAB_SET = 'decision32';
+const TAB_SET = 'recommended';
 
 /* icon: Phosphor name on iOS and web (SF Symbols stand-in); ms: Material Symbols Rounded on Android.
    go: the screen the tab opens. home: true marks the tab whose label is also the home screen's large title. */

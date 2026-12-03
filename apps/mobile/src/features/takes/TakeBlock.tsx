@@ -9,7 +9,7 @@ import { Image, Pressable, View } from "react-native";
 import type { ReactionKind, Take } from "../me/data/types";
 import { ago, nameOf, variantFor } from "../me/ui";
 import { useLowData } from "../settings/lowData";
-import { photoUrl } from "./photos";
+import { photoSrc } from "./photos";
 
 export { photoUrl } from "./photos";
 
@@ -50,7 +50,7 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
   const crit = criteriaLine(take);
   const lowData = useLowData();
   // Low-data mode: no photos in lists (the illustration stands in); a Take's own page still shows them.
-  const photos = lowData && onOpen ? [] : take.photos.map((p) => ({ id: p.id, url: photoUrl(p.path) })).filter((p) => p.url);
+  const photos = lowData && onOpen ? [] : take.photos.map((p) => ({ id: p.id, url: photoSrc(p) })).filter((p) => p.url);
   const badge = BADGE[take.verification.level] ?? null;
   // On a card in a list: the two everyday reactions, "I want to go" for friends, and any already used.
   // On the Take's own page (no onOpen): every reaction this viewer may use.

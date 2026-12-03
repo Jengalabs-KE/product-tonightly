@@ -813,6 +813,16 @@ Round 3 minors (n1 to n11):
 | n10 | Two approval details: the cancel after account deletion can come 24 hours after the tap, longer than a single tap lives; a K14 release needs the cancel wording | **Half fixed:** K14 now uses the cancel wording. **Open:** a standing action `booking_cancel_on_delete` (expires 24 hours after the delete tap) to add to 2.4. | G2, G4 |
 | n11 | Three schema and table loose ends | **Fixed** (T11; section 4 row 3; 2.3) | — |
 
+Open items for GD-16 to GD-18 (G0, 2 Dec 2026). All three are decided (decision 38); these are the places where their text is still pending. Until this file is rewritten, `docs/product/04` and `DECISIONS.md` (17, 38) win where they differ from the sections named here.
+
+| # | Item | What is still pending | Owner |
+| --- | --- | --- | --- |
+| GD-16a | The open vote keeps **In / Maybe / Pass** (decision 17; the GD-16 drop of Maybe reversed) | Sections 1.0 (friend row and the "Cut from the open vote" line), 1.4 (light guest "vote In or Pass"), 1.5 (Votes row), 1.8 (quick re-pick "In or Pass") and 1.9 (winner rule) still read In and Pass only. `docs/product/04` steps 5, 7 and 10 now carry the rule: Maybe is neither In nor Pass, breaks a tie after fewest Pass, is shown as a count, and is offered in a quick re-pick. Fold this into a later version of this file. | Next plan/12 revision; G1 builds from `04` |
+| GD-16b | Totals after your own vote (changes decision 4) and the T25 push outside quiet hours (an exception to decision 13) | The note on decisions 4 and 13 in `DECISIONS.md` is not written (outside the files G0's 2 Dec pass may touch). `docs/product/04` step 5 states it. | Orchestrator (one line in `DECISIONS.md`) |
+| GD-16c | n2: K7 tight for plans made a day ahead | Still open, as in the round 3 list above. | Founder, next plan/12 revision |
+| GD-17 | Pilot stages, size, cover and marks (section 10) | Section 10.1 still says the desk is "one or two people" from "the weekend after the needs are in place"; N-9 (taken as recommended, decision 39) starts the paper pilot on 11 Dec with the founder as the desk. The tester consent line G0 was to draft is not drafted (WG3 owns `docs/legal/`). | Next plan/12 revision; WG3 |
+| GD-18 | First contact with venues: the desk calls top venues first; the organiser sends for the rest | The question to the WhatsApp provider (is a request to a venue that is not our customer a utility template?) is not yet asked; it goes in WG4's written ask (7.4). The legal point on venue contact notes is in the list for WG3 (1.10). `docs/product/07`, `plan/02` and `plan/03` now say "only numbers the desk has confirmed by a call". | Founder via WG4; WG3 |
+
 ## 12. Fix log for the round 2 audit
 
 | Finding | What changed | Where |

@@ -1,0 +1,142 @@
+/* styles for screens-game.js: play-only parts (prefix gm). Everything else comes from the kit (KIT.md).
+   Role tokens only: no hex, no raw palette, no px type or radius. The flame is the one warm mark (warning into error).
+   No glows, no coloured shadows. Motion runs once, on its trigger (MOTION-AND-PLAY.md); shots and Reduce Motion show the rest state. */
+
+/* ---------- layout helpers ---------- */
+.gm-navsp{height:56px}
+.gm-feedsp{height:112px}
+.gm-top{align-items:flex-start}
+.gm-end{align-items:flex-end}
+.gm-base{align-items:baseline}
+.gm-reg{font-weight:400}
+.gm-onph{color:var(--on-photo-2)}
+.gm-in{padding:var(--space-4)}
+.gm-state{padding-top:var(--space-10)}
+.gm-measure{max-width:300px}
+.gm-measure-c{text-align:center}
+.gm-composer-pad{padding-bottom:120px}
+.gm-reply{padding-left:60px}
+.gm-ctop{align-items:flex-start}
+.gm-docksp{height:56px}
+
+/* ---------- warm marks: derived from the status roles (light mode lifts the text-safe amber to a flame) ---------- */
+.theme-light,.theme-dark{--gm-warm:var(--warning);--gm-warm-2:var(--error)}
+@supports (color:oklch(from red l c h)){.theme-light{--gm-warm:oklch(from var(--warning) calc(l + .2) calc(c + .04) h);--gm-warm-2:oklch(from var(--error) calc(l + .06) c h)}}
+
+/* ---------- the flame ---------- */
+.gm-flame{display:inline-block;line-height:1;vertical-align:-.12em;transform-origin:50% 90%}
+.gm-flame i{background:linear-gradient(180deg,var(--gm-warm) 10%,color-mix(in srgb,var(--gm-warm-2) 70%,var(--gm-warm)) 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.gm-flame.xl{font-size:var(--space-16)}
+body:not(.shoot) .gm-flame.live{animation:gm-flicker .9s var(--ease-standard) 2}
+@keyframes gm-flicker{0%,100%{transform:none}30%{transform:scale(1.04,.97) rotate(-2deg)}60%{transform:scale(.98,1.04) rotate(1.5deg)}}
+
+/* ---------- week dots (streak) ---------- */
+.gm-weeks{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-1);margin-top:var(--space-4);padding-top:var(--space-4);border-top:.5px solid var(--hair)}
+.gm-weeks .w{display:flex;flex-direction:column;align-items:center;gap:var(--space-1);color:var(--text-muted);white-space:nowrap}
+.gm-weeks .c{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:var(--space-4);background:var(--fill);color:var(--text-muted)}
+.gm-weeks .done .c{background:linear-gradient(180deg,var(--gm-warm),color-mix(in srgb,var(--gm-warm-2) 70%,var(--gm-warm)));color:var(--on-status)}
+.gm-weeks .now .c{background:none;box-shadow:inset 0 0 0 2px var(--primary);color:var(--primary-text)}
+.gm-weeks .miss .c::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--fill-2)}
+.gm-weeks .now{color:var(--primary-text);font-weight:600}
+
+/* ---------- the Stamp moment ---------- */
+.gm-moment{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--space-6) var(--gutter) 0}
+.gm-moment>*:not(.gm-confetti){position:relative;z-index:1}
+.gm-medal{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;position:relative;overflow:hidden;color:var(--on-primary-fill);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--on-primary-fill) 70%,var(--primary-fill)),var(--primary-fill) 45%,color-mix(in srgb,var(--text) 35%,var(--primary-fill)));
+  box-shadow:0 0 0 6px var(--surface),0 0 0 6.5px var(--hair),var(--elev)}
+.theme-dark .gm-medal{box-shadow:0 0 0 6px var(--bg),0 0 0 6.5px var(--hair)}
+/* the face: a recessed disc inside the two-tone rim, the icon engraved into it */
+.gm-medal::after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--gradient-cobalt-diag);box-shadow:inset 0 2px 3px color-mix(in srgb,var(--text) 35%,transparent),0 1px 0 color-mix(in srgb,var(--on-primary-fill) 40%,transparent)}
+.gm-medal .face{position:relative;z-index:1;font-size:var(--space-12);line-height:1;display:grid;place-items:center;filter:drop-shadow(0 1px 0 color-mix(in srgb,var(--text) 45%,transparent)) drop-shadow(0 -1px 0 color-mix(in srgb,var(--on-primary-fill) 35%,transparent))}
+.gm-medal::before{z-index:2;content:"";position:absolute;top:-20%;bottom:-20%;width:38%;left:-60%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--on-primary-fill) 45%,transparent),transparent);transform:skewX(-18deg)}
+body:not(.shoot) .gm-medal{animation:gm-drop var(--dur-celebrate) var(--ease-bounce) both}
+body:not(.shoot) .gm-medal::before{animation:gm-shine .9s var(--ease-standard) var(--dur-celebrate) 1 both}
+@keyframes gm-drop{0%{transform:translateY(-64px) scale(1.3);opacity:0}60%{transform:none scale(.95);opacity:1}100%{transform:none}}
+@keyframes gm-shine{from{left:-60%}to{left:130%}}
+
+/* confetti: behind the Stamp only, under the nav; frozen in shots, falls once live */
+.gm-confetti{position:absolute;left:0;right:0;top:0;height:200px;z-index:0;pointer-events:none;overflow:hidden}
+.gm-confetti i{position:absolute;width:7px;height:12px;border-radius:var(--space-0-5);opacity:.85}
+.gm-confetti i.k1{width:8px;height:8px;border-radius:50%}
+.gm-confetti i.k2{width:12px;height:5px}
+.gm-confetti .c0{background:var(--primary)} .gm-confetti .c1{background:var(--success)} .gm-confetti .c2{background:var(--gm-warm)}
+body.shoot .gm-confetti{display:none}
+body:not(.shoot) .gm-confetti i{animation:gm-fall 1.8s var(--ease-enter) var(--d) both}
+@keyframes gm-fall{from{translate:0 -200px;opacity:0}15%{opacity:.9}80%{opacity:.9}to{translate:0 0;opacity:0}}
+
+/* photo proof grid (Stamp trio, last drops) */
+.gm-trio{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3)}
+.gm-hist{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-2)}
+.gm-sq{width:100%;aspect-ratio:1}
+
+/* ---------- photos with a set height ---------- */
+.gm-hero{height:236px}
+.gm-take{height:240px}
+.gm-dropph{height:220px}
+.gm-feedph{height:176px}
+
+/* ---------- crew board podium (one surface, three faces, no slabs) ---------- */
+.gm-pod{display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:start;text-align:center;padding:var(--space-1) 0 0}
+.gm-pod .p{display:flex;flex-direction:column;align-items:center;min-width:0;padding-top:var(--space-4)}
+.gm-pod .p1{padding-top:0}
+.gm-pod .a{position:relative;display:inline-block;line-height:0}
+.gm-pod .a .av{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--control-edge)}
+.gm-pod .p1 .a .av{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--gm-warm)}
+.gm-pod .p2 .a .av{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--primary)}
+.gm-pod .rk{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);min-width:24px;height:24px;padding:0 var(--space-1);border-radius:var(--radius-pill);display:grid;place-items:center;background:var(--text);color:var(--bg);font:var(--t-caption-em);letter-spacing:var(--ls-caption-em);box-shadow:0 0 0 2px var(--card)}
+.gm-pod .p1 .rk{background:var(--gm-warm);color:var(--on-status)}
+.gm-pod .p2 .rk{background:var(--primary-fill);color:var(--on-primary-fill)}
+
+/* ---------- the wrapped drop ---------- */
+.gm-wrap{position:relative;flex:none;width:64px;height:80px;border-radius:var(--radius-md);background:var(--gradient-cobalt-diag);overflow:hidden;display:grid;place-items:center;color:var(--on-primary-fill)}
+.gm-wrap.xs{width:40px;height:48px;border-radius:var(--radius-tile-sm)}
+.gm-wrap.lg{width:168px;height:208px;border-radius:var(--radius-xl)}
+.gm-wrap::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 10px,color-mix(in srgb,var(--on-primary-fill) 7%,transparent) 10px 20px)}
+.gm-wrap .rib{position:absolute;background:color-mix(in srgb,var(--on-primary-fill) 88%,transparent)}
+.gm-wrap .rib.v{top:0;bottom:0;left:50%;width:12%;transform:translateX(-50%)}
+.gm-wrap .rib.h{left:0;right:0;top:40%;height:10%}
+.gm-wrap .bow{position:absolute;top:40%;left:50%;transform:translate(-50%,-40%);font-size:var(--space-5);color:var(--on-primary-fill)}
+.gm-wrap .bow i{background:var(--primary-fill);border-radius:50%}
+.gm-wrap.xs .bow{font-size:var(--space-3)}
+.gm-wrap.lg .bow{font-size:var(--space-12)}
+.gm-wrap .lbl{position:absolute;bottom:var(--space-4);left:50%;transform:translateX(-50%);padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:var(--primary-fill);font:var(--t-headline);letter-spacing:var(--ls-headline);white-space:nowrap}
+.gm-wrapstage{display:grid;place-items:center;padding:var(--space-8) 0 var(--space-6)}
+body:not(.shoot) .gm-wrapstage .gm-wrap{animation:gm-wiggle .3s var(--ease-standard) 1s 2}
+@keyframes gm-wiggle{0%,100%{transform:none}35%{transform:rotate(-3deg)}70%{transform:rotate(3deg)}}
+
+/* ---------- reaction burst: plays once on tap, never at rest ---------- */
+.gm-rx{position:relative;display:inline-flex}
+.gm-burst{position:absolute;left:24px;top:50%;width:0;height:0;pointer-events:none;opacity:0}
+.gm-burst b{position:absolute;width:3px;height:8px;border-radius:var(--space-0-5);left:-1.5px;top:-4px;background:var(--primary);transform:rotate(var(--a)) translateY(-24px)}
+body:not(.shoot) .gm-burst{animation:gm-burst .52s var(--ease-enter) .4s 1 both}
+@keyframes gm-burst{0%{opacity:1;scale:.5}70%{opacity:1}100%{opacity:0;scale:1.15}}
+
+/* ---------- live feed ---------- */
+.gm-newpill{position:absolute;top:112px;left:50%;transform:translateX(-50%);z-index:66}
+body:not(.shoot) .gm-newpill{animation:gm-pill var(--dur-slow) var(--ease-bounce) .6s both}
+@keyframes gm-pill{from{transform:translate(-50%,-48px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.gm-ricon{font-size:var(--space-5);color:var(--primary-text);line-height:1}
+
+/* ---------- level ---------- */
+.gm-lvl{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 var(--gutter)}
+.gm-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-2);align-items:end;height:128px}
+.gm-bars>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:var(--space-1);height:100%;color:var(--text-muted)}
+.gm-bars .b{width:100%;max-width:28px;border-radius:var(--radius-xs);background:color-mix(in srgb,var(--primary) 38%,var(--card))}
+.gm-bars .now .b{background:var(--primary-fill)}
+.gm-bars .zero .b{width:6px;height:6px;border-radius:50%;background:var(--fill-2)}
+.gm-bars .now{color:var(--text);font-weight:600}
+
+/* ---------- loading shapes (kit .skel blocks, sized here) ---------- */
+.gm-skweeks{display:grid;grid-template-columns:repeat(7,32px);justify-content:space-between}
+.gm-skweeks .skel{width:32px;height:32px;border-radius:50%}
+.gm-skhero{display:block;width:100%;height:236px;border-radius:var(--radius-xl)}
+.gm-skdrop{display:block;width:100%;height:220px}
+.gm-skfeed{display:block;width:100%;height:176px;border-radius:var(--radius-md)}
+.gm-skpod{display:flex;justify-content:space-around;align-items:flex-end;padding:var(--space-3) 0}
+.gm-skpod .skel{width:56px;height:56px;border-radius:50%}
+.gm-skpod .skel.lg{width:72px;height:72px}
+.gm-skring{width:168px;height:168px;border-radius:50%}
+.gm-skline{width:180px;height:22px}
+
+@media (prefers-reduced-motion:reduce){.gm-burst,.gm-confetti{display:none}}

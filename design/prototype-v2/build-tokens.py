@@ -122,5 +122,66 @@ for theme in ("light", "dark"):
     lines.append(f"  color-scheme:{theme};")
     lines.append("}")
 
+# ---------- Kit v3 (G0, 2 Dec 2026): roles and scales every component reads ----------
+# Kept here (not in tokens.json) because they are prototype kit roles built from the brand values above.
+# Move them into tokens.json when the app kits adopt them.
+# Title 3 uses the display face (SF switches from Text to Display at 20pt).
+lines = [l.replace("--t-title-3:600 20px/25px var(--font-body)", "--t-title-3:600 20px/25px var(--font-ui-title)") for l in lines]
+KIT_ROOT = {
+    # extra type roles (the scale is in KIT.md); caption 12 is the floor, the tab label is the one system exception
+    "t-footnote-em": "600 13px/18px var(--font-body)", "ls-footnote-em": "-0.08px",
+    "t-caption-em": "600 12px/16px var(--font-body)", "ls-caption-em": "0px",
+    "t-tab": "600 10px/12px var(--font-body)", "ls-tab": "0.1px",
+    "t-num": "700 22px/28px var(--font-ui-title)", "ls-num": "0.35px",
+    "t-num-lg": "700 28px/34px var(--font-ui-title)", "ls-num-lg": "0.36px",
+    "t-money": "800 48px/52px var(--font-display)", "ls-money": "-1.4px",
+    # spacing, radius, size, elevation additions
+    "space-0-5": "2px", "hit": "44px",
+    "radius-tile-sm": "8px", "radius-bubble": "20px",
+    "shadow-knob": "0 3px 8px #0000001F,0 0 0 .5px #0000000F",
+    # photo scrims: default (eased, 62% high), strong (3+ lines of text, 75% high), side (wide web heroes)
+    "gradient-scrim-soft": "linear-gradient(180deg,#17181C00 0%,#17181C14 28%,#17181C59 60%,#17181CB8 100%)",
+    "gradient-scrim-strong": "linear-gradient(180deg,#17181C00 0%,#17181C26 22%,#17181C73 50%,#17181CC7 78%,#17181CE0 100%)",
+    "gradient-scrim-side": "linear-gradient(90deg,#17181CD1 0%,#17181C99 30%,#17181C33 55%,#17181C00 70%)",
+}
+KIT_THEME = {
+    "light": {
+        "primary-fill": "#2457F5", "on-primary-fill": "#FFFFFF", "primary-pressed": "#1B46D1",
+        "success-text": "#136B3A", "warning-text": "#8A4600", "error-text": "#B01E2A",
+        "control-edge": "#8A8D94", "switch-on": "#1F9D55", "focus": "#2457F5",
+        "card": "var(--surface)", "surface-alt": "#F5F6F8", "sheet": "var(--bg)", "card-raised": "var(--surface)",
+        "seg-track": "color-mix(in srgb,var(--text) 9%,transparent)", "seg-thumb": "#FFFFFF", "knob": "#FFFFFF",
+        "on-success": "#FFFFFF", "on-status": "#FFFFFF", "rating": "var(--text)", "photo-chip": "#17181C73",
+    },
+    "dark": {
+        "primary-fill": "#2457F5", "on-primary-fill": "#FFFFFF", "primary-pressed": "#1B46D1",
+        "success-text": "#4CD483", "warning-text": "#FFB547", "error-text": "#FF6B70",
+        "control-edge": "#7A7D85", "switch-on": "#2FBF68", "focus": "#93B2FF",
+        "card": "var(--surface)", "surface-alt": "var(--surface)", "sheet": "#202227", "card-raised": "#2A2C32",
+        "seg-track": "color-mix(in srgb,var(--text) 12%,transparent)", "seg-thumb": "#4A4D55", "knob": "#FFFFFF",
+        "on-success": "#17181C", "on-status": "#17181C", "rating": "var(--text)", "photo-chip": "#17181C73",
+    },
+}
+lines.append("/* Kit v3 roles (build-tokens.py KIT_ROOT / KIT_THEME). See KIT.md. */")
+lines.append(":root{")
+for k, v in KIT_ROOT.items():
+    lines.append(f"  --{k}:{v};")
+lines.append("}")
+for theme, items in KIT_THEME.items():
+    lines.append(f".theme-{theme}{{")
+    for k, v in items.items():
+        lines.append(f"  --{k}:{v};")
+    lines.append("}")
+# Android: re-declare the families and every type role with Roboto Flex (a var() inside a custom
+# property resolves where it is declared, so changing --font-body alone on .droid is not enough).
+RF = "'Roboto Flex',Roboto,system-ui,sans-serif"
+droid = [".droid{", f"  --font-body:{RF};", f"  --font-ui-title:{RF};"]
+for l in lines:
+    m = re.match(r"\s*--(t-[a-z0-9-]+):(.*);$", l)
+    if m and "var(--font-display)" not in m.group(2) and "var(--font-mono)" not in m.group(2):
+        droid.append(f"  --{m.group(1)}:{re.sub(r'var\(--font-(body|ui-title)\)', 'var(--font-body)', m.group(2))};")
+droid.append("}")
+lines += droid
+
 OUT.write_text("\n".join(lines) + "\n")
 print(f"wrote {OUT.relative_to(HERE.parent.parent)} from {SRC.relative_to(HERE.parent.parent)}")

@@ -17,12 +17,14 @@ import {
 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { ENGINE_VERSION, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
+import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
+import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
 
 /** Replaces the Plan's open deadline and nudge timers with ones for its current version. */
 export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
+  if (isLoop(state.row)) return scheduleLoopTimers(tx, await loadLoop(tx, state.row.id, { forUpdate: true }));
   const { row, plan, now } = state;
   await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
             where target_id = ${row.id} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
@@ -130,6 +132,11 @@ export async function evaluatePlan(
   opts: { trigger: "deadline" | "vote" | "organiser"; expectedVersion?: number | null; by?: string },
 ): Promise<EvaluateOutcome> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (isLoop(state.row)) {
+    // The group loop (G3): K1 asks the organiser, K2 locks on the leader; a vote never locks.
+    const r = await evaluateLoop(tx, planId, opts);
+    return r.locked ? { locked: true, how: "deadline" } : { locked: false, action: r.action === "prompt" ? "open" : r.action };
+  }
   if (!isOpen(state.row.status)) return { locked: false, action: "closed" };
   if (opts.expectedVersion != null && opts.expectedVersion !== state.row.stateVersion) return { locked: false, action: "stale" };
 
@@ -163,6 +170,8 @@ export async function evaluatePlan(
 /** The nudge timer: tell each member what they still owe (answer the time, pitch, vote). */
 export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { skipped: string }> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
+  // Group-loop nudges follow the message cap of plan/12 1.7, a later part.
+  if (isLoop(state.row)) return { skipped: "group_loop" };
   if (!isOpen(state.row.status)) return { skipped: "closed" };
   if (expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
   await maybeAutoConfirm(tx, state);

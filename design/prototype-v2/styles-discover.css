@@ -1,0 +1,80 @@
+/* styles for screens-discover.js (group 'discover'). Prefixed one-offs only: no kit class is restyled here.
+   Tokens only: no px font sizes, no hex, no px radii, no raw palette tokens. */
+
+/* drawn allergen icons follow the text size; in a tile the kit sizes them to 24 */
+.alg{display:block;flex:none}
+.dz-al .alg{width:var(--space-3);height:var(--space-3)}
+.dz-als{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-top:var(--space-2)}
+
+/* top-aligned rows (the kit's li top class is hidden by index.html solo view: KIT REQUEST) */
+.dz-top{align-items:flex-start}
+
+/* the one rich row (search, weekend, saves, right now): lines inside the li sub */
+.dz-l{display:block;margin-top:var(--space-0-5)}
+.dz-l:first-child{margin-top:var(--space-1)}
+.dz-rt{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);font-weight:600}
+.dz-rt>.ell{min-width:0;padding-top:var(--space-0-5)}
+.dz-fr{display:flex;align-items:center;gap:var(--space-2);min-width:0;color:var(--text-2)}
+
+/* save: plain glyph, 44pt hit area, sits in the title line so the other lines keep their width */
+.dz-save{position:relative;flex:none;width:var(--space-6);height:var(--space-6);display:grid;place-items:center;margin:calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0;font-size:var(--space-5);color:var(--text-muted);cursor:pointer}
+.dz-save::after{content:"";position:absolute;inset:calc(var(--space-2) * -1 - var(--space-0-5))}
+.dz-save.on{color:var(--primary-text)}
+.dz-cc{position:relative}
+.dz-ccsave{position:absolute;right:var(--space-3);top:var(--space-3);z-index:3}
+
+/* Tune Tilly: plain Skip in the nav (skip this step) */
+.dz-skip{font:var(--t-body-lg);letter-spacing:var(--ls-body-lg);color:var(--primary-text);cursor:pointer;position:relative;padding:var(--space-3) 0}
+.dz-tune{padding-top:var(--space-16)}
+.dz-wrap{flex-wrap:wrap;overflow:visible}
+.dz-plab{position:relative;z-index:2;font:var(--t-headline);letter-spacing:var(--ls-headline);color:var(--on-photo);text-shadow:0 1px 8px var(--photo-chip)}
+.dz-sev .seg{flex:none}
+.dz-follow{padding-bottom:var(--space-2)}
+.dz-segrow{padding:0 var(--space-4) var(--space-3)}
+.dz-segrow .seg{margin:0}
+.dz-navgap{height:var(--space-16)}
+
+/* search and lists */
+.dz-q{margin-top:var(--space-2);margin-bottom:var(--space-3)}
+.dz-meta{align-items:center}
+.dz-sortrow{align-items:center}
+.dz-sort{flex:none;padding-right:0}
+.dz-sortrow .chips{padding-left:0}
+.dz-end{margin-bottom:var(--space-6)}
+.dz-call{display:flex;align-items:center;align-self:center}
+
+/* filters sheet */
+.dz-fsheet{top:62px}
+.dz-fscroll{position:absolute;top:var(--space-16);left:0;right:0;bottom:0;overflow-y:auto;scrollbar-width:none;padding:0 0 140px}
+.dz-fscroll::-webkit-scrollbar{display:none}
+.dz-fscroll>.grp-h:first-child{margin-top:var(--space-2)}
+.dz-in{padding:var(--space-3) 0}
+.dz-in .chips{padding:0 var(--space-4)}
+.dz-in>.row,.dz-in>.sld,.dz-in>.sld-ticks{margin-left:var(--space-4);margin-right:var(--space-4)}
+.dz-in>.sld,.dz-in>.sld-ticks{margin-left:calc(var(--space-4) + 14px);margin-right:calc(var(--space-4) + 14px)}
+
+/* menu */
+.dz-dish .sub{color:var(--text-2)}
+
+/* reviews: criteria bars */
+.dz-crit{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2) var(--space-5)}
+.dz-crit>div{display:grid;grid-template-columns:56px 1fr 28px;align-items:center;gap:var(--space-2)}
+.dz-crit .tnum{text-align:right}
+
+/* bright posters: a firmer top scrim under the glass buttons (KIT REQUEST: scrim:'top-strong') */
+.dz-topscrim{position:absolute;left:0;right:0;top:0;height:60%;background:linear-gradient(180deg,var(--photo-chip),transparent),linear-gradient(180deg,var(--photo-chip) 25%,transparent);pointer-events:none;z-index:1}
+
+/* text on photos */
+.dz-onp{color:var(--on-photo-2)}
+
+/* location ask map */
+.dz-map{box-shadow:inset 0 0 0 .5px var(--hair)}
+.dz-mapin{position:absolute;left:0;right:0;top:calc(var(--space-16) * -1);bottom:0}
+
+/* loading blocks */
+.dz-skhero{height:340px;border-radius:0}
+.dz-sktile{height:118px}
+
+/* spacer as tall as the dock (button + note + padding) so the last line clears the fade; two = two-button dock */
+.dz-dockpad{height:calc(var(--space-16) * 2 + var(--space-6))}
+.dz-dockpad.two{height:calc(var(--space-16) * 3 + var(--space-2))}

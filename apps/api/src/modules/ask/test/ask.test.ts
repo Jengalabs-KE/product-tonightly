@@ -18,8 +18,8 @@ afterAll(async () => {
   await env?.close();
 });
 
-async function reset(recordings: RecordingSet = {}, liveWeb = true) {
-  await env.rebuild({ recordings, liveWeb });
+async function reset(recordings: RecordingSet = {}, o: { noModelKey?: boolean } = {}) {
+  await env.rebuild({ recordings, ...o });
   await env.admin.sql`delete from public.budget_days`;
   await env.admin.sql`update public.app_config set value = '{}' where key = 'tilly.service_day_usd'`;
 }
@@ -195,7 +195,7 @@ describe("the breaker demo: trip it, see data-only answers", () => {
   });
 
   it("no model key at all: every Ask is read by rules and answered from our data", async () => {
-    await reset({});
+    await reset({}, { noModelKey: true });
     const m = await member(env);
     const r = await ask(env, { token: m.token }, { text: ROOFTOP });
     const a = (r.lines.at(-1) as { answer: { kind: string; notes: string[] } }).answer;

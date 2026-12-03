@@ -54,8 +54,10 @@ ADMIN_USER=${DRILL_ADMIN_USER:-supabase_admin}
 # default privileges' (x3, ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin, which postgres may not run). Anything else fails the drill.
 # A regular expression; can be changed in monitoring.env.
 ALLOWED_ERRORS=${DRILL_ALLOWED_ERRORS:-'schema "public" already exists|permission denied to change default privileges'}
-# How the scratch database is prepared (extensions, vault, managed schemas): 'supabase' (default) or 'none' (a plain Postgres, used by test.sh part 2).
+# How the scratch database is prepared: 'supabase' (default: extensions, vault and the managed schemas auth, realtime, storage),
+# 'schemas' (the managed schemas only: a plain Postgres that has them, used by test.sh part 2) or 'none' (nothing).
 PREP=${DRILL_SCRATCH_PREP:-supabase}
+case "$PREP" in supabase|schemas|none) ;; *) echo "STOP: DRILL_SCRATCH_PREP must be supabase, schemas or none." >&2; exit 2 ;; esac
 
 # Guards: the scratch database can never be staging, the main database or any other real database.
 [[ "$SCRATCH" =~ ^[a-z_][a-z0-9_]{2,40}_drill$ ]] || { echo "STOP: DRILL_DB must be a plain name ending in _drill." >&2; exit 2; }
@@ -185,8 +187,13 @@ if [ "$APPLY" = 1 ]; then
   CREATED=1
   if [ "$PREP" = supabase ]; then
     pg_admin -d "$SCRATCH" <"$HERE/drill-scratch.sql" >/dev/null || die_norun "could not prepare $SCRATCH (extensions, vault)"
+  fi
+  if [ "$PREP" = supabase ] || [ "$PREP" = schemas ]; then
+    # Any error in the copy stops it (ON_ERROR_STOP, pipefail): a half-copied auth schema must not look like a prepared database.
+    clog=$(mktemp)
     $PG_PREFIX pg_dump -U "$ADMIN_USER" -d postgres --schema-only --no-publications --no-subscriptions -n auth -n realtime -n storage \
-      | $PG_PREFIX psql -X -q -U "$ADMIN_USER" -d "$SCRATCH" >/dev/null 2>&1 || die_norun "could not copy the managed schemas into $SCRATCH"
+      | pg_admin -d "$SCRATCH" >/dev/null 2>"$clog" || { head -3 "$clog" | sed 's/^/      /' >&2; rm -f "$clog"; die_norun "could not copy the managed schemas into $SCRATCH"; }
+    rm -f "$clog"
   fi
   lap "create-scratch"
 else note_dry; fi

@@ -12,7 +12,7 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-T=$(mktemp -d); PASS=0; FAIL=0; SKIPPED=0
+T=$(mktemp -d); PASS=0; FAIL=0; SKIPPED=0; SKIP_NOTE=""
 PGDIR=""; WRITER=""
 run_pg_user() { if [ "$(id -u)" = 0 ]; then runuser -u nobody -- "$@"; else "$@"; fi; }
 cleanup() {
@@ -96,11 +96,11 @@ bad=$(grep -n 'docker compose' "$ROOT"/docs/runbooks/*.md | grep -v 'rotate-a-ke
 . "$HERE/schemas.sh"
 grep -q 'SCHEMA_ARGS' "$HERE/nightly-backup.sh" && grep -q 'SCHEMA_ARGS' "$HERE/backup-drill.sh" && pass "nightly backup and drill both dump with the shared schema list (schemas.sh)" || fail "nightly backup or drill does not use SCHEMA_ARGS"
 out=$(bash "$HERE/nightly-backup.sh" 2>&1); has "$out" "-n public -n private -n pseudo -n ranking -n wh_export -n staging_ops" && pass "nightly backup dry run names the app schemas only" || fail "nightly backup dry run: schema list" "$out"
-DEPLOY_SH=$(git -C "$ROOT" show oracle/p2stage:infra/staging/deploy.sh 2>/dev/null || cat "$ROOT/infra/staging/deploy.sh" 2>/dev/null || true)
+DEPLOY_SH=$(git -C "$ROOT" show oracle/p2stage:infra/staging/deploy.sh 2>/dev/null || git -C "$ROOT" show origin/oracle/p2stage:infra/staging/deploy.sh 2>/dev/null || cat "$ROOT/infra/staging/deploy.sh" 2>/dev/null || true)
 if [ -n "$DEPLOY_SH" ]; then
   theirs=$(grep -m1 '^APP_SCHEMAS=' <<<"$DEPLOY_SH" | sed 's/^APP_SCHEMAS=(\(.*\))/\1/')
   [ "$theirs" = "${APP_SCHEMAS[*]}" ] && pass "schemas.sh equals APP_SCHEMAS in deploy.sh ($theirs)" || fail "schema lists differ" "deploy.sh: $theirs / schemas.sh: ${APP_SCHEMAS[*]}"
-else SKIPPED=1; echo "  SKIP  deploy.sh not found (branch oracle/p2stage not here): schema lists not compared"; fi
+else SKIP_NOTE="the deploy.sh schema comparison"; echo "  SKIP  deploy.sh not found (branch oracle/p2stage not here): schema lists not compared"; fi
 
 echo "Part 2: throwaway Postgres"
 PGBIN=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}
@@ -108,13 +108,18 @@ if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ] || ! command -v psql >/dev/null; 
   echo "  (no Postgres server binaries here: part 2 runs against the Supabase container in part 3)"
 else
   PGDIR=$(mktemp -d /tmp/plmon-test-XXXXXX); chmod 755 "$PGDIR"; [ "$(id -u)" != 0 ] || chown nobody "$PGDIR"
-  export PGHOST="$PGDIR" PGPORT=5186 PG_PREFIX=env DRILL_SCRATCH_PREP=none
+  export PGHOST="$PGDIR" PGPORT=5186 PG_PREFIX=env DRILL_SCRATCH_PREP=schemas
   if run_pg_user "$PGBIN/initdb" -D "$PGDIR/data" -U postgres --auth=trust >/dev/null 2>&1 \
      && run_pg_user "$PGBIN/pg_ctl" -D "$PGDIR/data" -o "-c listen_addresses='' -c unix_socket_directories=$PGDIR -p $PGPORT" -l "$PGDIR/log" -w start >/dev/null 2>&1; then
     P="psql -X -q -U postgres"
     $P -c "create role supabase_admin superuser login" -c "create database tonightly_staging"
+    # The managed schemas, as on Supabase, in the main database and in staging. The drill copies their structure (never their rows)
+    # from the main database into the scratch database. public.users points at auth.users, as in schema v0.
+    MANAGED="create schema auth; create schema realtime; create schema storage; create table auth.users(id uuid primary key, email text)"
+    $P -d postgres -c "$MANAGED"; $P -d tonightly_staging -c "$MANAGED"
     $P -d tonightly_staging <<'SQL'
 create schema ranking; create schema pseudo; create schema staging_ops;
+create table public.users(id uuid primary key references auth.users (id) on delete cascade, handle text);
 create table public.jobs(id serial primary key, k text); insert into public.jobs(k) select 'x' from generate_series(1,100000);
 create table public.places(id serial primary key, n text); insert into public.places(n) select 'p' from generate_series(1,50);
 create table ranking.scores(id serial primary key, v int); insert into ranking.scores(v) select g from generate_series(1,100) g;
@@ -135,8 +140,8 @@ SQL
     out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
     kill $WRITER 2>/dev/null; wait $WRITER 2>/dev/null; WRITER=""
     last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
-    [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES while a writer inserts into staging (same snapshot)" || fail "drill: fresh drill with a concurrent writer (exit $rc, log $last)" "$out"
-    has "$out" "tables: 4 in staging, 4 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (4 tables)" || fail "drill: schema coverage" "$out"
+    [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill with no account PASSES while a writer inserts into staging (same snapshot)" || fail "drill: fresh drill with a concurrent writer (exit $rc, log $last)" "$out"
+    has "$out" "tables: 5 in staging, 5 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (5 tables)" || fail "drill: schema coverage" "$out"
     [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
 
     # a pg_dump that fails: nothing left in backups/drill (the cleanup trap is set before the dump)
@@ -144,10 +149,18 @@ SQL
     out=$(PATH="$T/shim2:$PATH" bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
     [ $rc = 1 ] && [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && pass "drill: a failed pg_dump leaves no file in backups/drill" || fail "drill: failed dump left a file (exit $rc)" "$(ls -A "$BK/drill")"
 
-    # --from-latest: a good newest backup passes, a cut-off one fails
+    # one account: a made-up id in auth.users and the matching public.users row. The scratch database starts with an empty
+    # auth.users, so the restore of users_id_fkey fails unless the drill fills in the ids first. The address stays in staging.
+    ACC=00000000-0000-4000-8000-000000000001
+    $P -d tonightly_staging -c "insert into auth.users(id, email) values ('$ACC', 'made-up@example.invalid')" -c "insert into public.users(id, handle) values ('$ACC', 'made_up')"
+    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill: fresh drill with one account PASSES (users_id_fkey restored)" || fail "drill: fresh drill with one account (exit $rc)" "$(grep -E 'error|STOP|Drill' <<<"$out")"
+    has "$out" "auth.users (id) from public.users (id): 1 row" && ! has "$out" "example.invalid" && pass "drill: only the account id is copied into the scratch auth.users" || fail "drill: account ids not filled in" "$out"
+
+    # --from-latest: a good newest backup passes (with the account in it), a cut-off one fails
     bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; good=$(ls -1t "$BK"/nightly/*.dump | head -1)
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest: a good newest backup (nightly folder) PASSES" || fail "drill --from-latest good backup (exit $rc)" "$out"
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest: a good nightly backup with one account PASSES" || fail "drill --from-latest good backup with one account (exit $rc)" "$(grep -E 'error|STOP|Drill' <<<"$out")"
     n=$(stat -c %s "$good"); cp "$good" "$T/good.dump"; rm -f "${BK:?}"/nightly/*.dump
     head -c $((n * 85 / 100)) "$T/good.dump" >"$BK/tonightly_staging-20300101T000000Z.dump"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
@@ -162,6 +175,17 @@ SQL
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
     [ $rc = 1 ] && has "$out" "public.added_after" && pass "drill --from-latest: a table with rows in staging that is missing in the restore FAILS" || fail "drill --from-latest missing table (exit $rc)" "$out"
     $P -d tonightly_staging -c "drop table public.added_after"
+
+    # a pg_restore error that is not on the allow-list (a column type from a schema that is neither dumped nor prepared)
+    $P -d tonightly_staging -c "create schema other_owner; create type other_owner.mood as enum ('a'); create table public.uses_other(m other_owner.mood)"
+    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "pg_restore failed" && pass "drill: a pg_restore error outside the allow-list FAILS" || fail "drill: unknown pg_restore error passed (exit $rc)" "$out"
+    $P -d tonightly_staging -c "drop table public.uses_other"
+    # a foreign key into a table the scratch database does not have: the drill fails, it does not skip the key
+    $P -d tonightly_staging -c "create table other_owner.t(id int primary key); insert into other_owner.t values (1); create table public.refs_other(id int references other_owner.t); insert into public.refs_other values (1)"
+    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "refs_other_id_fkey" && pass "drill: a foreign key into a table missing from the scratch database FAILS" || fail "drill: foreign key into a missing table passed (exit $rc)" "$out"
+    $P -d tonightly_staging -c "drop table public.refs_other" -c "drop schema other_owner cascade"
 
     # a drill that could not start is NOTRUN, not FAIL
     out=$(STAGING_DB=no_such_db bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
@@ -182,18 +206,25 @@ else
   TDB=tonightly_plmonmon$$; BK3="$T/backups3"; export STAGING_BACKUPS="$BK3" STAGING_DB=$TDB DRILL_DB=${TDB}_drill
   dropdb3() { docker exec -i "$CT" psql -X -q -U supabase_admin -d postgres -c "drop database if exists $1 with (force)" >/dev/null 2>&1; }
   trap 'dropdb3 $TDB; dropdb3 ${TDB}_drill; cleanup' EXIT
+  # One made-up account, made the way the API makes one: the auth row (private.create_auth_anchor, no phone, no email), then public.users.
+  ACC3=00000000-0000-4000-8000-000000000003
+  add_account3() { docker exec -i "$CT" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$TDB" -c "select private.create_auth_anchor('$ACC3')" -c "insert into public.users (id) values ('$ACC3')" >/dev/null 2>"$T/acc3.err"; }
   if TEST_DB_NAME=$TDB bash "$ROOT/apps/api/scripts/test-db.sh" >"$T/tdb.out" 2>&1; then
+    add_account3 && [ "$(docker exec -i "$CT" psql -X -q -tA -U postgres -d "$TDB" -c "select count(*) from public.users u join auth.users a using (id)")" = 1 ] \
+      && pass "Supabase image: the throwaway database has one account (auth.users and public.users)" || fail "Supabase image: could not add the test account" "$(cat "$T/acc3.err")"
     out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
-    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill on the Supabase image: a fresh drill with the DEFAULT allow-list PASSES" || fail "drill on the Supabase image (exit $rc)" "$out"
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill on the Supabase image: a fresh drill with one account and the DEFAULT allow-list PASSES" || fail "drill on the Supabase image (exit $rc)" "$out"
+    has "$out" "auth.users (id) from public.users (id): 1 row" && pass "drill on the Supabase image: the account id is filled into the scratch auth.users" || fail "drill on the Supabase image: account ids not filled in" "$out"
     has "$out" "tables: " && ! has "$out" "tables: 0" && pass "drill on the Supabase image: app-schema tables counted and restored identically" || fail "drill on the Supabase image: counts" "$out"
     bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; ls "$BK3"/nightly/*.dump >/dev/null 2>&1 && pass "nightly backup on the Supabase image: app-schema dump written and readable" || fail "nightly backup on the Supabase image"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest on the Supabase image: the nightly (app-schema) dump PASSES" || fail "drill --from-latest on the Supabase image (exit $rc)" "$out"
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest on the Supabase image: the nightly (app-schema) dump with one account PASSES" || fail "drill --from-latest on the Supabase image (exit $rc)" "$out"
     [ -z "$(docker exec -i "$CT" psql -X -q -tA -U postgres -d postgres -c "select 1 from pg_database where datname='${TDB}_drill'")" ] && pass "drill on the Supabase image: scratch database dropped" || fail "scratch database left behind"
   else fail "could not build the throwaway database with test-db.sh" "$(tail -3 "$T/tdb.out")"; fi
   dropdb3 $TDB; dropdb3 ${TDB}_drill
 fi
 
 echo
-echo "Result: $PASS passed, $FAIL failed$([ "$SKIPPED" = 1 ] && echo ", part 2 skipped")"
+[ "$SKIPPED" = 0 ] || SKIP_NOTE="${SKIP_NOTE:+$SKIP_NOTE and }the database parts (2 and 3)"
+echo "Result: $PASS passed, $FAIL failed$([ -z "$SKIP_NOTE" ] || echo ", skipped: $SKIP_NOTE")"
 [ "$FAIL" = 0 ]

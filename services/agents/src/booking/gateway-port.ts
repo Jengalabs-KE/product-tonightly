@@ -198,7 +198,9 @@ function answerText(b: Booking, asks: InfoField[]): string {
     if (f === 'time') parts.push(`The time is ${timeLabel(d.slot, off)}.`);
     if (f === 'date') parts.push(`The day is ${dayLabel(d.slot, off)}.`);
     if (f === 'occasion') parts.push(d.notes ? `The guest's note: ${d.notes}` : 'No special occasion.');
-    if (f === 'diet_counts') parts.push(d.notes ? 'Any diet needs are in the note above.' : 'No special diet needs.');
+    // The note itself, not a pointer to a note that may not have been sent (r1 finding 11). The same line for an
+    // occasion and a diet question is said once.
+    if (f === 'diet_counts') parts.push(d.notes ? `The guest's note: ${d.notes}` : 'No special diet needs.');
   }
   return `Thank you for asking. ${[...new Set(parts)].join(' ')} The table is for ${d.partySize} on ${dayLabel(d.slot, off)} at ${timeLabel(d.slot, off)}.`;
 }

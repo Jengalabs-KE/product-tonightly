@@ -237,9 +237,13 @@ export class BookingExecutor {
       if (ev.status !== 'delivered' && ev.status !== 'read' && ev.status !== 'failed') return [];
       const row = await store.outboundByWaId(ev.messageId);
       if (!row) return [];
+      // `failed` and `refused` are final: a later `delivered` or `read` does not overwrite them (r1 finding 10).
       const order: OutboundStatus[] = ['written', 'accepted', 'failed_temp', 'delivered', 'read'];
-      if (ev.status === 'failed') await store.updateOutbound(row.key, { status: 'failed' });
-      else if (order.indexOf(ev.status) > order.indexOf(row.status)) await store.updateOutbound(row.key, { status: ev.status });
+      const final = row.status === 'failed' || row.status === 'refused';
+      if (!final) {
+        if (ev.status === 'failed') await store.updateOutbound(row.key, { status: 'failed' });
+        else if (order.indexOf(ev.status) > order.indexOf(row.status)) await store.updateOutbound(row.key, { status: ev.status });
+      }
       return this.dispatch(row.bookingId, { type: 'message_status', key: row.key, status: ev.status }, now);
     }
     if (await store.inbound(ev.messageId)) return [];
@@ -412,7 +416,8 @@ export class BookingExecutor {
     if (a.retry) {
       // The same message again under the same key: it was checked and its approval spent when first written.
       const row = await store.outbound(a.key);
-      if (!row || !row.message) return { ok: false, reason: 'retry_of_unknown_message' };
+      // A refused row holds an empty placeholder, not a message: there is nothing to send again (r1 finding 10).
+      if (!row || row.status === 'refused') return { ok: false, reason: 'retry_of_unknown_message' };
       return { ok: true, message: row.message, spend: false };
     }
     const covered = a.coveredBy === requestCover(b) && a.step !== 'request';

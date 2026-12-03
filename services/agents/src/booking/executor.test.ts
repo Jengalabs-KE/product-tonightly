@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureProvider } from '../model/fixture-provider.js';
 import { BookingExecutor, MemoryApprovals, MemoryBookingStore, MemoryEffects, MemoryTimers, VersionConflict } from './executor.js';
-import type { GatewayPort, GatewaySendResult, OutboundRequest } from './gateway-port.js';
+import { composeVenueMessage, type GatewayPort, type GatewaySendResult, type OutboundRequest } from './gateway-port.js';
 import { readVenueReply } from './read-reply.js';
 import type { ApprovalRecord, SendContext } from './rules.js';
 import { createBooking, requestApprovalDetails, type Booking } from './state-machine.js';
@@ -338,6 +338,44 @@ describe('which booking a venue message is for (r1 finding 1: two bookings at on
     expect(await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INi', placeId: null, content: { type: 'text', text: 'Yes' } }, t0)).toEqual([]);
     expect(s.store.inboundRows).toEqual([]);
     expect(s.store.unroutedRows).toEqual([]);
+  });
+});
+
+describe('statuses, retries and wording (r1 findings 10 and 11)', () => {
+  it('a failed message stays failed when a later delivered or read status arrives', async () => {
+    const s = setup();
+    await s.approve();
+    const at = new Date(t0.getTime() + 2 * MIN);
+    await s.executor.onGatewayEvent({ kind: 'status', messageId: 'wamid.T1', status: 'failed' }, at);
+    expect(s.store.outbound(s.load().requestKey!)!.status).toBe('failed');
+    await s.executor.onGatewayEvent({ kind: 'status', messageId: 'wamid.T1', status: 'delivered' }, at);
+    await s.executor.onGatewayEvent({ kind: 'status', messageId: 'wamid.T1', status: 'read' }, at);
+    expect(s.store.outbound(s.load().requestKey!)!.status).toBe('failed');
+  });
+
+  it('a retry of a message that was refused (no words on file) is refused, not sent with an empty body', async () => {
+    const s = setup();
+    s.gateway.results.push({ status: 'failed_temp', detail: 'HTTP 503' });
+    await s.approve();
+    const key = s.load().requestKey!;
+    // The stored row is the refused placeholder: its message is `{ type: 'text', body: '' }`, which is not null.
+    Object.assign(s.store.outbound(key)!, { status: 'refused', message: { type: 'text', body: '' } });
+    const retry = s.timers.jobs.find((j) => j.kind === 'send_retry')!;
+    await s.fireUntil(new Date(retry.dueAt));
+    expect(s.gateway.sent).toHaveLength(0);
+    expect(s.store.agentActions.find((a) => a.kind === 'refusal')).toMatchObject({ key, reason: 'retry_of_unknown_message' });
+    expect(s.load().state).toBe('send_failed');
+  });
+
+  it("an answer to a diet question gives the guest's note itself, said once with an occasion question", () => {
+    const b = createBooking({ id: 'bk-ex-n', planId: 'plan-ex', organiserId: 'user-ex', attempt: 1, details: { placeId: 'place-ex', slot, windowFrom: slot, windowTo: slot, partySize: 6, tableName: 'Amani', notes: '2 vegetarian, 1 no nuts' } });
+    const a = { type: 'send' as const, step: 'answer' as const, key: 'bk-ex-n:answer:2', sequence: 2, approvalId: 'ap', coveredBy: 'booking_send' as const, mode: 'freeform' as const };
+    const one = composeVenueMessage(b, a, { asks: ['diet_counts'] }) as { body: string };
+    expect(one.body).toContain("The guest's note: 2 vegetarian, 1 no nuts");
+    expect(one.body).not.toContain('note above');
+    const both = composeVenueMessage(b, a, { asks: ['occasion', 'diet_counts'] }) as { body: string };
+    expect(both.body.split("The guest's note").length - 1).toBe(1);
+    expect((composeVenueMessage({ ...b, details: { ...b.details, notes: null } }, a, { asks: ['diet_counts'] }) as { body: string }).body).toContain('No special diet needs.');
   });
 });
 

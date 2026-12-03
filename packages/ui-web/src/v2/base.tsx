@@ -5,6 +5,10 @@ import {
   // play and rewards (decision 43)
   ArrowUp, BowlFood, Export, Buildings, CalendarCheck, Camera, CaretUp, ChatCircleText, Check, CrownSimple, Fire, FlagBanner, Gift, GlobeHemisphereEast,
   HandsClapping, HourglassMedium, Lightning, LockSimple, MapPin, MapTrifold, Minus, MoonStars, MusicNotes, PaperPlaneTilt, PencilSimpleLine, Snowflake, SunHorizon,
+  // the Explore card (its "More" button and "Get tickets")
+  DotsThree, Ticket,
+  // kit controls and states (pui29)
+  CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
 import type { tokens } from "./tokens";
@@ -22,6 +26,10 @@ export const ICONS = {
   "globe-hemisphere-east": GlobeHemisphereEast, "hands-clapping": HandsClapping, "hourglass-medium": HourglassMedium, lightning: Lightning,
   "lock-simple": LockSimple, "map-pin": MapPin, "map-trifold": MapTrifold, minus: Minus, "moon-stars": MoonStars, "music-notes": MusicNotes,
   "paper-plane-tilt": PaperPlaneTilt, "pencil-simple-line": PencilSimpleLine, snowflake: Snowflake, "sun-horizon": SunHorizon,
+  "dots-three": DotsThree, ticket: Ticket,
+  "check-circle": CheckCircle, warning: Warning, "warning-circle": WarningCircle, "wifi-slash": WifiSlash,
+  // the names the phone shell's stand-ins pass to these parts (plskin), so moving a screen is an import line
+  "car-simple": CarSimple, clock: Clock, eyes: Eyes, heart: Heart, storefront: Storefront, timer: Timer, users: Users,
 } as const satisfies Record<string, ComponentType<PhosphorProps>>;
 export type IconName = keyof typeof ICONS;
 
@@ -84,7 +92,8 @@ export function GlassButton({ icon, label, onClick, small }: { icon: IconName; l
 
 /* ---------------- tags ---------------- */
 
-export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly";
+/** `pri` is Cobalt soft (new, buzz); `warning` is amber text on its soft fill (Unconfirmed, hours may be out of date). */
+export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly" | "pri" | "warning";
 export function Tag({ children, kind = "neutral", icon }: { children: string; kind?: TagKind; icon?: IconName }) {
   return <span className={kind === "neutral" ? "tag" : `tag ${kind}`}>{icon ? <Icon name={icon} size={13} fill /> : null}{children}</span>;
 }

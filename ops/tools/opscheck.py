@@ -159,11 +159,25 @@ OFFERS = Spec(
     unique="id",
 )
 
+EVENT_FEEDS = Spec(
+    columns=["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status",
+             "checked_on", "switch", "notes"],
+    required={"source_name", "kind", "site_url", "found_on_url", "feed_type", "robots_status", "checked_on", "switch"},
+    enums={"kind": {"venue", "organiser", "mall", "culture_centre", "university", "media"},
+           "feed_type": {"ical", "rss", "schema_org", "none"},
+           "robots_status": {"allowed", "disallowed", "unreadable"},
+           "switch": {"off", "on"}},
+    dates={"checked_on"},
+    urls={"site_url", "feed_url", "found_on_url"},
+    unique="site_url",
+)
+
 SPECS: dict[str, Spec] = {
     "venues/top500-checklist.csv": CHECKLIST,
     "events/recurring-2027.csv": RECURRING,
     "sources/sources.csv": SOURCES,
     "sources/business-event-sources.csv": BUSINESS_EVENT_SOURCES,
+    "sources/event-feeds.csv": EVENT_FEEDS,
     "sources/hashtags.csv": HASHTAGS,
     "accounts/instagram-business-accounts.csv": ACCOUNTS,
     "partners/hotels.csv": HOTELS,
@@ -250,7 +264,41 @@ def check_rows(name: str, spec: Spec, header: list[str], rows: list[dict[str, st
         errs += _check_accounts(name, rows)
     if spec is SOURCES:
         errs += _check_sources(name, rows)
+    if spec is EVENT_FEEDS:
+        errs += _check_event_feeds(name, rows)
     return errs
+
+
+def _check_event_feeds(name: str, rows: list[dict[str, str]]) -> list[str]:
+    errs: list[str] = []
+    feeds: dict[str, int] = {}
+    sites: dict[str, int] = {}
+    for i, r in enumerate(rows, start=2):
+        feed, kind = r.get("feed_url", ""), r.get("feed_type", "")
+        if kind != "none" and not feed:
+            errs.append(f"{name}:{i}: feed_type is {kind!r}, so feed_url is required")
+        if kind == "none" and feed:
+            errs.append(f"{name}:{i}: feed_type is 'none', so feed_url must be empty")
+        if r.get("switch") == "on" and not feed:
+            errs.append(f"{name}:{i}: switch is 'on' without a feed_url")
+        if r.get("robots_status") != "allowed" and r.get("switch") != "off":
+            errs.append(f"{name}:{i}: robots_status is not 'allowed', so switch must be 'off'")
+        if feed:
+            key = _bare_url(feed)
+            if key in feeds:
+                errs.append(f"{name}:{i}: feed_url repeats row {feeds[key]} ({feed})")
+            feeds.setdefault(key, i)
+        if r.get("site_url"):
+            key = _bare_url(r["site_url"])
+            if key in sites and r["site_url"] != rows[sites[key] - 2].get("site_url"):
+                errs.append(f"{name}:{i}: site_url is the same site as row {sites[key]} (with or without www.)")
+            sites.setdefault(key, i)
+    return errs
+
+
+def _bare_url(url: str) -> str:
+    """An address without its scheme, a leading www. and a closing slash, in lower case: for spotting repeats."""
+    return re.sub(r"^https?://(www\.)?", "", url.strip().lower()).rstrip("/")
 
 
 def _is_date(v: str) -> bool:

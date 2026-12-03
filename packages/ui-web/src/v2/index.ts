@@ -26,3 +26,21 @@ export {
   SAMPLE_BIG_CHALLENGE, SAMPLE_BOARD, SAMPLE_CHALLENGES, SAMPLE_CHALLENGES_DONE, SAMPLE_DROP_OPEN, SAMPLE_DROP_WRAPPED, SAMPLE_FRIENDS_OUT, SAMPLE_LEVEL,
   SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,
 } from "./playSample";
+export {
+  ExploreCard, cardReasons, cardTag,
+  type ExploreCardBuzz, type ExploreCardKind, type ExploreCardProps, type ExploreCardSocial, type ExploreCardTag, type ExploreCardWarning,
+} from "./exploreCard";
+export { exploreCardStories } from "./exploreCardStories";
+export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
+// good-for chips and buzz (UI plan row pui04)
+export { GoodForChips, GOOD_FOR, type GoodForChipsProps, type GoodForId, type GoodForOption } from "./goodFor";
+export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, type BuzzPillProps, type BuzzSheetLike, type BuzzSheetProps, type BuzzTextLike } from "./buzz";
+export { goodForBuzzStories } from "./goodForBuzzStories";
+// kit controls and states the app kits lacked (UI plan row pui29); same names in both kits
+export {
+  ACTION_TOAST_MS, Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,
+  type ChipProps, type ErrorStateProps, type FieldProps, type NoticeProps, type NoticeTone, type OfflineBarProps, type SegmentedProps, type Step,
+  type StepBarProps, type StepperProps, type SwitchProps, type ToastProps,
+} from "./controls";
+export { controlsStories } from "./controlsStories";
+export { contrast, passesAA, type Level } from "../a11y/contrast";

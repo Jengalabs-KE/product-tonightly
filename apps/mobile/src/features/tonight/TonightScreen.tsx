@@ -2,12 +2,13 @@
  * Tonight, the home tab (screen 8): the Ask bar, your live plan, the Tonight strip (Events tonight,
  * Right now, New this week) and the For you and Seen tabs. The crew comes first (DESIGN-NOTES 1).
  */
-import { AskBar, Button, Chip, IconButton, PlanCard, SegmentedControl, Text, formatCountdown, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, IconButton, PlanCard, SegmentedControl, Text, formatCountdown, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { AskBar } from "./AskBar";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
@@ -61,7 +62,7 @@ function Tonight() {
         <IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />
       </View>
       <View style={{ marginTop: 16 }}>
-        <AskBar placeholder={'Ask for anything: "rooftop for 6, halal, under 2k"'} onOpen={() => router.push("/ask")} onVoice={() => router.push("/ask?voice=1" as never)} />
+        <AskBar />
       </View>
       <View style={{ marginTop: 12, marginHorizontal: -20 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>

@@ -76,12 +76,15 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
 
   /** The chip. Its "×" clears it: Tilly then answers as "ask about anything", with no subject. */
   const [ctx, setCtx] = useState<TillyContext | null>(context);
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
   const [text, setText] = useState("");
   const [thread, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
+  // The Ask reads the latest chip and turns from these, so a tap never sees a stale one.
+  const ctxRef = useRef(ctx);
   const threadRef = useRef(thread);
-  threadRef.current = thread;
+  useEffect(() => {
+    ctxRef.current = ctx;
+    threadRef.current = thread;
+  }, [ctx, thread]);
   const conversationId = useRef(uuid());
   const inflight = useRef<{ ctrl: AbortController; id: string } | null>(null);
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);

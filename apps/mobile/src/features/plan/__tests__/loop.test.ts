@@ -308,6 +308,14 @@ describe("the hold sheet, word for word (31a)", () => {
     expect(holdOffer({ plan: monday, now: k1 - HOUR, hasBooking: false })).toEqual({ ok: false, why: "outside_hours" });
     expect(nairobiParts(TABLE)).toEqual({ weekday: 5, minutes: 19 * 60 + 30 });
   });
+  it("K6: no hold when K7 is inside 2 hours of the table (plan/12 worked example: 8:00pm table, cutoffs 3:00pm, 5:30pm, 6:50pm)", () => {
+    const table = "2026-12-11T20:00:00+03:00";
+    const at = (cutoff: string) => plan({ proposedWindow: { start: new Date(table).toISOString(), end: new Date(Date.parse(table) + 2 * HOUR).toISOString() } }, { cutoff: new Date(cutoff).toISOString() });
+    const now = Date.parse("2026-12-11T12:00:00+03:00");
+    expect(holdOffer({ plan: at("2026-12-11T15:00:00+03:00"), now, hasBooking: false })).toMatchObject({ ok: true }); // K7 3:20pm
+    expect(holdOffer({ plan: at("2026-12-11T17:30:00+03:00"), now, hasBooking: false })).toMatchObject({ ok: true }); // K7 5:50pm
+    expect(holdOffer({ plan: at("2026-12-11T18:50:00+03:00"), now, hasBooking: false })).toEqual({ ok: false, why: "too_close" }); // K7 7:10pm
+  });
 });
 
 describe("no line names a person behind a Pass, a Can't, a budget or a re-pick ask", () => {

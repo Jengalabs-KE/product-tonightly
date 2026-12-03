@@ -254,6 +254,7 @@ export const HOLD_SHEET = {
   stop: "Stop holding",
   why: {
     outsideHours: "The booking desk is closed for this table time, so we can't ask a venue to hold it. Message or call them yourself.",
+    tooClose: "It's too close to the table time to ask for a hold. Message or call the venue yourself.",
     tooLate: "It's too late in the day to ask for a hold. Message or call the venue yourself.",
   },
 } as const;

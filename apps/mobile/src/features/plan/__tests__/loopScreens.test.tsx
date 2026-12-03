@@ -137,6 +137,27 @@ describe("Simple mode is the first screen (plan/12 1.0)", () => {
     expect(has("more-options")).toBe(true);
   });
 
+  it("More options can make a \"when?\" plan (shape B) and a place-and-time plan (shape C), with the slots sent", async () => {
+    for (const [what, shape] of [["time", "pick_time"], ["both", "pick_both"]] as const) {
+      const h = await planHarness();
+      render(h.wrap(<NewPlanScreen now={NOW} />));
+      fireEvent.click(await find("more-options"));
+      fireEvent.click(await find(`what-${what}`));
+      expect((id("new-plan-next") as HTMLButtonElement).disabled).toBe(true); // no slot yet
+      const choices = Array.from(document.querySelectorAll("[data-testid^='slot-']")) as HTMLElement[];
+      expect(choices.length).toBeGreaterThan(3);
+      const t = taps();
+      for (const el of choices.slice(0, 4)) t.tap(el); // the 4th is refused: three at most
+      fireEvent.click(id("new-plan-next"));
+      await waitFor(() => expect(h.api.writes("/plans")).toHaveLength(1));
+      const body = h.api.writes("/plans")[0]!.body as { mode: string; shape: string; slots: string[] };
+      expect(body).toMatchObject({ mode: "open", shape });
+      expect(body.slots).toHaveLength(3);
+      expect(new Set(body.slots).size).toBe(3);
+      cleanup();
+    }
+  });
+
   it("More options starts the open vote (mode open), with In, Maybe, Pass", async () => {
     const h = await planHarness();
     render(h.wrap(<NewPlanScreen now={NOW} />));
@@ -413,8 +434,23 @@ describe("hold sheet, booking words and the night (with the clock set)", () => {
     render(h.wrap(<PlanScreen />));
     expect((await find("card-did_you_go")).textContent).toContain("Did you go?");
     fireEvent.click(id("card-did_you_go-went"));
-    await waitFor(() => expect(desk.checkIns).toEqual([planId]));
+    await waitFor(() => expect(h.api.calls.filter((c) => c.method === "PUT" && c.path === `/plans/${planId}/night/went`).map((c) => c.body)).toEqual([{ went: true }]));
     await waitFor(() => expect(has("card-did_you_go")).toBe(false));
+    expect(desk.checkIns).toEqual([]);
+  });
+
+  it("\"Did you go?\": a no is sent to the night route and the card stays away next time", async () => {
+    const { h, planId } = await holdPlan();
+    h.api.lock(planId);
+    vi.setSystemTime(new Date("2026-12-12T02:00:00Z"));
+    const first = render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("card-did_you_go-didnt_go"));
+    await waitFor(() => expect(h.api.calls.filter((c) => c.path === `/plans/${planId}/night/went`).map((c) => c.body)).toEqual([{ went: false }]));
+    await waitFor(() => expect(has("card-did_you_go")).toBe(false));
+    first.unmount();
+    render(h.wrap(<PlanScreen />));
+    await waitFor(() => expect(h.api.calls.filter((c) => c.method === "GET" && c.path === `/plans/${planId}/night`).length).toBeGreaterThan(1));
+    expect(has("card-did_you_go")).toBe(false);
   });
 
   it("after the night: the Take nudge and Same again", async () => {

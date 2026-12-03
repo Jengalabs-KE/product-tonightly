@@ -78,7 +78,7 @@ export function holdConfirmBy(plan: Pick<Plan, "loop">): number | null {
   return base ? Date.parse(base) + 20 * MIN : null;
 }
 
-export type HoldWhy = "not_loop" | "not_open" | "no_cutoff" | "past" | "too_late" | "outside_hours" | "has_booking";
+export type HoldWhy = "not_loop" | "not_open" | "no_cutoff" | "past" | "too_late" | "too_close" | "outside_hours" | "has_booking";
 export type HoldOffer = { ok: true; confirmBy: number; table: number } | { ok: false; why: HoldWhy };
 
 /**
@@ -98,6 +98,8 @@ export function holdOffer(i: { plan: Pick<Plan, "loop" | "status" | "agreedWindo
   if (confirmBy <= now) return { ok: false, why: "past" };
   const k7 = nairobiParts(confirmBy);
   if (k7.minutes < 9 * 60 || k7.minutes > 21 * 60) return { ok: false, why: "too_late" };
+  // K6: the agent does not send inside 2 hours of the table time, so neither does the desk.
+  if (table - confirmBy < 2 * HOUR) return { ok: false, why: "too_close" };
   const t = nairobiParts(table);
   const deskDay = t.weekday === 0 || t.weekday >= 4;
   if (!deskDay || t.minutes < 10 * 60 || t.minutes > 21 * 60) return { ok: false, why: "outside_hours" };

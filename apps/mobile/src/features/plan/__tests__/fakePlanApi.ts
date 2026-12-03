@@ -37,6 +37,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let votesBusy = false;
   /** The next pitch replaces the pitcher's oldest one (the list is full). */
   let listFull = false;
+  const wentAnswers = new Map<string, boolean>();
   const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
   const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
   const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
@@ -124,6 +125,17 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       const c = { type: String(body!.type), granted: !!body!.granted, wordingVersion: String(body!.wordingVersion), surface: String(body!.surface), at: iso() };
       consents.set(c.type, c);
       return json(201, { consent: c });
+    }
+    const night = /^\/plans\/([^/]+)\/night(\/went)?$/.exec(path);
+    if (night) {
+      const p = plans.get(night[1]!);
+      if (!p) return err(404, "not_found", "No such Plan.");
+      if (night[2] && method === "PUT") {
+        wentAnswers.set(p.id, !!body!.went);
+        if (body!.went) p.status = "happened";
+      }
+      const w = wentAnswers.get(p.id) ?? null;
+      return json(200, { planId: p.id, here: [], homeSafe: [], went: { yes: w === true ? 1 : 0, no: w === false ? 1 : 0 }, me: { hereAt: null, homeSafeAt: null, went: w } });
     }
     if (path === "/me/devices") return json(201, { device: { id: uuid(), platform: body!.platform, appVersion: body!.appVersion ?? null, lastSeen: iso() } });
     if (path === "/crews" && method === "GET") return json(200, { crews: crews.map((c) => ({ id: c.id, name: c.name, memberCount: c.members.length, myRole: c.myRole })) });

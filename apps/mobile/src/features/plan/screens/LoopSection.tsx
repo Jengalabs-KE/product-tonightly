@@ -61,6 +61,16 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const [answeredWent, setAnsweredWent] = useState<null | "went" | "no">(null);
   const key = `${q.myId}:${plan.id}`;
 
+  // If this person already answered "Did you go?" (on this phone or another), the card does not come back.
+  const nightOpen = ["locked", "booking", "booked"].includes(plan.status);
+  useEffect(() => {
+    if (!nightOpen) return;
+    let live = true;
+    api.call("getNight", { params: { planId: plan.id } }).then((v) => { if (live && v.me.went !== null) setAnsweredWent(v.me.went ? "went" : "no"); }, () => undefined);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.id, nightOpen]);
+
   // What changed since this phone last looked.
   useEffect(() => {
     const next = snapshotOf({ plan, pitches, totals: d.totals });
@@ -111,8 +121,13 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
         case "stop_hold": await desk.stopHold(plan.id); break;
         case "keep_table": case "go_anyway": setDismissed((s) => new Set(s).add(card.kind)); break;
         case "yes": case "no": await desk.answer(plan.id, a); break;
-        case "went": await desk.checkIn(plan.id).catch(() => undefined); setAnsweredWent("went"); break;
-        case "didnt_go": setAnsweredWent("no"); break;
+        case "went": case "didnt_go": {
+          // The night route records the answer (and the plan becomes "happened" on a yes); "No" is stored and never counted against anyone.
+          await api.call("nightWent", { params: { planId: plan.id }, body: { went: a === "went" } });
+          setAnsweredWent(a === "went" ? "went" : "no");
+          if (a === "went") await q.refresh();
+          break;
+        }
         case "leave_take": router.push(`/plan/${plan.id}/take` as never); break;
         case "same_again": router.push(`/crew/${plan.crewId ?? "pick"}/new-plan?again=${plan.id}` as never); break;
         case "set_head_count": setHeadOpen(true); break;
@@ -240,7 +255,7 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
           <Button variant="secondary" onPress={() => setHoldOpen(true)} testID="hold-open">{HOLD_SHEET.button}</Button>
         </Card>
       ) : null}
-      {iOrganise && !offer.ok && (offer.why === "outside_hours" || offer.why === "too_late") ? <Text variant="caption" color="muted" testID="hold-why">{(offer.why === "too_late" ? HOLD_SHEET.why.tooLate : HOLD_SHEET.why.outsideHours)}</Text> : null}
+      {iOrganise && !offer.ok && (offer.why === "outside_hours" || offer.why === "too_late" || offer.why === "too_close") ? <Text variant="caption" color="muted" testID="hold-why">{(offer.why === "too_late" ? HOLD_SHEET.why.tooLate : offer.why === "too_close" ? HOLD_SHEET.why.tooClose : HOLD_SHEET.why.outsideHours)}</Text> : null}
 
       {holdFacts ? <HoldSheet open={holdOpen} onClose={() => setHoldOpen(false)} facts={holdFacts} onAsk={() => void askHold()} busy={holdBusy} error={err} testMode={desk.testMode} /> : null}
       <JustPickSheet open={!!pickFor} onClose={() => setPickFor(null)} leader={lead?.pitch.target?.name ?? null} leaderIn={lead?.picks ?? 0} pick={pitches.find((p) => p.id === pickFor)?.target?.name ?? "this place"} busy={busy === "just_pick"} onConfirm={() => pickFor && void justPick(pickFor)} />

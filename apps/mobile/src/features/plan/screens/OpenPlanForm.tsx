@@ -10,7 +10,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { defaultDeadline, OCCASIONS, pitchLimitFor, sliderFor, type Occasion } from "../logic/rules";
-import { dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
+import { clockShort, dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
 import { PlanHeader, Row, SectionLabel, Stepper, useBack, IconTile } from "../ui/parts";
 
@@ -53,6 +53,9 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Da
   const [limit, setLimit] = useState<number | null>(null);
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
   const [tilly, setTilly] = useState(true);
+  // Shapes (plan/12 5.2): A the place (default), B the time, C both. B and C offer up to 3 start times on the day.
+  const [what, setWhat] = useState<"place" | "time" | "both">("place");
+  const [slotMins, setSlotMins] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -81,6 +84,14 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Da
     if (deadlineChoice === "before1h") return q(start - 3600_000);
     return q(def.getTime());
   }, [deadlineChoice, startIso, now]);
+  const slotChoices = useMemo(() => {
+    const out: number[] = [];
+    for (let m = Math.ceil(win[0] / 30) * 30; m <= win[1]; m += 30) out.push(m);
+    return out;
+  }, [win]);
+  const slots = slotMins.filter((m) => slotChoices.includes(m)).sort((a, b) => a - b);
+  const needsSlots = what !== "place" && slots.length === 0;
+  const toggleSlot = (m: number) => setSlotMins((v) => (v.includes(m) ? v.filter((x) => x !== m) : v.length >= 3 ? v : [...v, m]));
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
 
@@ -106,6 +117,7 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Da
           planDate: day,
           proposedWindow: { start: startIso, end: endIso },
           deadline: deadline.toISOString(),
+          ...(what !== "place" ? { shape: what === "time" ? ("pick_time" as const) : ("pick_both" as const), slots: slots.map((m) => isoAt(day, m)) } : {}),
           settings: { tillyPicks: tilly, ...(limit !== null ? { pitchLimit: limit } : {}) },
           ...(others.length ? { memberIds: others.map((m) => m.userId) } : {}),
         },
@@ -120,7 +132,7 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Da
 
   const shown = moreOccasions ? OCCASIONS : OCCASIONS.slice(0, 8);
   return (
-    <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
+    <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad || needsSlots} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="More options" sub="Everyone votes In, Maybe or Pass" onBack={back} close={!onBackToSimple} />
       <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -162,6 +174,29 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Da
         </View>
         <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>
       </Card>
+      <SectionLabel>What are we deciding?</SectionLabel>
+      <View role="radiogroup" aria-label="What the group decides" style={{ flexDirection: "row", gap: 8 }}>
+        {([["place", "The place"], ["time", "The time"], ["both", "Both"]] as const).map(([k, label]) => (
+          <Pressable key={k} role="radio" aria-checked={what === k} aria-label={label} onPress={() => setWhat(k)} testID={`what-${k}`}
+            style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: what === k ? c.primary : c.surface, borderWidth: what === k ? 0 : 1, borderColor: c.line }}>
+            <Text variant="label" color={what === k ? "on-primary" : "text"}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {what !== "place" ? (
+        <Card flat style={{ padding: 16, marginTop: 12 }}>
+          <Text variant="label">Pick up to 3 start times</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+            {slotChoices.map((m) => (
+              <Pressable key={m} role="checkbox" aria-checked={slots.includes(m)} aria-label={clockShort(m)} onPress={() => toggleSlot(m)} testID={`slot-${m}`}
+                style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: "center", borderRadius: 16, backgroundColor: slots.includes(m) ? c.primary : c.surface, borderWidth: slots.includes(m) ? 0 : 1, borderColor: c.line }}>
+                <Text variant="label" color={slots.includes(m) ? "on-primary" : "text"}>{clockShort(m)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {needsSlots ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Pick at least one time.</Text> : null}
+        </Card>
+      ) : null}
       {startsTooSoon ? <View style={{ marginTop: 10 }}><Notice tone="warning">That starts too soon for the crew to answer. Pick a later time.</Notice></View> : null}
 
       <Card flat style={{ paddingHorizontal: 16, paddingVertical: 4, marginTop: 12 }}>

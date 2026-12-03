@@ -8,7 +8,7 @@
 | --- | --- |
 | `sources.csv` | 36 sources: 28 in the main plan, 8 founder's-risk options (plan/10 section 11, A to H), **all 8 off** |
 | `business-event-sources.csv` | 16 places business events come from: venues, chambers, associations, organisers, platforms |
-| `event-feeds.csv` | Feed seeds, batch 1 (pex04): 68 Nairobi venues, malls, culture centres, organisers and media, each with the feed or events page found by hand, its type, the page it was found on, and the robots.txt result. Every `switch` is `off`; a row whose robots.txt is not `allowed` must be `off` (checked by `opscheck.py validate`) |
+| `event-feeds.csv` | Feed seeds, batch 1 (pex04): 69 Nairobi sources, and all 69 have a feed address: 2 iCal feeds, 57 RSS feeds and 10 pages with schema.org Event markup. `notes` starts with what the feed carries: `events` (21 rows: event entries, most with dates) or `press leads` (48 rows: news articles that may mention an event). Each row also has the page the feed was found on and the robots.txt result. The check was done by an automated session on 3 Dec 2026 (robots.txt first, each address read once); a person still needs to open each row before it is switched on, and to read the terms of the Luma and Meetup rows. Every `switch` is `off`. `opscheck.py validate` refuses a row with a feed type and no address, a repeated address or site, and a row that is `on` when its robots.txt is not `allowed` |
 | `hashtags.csv` | 30 hashtags to watch through Instagram's official hashtag search, once approved. Leads only; a person checks every lead |
 
 ## Risk tiers (match `sources.risk_tier` in the database, 1 to 4)

@@ -8,16 +8,19 @@
  */
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
-import { ApiError, bad, conflict } from "../../lib/errors";
+import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { ipKey } from "../../lib/limits";
 import { badToken, buildCard, closed, loadGuest, loadPlan, OPEN, takesAnswers, type GuestRow, type PlanRow } from "./card";
 
 /** A first name when the guest taps "I'm in" without typing one. */
 const DEFAULT_NAME = "Guest";
 
-/** Joins per address per hour: a link in a group chat is shared, a script filling a plan is not. */
-const JOIN_LIMIT = [{ name: "guest.join.ip.hour", windowSeconds: 3600, max: 20 }] as const;
+/**
+ * Guest joins per plan per hour, counted under the plan row lock. Every guest reaches the API through
+ * the page's own server, so an address limit would be one bucket for the whole site. A per-address
+ * join limit returns once the API gets the browser's address it can trust (follow-up).
+ */
+const JOIN_PER_PLAN_HOUR = 20;
 
 /**
  * A change: the link works, the token is a guest of this plan, and the plan still takes it. A vote
@@ -49,20 +52,24 @@ export const guestPlanHandlers: Handlers = {
       return buildCard(tx, p, g);
     })),
 
-  guestPlanJoin: handler("guestPlanJoin", async ({ deps, params, body, ip }) => {
-    await deps.limiter.hit(JOIN_LIMIT, `ip:${ipKey(ip)}`);
+  guestPlanJoin: handler("guestPlanJoin", async ({ deps, params, body }) => {
     return deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode, true);
       if (!takesAnswers(p)) throw closed();
+      // No route lets an organiser approve a guest yet, so a held guest could never count: refuse first.
+      if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      const [recent] = await tx<{ n: number }[]>`
+        select count(*)::int as n from public.plan_guests
+         where plan_id = ${p.id} and joined_via = 'link' and created_at > now() - interval '1 hour'`;
+      if (recent!.n >= JOIN_PER_PLAN_HOUR) throw rateLimited(600);
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
       if (c!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${p.maxMembers} people.`);
       const tok = token("gst", 24);
-      const approved = p.settings.approval_needed !== true;
       const [g] = await tx<GuestRow[]>`
         insert into public.plan_guests (plan_id, kind, first_name, token_hash, state, joined_via, join_approved, answered_at)
-        values (${p.id}, 'light', ${body?.firstName ?? DEFAULT_NAME}, ${sha256(tok)}, 'in', 'link', ${approved}, now())
+        values (${p.id}, 'light', ${body?.firstName ?? DEFAULT_NAME}, ${sha256(tok)}, 'in', 'link', true, now())
         returning id, first_name, state, join_approved, created_at`;
       return { token: tok, card: await buildCard(tx, p, g!) };
     });

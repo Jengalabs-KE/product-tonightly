@@ -380,23 +380,54 @@ describe("limits and holds", () => {
     await expectRaw(await caller(env).raw("POST", `/guest/plans/${code}/join`, {}), 409, "plan_full");
   });
 
-  it("joins from one address are limited per hour", async () => {
-    const { code } = await newPlan();
+  it("21 joins on one plan: the 21st is 429, and a join on another plan still works", async () => {
+    const A = await newPlan();
+    const B = await newPlan();
+    // The default max_members (40, the most the table allows) leaves room for these joins.
     const c = caller(env);
-    let refused = 0;
-    for (let i = 0; i < 22; i++) {
-      const r = await c.raw("POST", `/guest/plans/${code}/join`, {});
-      if (r.status === 429) refused++;
-      else expect(r.status).toBe(201);
-    }
-    expect(refused).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < 20; i++) expect((await c.raw("POST", `/guest/plans/${A.code}/join`, {})).status).toBe(201);
+    await expectRaw(await c.raw("POST", `/guest/plans/${A.code}/join`, {}), 429, "rate_limited");
+    // Another plan is not touched, from the same address; the refused join wrote nothing.
+    expect((await c.raw("POST", `/guest/plans/${B.code}/join`, {})).status).toBe(201);
+    const [row] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guests where plan_id = ${A.plan.id}`;
+    expect(row!.n).toBe(20);
+    // Joins older than an hour do not count.
+    await env.admin.sql`update public.plan_guests set created_at = now() - interval '2 hours' where plan_id = ${A.plan.id}`;
+    expect((await c.raw("POST", `/guest/plans/${A.code}/join`, {})).status).toBe(201);
+  });
+
+  it("a join on an approval-needed plan is refused and writes no guest row", async () => {
+    const { plan, code } = await newPlan();
+    await setPlan(plan.id, "approval");
+    const err = await expectRaw(await caller(env).raw("POST", `/guest/plans/${code}/join`, { firstName: "Held" }), 409, "join_needs_approval");
+    expect(err.message).toBe("Ask the organiser to add you.");
+    const [row] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guests where plan_id = ${plan.id}`;
+    expect(row!.n).toBe(0);
+  });
+
+  it("a plan that is not on the group loop answers 404 link_gone for card, join, vote and answer", async () => {
+    const { plan, code, pitchIds } = await newPlan();
+    const g = await join(code, "Early");
+    await env.admin.sql`update public.plans set settings = settings - 'loop' where id = ${plan.id}`;
+    const base = `/guest/plans/${code}`;
+    await expectRaw(await g.who.raw("GET", base), 404, "link_gone");
+    await expectRaw(await caller(env).raw("GET", base), 404, "link_gone");
+    await expectRaw(await caller(env).raw("POST", `${base}/join`, {}), 404, "link_gone");
+    await expectRaw(await g.who.raw("PUT", `${base}/vote`, { pitchId: pitchIds[0], value: "in" }), 404, "link_gone");
+    await expectRaw(await g.who.raw("PUT", `${base}/answer`, { state: "out" }), 404, "link_gone");
+    await expectRaw(await g.who.raw("PUT", `${base}/name`, { firstName: "Late" }), 404, "link_gone");
+    const [row] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.votes where plan_id = ${plan.id} and guest_id is not null`;
+    expect(row!.n).toBe(0);
   });
 
   it("when the organiser approves joins, a held guest's answers do not count and they see no names", async () => {
     const { org, plan, code, pitchIds } = await newPlan();
     await org.client.call("castVote", { params: { planId: plan.id, pitchId: pitchIds[0]! }, body: { value: "in" } });
-    await setPlan(plan.id, "approval");
     const g = await join(code, "Held");
+    // A held guest cannot be made by the API any more; set one up with SQL to keep the counting rule covered.
+    await setPlan(plan.id, "approval");
+    await env.admin.sql`update public.plan_guests set join_approved = false where plan_id = ${plan.id}`;
+    g.card = await g.who.client.call("guestPlanGet", { params: { linkCode: code } });
     expect(g.card.you).toEqual({ firstName: "Held", state: "in" });
     expect(g.card.names).toBeNull();
     expect(g.card.inCount).toBe(1); // only the organiser: the guest is not approved yet

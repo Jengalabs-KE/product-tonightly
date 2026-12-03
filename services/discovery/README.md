@@ -25,7 +25,8 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 | Schedule | `schedule.py` | Night window, cadences (nightly, weekly, monthly), per-source budgets, run rows in `discovery_runs`, heartbeat, night report |
 | Live writer | `writer.py` | Auto-published items become live `events`, `places` (our values in `place_field_values`) or `venue_changes`, with one sighting per source; queued items become `candidates` + `verification_queue` rows (the console's queue); curator decisions come back; takedowns, opt-outs, paused and human-only sources honoured; forwarded WhatsApp posters queued |
 | Change detection | `pages.py` | Unchanged pages are not parsed again and never reach a model (`discovery_page_state`) |
-| Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules |
+| Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules. Listing pages go through the change checks too; an unchanged listing gives its events and event links from memory |
+| Site list | `sites.py` | Which sites have a parser (all off) and which never get one (Hustlesasa, Eventbrite, Meetup, Facebook, Instagram, TikTok, Google Maps), with the robots.txt and terms notes. The config check and the fetcher refuse anything that points at a never-read site |
 | Pre-filter | `prefilter.py` | A caption or page goes to a model only if it has a date word and a time, price or ticket word |
 | Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
 | Budgets | `budget.py` | Per source per night and per calendar month (from `discovery_runs` cost); company per day from `app_config` (70% alert, 100% pause). All zero by default (zero spend): free work runs, nothing paid does, and a source that spends anything at its cap stops |

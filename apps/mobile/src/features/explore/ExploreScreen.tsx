@@ -12,7 +12,7 @@ import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
 import { ItemRow, ItemTile } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
-import { Carousel, Empty, LoadError, Loading, ModeNote, SectionHead, tileRenderer } from "./components/Parts";
+import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, search, type Filters } from "./hub/feeds";
@@ -20,6 +20,7 @@ import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
 import { FEED_NAMES, type FeedName } from "./hub/routes";
+import { RefreshProvider, usePullRefresh } from "./hub/refresh";
 import { useSaves } from "./hub/saves";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
 
@@ -28,7 +29,9 @@ const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon
 export function ExploreScreen() {
   return (
     <HubLocationProvider>
-      <ExploreRouter />
+      <RefreshProvider>
+        <ExploreRouter />
+      </RefreshProvider>
     </HubLocationProvider>
   );
 }
@@ -146,8 +149,9 @@ function ExploreHome() {
 function Browse() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const pull = usePullRefresh();
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse">
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse" refreshControl={pull}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
@@ -175,7 +179,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const ready = loc.state.kind !== "loading";
   // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
   const who = useWho();
-  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
+  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: link.feed === "collections" ? 12 : 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
     width: link.feed === "collections" ? 200 : 250,
@@ -187,14 +191,18 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [analytics, link.feed, lowData, router, saves.version, saves.canSave]);
-  if (data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0)) return null;
+  const nothing = data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0);
+  if (nothing && meta.quietWhenEmpty) return null;
+  const rowId = testID ?? `row-${link.feed}`;
   return (
-    <View testID={testID ?? `row-${link.feed}`}>
+    <View testID={rowId}>
       <SectionHead title={meta.title} icon={meta.icon} action="See all" onAction={() => router.push(feedHref(link) as never)} />
       {data.status === "error" && !data.data ? (
         <LoadError error={data.error} onRetry={data.reload} />
       ) : !data.data ? (
         <Loading label={`Loading ${meta.title}`} height={link.feed === "collections" ? 200 : 300} />
+      ) : nothing ? (
+        <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
       ) : (
         <Carousel items={data.data.items} render={render} width={link.feed === "collections" ? 200 : 250} label={meta.title} />
       )}

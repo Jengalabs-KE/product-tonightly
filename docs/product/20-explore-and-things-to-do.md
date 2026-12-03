@@ -444,3 +444,96 @@ One row for each personal signal in the plan's personalisation section (3h). "Co
 - **Personal reasons stay personal.** Never on a Plan, a shared link or a vote.
 - **Deleting an account deletes the learned taste and affinity rows,** with hides and place follows. A test proves it (`pex32`).
 - **Signed-out visitors** get the non-personal order only.
+
+## 7. Every table and route that changes
+
+### Migration timestamps
+
+The plan says each migration gets its own fixed timestamp in its row, but **the plan rows name none**. So this spec picks them, as the brief asks:
+- every one is after `20261203123000` and after the newest migration on `main` today (`20261205130000`);
+- they sit on one day, **9 Dec 2026, 12:MM:00, where MM is the row number** (`pex20` is 12:20, `pex44` is 12:44). No two pex rows can clash, and no built migration uses that day;
+- a row with a second migration adds 1 to the seconds (`…122001`).
+
+Row owners should use these. If the plan later names a timestamp, the plan wins and this table is updated.
+
+| Row | Migration | What it adds or changes |
+| --- | --- | --- |
+| `pex20` | `20261209122000_pex20_01_activities.sql` | Things to do (below) |
+| `pex24` | `20261209122400_pex24_01_day_parts.sql` | Day parts on places, events and things to do |
+| `pex25` | `20261209122500_pex25_01_city_settings.sql` | Weekend rule and holidays per city |
+| `pex31` | `20261209123100_pex31_01_consent_switch.sql` | The consent record as the single switch |
+| `pex32` | `20261209123200_pex32_01_affinity.sql` | Learned affinity, hides, place follows |
+| `pex33` | `20261209123300_pex33_01_city_context.sql` | Weather by hour and sunset per city |
+| `pex44` | `20261209124400_pex44_01_explore.sql` | The Explore function and its settings |
+| `pex45` | `20261209124500_pex45_01_item_rechecks.sql` | Live re-checks of any item |
+| `pex46` | `20261209124600_pex46_01_knowledge_facts.sql` | Cached open-knowledge facts |
+| `pex50` | `20261209125000_pex50_01_social_posts.sql` | The stored copy of business accounts' posts |
+
+Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload links and queue that exist), `pex05`, `pex21`, `pex23` (they fill `activities` and places; no new tables), `pex40` to `pex42` (screens).
+
+### Tables
+
+| Table | Change | Row |
+| --- | --- | --- |
+| `activities` | **New.** One row per thing to do, with the fields in part 1, city, area, point, state, check time and confidence. Public can read live rows; only the service writes | `pex20` |
+| `activity_field_values` | **New.** The source of each field, as `place_field_values` | `pex20` |
+| `activity_sources` | **New.** Links each thing to do to its rows in `sources`, with the page link and check time | `pex20` |
+| `ranking.activity_docs` | **New.** The search document for each thing to do, as `ranking.place_docs` | `pex20` |
+| `saves` | **Changed.** Adds `activity_id`, beside `place_id`, `event_id` and `collection_id` | `pex20` |
+| `purge_runs` trigger | **Changed.** A purge of a source deletes its activity facts in the same transaction | `pex20` |
+| `wh_export.activities` | **New** warehouse view: no links to people, facts only | `pex20` |
+| `places`, `events`, `activities` | **Changed.** Add `day_parts` (a list) and, for places and things to do, `day_parts_week` (a list per weekday). Worked out by `private.day_parts_from_hours()` on change and each night | `pex24` |
+| `app_config` `explore.time` | **New** setting: day-part bounds, the city day start (05:00), window rules, event default length | `pex24` |
+| `cities` | **Changed.** Adds `weekend` (the weekend days and start time). Time zone and currency already exist | `pex25` |
+| `city_holidays` | **New.** One row per city and public holiday, from the city calendar the warehouse holds | `pex25` |
+| `consents` | **Unchanged table.** Adds `private.personalisation_on(user)`, which reads the latest row. Ranking reads only this | `pex31` |
+| `taste_profiles` | **Changed.** `personalisation` becomes a copy kept in step with the consent by a trigger | `pex31` |
+| `ranking.affinity` | **New.** One row per person and target (category, tag, place, organiser, area), with a score and when it was worked out. Deleted with the person | `pex32` |
+| `item_hides` | **New.** "Not for me" and hides: person, kind, item, when. Deleted with the person | `pex32` |
+| `place_follows` | **New.** A person follows a venue. Organisers join once promoter accounts exist (`09`, J3). Deleted with the person | `pex32` |
+| `app_config` `ranking.affinity` | **New** setting: signal weights and decay | `pex32` |
+| `city_weather_hours` | **New.** One row per city and hour: rain chance and amount, temperature, symbol, fetched time, expiry, credit | `pex33` |
+| `city_daylight` | **New.** One row per city and date: sunrise and sunset, worked out in code | `pex33` |
+| `ranking.window()` | **New** function: turns a window, a date and now into a start and end in city time. Used by Explore, the feeds and Tilly | `pex44` |
+| `ranking.explore()` | **New** function: the Explore request in, the ordered items with their reason facts out | `pex44` |
+| `ranking.feed()` | **Changed.** Uses `ranking.window()`, so "tonight" means the same everywhere (G4) | `pex44` |
+| `app_config` `ranking.explore` | **New** setting: weights per window, mix rule, Now travel limit | `pex44` |
+| `item_rechecks` | **New**, append-only: one row per live re-check of any place, event or thing to do (kind, id, link, status, what changed, when). `discovery_rechecks` stays for discovery items | `pex45` |
+| `knowledge_facts` | **New.** Cached facts from Wikidata and Wikivoyage: entity, fact, source link, licence, fetched time; kept 30 days | `pex46` |
+| `social_accounts` | **New.** The curated list of business accounts we may read through the official API, with the venue or organiser each belongs to | `pex50` |
+| `social_posts` | **New.** Per post: account, link, post time, the facts read from it. **No caption, no image.** Purged with its source | `pex50` |
+
+### Routes
+
+| Route | Change | Who | Row |
+| --- | --- | --- | --- |
+| `POST /explore` | **New.** The Explore request in, the Explore reply out (part 3) | Anyone; personal parts for members with consent | `pex44` |
+| `GET /activities/:activityId` | **New.** A thing-to-do page: facts, sources, day parts, booking, the place it belongs to | Anyone | `pex20` |
+| `GET /me/hides` | **New.** What you marked "Not for me", to undo | Members | `pex32` |
+| `PUT /me/hides` | **New.** "Not for me" on a place, event or thing to do | Members | `pex32` |
+| `DELETE /me/hides/:hideId` | **New.** Undo | Members | `pex32` |
+| `POST /places/:placeId/follow` | **New.** Follow a venue | Members | `pex32` |
+| `DELETE /places/:placeId/follow` | **New.** Unfollow | Members | `pex32` |
+| `PUT /me/saves` | **Changed.** Accepts `activityId` | Members | `pex20` |
+| `GET /me/saves` | **Changed.** Returns saved things to do | Members | `pex20` |
+| `GET /search` | **Changed.** Includes things to do | Anyone | `pex20` |
+| `GET /places/:placeId` | **Changed.** Shows the place's things to do and day parts | Anyone | `pex20`, `pex24` |
+| `GET /events/:eventId` | **Changed.** Shows day parts | Anyone | `pex24` |
+| `GET /feeds/:feed` | **Changed.** Windows from `ranking.window()` | Anyone | `pex44` |
+| `POST /me/consents` | **Changed.** A no to personalisation turns every personal signal off in the same request | Members | `pex31` |
+| `POST /ask` | **Changed.** The `understood` event carries the Explore request; `options` cards are Explore cards, with things to do and reasons | Anyone | `pex44` |
+| `POST /plans/:planId/tilly-picks` | **Changed.** Picks come from `find_things` with `for: plan`; no personal reasons | Plan members | `pex44` |
+| `POST /me/account-deletion` | **Changed.** Also deletes affinity, hides and place follows (test) | Members | `pex32` |
+| `GET /me/data-export` | **Changed.** Includes affinity, hides and place follows | Members | `pex32` |
+
+### Jobs
+
+| Job | When | Row |
+| --- | --- | --- |
+| Work out day parts for the week ahead | Each night, 03:00 city time | `pex24` |
+| Fetch the MET Norway forecast per city, obeying its Expires header | About hourly | `pex33` |
+| Work out sunrise and sunset for the next 14 days | Each night | `pex33` |
+| Re-learn affinity | Each night, and within 5 minutes of a save, Take, RSVP or hide | `pex32` |
+| Re-check things to do older than 90 days | Each night, a share at a time | `pex20` |
+
+**No route or job in this spec fetches a Google page, an Instagram page, a Facebook page, a TikTok page or an X page.** Social facts come only through the official API into `social_posts` (`pex50`).

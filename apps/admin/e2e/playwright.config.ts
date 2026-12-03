@@ -20,6 +20,8 @@ export default defineConfig({
     colorScheme: "dark",
     locale: "en-KE",
     timezoneId: "Africa/Nairobi",
+    // Optional: a browser that is already installed (cloud sessions), else Playwright's own.
+    launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
   },
   outputDir: "../test-results",
   projects: [{ name: "admin", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],

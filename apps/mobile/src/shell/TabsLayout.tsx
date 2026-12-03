@@ -2,8 +2,15 @@ import { TabBar, useTheme } from "@tonightly/ui-native/v2";
 import { Tabs } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { OnTabProvider } from "./frame";
+import { OnTabProvider, TAB_BAR_HEIGHT, TAB_BAR_MIN_GAP } from "./frame";
 import { APP_TABS, routeForTab, tabForRoute } from "./tabs";
+
+/**
+ * Tabs whose screens draw their own scroll view and floating buttons in `features/**` (Today: TonightScreen; Explore:
+ * ExploreScreen and the search button, SearchEntry, at `bottom: 24`). Until their groups apply `useTabBarInset`, their
+ * scene stops above the bar, as before, so nothing of theirs sits under it. Remove a route here when its screen does.
+ */
+export const OWN_SCROLL_TABS: ReadonlySet<string> = new Set(["tonight", "explore"]);
 
 /**
  * The bottom bar on the five main tabs, drawn by the v2 kit's glass TabBar (decision 41: Today, Explore, Plans,
@@ -38,7 +45,13 @@ export function TabsLayout() {
         }}
       >
         {APP_TABS.map((t) => (
-          <Tabs.Screen key={t.key} name={t.route} options={{ title: t.label }} />
+          <Tabs.Screen
+            key={t.key}
+            name={t.route}
+            options={OWN_SCROLL_TABS.has(t.route)
+              ? { title: t.label, sceneStyle: { backgroundColor: page, paddingBottom: TAB_BAR_HEIGHT + Math.max(insets.bottom, TAB_BAR_MIN_GAP) } }
+              : { title: t.label }}
+          />
         ))}
       </Tabs>
     </OnTabProvider>

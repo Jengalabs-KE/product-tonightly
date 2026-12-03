@@ -1,5 +1,6 @@
 import { ApiCallError, createClient, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { API_URL } from "./config";
+import { markSaved } from "./savedAt";
 import type { SessionStore } from "./session";
 
 export interface ClientDeps {

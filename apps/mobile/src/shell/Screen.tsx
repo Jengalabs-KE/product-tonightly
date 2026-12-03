@@ -1,5 +1,5 @@
 import { GlassButton, LARGE_TITLE_COLLAPSE_AT, Text, tokens, useReducedMotion, useTheme, type IconName } from "@tonightly/ui-native/v2";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Animated, KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle,
@@ -86,7 +86,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
 function HeaderBar({ header, collapsed, topInset, gutter }: { header: ScreenHeader; collapsed: boolean; topInset: number; gutter: number }) {
   const c = useTheme().colors;
   const reduced = useReducedMotion();
-  const fade = useRef(new Animated.Value(0)).current;
+  const [fade] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(fade, {
       toValue: collapsed ? 1 : 0,

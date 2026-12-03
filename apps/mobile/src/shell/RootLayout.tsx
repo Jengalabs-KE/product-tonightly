@@ -72,7 +72,12 @@ export function RootLayout() {
 function useOfflineWithRetry() {
   const live = useOffline();
   const [cleared, setCleared] = useState(false);
-  useEffect(() => setCleared(false), [live]);
+  // A change in the live state starts over: the Retry answer only covers the moment it was asked.
+  const [seen, setSeen] = useState(live);
+  if (seen !== live) {
+    setSeen(live);
+    setCleared(false);
+  }
   const retry = useCallback(() => {
     void Network.getNetworkStateAsync?.()
       .then((s) => setCleared(s.isConnected !== false && s.isInternetReachable !== false))

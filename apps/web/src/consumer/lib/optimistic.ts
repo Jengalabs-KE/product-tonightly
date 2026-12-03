@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /*
  * Optimistic writes and undo for the web app (FIX-SPEC pdes03): the twin of apps/mobile/src/shell/optimistic.ts,
@@ -147,20 +147,23 @@ export type OptimisticToastProps = { children: string; action: string; onAction:
 
 export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options?: OptimisticOptions<A>) {
   const [toast, setToast] = useState<ToastState | null>(null);
+  // The newest patch, call and options, read when a write runs (never while drawing).
   const latest = useRef({ patch, call, options });
-  latest.current = { patch, call, options };
-  const ctl = useRef<Controller<A> | null>(null);
-  if (!ctl.current) {
-    ctl.current = createOptimistic<A>((a) => latest.current.patch(a), (a) => latest.current.call(a), () => latest.current.options, { toast: setToast });
-  }
   useEffect(() => {
-    const c = ctl.current!;
-    c.attach();
-    return () => c.detach();
+    latest.current = { patch, call, options };
+  });
+  // One controller while the page is up. Leaving detaches it (no more toasts) but keeps its undo timers, so a
+  // pending call is still made, once, when its window closes.
+  const ctl = useRef<Controller<A> | null>(null);
+  useEffect(() => {
+    const made = createOptimistic<A>((a) => latest.current.patch(a), (a) => latest.current.call(a), () => latest.current.options, { toast: setToast });
+    ctl.current = made;
+    return () => made.detach();
   }, []);
-  const c = ctl.current;
+  const run = useCallback((a: A) => ctl.current?.run(a), []);
+  const dismissToast = useCallback(() => ctl.current?.dismissToast(), []);
   const toastProps: OptimisticToastProps | null = toast
-    ? { children: toast.text, action: toast.action, onAction: toast.onAction, icon: toast.icon, duration: toast.kind === "undo" ? 0 : 4000, onDismiss: c.dismissToast }
+    ? { children: toast.text, action: toast.action, onAction: toast.onAction, icon: toast.icon, duration: toast.kind === "undo" ? 0 : 4000, onDismiss: dismissToast }
     : null;
-  return { run: c.run, toast, toastProps, dismissToast: c.dismissToast };
+  return { run, toast, toastProps, dismissToast };
 }

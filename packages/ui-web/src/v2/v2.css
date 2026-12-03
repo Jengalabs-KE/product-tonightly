@@ -462,6 +462,7 @@
 .p2 .chip.on b { color: color-mix(in srgb, var(--bg) 70%, transparent); }
 .p2 .chip.tilly { background: var(--accent-soft); color: var(--accent-text); }
 .p2 .chip.react.on { background: var(--primary-soft); color: var(--primary-text); }
+.p2 .chip.react.on b { color: inherit; opacity: 0.7; }
 .p2 .chip[disabled] { color: var(--text-muted); cursor: default; }
 
 /* segmented control: a grey track, the white thumb */
@@ -498,7 +499,7 @@
 .p2 .sw.dis { opacity: 0.4; }
 
 /* stepper: a 36 pill, 32 buttons with a 44 hit */
-.p2 .stp { display: inline-flex; align-items: center; height: 36px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); flex: none; }
+.p2 .stp { display: inline-flex; align-self: flex-start; align-items: center; height: 36px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); flex: none; }
 .p2 .stp .b { position: relative; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
 .p2 .stp .b::after { content: ""; position: absolute; inset: -6px; }
 .p2 .stp .b[disabled] { color: var(--text-muted); cursor: default; }

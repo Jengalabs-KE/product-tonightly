@@ -86,4 +86,7 @@ What is left or risky:
   app.ts. It is done now; the comment is harmless and I left it to keep the change small.
 
 ## Founder said
-nothing
+3 Dec 2026 15:11 UTC, typed in this session: "Please finish: write .handover/b44v-routes2.md with Status: finished (or blocked, with why), listing what you changed, the test counts and the shared test database note, then commit, and end."
+
+What I changed because of it: nothing in the code. This file already had `Status: finished`, the changed files, the
+test counts and the shared test database note (under "Known limits"); I added these words and committed again.

@@ -1,0 +1,321 @@
+"use client";
+// Seen on the web (plan/13 V13): the feed of your people's Takes and nights out, Find friends from
+// your crews and plans, your invite link, and the page a friend's invite link opens.
+// Only people you follow or share a crew with show. No contacts are read here.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Avatar, Button, EmptyState, Notice, Stars, Text } from "@tonightly/ui-web";
+import { ButtonLink } from "@/src/consumer/components/links";
+import { API_URL } from "@/src/consumer/lib/config";
+import { deviceId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
+import { feedState, inviteState, listState } from "../_lib/states";
+import { makeSeenApi, mergePage, nameOf, sharedLine, targetHref, tokenFrom, visitLine, type InviteLink, type InvitePreview, type SeenApi, type SeenFeed, type SeenItem } from "../_lib/seen-api";
+
+const SESSION_KEY = "tn.session.v1";
+
+function storedSession(): { accessToken: string; expiresAt: string } | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as { accessToken: string; expiresAt: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the session's access token; one contract call first makes the provider refresh a nearly spent one. */
+function tokenGetter(api: ReturnType<typeof useSession>["api"]): () => Promise<string | null> {
+  return async () => {
+    let s = storedSession();
+    if (s && Date.parse(s.expiresAt) - Date.now() < 30_000) {
+      await api.call("getMe").catch(() => undefined);
+      s = storedSession();
+    }
+    return s?.accessToken ?? null;
+  };
+}
+
+/**
+ * The Seen caller, with the signed-in session's token. The session provider keeps the token fresh;
+ * when it is about to run out, one contract call (`getMe`) makes the provider refresh it first.
+ */
+function useSeenApi(): SeenApi {
+  const { api } = useSession();
+  return useMemo(
+    () =>
+      makeSeenApi({
+        baseUrl: API_URL,
+        deviceId: typeof window === "undefined" ? undefined : deviceId(),
+        getToken: tokenGetter(api),
+      }),
+    [api],
+  );
+}
+
+function Spinner() {
+  return <div style={{ padding: "2rem 0", textAlign: "center" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" role="progressbar" aria-label="Loading" /></div>;
+}
+
+function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="c-stack" style={{ gap: "0.625rem" }}>
+      <Notice tone="error">{message}</Notice>
+      <div><Button variant="secondary" size="sm" onClick={onRetry}>Try again</Button></div>
+    </div>
+  );
+}
+
+function Item({ i }: { i: SeenItem }) {
+  if (i.kind === "take") {
+    const who = nameOf(i.take.author);
+    return (
+      <article className="c-panel-flat" data-testid={`seen-${i.id}`}>
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          <Avatar name={who} size={36} decorative />
+          <div style={{ flex: 1 }}>
+            <Text variant="body"><strong>{who}</strong>{" on "}<Link href={targetHref(i.take.target)}><strong>{i.name}</strong></Link></Text>
+            <Stars value={i.take.overall} />
+          </div>
+        </div>
+        {i.take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{i.take.text}</Text> : null}
+        {i.why ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.375rem" }}>{i.why}</Text> : null}
+      </article>
+    );
+  }
+  return (
+    <article className="c-panel-flat" data-testid={`seen-${i.id}`} style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+      <Avatar name={nameOf(i.who)} size={36} decorative />
+      <div style={{ flex: 1 }}>
+        <Text variant="body"><Link href={targetHref(i.target)}>{visitLine(i)}</Link></Text>
+        <Text variant="caption" color="muted">{[i.visitDate, i.meta, i.why].filter(Boolean).join(" · ")}</Text>
+      </div>
+    </article>
+  );
+}
+
+/** The Seen feed. */
+export function SeenFeedPage() {
+  const seen = useSeenApi();
+  const [feed, setFeed] = useState<SeenFeed | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let gone = false;
+    seen.feed(0).then((f) => { if (!gone) { setFeed(f); setError(null); } }, (e) => !gone && setError(errorText(e)));
+    return () => { gone = true; };
+  }, [seen, attempt]);
+
+  const loadMore = useCallback(async () => {
+    if (feed?.nextPage == null) return;
+    setMore(true);
+    try {
+      const next = await seen.feed(feed.nextPage);
+      setFeed((f) => mergePage(f, next));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setMore(false);
+    }
+  }, [feed, seen]);
+
+  const view = feedState(feed, error);
+  return (
+    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", gap: "1rem" }}>
+      <header style={{ display: "flex", alignItems: "flex-end", gap: "1rem", justifyContent: "space-between" }}>
+        <div>
+          <Text variant="title-1" as="h1">Seen</Text>
+          <Text variant="body" color="text-2" as="p">Where your people have been</Text>
+        </div>
+        <ButtonLink href="/seen/find" variant="secondary" size="sm" icon="users">Find friends</ButtonLink>
+      </header>
+      {view.kind === "loading" ? <Spinner /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /> : view.kind === "cold" ? (
+        <>
+          <EmptyState kind="quiet-feed" title="Seen starts with your people." body="Follow friends from your crews, or send them your invite link. Plansy never reads your contacts." />
+          <div><ButtonLink href="/seen/find">Find friends</ButtonLink></div>
+        </>
+      ) : view.kind === "empty" ? (
+        <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take or share a night out, it shows here." />
+      ) : (
+        <>
+          {view.feed.items.map((i) => <Item key={i.id} i={i} />)}
+          {view.more ? <div><Button variant="secondary" loading={more} onClick={() => void loadMore()}>Show more</Button></div> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+type Planned = { userId: string; handle: string | null; firstName: string | null; photoPath: string | null; sharedCrews: number; sharedPlans: number; following: boolean };
+
+/** Find friends: people from your crews and plans, and your invite link. */
+export function FindFriendsPage() {
+  const { api } = useSession();
+  const seen = useSeenApi();
+  const [people, setPeople] = useState<Planned[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [link, setLink] = useState<InviteLink | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let gone = false;
+    api.call("plannedWith").then((r) => { if (!gone) { setPeople(r.people); setLoadError(null); } }, (e) => !gone && setLoadError(errorText(e)));
+    return () => { gone = true; };
+  }, [api, attempt]);
+
+  const follow = async (userId: string) => {
+    setBusy(userId);
+    setError(null);
+    try {
+      await api.call("follow", { params: { userId } });
+      setPeople((ps) => ps?.map((p) => (p.userId === userId ? { ...p, following: true } : p)) ?? ps);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const getLink = async () => {
+    setLinkBusy(true);
+    setError(null);
+    try {
+      setLink(await seen.createInviteLink());
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const list = listState(people, loadError);
+  const url = link ? `${typeof window === "undefined" ? "" : window.location.origin}${link.path}` : "";
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setError("Copy didn't work here. Select the link and copy it yourself.");
+    }
+  };
+
+  return (
+    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", gap: "1.25rem" }}>
+      <div>
+        <Text variant="title-1" as="h1">Find friends</Text>
+        <Text variant="body" color="text-2" as="p">From your crews and plans, or by link</Text>
+      </div>
+      <section className="c-panel-flat" aria-labelledby="ff-people">
+        <Text variant="title-3" as="h2" id="ff-people">People you plan with</Text>
+        {list.kind === "loading" ? <Spinner /> : list.kind === "error" ? <Failed message={list.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : list.kind === "empty" ? (
+          <EmptyState kind="quiet-feed" title="No crew-mates yet." body="Start a plan or a crew: the people in it show up here to follow." />
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, margin: "0.75rem 0 0" }}>
+            {list.items.map((p) => (              <li key={p.userId} data-testid={`friend-${p.userId}`} style={{ display: "flex", gap: "0.75rem", alignItems: "center", padding: "0.5rem 0" }}>
+                <Avatar name={nameOf(p)} size={32} decorative />
+                <div style={{ flex: 1 }}>
+                  <Text variant="body">{nameOf(p)}</Text>
+                  <Text variant="caption" color="muted">{sharedLine(p) || (p.handle ? `@${p.handle}` : "")}</Text>
+                </div>
+                {p.following ? <Text variant="caption" color="muted">Following</Text> : <Button size="xs" loading={busy === p.userId} onClick={() => void follow(p.userId)}>Follow</Button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="c-panel-flat" aria-labelledby="ff-link">
+        <Text variant="title-3" as="h2" id="ff-link">Your invite link</Text>
+        <Text variant="caption" color="muted" as="p">Anyone with the link can follow you for 30 days. Plansy never reads your contacts.</Text>
+        <div className="c-stack" style={{ marginTop: "0.75rem", gap: "0.5rem" }}>
+          {link ? (
+            <>
+              <input readOnly value={url} aria-label="Your invite link" className="tn-field-input" onFocus={(e) => e.currentTarget.select()} />
+              <div><Button onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</Button></div>
+            </>
+          ) : (
+            <div><Button variant="secondary" loading={linkBusy} onClick={() => void getLink()}>Get my invite link</Button></div>
+          )}
+        </div>
+      </section>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </div>
+  );
+}
+
+/** The page a friend's invite link opens: who sent it, and Follow. Readable signed out. */
+export function InvitePage({ token: raw }: { token: string }) {
+  const { state } = useSession();
+  const seen = useSeenApi();
+  const token = tokenFrom(raw);
+  const [invite, setInvite] = useState<InvitePreview | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const who = state.status === "signed-in" ? state.me.id : state.status;
+
+  useEffect(() => {
+    if (!token || who === "loading") return;
+    let gone = false;
+    seen.getInvite(token).then((r) => { if (!gone) { setInvite(r); setLoadError(null); } }, (e) => !gone && setLoadError(errorText(e)));
+    return () => { gone = true; };
+  }, [seen, token, who, attempt]);
+
+  const view = inviteState(token, invite, loadError, state.status === "signed-in" ? { status: "signed-in", member: state.me.kind === "member" } : { status: state.status });
+  if (view.kind === "bad-link" || !token) {
+    return (
+      <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}>
+        <EmptyState kind="quiet-feed" title="That link isn't complete." body="Ask your friend to send it again, or copy all of it." />
+      </div>
+    );
+  }
+
+  const accept = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await seen.acceptInvite(token);
+      setInvite((d) => (d ? { ...d, following: true } : d));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const name = invite ? nameOf(invite.inviter) : "";
+  const here = `/seen/invite/${token}`;
+  return (
+    <div className="c-wrap c-narrow c-center c-stack" style={{ paddingTop: "2rem", alignItems: "center", maxWidth: 480, gap: "0.875rem" }}>
+      {view.kind === "loading" ? <Spinner /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : (
+        <>
+          <Avatar name={name} size={64} decorative />
+          <Text variant="title-2" as="h1">{view.kind === "mine" ? "This is your invite link" : `${name} invited you to Plansy`}</Text>
+          {view.kind === "mine" ? (
+            <Text variant="body" color="text-2" as="p">Send it to a friend. When they open it, they can follow you.</Text>
+          ) : view.kind === "following" ? (
+            <>
+              <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes and nights out show in Seen.`}</Text>
+              <ButtonLink href="/seen">Open Seen</ButtonLink>
+            </>
+          ) : view.kind === "sign-in" ? (
+            <ButtonLink href={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in to follow</ButtonLink>
+          ) : view.kind === "get-app" ? (
+            <ButtonLink href="/get-the-app">Get the app to follow friends</ButtonLink>
+          ) : (
+            <>
+              <Text variant="body" color="text-2" as="p">{`Follow ${name} to see their Takes and the places they go in Seen.`}</Text>
+              <Button loading={busy} onClick={() => void accept()}>{`Follow ${name}`}</Button>
+            </>
+          )}
+        </>
+      )}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </div>
+  );
+}

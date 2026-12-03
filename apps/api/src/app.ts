@@ -13,6 +13,7 @@ import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { guestPlanHandlers } from "./modules/guest/routes";
 import { nightHandlers } from "./modules/night/routes";
+import { guestHandlers } from "./modules/guests/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
@@ -22,6 +23,7 @@ import { saveHandlers } from "./modules/saves/routes";
 import { squareUpHandlers } from "./modules/squareup/routes";
 import { submissionHandlers } from "./modules/submissions/routes";
 import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system/routes";
+import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
@@ -48,6 +50,7 @@ export const allHandlers: Handlers = {
   ...placeHandlers,
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
+  ...guestHandlers, // guest page v2
   ...partyHandlers, // B31
   ...submissionHandlers, // B31
   ...notifyHandlers, // B24 settings, Activity, opened, staff dry run (B42 step 2)
@@ -66,6 +69,7 @@ export const extraRouteTables = {
   takes: takeRoutes, // B30
   ask: askRoutes, // B28, mounted by mountAsk
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
+  privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
 } as const;
 
 /**
@@ -101,6 +105,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
+  mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

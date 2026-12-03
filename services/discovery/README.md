@@ -25,7 +25,8 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 | Schedule | `schedule.py` | Night window, cadences (nightly, weekly, monthly), per-source budgets, run rows in `discovery_runs`, heartbeat, night report |
 | Live writer | `writer.py` | Auto-published items become live `events`, `places` (our values in `place_field_values`) or `venue_changes`, with one sighting per source; queued items become `candidates` + `verification_queue` rows (the console's queue); curator decisions come back; takedowns, opt-outs, paused and human-only sources honoured; forwarded WhatsApp posters queued |
 | Change detection | `pages.py` | Unchanged pages are not parsed again and never reach a model (`discovery_page_state`) |
-| Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules |
+| Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules. Listing pages go through the change checks too; an unchanged listing gives its events and event links from memory |
+| Site list | `sites.py` | Which sites have a parser (all off) and which never get one (Hustlesasa, Eventbrite, Meetup, Facebook, Instagram, TikTok, Google Maps), with the robots.txt and terms notes. The config check and the fetcher refuse anything that points at a never-read site |
 | Pre-filter | `prefilter.py` | A caption or page goes to a model only if it has a date word and a time, price or ticket word |
 | Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
 | Budgets | `budget.py` | Per source per night and per calendar month (from `discovery_runs` cost); company per day from `app_config` (70% alert, 100% pause). All zero by default (zero spend): free work runs, nothing paid does, and a source that spends anything at its cap stops |
@@ -114,6 +115,8 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
 | `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`) until Nilay says yes for it after its terms are read.** Mookh: public pages only, never `/api/`. |
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
+| `ig_business_discovery` | Newest posts of a list of public Instagram business and creator accounts, through Meta's official Business Discovery API | **Off.** See "Social sources" below. Needs the Meta app and App Review. |
+| `ig_connected` | A claimed venue's own Instagram posts, with that venue's own token | **Off.** See "Social sources" below. |
 
 ### Rules every adapter follows
 
@@ -126,6 +129,37 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
+
+## Social sources (Instagram, Facebook Pages, TikTok)
+
+Instagram, Facebook and TikTok are discovery sources through the platforms' official APIs only. No Instagram, Facebook or TikTok page is ever fetched. All four sources are **off** (`enabled = false` in `config/cities/nairobi.toml`), there is no key in git, and no real Meta call is made anywhere in the tests (they use made-up, recorded answers in `tests/fixtures/social/`).
+
+| Source id | Adapter | Reads | List file | Token (environment variable names) |
+| --- | --- | --- | --- | --- |
+| `ig:business_discovery` | `ig_business_discovery` | The newest posts of public business and creator accounts we name (Instagram API with Facebook Login) | `config/seeds/nairobi-ig-accounts.txt`: one handle per line; add " | personal" after a personal one | `PLANSY_IG_DISCOVERY_TOKEN` and `PLANSY_IG_DISCOVERY_USER_ID` (our own Instagram professional account) |
+| `ig:connected` | `ig_connected` | A venue's own posts, after the venue connects its account (Instagram Login, `instagram_business_basic`) | `config/seeds/nairobi-ig-connected.txt`: one line per venue: handle, venue name, token variable name, split by " | " | One variable per venue, named on its line, for example `PLANSY_IG_TOKEN_<VENUE>` |
+| `fb_page_connected:nairobi` | `fb_page_connected` | A venue's own Facebook Page, after the venue connects it (`pages_show_list`, `pages_read_engagement`): its upcoming events (dated) and its posts (leads). Meta's Page events edge was not re-checked by plan/10: test with a team Page before promising it | `venues = []` in `config/cities/nairobi.toml`: each `{ id, name, page_id, token_env, account_type = "business", area }` | One variable per venue, named by its `token_env`, for example `PLANSY_FB_TOKEN_<VENUE>` |
+| `tiktok_connected:nairobi` | `tiktok_connected` | A venue's own TikTok videos (Display API, `video.list`, a POST), after the venue connects: captions become leads. A trend signal; there is no bulk route | `venues = []` in `config/cities/nairobi.toml`: each `{ id, name, open_id, token_env, account_type = "business", area }` | One variable per venue, named by its `token_env`, for example `PLANSY_TIKTOK_TOKEN_<VENUE>` |
+
+The config holds only the **names** of the variables. A name that is not a plain variable name is ignored. Tokens are never logged: they travel in an `Authorization` header, not in the URL, and any error text has them cut out.
+
+**What a post becomes.** Facts and links only; the caption is never stored. A caption that passes the keyword pre-filter (`prefilter.py`) gives an event lead, or the model-read events when an extractor is set. A caption that announces an opening, move, pop-up or closure gives a venue-change lead. A lead has no date, so it is flagged `social_lead` and always goes to the review queue with the reason "social lead: a person reads the post". It is never auto-published and never rejected for having no date (it is still rejected for the other hard rules, such as a missing title or a place outside the city). Every item has the source, the post link, the licence class and `fetched_at`, and the Instagram handle, so the opt-out list drops it (by venue name or by handle).
+
+**Limits we obey** (plan/10 section 4):
+
+- Rate-limit headers (`X-App-Usage`, `X-Business-Use-Case-Usage`) are read after every call. At `stop_at_percent` (90) or above, or when Meta says when access returns, a 429, or a Meta rate-limit error code, the run stops with a logged reason ("stopped: rate limit ..."). No crash; the rest is read next run, least recently checked first.
+- Newest-post check: one call per account, always. For a Facebook Page the same one call also returns the upcoming events' ids and updated times, so a cancelled or retimed event is noticed without a new post. The newest post and the ids already seen are remembered per account in `var/social/<source>-state.json` (ids and times only; written on a real run, not on a dry run). An unchanged account yields nothing new.
+- Business accounts only. An account marked `personal` in the list is "not reachable" and never called. An account Meta refuses as not a business account (personal or age-gated) is flagged in the state file and never called again; delete its entry in the state file to try again.
+- At most `max_calls_per_run` calls (400). Three failed calls in a row stop the run.
+- HTTP goes only through the run's `Fetcher`.
+
+**Before it can run live** (Nilay, plan/10 section 13, all free): finish Meta business verification (step 1); create the Plansy Instagram professional account and Facebook Page and link them (step 2); create a separate discovery app with a privacy policy and data-deletion URL (step 3); pass App Review for `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list` (Business Discovery) and `instagram_business_basic` (venues connect) (step 4). Then put the token and user id in the server's environment (never in git), fill the account list, switch `enabled = true` and run `discovery run --source ig:business_discovery --dry-run` first.
+
+**How the fetcher carries these calls** (`fetch.py`). The official API hosts `graph.facebook.com`, `graph.instagram.com` and `open.tiktokapis.com` are allowed only for a call that carries an `Authorization` header (the social adapters send one; nothing else does). Such a call skips robots.txt (that file governs crawlers of public pages, not token-authenticated API calls), is never cached and never redirected, and keeps every other rule: private addresses, opt-outs, held hosts, spacing between calls and the rest after a 429. The three Meta usage headers (`X-App-Usage`, `X-Page-Usage`, `X-Business-Use-Case-Usage`) reach the adapter, and a 4xx answer from these hosts comes back with its body, so the adapter can tell an expired token (code 190) from other errors. `post(url, headers, json_body)` works under the same rules (TikTok `video.list`). Every other host, and every social page, is refused as before.
+
+Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
+
+Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
 
 ## Confidence score
 

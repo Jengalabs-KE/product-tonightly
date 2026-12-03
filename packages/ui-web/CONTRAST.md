@@ -7,64 +7,64 @@ Result: **all pass** (168 checks).
 
 | Theme | Use | Text / mark | Background | Ratio | Needs | Result |
 | --- | --- | --- | --- | --- | --- | --- |
-| light | Body text on page | `#221C2B` | `#FAF7F2` | 15.49 | 4.5 | AA |
-| light | Body text on card | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
-| light | Body text on input / soft surface | `#221C2B` | `#F1EDF4` | 14.31 | 4.5 | AA |
-| light | Secondary text on page | `#4A4454` | `#FAF7F2` | 8.75 | 4.5 | AA |
-| light | Secondary text on card | `#4A4454` | `#FFFFFF` | 9.35 | 4.5 | AA |
-| light | Muted text on page | `#6E6778` | `#FAF7F2` | 5.07 | 4.5 | AA |
-| light | Muted text on card | `#6E6778` | `#FFFFFF` | 5.42 | 4.5 | AA |
-| light | Muted text on soft surface (placeholder, locked stamp) | `#6E6778` | `#F1EDF4` | 4.69 | 4.5 | AA |
-| light | Link / primary text on page | `#5B2EDB` | `#FAF7F2` | 6.87 | 4.5 | AA |
-| light | Link / primary text on card | `#5B2EDB` | `#FFFFFF` | 7.35 | 4.5 | AA |
-| light | Accent text (event time overline) on card | `#C8245F` | `#FFFFFF` | 5.42 | 4.5 | AA |
-| light | Glow text on card | `#B2490F` | `#FFFFFF` | 5.45 | 4.5 | AA |
-| light | Success text on card | `#0E7A50` | `#FFFFFF` | 5.36 | 4.5 | AA |
-| light | Warning text on card | `#A35400` | `#FFFFFF` | 5.49 | 4.5 | AA |
-| light | Error text on card | `#D12F3E` | `#FFFFFF` | 5.02 | 4.5 | AA |
-| light | Error text on page | `#D12F3E` | `#FAF7F2` | 4.69 | 4.5 | AA |
-| light | Primary button | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
-| light | Secondary button / soft chip | `#5B2EDB` | `#E9E3FF` | 5.91 | 4.5 | AA |
-| light | Ghost / danger button on page | `#221C2B` | `#FAF7F2` | 15.49 | 4.5 | AA |
-| light | Glow button (moon gradient, top) | `#221C2B` | `#FFC95C` | 10.84 | 4.5 | AA |
-| light | Glow button (moon gradient, bottom) | `#221C2B` | `#FF7A45` | 6.40 | 4.5 | AA |
-| light | Dark button | `#FFFFFF` | `#221C2B` | 16.55 | 4.5 | AA |
-| light | White button | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
+| light | Body text on page | `#17181C` | `#F5F6F8` | 16.40 | 4.5 | AA |
+| light | Body text on card | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
+| light | Body text on input / soft surface | `#17181C` | `#ECEDF1` | 15.16 | 4.5 | AA |
+| light | Secondary text on page | `#474A51` | `#F5F6F8` | 8.21 | 4.5 | AA |
+| light | Secondary text on card | `#474A51` | `#FFFFFF` | 8.87 | 4.5 | AA |
+| light | Muted text on page | `#676A72` | `#F5F6F8` | 5.00 | 4.5 | AA |
+| light | Muted text on card | `#676A72` | `#FFFFFF` | 5.41 | 4.5 | AA |
+| light | Muted text on soft surface (placeholder, locked stamp) | `#676A72` | `#ECEDF1` | 4.62 | 4.5 | AA |
+| light | Link / primary text on page | `#2457F5` | `#F5F6F8` | 5.17 | 4.5 | AA |
+| light | Link / primary text on card | `#2457F5` | `#FFFFFF` | 5.59 | 4.5 | AA |
+| light | Accent text (event time overline) on card | `#8230BD` | `#FFFFFF` | 6.76 | 4.5 | AA |
+| light | Glow text on card | `#1B46D1` | `#FFFFFF` | 7.39 | 4.5 | AA |
+| light | Success text on card | `#136B3A` | `#FFFFFF` | 6.58 | 4.5 | AA |
+| light | Warning text on card | `#A85700` | `#FFFFFF` | 5.21 | 4.5 | AA |
+| light | Error text on card | `#D42A36` | `#FFFFFF` | 5.02 | 4.5 | AA |
+| light | Error text on page | `#D42A36` | `#F5F6F8` | 4.64 | 4.5 | AA |
+| light | Primary button | `#FFFFFF` | `#2457F5` | 5.59 | 4.5 | AA |
+| light | Secondary button / soft chip | `#2457F5` | `#DFE8FF` | 4.56 | 4.5 | AA |
+| light | Ghost / danger button on page | `#17181C` | `#F5F6F8` | 16.40 | 4.5 | AA |
+| light | Glow button (moon gradient, top) | `#17181C` | `#6690FF` | 5.91 | 4.5 | AA |
+| light | Glow button (moon gradient, bottom) | `#17181C` | `#4F7DFF` | 4.82 | 4.5 | AA |
+| light | Dark button | `#FFFFFF` | `#17181C` | 17.74 | 4.5 | AA |
+| light | White button | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
 | light | WhatsApp / M-Pesa button | `#FFFFFF` | `#1D8248` | 4.84 | 4.5 | AA |
-| light | Selected chip | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
-| light | New / Live badge | `#221C2B` | `#FF4F8B` | 5.31 | 4.5 | AA |
-| light | Glow badge (Deal, Tilly's pick) | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| light | Dusk badge (Found) | `#5B2EDB` | `#E9E3FF` | 5.91 | 4.5 | AA |
-| light | Success badge (Verified) | `#0E7A50` | `#DDF5E9` | 4.67 | 4.5 | AA |
-| light | Warning badge (Unconfirmed) | `#A35400` | `#FFF1D6` | 4.92 | 4.5 | AA |
-| light | Error badge | `#BE2836` | `#FFE3E5` | 4.90 | 4.5 | AA |
-| light | Promo badge (Not claimed) | `#6E6778` | `#F1EDF4` | 4.69 | 4.5 | AA |
-| light | Glass badge over the darkest art | `#FFFFFF` | `#1C1A21B3` | 16.65 | 4.5 | AA |
-| light | Glass badge over the lightest art | `#FFFFFF` | `#1C1A21B3` | 7.97 | 4.5 | AA |
-| light | White badge over art | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
-| light | Freshness pill | `#0E7A50` | `#DDF5E9` | 4.67 | 4.5 | AA |
-| light | Stale freshness | `#A35400` | `#FAF7F2` | 5.14 | 4.5 | AA |
-| light | Credential pill (Claimed) | `#5B2EDB` | `#E9E3FF` | 5.91 | 4.5 | AA |
-| light | Warning notice text | `#221C2B` | `#FFF1D6` | 14.82 | 4.5 | AA |
-| light | Success notice text | `#221C2B` | `#DDF5E9` | 14.43 | 4.5 | AA |
-| light | Dusk notice text | `#221C2B` | `#E9E3FF` | 13.31 | 4.5 | AA |
-| light | Plain notice text | `#4A4454` | `#F1EDF4` | 8.09 | 4.5 | AA |
-| light | Error notice text | `#221C2B` | `#FFE3E5` | 13.69 | 4.5 | AA |
-| light | Warning notice icon | `#A35400` | `#FFF1D6` | 4.92 | 3 | AA |
-| light | Error notice icon | `#BE2836` | `#FFE3E5` | 4.90 | 3 | AA |
-| light | Huddle idle button | `#221C2B` | `#F1EDF4` | 14.31 | 4.5 | AA |
-| light | Huddle In selected | `#221C2B` | `#FF4F8B` | 5.31 | 4.5 | AA |
-| light | Huddle Maybe selected | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| light | Huddle Pass selected | `#FAF7F2` | `#221C2B` | 15.49 | 4.5 | AA |
-| light | Round In button icon | `#221C2B` | `#FF4F8B` | 5.31 | 3 | AA |
-| light | Round Maybe icon | `#B2490F` | `#FFFFFF` | 5.45 | 3 | AA |
-| light | Text on night plum | `#FFFFFF` | `#2A2140` | 15.11 | 4.5 | AA |
+| light | Selected chip | `#FFFFFF` | `#2457F5` | 5.59 | 4.5 | AA |
+| light | New / Live badge | `#FFFFFF` | `#9B3CD9` | 5.20 | 4.5 | AA |
+| light | Glow badge (Deal, Tilly's pick) | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| light | Dusk badge (Found) | `#2457F5` | `#DFE8FF` | 4.56 | 4.5 | AA |
+| light | Success badge (Verified) | `#136B3A` | `#DFF3E7` | 5.67 | 4.5 | AA |
+| light | Warning badge (Unconfirmed) | `#A85700` | `#FFF0D9` | 4.65 | 4.5 | AA |
+| light | Error badge | `#BE2836` | `#FFE3E4` | 4.90 | 4.5 | AA |
+| light | Promo badge (Not claimed) | `#676A72` | `#ECEDF1` | 4.62 | 4.5 | AA |
+| light | Glass badge over the darkest art | `#FFFFFF` | `#1C1A21B3` | 17.41 | 4.5 | AA |
+| light | Glass badge over the lightest art | `#FFFFFF` | `#1C1A21B3` | 10.59 | 4.5 | AA |
+| light | White badge over art | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
+| light | Freshness pill | `#136B3A` | `#DFF3E7` | 5.67 | 4.5 | AA |
+| light | Stale freshness | `#A85700` | `#F5F6F8` | 4.82 | 4.5 | AA |
+| light | Credential pill (Claimed) | `#2457F5` | `#DFE8FF` | 4.56 | 4.5 | AA |
+| light | Warning notice text | `#17181C` | `#FFF0D9` | 15.81 | 4.5 | AA |
+| light | Success notice text | `#17181C` | `#DFF3E7` | 15.30 | 4.5 | AA |
+| light | Dusk notice text | `#17181C` | `#DFE8FF` | 14.46 | 4.5 | AA |
+| light | Plain notice text | `#474A51` | `#ECEDF1` | 7.59 | 4.5 | AA |
+| light | Error notice text | `#17181C` | `#FFE3E4` | 14.66 | 4.5 | AA |
+| light | Warning notice icon | `#A85700` | `#FFF0D9` | 4.65 | 3 | AA |
+| light | Error notice icon | `#BE2836` | `#FFE3E4` | 4.90 | 3 | AA |
+| light | Huddle idle button | `#17181C` | `#ECEDF1` | 15.16 | 4.5 | AA |
+| light | Huddle In selected | `#FFFFFF` | `#9B3CD9` | 5.20 | 4.5 | AA |
+| light | Huddle Maybe selected | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| light | Huddle Pass selected | `#F5F6F8` | `#17181C` | 16.40 | 4.5 | AA |
+| light | Round In button icon | `#FFFFFF` | `#9B3CD9` | 5.20 | 3 | AA |
+| light | Round Maybe icon | `#1B46D1` | `#FFFFFF` | 7.39 | 3 | AA |
+| light | Text on night plum | `#FFFFFF` | `#17181C` | 17.74 | 4.5 | AA |
 | light | Text on night gradient end | `#FFFFFF` | `#4A2A90` | 10.37 | 4.5 | AA |
-| light | Deadline badge on plan card | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| light | Stamp: Glow | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| light | Stamp: Flare | `#221C2B` | `#FF4F8B` | 5.31 | 4.5 | AA |
-| light | Stamp: Dusk | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
-| light | Stamp: Verified | `#FFFFFF` | `#0E7A50` | 5.36 | 4.5 | AA |
+| light | Deadline badge on plan card | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| light | Stamp: Glow | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| light | Stamp: Flare | `#17181C` | `#D585F5` | 7.18 | 4.5 | AA |
+| light | Stamp: Dusk | `#FFFFFF` | `#2457F5` | 5.59 | 4.5 | AA |
+| light | Stamp: Verified | `#FFFFFF` | `#1A7F46` | 5.04 | 4.5 | AA |
 | light | Avatar initial on #5B2EDB | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
 | light | Avatar initial on #C8245F | `#FFFFFF` | `#C8245F` | 5.42 | 4.5 | AA |
 | light | Avatar initial on #0E7A50 | `#FFFFFF` | `#0E7A50` | 5.36 | 4.5 | AA |
@@ -72,83 +72,83 @@ Result: **all pass** (168 checks).
 | light | Avatar initial on #4A2A90 | `#FFFFFF` | `#4A2A90` | 10.37 | 4.5 | AA |
 | light | Avatar initial on #A35400 | `#FFFFFF` | `#A35400` | 5.49 | 4.5 | AA |
 | light | Avatar initial on #2A2140 | `#FFFFFF` | `#2A2140` | 15.11 | 4.5 | AA |
-| light | Tracker done dot | `#FFFFFF` | `#0E7A50` | 5.36 | 3 | AA |
-| light | Tracker now dot | `#FFFFFF` | `#5B2EDB` | 7.35 | 3 | AA |
-| light | Tilly bubble | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
-| light | Tilly bubble, tinted (Before I book) | `#221C2B` | `#E9E3FF` | 13.31 | 4.5 | AA |
-| light | Tilly name label | `#5B2EDB` | `#FFFFFF` | 7.35 | 4.5 | AA |
-| light | My message bubble | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
-| light | Inactive tab label | `#6E6778` | `#FFFFFF` | 5.42 | 4.5 | AA |
-| light | Active tab label | `#5B2EDB` | `#FFFFFF` | 7.35 | 4.5 | AA |
-| light | Segmented control, selected | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
-| light | Segmented control, idle | `#6E6778` | `#F1EDF4` | 4.69 | 4.5 | AA |
-| light | Toggle on (track vs page) | `#5B2EDB` | `#FFFFFF` | 7.35 | 3 | AA |
-| light | Toggle off (track vs page) | `#6E6778` | `#FAF7F2` | 5.07 | 3 | AA |
-| light | Toggle off (track vs card) | `#6E6778` | `#FFFFFF` | 5.42 | 3 | AA |
-| light | Star rating on card | `#B2490F` | `#FFFFFF` | 5.45 | 3 | AA |
-| light | Error icon in error state | `#BE2836` | `#FFE3E5` | 4.90 | 3 | AA |
-| light | Focus ring on page | `#5B2EDB` | `#FAF7F2` | 6.87 | 3 | AA |
-| light | Focus ring on card | `#5B2EDB` | `#FFFFFF` | 7.35 | 3 | AA |
-| light | Slider handle ring | `#5B2EDB` | `#FFFFFF` | 7.35 | 3 | AA |
-| light | Dark-theme text on night plum hero | `#F4F1F7` | `#2A2140` | 13.50 | 4.5 | AA |
-| dark | Body text on page | `#F4F1F7` | `#1C1A21` | 15.40 | 4.5 | AA |
-| dark | Body text on card | `#F4F1F7` | `#26232D` | 13.80 | 4.5 | AA |
-| dark | Body text on input / soft surface | `#F4F1F7` | `#312D3A` | 11.98 | 4.5 | AA |
-| dark | Secondary text on page | `#D4CFDB` | `#1C1A21` | 11.28 | 4.5 | AA |
-| dark | Secondary text on card | `#D4CFDB` | `#26232D` | 10.10 | 4.5 | AA |
-| dark | Muted text on page | `#A9A3B2` | `#1C1A21` | 7.03 | 4.5 | AA |
-| dark | Muted text on card | `#A9A3B2` | `#26232D` | 6.30 | 4.5 | AA |
-| dark | Muted text on soft surface (placeholder, locked stamp) | `#A9A3B2` | `#312D3A` | 5.47 | 4.5 | AA |
-| dark | Link / primary text on page | `#A68FFF` | `#1C1A21` | 6.56 | 4.5 | AA |
-| dark | Link / primary text on card | `#A68FFF` | `#26232D` | 5.88 | 4.5 | AA |
-| dark | Accent text (event time overline) on card | `#FF7AA8` | `#26232D` | 6.32 | 4.5 | AA |
-| dark | Glow text on card | `#FFB54F` | `#26232D` | 8.80 | 4.5 | AA |
-| dark | Success text on card | `#3DD68C` | `#26232D` | 8.23 | 4.5 | AA |
-| dark | Warning text on card | `#F5A524` | `#26232D` | 7.56 | 4.5 | AA |
-| dark | Error text on card | `#FF6B76` | `#26232D` | 5.60 | 4.5 | AA |
-| dark | Error text on page | `#FF6B76` | `#1C1A21` | 6.25 | 4.5 | AA |
-| dark | Primary button | `#1C1A21` | `#A68FFF` | 6.56 | 4.5 | AA |
-| dark | Secondary button / soft chip | `#A68FFF` | `#3A2F5C` | 4.59 | 4.5 | AA |
-| dark | Ghost / danger button on page | `#F4F1F7` | `#1C1A21` | 15.40 | 4.5 | AA |
-| dark | Glow button (moon gradient, top) | `#221C2B` | `#FFC95C` | 10.84 | 4.5 | AA |
-| dark | Glow button (moon gradient, bottom) | `#221C2B` | `#FF7A45` | 6.40 | 4.5 | AA |
-| dark | Dark button | `#FFFFFF` | `#221C2B` | 16.55 | 4.5 | AA |
-| dark | White button | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
+| light | Tracker done dot | `#FFFFFF` | `#136B3A` | 6.58 | 3 | AA |
+| light | Tracker now dot | `#FFFFFF` | `#2457F5` | 5.59 | 3 | AA |
+| light | Tilly bubble | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
+| light | Tilly bubble, tinted (Before I book) | `#17181C` | `#DFE8FF` | 14.46 | 4.5 | AA |
+| light | Tilly name label | `#2457F5` | `#FFFFFF` | 5.59 | 4.5 | AA |
+| light | My message bubble | `#FFFFFF` | `#2457F5` | 5.59 | 4.5 | AA |
+| light | Inactive tab label | `#676A72` | `#FFFFFF` | 5.41 | 4.5 | AA |
+| light | Active tab label | `#2457F5` | `#FFFFFF` | 5.59 | 4.5 | AA |
+| light | Segmented control, selected | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
+| light | Segmented control, idle | `#676A72` | `#ECEDF1` | 4.62 | 4.5 | AA |
+| light | Toggle on (track vs page) | `#2457F5` | `#FFFFFF` | 5.59 | 3 | AA |
+| light | Toggle off (track vs page) | `#676A72` | `#F5F6F8` | 5.00 | 3 | AA |
+| light | Toggle off (track vs card) | `#676A72` | `#FFFFFF` | 5.41 | 3 | AA |
+| light | Star rating on card | `#1B46D1` | `#FFFFFF` | 7.39 | 3 | AA |
+| light | Error icon in error state | `#BE2836` | `#FFE3E4` | 4.90 | 3 | AA |
+| light | Focus ring on page | `#2457F5` | `#F5F6F8` | 5.17 | 3 | AA |
+| light | Focus ring on card | `#2457F5` | `#FFFFFF` | 5.59 | 3 | AA |
+| light | Slider handle ring | `#2457F5` | `#FFFFFF` | 5.59 | 3 | AA |
+| light | Dark-theme text on night plum hero | `#F3F4F6` | `#17181C` | 16.12 | 4.5 | AA |
+| dark | Body text on page | `#F3F4F6` | `#17181C` | 16.12 | 4.5 | AA |
+| dark | Body text on card | `#F3F4F6` | `#202227` | 14.46 | 4.5 | AA |
+| dark | Body text on input / soft surface | `#F3F4F6` | `#2A2C32` | 12.68 | 4.5 | AA |
+| dark | Secondary text on page | `#D3D6DC` | `#17181C` | 12.18 | 4.5 | AA |
+| dark | Secondary text on card | `#D3D6DC` | `#202227` | 10.93 | 4.5 | AA |
+| dark | Muted text on page | `#9EA2AA` | `#17181C` | 6.93 | 4.5 | AA |
+| dark | Muted text on card | `#9EA2AA` | `#202227` | 6.22 | 4.5 | AA |
+| dark | Muted text on soft surface (placeholder, locked stamp) | `#9EA2AA` | `#2A2C32` | 5.45 | 4.5 | AA |
+| dark | Link / primary text on page | `#93B2FF` | `#17181C` | 8.49 | 4.5 | AA |
+| dark | Link / primary text on card | `#93B2FF` | `#202227` | 7.62 | 4.5 | AA |
+| dark | Accent text (event time overline) on card | `#D585F5` | `#202227` | 6.44 | 4.5 | AA |
+| dark | Glow text on card | `#93B2FF` | `#202227` | 7.62 | 4.5 | AA |
+| dark | Success text on card | `#4CD483` | `#202227` | 8.38 | 4.5 | AA |
+| dark | Warning text on card | `#FFB547` | `#202227` | 9.06 | 4.5 | AA |
+| dark | Error text on card | `#FF6B70` | `#202227` | 5.75 | 4.5 | AA |
+| dark | Error text on page | `#FF6B70` | `#17181C` | 6.41 | 4.5 | AA |
+| dark | Primary button | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Secondary button / soft chip | `#93B2FF` | `#1D2747` | 7.01 | 4.5 | AA |
+| dark | Ghost / danger button on page | `#F3F4F6` | `#17181C` | 16.12 | 4.5 | AA |
+| dark | Glow button (moon gradient, top) | `#17181C` | `#6690FF` | 5.91 | 4.5 | AA |
+| dark | Glow button (moon gradient, bottom) | `#17181C` | `#4F7DFF` | 4.82 | 4.5 | AA |
+| dark | Dark button | `#FFFFFF` | `#17181C` | 17.74 | 4.5 | AA |
+| dark | White button | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
 | dark | WhatsApp / M-Pesa button | `#FFFFFF` | `#1D8248` | 4.84 | 4.5 | AA |
-| dark | Selected chip | `#1C1A21` | `#A68FFF` | 6.56 | 4.5 | AA |
-| dark | New / Live badge | `#1C1A21` | `#FF7AA8` | 7.06 | 4.5 | AA |
-| dark | Glow badge (Deal, Tilly's pick) | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| dark | Dusk badge (Found) | `#A68FFF` | `#3A2F5C` | 4.59 | 4.5 | AA |
-| dark | Success badge (Verified) | `#3DD68C` | `#173A2C` | 6.67 | 4.5 | AA |
-| dark | Warning badge (Unconfirmed) | `#F5A524` | `#3D2E14` | 6.43 | 4.5 | AA |
-| dark | Error badge | `#FF6B76` | `#45222A` | 5.03 | 4.5 | AA |
-| dark | Promo badge (Not claimed) | `#A9A3B2` | `#312D3A` | 5.47 | 4.5 | AA |
-| dark | Glass badge over the darkest art | `#FFFFFF` | `#1C1A21B3` | 16.65 | 4.5 | AA |
-| dark | Glass badge over the lightest art | `#FFFFFF` | `#1C1A21B3` | 7.97 | 4.5 | AA |
-| dark | White badge over art | `#221C2B` | `#FFFFFF` | 16.55 | 4.5 | AA |
-| dark | Freshness pill | `#3DD68C` | `#173A2C` | 6.67 | 4.5 | AA |
-| dark | Stale freshness | `#F5A524` | `#1C1A21` | 8.44 | 4.5 | AA |
-| dark | Credential pill (Claimed) | `#A68FFF` | `#3A2F5C` | 4.59 | 4.5 | AA |
-| dark | Warning notice text | `#F4F1F7` | `#3D2E14` | 11.74 | 4.5 | AA |
-| dark | Success notice text | `#F4F1F7` | `#173A2C` | 11.19 | 4.5 | AA |
-| dark | Dusk notice text | `#F4F1F7` | `#3A2F5C` | 10.78 | 4.5 | AA |
-| dark | Plain notice text | `#D4CFDB` | `#312D3A` | 8.77 | 4.5 | AA |
-| dark | Error notice text | `#F4F1F7` | `#45222A` | 12.39 | 4.5 | AA |
-| dark | Warning notice icon | `#F5A524` | `#3D2E14` | 6.43 | 3 | AA |
-| dark | Error notice icon | `#FF6B76` | `#45222A` | 5.03 | 3 | AA |
-| dark | Huddle idle button | `#F4F1F7` | `#312D3A` | 11.98 | 4.5 | AA |
-| dark | Huddle In selected | `#1C1A21` | `#FF7AA8` | 7.06 | 4.5 | AA |
-| dark | Huddle Maybe selected | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| dark | Huddle Pass selected | `#1C1A21` | `#F4F1F7` | 15.40 | 4.5 | AA |
-| dark | Round In button icon | `#1C1A21` | `#FF7AA8` | 7.06 | 3 | AA |
-| dark | Round Maybe icon | `#FFB54F` | `#26232D` | 8.80 | 3 | AA |
-| dark | Text on night plum | `#FFFFFF` | `#2A2140` | 15.11 | 4.5 | AA |
+| dark | Selected chip | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | New / Live badge | `#17181C` | `#D585F5` | 7.18 | 4.5 | AA |
+| dark | Glow badge (Deal, Tilly's pick) | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Dusk badge (Found) | `#93B2FF` | `#1D2747` | 7.01 | 4.5 | AA |
+| dark | Success badge (Verified) | `#4CD483` | `#173A2C` | 6.59 | 4.5 | AA |
+| dark | Warning badge (Unconfirmed) | `#FFB547` | `#3D2E14` | 7.47 | 4.5 | AA |
+| dark | Error badge | `#FF6B70` | `#45222A` | 5.01 | 4.5 | AA |
+| dark | Promo badge (Not claimed) | `#9EA2AA` | `#2A2C32` | 5.45 | 4.5 | AA |
+| dark | Glass badge over the darkest art | `#FFFFFF` | `#1C1A21B3` | 17.41 | 4.5 | AA |
+| dark | Glass badge over the lightest art | `#FFFFFF` | `#1C1A21B3` | 10.59 | 4.5 | AA |
+| dark | White badge over art | `#17181C` | `#FFFFFF` | 17.74 | 4.5 | AA |
+| dark | Freshness pill | `#4CD483` | `#173A2C` | 6.59 | 4.5 | AA |
+| dark | Stale freshness | `#FFB547` | `#17181C` | 10.10 | 4.5 | AA |
+| dark | Credential pill (Claimed) | `#93B2FF` | `#1D2747` | 7.01 | 4.5 | AA |
+| dark | Warning notice text | `#F3F4F6` | `#3D2E14` | 11.93 | 4.5 | AA |
+| dark | Success notice text | `#F3F4F6` | `#173A2C` | 11.37 | 4.5 | AA |
+| dark | Dusk notice text | `#F3F4F6` | `#1D2747` | 13.31 | 4.5 | AA |
+| dark | Plain notice text | `#D3D6DC` | `#2A2C32` | 9.58 | 4.5 | AA |
+| dark | Error notice text | `#F3F4F6` | `#45222A` | 12.59 | 4.5 | AA |
+| dark | Warning notice icon | `#FFB547` | `#3D2E14` | 7.47 | 3 | AA |
+| dark | Error notice icon | `#FF6B70` | `#45222A` | 5.01 | 3 | AA |
+| dark | Huddle idle button | `#F3F4F6` | `#2A2C32` | 12.68 | 4.5 | AA |
+| dark | Huddle In selected | `#17181C` | `#D585F5` | 7.18 | 4.5 | AA |
+| dark | Huddle Maybe selected | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Huddle Pass selected | `#17181C` | `#F3F4F6` | 16.12 | 4.5 | AA |
+| dark | Round In button icon | `#17181C` | `#D585F5` | 7.18 | 3 | AA |
+| dark | Round Maybe icon | `#93B2FF` | `#202227` | 7.62 | 3 | AA |
+| dark | Text on night plum | `#FFFFFF` | `#17181C` | 17.74 | 4.5 | AA |
 | dark | Text on night gradient end | `#FFFFFF` | `#4A2A90` | 10.37 | 4.5 | AA |
-| dark | Deadline badge on plan card | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| dark | Stamp: Glow | `#221C2B` | `#FFB54F` | 9.44 | 4.5 | AA |
-| dark | Stamp: Flare | `#221C2B` | `#FF4F8B` | 5.31 | 4.5 | AA |
-| dark | Stamp: Dusk | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
-| dark | Stamp: Verified | `#FFFFFF` | `#0E7A50` | 5.36 | 4.5 | AA |
+| dark | Deadline badge on plan card | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Stamp: Glow | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Stamp: Flare | `#17181C` | `#D585F5` | 7.18 | 4.5 | AA |
+| dark | Stamp: Dusk | `#FFFFFF` | `#2457F5` | 5.59 | 4.5 | AA |
+| dark | Stamp: Verified | `#FFFFFF` | `#1A7F46` | 5.04 | 4.5 | AA |
 | dark | Avatar initial on #5B2EDB | `#FFFFFF` | `#5B2EDB` | 7.35 | 4.5 | AA |
 | dark | Avatar initial on #C8245F | `#FFFFFF` | `#C8245F` | 5.42 | 4.5 | AA |
 | dark | Avatar initial on #0E7A50 | `#FFFFFF` | `#0E7A50` | 5.36 | 4.5 | AA |
@@ -156,22 +156,22 @@ Result: **all pass** (168 checks).
 | dark | Avatar initial on #4A2A90 | `#FFFFFF` | `#4A2A90` | 10.37 | 4.5 | AA |
 | dark | Avatar initial on #A35400 | `#FFFFFF` | `#A35400` | 5.49 | 4.5 | AA |
 | dark | Avatar initial on #2A2140 | `#FFFFFF` | `#2A2140` | 15.11 | 4.5 | AA |
-| dark | Tracker done dot | `#1C1A21` | `#3DD68C` | 9.18 | 3 | AA |
-| dark | Tracker now dot | `#1C1A21` | `#A68FFF` | 6.56 | 3 | AA |
-| dark | Tilly bubble | `#F4F1F7` | `#26232D` | 13.80 | 4.5 | AA |
-| dark | Tilly bubble, tinted (Before I book) | `#F4F1F7` | `#3A2F5C` | 10.78 | 4.5 | AA |
-| dark | Tilly name label | `#A68FFF` | `#26232D` | 5.88 | 4.5 | AA |
-| dark | My message bubble | `#1C1A21` | `#A68FFF` | 6.56 | 4.5 | AA |
-| dark | Inactive tab label | `#A9A3B2` | `#26232D` | 6.30 | 4.5 | AA |
-| dark | Active tab label | `#A68FFF` | `#26232D` | 5.88 | 4.5 | AA |
-| dark | Segmented control, selected | `#F4F1F7` | `#26232D` | 13.80 | 4.5 | AA |
-| dark | Segmented control, idle | `#A9A3B2` | `#312D3A` | 5.47 | 4.5 | AA |
-| dark | Toggle on (track vs page) | `#A68FFF` | `#26232D` | 5.88 | 3 | AA |
-| dark | Toggle off (track vs page) | `#A9A3B2` | `#1C1A21` | 7.03 | 3 | AA |
-| dark | Toggle off (track vs card) | `#A9A3B2` | `#26232D` | 6.30 | 3 | AA |
-| dark | Star rating on card | `#FFB54F` | `#26232D` | 8.80 | 3 | AA |
-| dark | Error icon in error state | `#FF6B76` | `#45222A` | 5.03 | 3 | AA |
-| dark | Focus ring on page | `#A68FFF` | `#1C1A21` | 6.56 | 3 | AA |
-| dark | Focus ring on card | `#A68FFF` | `#26232D` | 5.88 | 3 | AA |
-| dark | Slider handle ring | `#A68FFF` | `#26232D` | 5.88 | 3 | AA |
-| dark | Dark-theme text on night plum hero | `#F4F1F7` | `#2A2140` | 13.50 | 4.5 | AA |
+| dark | Tracker done dot | `#17181C` | `#4CD483` | 9.34 | 3 | AA |
+| dark | Tracker now dot | `#17181C` | `#93B2FF` | 8.49 | 3 | AA |
+| dark | Tilly bubble | `#F3F4F6` | `#202227` | 14.46 | 4.5 | AA |
+| dark | Tilly bubble, tinted (Before I book) | `#F3F4F6` | `#1D2747` | 13.31 | 4.5 | AA |
+| dark | Tilly name label | `#93B2FF` | `#202227` | 7.62 | 4.5 | AA |
+| dark | My message bubble | `#17181C` | `#93B2FF` | 8.49 | 4.5 | AA |
+| dark | Inactive tab label | `#9EA2AA` | `#202227` | 6.22 | 4.5 | AA |
+| dark | Active tab label | `#93B2FF` | `#202227` | 7.62 | 4.5 | AA |
+| dark | Segmented control, selected | `#F3F4F6` | `#202227` | 14.46 | 4.5 | AA |
+| dark | Segmented control, idle | `#9EA2AA` | `#2A2C32` | 5.45 | 4.5 | AA |
+| dark | Toggle on (track vs page) | `#93B2FF` | `#202227` | 7.62 | 3 | AA |
+| dark | Toggle off (track vs page) | `#9EA2AA` | `#17181C` | 6.93 | 3 | AA |
+| dark | Toggle off (track vs card) | `#9EA2AA` | `#202227` | 6.22 | 3 | AA |
+| dark | Star rating on card | `#93B2FF` | `#202227` | 7.62 | 3 | AA |
+| dark | Error icon in error state | `#FF6B70` | `#45222A` | 5.01 | 3 | AA |
+| dark | Focus ring on page | `#93B2FF` | `#17181C` | 8.49 | 3 | AA |
+| dark | Focus ring on card | `#93B2FF` | `#202227` | 7.62 | 3 | AA |
+| dark | Slider handle ring | `#93B2FF` | `#202227` | 7.62 | 3 | AA |
+| dark | Dark-theme text on night plum hero | `#F3F4F6` | `#17181C` | 16.12 | 4.5 | AA |

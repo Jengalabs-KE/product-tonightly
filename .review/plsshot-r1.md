@@ -35,5 +35,20 @@ Not findings, noted for the store task: pictures are renders of the web build, n
 bar, no native map), and the iPad set is the phone layout stretched. The builder disclosed both. A simulator
 pass on the Mac before upload is still needed, as the hand-over says.
 
-Tests: pending (filled in below after the run)
+What ran (this session, from the tip of oracle/plsshot, ba7c748c):
+- `timeout 900 pnpm install --frozen-lockfile --config.strict-dep-builds=false`: exit 0.
+- `timeout 900 pnpm --filter "@tonightly/mobile^..." build`: analytics, huddle-engine, geo, fixtures: Done.
+- `timeout 900 pnpm --filter @tonightly/mobile exec vitest run test/store-shots.test.ts`:
+  `Test Files  1 passed (1)` / `Tests  26 passed (26)`.
+- `timeout 900 pnpm --filter @tonightly/mobile typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): no errors.
+- Extra, to check "runs from a clean checkout": `pnpm --filter @tonightly/mobile build:web` ("Exported: dist"), then
+  `pnpm --filter @tonightly/mobile store:shots --port 5185 --out <scratch folder>` with no `CHROMIUM_PATH` set:
+  exit 0, "store shots: 20 files, all the declared size with no alpha channel". It found the browser through the
+  Linux fallback path, so finding 2 stands for the Mac only. Server stopped on its own at the end.
+  I looked at android-phone 03-place, 05-plan-vote and 07-me: made-up venues, first names and initials only, no
+  phone number, website, handle other than the app's own `@amani.ke`, photo of a person, or test wording.
+- Not run: the whole mobile suite (out of scope for a review; the builder's run shows 3 failures in
+  `src/features/party`, outside this diff), `--dark`, and a second run for byte-identical output.
+
+Tests: pass
 Verdict: minors only

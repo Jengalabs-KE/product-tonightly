@@ -12,6 +12,21 @@ export async function createAccount(tx: Tx, a: { kind: "member" | "guest"; first
   return id;
 }
 
+/**
+ * True when the account holds any staff role or any venue role: a staff_roles row, a venue_staff row,
+ * a venue claim that is pending or verified, or a place it has claimed. The reviewer login uses it
+ * to refuse such an account, so a code that is shared with the app stores can never open a
+ * privileged one, even if someone grants it a role by mistake.
+ */
+export async function holdsPrivilegedRole(tx: Tx, userId: string): Promise<boolean> {
+  const [r] = await tx<{ held: boolean }[]>`
+    select (exists (select 1 from public.staff_roles where user_id = ${userId})
+         or exists (select 1 from public.venue_staff where user_id = ${userId})
+         or exists (select 1 from public.venue_claims where user_id = ${userId} and status in ('pending', 'verified'))
+         or exists (select 1 from public.places where claimed_by = ${userId})) as held`;
+  return r!.held;
+}
+
 interface MeRow {
   id: string;
   kind: "member" | "guest";

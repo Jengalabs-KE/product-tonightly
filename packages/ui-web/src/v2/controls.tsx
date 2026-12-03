@@ -39,7 +39,7 @@ export function Chip({ children, onPress, icon, selected, check, count, tilly, r
   const lead = selected && check ? "check" : icon;
   return (
     <button type="button" className={cx("chip", selected && "on", tilly && "tilly", react && "react", size === "sm" && "sm")}
-      aria-pressed={selected ?? false} disabled={disabled} data-testid={testID} onClick={onPress}>
+      aria-label={count === undefined ? undefined : `${children}, ${count}`} aria-pressed={selected ?? false} disabled={disabled} data-testid={testID} onClick={onPress}>
       {lead ? <Icon name={lead} size={size === "sm" ? 14 : 16} fill={selected && !check} /> : null}
       <span>{children}</span>
       {count === undefined ? null : <b>{count}</b>}

@@ -2,6 +2,10 @@
 
 Run it after the Overture import (python -m tonightly_ingest overture), so OSM venues can join the
 Overture places already loaded. It prints the counts: loaded, matched, new and unsure.
+
+And for opening hours: python -m tonightly_ingest.cli hours
+It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
+OSM source and credit kept. It reads the database only (no network) and prints the counts.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import match, osm, overture
+from . import hours, match, osm, overture
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -117,6 +121,30 @@ def cmd_osm(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hours(args: argparse.Namespace) -> int:
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    bbox = AREAS[args.area] if args.area else None
+    where = args.area or "every area"
+    with psycopg.connect(db_url) as conn:
+        report = hours.fill_hours(conn, bbox=bbox, dry_run=args.dry_run)
+        if args.dry_run:
+            conn.rollback()
+        else:
+            conn.commit()
+    if report.source_off:
+        print("The 'osm' source is paused or opted out: nothing was read and nothing was written.")
+        return 0
+    title = f"Map opening hours for places with none ({where})"
+    print_counts(f"{title} (dry run)" if args.dry_run else title, report.counts())
+    print(f"\nEvery value is filed under the OpenStreetMap source. Credit: {osm.ATTRIBUTION}")
+    if args.dry_run:
+        print("Dry run: nothing written to the database.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -131,6 +159,12 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     q.add_argument("--dry-run", action="store_true", help="Shape and match, but do not write to the database")
     q.set_defaults(func=cmd_osm)
+
+    h = sub.add_parser("hours", help="Give places with no hours the opening hours their OpenStreetMap record holds")
+    h.add_argument("--area", choices=sorted(AREAS), help="Only places inside this area's box (default: every place)")
+    h.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
+    h.set_defaults(func=cmd_hours)
 
     args = parser.parse_args(argv)
     return args.func(args)

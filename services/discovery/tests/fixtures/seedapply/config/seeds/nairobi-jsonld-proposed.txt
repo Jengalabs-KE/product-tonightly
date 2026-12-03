@@ -1,0 +1,8 @@
+# Fixture markup seed file (made-up).
+# A hand-kept page: it must stay, and must not be repeated in the generated block.
+https://hand-kept.example/events
+
+# seedapply:begin (generated, do not edit by hand)
+https://old-generated.example/events
+# seedapply:end
+# Another hand-kept comment after the block.

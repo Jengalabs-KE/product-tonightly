@@ -1,0 +1,24 @@
+{
+  "kind": "seed-proposal",
+  "version": 1,
+  "generated_at": "2026-12-03T09:00:00+03:00",
+  "note": "Fixture: made-up rows on .example hosts.",
+  "enabled_sources": [],
+  "row_columns": ["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status", "checked_on", "switch", "notes", "approved"],
+  "rows": [
+    {"source_name": "Finder Yes", "kind": "venue", "site_url": "https://finder-yes.example", "feed_url": "https://finder-yes.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-yes.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on", "approved": true},
+    {"source_name": "Finder Not Approved", "kind": "venue", "site_url": "https://finder-no.example", "feed_url": "https://finder-no.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-no.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "on but not approved", "approved": false},
+    {"source_name": "Finder Off", "kind": "venue", "site_url": "https://finder-off.example", "feed_url": "https://finder-off.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-off.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "off", "notes": "approved but off", "approved": true},
+    {"source_name": "Finder String True", "kind": "venue", "site_url": "https://finder-string.example", "feed_url": "https://finder-string.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-string.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved is the string true", "approved": "true"},
+    {"source_name": "Finder Number One", "kind": "venue", "site_url": "https://finder-one.example", "feed_url": "https://finder-one.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-one.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved is the number 1", "approved": 1},
+    {"source_name": "Finder No Key", "kind": "venue", "site_url": "https://finder-nokey.example", "feed_url": "https://finder-nokey.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-nokey.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "no approved key"},
+    {"source_name": "Finder Loose Switch", "kind": "venue", "site_url": "https://finder-loose.example", "feed_url": "https://finder-loose.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-loose.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "ON", "notes": "switch is not exactly on", "approved": true},
+    {"source_name": "Finder Disallowed", "kind": "venue", "site_url": "https://finder-disallowed.example", "feed_url": "https://finder-disallowed.example/feed/", "feed_type": "rss", "found_on_url": "https://finder-disallowed.example/", "robots_status": "disallowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on but robots says no", "approved": true},
+    {"source_name": "Finder Social", "kind": "venue", "site_url": "https://www.facebook.com/some.venue", "feed_url": "https://www.facebook.com/some.venue/events/feed/", "feed_type": "rss", "found_on_url": "https://www.facebook.com/some.venue", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on but a refused host", "approved": true},
+    {"source_name": "Finder Copy Of Calendar One", "kind": "venue", "site_url": "https://calendar-one.example", "feed_url": "https://CALENDAR-ONE.example/events.ics", "feed_type": "ical", "found_on_url": "https://calendar-one.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "same address as a seed-list row", "approved": true},
+    {"source_name": "Finder Calendar", "kind": "venue", "site_url": "https://finder-cal.example", "feed_url": "https://finder-cal.example/events.ics", "feed_type": "ical", "found_on_url": "https://finder-cal.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on, iCal", "approved": true},
+    {"source_name": "Finder Markup", "kind": "venue", "site_url": "https://finder-markup.example", "feed_url": "https://finder-markup.example/whats-on", "feed_type": "schema_org", "found_on_url": "https://finder-markup.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on, markup", "approved": true},
+    {"source_name": "Finder Atom", "kind": "venue", "site_url": "https://finder-atom.example", "feed_url": "https://finder-atom.example/atom.xml", "feed_type": "atom", "found_on_url": "https://finder-atom.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "on", "notes": "approved and on, Atom", "approved": true}
+  ],
+  "sites": []
+}

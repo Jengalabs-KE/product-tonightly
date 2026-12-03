@@ -1,0 +1,16 @@
+{
+  "kind": "seed-proposal",
+  "version": 1,
+  "generated_at": "2026-12-03T02:00:00+03:00",
+  "note": "Proposals only. No source is enabled by this file: every row has switch 'off' and approved false. A person or a rule approves each seed. Social handles are text only and are never fetched.",
+  "enabled_sources": [],
+  "counts": {"sites": 3, "probed": 3, "rows": 4, "rows_switched_on": 0},
+  "row_columns": ["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status", "checked_on", "switch", "notes", "approved"],
+  "rows": [
+    {"source_name": "Untouched One", "kind": "venue", "site_url": "https://untouched-one.example/", "feed_url": "https://untouched-one.example/feed/", "feed_type": "rss", "found_on_url": "https://untouched-one.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "off", "notes": "found by the seed finder (link-alternate)", "approved": false},
+    {"source_name": "Untouched Two", "kind": "venue", "site_url": "https://untouched-two.example/", "feed_url": "https://untouched-two.example/events.ics", "feed_type": "ical", "found_on_url": "https://untouched-two.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "off", "notes": "found by the seed finder (anchor)", "approved": false},
+    {"source_name": "Untouched Three", "kind": "venue", "site_url": "https://untouched-three.example/", "feed_url": "https://untouched-three.example/", "feed_type": "schema_org", "found_on_url": "https://untouched-three.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "off", "notes": "found by the seed finder (3 event blocks: jsonld)", "approved": false},
+    {"source_name": "Untouched Four", "kind": "venue", "site_url": "https://untouched-three.example/", "feed_url": "https://untouched-three.example/sitemap-events.xml", "feed_type": "sitemap", "found_on_url": "https://untouched-three.example/", "robots_status": "allowed", "checked_on": "2026-12-03", "switch": "off", "notes": "found by the seed finder (robots.txt)", "approved": false}
+  ],
+  "sites": []
+}

@@ -1,0 +1,19 @@
+source_name,kind,site_url,feed_url,feed_type,found_on_url,robots_status,checked_on,switch,notes
+Calendar One,venue,https://calendar-one.example,https://calendar-one.example/events.ics,ical,https://calendar-one.example/,allowed,2026-12-03,off,events; made-up iCal feed
+Feed One,organiser,https://www.feed-one.example,https://www.feed-one.example/feed/,rss,https://www.feed-one.example/,allowed,2026-12-03,off,events; made-up RSS feed
+Atom One,organiser,https://atom-one.example,https://atom-one.example/atom.xml,atom,https://atom-one.example/,allowed,2026-12-03,off,events; made-up Atom feed
+Markup One,venue,https://markup-one.example,https://markup-one.example/events,schema_org,https://markup-one.example/,allowed,2026-12-03,off,events; made-up Event markup
+Hand Kept Venue,venue,https://hand-kept.example,https://hand-kept.example/events/,schema_org,https://hand-kept.example/,allowed,2026-12-03,off,events; already a hand-kept line in the markup seed file
+Webcal One,venue,https://webcal-one.example,webcal://webcal-one.example/cal.ics,ical,https://webcal-one.example/,allowed,2026-12-03,off,events; a webcal address
+Blocked Feed,organiser,https://blocked-feed.example,https://blocked-feed.example/feed/,rss,https://blocked-feed.example/,disallowed,2026-12-03,off,robots.txt bars /feed/
+Other Host Feed,organiser,https://other-host.example,https://feeds.other-host.example/feed/,rss,https://other-host.example/,not checked (another host),2026-12-03,off,feed lives on another host
+Social Feed,venue,https://www.instagram.com/some.venue/,https://www.instagram.com/some.venue/feed/,rss,https://www.instagram.com/some.venue/,allowed,2026-12-03,off,a social platform
+Google Calendar,organiser,https://some-organiser.example,https://calendar.google.com/calendar/ical/made-up-id/public/basic.ics,ical,https://some-organiser.example/,allowed,2026-12-03,off,a Google host
+Opted Out Venue,venue,https://optedout.example,https://optedout.example/feed/,rss,https://optedout.example/,allowed,2026-12-03,off,the domain is on the opt-out list
+Held Ticket Site,organiser,https://www.ticketsasa.com,https://www.ticketsasa.com/events/feed/,rss,https://www.ticketsasa.com/events,allowed,2026-12-03,off,a held ticket host
+No Parser Site,organiser,https://www.meetup.com/made-up-group/,https://www.meetup.com/made-up-group/events/rss/,rss,https://www.meetup.com/made-up-group/,allowed,2026-12-03,off,a site we never read
+No Feed Row,venue,https://no-feed.example,,none,https://no-feed.example/,allowed,2026-12-03,off,no feed address
+Feed One Again,organiser,https://FEED-ONE.example,https://FEED-ONE.example/feed#top,rss,https://feed-one.example/,allowed,2026-12-03,off,the same address as Feed One
+Sitemap One,venue,https://sitemap-one.example,https://sitemap-one.example/sitemap-events.xml,sitemap,https://sitemap-one.example/,allowed,2026-12-03,off,a sitemap: no reader yet
+Json Feed,venue,https://json-feed.example,https://json-feed.example/events.json,json,https://json-feed.example/,allowed,2026-12-03,off,an unknown type
+Ftp Feed,venue,https://ftp-feed.example,ftp://ftp-feed.example/events.ics,ical,https://ftp-feed.example/,allowed,2026-12-03,off,not a web address

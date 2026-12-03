@@ -1,0 +1,18 @@
+Round: 1
+Findings: 4
+Blockers: 0
+Majors: 0
+1. [minor] infra/staging/test-staging.sh:33 Check 44 only looks for the bare name `STAGING_SEED_SIGNIN` in compose.yaml. It still passes if someone changes the default to on (`${STAGING_SEED_SIGNIN:-on}`) or hard-codes `"on"`, so it does not guard "off unless set". Suggested fix: check the exact line `STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}`, and add `absent 44 ... "$HERE/staging.env.example" '^STAGING_SEED_SIGNIN=.+'` so the env example stays empty.
+2. [minor] docs/ops/STAGING.md:16 and docs/ops/STAGING.md:36 (also infra/staging/staging.env.example:16) The runbook still says sign-in codes go only to fake `+254 000` numbers and "the code is printed in the API log", and that real numbers get no code. On staging the API never logs the code (apps/api/src/runtime.ts:13 logs it only when TONIGHTLY_ENV=local), and with the switch on any number signs in with no code. This contradicts the new paragraph at docs/ops/STAGING.md:126. Suggested fix: rewrite both table rows and the env example comment: "No SMS is sent on staging. Testers sign in with STAGING_SEED_SIGNIN=on (see step 6)."
+3. [minor] docs/ops/STAGING.md:126 (code: apps/api/src/modules/auth/otp.ts:34 and :111, outside this diff) "Use made-up numbers only" is a rule nothing enforces. With the switch on, any number from any country signs in, so on a public link (step 7) a visitor can make a staging account tied to a real person's number. That goes against "Staging has test people only" (docs/ops/STAGING.md:165) and repo rule 2 (Kenya DPA). Suggested fix: limit the seeded path to the fake range with `isFakePhone`, as the mock SMS provider already does (apps/api/src/lib/providers.ts:35), and say so in the runbook. If the API stays as it is, the runbook should at least say: do not turn the switch on together with the public link without Nilay's yes.
+4. [low] docs/ops/STAGING.md:80-91 The step 3 settings table lists every variable in .env.staging except the new `STAGING_SEED_SIGNIN`. Suggested fix: add a row: "`STAGING_SEED_SIGNIN` | `on` so testers can sign in (step 6); empty = off".
+
+Answers to the brief's Step 2 points
+- Can the switch be on outside staging? No. compose.yaml:12 hard-codes `TONIGHTLY_ENV: staging`, so .env.staging cannot change the environment. The default is empty (compose.yaml:28) and the env example leaves it empty (staging.env.example:22). The API refuses to start in production if the variable has any non-blank value, "ON", "true" or "1" included (apps/api/src/config.ts:70, and again in checkConfig at :112). In local and test it does nothing and logs a warning (config.ts:106-108, runtime.ts:18). There is no production compose file in the repo; infra/ holds only infra/staging/.
+- Can the seed path be reached or forged in production? No. Both seed branches in otp.ts (:34 start, :111 verify) go through `seedSignInActive`, which needs env = staging, and a production process with the variable set never starts. A request cannot turn it on; it comes only from the process environment. The diff holds no secret, no key value and no phone number or real account.
+- Do the runbook, env example and static check match the code? Mostly. The new runbook paragraph (STAGING.md:126) is right: any 6 digits are accepted (contracts auth.ts:52 checks the format; otp.ts:112 skips the lookup), and production refuses to start. Findings 1, 2 and 4 are the gaps. deploy.sh exports every .env.staging line before `docker compose`, so the compose interpolation does receive the switch.
+
+Note: the branch head has moved on to c9401a00 ("Staging images: install ranking's dependency..."). This round reviewed 2463497 only, as the brief says.
+
+Tests: pass
+Verdict: minors only

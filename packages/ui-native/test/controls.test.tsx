@@ -312,17 +312,47 @@ describe("screen readers on iOS (announcements)", () => {
       say.mockRestore();
     }
   });
-  it("a toast with an action stays at least 8 seconds", () => {
+  for (const [reader, min] of [[false, 8000], [true, 30000]] as const) {
+    it(`a toast with an action stays at least ${min / 1000} seconds ${reader ? "with" : "without"} a screen reader, then goes`, async () => {
+      vi.useFakeTimers();
+      const sr = vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(reader);
+      try {
+        const gone = vi.fn();
+        render(<Toast inline action="Undo" onDismiss={gone} duration={3000}>Hidden</Toast>);
+        await act(async () => {});
+        act(() => { vi.advanceTimersByTime(min - 1); });
+        expect(gone).not.toHaveBeenCalled();
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(gone).toHaveBeenCalledTimes(1);
+      } finally {
+        sr.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+  }
+  it("a toast with an action and duration 0 is kept", async () => {
     vi.useFakeTimers();
+    const sr = vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
     try {
       const gone = vi.fn();
-      render(<Toast inline action="Undo" onDismiss={gone} duration={3000}>Hidden</Toast>);
-      act(() => { vi.advanceTimersByTime(7999); });
+      render(<Toast inline action="Undo" onDismiss={gone} duration={0}>Hidden</Toast>);
+      await act(async () => {});
+      act(() => { vi.advanceTimersByTime(120000); });
       expect(gone).not.toHaveBeenCalled();
-      act(() => { vi.advanceTimersByTime(1); });
-      expect(gone).toHaveBeenCalledTimes(1);
     } finally {
+      sr.mockRestore();
       vi.useRealTimers();
+    }
+  });
+  it("a field that opens with an error does not announce it; a new error does", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    try {
+      const { rerender } = render(<Field label="Name" error="Give it a name." />);
+      expect(say).not.toHaveBeenCalled();
+      rerender(<Field label="Name" error="Too long." />);
+      expect(say).toHaveBeenLastCalledWith("Too long.");
+    } finally {
+      say.mockRestore();
     }
   });
   it("a parent that re-renders does not restart the toast's timer", () => {
@@ -340,7 +370,7 @@ describe("screen readers on iOS (announcements)", () => {
       vi.useRealTimers();
     }
   });
-  it("the switch speaks its description as a hint", () => {
+  it("the switch shows its description (spoken as the hint on iOS and Android, which the web preview drops)", () => {
     render(<Switch label="Weekend ideas" description="One note a week" checked={false} />);
     expect(screen.getByRole("switch", { name: "Weekend ideas" }).outerHTML).toContain("One note a week");
   });

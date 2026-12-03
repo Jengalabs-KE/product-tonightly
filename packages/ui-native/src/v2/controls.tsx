@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
 import { ERROR_COPY, type ErrorKind } from "../lib/copy";
 import { Button, Icon, Text, type IconName } from "./base";
 import { useHaptics } from "./haptics";
@@ -17,9 +17,11 @@ const space = tokens.space;
 
 /**
  * Say a message to VoiceOver and TalkBack. `aria-live` and `role="alert"` only speak on Android, so a part whose news
- * matters (a toast, a new field error, a stepper value) also announces itself; iOS is the launch platform.
+ * matters (a toast, a new field error, a stepper value) also announces itself; iOS is the launch platform. Android
+ * already speaks the live region, so it is skipped there to avoid saying it twice.
  */
 function announce(text: string) {
+  if (Platform.OS === "android") return;
   try {
     AccessibilityInfo.announceForAccessibility?.(text);
   } catch {
@@ -149,7 +151,7 @@ export function Field({ label, hideLabel, hint, error, icon, trailing, disabled,
   const [focus, setFocus] = useState(false);
   // Focus wins over the error ring, so a keyboard user always sees where they are.
   const ring = focus ? c.focus : error ? c.error : "transparent";
-  useEffect(() => { if (error) announce(error); }, [error]);
+  useOnChange(error, (e) => { if (e) announce(e); });
   return (
     <View style={{ gap: 6, opacity: disabled ? 0.6 : 1 }}>
       {hideLabel ? null : <Text variant="footnote" color="text-2" weight={600}>{label}</Text>}
@@ -334,7 +336,7 @@ export type ToastProps = {
   onAction?: () => void;
   /** Called when the time runs out. */
   onDismiss?: () => void;
-  /** Milliseconds on screen; 0 keeps it. Default 4 seconds; with an action at least 8, and kept while a screen reader is on. */
+  /** Milliseconds on screen; 0 keeps it. Default 4 seconds; with an action at least 8, and at least 30 while a screen reader is on. */
   duration?: number;
   /** Under the nav bar instead of above the tab bar. */
   top?: boolean;
@@ -346,6 +348,8 @@ export type ToastProps = {
 
 /** The shortest time a toast with an action stays (WCAG 2.2.1). */
 export const ACTION_TOAST_MS = 8000;
+/** The shortest time a toast with an action stays while a screen reader is on: time to swipe to Undo. */
+const READER_TOAST_MS = 30000;
 
 /** The dark pill in both themes: "Saved to Want to go · Undo". Spoken politely, never steals focus. */
 export function Toast({ children, icon = "check-circle", action, onAction, onDismiss, duration = 4000, top, bottomOffset = 108, inline }: ToastProps) {
@@ -362,8 +366,8 @@ export function Toast({ children, icon = "check-circle", action, onAction, onDis
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // With an action (Undo), give time to reach it: at least 8 seconds, and no timeout while a screen reader is on.
-  const ms = action ? (reader ? 0 : Math.max(duration, ACTION_TOAST_MS)) : duration;
+  // With an action (Undo), give time to reach it: at least 8 seconds, or 30 while a screen reader is on. 0 still keeps it.
+  const ms = action && duration ? Math.max(duration, reader ? READER_TOAST_MS : ACTION_TOAST_MS) : duration;
   useEffect(() => {
     if (!ms) return;
     const id = setTimeout(() => dismiss.current?.(), ms);

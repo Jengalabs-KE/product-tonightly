@@ -421,3 +421,26 @@ Sends every live find to the verification queue with its source, fields and conf
 | Now (no keys) | Understand "something to do Saturday afternoon with kids, outdoors, under 1,500" by rules, in English, Swahili and Sheng; answer from the store with `find_things`; re-check the top results with `check_fresh`; add open facts with `open_knowledge`; read a link you paste |
 | After Meta approval | Add what named venues and promoters posted (`social_recent`) |
 | After the search key and a model | Search the live web and read pages, 5 times a day per person; read screenshots and posters |
+
+## 6. The consent map
+
+One row for each personal signal in the plan's personalisation section (3h). "Consent" names the type in `consents` that must be granted.
+
+| Signal | Where it is kept | Used for | Consent | When consent is off | On account deletion | Row |
+| --- | --- | --- | --- | --- | --- | --- |
+| Onboarding taste | `taste_profiles` (built) | Taste score; `taste.matches` | Personalisation | Taste weighs 0; no taste reason | Deleted (built) | Built |
+| Saves, Takes, plan wins, RSVPs, hides, "not for me" | Their own tables; learned scores in `ranking.affinity`; hides in `item_hides` | Taste score; `taste.saved_similar`, `taste.been_before`. Hides always remove the item | Personalisation | Affinity is not read; no taste reason. **Hides still apply**: they are the person's own choice, not a learned signal | Affinity and hides deleted (test) | `pex32` |
+| Venues and organisers you follow or keep going to | `place_follows`; visits and plan wins; `ranking.affinity` | Taste score; `taste.follows`, `taste.been_before` | Personalisation | Not read; no reason. The follow itself stays (it is a choice) | Deleted (test) | `pex32` |
+| Friends going or saving | RSVPs, plan members and saves of people you follow (built tables) | Friends score; `friends.going`, `friends.saved` | Personalisation, **and** each friend's own sharing setting | Friends weigh 0; no friends reason. A friend who does not share is never counted, even as a number | Your rows leave every friend's counts | `pex32` |
+| What you asked Tilly (the parsed request only, never the words) | The parsed request in `agent_runs` (built). The words in `ask_texts` are never read for this | Taste score; `taste.asked` | Personalisation | Not read; no reason | Learned scores deleted (test); `agent_runs` as built | `pex32` |
+| Distance from you | Not stored for ranking: the point is used for the one request and dropped | Travel score; `distance.minutes`; `where: near_me` | Location | `near_me` falls back to the city; travel is from the chosen area | Nothing kept | Built |
+| Budget, group size | Only in the request, or in the Plan | Price fit, group fit; `price.under_budget`, `group.fits` | None beyond the request | Not applicable: used only when the person or Plan gives them | Nothing kept beyond the Plan | Built |
+
+### Rules
+
+- **The consent record is the single switch** (`pex31`). The latest `personalisation` row in `consents` decides. Saying no, or withdrawing, turns every personal signal off **in the same request**, and the order falls back to the non-personal one. `taste_profiles.personalisation` becomes a copy of the consent, kept in step by the database, and is no longer read by ranking.
+- **One switch, clearer words** (D7). The words name the new signals: saves, plans, RSVPs, friends going, what you asked Tilly. The advocate checks the words (decisions 12 and 21). `pex32` is built and tested first; it goes live only after the words are approved, under a new `wording_version`.
+- **Nothing sensitive is inferred.** Health, faith and other sensitive matters come only from what a person typed into their own profile, under the sensitive-profile consent that exists. They act only as hard limits, never as a reason or a taste score.
+- **Personal reasons stay personal.** Never on a Plan, a shared link or a vote.
+- **Deleting an account deletes the learned taste and affinity rows,** with hides and place follows. A test proves it (`pex32`).
+- **Signed-out visitors** get the non-personal order only.

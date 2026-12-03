@@ -117,7 +117,8 @@ describe("/explore with the setting unset renders what it rendered before", () =
   });
 
   it("a filtered, searched or map page does not ask for Trending now", async () => {
-    for (const sp of [{ category: "food" }, { area: "Westlands" }, { q: "test" }, { view: "map" }]) {
+    const filtered: Array<Record<string, string>> = [{ category: "food" }, { area: "Westlands" }, { q: "test" }, { view: "map" }];
+    for (const sp of filtered) {
       const html = await page(sp);
       expect(html).not.toContain("Trending now");
       expect(api.calls.map((c) => c.name)).toEqual(["searchPlaces"]);

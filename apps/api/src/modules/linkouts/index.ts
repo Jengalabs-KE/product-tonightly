@@ -22,6 +22,7 @@ import { identify } from "./visitor";
 export { resolveLinkout, safeStoredUrl, MAP_PROVIDERS, RIDE_PROVIDERS, type LinkoutRecord } from "./targets";
 export { mintVisitorToken } from "./visitor";
 export { PgLinkoutStore } from "./pg-store";
+export { linkoutRoutes } from "./contract";
 
 /**
  * Link-out tracking (plan/13 row LO).
@@ -33,8 +34,9 @@ export { PgLinkoutStore } from "./pg-store";
  *   GET /places/:placeId/linkouts?days=30   and   GET /events/:eventId/linkouts?days=30
  *       Daily counts for the place or event page: { subject, from, to, days: [{day, target, clicks}], totals }.
  *
- * What is stored (database tables in linkouts.sql; the integrator copies that file into
- * supabase/migrations): place or event, target type, day, a count. To count a person once per target
+ * What is stored (database tables in linkouts.sql; the migration
+ * supabase/migrations/20261205140000_lo_01_linkout_counts.sql holds the same SQL, and a test keeps the
+ * two equal): place or event, target type, day, a count. To count a person once per target
  * per day the store also keeps, for two days only, an HMAC (salted with API_HASH_KEY) of the day and
  * a visitor id, and of the day and the network. The visitor id is the account (signed in), else a
  * signed `v` token the API minted for the app, else a signed first-party cookie /out sets on the first
@@ -42,8 +44,8 @@ export { PgLinkoutStore } from "./pg-store";
  * visitors per listing, target and day, and its taps beyond that count once between them. The raw
  * id, device id and IP are never stored. A bad or expired token never blocks the link.
  *
- * The integrator adds one line inside buildApp in app.ts, before mountRoutes:
- *   mountLinkouts(app, deps);
+ * Mounted: buildApp in app.ts calls `mountLinkouts(app, deps)` before mountRoutes, and the route
+ * table is `linkoutRoutes` in contract.ts (`extraRouteTables.linkouts`). Mounting touches no database.
  */
 
 export interface LinkoutRecords {

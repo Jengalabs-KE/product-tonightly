@@ -3,10 +3,12 @@
  * event records come from a stub, the counts from the in-memory store. The database read of live
  * listings is covered in linkouts-db.test.ts.
  */
+import { StaffRole } from "@tonightly/contracts";
 import { Hono, type Context } from "hono";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { MemoryLinkoutStore, type LinkoutStore } from "../../../../packages/analytics/src/linkouts";
+import { LINKOUT_SUBJECTS, LINKOUT_TARGETS, MemoryLinkoutStore, type LinkoutStore } from "../../../../packages/analytics/src/linkouts";
 import { loadConfig } from "../../src/config";
 import { makeDeps, type Deps } from "../../src/deps";
 import type { Db } from "../../src/lib/db";
@@ -14,7 +16,10 @@ import { unauthorised } from "../../src/lib/errors";
 import { errorResponse } from "../../src/lib/http";
 import { MemoryStorage, MockSmsProvider, silentLogger, type IdTokenVerifier } from "../../src/lib/providers";
 import { signAccessToken } from "../../src/modules/auth/tokens";
-import { mintVisitorToken, mountLinkouts, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
+import { MAP_PROVIDERS, mintVisitorToken, mountLinkouts, RIDE_PROVIDERS, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
+import {
+  LinkoutCounts, LinkoutCountsQuery, LinkoutKind, LinkoutMap, LinkoutRide, linkoutRoutes, LinkoutTargetName, type LinkoutRouteDef,
+} from "../../src/modules/linkouts/contract";
 
 const PLACE = randomUUID();
 const EVENT = randomUUID();
@@ -368,6 +373,55 @@ describe("the read route", () => {
     await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "d1" });
     expect((await counts("places", PLACE, "?days=1")).totals.venue_site).toBe(1);
     expect((await counts("places", PLACE, "?days=90")).totals.venue_site).toBe(2);
+  });
+});
+
+describe("the wiring: migration and contract table", () => {
+  const MIGRATIONS = new URL("../../../../supabase/migrations/", import.meta.url);
+  const MIGRATION = "20261205140000_lo_01_linkout_counts.sql";
+
+  it("the migration holds the same SQL as the module's linkouts.sql", () => {
+    const moduleSql = readFileSync(new URL("../../src/modules/linkouts/linkouts.sql", import.meta.url), "utf8");
+    const migrationSql = readFileSync(new URL(MIGRATION, MIGRATIONS), "utf8");
+    expect(migrationSql).toBe(moduleSql);
+    expect(moduleSql).toContain("create table if not exists public.linkout_daily");
+    expect(moduleSql).toContain("create table if not exists public.linkout_seen");
+    // One migration only makes these tables.
+    const makes = /create table[^;]*public\.linkout_(daily|seen)/i;
+    const makers = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql") && makes.test(readFileSync(new URL(f, MIGRATIONS), "utf8")));
+    expect(makers).toEqual([MIGRATION]);
+  });
+
+  it("the contract table names the values the code takes", () => {
+    expect(LinkoutKind.options).toEqual([...LINKOUT_SUBJECTS]);
+    expect(LinkoutTargetName.options).toEqual([...LINKOUT_TARGETS]);
+    expect(LinkoutMap.options).toEqual(Object.keys(MAP_PROVIDERS));
+    expect(LinkoutRide.options).toEqual(Object.keys(RIDE_PROVIDERS));
+    expect(LinkoutCountsQuery.parse({}).days).toBe(30);
+    expect(LinkoutCountsQuery.safeParse({ days: "91" }).success).toBe(false);
+  });
+
+  it("the contract table says what the routes do: one public redirect on the read limit, two reads for any staff role", () => {
+    const table: Record<string, LinkoutRouteDef> = linkoutRoutes;
+    expect(Object.values(table).map((d) => `${d.method} ${d.path} ${d.access} ${d.limit} ${d.status}`)).toEqual([
+      "GET /out/:kind/:id/:target public read 302",
+      "GET /places/:placeId/linkouts staff read 200",
+      "GET /events/:eventId/linkouts staff read 200",
+    ]);
+    expect(linkoutRoutes.getPlaceLinkouts.staffRoles).toEqual(StaffRole.options);
+    expect(linkoutRoutes.getEventLinkouts.staffRoles).toEqual(StaffRole.options);
+  });
+
+  it("every route in the table is served, and the answers fit it", async () => {
+    const mounted = app.routes.map((r) => `${r.method} ${r.path}`).sort();
+    expect(mounted).toEqual(Object.values(linkoutRoutes).map((d) => `${d.method} ${d.path}`).sort());
+    const out = await tap(`/out/place/${PLACE}/venue_site`);
+    expect(out.status).toBe(linkoutRoutes.linkOut.status);
+    for (const path of [`/places/${PLACE}/linkouts`, `/events/${EVENT}/linkouts`]) {
+      const r = await app.request(path, { headers: STAFF });
+      expect(r.status).toBe(200);
+      expect(LinkoutCounts.safeParse(await r.json()).success, path).toBe(true);
+    }
   });
 });
 

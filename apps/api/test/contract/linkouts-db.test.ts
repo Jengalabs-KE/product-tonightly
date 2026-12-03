@@ -1,12 +1,15 @@
 /**
  * Contract tests: link-outs against the real database (live listings only, links from the record,
  * counts kept in the database, reads for staff only).
+ *
+ * This is the real wiring: `testEnv` builds the app with `buildApp`, which mounts the link-out routes
+ * with the database store, and the two tables come from the migration (test-db.sh applies it).
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LINKOUT_MAX_KEYS_PER_NETWORK } from "../../../../packages/analytics/src/linkouts";
-import { mintVisitorToken, mountLinkouts, PgLinkoutStore } from "../../src/modules/linkouts";
+import { mintVisitorToken, PgLinkoutStore } from "../../src/modules/linkouts";
+import { LinkoutCounts } from "../../src/modules/linkouts/contract";
 import { nairobi, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -14,9 +17,6 @@ let staffAuth: Record<string, string>;
 let staffId: string;
 beforeAll(async () => {
   env = await testEnv();
-  // The tables come from the module's own SQL file (the integrator copies it into supabase/migrations).
-  await env.admin.sql.unsafe(readFileSync(new URL("../../src/modules/linkouts/linkouts.sql", import.meta.url), "utf8"));
-  mountLinkouts(env.app, env.deps); // the default store: the database
   const staff = await signIn(env);
   await env.admin.sql`insert into public.staff_roles (user_id, role) values (${staff.userId}, 'ops')`;
   staffId = staff.userId;
@@ -46,7 +46,9 @@ describe("link-outs read from live listings", () => {
     expect(map.headers.get("location")).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-1\.29,36\.78$/);
     expect((await tap(`/out/event/${e1}/ticket?to=${encodeURIComponent("https://evil.example/")}`)).status).toBe(400);
 
-    const counts = (await (await read(`/events/${e1}/linkouts`)).json()) as Counts;
+    // The answer has the shape the contract table promises.
+    const counts = LinkoutCounts.parse(await (await read(`/events/${e1}/linkouts`)).json());
+    expect(counts.subject).toEqual({ kind: "event", id: e1 });
     expect(counts.totals).toEqual({ ticket: 1, venue_site: 0, directions: 1, ride: 0 });
 
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${p1!}`;
@@ -137,13 +139,41 @@ describe("counts are kept in the database", () => {
   });
 });
 
+describe("the two tables are for the API only", () => {
+  it("row-level security is on, and the app roles (signed out, signed in) can neither read nor write them", async () => {
+    const tables = ["linkout_daily", "linkout_seen"];
+    const rows = await env.admin.sql<{ name: string; rls: boolean }[]>`
+      select c.relname::text as name, c.relrowsecurity as rls from pg_class c
+       where c.relnamespace = 'public'::regnamespace and c.relname in ${env.admin.sql(tables)} order by 1`;
+    expect(rows.map((r) => ({ name: r.name, rls: r.rls }))).toEqual(tables.map((name) => ({ name, rls: true })));
+
+    const member = await signIn(env);
+    const refused = async (run: Promise<unknown>) => run.then(() => "ok", (e: { code?: string }) => e.code ?? "error");
+    for (const t of tables) {
+      for (const sql of [
+        `select 1 from public.${t}`,
+        `insert into public.${t} default values`,
+        `update public.${t} set day = day`,
+        `delete from public.${t}`,
+      ]) {
+        expect(await refused(env.deps.db.asAnon((tx) => tx.unsafe(sql))), `anon: ${sql}`).toBe("42501");
+        expect(await refused(env.deps.db.asUser(member.userId, (tx) => tx.unsafe(sql))), `signed in: ${sql}`).toBe("42501");
+      }
+      // The API's own role can read them: the refusals above are about the role, not a missing table.
+      expect(await refused(env.deps.db.service(null, (tx) => tx.unsafe(`select 1 from public.${t} limit 1`))), `service: ${t}`).toBe("ok");
+    }
+  });
+});
+
 describe("who may read the counts", () => {
   it("staff only: signed out, signed in without a role, and a revoked session are refused", async () => {
     const [p] = await seedPlaces(env, 1);
     expect((await read(`/places/${p}/linkouts`, {})).status).toBe(401);
+    expect((await read(`/events/${randomUUID()}/linkouts`, {})).status).toBe(401);
     const member = await signIn(env);
     const asMember = { authorization: `Bearer ${member.session.accessToken}` };
     expect((await read(`/places/${p}/linkouts`, asMember)).status).toBe(403);
+    expect((await read(`/events/${randomUUID()}/linkouts`, asMember)).status).toBe(403);
     expect((await read(`/places/${p}/linkouts`)).status).toBe(200);
     await env.admin.sql`update public.api_sessions set revoked_at = now() where user_id = ${staffId}`;
     expect((await read(`/places/${p}/linkouts`)).status).toBe(401);

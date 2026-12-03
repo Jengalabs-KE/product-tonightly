@@ -5,5 +5,5 @@ imports (ActionButton, Card, TextField) and plnight2's chatMine (authorLabel, is
 Tests run and result:
 - apps/mobile: tsc (both configs) and eslint pass; `vitest run src/features/night src/shell/__tests__/phone-links.test.ts`: 8 files, 133 passed
 - apps/web: tsc and eslint pass; night config: 2 files, 72 passed; src/consumer/test/chatMine.test.ts: 6 passed
-- services/notify: phone-link and templates tests (see the commit's report)
+- services/notify: phone-link and templates tests, 2 files, 22 passed
 - NOT RUN: the rest of the web and mobile suites (Mac load rules), and database tests (server)

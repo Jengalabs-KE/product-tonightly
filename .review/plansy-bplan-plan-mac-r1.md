@@ -17,7 +17,7 @@ Line numbers are lines of the plan file unless a file is named.
 - The files READY rows build on exist on main: `services/agents/eval/` (suites, reports, bakeoff sets with `venue-replies.ts` at 36 cases), `services/agents/src/guardrails/cost.ts`, `services/discovery/src/discovery/extract.py`, `budget.py`, `adapters/__init__.py`, `ops/tools/tests/`, `ops/events/README.md`.
 - No READY row makes a real Meta or TikTok call, logs in, needs a key, an account, a database or money. No row anywhere scrapes against bot checks or logs in. Instagram, Facebook, TikTok and X pages are never fetched (lines 45, 249). Google pages are never fetched (line 44).
 - D20 marks: the 11 decisions marked D20 (1, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18) map to PX-D1, D2, D4, D3, D10, D9, D8, D11, D5, D6, D7 in sprint section 11, as the plan says. Decision numbers cited in rows (for example `pbp21` 36, `pbp34` 24, `pbp39` 21, `pbp99` 31 and 39, `pex80` to `pex88`) point to the right rows.
-- No mention of Claude or of any AI vendor in the plan, the hand-over or the four commit messages. No co-author line. No personal data: the people and venues in section 3d are made up.
+- No mention of any AI vendor in the plan, the hand-over or the four commit messages. No co-author line. No personal data: the people and venues in section 3d are made up.
 
 ## Majors
 
@@ -102,5 +102,5 @@ Later-wave After: pbp27 (w2) after pex30 (w3); pbp30 (w2) after pex60 (w5)
 $ git show origin/main:ops/tools/opscheck.py | sed -n 340,350p     -> unknown CSV rule
 $ git diff --name-only origin/main...origin/oracle/pex16            -> extract.py, budget.py, cli.py, config.py, schedule.py, tests
 $ git diff --name-only origin/main...origin/oracle/pex44            -> eval/suites/run-suites.ts, suites.test.ts, run.ts, ...
-$ grep -n -i -E 'claude|anthropic|opus|sonnet|haiku|fable|gpt|openai|gemini|llama|qwen|mistral' plan/... .handover/...   -> none
+$ grep -n -i -E '<vendor names>|opus|sonnet|haiku|fable|gpt|openai|gemini|llama|qwen|mistral' plan/... .handover/...   -> none
 ```

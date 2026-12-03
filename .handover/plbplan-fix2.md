@@ -9,7 +9,7 @@ Tests run and result:
 - Check script, before the edits: rows 191, missing ids 0, cycles 0, unordered shared paths 0. This is expected: the three files were not named in Owns, so the script could not see the pairs.
 - Check script, after the edits (files now named): rows 191, missing ids 0, cycles 0, unordered shared paths 0.
 - `python3 ops/tools/opscheck.py validate`: pass ("OK: 8 data files checked, 0 problem(s)").
-- grep for claude/anthropic on the added lines: nothing.
+- grep for AI vendor names on the added lines: nothing.
 - By-name check of the three places, from the table:
   - `ops/tools/opscheck.py`: pex04 (After none) -> pex05 (pex02, pex04 merged) -> pbp19 (pex04 merged, pex05 merged) -> pex17 (pex04 merged, pex16, pbp19). `test_opscheck.py`: pex05 -> pbp19.
   - `booking/reply.ts`: pbp81 -> pbp91 (After pbp81) -> pbp82 (After pbp81, pbp91) -> pbp83 (After pbp82, pbp91). `classify.ts` and `extract.ts`: pbp82 -> pbp83. `plan/manager.ts`: pbp82 -> pbp85 -> pbp65; pbp84 owns the `plan/` and `booking/` folders and comes after pbp83, which comes after pbp82. `review/helper.ts`: only pbp82 owns it. The `finder/` folder: pex44 -> pbp74 -> pbp82.

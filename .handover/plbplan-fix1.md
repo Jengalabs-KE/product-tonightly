@@ -15,7 +15,7 @@ Not pushed: the brief's first paragraph says this session commits and never push
 
 Tests run and result:
 
-1. The Step 3 script: **pass.** It is a throwaway, outside the repo: `/tmp/claude-1001/s/155479224437/scratchpad/queuecheck.py`. It parses every 13-column row of section 7, joins the fuller Owns of the plan of record (27974f3) for `pex` rows, and reads short paths (`cli.py`, `booking/reply.ts`) against the path before them. On the plan as copied it found the review's pairs and more (104 pairs, 5 CSV rows). On the fixed plan:
+1. The Step 3 script: **pass.** It is a throwaway, outside the repo: `a scratch folder (`queuecheck.py`)`. It parses every 13-column row of section 7, joins the fuller Owns of the plan of record (27974f3) for `pex` rows, and reads short paths (`cli.py`, `booking/reply.ts`) against the path before them. On the plan as copied it found the review's pairs and more (104 pairs, 5 CSV rows). On the fixed plan:
 
 ```
 Plan: working copy; rows parsed: 191

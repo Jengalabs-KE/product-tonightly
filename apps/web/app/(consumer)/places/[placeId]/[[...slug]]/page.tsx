@@ -15,6 +15,8 @@ import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib
 import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
+import { placeRatings, placeTakes } from "../../../_lib/takes";
+import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 
 export const revalidate = 600;
 
@@ -65,7 +67,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now) : null;
   const week = parseHours(place.hours);
   const today = cityParts(now).dow;
-  const { value: ev } = await orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] });
+  const [{ value: ev }, takes, ratings] = await Promise.all([
+    orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
+    placeTakes(place.id),
+    placeRatings(place.id),
+  ]);
   const art = artFor(place.category, place.subcategory);
   const v = artVariant(place.id);
   const price = priceLine(place);
@@ -171,10 +177,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
 
           <section aria-labelledby="ratings-h">
             <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>
-            <div className="c-ratings" style={{ marginTop: "0.75rem" }}>
-              <div className="c-rating"><Text variant="caption" color="muted" as="p">Friends</Text><Text variant="label" as="p">No takes from friends yet</Text></div>
-              <div className="c-rating"><Text variant="caption" color="muted" as="p">Tonightly</Text><Text variant="label" as="p">No takes yet</Text></div>
-            </div>
+            <RatingsRows ratings={ratings.ratings} failed={ratings.failed} />
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We show each source on its own, never blended.</Text>
           </section>
 
@@ -183,7 +186,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             tabs={[
               { key: "overview", label: "Overview", panel: overview },
               { key: "menu", label: "Menu", panel: <EmptyState kind="no-results" title="No menu yet." body="Menus and allergy info appear when the venue adds them or our team checks them. We never guess allergens." /> },
-              { key: "reviews", label: "Takes", panel: <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. Write one in the app." /> },
+              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} failed={takes.failed} /> },
               {
                 key: "events",
                 label: `Events${ev.events.length ? ` (${ev.events.length})` : ""}`,

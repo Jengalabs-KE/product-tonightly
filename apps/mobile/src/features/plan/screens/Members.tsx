@@ -149,7 +149,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
             <View style={{ padding: 14, gap: 12 }}>
               <Text variant="body" testID="invite-text">{msg}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 14, backgroundColor: c["surface-2"] }}>
-                <AppIcon size={44} />
+                <View accessible role="img" aria-label="Plansy app icon"><View aria-hidden><AppIcon size={44} /></View></View>
                 <View style={{ flex: 1 }}>
                   <Text variant="label" truncate>{planTitle(plan)}</Text>
                   <Text variant="caption" color="muted" truncate>{planLink(plan.linkCode).replace(/^https?:\/\//, "")}</Text>

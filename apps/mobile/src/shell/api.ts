@@ -55,7 +55,7 @@ export function isNetworkError(e: unknown): boolean {
 
 /** A sentence that is safe to show for any failed call. The API's own messages are plain English. */
 export function messageFor(e: unknown): string {
-  if (isNetworkError(e)) return "We can't reach Tonightly right now. Check your connection and try again.";
+  if (isNetworkError(e)) return "We can't reach Plansy right now. Check your connection and try again.";
   if (e instanceof ApiCallError) {
     if (e.code === "rate_limited") {
       const s = e.retryAfterSeconds;

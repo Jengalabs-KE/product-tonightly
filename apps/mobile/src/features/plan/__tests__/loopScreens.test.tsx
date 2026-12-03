@@ -310,8 +310,8 @@ describe("hold sheet, booking words and the night (with the clock set)", () => {
     expect(id("hold-venue").textContent).toBe(venue);
     expect(id("hold-when").textContent).toBe("3 people · 7:30pm");
     expect(id("hold-msg-hold").textContent).toBe(`Hello, this is Plansy's booking assistant (an AI), booking for our customer Amani. Could you hold a table for 3 on Fri 11 Dec at 7:30pm? We will confirm by 1:20pm. Ref ${ref}. Reply YES, NO or another time.`);
-    expect(id("hold-msg-confirm").textContent).toBe(`Hello again from Plansy's booking assistant (an AI). Please confirm the table for 3 on Fri 11 Dec at 7:30pm for Amani. Ref ${ref}. Thank you.`);
-    expect(id("hold-msg-release").textContent).toBe(`Hello again from Plansy's booking assistant (an AI). Amani's group no longer needs the table for 3 on Fri 11 Dec at 7:30pm. Please release it. Ref ${ref}. Thank you for holding it.`);
+    expect(id("hold-msg-confirm").textContent).toBe(`Confirming Amani's table for 3 on Fri 11 Dec at 7:30pm, ref ${ref}. Thank you.`);
+    expect(id("hold-msg-release").textContent).toBe(`We no longer need the table held for Amani on Fri 11 Dec at 7:30pm, ref ${ref}. Thank you for holding it.`);
     expect(id("hold-msg-extend").textContent).toBe(`Hello from Plansy's booking assistant (an AI). May we confirm by 1:50pm instead of 1:20pm? Ref ${ref}. Reply YES or NO.`);
     expect(id("hold-sheet").textContent).toContain("Nothing is sent without you.");
     fireEvent.click(id("hold-ask"));

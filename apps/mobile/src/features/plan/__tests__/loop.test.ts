@@ -155,6 +155,10 @@ describe("plan/12 section 4: a screen state for every row that reaches the phone
     expect(c?.kind).toBe("walk_ins");
     expect(c?.line).toContain("Nyama Mama");
   });
+  it("row 21 (K13): a booked plan with no booking view on this phone shows no walk-in card", () => {
+    const cs = cardsFor(input({ plan: plan({ status: "booked" }), now: TABLE - HOUR, booking: null, walkIns: ["Nyama Mama"] }));
+    expect(kinds(cs)).not.toContain("walk_ins");
+  });
   row(22, "the night happens, the app is not told: \"Did you go?\"", () => {
     const c = forRow(cardsFor(input({ plan: plan({ status: "booked" }), now: TABLE + 4 * HOUR, booking: booking({ state: "confirmed" }) })), 22);
     expect(c?.title).toBe("Did you go?");
@@ -285,13 +289,23 @@ describe("the hold sheet, word for word (31a)", () => {
   });
   it("the hold, confirm, release, extend and cancel messages are fixed templates", () => {
     const ref = facts.ref;
-    expect(ref).toMatch(/^PLS-[A-Z2-9]{4}$/);
+    expect(ref).toMatch(/^TNL-[A-Z2-9]{4}$/);
     const m = holdMessages(facts);
     expect(m.hold).toBe(`Hello, this is Plansy's booking assistant (an AI), booking for our customer Amani. Could you hold a table for 6 on Fri 11 Dec at 7:30pm? We will confirm by 3:20pm. Ref ${ref}. Reply YES, NO or another time.`);
-    expect(m.confirm).toBe(`Hello again from Plansy's booking assistant (an AI). Please confirm the table for 6 on Fri 11 Dec at 7:30pm for Amani. Ref ${ref}. Thank you.`);
-    expect(m.release).toBe(`Hello again from Plansy's booking assistant (an AI). Amani's group no longer needs the table for 6 on Fri 11 Dec at 7:30pm. Please release it. Ref ${ref}. Thank you for holding it.`);
+    // plan/12 2.2: the venue hears "Confirming ...", not a request.
+    expect(m.confirm).toBe(`Confirming Amani's table for 6 on Fri 11 Dec at 7:30pm, ref ${ref}. Thank you.`);
+    expect(m.confirm).toMatch(/^Confirming /);
+    expect(m.release).toBe(`We no longer need the table held for Amani on Fri 11 Dec at 7:30pm, ref ${ref}. Thank you for holding it.`);
     expect(m.extend).toBe(`Hello from Plansy's booking assistant (an AI). May we confirm by 3:50pm instead of 3:20pm? Ref ${ref}. Reply YES or NO.`);
     expect(m.cancel).toBe(`Hello again from Plansy's booking assistant (an AI). We need to cancel the table for 6 on Fri 11 Dec at 7:30pm for Amani. Ref ${ref}. Sorry for the change, and thank you.`);
+  });
+  it("plan/12 1.6 worked example: table 8pm, plan made 1pm, 4pm and 6:30pm gives Yes, Yes, No (inside 2 hours)", () => {
+    const table = Date.parse("2026-12-11T17:00:00Z"); // 8:00pm Nairobi, a Friday
+    const mk = (cutoffNairobi: string) => plan({ proposedWindow: { start: new Date(table).toISOString(), end: new Date(table + 2 * HOUR).toISOString() } }, { cutoff: new Date(Date.parse(`2026-12-11T${cutoffNairobi}:00+03:00`)).toISOString() });
+    const at = (c: string) => Date.parse(`2026-12-11T${c}:00+03:00`) - 10 * MIN;
+    expect(holdOffer({ plan: mk("15:00"), now: at("15:00"), hasBooking: false })).toMatchObject({ ok: true, confirmBy: Date.parse("2026-12-11T15:20:00+03:00") });
+    expect(holdOffer({ plan: mk("17:30"), now: at("17:30"), hasBooking: false })).toMatchObject({ ok: true, confirmBy: Date.parse("2026-12-11T17:50:00+03:00") });
+    expect(holdOffer({ plan: mk("18:50"), now: at("18:50"), hasBooking: false })).toEqual({ ok: false, why: "too_late" });
   });
   it("no message promises payment or asks for a card", () => {
     for (const msg of Object.values(holdMessages(facts))) expect(msg).not.toMatch(/pay|deposit|card|M-Pesa/i);

@@ -203,7 +203,10 @@ export function bookingWords(i: {
 
 // The hold sheet (31a): K7 and the later messages, word for word ---------------------------------------
 
-/** A reference that is the same on the sheet and in every message: PLS- and four letters from the plan. */
+/**
+ * A stand-in reference in the server's shape (TNL- and four characters, as `Booking.code`), used only while
+ * the desk runs in test mode on this phone. Once the live port lands, the code comes from the booking.
+ */
 export function holdRef(planId: string): string {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let h = 2166136261;
@@ -213,7 +216,7 @@ export function holdRef(planId: string): string {
     s += a[h % a.length];
     h = Math.imul(h, 1103515245) + 12345 >>> 0;
   }
-  return `PLS-${s}`;
+  return `TNL-${s}`;
 }
 
 export interface HoldFacts {
@@ -235,8 +238,9 @@ export function holdMessages(f: HoldFacts) {
   const when = `${dayAt(f.slot)} at ${clockAt(f.slot)}`;
   return {
     hold: `Hello, this is ${APP_NAME}'s booking assistant (an AI), booking for our customer ${f.name}. Could you hold a table for ${f.headCount} on ${when}? We will confirm by ${clockAt(f.confirmBy)}. Ref ${f.ref}. Reply YES, NO or another time.`,
-    confirm: `Hello again from ${APP_NAME}'s booking assistant (an AI). Please confirm the table for ${f.headCount} on ${when} for ${f.name}. Ref ${f.ref}. Thank you.`,
-    release: `Hello again from ${APP_NAME}'s booking assistant (an AI). ${f.name}'s group no longer needs the table for ${f.headCount} on ${when}. Please release it. Ref ${f.ref}. Thank you for holding it.`,
+    // Worded as plan/12 2.2: the venue hears "confirming", and "we no longer need the table held".
+    confirm: `Confirming ${f.name}'s table for ${f.headCount} on ${when}, ref ${f.ref}. Thank you.`,
+    release: `We no longer need the table held for ${f.name} on ${when}, ref ${f.ref}. Thank you for holding it.`,
     extend: `Hello from ${APP_NAME}'s booking assistant (an AI). May we confirm by ${clockAt(f.laterBy)} instead of ${clockAt(f.confirmBy)}? Ref ${f.ref}. Reply YES or NO.`,
     cancel: `Hello again from ${APP_NAME}'s booking assistant (an AI). We need to cancel the table for ${f.headCount} on ${when} for ${f.name}. Ref ${f.ref}. Sorry for the change, and thank you.`,
   };
@@ -249,7 +253,7 @@ export const HOLD_SHEET = {
   notNow: "Not now",
   nothingSent: "Nothing is sent without you. Your tap sends the first message, and lets us send the confirm and the release below, only inside these limits: this place, this time, and a head count within 1.",
   confirmBy: (t: string) => `Confirm by ${t}`,
-  later: "The messages that may follow, word for word:",
+  later: "Drafts of the messages that may follow. The reference and times are filled in when the desk sends them:",
   labels: { hold: "Sent now", confirm: "Sent if the plan locks on this place", release: "Sent if the plan goes elsewhere, is cancelled or moved, or time runs out", extend: "Sent only if you ask for more time", cancel: "Sent if fewer than 2 are in at 2 hours before and nobody answers" },
   stop: "Stop holding",
   why: {

@@ -6,7 +6,7 @@
  * What a guest never gets: another plan, a phone number, a last name, a member's id, who voted what.
  * The card holds first names of people who are in, group totals and the guest's own answers.
  */
-import type { ErrorCode, GuestPlanCard } from "@tonightly/contracts";
+import type { GuestPlanCard } from "@tonightly/contracts";
 import { sha256 } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -16,12 +16,8 @@ const LINK_CODE = /^[A-Za-z0-9_-]{6,16}$/;
 /** A guest token is `gst_` and 32 URL-safe characters (lib/crypto `token("gst", 24)`). */
 const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
 
-// `link_gone` and `guest_token_invalid` are not in the shared ErrorCode list yet (common.ts is not
-// this part's file); the page reads them as plain strings in the error body.
-const guestCode = (c: "link_gone" | "guest_token_invalid") => c as unknown as ErrorCode;
-
-export const gone = () => new ApiError(404, guestCode("link_gone"), "This link is not working any more.");
-export const badToken = () => new ApiError(401, guestCode("guest_token_invalid"), "This browser is not on this plan.");
+export const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
+export const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
 export const closed = () => new ApiError(409, "plan_closed", "This plan is decided. Answers are closed.");
 
 type Value = "in" | "maybe" | "pass";
@@ -40,7 +36,7 @@ export interface PlanRow {
   deadline: Date | null;
   organiser: string | null;
   decidedPitchId: string | null;
-  settings: { anyone_with_link?: boolean; approval_needed?: boolean };
+  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string };
   maxMembers: number;
   linkResetAt: Date | null;
 }
@@ -69,7 +65,8 @@ export const takesAnswers = (p: Pick<PlanRow, "status" | "shape">): boolean =>
 
 /**
  * The plan a link names. Not a valid code, no such plan, a party, a draft, cancelled, expired or
- * over, or the link switched off: all the same 404. `forUpdate` locks the plan row, so a change
+ * over, a plan that is not on the group loop (`settings.loop` is not 'v2'), or the link switched
+ * off: all the same 404. `forUpdate` locks the plan row, so a change
  * cannot slip in beside a lock.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
@@ -81,7 +78,7 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise
            p.deadline, u.first_name as organiser, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
-  if (!p || !READABLE.includes(p.status) || p.settings.anyone_with_link !== true) throw gone();
+  if (!p || !READABLE.includes(p.status) || p.settings.anyone_with_link !== true || p.settings.loop !== "v2") throw gone();
   return p;
 }
 

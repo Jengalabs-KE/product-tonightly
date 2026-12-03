@@ -37,21 +37,24 @@ Self-check against the brief:
 - This hand-over says `Status: finished` and is pushed.
 
 Differences from the page's contract and from `oracle/pguest` (carried from attempt 2, not changed):
-- Error codes `link_gone` and `guest_token_invalid` are sent as the page expects but are not in `ErrorCode` in `packages/contracts/src/common.ts` (not this part's file). They are cast in `card.ts`; drop the cast once pguest's `common.ts` lands. With the typed client an unknown code reads as `internal`, so my tests check these two with raw requests.
-- `oracle/pguest` holds a second implementation of the same paths (`modules/guests`, `contracts/src/guests.ts`). Mine uses different names (`guestPlan*` routes, `modules/guest`) but the same paths, so merging both fails the route-table test. Merge exactly one. Extra rules in mine: link off stops tokens on every call, a closed plan refuses join too, pitches must be active, bad token header is 401 on reads too, tokens from before a link reset die, a join limit per address (20 per hour), plan row locked before changes, held (unapproved) guests do not count, an out guest's `mine` is hidden, the winner's `why` line is read from the stored result.
+- Error codes `link_gone` and `guest_token_invalid` are now in `ErrorCode` (fix1); the cast in `card.ts` is gone and the typed client reads them as themselves.
+- `oracle/pguest` holds a second implementation of the same paths (`modules/guests`, `contracts/src/guests.ts`). Mine uses different names (`guestPlan*` routes, `modules/guest`) but the same paths, so merging both fails the route-table test. Merge exactly one. Extra rules in mine: link off stops tokens on every call, a closed plan refuses join too, pitches must be active, bad token header is 401 on reads too, tokens from before a link reset die, a join limit per plan (20 per hour, fix1; it replaced the per-address limit), a join on an approval-needed plan is refused (fix1), a plan not on the group loop is `link_gone` (fix1), plan row locked before changes, held (unapproved) guests do not count, an out guest's `mine` is hidden, the winner's `why` line is read from the stored result.
 - Deliberate departure from "closed plan refuses every write": an RSVP plan (one place) is locked from the moment it is shared, so join, answer and name keep working on it (votes stay closed, as for members). Test: "a plan with one place (RSVP) takes no option votes: just in or out". Reviewer: please confirm or tell me to drop the exception.
 
 Known limits:
 - Slots (time votes) and Can't are not on the guest routes. On `pick_time` and `rsvp` plans the vote route is refused with 409.
 - `photoUrl` is always null; `meta` is only the category.
 - A held guest sees no hint that they are held: the contract's `you` has no "approved" flag.
-- Rate limits are per address (existing classes plus the join limit); a script behind many addresses could still fill a plan up to `max_members`; the organiser can remove guests.
+- Rate limits are per address (existing classes); joins are limited per plan (20 per hour). A script can still fill a plan up to `max_members` over time, and no route lets the organiser remove a guest (see open work).
 - The huddle engine counts only votes of people who are in, so an out guest's votes stop counting when the plan locks too. Read in the engine code, no test added, engine not changed.
 - The database is not the project's Docker stack (see above): stand-ins for `auth`, `realtime`, `storage`, `vault`, apt PostGIS, pgvector 0.8.0 from source, superuser `postgres`.
 
 What is left or risky:
 - Decide between this module and `oracle/pguest`'s `modules/guests` (same paths); merge one only. If pguest's is kept, point `guest-plans.test.ts` at its route names and port the extra rules above.
-- Add `link_gone` and `guest_token_invalid` to `ErrorCode` in `common.ts` and drop the cast in `card.ts`.
+- Done in fix1: `link_gone` and `guest_token_invalid` are in `ErrorCode`; the cast is gone.
+- Open work: a guest-removal route (organiser removes a guest; today only SQL does).
+- Open work: a guest-approval route (organiser approves a held guest). Until it exists, a join on an approval-needed plan is refused with 409 `join_needs_approval`.
+- Open work: a per-address join limit, once the API gets the browser's address it can trust.
 - Security review round on guest tokens (review kind for this part): look at `card.ts` (`loadPlan`, `loadGuest`) and the join limit and lock order in `routes.ts`.
 
 Blocked on (only if blocked): nothing.

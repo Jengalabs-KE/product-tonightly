@@ -43,8 +43,8 @@ import type { RouteDef } from "./routes";
  *    top-down. First names of who is in are returned only to a guest who is in (and approved); a
  *    named guest the organiser has not ticked "they know" is counted as "+1 guest".
  *
- * Errors are `{ error: { code, message } }`. Two codes, `link_gone` and `guest_token_invalid`, are
- * not yet in `ErrorCode` (common.ts is not this part's file); the API sends them as plain strings.
+ * Errors are `{ error: { code, message } }`. `link_gone` and `guest_token_invalid` are in
+ * `ErrorCode`, so the typed client reads them as themselves.
  */
 export const GuestPlanParams = z.strictObject({ linkCode: z.string().min(1).max(200) });
 

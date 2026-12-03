@@ -176,10 +176,11 @@ export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtit
   );
 }
 
-export function EmptyState({ title, body, action, onAction, icon, compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
+/** A 64 px quiet disc with one neutral glyph (a moon when none is given), a title, one line, one button. No art. */
+export function EmptyState({ title, body, action, onAction, icon = "moon-stars", compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
   return (
     <div className={compact ? "empty compact" : "empty"}>
-      {icon && !compact ? <span className="disc" aria-hidden><Icon name={icon} size={28} /></span> : null}
+      {!compact ? <span className="disc" aria-hidden><Icon name={icon} size={28} /></span> : null}
       <Text variant={compact ? "headline" : "title-3"} as="h3">{title}</Text>
       {body ? <Text variant="body" color="2" as="p">{body}</Text> : null}
       {action && onAction ? <div style={{ marginTop: 8 }}><Button onClick={onAction}>{action}</Button></div> : null}

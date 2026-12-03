@@ -101,10 +101,11 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
   const press = usePress();
   const spinner = useDelayed(!!loading);
   const off = disabled || loading;
-  const bg = disabled ? c.fill
-    : kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.secondary) : onPhoto ? tokens.color.neutral.white : c.primary;
+  // Filled is Cobalt with white text in light AND dark (the fill roles), never the pastel dark `primary`.
+  const bg = disabled ? (kind === "plain" ? "transparent" : c["surface-2"])
+    : kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.secondary) : onPhoto ? tokens.color.neutral.white : c["primary-fill"];
   const fg = disabled ? c["text-muted"]
-    : kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c["on-secondary"]) : onPhoto ? tokens.color.neutral.ink : c["on-primary"];
+    : kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c["on-secondary"]) : onPhoto ? tokens.color.neutral.ink : c["on-primary-fill"];
   const height = kind === "plain" ? 44 : size === "sm" ? 36 : 50;
   const feel = haptic === "none" ? undefined : haptic ?? (kind === "filled" ? "light" : undefined);
   return (
@@ -268,5 +269,5 @@ export function AvatarStack({ people, size = 28, max = 5, ring, label }: { peopl
 
 export function Skeleton({ width = "100%", height, radius = tokens.radius.md }: { width?: number | `${number}%`; height: number; radius?: number }) {
   const theme = useTheme();
-  return <View aria-hidden style={{ width, height, borderRadius: radius, backgroundColor: theme.colors.fill }} />;
+  return <View aria-hidden style={{ width, height, borderRadius: radius, backgroundColor: theme.colors["surface-2"] }} />;
 }

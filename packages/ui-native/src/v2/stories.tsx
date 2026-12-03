@@ -87,7 +87,7 @@ export const stories: Story[] = [
   s("Shelf", "empty", () => <Shelf title="This weekend" emptyText="Nothing listed for this weekend yet." />),
   s("Shelf", "loading", () => <Shelf title="This weekend" loading />),
 
-  s("EmptyState", "default", () => <EmptyState title="Nothing on tonight. Yet." action="Start a plan" onAction={noop} />),
+  s("EmptyState", "default", () => <EmptyState title="Nothing on tonight. Yet." body="Start a plan and your friends can vote." action="Start a plan" onAction={noop} />),
   s("LoadingState", "default", () => <LoadingState label="Loading plans" />),
   s("SearchField", "default", () => <SearchField onPress={noop} onMic={noop} />),
   s("Button", "default", () => <View style={{ gap: 8 }}><Button full>Pick your spot</Button><Button kind="tinted">Share</Button><Button kind="plain">Book a table for me</Button><Button size="sm" icon="plus">New plan</Button></View>),

@@ -1,7 +1,7 @@
 // Motion for the v2 kit (design fix spec 4 Dec, pdes01, system rules 2, 3 and 11).
 // One scale: 120 ms press, 180 ms state, 240 ms move, one iOS sheet curve, two springs.
 // Transform and opacity only. Nothing loops. Under Reduce Motion every move becomes a 150 ms fade.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Animated, Easing, type ViewStyle } from "react-native";
 
 /** A style object whose values may be animated (the kit passes it to an Animated.View). */
@@ -96,13 +96,5 @@ export function useRoll(value: unknown, { reduceMotion }: { reduceMotion?: boole
   return style;
 }
 
-/** True once `delay` ms have passed while `active` stays true (the button spinner waits 300 ms). */
-export function useDelayed(active: boolean, delay: number = MOTION.spinnerDelay) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!active) { setShown(false); return; }
-    const t = setTimeout(() => setShown(true), delay);
-    return () => clearTimeout(t);
-  }, [active, delay]);
-  return active && shown;
-}
+/** True once `delay` ms have passed while `active` stays true (the button spinner waits 300 ms). Shared with the v1 Button. */
+export { useDelayed } from "../lib/delayed";

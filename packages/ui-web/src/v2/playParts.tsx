@@ -86,7 +86,7 @@ export function Flame({ size = 20, muted, live }: { size?: number; muted?: boole
 }
 
 export function XPChip({ children, glass }: { children: string; glass?: boolean }) {
-  return <span className={cx("pl-xp", glass && "glass")} aria-label={children.replace(/^\+/, "plus ")}><Icon name="lightning" size={13} fill />{children}</span>;
+  return <span className={cx("pl-xp", glass && "glass")} aria-label={children.replace(/^\+/, "plus ")}>{children}</span>;
 }
 
 /** A round Stamp: earned (prim), earned dark (ink) or still to earn (lock). */
@@ -185,11 +185,11 @@ export function StampEarned({ stamp, loading, reduceMotion, total, onShare, onSe
     <div className="pl-moment">
       <Confetti seed={11} reduceMotion={reduceMotion} />
       <div className="pl-center" style={{ paddingTop: 24 }}>
-        <div className={cx("pl-stamp-stage", !reduced && "drop", reduced && "pl-fade")} style={{ "--pl-dur": `${reduced ? motion("stamp-earned").reduced.fadeMs : motion("stamp-earned").duration}ms` } as CSSProperties}>
+        <div className={cx("pl-stamp-stage", !reduced && "land", reduced && "pl-fade")} style={{ "--pl-dur": `${reduced ? motion("stamp-earned").reduced.fadeMs : motion("stamp-earned").duration}ms` } as CSSProperties}>
           <span className="ring" aria-hidden />
           <StampBadge icon={stamp.icon} size={132} label={`${stamp.name} Stamp`} shine={!reduced} />
         </div>
-        <div className="pl-row" style={{ gap: 6, marginTop: 18 }}><Tag kind="live" icon="seal-check">New Stamp</Tag><XPChip>{stamp.xp}</XPChip></div>
+        <div className="pl-row" style={{ gap: 6, marginTop: 18 }}><Tag kind="new">New Stamp</Tag><XPChip>{stamp.xp}</XPChip></div>
         <Text variant="display" as="h2" style={{ marginTop: 8 }}>{stamp.name}</Text>
         <Text variant="body" color="2" as="p" style={{ marginTop: 4, maxWidth: 300 }}>{stamp.detail}</Text>
       </div>
@@ -456,7 +456,6 @@ export type ReactionBarProps = {
 
 /** Yummy, Helpful, Found it. A tap fills the icon, pops it with a small burst and ticks the count. Real counts only. */
 export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", loading, reduceMotion }: ReactionBarProps) {
-  const reduced = useReducedMotion(reduceMotion);
   const [state, setState] = useState(reactions);
   const [burst, setBurst] = useState<{ key: ReactionKey; n: number } | null>(null);
   const [seen, setSeen] = useState(reactions);
@@ -471,7 +470,6 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
       {REACTIONS.map((def) => {
         const r = state.find((x) => x.key === def.key) ?? { key: def.key, count: 0 };
         const on = !!r.on;
-        const bursting = !reduced && burst?.key === def.key;
         return (
           <button key={def.key} type="button" className={cx("pl-react", on && "on")} aria-pressed={on} aria-label={`${def.label}, ${r.count}`}
             onClick={() => {
@@ -483,7 +481,6 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
               if (next) setBurst((b) => ({ key: def.key, n: (b?.n ?? 0) + 1 }));
               onToggle?.(def.key, next);
             }}>
-            {bursting ? <span key={burst!.n} className="pts" aria-hidden>{Array.from({ length: 10 }, (_, i) => <b key={i} style={{ "--a": `${i * 36}deg` } as CSSProperties} className={`k${i % 4}`} />)}</span> : null}
             <Pop motionId="reaction-burst" trigger={burst?.key === def.key ? burst.n : 0} reduceMotion={reduceMotion}><Icon name={def.icon} size={size === "sm" ? 16 : 18} fill={on} /></Pop>
             <span>{def.label}</span>
             {r.count > 0 ? <b className="tnum">{r.count}</b> : null}

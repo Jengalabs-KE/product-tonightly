@@ -69,12 +69,12 @@ describe("play: every part has its states (decision 43)", () => {
 });
 
 describe("play: reactions", () => {
-  it("a tap fills the reaction, ticks the count and bursts; a second tap takes it back", () => {
+  it("a tap fills the reaction, ticks the count and pops once (no particles); a second tap takes it back", () => {
     const onToggle = vi.fn();
     const { container } = render(<ReactionBar reactions={SAMPLE_REACTIONS} onToggle={onToggle} />);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 4" }));
     expect(screen.getByRole("button", { name: "Helpful, 5" }).getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelectorAll(".pts b")).toHaveLength(10);
+    expect(container.querySelectorAll(".pts")).toHaveLength(0);
     expect(container.querySelector(".pl-bounce")).toBeTruthy();
     expect(onToggle).toHaveBeenLastCalledWith("helpful", true);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 5" }));

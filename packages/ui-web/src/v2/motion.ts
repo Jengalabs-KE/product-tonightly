@@ -1,7 +1,6 @@
 // Motion for the v2 web kit (design fix spec 4 Dec, pdes01, system rules 2, 3 and 11).
 // The same scale as the phone kit: 120 ms press, 180 ms state, 240 ms move, one iOS sheet curve.
 // Transform and opacity only. Nothing loops. Under Reduce Motion every move becomes a 150 ms fade.
-import { useEffect, useState } from "react";
 import { tokens } from "./tokens";
 
 const ms = (v: string) => Number.parseInt(v, 10);
@@ -23,13 +22,5 @@ export const MOTION = {
   spinnerDelay: 300,
 } as const;
 
-/** True once `delay` ms have passed while `active` stays true (the button spinner waits 300 ms). */
-export function useDelayed(active: boolean, delay: number = MOTION.spinnerDelay) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!active) { setShown(false); return; }
-    const t = setTimeout(() => setShown(true), delay);
-    return () => clearTimeout(t);
-  }, [active, delay]);
-  return active && shown;
-}
+/** True once `delay` ms have passed while `active` stays true (the button spinner waits 300 ms). Shared with the v1 Button. */
+export { useDelayed } from "../lib/delayed";

@@ -125,7 +125,6 @@ export function XPChip({ children, glass }: { children: string; glass?: boolean 
   const fg = glass ? c["on-photo"] : c["primary-text"];
   return (
     <View aria-label={children.replace(/^\+/, "plus ")} style={{ flexDirection: "row", alignItems: "center", gap: 3, height: 24, paddingHorizontal: 9, borderRadius: R.pill, backgroundColor: glass ? c["photo-glass"] : c["primary-soft"], alignSelf: "flex-start" }}>
-      <Icon name="lightning" size={13} fill color={fg} />
       <Text variant="caption" color="inherit" weight={700} style={{ color: fg }}>{children}</Text>
     </View>
   );
@@ -274,7 +273,7 @@ export function StampEarned({ stamp, loading, reduceMotion, total, onShare, onSe
           </View>
         </Pop>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 18 }}>
-          <Tag kind="live" icon="seal-check">New Stamp</Tag>
+          <Tag kind="new">New Stamp</Tag>
           <XPChip>{stamp.xp}</XPChip>
         </View>
         <Text variant="display" style={{ marginTop: 8, textAlign: "center" }}>{stamp.name}</Text>

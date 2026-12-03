@@ -234,15 +234,16 @@ export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtit
 
 /* ---------------- empty and loading ---------------- */
 
+/** A 64 px quiet disc with one neutral glyph (a moon when none is given), a title, one line, one button. No art. */
 export function EmptyState({ title, body, action, onAction, icon, compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
   const theme = useTheme();
   const c = theme.colors;
   return (
     <View style={{ alignItems: "center", paddingHorizontal: 32, paddingVertical: compact ? 20 : 40, gap: 8 }}>
-      {icon && !compact ? (
+      {!compact ? (
         // One neutral glyph on a quiet disc; no illustration (design fix spec, system rule 8).
-        <View aria-hidden style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.fill, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
-          <Icon name={icon} size={28} color={c["text-muted"]} />
+        <View aria-hidden style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c["surface-2"], alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+          <Icon name={icon ?? "moon-stars"} size={28} color={c["text-muted"]} />
         </View>
       ) : icon ? <Icon name={icon} size={28} color={c["text-muted"]} /> : null}
       <Text variant={compact ? "headline" : "title-3"} heading style={{ textAlign: "center" }}>{title}</Text>

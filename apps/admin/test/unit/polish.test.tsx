@@ -82,6 +82,14 @@ describe("brand v2", () => {
     expect(themes.dark.bg).toBe("#17181C");
   });
 
+  it("uses no class name the kit already styles at top level (the kit's `.p2 .empty` once centred our empty lines)", () => {
+    const kit = readFileSync(join(ADMIN, "../../packages/ui-web/src/v2/v2.css"), "utf8");
+    const kitTop = new Set([...kit.matchAll(/^\.p2 \.([a-zA-Z][\w-]*)/gm)].map((m) => m[1]));
+    const ours = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]!));
+    const clash = [...ours].filter((c) => kitTop.has(c));
+    expect(clash).toEqual([]);
+  });
+
   it("keeps the kit's bare button and heading rules from stripping the console's own", () => {
     const css = read("app/globals.css");
     expect(css).toMatch(/\.p2 button, \.p2 \.button \{/);

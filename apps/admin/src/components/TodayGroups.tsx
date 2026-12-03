@@ -10,7 +10,7 @@ export function TodayGroups({ counts }: { counts: HomeCounts }) {
         <section key={g.id} aria-labelledby={`today-${g.id}`} data-testid={`today-group-${g.id}`}>
           <h2 id={`today-${g.id}`}>{g.title}</h2>
           {g.allZero ? (
-            <p className="empty" data-testid={`today-calm-${g.id}`}>
+            <p className="empty-line" data-testid={`today-calm-${g.id}`}>
               {g.calm}
             </p>
           ) : (

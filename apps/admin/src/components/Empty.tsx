@@ -44,7 +44,7 @@ export type EmptyKey = keyof typeof EMPTY;
 export function EmptyRow({ colSpan, text }: { colSpan?: number; text: string }) {
   return (
     <tr className="empty-row">
-      <td colSpan={colSpan} className="empty">
+      <td colSpan={colSpan} className="empty-line">
         {text}
       </td>
     </tr>
@@ -54,7 +54,7 @@ export function EmptyRow({ colSpan, text }: { colSpan?: number; text: string }) 
 /** An empty list outside a table. */
 export function EmptyLine({ text, testId, children }: { text: string; testId?: string; children?: ReactNode }) {
   return (
-    <p className="empty" data-testid={testId}>
+    <p className="empty-line" data-testid={testId}>
       {text}
       {children}
     </p>

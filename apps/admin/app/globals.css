@@ -70,9 +70,9 @@ code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); fon
 .tile.alert { border-color: var(--bad); }
 
 /* Empty tables and lists: one muted line that says what is empty and what comes next. */
-.empty { color: var(--muted); }
-td.empty { padding: 16px 12px; }
-p.empty { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0 12px; }
+.empty-line { color: var(--muted); }
+td.empty-line { padding: 16px 12px; }
+p.empty-line { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0 12px; }
 tbody tr.empty-row:hover { background: transparent; }
 
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }

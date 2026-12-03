@@ -2,10 +2,11 @@
 // "Your plans" on Home, for signed-in people: live plans first, one action each (design principle 1).
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { EmptyState, PlanCard } from "@tonightly/ui-web";
 import { Section } from "../components/Section";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
+// Home is not on the v2 kit yet, so this strip draws with the old kit's parts, through kit.tsx.
+import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";
 import { isActive, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
 
 export function MyPlansStrip() {

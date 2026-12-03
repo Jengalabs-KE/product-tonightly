@@ -174,6 +174,7 @@ made-up people (`_fixtures.psql`):
 - `008` to `014`: the final review's fixes, each written to fail first: profile guards, Plan privacy,
   the source switch after a purge, field provenance, deletion (files, warehouse, one failure, the
   14-day clock), payment guards and the smaller guards.
+- `g2_group_loop_test.sql` and `g2_holds_approvals_test.sql`: the group loop (G2) rules above.
 
 The tests expect an empty database (`pnpm db:reset` first). pgTAP runs in one session, so it cannot
 test two requests at once. `bash supabase/scripts/concurrency-check.sh` does that with 20 real
@@ -189,6 +190,59 @@ For `packages/core` and anyone reading v0 columns: `users.display_name` → `fir
 `by_tilly`, `takes.user_id` → `author_id`, `takes.rating` → `overall` (half steps), `events.price_from`
 → `price_from_minor`, `events.source` and `source_id` dropped for `event_sources`. Vote values are now
 `love`, `in`, `maybe`, `pass` (v0's `yes` → `in`, `no` → `pass`). Plan statuses follow plan/02.
+
+### Group loop (G2)
+
+The G0 spec (`plan/12` sections 1 and 2, `plan/02` section 5) as migrations. Writes stay API only.
+
+| File | What it holds |
+|---|---|
+| `20261204130000_g2_01_group_loop.sql` | `plans.mode` (`simple` default, `open`), `shape` (`pick_place` default, `pick_time`, `pick_both`, `rsvp`), co-organiser, fork and repeat links, head count, lock reason, re-pick close (K16), "then:" line, link reset; crew link and usual day; `plan_guests` (light and named guests); vote `kind` (`pick`, `vote`, `repick`) and guest votes; `plan_cants`; `plan_slots` and `plan_slot_answers`; `plan_repick_asks`; `plan_changes`; `plan_results.why`, `counts`, `lock_reason`; `private.guest_plan_card` |
+| `20261204130100_g2_02_holds_approvals.sql` | `bookings.intent` (`request`, `hold`), `confirm_by` (K7), swap link, "Deposit paid", states `handed_off`, `held`, `released`, `confirmed_by` `walk_in`; the one-hold indexes; standing approvals on `user_approvals` and their gate; the K timer names; the desk-confirmed venue number (GD-18) |
+| `20261204130200_g2_03_swap_cancel_gate.sql` | the swap-cancel approval is good only once the replacement table is confirmed (review round 1 fix) |
+| `20261205150000_g2_04_review_fixes.sql` | fresh review of 4 Dec: a plan or account with a hold can be deleted (the hold-needs-a-plan rule is checked on insert only); the co-organiser follows the membership; "Deposit paid" stops automatic release, swap cancel and re-pick asks; a new standing approval stops the older live one |
+
+Rules the database holds:
+
+- **Old plans** read back as Simple mode, `pick_place`. Shapes B and C need the open vote; shape D has no cutoff.
+- **Votes** are In, Maybe or Pass. A Simple mode pick is an In of kind `pick`, one per person per plan.
+  `love` is accepted only on a member's open vote: decision 17 keeps it in the type and B09 still writes
+  it. The key stays (pitch, person), so B09's upsert works; G3 may add the kind when it rewrites it.
+- **Guests** are `plan_guests` rows, not `plan_members` rows. A light guest has a first name and the
+  SHA-256 of a browser token (`private.guest_token_hash`); the token itself is never stored. A named
+  guest counts for the head count and is "+1 guest" until the organiser ticks "they know". Removing a
+  guest removes their votes, Can't, answers and asks.
+- **A guest reads a plan only through `private.guest_plan_card(link_code, token)`**, called by the API
+  with the service key. No valid link and no valid token, or a token that does not match: null. The
+  link alone gives the card (options, time, organiser's first name, a count), never friends' names.
+  A guest's token adds first names of who is in, once that guest is in and approved. The app roles
+  cannot call it and cannot read any G2 table without a membership.
+- Members read guests through the `plan_guest_names` view (only after their own "I'm in"); the
+  organiser and co-organiser read `plan_guests`. Nobody in the app reads a token hash.
+- **Only the organiser approves:** a join waiting for approval (member or guest), keeping or removing
+  a place after a Can't, and every standing hold approval. The API names the organiser with
+  `tonightly.actor`. The co-organiser may approve only `booking_cancel_on_swap` (T20).
+- **Can't**: one per person per plan; the reason is readable by its author only; the organiser and
+  co-organiser see counts per place (`plan_cant_counts`). None on shape D.
+- **Re-pick asks**: one per person, two per plan (a late joiner's limit ask is free), never the
+  organiser, not on shape D, not after K16, not when the organiser turned asks off.
+- **Holds**: one active hold per plan, one per crew per night, and for a plan with no crew one per
+  organiser per night (partial unique indexes). `night` is the plan date, else the slot's local date.
+  A released hold no longer counts, and `released` now ends an attempt.
+- **Standing approvals** (`hold_send`, `hold_confirm`, `hold_release`, `hold_extend`,
+  `booking_cancel_on_swap`): `standing` is set by the database; each expires at most at its own limit
+  (30 minutes, K7, the table time, 2 hours before the table). G4's gate calls
+  `private.use_standing_approval(approval, user, action, booking, details)`: true once, only inside the
+  range (place and slot exact; head count N - 1 to N + 1 for `hold_confirm`; the exact message for
+  `hold_send`; the chosen time for `hold_extend`), not after expiry, not after "Stop"
+  (`private.stop_standing_approvals(user, booking)`), and never once the plan or the hold has ended.
+  `private.use_approval` no longer accepts a standing approval.
+  `booking_cancel_on_swap` is true only while a booking with `replaces_booking_id` = the old booking is
+  `confirmed` (`…140200_g2_03_swap_cancel_gate.sql`): no replacement, or one declined, unanswered or
+  still waiting, leaves the old table in place.
+
+Left for G3 and G4: totals only after your own vote (GD-10), hold counts per venue, the contact's name
+in the venue note (it needs the deletion and export jobs first), and the logging of each standing use.
 
 ### For later workstreams
 

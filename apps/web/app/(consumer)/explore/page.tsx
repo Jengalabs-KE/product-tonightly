@@ -1,5 +1,9 @@
-// Explore (screens 10, 11, 13): search by name, category and area chips, list or map.
+// Explore. Two pages behind one address, chosen by a server setting (exploreSource() in lib/config.ts):
+// - unset (the default): the place search /explore has always been (places-explore.tsx), unchanged;
+// - "fixtures": the new Explore (time switch, kinds, list or map, why lines and sources) on a fixture
+//   reply, read through loadExplore(), until the real Explore route exists.
 import type { Metadata } from "next";
+<<<<<<< HEAD
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
@@ -23,30 +27,37 @@ function clean(raw: RawSP): SP {
   return { q: one(raw.q), category: one(raw.category), area: one(raw.area), view: one(raw.view), trend: one(raw.trend) };
 }
 
+=======
+import { exploreSource } from "@/src/consumer/lib/config";
+import { ExploreView } from "./ExploreView";
+import { loadExplore } from "./load";
+import { parse, toRequest } from "./model";
+import { PlacesExplore, placesMetadata, type RawSP } from "./places-explore";
+
+export const revalidate = 300;
+
+>>>>>>> origin/main
 export async function generateMetadata({ searchParams }: { searchParams: Promise<RawSP> }): Promise<Metadata> {
-  const sp = clean(await searchParams);
-  const category = sp.category && CATEGORIES.includes(sp.category) ? sp.category : undefined;
-  const area = sp.area ? areaByName(sp.area) : null;
-  const parts = [category ? categoryName(category) : null, area ? `in ${area.name}` : null].filter(Boolean);
-  // Kind and area pages are useful local landing pages: each is its own canonical. Searches are not indexed.
-  const canonical = href({ category, area: area?.name }, {});
+  const raw = await searchParams;
+  if (exploreSource() !== "fixtures") return placesMetadata(raw);
+  // The fixture's cards are made up: never indexed.
   return {
+<<<<<<< HEAD
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
     description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
     alternates: { canonical },
     robots: sp.q || sp.view || sp.trend ? { index: false, follow: true } : undefined,
+=======
+    title: "Explore Nairobi",
+    description: "Things to do in Nairobi now, today, tonight and this weekend, each with its source and why it is here.",
+    alternates: { canonical: "/explore" },
+    robots: { index: false, follow: false },
+>>>>>>> origin/main
   };
 }
 
-function href(sp: SP, change: Partial<SP>): string {
-  const next = { ...sp, ...change };
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(next)) if (v) qs.set(k, v);
-  const s = qs.toString();
-  return s ? `/explore?${s}` : "/explore";
-}
-
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<RawSP> }) {
+<<<<<<< HEAD
   const sp = clean(await searchParams);
   const q = sp.q?.trim().slice(0, 80) ?? "";
   const category = sp.category && CATEGORIES.includes(sp.category) ? sp.category : undefined;
@@ -109,6 +120,14 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
       </div>
     </div>
   );
+=======
+  const raw = await searchParams;
+  if (exploreSource() !== "fixtures") return PlacesExplore({ raw });
+  const now = new Date();
+  const s = parse(raw, now);
+  const data = await loadExplore(toRequest(s, now), now);
+  return <ExploreView s={s} data={data} now={now} />;
+>>>>>>> origin/main
 }
 
 /** Trending now: published items only, refreshed every few minutes (the lists change hourly). */

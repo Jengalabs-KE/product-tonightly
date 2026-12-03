@@ -11,6 +11,7 @@
  * (C-MIC: at most 7 days).
  */
 import type { AskFeedback, AskQuota, AskRequest, AskStreamEvent } from "./contract";
+import { AskHttpError } from "./errors";
 import { COPY, type TillyPort } from "./port";
 
 export interface LiveDeps {
@@ -21,6 +22,11 @@ export interface LiveDeps {
   fetch: typeof fetch;
   /** The plain fetch, for reading the local voice file and the upload PUT (Android). Defaults to `fetch`. */
   plainFetch?: typeof fetch;
+  /**
+   * After the API answers 401 for `stale`: a fresh token (or null). The Ask is sent once more with it,
+   * as the shared typed client does for every other call. Without it a 401 is an error.
+   */
+  refreshToken?: (stale: string) => Promise<string | null>;
 }
 
 const EVENT_TYPES = new Set(["run", "heard", "understood", "searching", "options", "answer", "error"]);
@@ -89,10 +95,12 @@ export function lineReader(onEvent: (e: AskStreamEvent) => void) {
 
 export function liveTilly(d: LiveDeps): TillyPort {
   const url = (p: string) => d.baseUrl.replace(/\/$/, "") + p;
-  const headers = async (json = true): Promise<Record<string, string>> => {
-    const t = await d.getToken();
-    return { ...(json ? { "content-type": "application/json" } : {}), accept: "application/json", "x-device-id": d.deviceId, ...(t ? { authorization: `Bearer ${t}` } : {}) };
-  };
+  const headers = (token: string | null, json = true): Record<string, string> => ({
+    ...(json ? { "content-type": "application/json" } : {}),
+    accept: "application/json",
+    "x-device-id": d.deviceId,
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  });
   async function ok(res: Response): Promise<Response> {
     if (res.ok) return res;
     let msg = `HTTP ${res.status}`;
@@ -102,19 +110,38 @@ export function liveTilly(d: LiveDeps): TillyPort {
     } catch {
       // Not JSON.
     }
-    throw new Error(msg);
+    throw new AskHttpError(res.status, msg);
+  }
+  /** A request that never got an answer (no connection, DNS) is status 0; a stopped one stays an abort. */
+  async function send(input: string, init: RequestInit): Promise<Response> {
+    try {
+      return await d.fetch(input, init);
+    } catch (e) {
+      if (init.signal?.aborted || (e instanceof Error && e.name === "AbortError")) throw e;
+      throw new AskHttpError(0, e instanceof Error ? e.message : "network");
+    }
+  }
+  /** One authorised call; after a 401 the token is refreshed once and the call repeated. */
+  async function call(path: string, init: RequestInit & { json?: boolean }): Promise<Response> {
+    const { json = true, ...rest } = init;
+    const run = (token: string | null) => send(url(path), { ...rest, headers: { ...headers(token, json), ...(rest.headers as Record<string, string> | undefined) } });
+    const token = await d.getToken();
+    const first = await run(token);
+    if (first.status !== 401 || !token || !d.refreshToken) return ok(first);
+    const fresh = await d.refreshToken(token).catch(() => null);
+    return ok(!fresh || fresh === token ? first : await run(fresh));
   }
 
   return {
     mode: "live",
 
     async quota() {
-      const res = await ok(await d.fetch(url("/ask/quota"), { headers: await headers(false) }));
+      const res = await call("/ask/quota", { json: false });
       return (await res.json()) as AskQuota;
     },
 
     async feedback(f: AskFeedback) {
-      await ok(await d.fetch(url(`/ask/${encodeURIComponent(f.runId)}/feedback`), { method: "POST", headers: await headers(), body: JSON.stringify(f) }));
+      await call(`/ask/${encodeURIComponent(f.runId)}/feedback`, { method: "POST", body: JSON.stringify(f) });
     },
 
     async ask(req: AskRequest, onEvent, signal) {
@@ -122,16 +149,16 @@ export function liveTilly(d: LiveDeps): TillyPort {
       if (req.voice) {
         const plain = d.plainFetch ?? d.fetch;
         const blob = await (await plain(req.voice.uri)).blob();
-        const up = await ok(await d.fetch(url("/ask/voice-uploads"), {
-          method: "POST", headers: await headers(), signal,
+        const up = await call("/ask/voice-uploads", {
+          method: "POST", signal,
           body: JSON.stringify({ contentType: req.voice.mimeType, bytes: blob.size, seconds: Math.round(req.voice.seconds) }),
-        }));
+        });
         const { voicePath: path, uploadUrl } = (await up.json()) as { voicePath: string; uploadUrl: string };
         await ok(await plain(uploadUrl, { method: "PUT", headers: { "content-type": req.voice.mimeType }, body: blob, signal }));
         voicePath = path;
       }
       const body = { text: req.text, voicePath, mode: req.mode, conversationId: req.conversationId, followUpOf: req.followUpOf, channel: req.channel };
-      const res = await ok(await d.fetch(url("/ask"), { method: "POST", headers: { ...(await headers()), accept: "application/x-ndjson" }, body: JSON.stringify(body), signal }));
+      const res = await call("/ask", { method: "POST", headers: { accept: "application/x-ndjson" }, body: JSON.stringify(body), signal });
       const lines = lineReader(onEvent);
       const reader = res.body?.getReader?.();
       if (!reader) {

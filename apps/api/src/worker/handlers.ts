@@ -31,6 +31,10 @@ export const jobHandlers: Record<string, JobHandler> = {
   "plan.deadline": (deps, job) =>
     deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
 
+  /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
+  "plan.lock_confirm": (deps, job) =>
+    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+
   /** 50% and 85% of the way to the deadline. */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
 
@@ -110,4 +114,5 @@ export const jobHandlers: Record<string, JobHandler> = {
 export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
+  plan_lock_confirm: "plan.lock_confirm",
 };

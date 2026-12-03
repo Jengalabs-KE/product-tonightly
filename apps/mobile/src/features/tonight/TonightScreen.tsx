@@ -2,20 +2,27 @@
  * Tonight, the home tab (screen 8): the Ask bar, your live plan, the Tonight strip (Events tonight,
  * Right now, New this week) and the For you and Seen tabs. The crew comes first (DESIGN-NOTES 1).
  */
-import { AskBar, Button, Chip, IconButton, PlanCard, SegmentedControl, Text, formatCountdown, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, IconButton, PlanCard, SegmentedControl, Text, formatCountdown, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { AskBar } from "./AskBar";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
+<<<<<<< HEAD
 import { TrendingNow } from "../explore/components/TrendingNow";
 import { Empty, LoadError, Loading, ModeNote, SectionHead } from "../explore/components/Parts";
+=======
+import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
+import { nav } from "@/src/features/me/nav";
+>>>>>>> origin/main
 import { FeedRow } from "../explore/ExploreScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
+import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
 import { feedHref, openItem } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
 import { cityParts, planDay } from "../explore/hub/time";
@@ -35,7 +42,9 @@ export function greeting(now: Date, name: string | null): string {
 export function TonightScreen() {
   return (
     <HubLocationProvider>
-      <Tonight />
+      <RefreshProvider>
+        <Tonight />
+      </RefreshProvider>
     </HubLocationProvider>
   );
 }
@@ -47,8 +56,9 @@ function Tonight() {
   const c = useTheme().colors;
   const name = session.status === "signedIn" ? session.user.firstName : null;
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
+  const pull = usePullRefresh();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="tonight">
+    <ScrollView refreshControl={pull} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="tonight">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <WhereChip />
@@ -57,7 +67,7 @@ function Tonight() {
         <IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />
       </View>
       <View style={{ marginTop: 16 }}>
-        <AskBar placeholder={'Ask for anything: "rooftop for 6, halal, under 2k"'} onOpen={() => router.push("/ask")} onVoice={() => router.push("/ask?voice=1" as never)} />
+        <AskBar />
       </View>
       <View style={{ marginTop: 12, marginHorizontal: -20 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
@@ -129,7 +139,7 @@ function RightNow() {
   const who = useWho();
   const data = useAsync(ready ? `${who}:right_now:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "right_now", loc.where, { pageSize: 3 }));
   const items = data.data?.items.slice(0, 3) ?? [];
-  if (data.status === "ready" && (data.data.mode === "none" || items.length === 0)) return null;
+  const nothing = data.status === "ready" && (data.data.mode === "none" || items.length === 0);
   return (
     <View testID="tonight-right-now">
       <SectionHead title="Right now" icon="timer" action="See all" onAction={() => router.push(feedHref({ feed: "right_now" }) as never)} />
@@ -137,6 +147,8 @@ function RightNow() {
         <LoadError error={data.error} onRetry={data.reload} />
       ) : !data.data ? (
         <Loading label="Loading Right now" height={200} />
+      ) : nothing ? (
+        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : "Nothing open near you right now."} />
       ) : (
         <View style={{ gap: 10 }}>
           {items.map((item, i) => (
@@ -204,14 +216,17 @@ function Seen() {
   if (!data.data) return <Loading label="Loading Seen" height={240} />;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;
+  const noFollows = data.data.coldStart === "no_follows";
   return (
     <View style={{ gap: 12, marginTop: 16 }} testID="seen">
-      {data.data.coldStart === "no_follows" ? <Text variant="caption" color="muted">You don't follow anyone yet. Here's what trusted locals say.</Text> : null}
-      {items.length ? items.map((item, i) => (
+      {noFollows ? <FollowCrew onAction={() => router.push(nav.people("following") as never)} /> : null}
+      {noFollows && items.length ? <Text variant="body" color="text-2">Meanwhile, here's what trusted locals say.</Text> : null}
+      {items.map((item, i) => (
         <ItemRow key={item.key} item={item} onPress={() => openItem(router, analytics, item, "friends", i)} />
-      )) : <Empty kind="quiet-feed" title="Your feed is quiet." body="Add friends to see where they've been." />}
+      ))}
+      {!items.length && !noFollows ? <Empty kind="quiet-feed" title="Your feed is quiet." body="Your crew hasn't posted yet. Check back after the weekend." /> : null}
+      {data.refreshError ? <Text variant="caption" color="muted">Couldn't refresh. This is the list we had.</Text> : null}
       {data.data.hasMore ? <Button variant="secondary" onPress={() => router.push(feedHref({ feed: "friends" }) as never)}>See more</Button> : null}
     </View>
   );
 }
-

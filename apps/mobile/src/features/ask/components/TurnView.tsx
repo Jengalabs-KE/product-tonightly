@@ -33,6 +33,17 @@ function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) 
   );
 }
 
+/** Before the first event: Tilly has the Ask and has not said anything yet. */
+function Thinking() {
+  const c = useTheme().colors;
+  return (
+    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginLeft: 42 }} role="status" aria-live="polite" testID="thinking">
+      <ActivityIndicator size="small" color={c.primary} />
+      <Text variant="caption" weight={700} color="text-2">Tilly is thinking…</Text>
+    </View>
+  );
+}
+
 function Link({ children, onPress, testID }: { children: string; onPress: () => void; testID?: string }) {
   return (
     <Pressable role="link" onPress={onPress} hitSlop={12} testID={testID}>
@@ -60,7 +71,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
   const results = first && !chat;
   const card = (o: AskOption, i: number) => {
     const handlers: CardHandlers = { ...h, onOpen: (x) => h.onOpenIn(x, turn), saved: h.saved.has(o.refId) };
-    if (results && i === 0 && o.level === 1) return <PickCard key={o.refId} o={o} now={now} h={handlers} />;
+    if (results && i === 0 && o.level === 1 && a?.kind !== "no_results") return <PickCard key={o.refId} o={o} now={now} h={handlers} />;
     return <OptionRow key={o.refId} o={o} now={now} h={handlers} compact={!results} />;
   };
   const shown = results || all ? turn.options : turn.options.slice(0, 3);
@@ -76,11 +87,14 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         </View>
       ) : null}
 
+      {turn.status === "streaming" && !turn.searching && !turn.options.length ? <Thinking /> : null}
       {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
 
       {a?.kind === "options" ? <TillyBubble showName={!results}>{a.intro}</TillyBubble> : null}
       {a && a.kind !== "options" ? (
-        <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+        <View testID={`state-${a.kind === "no_results" ? "nothing-found" : a.kind === "rate_limited" ? "cap-reached" : a.kind}`}>
+          <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+        </View>
       ) : null}
       {a?.kind === "options" && a.searched ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "center", marginLeft: 42 }}>
@@ -92,6 +106,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {(a?.kind === "options" || a?.kind === "no_results") && a.notes.length ? a.notes.map((n) => <Notice key={n} tone="plain" icon="info">{n}</Notice>) : null}
       {a?.kind === "options" && a.followUp ? <Notice tone="dusk" icon="timer">{a.followUp.notice}</Notice> : null}
 
+      {a?.kind === "no_results" && shown.length ? <Text variant="caption" weight={700} color="muted" style={{ marginLeft: results ? 0 : 42 }} testID="closest-label">Closest we have</Text> : null}
       {shown.length ? <View style={{ gap: 12, marginLeft: results ? 0 : 42 }}>{shown.map(card)}</View> : null}
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: 42 }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
@@ -132,8 +147,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {turn.status === "stopped" ? <Text variant="caption" color="muted" style={{ marginLeft: 42 }}>Stopped. Tilly is on your newer question.</Text> : null}
 
       {turn.status === "failed" ? (
-        <View style={{ gap: 10 }}>
-          <Notice tone="warning" icon={/connection/.test(turn.error ?? "") ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
+        <View style={{ gap: 10 }} testID={`state-${turn.failure === "offline" ? "offline" : turn.failure === "slow" || turn.failure === "cut" ? "slow" : "error"}`}>
+          <Notice tone="warning" icon={turn.failure === "offline" ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
             <Button variant="secondary" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>

@@ -42,6 +42,34 @@ export {
   type WriterOptions,
 } from "./buzzSignals.js";
 export { applyMix, applyMixPages, pageBreaksMaximums, soldOutLast, type MixRules } from "./mix.js";
+export {
+  DAY_PARTS,
+  EXPLORE_KINDS,
+  EXPLORE_LIMITS,
+  EXPLORE_TIME_DEFAULTS,
+  EXPLORE_WINDOWS,
+  applyExploreRules,
+  cityIso,
+  dayPartsBetween,
+  exploreMixBreaks,
+  resolveExploreWindow,
+  withExploreDefaults,
+  type CityCalendar,
+  type DayPart,
+  type ExploreCandidate,
+  type ExploreCard,
+  type ExploreFilters,
+  type ExploreKind,
+  type ExploreRequest,
+  type ExploreResult,
+  type ExploreRuleOptions,
+  type ExploreSource,
+  type ExploreSpan,
+  type ExploreTimeSettings,
+  type ExploreWhere,
+  type ExploreWindow,
+  type ExploreWindowName,
+} from "./explore.js";
 export { editDistance, norm, parsePrice, parseQuery, type Vocabulary } from "./query.js";
 export {
   PERSONA_WEIGHTS,

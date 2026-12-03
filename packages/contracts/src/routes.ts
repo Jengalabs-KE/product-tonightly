@@ -11,6 +11,7 @@ import * as S from "./system";
 import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
+import { guestRoutes } from "./guests";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 
@@ -284,6 +285,7 @@ export const routes = {
     summary: "Record your tap on Send request, Accept, Cancel or Pay, with exactly what you saw." }),
 
   // Parties and submissions (B31: packages/contracts/src/parties.ts, submissions.ts) ---------------
+  ...guestRoutes,
   ...partyRoutes,
   ...submissionRoutes,
 

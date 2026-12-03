@@ -6,7 +6,7 @@ Subject: Plansy and [ORGANISATION NAME]: a feed or your permission
 
 Hello [ORGANISATION NAME] team,
 
-We are Plansy, a Nairobi app where groups pick a place and book it together. Your guide is one of the city's best lists.
+Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
 Could we work together? Please send a feed of your listings, or give us written permission to use their facts.
 

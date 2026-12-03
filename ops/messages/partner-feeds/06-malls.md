@@ -6,7 +6,7 @@ Subject: Events at [MALL NAME] on Plansy: feed or permission
 
 Hello [ORGANISATION NAME] team,
 
-We are Plansy, a Nairobi app for groups picking a place to go. Many of those plans start at a mall.
+Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
 We would like to list the events and offers at [MALL NAME]. Could you send a feed? If not, written permission to show the facts is enough.
 

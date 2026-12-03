@@ -6,7 +6,7 @@ Subject: [ORGANISATION NAME] events on Plansy
 
 Hello [ORGANISATION NAME] team,
 
-We are Plansy, a Nairobi app where groups decide where to go and book together. We would like to list the events you promote.
+Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
 Could you send a feed of upcoming events? If not, please give us written permission to show your event facts and ticket links.
 

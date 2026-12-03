@@ -6,7 +6,7 @@ Subject: Your tickets on Plansy: a feed or your permission
 
 Hello [ORGANISATION NAME] team,
 
-We are Plansy. Groups of friends in Nairobi pick a place and book it together. Your venue sells its own tickets, and we would like to show them.
+Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
 Could you send a feed of your events and prices? If you have no feed, written permission to list them is enough.
 

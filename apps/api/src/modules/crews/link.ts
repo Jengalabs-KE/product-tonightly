@@ -6,7 +6,7 @@ import { handler, type Handlers } from "../../lib/http";
 /** The most people a Crew can hold. Adding by hand and joining by link share this one number. */
 export const MAX_CREW = 40;
 
-/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew or a blocked person. */
+/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew a blocked person or a removed person. */
 const gone = () => notFound("This link has expired.");
 
 interface LiveLink {
@@ -92,17 +92,17 @@ export const crewLinkHandlers: Handlers = {
       const [already] = await tx`select 1 from public.crew_members where crew_id = ${crewId} and user_id = ${user.userId}`;
       if (already) return { crewId, alreadyMember: true };
 
-      // Never across a block with the owner (as when an owner adds someone by hand).
-      const [b] = await tx<{ blocked: boolean }[]>`
-        select exists (select 1 from public.crew_members o
-                        where o.crew_id = ${crewId} and o.role = 'owner'
-                          and private.is_blocked_between(o.user_id, ${user.userId}::uuid)) as blocked`;
-      if (b?.blocked) throw gone();
+      // Never across a block with any member, and never for a person the owner removed.
+      const [b] = await tx<{ refused: boolean }[]>`
+        select (exists (select 1 from public.crew_members o
+                         where o.crew_id = ${crewId} and private.is_blocked_between(o.user_id, ${user.userId}::uuid))
+                or exists (select 1 from public.crew_removals r where r.crew_id = ${crewId} and r.user_id = ${user.userId})) as refused`;
+      if (b?.refused) throw gone();
 
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.crew_members where crew_id = ${crewId}`;
       if (n!.n >= MAX_CREW) throw conflict("conflict", `This Crew is full (${MAX_CREW} people).`);
 
-      await tx`insert into public.crew_members (crew_id, user_id, role) values (${crewId}, ${user.userId}, 'member')
+      await tx`insert into public.crew_members (crew_id, user_id, role, joined_via) values (${crewId}, ${user.userId}, 'member', 'link')
                on conflict do nothing`;
       return { crewId, alreadyMember: false };
     });

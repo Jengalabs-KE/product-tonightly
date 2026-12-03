@@ -28,8 +28,10 @@ async function readCrew(tx: Tx, crewId: string, me: string) {
 
 /**
  * You may add someone who follows you, or who is in a Crew with you; never across a block.
+ * A Crew counts only if neither of you joined it by its invite link: a stranger who got a forwarded
+ * link is not a person's say. A follow still counts for someone who joined by link.
  * Following someone yourself is not enough, and neither is a shared Plan (an invitation nobody
- * answered, or a stranger who joined by link, is not a person's say): either would let anyone pull a
+ * answered, is not a person's say): either would let anyone pull a
  * person into a group, and its matching on their private limits, without their say.
  */
 export async function canInvite(tx: Tx, inviter: string, invitee: string): Promise<boolean> {
@@ -39,7 +41,8 @@ export async function canInvite(tx: Tx, inviter: string, invitee: string): Promi
        and (exists (select 1 from public.follows f where f.follower_id = ${invitee} and f.followed_id = ${inviter})
             or exists (select 1 from public.crew_members a join public.crew_members b on b.crew_id = a.crew_id
                         join public.crews c on c.id = a.crew_id and c.deleted_at is null
-                        where a.user_id = ${inviter} and b.user_id = ${invitee})) as ok`;
+                        where a.user_id = ${inviter} and b.user_id = ${invitee}
+                          and a.joined_via is distinct from 'link' and b.joined_via is distinct from 'link')) as ok`;
   return !!r?.ok;
 }
 
@@ -96,6 +99,8 @@ export const crewHandlers: Handlers = {
       if (n!.n >= MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);
       await tx`insert into public.crew_members (crew_id, user_id, role) values (${params.crewId}, ${body.userId}, 'member')
                on conflict do nothing`;
+      // Adding them back by hand clears the owner's removal.
+      await tx`delete from public.crew_removals where crew_id = ${params.crewId} and user_id = ${body.userId}`;
     });
     return deps.db.asUser(user.userId, (tx) => readCrew(tx, params.crewId, user.userId));
   }),
@@ -109,6 +114,11 @@ export const crewHandlers: Handlers = {
       const rows = await tx<{ role: string }[]>`
         delete from public.crew_members where crew_id = ${params.crewId} and user_id = ${params.userId} returning role`;
       if (rows.length === 0) throw notFound("They're not in this Crew.");
+      // The owner removing someone (not leaving) is remembered, so the same link cannot bring them back.
+      if (params.userId !== user.userId) {
+        await tx`insert into public.crew_removals (crew_id, user_id, removed_by) values (${params.crewId}, ${params.userId}, ${user.userId})
+                 on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now()`;
+      }
       if (rows[0]!.role === "owner") {
         // The owner left: the member who joined first takes over; an empty Crew is deleted.
         const [next] = await tx<{ userId: string }[]>`

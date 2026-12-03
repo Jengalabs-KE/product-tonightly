@@ -225,3 +225,107 @@ describe("crew link: size cap and joining twice", () => {
     expect((await owner.client.call("remakeCrewLink", { params: { crewId: crew.id } })).link!.code).not.toBe(link!.code);
   });
 });
+
+describe("crew link: joining by link is not 'someone you know' (review 1, major 1)", () => {
+  const planWindow = { proposedWindow: { start: "2099-01-01T18:00:00Z", end: "2099-01-01T20:00:00Z" }, planDate: "2099-01-01" };
+
+  it("a stranger who joined by link cannot add a member to a new Crew", async () => {
+    const owner = await signIn(env);
+    const handAdded = await signIn(env);
+    const stranger = await signIn(env);
+    const crew = await crewOf(owner);
+    await env.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew.id}, ${handAdded.userId}, 'member')`;
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+
+    // Before joining: refused. After joining by link: still refused (a shared Crew by link is not enough).
+    await expectApiError(stranger.client.call("createCrew", { body: { name: "Mine", memberIds: [handAdded.userId] } }), 400);
+    await stranger.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    await expectApiError(stranger.client.call("createCrew", { body: { name: "Mine", memberIds: [handAdded.userId] } }), 400);
+    await expectApiError(stranger.client.call("createCrew", { body: { name: "Mine", memberIds: [owner.userId] } }), 400);
+
+    // Nor a Crew add, nor a Plan invite.
+    const own = await crewOf(stranger, "Stranger crew");
+    await expectApiError(stranger.client.call("addCrewMember", { params: { crewId: own.id }, body: { userId: handAdded.userId } }), 400);
+    await expectApiError(stranger.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, memberIds: [handAdded.userId] } }), 400);
+    // And the other way round: the member cannot pull the stranger in either.
+    await expectApiError(owner.client.call("createCrew", { body: { name: "Back", memberIds: [stranger.userId] } }), 400);
+  });
+
+  it("a follow still counts for someone who joined by link", async () => {
+    const owner = await signIn(env);
+    const guest = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await guest.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    // canInvite(guest, owner): the invitee (owner) must follow the inviter (guest).
+    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${owner.userId}, ${guest.userId})`;
+    const made = await guest.client.call("createCrew", { body: { name: "Followed", memberIds: [owner.userId] } });
+    expect(made.crew.members.map((m) => m.userId).sort()).toEqual([guest.userId, owner.userId].sort());
+  });
+});
+
+describe("crew link: a removed person cannot rejoin (review 1, major 2)", () => {
+  it("a removed person cannot rejoin with the same code", async () => {
+    const owner = await signIn(env);
+    const guest = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    const body = { linkCode: link!.code };
+    await guest.client.call("joinCrewByLink", { body });
+    await owner.client.call("removeCrewMember", { params: { crewId: crew.id, userId: guest.userId } });
+    await expectApiError(guest.client.call("joinCrewByLink", { body }), 404);
+    expect(await memberCount(crew.id)).toBe(1);
+    // Others can still use the same link.
+    const other = await signIn(env);
+    expect((await other.client.call("joinCrewByLink", { body })).alreadyMember).toBe(false);
+  });
+
+  it("leaving is not a removal", async () => {
+    const owner = await signIn(env);
+    const guest = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    const body = { linkCode: link!.code };
+    await guest.client.call("joinCrewByLink", { body });
+    await guest.client.call("removeCrewMember", { params: { crewId: crew.id, userId: guest.userId } });
+    expect((await guest.client.call("joinCrewByLink", { body })).alreadyMember).toBe(false);
+  });
+
+  it("an owner's add by hand clears the removal", async () => {
+    const owner = await signIn(env);
+    const guest = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    const body = { linkCode: link!.code };
+    await guest.client.call("joinCrewByLink", { body });
+    await owner.client.call("removeCrewMember", { params: { crewId: crew.id, userId: guest.userId } });
+    await expectApiError(guest.client.call("joinCrewByLink", { body }), 404);
+
+    // The owner adds them back by hand (they follow the owner, so the owner may add them).
+    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${guest.userId}, ${owner.userId})`;
+    await owner.client.call("addCrewMember", { params: { crewId: crew.id }, body: { userId: guest.userId } });
+    expect(await memberCount(crew.id)).toBe(2);
+    const [rec] = await env.admin.sql`select 1 from public.crew_removals where crew_id = ${crew.id} and user_id = ${guest.userId}`;
+    expect(rec).toBeUndefined();
+    // Leaves, then can use the link again (no record).
+    await guest.client.call("removeCrewMember", { params: { crewId: crew.id, userId: guest.userId } });
+    expect((await guest.client.call("joinCrewByLink", { body })).alreadyMember).toBe(false);
+  });
+});
+
+describe("crew link: blocks with any member (review 1, minor 3)", () => {
+  it("a person blocked by a non-owner member cannot join by link", async () => {
+    const owner = await signIn(env);
+    const member = await signIn(env);
+    const blocked = await signIn(env);
+    const blocker = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await member.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${member.userId}, ${blocked.userId}), (${blocker.userId}, ${member.userId})`;
+
+    await expectApiError(blocked.client.call("joinCrewByLink", { body: { linkCode: link!.code } }), 404);
+    await expectApiError(blocker.client.call("joinCrewByLink", { body: { linkCode: link!.code } }), 404);
+    expect(await memberCount(crew.id)).toBe(2);
+  });
+});

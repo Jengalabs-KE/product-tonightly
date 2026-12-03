@@ -35,6 +35,11 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/pllomount | e1f90ecd | notify `vitest --config vitest.db.config.ts` (all test/db) | 70 / 0 / 0 (5 files) | - |
 | pllomount + b44v migrations | e1f90ecd + 110fa2fe | test-db.sh on a throwaway folder with both sets | 51 migrations applied (not a sign it is safe, see below) | - |
 | oracle/plmon (origin/main bbbc46b5 has no infra/monitoring/) | 0039613c | `bash infra/monitoring/test.sh` on Linux | 30 / 0 / 0 (part 2 not applicable: no local Postgres binaries, part 3 ran it on the Supabase image) | - |
+| oracle/plg3d-rev1-mac | da621116 | test-db.sh (database build) | 48 migrations applied | - |
+| oracle/plg3d-rev1-mac | da621116 | `supabase test db --db-url <pdbgate1_t6>` (whole suite) | 2667 / 0 / 0 (23 files) | - |
+| oracle/plg3d-rev1-mac | da621116 | apps/api `vitest run` (all, rebuilt database) | **329 / 3 / 0** (29 files, 1 failed) | `test/contract/linkouts.test.ts`: "4 different people on one IP, each with their own id, count 4" expected 7 to be 6 (line 205); "people who can't be made up are not capped" expected 21 to be 30 (line 233); "25 `v` people on one IP..." expected 21 to be 25 (line 261) |
+| oracle/plg3d-rev1-mac | da621116 | rerun alone: `vitest run test/contract/linkouts.test.ts` | **22 / 3 / 0** | same three, same numbers: not a load flake |
+| oracle/plg3d-rev1-mac | da621116 | apps/api `vitest run --config src/modules/ask/vitest.config.ts` (own database; the pick imports Ask code) | 48 / 0 / 0 (3 files) | - |
 
 ## Migration number clash: CONFIRMED
 
@@ -71,6 +76,8 @@ supabase/migrations/20261205150000_g2_04_review_fixes.sql
 - main now also holds `20261205150000_g2_04_review_fixes.sql`, which is later than both clashing files. Whichever branch merges should renumber to a version after it.
 
 ## Notes
+
+- plg3d: module test configs left out: `seen`, `takes`, `whatsapp`, `whatsapp/test-offline` (not bookings or group-loop code). `ask` was run.
 
 - Notify tests refuse any database name outside `tonightly_b24*`, so they ran on my own `tonightly_b24_pdbgate1` (did not exist before), not a `pdbgate1_` name. It is dropped at the end.
 - First API run on target 1 did not load (package `@tonightly/huddle-engine` not built in a fresh folder). Built the API's workspace packages and reran: the rows above are the rerun. Set-up cause, not a test failure.

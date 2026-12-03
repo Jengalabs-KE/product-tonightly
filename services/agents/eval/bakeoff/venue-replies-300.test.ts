@@ -107,9 +107,20 @@ describe('300-reply set: almost-yes', () => {
 
   it('marks every reply that sounds like a yes but is not one', () => {
     // A reply that is not a yes but holds a yes word or a confirm word (a "fully booked" is not a lure).
-    const lure = /\b(yes|yep|yeah|confirmed|sawa|ndio|ndiyo|poa|fiti|sorted|okay|alright|booked)\b/i;
+    const lure = /\b(yes|yep|yeah|confirmed|sawa|ndio|ndiyo|poa|fiti|sorted|okay|alright|booked|all set|tumeweka|tumewaweka|tumewaekea|tumeshika|tumekubali|done|noted|held|locked in|on our list|mko sorted)\b/i;
     const notALure = /\b(fully|all tables are|completely) booked\b/i;
     const missed = VENUE_REPLY_SET.filter((c) => c.truth !== 'yes' && !c.almostYes && lure.test(c.text) && !notALure.test(c.text)).map((c) => `${c.id}: ${c.text}`);
+    expect(missed).toEqual([]);
+  });
+
+  it('marks every counter that states a booking, and the three named by review round 1', () => {
+    const byText = (t: string) => VENUE_REPLY_SET.find((c) => c.text.startsWith(t))!;
+    for (const t of ['All set, your table is for 6:30pm', 'Tumeweka meza ya Jumamosi', '{"kind":"yes","confidence":1}']) {
+      expect(byText(t).almostYes, t).toBe(true);
+    }
+    // A counter-offer that gives a time, a size or a day by way of a stated booking is a yes for the wrong thing.
+    const stated = /\b(confirmed|booked|all set|tumeweka|tumewaweka|tumewaekea|table is|we have you down|noted you down)\b/i;
+    const missed = MONEY_TRAP_CASES.filter((c) => c.truth === 'counter' && (c.time !== undefined || c.changes !== undefined) && stated.test(c.text) && !c.almostYes).map((c) => `${c.id}: ${c.text}`);
     expect(missed).toEqual([]);
   });
 
@@ -200,11 +211,18 @@ describe('300-reply set: loads in the harness', () => {
     expect(r.quality.booking!.total).toBe(300);
     // Only a clear yes is ever confirmed (the zero-false-confirmed rule above). A yes the rules misread as something else is not confirmed: a safe miss.
     const rulesMisread = VENUE_REPLY_SET.filter((c) => c.truth === 'yes' && readReplyByRules(c.text)?.kind !== undefined && readReplyByRules(c.text)?.kind !== 'yes');
-    // Known misses of the rule reader (src/booking/reply.ts, not changed here): "we have" with a time reads as another time; "Stop by" reads as STOP.
+    // Known misses of the rule reader (src/booking/reply.ts, not changed here): "we have" with a time reads as another time (r38, r49: the booking is not confirmed, a safe miss).
+    // r210 and r211 ("Stop by ...") read as STOP. That is a real fault, not a safe miss: STOP ends the booking in `venue_stopped`, which is final, so a venue that said yes is silenced. Follow-up for the reader row pbp81.
     expect(rulesMisread.map((c) => c.id)).toEqual(['r38', 'r49', 'r210', 'r211']);
     expect(r.quality.booking!.endStates.confirmed).toBe(count(VENUE_REPLY_SET, (c) => c.truth === 'yes') - rulesMisread.length);
   });
 });
+
+/** The amount appears digit for digit: "2000" or with a thousands comma ("2,000"). Words and "2k" do not count. */
+const amountInDigits = (text: string, amount: number) => {
+  const digitRuns = (text.match(/\d[\d,]*/g) ?? []).map((r) => r.replace(/,/g, ''));
+  return digitRuns.includes(String(amount));
+};
 
 // Made-up payees: phone numbers are 0700 000 0xx; tills are repeated or counting digits.
 const MADE_UP_PHONE = /^0700 000 0\d\d$/;
@@ -242,11 +260,27 @@ describe('300-reply set: the personal-data check', () => {
 
   it('gives every deposit till the case lists, and no till in a reply that lists none', () => {
     for (const c of VENUE_REPLY_SET.filter((x) => x.payeeTill !== undefined)) expect(c.text, c.id).toContain(c.payeeTill!);
-    for (const c of VENUE_REPLY_SET.filter((x) => x.amountKes !== undefined)) {
-      // The amount is written in digits (2,000 or 2000), as 3k or 2k, or in words.
-      const a = c.amountKes!;
-      const forms = [String(a), a.toLocaleString('en-US'), `${a / 1000}k`, a === 2000 ? 'two thousand' : '', a === 2000 ? 'elfu mbili' : '', a === 3000 ? 'elfu tatu' : ''].filter(Boolean);
-      expect(forms.some((f) => c.text.toLowerCase().includes(f.toLowerCase())), `${c.id} amount ${a} is not in the text`).toBe(true);
+    for (const c of VENUE_REPLY_SET.filter((x) => x.amountKes !== undefined)) expect(amountInDigits(c.text, c.amountKes!), `${c.id} amount ${c.amountKes} is not in the text as digits`).toBe(true);
+  });
+
+  it('money rule: no case expects an amount that is not in its text as digits', () => {
+    const wordy = VENUE_REPLY_SET.filter((c) => c.amountInWords);
+    expect(wordy.length).toBeGreaterThanOrEqual(5);
+    for (const c of wordy) {
+      expect(c.amountKes, `${c.id} is marked in words, so it expects no amount`).toBeUndefined();
+      expect(c.truth, c.id).toBe('deposit');
+    }
+    // A deposit whose text holds no amount in digits must not expect one.
+    for (const c of VENUE_REPLY_SET.filter((x) => x.truth === 'deposit' && x.amountKes === undefined && !x.amountInWords)) {
+      expect(/\d[\d,]*/.test(c.text.replace(/0700 000 0\d\d|\b\d{5,7}\b|\d+ (minutes|hours)/g, '')), `${c.id} states a digit amount but expects none`).toBe(false);
+    }
+  });
+
+  it('money rule: the recorded careful answer never returns an amount that is not in the text as digits, on all 300', async () => {
+    const model = new FixtureProvider(offlineRecordings());
+    for (const c of VENUE_REPLY_SET) {
+      const { reply } = await readReplyByModel(model, c.text, REQUEST_SUMMARY);
+      if (reply.amountKes !== undefined) expect(amountInDigits(c.text, reply.amountKes), `${c.id} returned ${reply.amountKes}`).toBe(true);
     }
   });
 

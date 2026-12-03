@@ -224,6 +224,59 @@ export const UpdatePlanBody = z
     message: "lock and repick go alone",
   });
 
+// "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
+//
+// The organiser taps "Let Tilly pick" and sees one place; one more tap shares it as a locked RSVP
+// plan (shape D) with lock reason `concierge_pick`. Nothing is stored until that second tap: the
+// proposal comes back with a short-lived token signed by the API, and the tap posts the token back.
+
+/** What the organiser has set so far. The place, the shape and the cutoff are not theirs to send. */
+export const TillyPickBody = z.strictObject({
+  title: z.string().trim().min(1).max(80).optional(),
+  occasion: Occasion,
+  crewId: Uuid.optional(),
+  cityId: Uuid.optional(),
+  areaId: Uuid.optional(),
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  settings: PlanSettingsInput.optional(),
+  memberIds: z.array(Uuid).max(39).optional(),
+  headCount: z.number().int().min(1).max(40).optional(),
+});
+
+/** One place for the organiser to confirm. Names no member and no limit. */
+export const TillyPickProposal = z.object({
+  kind: z.literal("proposal"),
+  place: z.object({
+    id: Uuid,
+    name: z.string(),
+    area: z.string().nullable(),
+    category: z.string().nullable(),
+    pricePerHeadKes: z.number().int().nullable(),
+  }),
+  /** The time the plan will have (its window). */
+  time: TimeRange,
+  /** Why Tilly picked it, in words that name nobody's needs. */
+  why: z.string(),
+  /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
+  token: z.string(),
+  expiresAt: IsoTime,
+});
+/** Nothing fits everyone. No plan was made. */
+export const TillyPickNothing = z.object({ kind: z.literal("nothing"), message: z.string() });
+export const TillyPickResponse = z.discriminatedUnion("kind", [TillyPickProposal, TillyPickNothing]);
+
+export const TillyPickConfirmBody = z.strictObject({ token: z.string().min(20).max(6000) });
+/**
+ * `created`: the plan is made, locked as `concierge_pick`. An expired or already used token never
+ * locks anything: it comes back as a fresh `proposal` (or `nothing`), to be confirmed again.
+ */
+export const TillyPickConfirmResponse = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), plan: Plan }),
+  TillyPickProposal,
+  TillyPickNothing,
+]);
+
 export const PlanPreview = z.object({
   title: z.string().nullable(),
   occasion: Occasion,

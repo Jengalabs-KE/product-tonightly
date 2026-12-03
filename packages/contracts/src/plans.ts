@@ -63,6 +63,26 @@ export const LockReason = z.enum([
   "repick_vote",
 ]);
 export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+/**
+ * The card lines of the group loop. Counts and the organiser only: a line never names a friend
+ * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
+ * names. `yourSay` is about the caller's own votes.
+ */
+export const PlanCard = z.object({
+  whatChanged: z.object({ what: z.string(), summary: z.string(), at: IsoTime }).nullable(),
+  waiting: z
+    .object({ on: z.enum(["replies", "organiser", "venue"]), count: z.number().int().nullable(), line: z.string() })
+    .nullable(),
+  yourSay: z.object({ kind: z.enum(["pick", "vote"]), places: z.number().int(), line: z.string() }).nullable(),
+  headCount: z.object({
+    members: z.number().int(),
+    lightGuests: z.number().int(),
+    namedGuests: z.number().int(),
+    total: z.number().int(),
+    setByHand: z.boolean(),
+    line: z.string(),
+  }),
+});
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -78,6 +98,8 @@ export const PlanLoop = z.object({
   lockReason: LockReason.nullable(),
   decidedPitchId: Uuid.nullable(),
   slots: z.array(PlanSlot),
+  /** The four card lines (plan/12 5.3), as the caller may see them. */
+  card: PlanCard.optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);

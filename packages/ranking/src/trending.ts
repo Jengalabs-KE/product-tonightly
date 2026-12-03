@@ -49,6 +49,14 @@ export interface TrendingOptions {
   minCount?: number;
   /** Least different signals before an item may trend, so one channel alone cannot push it. Default 2. */
   minSignals?: number;
+  /**
+   * How many different people or sources stand behind each item (`kind:id`), counted by the database:
+   * each account once, plus outside voices and listing sources. When given, an item with fewer than
+   * `minPeople` does not trend, so one account alone cannot push an item however often it acts.
+   */
+  people?: ReadonlyMap<string, number>;
+  /** Least different people or sources, used only when `people` is given. Default 3. */
+  minPeople?: number;
   /** Items per list. Default 20. */
   limit?: number;
   /** An event first seen this recently is "new". Default 72 hours. */
@@ -131,6 +139,7 @@ export function scoreTrending(
   const weights: Record<TrendingSignal, number> = { ...DEFAULT_WEIGHTS, ...opts.weights };
   const minCount = opts.minCount ?? 5;
   const minSignals = opts.minSignals ?? 2;
+  const minPeople = Math.max(1, opts.minPeople ?? 3);
   const limit = Math.max(1, opts.limit ?? 20);
   const newForMs = (opts.newForHours ?? 72) * HOUR;
 
@@ -161,6 +170,7 @@ export function scoreTrending(
   const lists = new Map<string, TrendingList>();
   for (const a of acc.values()) {
     if (a.total < minCount || a.bySignal.size < minSignals || a.score <= 0) continue;
+    if (opts.people && (opts.people.get(key(a.kind, a.id)) ?? 0) < minPeople) continue;
     let isNew = false;
     if (a.kind === "event") {
       const facts = events.get(a.id);

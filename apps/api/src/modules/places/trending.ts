@@ -4,6 +4,7 @@ import type { Deps } from "../../deps";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { handler } from "../../lib/http";
+import type { JobHandler } from "../../worker/handlers";
 // B25's package, read from source (as discovery.ts does).
 import { readTrendingFeed, runTrendingHourly } from "../../../../../packages/ranking/src/trendingJob";
 import { rankingDb } from "./discovery";
@@ -153,4 +154,19 @@ export const trendingHandlers = {
   }),
 
   staffTrendingRefresh: handler("staffTrendingRefresh", async ({ deps }) => runTrendingHourly(rankingDb(deps))),
+};
+
+/** The job kind of the hourly run. The public.job_schedules row `trending_hourly` names the same kind. */
+export const TRENDING_JOB = "ranking.trending_hourly";
+
+/**
+ * The hourly Trending job, for the worker (apps/api/src/worker/handlers.ts). It scores the hour that
+ * has just started, stores the lists and puts new and rising items in the admin queue. Safe to repeat:
+ * the database pins the run to the hour. `payload.at` (an ISO time) scores another hour, for a catch-up.
+ */
+export const trendingJobHandlers: Record<string, JobHandler> = {
+  [TRENDING_JOB]: async (deps, job) => {
+    const at = typeof job.payload.at === "string" && !Number.isNaN(Date.parse(job.payload.at)) ? new Date(job.payload.at) : new Date();
+    return { ...(await runTrendingHourly(rankingDb(deps), at)) };
+  },
 };

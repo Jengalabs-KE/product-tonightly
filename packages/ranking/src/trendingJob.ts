@@ -26,6 +26,9 @@ interface Inputs {
   events: Record<string, { startsAt: string; endsAt: string | null; firstSeenAt: string | null }>;
   previous: Record<string, PreviousRank>;
   queued: string[];
+  /** Different people or sources behind each item (`kind:id`), and the least an item needs to trend. */
+  people?: Record<string, number>;
+  minPeople?: number;
   /** The confidence rule in app_config (null: off). The database applies it when it stores the queue. */
   autoPublishScore: number | null;
 }
@@ -59,7 +62,8 @@ export async function runTrendingHourly(db: Queryable, at: Date = new Date()): P
     .filter((o) => typeof o.cityId === "string")
     .map((o) => ({ kind: o.kind, id: o.id, cityId: o.cityId as string, signal: o.signal, count: o.count, at: o.at }));
   const events = new Map<string, TrendingEventFacts>(Object.entries(inputs.events));
-  const lists = scoreTrending(observations, { now: hour, windowHours: inputs.windowHours }, events);
+  const people = inputs.people ? new Map<string, number>(Object.entries(inputs.people)) : undefined;
+  const lists = scoreTrending(observations, { now: hour, windowHours: inputs.windowHours, people, minPeople: inputs.minPeople }, events);
   const queue = queueEntries(lists, new Map(Object.entries(inputs.previous)), { alreadyQueued: new Set(inputs.queued) });
 
   const listRows = lists.flatMap((l) =>

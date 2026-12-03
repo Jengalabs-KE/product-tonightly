@@ -203,7 +203,8 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-disc-muted { background: var(--fill); color: var(--text-muted); }
 
 /* ---------- sheet (the kit's, radius 24): a centred column inside it ---------- */
-.p2 .plw-sheet { display: contents; }
+/* The sheet can sit inside a card, which zeroes --gutter: give the sheet's header and body the kit's back. */
+.p2 .plw-sheet { display: contents; --gutter: var(--space-gutter); }
 .p2 .plw-sheet-body { width: 100%; max-width: 680px; margin: 0 auto; padding: var(--space-2) var(--gutter) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 
 /* ---------- plan header ---------- */

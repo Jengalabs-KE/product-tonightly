@@ -27,6 +27,7 @@ const webDir = resolve(planDir, "../../..");
 const repo = resolve(webDir, "../..");
 const require = createRequire(import.meta.url);
 
+const PITCH = "x-plan-pitch-search"; // the open "Pitch a spot" sheet: shot at 390 by default
 const all = process.argv.includes("--all");
 const outArg = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (all && !outArg) {
@@ -66,7 +67,7 @@ const { chromium } = require("@playwright/test");
 const local = "/opt/pw-browsers/chromium";
 const browser = await chromium.launch(process.env.PLW_CHROMIUM ? { executablePath: process.env.PLW_CHROMIUM } : {}).catch(() => chromium.launch({ executablePath: local }));
 mkdirSync(outDir, { recursive: true });
-const names = readdirSync(work).filter((f) => f.endsWith(".html")).map((f) => f.replace(/\.html$/, "")).filter((n) => all || !n.startsWith("x-")).sort();
+const names = readdirSync(work).filter((f) => f.endsWith(".html")).map((f) => f.replace(/\.html$/, "")).filter((n) => all || !n.startsWith("x-") || n === PITCH).sort();
 const made = [];
 try {
   for (const width of [1440, 390]) {
@@ -81,6 +82,8 @@ try {
       });
       const tab = await context.newPage();
       for (const name of names) {
+        // By default the open "Pitch a spot" sheet is shot at phone width only.
+        if (!all && name === PITCH && width !== 390) continue;
         const file = join(work, `${name}-${theme}.page.html`);
         writeFileSync(file, page(readFileSync(join(work, `${name}.html`), "utf8"), theme));
         await tab.goto(pathToFileURL(file).href, { waitUntil: "load" });

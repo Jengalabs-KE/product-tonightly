@@ -110,6 +110,14 @@ describe("controls are big enough and keep their focus ring", () => {
     expect(css.match(/slider-thumb \{\s*width: 44px; height: 44px/g)).toHaveLength(1);
     expect(css).toMatch(/-moz-range-thumb \{\s*width: 44px; height: 44px/);
   });
+  it("a sheet inside a card still gets the kit's gutter for its header and body", () => {
+    // The card zeroes --gutter for its children; the sheet must set it back, and later in the file.
+    const zero = css.indexOf(".p2 .plw-card-body > *");
+    const back = css.search(/\.p2 \.plw-sheet \{[^}]*--gutter:\s*var\(--space-gutter\);/);
+    expect(zero).toBeGreaterThanOrEqual(0);
+    expect(back, "plan.css gives .plw-sheet no --gutter").toBeGreaterThan(zero);
+    expect(css).toMatch(/\.plw-sheet-body \{[^}]*padding: [^;}]*var\(--gutter\)/);
+  });
   it("nothing takes the focus ring away", () => {
     expect(css).not.toMatch(/outline\s*:\s*(?:none|0)\b/);
     expect(css).not.toMatch(/outline-width\s*:\s*0\b/);

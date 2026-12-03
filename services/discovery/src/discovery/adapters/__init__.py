@@ -6,6 +6,7 @@ from .base import AdapterContext, BaseAdapter, CollectResult
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
+from .social_fbtt import FbPageConnectedAdapter, TikTokConnectedAdapter
 from .social_ig import IgBusinessDiscoveryAdapter, IgConnectedAdapter
 from .submissions import SubmissionsAdapter
 from .ticketing import TicketingAdapter
@@ -23,10 +24,13 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "whatsapp_posters": WhatsAppPostersAdapter,  # queued by the live writer
     "ig_business_discovery": IgBusinessDiscoveryAdapter,  # official Meta API, off until the app is approved
     "ig_connected": IgConnectedAdapter,  # a claimed venue's own Instagram posts, off until a venue connects
+    "fb_page_connected": FbPageConnectedAdapter,  # a claimed venue's own Facebook Page: events and posts (off by default)
+    "tiktok_connected": TikTokConnectedAdapter,  # a claimed venue's own TikTok videos (off by default)
 }
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
     "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
-    "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "REGISTRY",
+    "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "FbPageConnectedAdapter", "TikTokConnectedAdapter",
+    "REGISTRY",
 ]

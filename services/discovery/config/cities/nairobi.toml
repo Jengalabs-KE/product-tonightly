@@ -161,6 +161,36 @@ max_calls_per_run = 400
 stop_at_percent = 90
 
 [[sources]]
+id = "fb_page_connected:nairobi"
+adapter = "fb_page_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-facebook"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Facebook Page after the claim (B20) and Meta approves the permissions.
+enabled = false
+# Each venue: { id, name, page_id, token_env = "PLANSY_FB_TOKEN_<VENUE>", account_type = "business", area }
+# token_env is the NAME of an environment variable. Never put a token here.
+venues = []
+usage_stop_pct = 80
+full_read_days = 7
+
+[[sources]]
+id = "tiktok_connected:nairobi"
+adapter = "tiktok_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-tiktok"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own TikTok account after the claim (B20) and TikTok approves the app.
+enabled = false
+# Each venue: { id, name, open_id, token_env = "PLANSY_TIKTOK_TOKEN_<VENUE>", account_type = "business", area }
+venues = []
+full_read_days = 7
+
+[[sources]]
 id = "ical:venues"
 adapter = "ical"
 source_type = "calendar_feed"

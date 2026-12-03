@@ -84,7 +84,7 @@ def venue(vid: str, account_id: str, token_env: str, name: str = "Kilele Rooftop
 
 
 def fb_routes(**over) -> dict:
-    routes = {"/posts?fields=id,created_time&limit=1": saved("fb_newest_post.json"),
+    routes = {"?fields=posts.limit(1)": saved("fb_newest_post.json"),
               "/events?": saved("fb_events.json"), "/posts?limit=": saved("fb_posts.json")}
     routes.update(over)
     return routes
@@ -185,7 +185,7 @@ def test_token_expired(now, caplog):
 
     # the same through a fetcher that raises on a 401 (the real PoliteFetcher does)
     from discovery.fetch import PageRefused
-    fetcher = FakeFetcher({"/100000000000001/": PageRefused("https://graph.facebook.com/x: HTTP 401. Source stopped; we do not work around blocks.")})
+    fetcher = FakeFetcher({"/100000000000001?": PageRefused("https://graph.facebook.com/x: HTTP 401. Source stopped; we do not work around blocks.")})
     adapter = FbPageConnectedAdapter(fb_source(), ctx_for(now, fetcher), env={"PLANSY_FB_TOKEN_KILELE": TOKEN})
     res = adapter.collect()
     assert res.items == [] and "refused the token" in adapter.skipped["kilele"]
@@ -201,7 +201,7 @@ def test_rate_limit_stops_the_source_without_a_crash(now):
     two = [venue("a", "100000000000001", "PLANSY_FB_TOKEN_A"), venue("b", "100000000000002", "PLANSY_FB_TOKEN_B")]
     env = {"PLANSY_FB_TOKEN_A": TOKEN, "PLANSY_FB_TOKEN_B": TOKEN2}
     # the platform says no
-    fetcher = FakeFetcher({"/posts?fields=id,created_time": (saved("fb_error_rate_limit.json"), 400, {"Retry-After": "600"})})
+    fetcher = FakeFetcher({"?fields=posts.limit(1)": (saved("fb_error_rate_limit.json"), 400, {"Retry-After": "600"})})
     adapter = FbPageConnectedAdapter(fb_source(two), ctx_for(now, fetcher), env=env)
     res = adapter.collect()
     assert res.items == [] and len(fetcher.calls) == 1  # venue b is not even tried
@@ -221,7 +221,7 @@ def test_rate_limit_stops_the_source_without_a_crash(now):
 def test_usage_headers_are_obeyed_before_the_platform_says_no(now):
     """At 80% of Meta's usage meter the run stops asking, but keeps what it already has."""
     hot = {"X-App-Usage": json.dumps({"call_count": 85, "total_cputime": 10, "total_time": 12})}
-    fetcher = FakeFetcher(fb_routes(**{"/posts?fields=id,created_time&limit=1": (saved("fb_newest_post.json"), 200, hot)}))
+    fetcher = FakeFetcher(fb_routes(**{"?fields=posts.limit(1)": (saved("fb_newest_post.json"), 200, hot)}))
     adapter = FbPageConnectedAdapter(fb_source(), ctx_for(now, fetcher), env={"PLANSY_FB_TOKEN_KILELE": TOKEN})
     res = adapter.collect()
     assert len(fetcher.calls) == 1  # the newest-post check only: its headers said stop
@@ -277,7 +277,7 @@ def test_personal_accounts_are_never_read(now):
     assert adapter.not_reachable == ["someone", "unmarked"]
     assert all("not reachable" in adapter.skipped[v] for v in ("someone", "unmarked"))
     # and when the platform itself says the account cannot be returned
-    fetcher = FakeFetcher({"/posts?fields=id,created_time": (saved("fb_error_not_reachable.json"), 400, {})})
+    fetcher = FakeFetcher({"?fields=posts.limit(1)": (saved("fb_error_not_reachable.json"), 400, {})})
     adapter = FbPageConnectedAdapter(fb_source(), ctx_for(now, fetcher), env={"PLANSY_FB_TOKEN_KILELE": TOKEN})
     assert adapter.collect().items == [] and adapter.not_reachable == ["kilele"]
 
@@ -324,16 +324,16 @@ def test_unchanged_account_costs_one_call(now):
     assert len(first.calls) == 3  # newest-post check, events, posts
     second = FakeFetcher(fb_routes())
     got2 = FbPageConnectedAdapter(fb_source(), ctx_for(now, second, pages=pages), env=env).collect()
-    assert len(second.calls) == 1 and "posts?fields=id,created_time&limit=1" in second.calls[0][1]
+    assert len(second.calls) == 1 and "?fields=posts.limit(1)" in second.calls[0][1]
     assert sorted(i.external_id for i in got2.items) == sorted(i.external_id for i in got1.items) and got2.items
     # a new post changes the newest id, so it is read again
-    newer = json.dumps({"data": [{"id": "100000000000001_9004", "created_time": "2026-12-03T08:00:00+0000"}]})
-    third = FakeFetcher(fb_routes(**{"/posts?fields=id,created_time&limit=1": newer}))
+    newer = json.dumps({"posts": {"data": [{"id": "100000000000001_9004"}]}, "events": {"data": []}})
+    third = FakeFetcher(fb_routes(**{"?fields=posts.limit(1)": newer}))
     FbPageConnectedAdapter(fb_source(), ctx_for(now, third, pages=pages), env=env).collect()
     assert len(third.calls) == 3
     # a week later it is read in full anyway (an edited or cancelled event shows no new post)
     later = datetime.fromisoformat("2026-12-11T09:00:00+03:00")
-    fourth = FakeFetcher(fb_routes(**{"/posts?fields=id,created_time&limit=1": newer}))
+    fourth = FakeFetcher(fb_routes(**{"?fields=posts.limit(1)": newer}))
     FbPageConnectedAdapter(fb_source(), ctx_for(later, fourth, pages=pages), env=env).collect()
     assert len(fourth.calls) == 3
 

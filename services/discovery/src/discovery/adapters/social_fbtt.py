@@ -15,8 +15,8 @@ Rules this file keeps (plan/10 section 4 and the part brief):
 - Business accounts only. A venue must say `account_type = "business"` (a Facebook Page counts); anything
   else is flagged "not reachable" and is never read.
 - Polite to the platform. Rate-limit headers are read after every reply and obeyed: at 80% of a limit (or
-  when the platform says when access returns) every further call stops for the run. A newest-post check
-  costs one call; when nothing new was posted, the last reading is replayed from the page memory, so an
+  when the platform says when access returns) every further call stops for the run. A check
+  costs one call (newest post, plus the upcoming events' ids and updated times); when nothing changed, the last reading is replayed from the page memory, so an
   unchanged account costs one call. A full re-read happens every `full_read_days` (default 7) anyway.
 - An expired token, a refused permission or a rate limit stops that venue (or the whole source, for a
   rate limit) with a logged, plain reason. It never crashes the run.
@@ -308,6 +308,7 @@ class FbPageConnectedAdapter(_SocialBase):
     API = "https://graph.facebook.com/v21.0"
     EVENT_FIELDS = "id,name,description,start_time,end_time,timezone,is_online,is_canceled,ticket_uri,place,event_times"
     POST_FIELDS = "id,message,created_time,permalink_url"
+    CHECK_FIELDS = "posts.limit(1){{id}},events.time_filter(upcoming).limit({limit}){{id,updated_time,is_canceled}}"
 
     # Meta error codes (Graph API error reference)
     TOKEN_CODES = {102, 190, 458, 459, 460, 463, 467}
@@ -370,10 +371,18 @@ class FbPageConnectedAdapter(_SocialBase):
     def _read_venue(self, venue: dict[str, Any], vid: str, token: str) -> list[RawItem]:
         base, page = self._base(), str(venue["page_id"])
         limit = int(self.opt.get("limit", 25) or 25)
-        # 1. the newest-post check: one call. Unchanged, and both readings remembered: that is all.
-        check = self._call(token, f"{base}/{page}/posts?fields=id,created_time&limit=1")
-        rows = check.get("data") if isinstance(check.get("data"), list) else []
-        tag = self._tag(str(rows[0].get("id")) if rows and isinstance(rows[0], dict) else None)
+        # 1. the check: ONE call that returns the newest post and the upcoming events' ids and updated times
+        # (field expansion). Nothing changed, and both readings remembered: that is all. A cancelled or retimed
+        # event changes its updated time, so it is noticed without a new post.
+        check = self._call(token, f"{base}/{page}?fields={self.CHECK_FIELDS.format(limit=limit)}")
+        posts = check.get("posts") if isinstance(check.get("posts"), dict) else {}
+        rows = posts.get("data") if isinstance(posts.get("data"), list) else []
+        newest = str(rows[0].get("id")) if rows and isinstance(rows[0], dict) else None
+        evs = check.get("events") if isinstance(check.get("events"), dict) else {}
+        marks = sorted(f"{e.get('id')}:{e.get('updated_time')}:{int(bool(e.get('is_canceled')))}"
+                       for e in (evs.get("data") if isinstance(evs.get("data"), list) else []) if isinstance(e, dict))
+        digest = hashlib.sha1("|".join(marks).encode()).hexdigest()[:12]
+        tag = self._tag(f"{newest or 'none'}+{digest}")
         out: list[RawItem] = []
         for kind, fields, edge, parse in (
             ("events", self.EVENT_FIELDS, f"events?time_filter=upcoming&limit={limit}", self._events),

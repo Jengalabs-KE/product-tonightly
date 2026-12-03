@@ -14,7 +14,7 @@ What a post becomes (facts and links only; the caption is never stored):
   * a caption that passes the keyword pre-filter (prefilter.looks_like_event) gives an EVENT lead, or the
     model-read events when an extractor is set (the same path web pages take);
   * a caption that announces an opening, move, pop-up or closure gives a VENUE_CHANGE lead.
-  Leads carry no date, so the pipeline sends them to a person. The caption, scrubbed of phone numbers and
+  Leads carry no date, so the pipeline queues them for a person to read (never rejects them). The caption, scrubbed of phone numbers and
   emails and cut to 1,500 characters, rides along as `_text` for the rules only (like extract.py).
 
 Limits we obey (plan/10 section 4):
@@ -354,7 +354,7 @@ class _IgAdapter(BaseAdapter):
             if usage.percent >= stop_at or usage.regain_seconds > 0:
                 why = f"{usage.where} at {usage.percent:g}% (stop at {stop_at:g}%)"
                 if usage.regain_seconds:
-                    why += f", Meta says access returns in {usage.regain_seconds} s"
+                    why += f", Meta says access returns in {usage.regain_seconds} minutes"
                 self.say(f"stopped: rate limit ({why}); {self.stats['accounts']} accounts done, the rest next run")
                 break
         self.save_state(state)

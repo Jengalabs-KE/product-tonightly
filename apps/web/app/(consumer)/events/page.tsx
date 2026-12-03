@@ -30,7 +30,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
   const now = new Date();
   // Tonight and This weekend are the shared windows; "Next 7 days" is a plain span of listings, not a window.
-  const range = when === "week" ? weekRange(now) : windowRange(when, now);
+  const range = when === "week" ? weekRange(now) : windowRange(when, now, { includeStarted: true });
   const api = serverApi(300);
   const { value, failed } = await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
   const events = value.events.filter((e) => !category || e.category === category);

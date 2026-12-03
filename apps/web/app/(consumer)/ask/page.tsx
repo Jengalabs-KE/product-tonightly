@@ -58,7 +58,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   }
   places = places.slice(0, 7);
 
-  const range = ask.when === "weekend" ? windowRange("weekend", now) : ask.when === "tonight" ? windowRange("tonight", now) : ask.when === "tomorrow" ? windowRange("day", now, { date: cityDay(now, 1) }) : weekRange(now);
+  const range = ask.when === "weekend" ? windowRange("weekend", now, { includeStarted: true }) : ask.when === "tonight" ? windowRange("tonight", now, { includeStarted: true }) : ask.when === "tomorrow" ? windowRange("day", now, { date: cityDay(now, 1) }) : weekRange(now);
   const evRes = (ask.wantsEvents || ask.when) && !(ask.name && !ask.category && !places.length) ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
   const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
   const events = evRes.value.events

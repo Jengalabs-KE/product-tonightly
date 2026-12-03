@@ -2,11 +2,11 @@
 // Plans (the Plans tab): your live and past plans, start one, or join with a 6-letter code.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GroupedList, Icon, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
+import { GroupedList, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
-import { ActionButton, Empty, ErrorState, Heading, LinkButton, TextField } from "./kit";
+import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
 import { isActive, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */

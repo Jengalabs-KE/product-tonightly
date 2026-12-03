@@ -182,3 +182,82 @@ Then:
 - **Tonight:** events are placed first. An event that fits the window and the hard limits is never dropped for a low score; it can only move down among events.
 - **Buzz is shown, not ranked** (`19`). `ranking.buzz.feed_weight` stays 0.
 - With personalisation off, taste and friends weigh 0 and the order is the non-personal one.
+
+## 3. The one Explore request and reply
+
+**One request shape, one reply shape.** The Explore screen, the Today feeds that show a window, the web and Tilly's `find_things` all send the same request and get the same reply. So "tonight" on Explore and "tonight" from Tilly always give the same list.
+
+The route is `POST /explore` (new, part 7). Tilly calls the same code through `find_things`, not through HTTP.
+
+### The request
+
+| Field | Meaning | Default | Example |
+| --- | --- | --- | --- |
+| `city` | The city to look in | The person's city, else Nairobi | `nairobi` |
+| `window` | `now`, `today`, `tonight`, `tomorrow`, `day`, `weekend` | `now` | `today` |
+| `date` | Only with `window: day`: the city date | none | `2026-12-06` |
+| `dayParts` | Narrow the window to these day parts | all in the window | `["afternoon"]` |
+| `where` | `near_me` (needs location consent), `areas` (a list of area ids), `point` with a radius, or `city` | `city` | `{ "areas": ["karen"] }` |
+| `kinds` | `place`, `event`, `activity`; any mix | all three | `["activity"]` |
+| `categories` | Categories or thing-to-do kinds | none | `["outdoors"]` |
+| `filters.pricePerHeadMax` | The most a head, in the city's currency | none | `1500` |
+| `filters.free` | Free only | false | |
+| `filters.groupSize` | How many people | none | `5` |
+| `filters.kids` | Must be good with kids | false | `true` |
+| `filters.minAge` | The youngest person going | none | `6` |
+| `filters.setting` | `indoor`, `outdoor`, or none | none | `outdoor` |
+| `filters.bookable` | Can be booked or has tickets | false | |
+| `for` | `me`, or `{ "plan": "<planId>" }` | `me` | |
+| `limit` | How many cards | 20 (Explore), 8 (Tilly) | at most 40 |
+| `cursor` | The next page | none | |
+| `source` | `explore`, `today`, `web`, `tilly`, `plan` (for counts only; never changes the order) | `explore` | |
+
+Rules:
+- The request carries **no free text**. Tilly turns words into this request first. The words themselves are never stored with it (part 6).
+- `near_me` without location consent falls back to `city`, and the reply says so.
+- `for: plan` uses the Plan's group size and each member's hard limits, without saying whose limits they are. It never uses one person's taste, and never shows a personal reason (part 4).
+- Budget and group size come from the request or the Plan. They need no consent beyond the request.
+- Hard limits from the person's profile (allergy, diet, faith, age) always apply, as built, with the sensitive-profile consent that exists.
+
+### The reply
+
+| Field | Meaning |
+| --- | --- |
+| `window` | The window as worked out: `start`, `end` (with the city's offset), the time zone, and a label: "Tonight, Sat 6 Dec, 17:00 to 05:00" |
+| `personalised` | True only when personalisation is on for this person and the request is `for: me` |
+| `where` | What was used: "Near you", "Karen", or "All of Nairobi", and why when it fell back ("Location is off, so this is all of Nairobi") |
+| `weather` | One line for the window when there is a fresh forecast, with its credit: "Dry afternoon, 24°. Weather: MET Norway" |
+| `sunset` | The city's sunset time on that day |
+| `cards` | The items, in order (below) |
+| `leftOut` | Counts of what was left out and why: `{ "budget": 3, "hours": 2 }`, shown as "3 left out over your budget" |
+| `empty` | Only when there are no cards: the closest things (another day, another area, or the next window) and the sentence to show |
+| `nextCursor` | The next page, or none |
+
+Each card:
+
+| Field | Meaning |
+| --- | --- |
+| `kind`, `id` | `place`, `event` or `activity`, and its id |
+| `title`, `subtitle`, `category`, `area` | What to show on the card |
+| `timeLine` | One line of time: "Starts 20:00", "Open till 23:00", "Open all day", "About 2 hours" |
+| `dayParts` | The item's day parts in the window |
+| `price` | The band: "Under KES 1,000 a head", "Free", "KES 1,500 to 3,000" |
+| `booking` | `walk_in`, `link`, `call`, `partner`, `tickets`, with the link |
+| `trust` | `Verified`, `Found` or `Unconfirmed`, as built |
+| `sources` | Each source: name, link, when checked. A card with none is dropped before sending |
+| `flags` | Warnings that win over everything else: "Sold out", "Not re-checked yet", "Hours may be out of date", "Expected in February, date not confirmed" |
+| `buzz` | The buzz label from `ranking.buzzText()`, or none (`19`) |
+| `reasons` | Every reason, in order, each a code and its sentence (part 4). The card shows the first 2; "Why this?" shows them all |
+| `actions` | Book, Get tickets, Directions, Save, Plan this, Not for me |
+
+Never in the reply: a score, a weight, another person's name without their sharing setting, a sensitive fact as a reason, the words a person typed, a cost.
+
+### Why this?
+
+Tapping "Why this?" opens a sheet with:
+- every reason in `reasons`;
+- each source with its link and check time;
+- **Not for me** (hides the item for this person; part 6);
+- the personalisation switch, with the approved words (D7).
+
+It needs no extra route: everything is in the card.

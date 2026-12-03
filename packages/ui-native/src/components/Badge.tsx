@@ -11,7 +11,8 @@ export type BadgeTone = "new" | "live" | "glow" | "dusk" | "success" | "warning"
 export function badgeColors(c: ThemeColors, tone: BadgeTone): { bg: string; fg: string } {
   const ink = tokens.color.neutral.ink;
   switch (tone) {
-    case "new": case "live": return { bg: c.accent, fg: c["on-accent"] };
+    // Soft fill with its own text colour: readable in light and dark (never white on lavender).
+    case "new": case "live": return { bg: c["accent-soft"], fg: c["accent-text"] };
     case "glow": return { bg: c["badge-glow"], fg: c["on-badge-glow"] };
     case "dusk": return { bg: c["primary-soft"], fg: c["primary-text"] };
     case "success": return { bg: c["success-soft"], fg: c["success-text"] };

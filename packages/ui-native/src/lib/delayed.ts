@@ -7,9 +7,10 @@ export const SPINNER_DELAY = 300;
 export function useDelayed(active: boolean, delay: number = SPINNER_DELAY) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!active) { setShown(false); return; }
+    if (!active) return undefined;
     const t = setTimeout(() => setShown(true), delay);
-    return () => clearTimeout(t);
+    // Reset when the work ends, so the next run waits its 300 ms again.
+    return () => { clearTimeout(t); setShown(false); };
   }, [active, delay]);
   return active && shown;
 }

@@ -40,6 +40,8 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/plg3d-rev1-mac | da621116 | apps/api `vitest run` (all, rebuilt database) | **329 / 3 / 0** (29 files, 1 failed) | `test/contract/linkouts.test.ts`: "4 different people on one IP, each with their own id, count 4" expected 7 to be 6 (line 205); "people who can't be made up are not capped" expected 21 to be 30 (line 233); "25 `v` people on one IP..." expected 21 to be 25 (line 261) |
 | oracle/plg3d-rev1-mac | da621116 | rerun alone: `vitest run test/contract/linkouts.test.ts` | **22 / 3 / 0** | same three, same numbers: not a load flake |
 | oracle/plg3d-rev1-mac | da621116 | apps/api `vitest run --config src/modules/ask/vitest.config.ts` (own database; the pick imports Ask code) | 48 / 0 / 0 (3 files) | - |
+| oracle/plg3p1-rev1-mac | a26e0491 | test-db.sh (database build) | 49 migrations applied | - |
+| oracle/plg3p1-rev1-mac | a26e0491 | `supabase test db --db-url <pdbgate1_t7>` (whole suite, includes g3_pilot_events_test.sql) | 2734 / 0 / 0 (24 files) | - |
 
 ## Migration number clash: CONFIRMED
 
@@ -74,6 +76,20 @@ supabase/migrations/20261205150000_g2_04_review_fixes.sql
 - Both sets applied together on one fresh database with the test-db.sh loop (51 migrations, no error). The loop runs files by name and does not look at version numbers.
 - Supabase would not be fine with it: `supabase_migrations.schema_migrations` has `PRIMARY KEY (version)` (read from the local server), so two files with one number cannot both be recorded. I did not run `supabase db push` or `migration up` to show the failure.
 - main now also holds `20261205150000_g2_04_review_fixes.sql`, which is later than both clashing files. Whichever branch merges should renumber to a version after it.
+
+### Wider than asked: five branches use `20261205140000`
+
+Found with `git log --all` and confirmed with `git ls-tree` on each branch tip. origin/main holds none of them.
+
+| file | branch |
+|---|---|
+| `20261205140000_lo_01_linkout_counts.sql` | oracle/pllomount |
+| `20261205140000_b44v_01_venue_routes.sql` | oracle/b44v |
+| `20261205140000_g3_01_pilot_events.sql` | oracle/plg3p1-rev1-mac |
+| `20261205140000_plsblock_01_comment_blocks.sql` | oracle/plsblock |
+| `20261205140000_b29_booking_agent.sql` | oracle/p10b29-part3-mac |
+
+Only the first of these to merge can keep the number. The other four need a new one.
 
 ## Notes
 

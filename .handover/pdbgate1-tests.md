@@ -34,6 +34,7 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/pllomount | e1f90ecd | apps/admin `vitest run --project db` (rebuilt database) | 99 / 0 / 0 (4 files) | - |
 | oracle/pllomount | e1f90ecd | notify `vitest --config vitest.db.config.ts` (all test/db) | 70 / 0 / 0 (5 files) | - |
 | pllomount + b44v migrations | e1f90ecd + 110fa2fe | test-db.sh on a throwaway folder with both sets | 51 migrations applied (not a sign it is safe, see below) | - |
+| oracle/plmon (origin/main bbbc46b5 has no infra/monitoring/) | 0039613c | `bash infra/monitoring/test.sh` on Linux | 30 / 0 / 0 (part 2 not applicable: no local Postgres binaries, part 3 ran it on the Supabase image) | - |
 
 ## Migration number clash: CONFIRMED
 

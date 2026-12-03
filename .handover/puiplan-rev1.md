@@ -9,3 +9,5 @@ What is left or risky: A fix part must correct the plan before the rows go into 
 ## Founder said
 - 2026-12-03, 13:10 UTC (16:10 Nairobi) (typed into this session; it reads as an automatic kit check, not Nilay's own words): "Kit check: no new commit on your branch for 10 minutes. Push your work and your hand-over now (Status: finished or blocked), then, if your brief has a Next: list, go on with its next item."
   What I changed because of it: I pushed the report and this hand-over at once. The brief has no "Next:" list, so there is no further item.
+- 2026-12-03, 14:10 UTC (17:10 Nairobi) (typed into this session; it reads as an automatic message): "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
+  What I changed because of it: nothing in the report. The review had not stopped part-way: the report and the hand-over were already finished and pushed (commit a823761). I checked again that the pushed branch equals my local branch and that the plan's tip is still 08c2f1c5e, then added this line and pushed.

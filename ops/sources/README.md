@@ -8,6 +8,7 @@
 | --- | --- |
 | `sources.csv` | 36 sources: 28 in the main plan, 8 founder's-risk options (plan/10 section 11, A to H), **all 8 off** |
 | `business-event-sources.csv` | 16 places business events come from: venues, chambers, associations, organisers, platforms |
+| `event-feeds.csv` | Feed seeds, batch 1 (pex04): 68 Nairobi venues, malls, culture centres, organisers and media, each with the feed or events page found by hand, its type, the page it was found on, and the robots.txt result. Every `switch` is `off`; a row whose robots.txt is not `allowed` must be `off` (checked by `opscheck.py validate`) |
 | `hashtags.csv` | 30 hashtags to watch through Instagram's official hashtag search, once approved. Leads only; a person checks every lead |
 
 ## Risk tiers (match `sources.risk_tier` in the database, 1 to 4)

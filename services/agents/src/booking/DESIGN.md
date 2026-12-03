@@ -306,7 +306,7 @@ The machine stays pure. What only the Plan knows arrives on the event; G4 (`book
   ask is stored and shown ("Deposit paid" is T75). Anything else that is not a plain yes goes to the desk.
 - **K14** (T77 to T79): the caller sends `still_on` for any "Still on" tap and `still_on_lapsed` when the check
   went unanswered. The table is released (`released`, the cancel wording under `hold_release`, re-plan) only when
-  it was confirmed from a hold with no fresh tap, fewer than 2 people are in, it is inside 2 hours of the table and
+  it was confirmed from a hold with no fresh tap, fewer than 2 people are in, the decision comes at 2 hours before the table (up to 15 minutes late; later, the desk keeps it) and
   no deposit is marked paid. In every other case it is kept and the desk is alarmed.
 - **Choices where the plan is silent.** (a) A counter-offer accepted on a hold attempt is the organiser's own tap
   for that time, so it ends `confirmed`, not `held`; the standing approvals are for the sheet's time only. (b) "They

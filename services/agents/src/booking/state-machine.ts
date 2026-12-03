@@ -219,6 +219,8 @@ export const LIMITS = {
   holdHeadCountSlack: 1,
   /** K14 (8.3): a table confirmed with no fresh tap is released by timer only inside this long before it. */
   stillOnReleaseBeforeMs: 2 * HOUR_MS,
+  /** K14 decides at 2 hours before; a decision that arrives later than this after that moment keeps the table (desk). */
+  stillOnReleaseGraceMs: 15 * MINUTE_MS,
 } as const;
 
 // ---------- timers (8.3) as data ----------
@@ -1482,7 +1484,8 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (now.getTime() < table - LIMITS.stillOnReleaseBeforeMs) return refuse(b, 'K14 decides at 2 hours before the table, not earlier');
       if (now.getTime() >= table) return refuse(b, 'the table time has passed');
       const s = new Step(b, now, cfg);
-      const mayRelease = !!b.hold?.autoConfirmed && !!b.hold.releaseApprovalId && ev.peopleIn < LIMITS.holdMinPeopleIn && !b.deposit?.paidByUser;
+      const onTime = now.getTime() <= table - LIMITS.stillOnReleaseBeforeMs + LIMITS.stillOnReleaseGraceMs;
+      const mayRelease = onTime && !!b.hold?.autoConfirmed && !!b.hold.releaseApprovalId && ev.peopleIn < LIMITS.holdMinPeopleIn && !b.deposit?.paidByUser;
       if (!mayRelease) {
         // Every other case with no answer: the table is kept, the desk is alarmed (plan/12 K14).
         s.actions.push({ type: 'hand_to_desk', reason: 'K14: nobody tapped "Still on"; the table is kept' });

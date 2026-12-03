@@ -2432,3 +2432,14 @@ describe('r4 finding 10: the tracker words for a confirmed table', () => {
     expect(trackerText(bookingIn('held'))).toBe(TRACKER_TEXT.held);
   });
 });
+
+describe('r4 finding 13: K14 decides at 2 hours before, not later', () => {
+  it('a lapse reported 30 minutes before the table keeps it and alarms the desk', () => {
+    const r0 = CASES.T78!('confirmed');
+    const late = next(r0.booking, r0.event, eat('2026-12-04T19:30'));
+    expect(late.booking.state).toBe('confirmed');
+    expect(sends(late)).toEqual([]);
+    expect(has(late, 'hand_to_desk')).toBe(true);
+    expect(next(r0.booking, r0.event, r0.now).booking.state).toBe('released');
+  });
+});

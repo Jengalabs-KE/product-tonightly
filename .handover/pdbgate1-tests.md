@@ -10,6 +10,19 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 
 (nothing yet)
 
+## Orchestrator added (mid-run)
+
+- "add item 9 to your run: oracle/plg3v2-rev1-mac at 24815c6d (review-clean): the 4 apps/api DB tests for plg3v2; add its row to the result table."
+
 ## Results
 
-(to follow)
+| branch | SHA | command | passed / failed / skipped | first failure lines |
+|---|---|---|---|---|
+| oracle/plnight2-chk1-mac | 1232d05c | test-db.sh (database build) | 43 migrations applied | - |
+| oracle/plnight2-chk1-mac | 1232d05c | notify `vitest --config vitest.db.config.ts test/db/delivery.test.ts` (NOTIFY_DB=1) | 32 / 0 / 0 | - |
+| oracle/plnight2-chk1-mac | 1232d05c | apps/api `vitest run` night-homesafe, wiring2, privacy/no-leak, parties/privacy | 35 / 0 / 0 (4 files) | - |
+
+## Notes
+
+- Notify tests refuse any database name outside `tonightly_b24*`, so they ran on my own `tonightly_b24_pdbgate1` (did not exist before), not a `pdbgate1_` name. It is dropped at the end.
+- First API run on target 1 did not load (package `@tonightly/huddle-engine` not built in a fresh folder). Built the API's workspace packages and reran: the rows above are the rerun. Set-up cause, not a test failure.

@@ -405,7 +405,9 @@ export async function loopView(tx: Tx, planId: string) {
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
   const slots = await tx<{ id: string; position: number; startsAt: Date }[]>`
     select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
+  const [note] = await tx<{ thenNote: string | null }[]>`select then_note from public.plans where id = ${planId}`;
   return {
+    thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
     shape: loop.row.shape,
     headCount: loop.row.headCount,

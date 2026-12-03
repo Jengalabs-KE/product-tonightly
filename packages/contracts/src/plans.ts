@@ -78,6 +78,8 @@ export const PlanLoop = z.object({
   lockReason: LockReason.nullable(),
   decidedPitchId: Uuid.nullable(),
   slots: z.array(PlanSlot),
+  /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
+  thenNote: z.string().nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -196,6 +198,8 @@ export const UpdatePlanBody = z
     lock: z.strictObject({ pitchId: Uuid, how: z.enum(["pick", "outside"]) }),
     /** Group loop, after the lock: "Pick another" (T20), to another listed place. */
     repick: z.strictObject({ pitchId: Uuid }),
+    /** Group loop (R9): the organiser's "then:" line, at most 200 characters. null (or empty) clears it. */
+    thenNote: z.string().trim().max(200).nullable(),
   })
   .partial()
   .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
@@ -216,13 +220,35 @@ export const PlanPreview = z.object({
 
 /** Join by the share link's code, or by the 6-letter keycode said out loud (docs/product/04 step 2). */
 export const JoinPlanBody = z.union([
-  z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }),
-  z.strictObject({ keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)) }),
+  z.strictObject({
+    linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/),
+    /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
+    leaveFirst: z.boolean().optional(),
+  }),
+  z.strictObject({
+    keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)),
+    leaveFirst: z.boolean().optional(),
+  }),
 ]);
+/** T14: asked when you join a fork of a live Plan you are already in. Nothing has changed when you see it. */
+export const LeaveFirstQuestion = z.object({
+  /** The Plan you would leave. */
+  firstPlanId: Uuid,
+  firstPlanTitle: z.string().nullable(),
+  /** "Leave Wanjiru's plan?" */
+  firstOrganiserFirstName: z.string().nullable(),
+  /** True when the fork's organiser must let you in: leaving the first Plan then waits on that. */
+  approvalNeeded: z.boolean(),
+});
 export const JoinPlanResponse = z.object({
   planId: Uuid,
   joinApproved: z.boolean(),
   state: MemberState,
+  /**
+   * Set instead of joining: the person is in the first Plan of this fork and has not said whether to
+   * leave it. Call again with `leaveFirst: true` or `false`. Then `joinApproved` is false and nothing changed.
+   */
+  leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });

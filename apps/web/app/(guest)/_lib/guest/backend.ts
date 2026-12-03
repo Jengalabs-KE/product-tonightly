@@ -1,0 +1,88 @@
+/**
+ * The guest calls, behind one interface. Two implementations:
+ *  - the API (`/guest/plans/...`, proposed in contract.ts), the real one;
+ *  - a local mock (mock.ts), only when GUEST_PLAN_MOCK=1 and TONIGHTLY_ENV is local or test.
+ * Server only. Nothing here reads cookies: callers pass the token in.
+ */
+import { isGuestCard, isLinkCode, type GuestCard, type GuestErrorCode, type JoinResult, type VoteValue } from "./contract";
+import { fail, ok, REASON_OF, type Outcome } from "./outcome";
+
+export interface GuestBackend {
+  card(code: string, token: string | null): Promise<Outcome<GuestCard>>;
+  join(code: string, firstName: string | null): Promise<Outcome<JoinResult>>;
+  vote(code: string, token: string, pitchId: string, value: VoteValue): Promise<Outcome<GuestCard>>;
+  answer(code: string, token: string, state: "in" | "out"): Promise<Outcome<GuestCard>>;
+  rename(code: string, token: string, firstName: string): Promise<Outcome<GuestCard>>;
+}
+
+/** Is the local mock on? Both flags, so a leftover variable can never switch it on elsewhere. */
+export const planMockOn = (): boolean =>
+  process.env.GUEST_PLAN_MOCK === "1" && ["local", "test"].includes(process.env.TONIGHTLY_ENV ?? "");
+
+function apiBase(): string {
+  return (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5185").replace(/\/$/, "");
+}
+
+type Fetch = typeof fetch;
+
+async function send(
+  f: Fetch,
+  code: string,
+  path: string,
+  method: "GET" | "POST" | "PUT",
+  token: string | null,
+  body?: unknown,
+): Promise<Outcome<unknown>> {
+  if (!isLinkCode(code)) return fail("gone");
+  let res: Response;
+  try {
+    res = await f(`${apiBase()}/guest/plans/${encodeURIComponent(code)}${path}`, {
+      method,
+      headers: {
+        accept: "application/json",
+        ...(token ? { "x-guest-token": token } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return fail("unavailable");
+  }
+  const json = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  if (res.ok) return json === null ? fail("unavailable") : ok(json);
+  const code2 = json?.error?.code as GuestErrorCode | undefined;
+  const reason = code2 ? REASON_OF[code2] : undefined;
+  if (reason) return fail(reason);
+  // An API without the guest routes answers 404, 405 or 501 with its own codes: the page falls back.
+  if (res.status === 404 || res.status === 405 || res.status === 501) return fail("unsupported");
+  return fail("unavailable");
+}
+
+function asCard(o: Outcome<unknown>): Outcome<GuestCard> {
+  if (!o.ok) return o;
+  return isGuestCard(o.value) ? ok(o.value) : fail("unavailable");
+}
+
+/** The real thing: this site calls the API on the guest's behalf. `f` is injectable for tests. */
+export function apiBackend(f: Fetch = fetch): GuestBackend {
+  return {
+    card: async (code, token) => asCard(await send(f, code, "", "GET", token)),
+    join: async (code, firstName) => {
+      const o = await send(f, code, "/join", "POST", null, firstName ? { firstName } : {});
+      if (!o.ok) return o;
+      const v = o.value as { token?: unknown; card?: unknown };
+      return typeof v.token === "string" && v.token.length >= 16 && isGuestCard(v.card) ? ok({ token: v.token, card: v.card }) : fail("unavailable");
+    },
+    vote: async (code, token, pitchId, value) => asCard(await send(f, code, "/vote", "PUT", token, { pitchId, value })),
+    answer: async (code, token, state) => asCard(await send(f, code, "/answer", "PUT", token, { state })),
+    rename: async (code, token, firstName) => asCard(await send(f, code, "/name", "PUT", token, { firstName })),
+  };
+}
+
+/** The backend this server runs with. The mock is loaded only when it is on. */
+export async function backend(): Promise<GuestBackend> {
+  if (planMockOn()) return (await import("./mock")).mockBackend();
+  return apiBackend();
+}

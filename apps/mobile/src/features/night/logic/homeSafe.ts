@@ -4,7 +4,7 @@
  * What this version does, all on the phone and only when the person turns it on:
  * - a first check at the time they pick (default: when the night ends), and one more 30 minutes
  *   later if they have not answered;
- * - "I'm home" tells the crew in the plan chat (words only, no location);
+ * - "I'm home" tells the crew through the night route (words and a time, no location);
  * - their trusted contact (a name and number kept on this phone only) can be sent the plan or a
  *   "home safe" text in one tap, from their own WhatsApp or SMS.
  *
@@ -29,7 +29,7 @@ export interface HomeSafeSettings {
   homeAt: number | null;
   /** They said "not yet" (ms): the next check is 30 minutes later. */
   snoozedAt: number | null;
-  /** "I'm home safe." reached the plan chat. False while it waits for a connection. */
+  /** "I'm home safe." reached the night route. False while it waits for a connection. */
   told: boolean;
 }
 
@@ -72,11 +72,6 @@ export function alertTimes(s: HomeSafeSettings): number[] {
   if (!s.on || s.at === null || s.homeAt !== null) return [];
   const base = s.snoozedAt !== null ? s.snoozedAt + SECOND_CHECK_MIN * 60_000 : s.at;
   return s.snoozedAt !== null ? [base] : [base, base + SECOND_CHECK_MIN * 60_000];
-}
-
-/** What the crew sees in the plan chat. Words only, never a place. */
-export function homeMessage(): string {
-  return "I'm home safe.";
 }
 
 /** The text for a trusted contact: where and when, and when it should end. No live location. */

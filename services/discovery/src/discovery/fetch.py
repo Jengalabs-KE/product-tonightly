@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
+from .sites import no_parser_site
 
 from .optout import OptOutList, host_of
 
@@ -243,6 +244,9 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
+        never = no_parser_site(url)
+        if never is not None:
+            raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):

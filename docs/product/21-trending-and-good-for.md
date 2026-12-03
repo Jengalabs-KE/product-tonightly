@@ -29,7 +29,7 @@ Where this doc needs one of those, it says "as doc `20` part N" and adds nothing
 | No Google data as evidence (decision 8) | Part 6, "Never"; `place_review_excerpts` and `place_ratings_external` are never read for good-for |
 | Social pages are never fetched; official APIs only, after Meta approval | Part 2 (the social signal is the official-API buzz row only); part 6, family 7 (off until approval and the legal read of `pbp05` question 1) |
 | Kenya Data Protection Act 2019 and the privacy pack (`docs/legal`) | Part 9, the consent map; part 8 (no personal reason in a hand-off) |
-| Hard limits (doc `07`: allergies, diet, faith, age, budget are never traded away) | Part 7, "Order in Explore and Tilly"; part 5, "Never" column; part 8 (limits named by kind) |
+| Hard limits (doc `07`: allergies, diet, faith, age, budget are never traded away) | Part 7, "Order in Explore and Tilly"; part 5, "Never" column; part 8 (limits kept on the server, never returned; the agent re-reads them) |
 | Section 5d, no dark patterns | Part 3 (no countdowns), part 4 (numbers only from stored rows, rounded down), part 2 (nothing paid) |
 | Doc `19`: buzz is a label and its own score | Part 2 (buzz feeds Trending only through decision 21's weight); part 4 (no reason repeats a buzz label) |
 
@@ -71,7 +71,7 @@ The shelf only picks which of doc `20`'s windows to read. It does not change the
 | 2 | `take` | A live Take on the item | `takes` | 3 | As 1 |
 | 3 | `rsvp` | A person "in" on a Plan whose result picked the item | `plan_results`, `pitches`, `plan_members` | 4 | As 1 |
 | 4 | `link_out` | A ticket or venue link tap | `events_raw` (`outbound_link_tapped`, `ticket_link_tapped`) | 1 | As 1 |
-| 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the order in one change | One per outside account, outlet or forwarding person per day (doc `19`) |
+| 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the Trending lists in one change. **Only the Trending lists read this signal.** Explore, search and Tilly never do (part 7, "Order in Explore and Tilly") | One per outside account, outlet or forwarding person per day (doc `19`) |
 | 6 | `new_source` | A newly found listing source for an event | `event_sources` | 2 | One per source |
 | 7 | `booking` (**new**, `pbp34`) | A booking that reached `confirmed` | `bookings`, `booking_events` (`to_state = 'confirmed'`) | 4 | One per crew, place and day. A booking with no Plan counts its organiser as a crew of one |
 
@@ -182,7 +182,7 @@ These are not card reasons. They are the lines of the evidence sheet (`pbp50`, `
 | `gfe.take_picks` | "{count} Takes say so" | 1 |
 | `gfe.take_text` | "{count} Takes describe it that way" | 2 |
 | `gfe.groups` | big groups: "{count} groups of {size} or more went"; birthdays: "{count} birthday plans picked it"; work drinks: "{count} work outings picked it"; date night: "{count} date plans picked it" | 3 |
-| `gfe.fact` | "Open till {HH:MM} on {weekday}s" · "About KES {amount} a head" · "Outdoor seating (OpenStreetMap)" · "Play area (OpenStreetMap)" · "{n} live-music nights in the last 8 weeks" · "Free entry" · "Starts at {HH:MM}" · "Takes groups of up to {n}" | 4 |
+| `gfe.fact` | "Open till {HH:MM} on {weekday}s" · "About KES {amount} a head" (a food or drink price; never an entry price) · "Outdoor seating (OpenStreetMap)" · "Play area (OpenStreetMap)" · "{n} live-music nights in the last 8 weeks" · "Starts at {HH:MM}" · "Takes groups of up to {n}" | 4 |
 | `gfe.team` | "Our team checked the venue's page, {d Mon}" | 6 |
 | `gfe.social` | "{count} posts by other businesses mention it" | 7 |
 | `gfe.press` | "In {n} city guides: {outlet}, {outlet}" | 8 |
@@ -204,7 +204,7 @@ Decision 20 names ten tags. **No tag touches faith, health, sex, ethnicity, poli
 | `birthdays` | Birthdays | `birthdays` | **Yes** (group `company`) | `birthdays` | `plans.occasion = 'birthday'` | none | Venue at half weight | none | |
 | `work_drinks` | Work drinks | `work-drinks` | **Yes** (group `company`) | `work-drinks`; `after-work` at half weight | `plans.occasion = 'team_outing'` | none | Venue at half weight | none | |
 | `families` | Families | `kid-friendly` | No | `kid-friendly`, `with-family` | none | A play area in open map data (`leisure=playground`) | `kids = yes` (`pex24`) and no age limit of 18 or more: Fact | "Good with kids" yes: Fact | An age limit of 18 or more; a club or adult venue; doc `20`'s age hard limit always wins |
-| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A sourced price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places | Free, or a price from at or under the line: Fact | Highest price a head at or under the line: Fact | A price with no source |
+| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A sourced price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places | Only when the category is food or drink (a food market, a food festival) **and** a sourced food or drink price a head is at or under the line: Fact. Free entry is not food: it never makes Cheap eats, and shows as doc `20`'s `price.free` | Only when it is a food or drink thing (a food market) **and** a sourced food or drink price a head is at or under the line: Fact. A free forest walk or museum day is never Cheap eats | A price with no source; free entry on its own; a ticket or entry price standing in for a food price |
 | `live_music` | Live music | `live-music` | No | `live-music` | none | 3 or more live-music events at the place in 8 weeks, from our own `events` | Category or subcategory live music: Fact | none | |
 | `late_night` | Late night | `late-night` | No | `late-night` | none | Sourced hours open at 00:30 on a Friday or Saturday, checked within 30 days | Starts at 22:00 or later, or ends after 00:30: Fact | Has doc `20`'s late day part: Fact | Hours older than 30 days (they become plain evidence, part 7) |
 | `quiet_talk` | Quiet talk | `quiet-talk` | **Yes** (group `vibe`) | `quiet-talk` | none | none | Venue at half weight | none | A club; an event in the live-music category |
@@ -225,7 +225,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 | 2 | Take text | Our own Take text marked "for" or "against" by the rules reader (`pbp44`), later by the night model on our own server (`pbp45`, decision 10) | A person (a Take counts once: a pick on the same Take wins) | 0.7 rules; 0.6 model | 6 | 365 days | 3 | Yes | Rules: after `pbp44`. Model: held (decision 10, `pbp131`) |
 | 3 | What groups did | Part 5's occasions and group sizes, from Plans and confirmed bookings that picked the item | A crew (a keyed fingerprint of the Plan's crew, or the organiser alone) | 0.8 | 6 | 180 days | 3 crews | Yes | Yes |
 | 4 | Hard facts | Part 5's facts, each from a stored field with its source | none (a fact) | Sets the level to Fact | n/a | Until the fact changes; hours older than 30 days stop being a Fact | 1 | Only when it counts as a plain voice (aged hours, part 7) | Yes |
-| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu") | The venue | 0.5, at most one voice | 0.5 | none | 1 | **No** | Yes. Shown as "The venue says", never a chip |
+| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu") | The venue | **0.** Shown only: it adds nothing to `for`, is not a voice and does not count toward "2 families" or "5 voices" | n/a | none | 1 | **No** | Yes. Shown as "The venue says" on the item's page, never a chip, never in any level. A venue cannot lift its own tag |
 | 6 | Our team checked | A person confirmed it from the venue's own public page, with the link and date (`pbp16`, held on decision 4) | none (a check) | Sets the level to Checked | n/a | 180 days, then it needs a re-check | 1 | n/a | Yes, once `pbp16` runs |
 | 7 | Public social posts | Posts by **other** business accounts naming the place, through the official API only, read for occasion words. Stored as tag, link and date; **never the caption** | An account | 0.5 | 1.5 | 90 days | 3 accounts | Yes | **Off.** After Meta approval (decision 7) **and** the legal read of Meta's section 12 (`pbp05`, question 1). Built on made-up posts (`pbp47`) |
 | 8 | Press and city guides | "Best date spots" lists on sites cleared in plan section 2. Tag, link and date; never the words | An outlet | 0.8 | 2.4 | 365 days | 1 | Yes | Only cleared sites |
@@ -243,7 +243,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 ## 7. Confidence rules
 
 **For one item and one tag.**
-1. Collect the evidence rows for and against. Each voice counts once per item and tag, in its strongest family.
+1. Collect the evidence rows for and against. Each voice counts once per item and tag, in its strongest family. **Family 5 (the venue's own facts) is left out of every step below:** it has weight 0, is not a voice and is not a counting family, so a claimed venue cannot move its own level. (Check: 7 Take picks and 2 crews give for 7 + 1.6 = 8.6, confidence 8.6 ÷ 11.6 = 0.74, **Likely**, with or without the venue's fact. 4 picks give 4 ÷ 7 = 0.57, **Hidden**, with or without it. Required test, `pbp46`: both cases, and "venue-only is never a chip".)
 2. Weight each row: family weight × trust × age (half-life of part 6).
 3. Cap each family at its cap.
 4. `confidence = for ÷ (for + against + 3)`. The 3 keeps one lone voice from looking certain (plan section 4b).
@@ -280,7 +280,10 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 Plan section 4d, in doc `20`'s request:
 1. Doc `20`'s hard limits remove items first. A good-for level never brings an item back.
 2. `filters.goodFor` (new, part 10) keeps items with every named tag at Fact, Checked or Strong. With `filters.includeLikely`, Likely items follow, after all the others.
-3. `prefer.goodFor` and `prefer.trending` (new) add a small lift inside doc `20`'s sum, through two new parts in `ranking.explore.weights`: `good_for` and `trend`. The `trend` lift is capped below the gap between two good-for levels, so trending never beats fit.
+3. `prefer.goodFor` and `prefer.trending` (new) add a small lift inside doc `20`'s sum, through two new parts in `ranking.explore.weights`: `good_for` and `trend`.
+   - **Outside buzz never changes this order** (decision 21 lets it change the Trending lists only; doc `20` part 2: "Buzz is shown, not ranked"). The `trend` part is worked out from the **no-buzz score**: the item's 7-day trending score with signal 5 left out and nothing else changed (`ranking.trending_inputs()` returns it as `score_nobuzz`, kept on the entry beside `score`). `trend` = `trend` weight × the item's rank-share on that window's list built from `score_nobuzz` (1.0 for first, falling evenly to 0 for the last; 0 if not on it). The `buzz_weight` setting is not read here, so setting it to 0 or to 5 changes the Trending tab and does not change a single Explore or Tilly order.
+   - `filters.trendingOnly` uses the same no-buzz list, so buzz cannot add or remove an item from an Explore answer either. A card's own `trend` field and "Trending tonight" line still say what the published Trending list says (shown, not ranked).
+   - **The cap is a number.** Starting values in `ranking.explore.weights`: `good_for` 0.12 for Fact or Checked, 0.08 for Strong, 0.04 for Likely (the smallest gap between two levels is 0.04); `trend` at most **0.03**. A setting that puts `trend` at or above the smallest `good_for` gap is refused by the database. So trending never beats fit.
 4. Doc `20`'s mix rule and Tonight rule then apply as written.
 5. Tilly never turns Likely into "good for". It says "may suit" or "not confirmed yet" (`pbp67`).
 
@@ -296,24 +299,30 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | --- | --- |
 | `request` | The parsed Explore request (doc `20` part 3) with the good-for and trending parts of part 10. Kept as doc `20` keeps a parsed request: no typed words, no device position |
 | `item` | One place id |
-| `reasons` | Up to 4, in card order. Each: code, sentence, the facts it was built from, its sources with links, and the check time. **Never a personal reason**: no `friends.*`, `taste.*` or `distance.minutes`. Built by the server; a client cannot send or change one |
+| `reasons` | Up to 4, in card order. Each: code, sentence, the facts it was built from, its sources with links, and the check time. **Never a personal reason**: no `friends.*`, `taste.*` or `distance.minutes`. **Never a private limit or budget either:** in a hand-off written from a Plan, `price.under_budget` is dropped, and no reason carries an amount taken from a member's private answers (a Plan's budget is the lowest member's private cap). A hand-off from a run keeps `price.under_budget` only when the budget is in the caller's own typed request, which the caller already knows. Built by the server; a client cannot send or change one |
 | `goodFor` | The chips on the card: key and level |
 | `trend` | Window and rank, if the item was on a list |
 | `alternates` | Up to 2 more place ids from the same answer, each with its own reasons |
-| `hardLimits` | The kinds applied, by name only: `allergy`, `diet`, `faith`, `age`, `budget`. Never whose |
-| `partySize`, `slot` | From the request or the Plan |
+| `hardLimits` | **Server only.** The kinds applied (`allergy`, `diet`, `faith`, `age`, `budget`) are kept in the server's row for the draft check and are never returned: not by `GET /handoffs/:handoffId`, not in `GET /me/data-export`, not in the booking, the venue request or any reply. In a Plan of 2 or 3 a list of kinds would tell the crew one member's faith, diet or budget. The booking agent does not read this field; it re-reads each member's limits itself (see "What the booking agent must do") |
+| `partySize`, `slot` | Set by the client in `POST /handoffs`, then checked against the request or the Plan (below). With no `slot`, the first open time in the request's window |
 | `occasionLine` | "It's a birthday." when the request carries an occasion. In the draft by default; the organiser can remove it before Send (decision 26) |
-| `createdBy`, `planId` | The organiser; the Plan, if any |
+| `createdBy`, `planId` | The caller, who must own the run or organise the Plan; the Plan, if any |
 | `expiresAt` | 30 minutes after it was written. After that the app checks afresh and writes a new one |
 
 ### How it is written
 
-`POST /handoffs` (`pbp68`) takes `{ runId, itemId }` or `{ planId, itemId }`. The server re-runs `find_things` with the stored parsed request, finds the item, and copies its card. If the item is no longer in the answer (ended, closed, over a limit), it refuses with the reason. The client sends no reason, chip or rank.
+`POST /handoffs` (`pbp68`) takes `{ runId, itemId, partySize, slot? }` or `{ planId, itemId, partySize?, slot? }`. It needs a signed-in account. **`partySize` and `slot` are the only fields a client sets besides the ids.** The server re-runs `find_things` with the stored parsed request, with the checked `partySize` as its `groupSize`, finds the item, and copies its card. If the item is no longer in the answer (ended, closed, over a limit), it refuses with the reason. The client sends no reason, chip, rank or limit.
+
+**Who may use a run or a Plan.**
+- **A run belongs to the caller.** A signed-in run is the caller's when its owner is the caller. A run made signed out belongs to that browser session (a secret session key, never in a URL or a reply). **At sign-in or sign-up the server claims the session's runs once:** it sets their owner to the new account and clears the session key, so a second account on the same device finds nothing, and a run is never claimed twice. Unclaimed signed-out runs expire after 24 hours. Any other run, whoever's it is, is refused as "not found", so nobody can copy another person's parsed request into their own hand-off.
+- **A Plan needs its organiser.** `planId` is accepted only when the caller is that Plan's organiser, the Plan is open, and the item was picked for it or is in its answer. A member who is not the organiser is refused ("only the organiser can send a request"); they can suggest. The organiser is the `createdBy` of the hand-off.
+- **Party size and slot are checked, not trusted.** `partySize` is a whole number from 1 up to the largest group the item takes and, when the request names a group size or the Plan a head count, it must be in the range the request or Plan allows (a request of "8" admits 8 only; a Plan admits 1 to the number of people "in" plus guests the organiser added). `slot` must be inside the request's window (doc `20`) and when the item is open. With a Plan and no `partySize`, the Plan's count is used. If a check fails the route refuses with the reason and writes nothing.
+- **Required tests, `pbp68`:** another account's run, an unclaimed session's run from a different session, a non-organiser's Plan, a claimed run claimed again, an out-of-range `partySize` and a `slot` outside the window are each refused and write no hand-off; a run made signed out is accepted once after sign-in, with the party size asked after sign-in.
 
 ### What the booking agent must do (`pbp69`)
 
 1. Start a draft from the hand-off.
-2. Re-check hours, closures and every hard limit on fresh facts.
+2. Re-check hours, closures and every hard limit on fresh facts. For a Plan, the agent re-reads the members' limits from their own profiles on the server, at this step, and never from the hand-off. If a limit rules the place out, it stops (step 4) and says only "this place no longer fits the plan", never which limit or whose.
 3. Keep the reasons unchanged, and show them word for word on Booking details, the Booked pass and "It's on", under "Why this place", with "when you picked it, {day} {HH:MM}". Counts are not re-counted.
 4. Stop and say so if a fact changed: closed tonight, closed for now, over a limit. Offer the alternates.
 5. Tell the venue the occasion only if the organiser left `occasionLine` in.
@@ -337,7 +346,7 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | Confirmed bookings, as a trending count | `bookings` (built); `ranking.trending_inputs()` reads counts | Signal 7; `trend.booked` | As above | 5 crews for the sentence; `min_people` for the list | As above | As above | `pbp34` |
 | `full` replies | `ranking.full_replies` with a keyed organiser fingerprint, 35 days | "Booked out" | As above, and the venue's right to opt out (decision 24) | 2 different organisers | The venue can opt out | The organiser's rows are deleted | `pbp34` |
 | "Not right" reports | `good_for_reports`: reporter id, item, tag, when; 180 days | Hiding a chip; the curator queue | The person's own action | 3 trusted reports | The person can withdraw a report | Deleted | `pbp41`, `pbp52` |
-| Hand-offs | `handoffs`: organiser id, parsed request, reasons; deleted 30 days after it ends. The reasons copied to the booking stay with the booking, as built | The booking draft | Needed to do what the organiser asked | n/a | n/a | Deleted | `pbp68` |
+| Hand-offs | `handoffs`: organiser id, parsed request, reasons, and a server-only list of limit kinds that no route or export returns; deleted 30 days after it ends. The reasons copied to the booking stay with the booking, as built | The booking draft | Needed to do what the organiser asked | n/a | n/a | Deleted | `pbp68` |
 | Good-for and trending taps | Tracked events (`pbp96`): item, tag key, window. No words, no precise location | Measures | As the analytics rules already built | n/a | As built | As built | `pbp96` |
 
 **Rules.**
@@ -383,7 +392,7 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | --- | --- | --- |
 | `ranking.trending_lists` (branch `pltrend`) | **Changed.** Adds `window` (`week`, `now`, `tonight`, `weekend`; `week` is the 7-day base list, admin only) and `area_id`. The key becomes window, area, kind and item | `pbp33` |
 | `ranking.trending_entries` (`pltrend`) | **Changed.** Adds `jump_held`. The database refuses auto-publish for a held entry. Ending waits `grace_hours` unless the item ended, sold out or was cancelled | `pbp33` |
-| `ranking.trending_inputs()` (`pltrend`) | **Changed.** Adds signal 7, the aimed facts (Plan date, booking slot) and the per-signal share | `pbp33`, `pbp34` |
+| `ranking.trending_inputs()` (`pltrend`) | **Changed.** Adds signal 7, the aimed facts (Plan date, booking slot), the per-signal share, and a second score without signal 5 (`score_nobuzz`, stored on `trending_entries`) that Explore and Tilly read in place of the main score | `pbp33`, `pbp34`, `pbp49` |
 | `ranking.trending_feed()` (`pltrend`) | **Changed.** Takes a window and an area; returns reason facts for `pbp37` | `pbp33` |
 | `app_config` `ranking.trending_now` (`pltrend`) | **Changed.** Adds `min_people` by stage, `buzz_weight`, `aimed_lift`, `max_signal_share`, `jump_factor`, `grace_hours`, `weights.booking`, and the reason floors of part 4 | `pbp33` |
 | `ranking.full_replies` | **New.** Part 3. Service only | `pbp34` |
@@ -404,9 +413,9 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `ranking.goodfor_levels_refresh()` | **New** function: all items, or one | `pbp46` |
 | `ranking.goodfor_events_refresh()` | **New** function | `pbp48` |
 | `ranking.explore()` (doc `20`) | **Changed.** Reads `filters.goodFor`, `filters.includeLikely`, `filters.trendingOnly`, `prefer.goodFor`, `prefer.trending`; returns each item's chips and trend facts | `pbp49` |
-| `app_config` `ranking.explore` (doc `20`) | **Changed.** Adds the `good_for` and `trend` parts to the weights (part 7) | `pbp49` |
+| `app_config` `ranking.explore` (doc `20`) | **Changed.** Adds the `good_for` and `trend` parts to the weights (part 7), with the `trend` cap of 0.03 and a database check that it stays under the smallest `good_for` gap. **Required tests, `pbp49`:** (a) changing, adding or deleting `ranking.buzz_observations` rows, and setting `buzz_weight` to 0 or 5, does not change the order or the set returned by `ranking.explore()` for any request, with `prefer.trending` and `filters.trendingOnly` on, and does change the Trending list; (b) the `trend` lift of any item is at most 0.03 and a setting at or above the smallest `good_for` gap is refused | `pbp49` |
 | Occasion collections (`ranking.feed()`, built) | **Changed.** Read good-for levels instead of raw tag strength | `pbp49` |
-| `handoffs` | **New.** Part 8. The organiser reads their own; only the service writes | `pbp68` |
+| `handoffs` | **New.** Part 8. The organiser reads their own; only the service writes. The `hard_limits` column is service-only: no read policy, no view, not in the export. **Required tests, `pbp68`:** (a) `GET /handoffs/:handoffId` and `GET /me/data-export` never return `hardLimits`, for a Plan of 2 and of 3 where one member has a faith or diet limit; (b) a hand-off from a Plan never carries `price.under_budget` or any amount taken from a member's private budget, and the booking's frozen reasons and the venue request carry none | `pbp68` |
 | `bookings` | **Changed.** Adds `handoff_id`, `reasons` (the frozen copy) and `occasion_line` | `pbp69` |
 | `ranking.trending_lists`, `ranking.trending_entries`, `good_for_evidence`, `good_for_levels` | **Changed.** Kind allows `activity` (`activities`, doc `20`) | `pbp119` |
 | `wh_export.good_for_levels` | **New** warehouse view: item, tag, level, counts. No voice, no link | `pbp41` |
@@ -442,12 +451,13 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `GET /staff/good-for/sample`, `POST /staff/good-for/sample/:sampleId` | **New.** The weekly 50 and their verdicts; precision per family | As above | `pbp51` |
 | `GET /staff/trending`, `POST /staff/trending/:entryId/decision` (`pltrend`) | **Changed.** Show the window lists and the jump hold | As built | `pbp33` |
 | `POST /staff/trending/booked-out-optouts`, `DELETE /staff/trending/booked-out-optouts/:placeId` | **New.** A venue's opt-out of the booked-out line | Staff: ops, founder | `pbp34` |
-| `POST /handoffs` | **New.** Part 8 | Members | `pbp68` |
-| `GET /handoffs/:handoffId` | **New.** Your own hand-off; another person's or an ended one is refused | Members | `pbp68` |
+| `POST /handoffs` | **New.** Part 8. Body `{ runId, itemId, partySize, slot? }` or `{ planId, itemId, partySize?, slot? }`; `partySize` and `slot` are the only client-set fields and are checked against the request or Plan. The run must be the caller's (or the caller's session's, claimed once at sign-in); a Plan needs its organiser. Anything else is refused as not found | Members | `pbp68` |
+| Sign-in and sign-up (built) | **Changed.** Claim the session's signed-out runs once (part 8) | Anyone | `pbp68` |
+| `GET /handoffs/:handoffId` | **New.** Your own hand-off; another person's or an ended one is refused. Never returns `hardLimits` (part 8; test in the `handoffs` row) | Members | `pbp68` |
 | `POST /handoffs/:handoffId/booking-draft` | **New.** The booking agent's draft from the hand-off (or from one of its alternates). The approval and send routes are unchanged | Members | `pbp69` |
 | `POST /takes`, `PATCH /takes/:takeId` | **Unchanged.** The chip row writes tag slugs into `tags`, which already takes shared slugs | Members | `pbp58` |
 | `POST /me/account-deletion` | **Changed.** Also deletes the person's reports, hand-offs, `full_replies` rows and evidence keyed to them (part 9) | Members | `pbp41`, `pbp34`, `pbp68` |
-| `GET /me/data-export` | **Changed.** Includes the person's reports and hand-offs | Members | `pbp41`, `pbp68` |
+| `GET /me/data-export` | **Changed.** Includes the person's reports and hand-offs, without `hardLimits` | Members | `pbp41`, `pbp68` |
 
 ### Jobs
 
@@ -507,7 +517,7 @@ All people and venues are made up. Venue names in quotes. Dates are December 202
 - On 22 Dec the hours are 31 days old. They stop being a Fact and count as one voice. For 4.0; confidence 4 ÷ 7 = 0.57: **Hidden**. The card shows doc `20`'s "Hours may be out of date". The chip comes back when the hours are re-checked.
 
 **G3. An event's own facts, and the 18+ rule.** Garden market at "Bustani", Sunday 13 Dec, 10:00, free, `setting` outdoor, `kids` yes, no age limit.
-- Facts: "Free entry" (Cheap eats), outdoor (Outdoor), good with kids (Families). Three chips, all **Fact**: "Good for cheap eats", "Good for outdoor", "Good for families".
+- Facts: outdoor (Outdoor), good with kids (Families). Two chips, both **Fact**: "Good for outdoor", "Good for families". "Free entry" is not food, so there is no "Good for cheap eats" chip and the market does not match that filter; the card says "Free" (doc `20`'s `price.free`). If its category were a food market with a sourced food price of KES 400 a head, Cheap eats would be a Fact.
 - "Bustani" itself is Strong for Date night. At half weight that is not enough for an event chip, and it is not a fact of the market.
 - The same venue's "Late Session", Saturday 12 Dec, 22:30, age limit 18: "Late night" is a Fact (starts after 22:00). **Families is never built**, even though the venue is good with kids by day.
 
@@ -533,12 +543,11 @@ reasons:
   trend.booked_out   "Booked out last Saturday. Book ahead."   (Plansy booking requests, Sat 5 Dec)
 goodFor: big_groups Strong · trend: tonight #1
 alternates: Baobab Terrace, Kito Grill
-hardLimits: budget
 occasionLine: "It's a birthday."
 expiresAt: 18:34
 ```
 
-- "2 friends are going" is not in it: a personal reason never is.
+- "2 friends are going" is not in it: a personal reason never is. `hardLimits` (here: budget) is kept on the server and does not appear in the hand-off she or anyone reads. The card's "Under your KES 2,000 a head" is not in it either: it is a card reason, not one of the four.
 - She leaves the occasion line in and taps **Send request**. The venue says yes at 18:20. One `booking` signal is written for "Mvua", and a family 3 row (a party of 8). The Booked pass shows the four reasons word for word, "when you picked it, Fri 18:04".
 
 **A2. A `full` reply, then the alternate.** Kevin, Saturday 12 Dec, 12:30: "date night tonight in kilimani, somewhere quiet".
@@ -554,8 +563,8 @@ expiresAt: 18:34
 
 **A4. Swahili, signed out, then signed in.** A visitor on the web, Thursday 10 Dec, 20:00: "kitu ya familia weekend hii, nje" ("something for the family this weekend, outside").
 - Request: `window: weekend`, `filters: { setting: outdoor, goodFor: [families] }`, `where: city`. Signed out: no personal reason.
-- Cards: the garden market at "Bustani" (event; Families, Outdoor, Cheap eats, all Fact; "Free" and no booking button), Karura Forest walk (thing to do; Families and Outdoor from its fields; a walk-in), "Bustani" garden restaurant (place; Families Strong).
-- She taps **Book a table** on "Bustani". A booking needs an account, so she signs in. The party size is asked (4). Only then is the hand-off written, from the same request with `groupSize: 4`.
+- Cards: the garden market at "Bustani" (event; Families and Outdoor, both Fact; "Free" as a price, not as a chip; no booking button), Karura Forest walk (thing to do; Families and Outdoor from its fields; a walk-in), "Bustani" garden restaurant (place; Families Strong).
+- The run behind these cards was made signed out, so it belongs to her browser session. She taps **Book a table** on "Bustani". A booking needs an account, so she signs in. At sign-in the server claims that session's runs once: the run is now hers. The app asks the party size (4). It calls `POST /handoffs` with `{ runId, itemId: Bustani, partySize: 4 }` (no `slot`; the request's weekend window and "Bustani"'s opening hours are used). The server checks the run is hers, that 4 is a whole number from 1 to the largest group "Bustani" takes (the request names no size, so no narrower range applies), then writes the hand-off from the same request with `groupSize: 4`. Had a different account on the same device tried the same `runId`, it would be refused as not found.
 - After sign-in her own "Why this?" shows "2 friends saved this" (her personalisation is on). The hand-off still holds only "Good for families", "Open till 16:00", "Good for outdoor" and "Checked 2 hours ago on the venue page". The market and the forest walk make no hand-off: events open the seller's page and things to do their own link.
 
 ## Self-check

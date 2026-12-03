@@ -6,7 +6,7 @@ Written 3 Dec 2026 for tracker row `pex02`. A spec only: no code.
 
 **Decisions this spec assumes.**
 - D5 (a): Explore gets the Ask Tilly bar, the time switch (Now, Today, Tonight, Weekend, pick a day) and the kinds. Today keeps the feed (decision 42).
-- D6 (a): things to do are a new kind of item beside places and events, for Nairobi now: about 120 by hand plus open map data.
+- D6 (a): things to do are a new kind of item beside places and events, for Nairobi now: about 71 by hand, about 40 of them at night, each with a real source page and no day trips (Nilay, 4 Dec 2026), plus open map data.
 - D7 (a): one personalisation switch, clearer words, checked by the advocate. `pex32` can be built and tested before the words are approved; it goes live only after.
 
 **Each plan rule, and where this spec keeps it.** The rules are the plan's section 0, its personalisation section (3h) and its Tilly section (3j).
@@ -48,7 +48,8 @@ A thing to do is **something a place offers on most days**, not a dated event. A
 The test is simple:
 - It has a fixed date and start time ("Pottery night, Friday 12 Dec, 19:00"): it is an **event** (`09`).
 - You can do it on most days within opening hours, with or without booking ("Pottery class, Tuesday to Sunday, book a slot"): it is a **thing to do**.
-- It is somewhere you go to eat or drink, with no activity beyond that: it is a **place**.
+- It is somewhere you go only to eat, such as a restaurant or café: it is a **place**.
+- It is a bar, rooftop bar, lounge or club (Nilay's answer, 4 Dec 2026: "Yes, add bars and clubs"): the venue is a **thing to do**, of kind `Bars and clubs`. It is the venue as a standing night out, with its regular hours. A club night with a fixed date ("Amapiano night, Saturday 12 Dec, 22:00") stays an **event**.
 
 One place can offer several things to do. Karura Forest offers a walk, a cycle and a waterfall picnic. A thing to do can also have no place row, only an area or a point (a hike that starts at a gate).
 
@@ -56,7 +57,7 @@ One place can offer several things to do. Karura Forest offers a walk, a cycle a
 
 | | Place | Event | Thing to do (new) |
 | --- | --- | --- | --- |
-| Example | A rooftop bar | A Saturday club night | Karura Forest walk |
+| Example | A restaurant | A Saturday club night | Karura Forest walk; a rooftop bar as a standing night out |
 | Time | Opening hours | Start and end | Its own hours, or its place's |
 | Day parts from | Hours and type | Start and end | Curated, else its hours |
 | Table | `places` (built) | `events` (built) | `activities` (new, `pex20`) |
@@ -69,13 +70,13 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Field | Example | Rule |
 | --- | --- | --- |
 | Title | "Karura Forest walk" | Our own words. Never copied from a source |
-| Kind | Outdoors | One of the ten kinds below |
+| Kind | Outdoors | One of the eleven kinds below |
 | Place | Karura Forest | Linked to a place where there is one |
-| Area and point | Gigiri; a map point | Always set, from the place or by hand |
+| Area and point | Gigiri; a map point | Always set, from the place or by hand. The point comes from the cited source page or from free open map data (OpenStreetMap, Overture). No paid geocoder |
 | Day parts | Morning, afternoon | Curated; else worked out from the open rule (part 2) |
 | How long | About 2 hours | Lowest and highest, in minutes |
 | Best at | Sunset | Optional: `sunrise`, `sunset`, or none |
-| Price band | Under KES 1,000 a head | Lowest and highest price a head, in the city's currency; "Free" when both are 0 |
+| Price band | Under KES 1,000 a head | Lowest and highest price a head, in the city's currency. "Free" (both 0) is set only when the source page says the thing is free. When the page says nothing, the price is "not stated", never free. This is the default until Nilay decides what proves free |
 | Booking | Walk in, or a booking link | `walk_in`, `link`, `call`, `partner`; the link when there is one |
 | Indoor or outdoor | Outdoor | `indoor`, `outdoor`, `both` |
 | Weather matters | Yes | True when rain spoils it |
@@ -86,7 +87,7 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Sources, check time, confidence | KFS fee page, checked 1 Dec, 0.9 | As for every item. A card with no source is never shown |
 | State | Live | `live`, `hidden`, `removed`, as places |
 
-### The ten kinds
+### The eleven kinds
 
 | Kind | Examples |
 | --- | --- |
@@ -100,6 +101,9 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Family and kids | Play parks, kids' activity centres |
 | Shows and screens | Cinemas and theatres as places (no showtimes yet: no free lawful feed for Kenya) |
 | Views and sundowners | Rooftops at sunset, viewpoints |
+| Bars and clubs | Bars, rooftop bars, lounges and clubs, as standing venues with regular hours. No dated nights: those are events |
+
+A rooftop bar whose own page sells the view and the sunset may be `Views and sundowners` instead. A restaurant is never a thing to do.
 
 These map onto the Family, Culture and Wellness groups planned for V1 (`03`). Kinds live in `categories`, so a new kind needs no release.
 
@@ -107,7 +111,7 @@ These map onto the Family, Culture and Wellness groups planned for V1 (`03`). Ki
 
 | Source | What it gives | Row |
 | --- | --- | --- |
-| Our own list of the top 120 Nairobi things to do | Every field above. A look-up session reads operators' own websites for facts only; a person spot-checks each one | `pex05` |
+| Our own list of about 71 Nairobi things to do, about 40 of them at night (bars and clubs included), each with a real source page; no day trips | Every field above. A look-up session reads operators' own websites for facts only; a person spot-checks each one | `pex05` |
 | OpenStreetMap tags (tourism, leisure, sport, cinema, theatre, nightclub, marketplace) | The long list, with hours where mapped | `pex21` |
 | Overture categories | A second list | `pex21` |
 | Wikidata and Wikivoyage | What well-known sights are | `pex23` |
@@ -660,7 +664,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** "what's on now near me"
 - **Request:** `window: now`, `where: near_me`, all kinds, `for: me`.
 - **Tools:** `find_things`; `check_fresh` on the event.
-- **Reply:** "Three things on or open near you right now." Cards: an Afrobeats night at "Club Ngoma" (event); "Sky Deck" rooftop bar (place); karaoke at "Mic Room" (thing to do).
+- **Reply:** "Three things on or open near you right now." Cards: an Afrobeats night at "Club Ngoma" (event); "Sky Deck" rooftop bar (thing to do, `Bars and clubs`); karaoke at "Mic Room" (thing to do).
 - **Reasons:**
   - Afrobeats night: "Starts in 50 minutes" · "2 friends are going". In the sheet also: "Checked 1 hour ago on the ticket page".
   - "Sky Deck": "Open till 02:00" · "9 minutes from you".

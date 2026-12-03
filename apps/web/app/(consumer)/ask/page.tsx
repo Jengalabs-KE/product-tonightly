@@ -11,7 +11,8 @@ import { parseAsk } from "@/src/consumer/lib/ask";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { eventHref, kindLabel, money, placeHref } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { tomorrowRange, tonightRange, weekendRange, weekRange } from "@/src/consumer/lib/time";
+import { weekRange } from "@/src/consumer/lib/time";
+import { cityDay, windowRange } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   }
   places = places.slice(0, 7);
 
-  const range = ask.when === "weekend" ? weekendRange(now) : ask.when === "tonight" ? tonightRange(now) : ask.when === "tomorrow" ? tomorrowRange(now) : weekRange(now);
+  const range = ask.when === "weekend" ? windowRange("weekend", now, { includeStarted: true }) : ask.when === "tonight" ? windowRange("tonight", now, { includeStarted: true }) : ask.when === "tomorrow" ? windowRange("day", now, { date: cityDay(now, 1) }) : weekRange(now);
   const evRes = (ask.wantsEvents || ask.when) && !(ask.name && !ask.category && !places.length) ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
   const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
   const events = evRes.value.events

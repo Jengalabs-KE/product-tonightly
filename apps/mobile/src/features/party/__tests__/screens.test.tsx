@@ -61,8 +61,13 @@ const NOW = new Date("2026-12-02T09:00:00Z");
 beforeEach(() => {
   vi.clearAllMocks();
   env.params = {};
+  // Pin the clock to NOW: the screen refuses a start time already past on the real clock.
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("Host a party (createParty)", () => {
   it("creates a party on the real route and opens it, with the share link ready", async () => {

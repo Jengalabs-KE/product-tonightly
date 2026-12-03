@@ -13,6 +13,7 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 ## Orchestrator added (mid-run)
 
 - "add item 9 to your run: oracle/plg3v2-rev1-mac at 24815c6d (review-clean): the 4 apps/api DB tests for plg3v2; add its row to the result table."
+- "SKIP item 3 (merge-pladmin-mac d3df9f89): pladmin has a newer tip coming; write 'skipped: newer tip pending' in its row."
 
 ## Results
 
@@ -22,8 +23,7 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/plnight2-chk1-mac | 1232d05c | notify `vitest --config vitest.db.config.ts test/db/delivery.test.ts` (NOTIFY_DB=1) | 32 / 0 / 0 | - |
 | oracle/plnight2-chk1-mac | 1232d05c | apps/api `vitest run` night-homesafe, wiring2, privacy/no-leak, parties/privacy | 35 / 0 / 0 (4 files) | - |
 | oracle/g2schema-mac | 6bb9afc3 | (not run) | skipped: merged | - |
-| oracle/merge-pladmin-mac | d3df9f89 | test-db.sh (database build) | 48 migrations applied | - |
-| oracle/merge-pladmin-mac | d3df9f89 | apps/admin `vitest run --project db` (ADMIN_TEST_DB_URL=pdbgate1_t3) | 99 / 0 / 0 (4 files, includes rights.test.ts) | - |
+| oracle/merge-pladmin-mac | d3df9f89 | apps/admin `vitest run --project db` | skipped: newer tip pending (see Notes: an earlier run exists) | - |
 | oracle/pex24 | 090c7e8a | test-db.sh (database build) | 49 migrations applied | - |
 | oracle/pex24 | 090c7e8a | `supabase test db --db-url <pdbgate1_t4a> supabase/tests/pex_dayparts_test.sql` | 102 / 0 / 0 | - |
 | oracle/pex24 | 090c7e8a | apps/admin `vitest run --project db` | 99 / 0 / 0 (4 files) | - |
@@ -42,6 +42,9 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/plg3d-rev1-mac | da621116 | apps/api `vitest run --config src/modules/ask/vitest.config.ts` (own database; the pick imports Ask code) | 48 / 0 / 0 (3 files) | - |
 | oracle/plg3p1-rev1-mac | a26e0491 | test-db.sh (database build) | 49 migrations applied | - |
 | oracle/plg3p1-rev1-mac | a26e0491 | `supabase test db --db-url <pdbgate1_t7>` (whole suite, includes g3_pilot_events_test.sql) | 2734 / 0 / 0 (24 files) | - |
+| origin/main (newest) | 2064bc0c | test-db.sh (database build) | 49 migrations applied | - |
+| origin/main (newest) | 2064bc0c | apps/api `vitest run test/contract/linkouts.test.ts` (same command as the two files below) | **22 / 3 / 0** | "4 different people on one IP, each with their own id, count 4" expected 7 to be 6 (line 205); "people who can't be made up are not capped" expected 21 to be 30 (line 233); "25 `v` people on one IP..." expected 21 to be 25 (line 261) |
+| origin/main (newest) | 2064bc0c | apps/api approvals: `test/contract/approvals-standing.test.ts` and `test/contract/places-approvals-system.test.ts` | 21 / 0 / 0 (2 files): the Mac expiry failure does **not** happen here | - |
 
 ## Migration number clash: CONFIRMED
 
@@ -93,6 +96,9 @@ Only the first of these to merge can keep the number. The other four need a new 
 
 ## Notes
 
+- Item 3 (merge-pladmin-mac): the orchestrator said to skip it after it had already run. That earlier run at d3df9f89 was: build 48 migrations; admin database tests 99 passed, 0 failed, 0 skipped. It says nothing about the newer tip.
+- Item 8, linkouts: the 3 failures on plain main are the ones the Mac saw by count, and the same three appear on plg3d (da621116). So plg3d did not add them. I did not look for the cause.
+- Item 8, approvals: the item does not name the file. A search of apps/api tests for an approval's expiry finds only these two files, so I ran both. A possible reason for the Mac failure (not checked): `places-approvals-system.test.ts` line 64 compares the database's expiry time with the test process's clock, which can drift apart under Docker on a Mac.
 - plg3d: module test configs left out: `seen`, `takes`, `whatsapp`, `whatsapp/test-offline` (not bookings or group-loop code). `ask` was run.
 
 - Notify tests refuse any database name outside `tonightly_b24*`, so they ran on my own `tonightly_b24_pdbgate1` (did not exist before), not a `pdbgate1_` name. It is dropped at the end.

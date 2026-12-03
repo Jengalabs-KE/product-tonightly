@@ -11,7 +11,7 @@
  *   pnpm --filter @tonightly/mobile build:web
  *   SHOTS_OUT=../../docs/design/fix-2026-12-04/pdes03/after node --import ../api/node_modules/tsx/dist/esm/index.mjs src/shell/dev/shots-pdes03.mjs
  *
- * The error screen is reached by making one drawing call fail once in the page (nothing in the app is changed).
+ * The error screen is reached by a malformed Plans list from the fake API (nothing in the app is changed).
  */
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
@@ -48,6 +48,7 @@ function makeApi() {
   return { hub, fetch: fetchFake };
 }
 let api = makeApi();
+let broken = false;
 
 async function savedSession() {
   const post = (path, body) => api.fetch(`http://api.test${path}`, { method: "POST", headers: { "x-device-id": "shots-pdes03" }, body: JSON.stringify(body) });
@@ -73,6 +74,10 @@ const server = createServer(async (req, res) => {
     if (u.pathname === "/api/v1/events" && req.method === "POST") {
       const b = JSON.parse((await body(req)).toString("utf8") || "{}");
       return json(res, 200, { accepted: Array.isArray(b.events) ? b.events.length : 0, duplicates: 0, rejected: 0, reasons: {} });
+    }
+    if (broken && u.pathname === "/api/plans" && req.method === "GET") {
+      // A malformed answer for the error-screen shot: every plan in the list is missing its fields.
+      return json(res, 200, { plans: [null, 1, "x"], items: [null], nextCursor: null });
     }
     if (u.pathname === "/api" || u.pathname.startsWith("/api/")) {
       const hasBody = req.method !== "GET" && req.method !== "HEAD";
@@ -179,24 +184,12 @@ async function run(browser, size, scheme) {
   if (await page.getByTestId("not-found").count()) await shot(page, "not-found");
   else missed.push("not-found (screen did not show)");
 
-  // Error screen: the next list drawn fails once, inside a screen, and the error boundary takes over.
+  // Error screen: the Plans list comes back malformed, and the screen that draws it fails.
+  broken = true;
   await page.goto(BASE + "/plans");
-  await page.getByTestId("plans").first().waitFor({ timeout: 15000 }).catch(() => undefined);
-  await settle(page, 600);
-  await page.evaluate(() => {
-    const map = Array.prototype.map;
-    let armed = true;
-    Array.prototype.map = function (...a) {
-      if (armed && new Error().stack?.includes("renderWithHooks")) {
-        armed = false;
-        Array.prototype.map = map;
-        throw new Error("shot: a screen that fails to draw");
-      }
-      return map.apply(this, a);
-    };
-  });
-  await page.getByRole("tablist", { name: "Main" }).getByRole("tab", { name: "Today", exact: true }).click().catch(() => undefined);
-  await page.waitForTimeout(1200);
+  await page.getByTestId("error-boundary").first().waitFor({ timeout: 8000 }).catch(() => undefined);
+  await page.waitForTimeout(600);
+  broken = false;
   if (await page.getByTestId("error-boundary").count()) await shot(page, "error");
   else missed.push("error (the boundary did not show)");
 

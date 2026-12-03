@@ -3,7 +3,7 @@
  * cold open (the splash waits for the app, never for a timer, and a failed load still lets it go).
  */
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { ThemeProvider } from "@tonightly/ui-native/v2";
+import { ThemeProvider, themeColors } from "@tonightly/ui-native/v2";
 import * as SplashScreen from "expo-splash-screen";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +25,7 @@ vi.mock("@/src/features/plan", () => ({ PlansScreen: () => "plans-screen" }));
 
 const { OnTabProvider, TAB_BAR_HEIGHT, tabBarInset, useTabBarInset } = await import("../frame");
 const { Screen, gutterFor } = await import("../Screen");
-const { holdSplash, splashCanHide, useHideSplash } = await import("../coldOpen");
+const { holdSplash, paintWebPage, splashCanHide, useHideSplash } = await import("../coldOpen");
 const { ShellProvider } = await import("../Shell");
 const { default: PlansTab } = await import("@/app/(tabs)/plans");
 
@@ -144,6 +144,17 @@ describe("cold open", () => {
     rerender(<Host ready />);
     act(() => void vi.advanceTimersByTime(50));
     expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("web: paints the page colour before anything draws, light or dark", () => {
+    const fake = { documentElement: { style: { backgroundColor: "" } }, body: { style: { backgroundColor: "" } } };
+    paintWebPage(fake, true);
+    expect(fake.documentElement.style.backgroundColor).toBe(themeColors.dark.bg);
+    expect(fake.body.style.backgroundColor).toBe(themeColors.dark.bg);
+    paintWebPage(fake, false);
+    expect(fake.body.style.backgroundColor).toBe(themeColors.light.bg);
+    // holdSplash ran in beforeEach, in jsdom (web): the real page has the light page colour.
+    expect(document.documentElement.style.backgroundColor).not.toBe("");
   });
 
   it("asks for the 180 ms cross-fade", () => {

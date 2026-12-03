@@ -116,7 +116,7 @@ describe("play: the drop", () => {
 });
 
 describe("play: Stamp earned", () => {
-  it("plays one success haptic and shows confetti, which Reduce Motion removes", () => {
+  it("plays one success haptic and shows no confetti, with or without Reduce Motion", () => {
     const engine = vi.fn();
     const { container, unmount } = render(<HapticsProvider engine={engine}><ThemeProvider theme="light"><StampEarned stamp={SAMPLE_STAMP} /></ThemeProvider></HapticsProvider>);
     expect(engine).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe("play: Stamp earned", () => {
     const withConfetti = container.querySelectorAll("[aria-hidden]").length;
     unmount();
     const calm = render(<StampEarned stamp={SAMPLE_STAMP} reduceMotion />).container.querySelectorAll("[aria-hidden]").length;
-    expect(calm).toBeLessThan(withConfetti);
+    expect(calm).toBe(withConfetti);
     expect(screen.getByRole("img", { name: "Rooftop regular Stamp" })).toBeTruthy();
     expect(screen.getByText("Kamau and Zara have this Stamp too")).toBeTruthy();
   });
@@ -155,7 +155,7 @@ describe("play: rules from MOTION-AND-PLAY.md", () => {
   it("has the 14 motions, with token durations", () => {
     expect(MOTIONS).toHaveLength(14);
     const durations = new Set(Object.values(tokens.motion.duration).map((d) => parseInt(d, 10)));
-    expect(durations).toEqual(new Set([100, 200, 300, 450, 700]));
+    expect(durations).toEqual(new Set([120, 150, 180, 240]));
   });
 
   it("money and booking never bounce; passive updates never buzz", () => {

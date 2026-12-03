@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Linking, Pressable, View } from "react-native";
+import type { ReactNode } from "react";
+import { Linking, Pressable, View } from "react-native";
 import { tokens } from "../tokens/generated";
 import { fontFor, useTheme } from "../theme";
 import type { ThemeColors } from "../tokens/extra";
@@ -14,7 +14,7 @@ export function badgeColors(c: ThemeColors, tone: BadgeTone): { bg: string; fg: 
     case "new": case "live": return { bg: c.accent, fg: c["on-accent"] };
     case "glow": return { bg: c["badge-glow"], fg: c["on-badge-glow"] };
     case "dusk": return { bg: c["primary-soft"], fg: c["primary-text"] };
-    case "success": return { bg: c["success-soft"], fg: c.success };
+    case "success": return { bg: c["success-soft"], fg: c["success-text"] };
     case "warning": return { bg: c["warning-soft"], fg: c.warning };
     case "error": return { bg: c["error-soft"], fg: c["error-strong"] };
     case "glass": return { bg: c.glass, fg: c["on-glass"] };
@@ -23,19 +23,9 @@ export function badgeColors(c: ThemeColors, tone: BadgeTone): { bg: string; fg: 
   }
 }
 
+/** A static live dot: nothing pulses (design fix spec, rule 2). */
 function LiveDot({ color }: { color: string }) {
-  const theme = useTheme();
-  const v = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (theme.reduceMotion) return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(v, { toValue: 0.35, duration: 800, useNativeDriver: true }),
-      Animated.timing(v, { toValue: 1, duration: 800, useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [theme.reduceMotion, v]);
-  return <Animated.View aria-hidden style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color, opacity: v }} />;
+  return <View aria-hidden style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />;
 }
 
 export type BadgeProps = { children: ReactNode; tone?: BadgeTone; icon?: IconName; iconWeight?: "regular" | "fill" | "bold" };
@@ -97,7 +87,7 @@ export function Freshness({ children, stale, pill }: { children: ReactNode; stal
     <View accessible aria-label={`${String(children)}${stale ? ", may be out of date" : ""}`}
       style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }, pill && { backgroundColor: soft, paddingVertical: 4, paddingLeft: 9, paddingRight: 10, borderRadius: 999 }]}>
       <View aria-hidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: fg, borderWidth: pill ? 0 : 0, boxShadow: pill ? undefined : `0 0 0 3px ${soft}` } as object} />
-      <Text variant="caption" color="inherit" weight={600} style={{ color: fg }}>{children}</Text>
+      <Text variant="caption" color="inherit" weight={600} style={{ color: pill && !stale ? c["success-text"] : fg }}>{children}</Text>
     </View>
   );
 }

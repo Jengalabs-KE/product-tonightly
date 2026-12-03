@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Image, Pressable, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Image, Pressable, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
   Bell, BookmarkSimple, CaretDown, CaretLeft, CaretRight, Compass, ForkKnife, House, Image as ImageIcon, Info, MagnifyingGlass,
@@ -14,6 +14,7 @@ import {
 } from "phosphor-react-native";
 import type { Person } from "./feed";
 import { useHaptics, type HapticKind } from "./haptics";
+import { useDelayed, usePress } from "./motion";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme, type Colors, type TypeStyle } from "./theme";
 
@@ -85,36 +86,49 @@ export type ButtonProps = {
   full?: boolean;
   /** On a photo: the filled button turns white with ink text. */
   onPhoto?: boolean;
-  /** Haptic on press (native only). Default: none. */
-  haptic?: HapticKind;
+  /** Haptic on press (native only). Default: a light impact on the filled button, none on the others. Pass "none" for silence. */
+  haptic?: HapticKind | "none";
+  /** Grey fill and muted label, no press feedback. Never a faded blue. */
   disabled?: boolean;
+  /** Only for actions that cannot be optimistic (a sign-in code, a payment, sending a booking): a spinner shows after 300 ms. */
+  loading?: boolean;
 };
 
-export function Button({ children, onPress, kind = "filled", size = "md", icon, full, onPhoto, haptic, disabled }: ButtonProps) {
+export function Button({ children, onPress, kind = "filled", size = "md", icon, full, onPhoto, haptic, disabled, loading }: ButtonProps) {
   const theme = useTheme();
   const c = theme.colors;
   const play = useHaptics();
-  const bg = kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.secondary) : onPhoto ? tokens.color.neutral.white : c.primary;
-  const fg = kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c["on-secondary"]) : onPhoto ? tokens.color.neutral.ink : c["on-primary"];
+  const press = usePress();
+  const spinner = useDelayed(!!loading);
+  const off = disabled || loading;
+  const bg = disabled ? c.fill
+    : kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.secondary) : onPhoto ? tokens.color.neutral.white : c.primary;
+  const fg = disabled ? c["text-muted"]
+    : kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c["on-secondary"]) : onPhoto ? tokens.color.neutral.ink : c["on-primary"];
   const height = kind === "plain" ? 44 : size === "sm" ? 36 : 50;
+  const feel = haptic === "none" ? undefined : haptic ?? (kind === "filled" ? "light" : undefined);
   return (
     <Pressable
       role="button"
       aria-label={children}
-      aria-disabled={disabled || undefined}
-      disabled={disabled}
+      aria-disabled={off || undefined}
+      aria-busy={loading || undefined}
+      disabled={off}
+      onPressIn={off ? undefined : press.onPressIn}
+      onPressOut={off ? undefined : press.onPressOut}
       onPress={() => {
-        if (haptic) play(haptic);
+        if (feel) play(feel);
         onPress?.();
       }}
-      style={({ pressed }) => [{
-        height, minHeight: 44, borderRadius: tokens.radius.pill, paddingHorizontal: kind === "plain" ? 8 : size === "sm" ? 16 : 22,
-        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: bg,
-        alignSelf: full ? "stretch" : "flex-start", opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
-      }]}
+      style={{ alignSelf: full ? "stretch" : "flex-start", minHeight: 44, justifyContent: "center" }}
     >
-      {icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} /> : null}
-      <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
+      <Animated.View style={[{
+        height, borderRadius: tokens.radius.pill, paddingHorizontal: kind === "plain" ? 8 : size === "sm" ? 16 : 20,
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: bg,
+      }, off ? null : press.style]}>
+        {spinner ? <ActivityIndicator size="small" color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 16 : 20} color={fg} /> : null}
+        <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
+      </Animated.View>
     </Pressable>
   );
 }

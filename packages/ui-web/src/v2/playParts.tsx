@@ -8,7 +8,7 @@ import { Avatar, AvatarStack, Button, Icon, Photo, Skeleton, Tag, Text, type Ico
 import { EmptyState, GroupedList } from "./structure";
 import type { Person } from "./feed";
 import {
-  LEVELS, PLAY_COPY, REACTIONS, clamp01, confettiPieces, countdownText, levelProgress, motion, reactionLine, sortBoard,
+  LEVELS, PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motion, reactionLine, sortBoard,
   type BoardRow, type Challenge, type CrewStreak, type Drop, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
   type StampEarnedData, type StampKind, type StreakWeek,
 } from "./play";
@@ -119,17 +119,9 @@ export function WeekDots({ weeks }: { weeks: StreakWeek[] }) {
   );
 }
 
-/** Brand-colour confetti, frozen mid-fall in shots, falling live. Twice only: "Everyone's in." and a new Stamp. Reduce Motion: none. */
-export function Confetti({ count = 34, seed = 7, height = 330, reduceMotion }: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
-  const reduced = useReducedMotion(reduceMotion);
-  if (reduced) return null;
-  return (
-    <div className="pl-confetti" aria-hidden style={{ height }}>
-      {confettiPieces(count, seed).map((p, i) => (
-        <i key={i} className={`k${p.shape} c${p.colour}`} style={{ left: `${p.left}%`, top: `${p.top}%`, transform: `rotate(${p.rotate}deg)`, animationDelay: `${p.delay}ms` }} />
-      ))}
-    </div>
-  );
+/** Confetti is retired (Nilay, 4 Dec: no confetti; design fix spec rule 10). A no-op so callers keep compiling. */
+export function Confetti(_props: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
+  return null;
 }
 
 /* ---------------- crew streak (streak) ---------------- */

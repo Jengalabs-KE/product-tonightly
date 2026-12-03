@@ -22,6 +22,7 @@ export {
   useReducedMotion, type ChallengeCardProps, type ChallengeListProps, type CrewBoardProps, type DropCardProps, type ProgressRingProps, type ReactionBarProps,
   type StampEarnedProps, type StreakCardProps,
 } from "./playParts";
+export { MOTION, useDelayed } from "./motion";
 export {
   SAMPLE_BIG_CHALLENGE, SAMPLE_BOARD, SAMPLE_CHALLENGES, SAMPLE_CHALLENGES_DONE, SAMPLE_DROP_OPEN, SAMPLE_DROP_WRAPPED, SAMPLE_FRIENDS_OUT, SAMPLE_LEVEL,
   SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,

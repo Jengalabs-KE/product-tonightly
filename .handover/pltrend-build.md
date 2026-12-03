@@ -3,7 +3,7 @@ Model and effort I ran as: opus, medium
 
 What I did: built "Trending now" end to end. Every hour a job scores events and places per city from real counts only (saves, Takes, RSVPs, link-outs, B46 buzz mentions, B26 new event sources), with half-life decay over 7 days. New and rising items wait in an admin queue with plain-English reasons. Staff publish them with one tap; published items show in a Trending section on Tonight and Explore (mobile) and on Explore (web). A cold start shows an honest empty state.
 Files changed:
-- supabase/migrations/20261204130000_pltrend_01_trending_now.sql (new: lists, queue, run log, app_config `ranking.trending_now`, inputs/store/feed/queue functions, `private.admin_trending_decide` and `_list`)
+- supabase/migrations/20261204130001_pltrend_01_trending_now.sql (new: lists, queue, run log, app_config `ranking.trending_now`, inputs/store/feed/queue functions, `private.admin_trending_decide` and `_list`)
 - packages/ranking/src/trending.ts (scoring core, copied from attempt 1, not merged), packages/ranking/src/trendingJob.ts (new: hourly job, feed read), packages/ranking/src/index.ts (exports)
 - packages/ranking/test/trending.test.ts (from attempt 1), packages/ranking/test/db/trending.test.ts (new)
 - packages/ranking/sql-tests/pltrend_001_trending_test.sql (new), packages/ranking/sql-tests/b25_001_rights_test.sql (lists the 4 new service-key functions)

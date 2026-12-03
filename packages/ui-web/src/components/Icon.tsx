@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import {
   ArrowClockwise, ArrowCounterClockwise, Bell, BookmarkSimple, Buildings, CalendarX, CaretLeft, CaretRight, CarSimple, Cards,
-  Check, CheckCircle, Clock, Compass, CrownSimple, DeviceMobile, Eyes, ForkKnife, HandFist, HandPalm, Heart, Info, Link,
+  Check, CheckCircle, Clock, Compass, CrownSimple, DeviceMobile, Eyes, ForkKnife, HandFist, HandPalm, Heart, House, Info, Link,
   ListBullets, MagnifyingGlass, MapPin, Microphone, MoonStars, MusicNotes, NavigationArrow, PencilSimpleLine, Plus, Repeat,
   SealCheck, ShareFat, SlidersHorizontal, Sparkle, Star, Storefront, SunHorizon, ThumbsUp, Ticket, Timer, UserCircle, Users,
   UsersThree, Warning, WarningCircle, WhatsappLogo, WifiSlash, X,
@@ -15,7 +15,7 @@ export const PHOSPHOR = {
   "arrow-clockwise": ArrowClockwise, "arrow-counter-clockwise": ArrowCounterClockwise, bell: Bell, "bookmark-simple": BookmarkSimple,
   buildings: Buildings, "calendar-x": CalendarX, "caret-left": CaretLeft, "caret-right": CaretRight, "car-simple": CarSimple, cards: Cards,
   check: Check, "check-circle": CheckCircle, clock: Clock, compass: Compass, "crown-simple": CrownSimple, "device-mobile": DeviceMobile,
-  eyes: Eyes, "fork-knife": ForkKnife, "hand-fist": HandFist, "hand-palm": HandPalm, heart: Heart, info: Info, link: Link,
+  eyes: Eyes, "fork-knife": ForkKnife, "hand-fist": HandFist, "hand-palm": HandPalm, heart: Heart, house: House, info: Info, link: Link,
   "list-bullets": ListBullets, "magnifying-glass": MagnifyingGlass, "map-pin": MapPin, microphone: Microphone, "moon-stars": MoonStars,
   "music-notes": MusicNotes, "navigation-arrow": NavigationArrow, "pencil-simple-line": PencilSimpleLine, plus: Plus, repeat: Repeat,
   "seal-check": SealCheck, "share-fat": ShareFat, "sliders-horizontal": SlidersHorizontal, sparkle: Sparkle, star: Star,

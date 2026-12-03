@@ -75,6 +75,9 @@ describe("F-4: group plan with three members", () => {
     env.params = { planId, new: "1" };
     render(h.wrap(<PlanMembersScreen />));
     expect((await find("invite-text")).textContent).toContain("Amani started a plan: Drinks");
+    // The link preview's icon is read out as Plansy, never the old name (B36).
+    expect(screen.getByRole("img", { name: "Plansy app icon" })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Tonightly/ })).toBeNull();
     expect(id("keycode").textContent).toContain("K P T R W Z");
     fireEvent.click(await find("consent-notifications-yes"));
     await waitFor(() => expect(h.api.consents.get("notifications")).toMatchObject({ granted: true, wordingVersion: "c-not-1", surface: expect.stringMatching(/^(ios|android|web)\.plan_create$/) }));

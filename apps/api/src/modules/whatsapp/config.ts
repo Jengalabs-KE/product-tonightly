@@ -23,6 +23,11 @@ export interface WhatsappConfig {
   posterBucket: string;
   /** Wrong signatures allowed per IP per minute before the webhook stops answering for a while. */
   badSignaturesPerMinute: number;
+  /**
+   * The free 1:1 plan flow (WG2): one message starts a plan, friends send JOIN. On in local and test runs. In
+   * staging and production it stays off until WA_PEOPLE_FLOW=1: its consent words (C-WAC) are a draft for the advocate.
+   */
+  peopleFlow: boolean;
 }
 
 const env = (e: NodeJS.ProcessEnv, k: string) => (e[k] && e[k]!.trim() !== "" ? e[k]!.trim() : undefined);
@@ -69,6 +74,7 @@ export function loadWhatsappConfig(api: Config, e: NodeJS.ProcessEnv = process.e
     leaseSeconds: Number(env(e, "WA_LEASE_SECONDS") ?? "30"),
     posterBucket: env(e, "WA_POSTER_BUCKET") ?? "posters",
     badSignaturesPerMinute: Number(env(e, "WA_BAD_SIGNATURES_PER_MINUTE") ?? "30"),
+    peopleFlow: env(e, "WA_PEOPLE_FLOW") ? env(e, "WA_PEOPLE_FLOW") === "1" : !real,
   };
   checkWhatsappConfig(cfg, api);
   return cfg;

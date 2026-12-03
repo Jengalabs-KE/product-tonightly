@@ -15,3 +15,16 @@ export { DEFAULT_SEED, FIXTURES_VERSION, buildWorld } from "./world.js";
 export type { Tables, World, WorldOptions } from "./world.js";
 export { TABLE_ORDER, toSql } from "./sql.js";
 export { toEngineMember, toEngineCandidate } from "./engine.js";
+export {
+  SCENARIO_CREWS,
+  SCENARIO_DATE,
+  SCENARIO_DAY_START,
+  SCENARIO_EXTRA_PLACE,
+  SCENARIO_PLACES,
+  SCENARIO_UTC_OFFSET_MIN,
+  scenarioClock,
+  scenarioCrew,
+  scenarioLateJoiner,
+  scenarioTime,
+} from "./scenarios.js";
+export type { CrewOptions, ScenarioPerson, ScenarioPersonKind, ScenarioPlace } from "./scenarios.js";

@@ -19,6 +19,8 @@ import {
   templateSubmission,
 } from "./lib";
 import { loadSnapshot, writeChanges } from "./persist";
+import { DbBookingPort, diffPeople, loadPeople, writePeople } from "./people";
+import { FixtureSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
 
 export interface RuntimeOptions {
   /** Meta's Graph API, or a fake. Default: the real API when `liveTransport`, else a fake that records. */
@@ -50,8 +52,10 @@ export class WhatsappRuntime {
   readonly lease: Lease;
   readonly transport: GraphTransport;
   readonly blobs: BlobStore;
-  private gw: Gateway | null = null;
+  private gw: PeopleGateway | null = null;
   private saved: Snapshot | null = null;
+  /** The plans of the 1:1 flow as last loaded or saved (kind peopleSession), to write only what changed. */
+  private savedPeople: Map<string, unknown> | null = null;
   private approved = new Set<string>();
   private approvedAt = 0;
   private readonly clock: Clock;
@@ -74,7 +78,7 @@ export class WhatsappRuntime {
   }
 
   /** The live gateway (tests and the simulator). Null until the first unit of work. */
-  get gateway(): Gateway | null {
+  get gateway(): PeopleGateway | null {
     return this.gw;
   }
 
@@ -82,7 +86,7 @@ export class WhatsappRuntime {
    * Runs one unit of work on the gateway and saves what changed. `after` runs in the same
    * transaction as the save (for example: mark the inbox row handled).
    */
-  async run<T>(fn: (gw: Gateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>): Promise<T> {
+  async run<T>(fn: (gw: PeopleGateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>): Promise<T> {
     const got = await this.lease.acquire();
     if (!got) {
       this.drop();
@@ -104,12 +108,13 @@ export class WhatsappRuntime {
   drop(): void {
     this.gw = null;
     this.saved = null;
+    this.savedPeople = null;
   }
 
-  private build(): Gateway {
+  private build(): PeopleGateway {
     const deps = this.deps;
     const access = { phoneOf: (h: string) => this.gw?.ctx.vault.get(h as never) };
-    return new Gateway(this.cfg.gateway, {
+    return new PeopleGateway(this.cfg.gateway, {
       clock: this.clock,
       logger: gatewayLogger(deps),
       transport: this.transport,
@@ -121,15 +126,18 @@ export class WhatsappRuntime {
       sendKeys: new PgSendKeys(deps.db, this.lease),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
+      // The 1:1 plan flow. Tilly's words are fixed copy and rules; the suggestions are the fixture ones (no model, no key).
+      // "Book" hands over through one agent-event row and never reaches a venue.
+      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(deps), suggestions: new FixtureSuggestions() },
     });
   }
 
   /** Loads the gateway from the database. Only a gateway that loaded completely is ever used. */
   private async load(): Promise<void> {
     this.drop();
-    const snap = await this.deps.db.service(null, async (tx) => {
+    const { snap, people } = await this.deps.db.service(null, async (tx) => {
       await syncTemplates(tx);
-      return loadSnapshot(tx);
+      return { snap: await loadSnapshot(tx), people: await loadPeople(tx) };
     });
     const gw = this.build();
     // The adapters read the vault through this.gw while loading; point it at the new one first,
@@ -137,7 +145,9 @@ export class WhatsappRuntime {
     this.gw = gw;
     try {
       gw.importState(snap);
+      gw.people.store.importRows(people);
       this.saved = gw.exportState();
+      this.savedPeople = gw.people.store.exportRows();
     } catch (e) {
       this.drop();
       throw e;
@@ -148,8 +158,11 @@ export class WhatsappRuntime {
   private async save<T>(result: T, after?: (tx: Tx, result: T) => Promise<void>): Promise<void> {
     const gw = this.gw!;
     if (!this.saved) throw new Error("the gateway did not load completely");
+    if (!this.savedPeople) throw new Error("the gateway's plans did not load completely");
     const next = gw.exportState();
     const changes = diffSnapshots(this.saved!, next);
+    const nextPeople = gw.people.store.exportRows();
+    const peopleChanges = diffPeople(this.savedPeople, nextPeople);
     const skipped: string[] = [];
     const report = gw.costReport();
     await this.deps.db.service(null, async (tx) => {
@@ -157,10 +170,12 @@ export class WhatsappRuntime {
       // Rows this transaction deletes are the gateway's own: the deletion triggers need not queue a forget.
       await tx`select set_config('tonightly.wa_writer', 'on', true)`;
       await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
+      await writePeople(tx, peopleChanges);
       await writeBudget(tx, report);
       if (after) await after(tx, result);
     });
     this.saved = next;
+    this.savedPeople = nextPeople;
     if (skipped.length) this.deps.log.warn("whatsapp rows not saved", { count: skipped.length, first: skipped[0] });
   }
 

@@ -1,0 +1,228 @@
+import { useRef, useState, type ReactNode } from "react";
+import { Pressable, TextInput, View } from "react-native";
+import { tokens } from "./tokens";
+import { typeStyle, useTheme } from "./theme";
+import { GlassButton, Icon, Text } from "./base";
+import { Sheet } from "./structure";
+
+/*
+ * Tilly anywhere (UI plan 2.4): the button that opens Tilly from a nav bar, and the sheet it opens.
+ * Kit parts only: all data comes in as props and every tap goes out as an event. Nothing here fetches,
+ * records, calls a model or knows about routes. Jacaranda (the accent roles) is used for Tilly's mark
+ * on the button and nowhere else; the sheet uses the neutral and Cobalt roles.
+ */
+
+const R = tokens.radius;
+/** The smallest tap target (44 points). */
+const TAP = tokens.space["cell-min"];
+/** Composer controls and the field are 40 high, as the prototype's composer. */
+const CONTROL = 40;
+/** The mic sits inside the field (40 high with a 1 point edge), so it is a little smaller. */
+const MIC = 34;
+const CHIP = 36;
+/** Extra touch area so a control smaller than 44 points still has a 44 point target. */
+const slop = (size: number) => Math.max(0, (TAP - size) / 2);
+
+/* ---------------- the Tilly button: nav bars, top right ---------------- */
+
+export type TillyButtonProps = { onPress?: () => void };
+
+/** A 44 point glass circle with Tilly's mark in Jacaranda. Screen readers hear "Ask Tilly". */
+export function TillyButton({ onPress }: TillyButtonProps) {
+  const c = useTheme().colors;
+  return (
+    <Pressable role="button" aria-label="Ask Tilly" onPress={onPress} testID="tilly-button"
+      style={{ width: TAP, height: TAP, borderRadius: R.pill, alignItems: "center", justifyContent: "center", backgroundColor: c.glass, borderWidth: 0.5, borderColor: c["glass-edge"] }}>
+      <Icon name="sparkle" size={21} color={c.accent} fill />
+    </Pressable>
+  );
+}
+
+/* ---------------- links: the kit only reports them ---------------- */
+
+const SCHEME = /\bhttps?:\/\//i;
+const WEB_LINK = /\bhttps?:\/\/\S+/i;
+
+function matchWebLink(text: string): { url: string; closed: boolean } | null {
+  const m = WEB_LINK.exec(text);
+  if (!m) return null;
+  let url = m[0];
+  // Punctuation that ends a sentence is not part of the address ("see https://example.com/x.").
+  while (/[.,;:!?'"]$/.test(url) || (url.endsWith(")") && !url.includes("("))) url = url.slice(0, -1);
+  if (!/^https?:\/\/[^\s/?#.]/i.test(url)) return null;
+  return { url, closed: m.index + m[0].length < text.length };
+}
+
+/** The first web address (http:// or https://) in the text, or null. It is read from the text only; nothing is fetched. */
+export function findWebLink(text: string): string | null {
+  return matchWebLink(text)?.url ?? null;
+}
+
+/* ---------------- the Tilly sheet ---------------- */
+
+/** available: the mic shows. listening: the mic is on. unavailable: this phone has no free speech module, so there is no mic at all. */
+export type TillyVoice = "available" | "listening" | "unavailable";
+/** What Tilly already knows you are looking at, e.g. { label: "About Lantern House" }. */
+export type TillyContext = { label: string };
+
+export const TILLY_MAX_PROMPTS = 3;
+
+export type TillySheetProps = {
+  open: boolean;
+  onClose: () => void;
+  /** The context chip. Leave out (or pass null) and no chip is drawn. */
+  context?: TillyContext | null;
+  /** The chip's "×": ask about anything instead. */
+  onClearContext?: () => void;
+  /** Suggested questions for this screen. At most 3 are shown; with none, no tray is drawn. */
+  prompts?: readonly string[];
+  onPrompt?: (text: string) => void;
+  /** The composer's text. Leave out and the field keeps its own text. */
+  value?: string;
+  onChangeText?: (text: string) => void;
+  /** Send: the trimmed text. Never called with blank text. */
+  onSend?: (text: string) => void;
+  /** Default "unavailable": no mic until the app knows the phone can listen for free. */
+  voice?: TillyVoice;
+  onMic?: () => void;
+  onPhoto?: () => void;
+  /**
+   * A web address was pasted or typed into the field. A paste reports at once; a typed address reports
+   * when it is finished (a space after it, or send). The kit never opens or fetches it.
+   */
+  onPasteLink?: (url: string) => void;
+  /** Render in place instead of in a Modal (gallery, tests), as the kit's Sheet. */
+  inline?: boolean;
+  /** Tilly's answers (a later row draws them). They sit between the context chip and the tray. */
+  children?: ReactNode;
+};
+
+export function TillySheet({ open, onClose, context, onClearContext, prompts, onPrompt, value, onChangeText, onSend, voice = "unavailable", onMic, onPhoto, onPasteLink, inline, children }: TillySheetProps) {
+  const shown = (prompts ?? []).filter((p) => p.trim().length > 0).slice(0, TILLY_MAX_PROMPTS);
+  const label = context?.label.trim();
+  return (
+    <Sheet open={open} title="Tilly" onClose={onClose} detent="medium" inline={inline}>
+      <View style={{ paddingHorizontal: tokens.space.gutter, paddingTop: tokens.space[2], gap: tokens.space[3] }}>
+        {label ? <ContextChip label={label} onClear={onClearContext} /> : null}
+        {children}
+        {shown.length > 0 ? <PromptTray prompts={shown} onPrompt={onPrompt} /> : null}
+        <Composer value={value} onChangeText={onChangeText} onSend={onSend} voice={voice} onMic={onMic} onPhoto={onPhoto} onPasteLink={onPasteLink} />
+      </View>
+    </Sheet>
+  );
+}
+
+function ContextChip({ label, onClear }: { label: string; onClear?: () => void }) {
+  const c = useTheme().colors;
+  return (
+    <View testID="tilly-context" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", height: CHIP, paddingLeft: 14, borderRadius: R.pill, backgroundColor: c.fill }}>
+      <Text variant="body" lines={1} style={{ flexShrink: 1 }}>{label}</Text>
+      <Pressable role="button" aria-label="Ask about anything instead" onPress={onClear} hitSlop={slop(CHIP)}
+        style={{ width: CHIP, height: CHIP, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="x" size={14} color={c["text-2"]} />
+      </Pressable>
+    </View>
+  );
+}
+
+function PromptTray({ prompts, onPrompt }: { prompts: readonly string[]; onPrompt?: (text: string) => void }) {
+  const c = useTheme().colors;
+  return (
+    <View testID="tilly-tray" role="group" aria-label="Suggestions" style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
+      {prompts.map((p, i) => (
+        <Pressable key={`${i}-${p}`} role="button" aria-label={p} onPress={() => onPrompt?.(p)} hitSlop={slop(CHIP)}
+          style={({ pressed }) => ({ maxWidth: "100%", height: CHIP, paddingHorizontal: 14, borderRadius: R.pill, justifyContent: "center", backgroundColor: pressed ? c["fill-2"] : c.fill })}>
+          <Text variant="body" lines={1}>{p}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+type ComposerProps = Pick<TillySheetProps, "value" | "onChangeText" | "onSend" | "onMic" | "onPhoto" | "onPasteLink"> & { voice: TillyVoice };
+
+function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteLink }: ComposerProps) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const [own, setOwn] = useState("");
+  const [focused, setFocused] = useState(false);
+  /** The link already reported, so one address is reported once. */
+  const reported = useRef<string | null>(null);
+  const text = value ?? own;
+  const canSend = text.trim().length > 0;
+  const listening = voice === "listening";
+
+  const report = (url: string) => {
+    reported.current = url;
+    onPasteLink?.(url);
+  };
+
+  const change = (next: string) => {
+    if (value === undefined) setOwn(next);
+    onChangeText?.(next);
+    const link = matchWebLink(next);
+    if (!link) {
+      reported.current = null;
+      return;
+    }
+    if (link.url === reported.current) return;
+    // A paste brings the whole address in one change; typing builds it a letter at a time.
+    const arrivedWhole = !SCHEME.test(text) || next.length - text.length > 1;
+    if (arrivedWhole || link.closed) report(link.url);
+  };
+
+  const send = () => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const url = findWebLink(trimmed);
+    if (url && url !== reported.current) onPasteLink?.(url);
+    reported.current = null;
+    onSend?.(trimmed);
+    if (value === undefined) setOwn("");
+  };
+
+  return (
+    <View>
+      <View aria-live="polite" testID="tilly-voice-status">
+        {listening ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[2], paddingHorizontal: tokens.space[1], marginBottom: tokens.space[2] }}>
+            <View aria-hidden testID="tilly-wave" style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              {[8, 16, 22, 12, 18].map((h, i) => <View key={i} style={{ width: 3, height: h, borderRadius: R.pill, backgroundColor: c.primary }} />)}
+            </View>
+            <Text variant="body" color="text-2">Listening… tap to stop</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[2] }}>
+        <GlassButton icon="camera" label="Send a photo or screenshot" size={CONTROL} onPress={onPhoto} />
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: CONTROL, paddingLeft: 14, paddingRight: voice === "unavailable" ? 14 : 2, borderRadius: R.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: focused ? c.primary : "transparent" }}>
+          <TextInput
+            aria-label="Ask Tilly"
+            placeholder="Ask Tilly…"
+            placeholderTextColor={c["text-muted"]}
+            value={text}
+            onChangeText={change}
+            onSubmitEditing={send}
+            submitBehavior="submit"
+            returnKeyType="send"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
+          />
+          {voice === "unavailable" ? null : (
+            <Pressable role="button" aria-label={listening ? "Stop listening" : "Ask by voice"} onPress={onMic} hitSlop={slop(MIC)} testID="tilly-mic"
+              style={{ width: MIC, height: MIC, borderRadius: R.pill, alignItems: "center", justifyContent: "center", backgroundColor: listening ? c["primary-soft"] : "transparent" }}>
+              <Icon name="microphone" size={20} color={listening ? c["primary-text"] : c["text-2"]} fill={listening} />
+            </Pressable>
+          )}
+        </View>
+        {canSend ? (
+          <Pressable role="button" aria-label="Send" onPress={send} hitSlop={slop(CONTROL)} testID="tilly-send"
+            style={{ width: CONTROL, height: CONTROL, borderRadius: R.pill, alignItems: "center", justifyContent: "center", backgroundColor: c.primary }}>
+            <Icon name="arrow-up" size={20} color={c["on-primary"]} />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}

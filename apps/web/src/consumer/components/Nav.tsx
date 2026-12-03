@@ -1,37 +1,18 @@
 "use client";
-// Top bar on every consumer page; on phones, the kit's tab bar at the bottom.
+// Top bar on every consumer page; on phones, the tab bar at the bottom.
+// Both read their items from lib/nav.ts (the kit's tab set), so every label is the phone app's word.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar, Icon, type IconName } from "@tonightly/ui-web";
+import { Avatar, Icon } from "@tonightly/ui-web";
+import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
 import { useSession } from "../session/SessionProvider";
 import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
 import { Logo } from "./Logo";
 
-const LINKS = [
-  { href: "/explore", label: "Explore" },
-  { href: "/events", label: "Events" },
-  { href: "/plans", label: "Plans" },
-];
-
-// The web has no Seen feed at MVP (docs/product/14): four tabs, in the app's order.
-const TABS: Array<{ key: string; label: string; icon: IconName }> = [
-  { key: "/", label: "Tonight", icon: "moon-stars" },
-  { key: "/explore", label: "Explore", icon: "compass" },
-  { key: "/plans", label: "Plans", icon: "users-three" },
-  { key: "/me", label: "Me", icon: "user-circle" },
-];
-
-function section(path: string): string | null {
-  if (path === "/") return "/";
-  if (path.startsWith("/explore") || path.startsWith("/places") || path.startsWith("/ask") || path.startsWith("/events")) return "/explore";
-  if (path.startsWith("/plans")) return "/plans";
-  if (path.startsWith("/me") || path.startsWith("/sign-in")) return "/me";
-  return null;
-}
-
 export function TopBar() {
   const path = usePathname() ?? "/";
+  const current = topBarCurrent(path);
   const { state } = useSession();
   // The sign-in button shows only once the session has loaded in the browser, so the query is known.
   const next = encodeURIComponent(typeof window === "undefined" ? path : window.location.pathname + window.location.search);
@@ -40,9 +21,15 @@ export function TopBar() {
       <div className="c-wrap c-top-in">
         <Logo />
         <nav className="c-top-links" aria-label="Main">
-          {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} aria-current={path.startsWith(l.href) ? "page" : undefined}>{l.label}</Link>
+          {TOP_LINKS.map((item) => (
+            <Link key={item.key} href={item.path} aria-current={current === item.key ? "page" : undefined}>{item.label}</Link>
           ))}
+          {/* The key cap is a hint for the eye only: the link's name stays the item's label. */}
+          <Link href={ASK_TILLY.path} className="c-ask-tilly" aria-current={current === ASK_TILLY.key ? "page" : undefined}>
+            <Icon name={ASK_TILLY.icon} size={18} weight="fill" />
+            <span>{ASK_TILLY.label}</span>
+            <kbd className="c-kbd" aria-hidden>{ASK_TILLY.shortcut}</kbd>
+          </Link>
         </nav>
         <div className="c-top-ask"><AskForm id="top-ask" /></div>
         <div className="c-top-end">
@@ -72,12 +59,12 @@ export function BottomTabs() {
   return (
     <nav className="c-tabs" aria-label="Sections">
       <div className="tn-tabbar">
-        {TABS.map((t) => {
-          const on = t.key === active;
+        {BOTTOM_TABS.map((item) => {
+          const on = item.key === active;
           return (
-            <Link key={t.key} href={t.key} className="tn-tab" aria-current={on ? "page" : undefined}>
-              <Icon name={t.icon} weight={on ? "fill" : "regular"} size={26} />
-              <span>{t.label}</span>
+            <Link key={item.key} href={item.path} className="tn-tab" aria-current={on ? "page" : undefined}>
+              <Icon name={item.icon} weight={on ? "fill" : "regular"} size={26} />
+              <span>{item.label}</span>
             </Link>
           );
         })}

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
+from .sites import no_parser_site
 
 from .optout import OptOutList, host_of
 
@@ -45,12 +46,25 @@ LOGIN_MARKERS = ("/login", "/signin", "/sign-in", "/accounts/login", "/auth/")
 # pages, whatever link leads there (a seed, a ticket or website link the link check follows, a redirect).
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com",
                 "threads.net", "threads.com", "linkedin.com", "snapchat.com", "whatsapp.com", "wa.me")
+# The official API hosts the social adapters call with a token (plan/10 section 4). Allowed ONLY for a call that
+# carries an Authorization header (the adapters send one; nothing else does), never followed through a redirect, and
+# with no robots.txt check: robots.txt governs crawlers of public pages, not token-authenticated API calls.
+API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com")
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
 def is_social_host(host: str) -> bool:
     h = (host or "").strip("[]").lower().rstrip(".")
     return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
+
+
+def is_api_host(host: str) -> bool:
+    h = (host or "").strip("[]").lower().rstrip(".")
+    return h in API_HOSTS
+
+
+def _has_auth(headers: dict[str, str] | None) -> bool:
+    return any(k.lower() == "authorization" and v for k, v in (headers or {}).items())
 
 
 class FetchError(Exception):
@@ -115,7 +129,7 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
-KEEP_HEADERS = ("etag", "last-modified", "retry-after")
+KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage")
 MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
 HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
@@ -151,13 +165,12 @@ def _resolves_private(host: str) -> bool:
     return any(is_private_host(i[4][0]) for i in infos)
 
 
-def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
-    """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
+def _urllib_call(method: str, url: str, headers: dict[str, str], data: bytes | None, timeout: float) -> Response:
     if urlsplit(url).scheme not in ("http", "https"):
         raise Blocked(f"{url}: only http and https are fetched")
     if _resolves_private(urlsplit(url).hostname or ""):
         raise Blocked(f"{url}: points at a private address; never fetched")
-    req = urllib.request.Request(url, headers=headers, method="GET")
+    req = urllib.request.Request(url, headers=headers, data=data, method=method)
     try:
         with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
             body = resp.read(5_000_000)
@@ -178,13 +191,29 @@ def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Respo
         raise FetchError(f"{url}: {e}") from e
 
 
+def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
+    """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
+    return _urllib_call("GET", url, headers, None, timeout)
+
+
+def urllib_post_transport(url: str, headers: dict[str, str], body: bytes, timeout: float) -> Response:
+    """Plain urllib POST (a JSON body), no redirects followed."""
+    return _urllib_call("POST", url, headers, body, timeout)
+
+
+PostTransport = Callable[[str, dict[str, str], bytes, float], Response]
+
+
 class Fetcher(Protocol):
     def get(self, url: str) -> Response: ...
+
+    # Token-authenticated API adapters also call `post(url, headers=..., json_body=...)` where the fetcher has it.
 
 
 @dataclass
 class PoliteFetcher:
     transport: Transport = urllib_transport
+    post_transport: PostTransport = urllib_post_transport
     optout: OptOutList = field(default_factory=OptOutList)
     min_interval: float = 5.0
     timeout: float = 20.0
@@ -215,6 +244,8 @@ class PoliteFetcher:
     def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
         """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
         answer to those comes back as a Response whose `not_modified` is true."""
+        if is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
+            return self._api_call("GET", url, headers, None)
         start = url
         if self.cache and url in self._pages:
             return self._pages[url]
@@ -235,6 +266,59 @@ class PoliteFetcher:
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
+    def post(self, url: str, headers: dict[str, str] | None = None, json_body: dict | None = None) -> Response:
+        """POST a JSON body under the same rules as `get`. Only the official API hosts, with a token, are
+        accepted: nothing else on the web is ever sent a POST."""
+        host = urlsplit(url).hostname or ""
+        if not (is_api_host(host) and _has_auth(headers)):
+            raise Blocked(f"{url}: POST is only for the official API hosts, with a token")
+        return self._api_call("POST", url, headers, json_body)
+
+    def _api_call(self, method: str, url: str, headers: dict[str, str] | None, json_body: dict | None) -> Response:
+        """A token-authenticated call to an official API host (API_HOSTS). Same checks as `_get_one` (private
+        address, opt-out, held host, resting host, spacing, server-error back-off) except robots.txt. Never
+        cached, never redirected (the token would go with it). A 4xx answer comes back as a Response so the
+        adapter can read the platform's error code; 429 rests the host; 5xx raises."""
+        parts = urlsplit(url)
+        if parts.scheme != "https":
+            raise Blocked(f"{url}: API calls go over https only")
+        if is_private_host(parts.hostname or ""):
+            raise Blocked(f"{url}: points at a private address; never fetched")
+        if self.is_held(parts.hostname or ""):
+            raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
+        if self.optout.url_blocked(url):
+            raise Blocked(f"{url}: opted out")
+        host = host_of(url)
+        if host in self._blocked_hosts:
+            raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
+        until = self.cooldowns.get(host)
+        if until is not None and datetime.now(timezone.utc) < until:
+            raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
+        last = self._last.get(parts.netloc)
+        if last is not None:
+            wait = self.min_interval - (self.clock() - last)
+            if wait > 0:
+                self.sleep(wait)
+        sent = {"User-Agent": self.user_agent, "Accept": "application/json", **(headers or {})}
+        try:
+            if method == "POST":
+                sent.setdefault("Content-Type", "application/json")
+                resp = self.post_transport(url, sent, json.dumps(json_body or {}).encode(), self.timeout)
+            else:
+                resp = self.transport(url, sent, self.timeout)
+        finally:
+            self._last[parts.netloc] = self.clock()
+        self.log.append(f"{method} {url.split('?')[0]} -> {resp.status}")  # no query: nothing secret in the log
+        if resp.status == 429:
+            self._check_pushback(host, resp)
+        self._note_server_error(host, resp)
+        if 300 <= resp.status < 400:
+            raise FetchError(f"{url.split('?')[0]}: HTTP {resp.status}; API calls are never redirected")
+        if resp.status >= 500:
+            raise FetchError(f"{url.split('?')[0]}: HTTP {resp.status}")
+        resp.final_url = resp.final_url or url
+        return resp
+
     def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
@@ -243,6 +327,9 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
+        never = no_parser_site(url)
+        if never is not None:
+            raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):

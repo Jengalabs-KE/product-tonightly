@@ -1,0 +1,5 @@
+# Venues that connected their own Instagram after the claim (source ig:connected).
+# One per line: handle | venue name | NAME of the environment variable holding that venue's token.
+# The token itself is never written here. The line is added by the "Connect Instagram" step (B20).
+# Example (made up):
+#   demo_rooftop_bar | Demo Rooftop Bar | PLANSY_IG_TOKEN_DEMO_ROOFTOP_BAR

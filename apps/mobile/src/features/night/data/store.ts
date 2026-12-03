@@ -14,6 +14,7 @@ import { phoneDevice, type NightDevice } from "./device";
 import { stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { cleanTravelMin } from "../logic/leave";
 
 const P = "tonightly.night";
 export const nightKeys = {
@@ -22,6 +23,8 @@ export const nightKeys = {
   homeSafe: (userId: string, planId: string) => `${P}.homesafe.${userId}.${planId}`,
   contact: (userId: string) => `${P}.contact.${userId}`,
   squareUp: (userId: string, planId: string) => `${P}.squareup.${userId}.${planId}`,
+  /** How long the trip to this plan takes, for "leave now". */
+  travel: (userId: string, planId: string) => `${P}.travel.${userId}.${planId}`,
 };
 
 async function readIndex(kv: Kv, userId: string): Promise<string[]> {
@@ -63,6 +66,7 @@ export async function loadCard(kv: Kv, userId: string, planId: string, now: numb
 export async function dropCard(kv: Kv, userId: string, planId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
   await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+  await kv.remove(nightKeys.travel(userId, planId)).catch(() => undefined);
   await device.cancelAlerts(planId).catch(() => undefined);
 }
 
@@ -84,6 +88,7 @@ export async function sweepNight(kv: Kv, userId: string, now: number): Promise<v
     if (card && !stillUseful(card, now)) {
       await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
       await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+      await kv.remove(nightKeys.travel(userId, planId)).catch(() => undefined);
       if (!hasSquareUp) continue;
     } else if (!card && raw === null && !hasSquareUp && !(await kv.get(nightKeys.homeSafe(userId, planId)).catch(() => null))) {
       continue;
@@ -127,6 +132,22 @@ export async function saveHomeSafe(kv: Kv, userId: string, planId: string, s: Ho
   await addToIndex(kv, userId, planId);
 }
 
+export async function loadTravel(kv: Kv, userId: string, planId: string): Promise<number | null> {
+  try {
+    return cleanTravelMin(JSON.parse((await kv.get(nightKeys.travel(userId, planId))) ?? "null"));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTravel(kv: Kv, userId: string, planId: string, min: number | null): Promise<void> {
+  if (min === null) await kv.remove(nightKeys.travel(userId, planId));
+  else {
+    await kv.set(nightKeys.travel(userId, planId), JSON.stringify(min));
+    await addToIndex(kv, userId, planId);
+  }
+}
+
 export async function loadContact(kv: Kv, userId: string): Promise<TrustedContact | null> {
   try {
     const v = JSON.parse((await kv.get(nightKeys.contact(userId))) ?? "null") as Partial<TrustedContact> | null;
@@ -155,6 +176,7 @@ export async function forgetNightData(kv: Kv, userId: string, device: Pick<Night
       kv.remove(nightKeys.card(userId, planId)).catch(() => undefined),
       kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined),
       kv.remove(nightKeys.squareUp(userId, planId)).catch(() => undefined),
+      kv.remove(nightKeys.travel(userId, planId)).catch(() => undefined),
     ]),
   );
   await kv.remove(nightKeys.contact(userId)).catch(() => undefined);

@@ -11,12 +11,14 @@ import { useTheme } from "@tonightly/ui-native";
 import { useAnalytics } from "@/src/shell/Shell";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
-import { Empty, LoadError, Loading, ModeNote } from "./components/Parts";
+import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Parts";
+import { nav } from "@/src/features/me/nav";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
 import { useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { openItem, trackFeed } from "./hub/nav";
+import { usePullRefresh, useRefresh } from "./hub/refresh";
 import type { FeedName } from "./hub/routes";
 import { useSaves } from "./hub/saves";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
@@ -25,19 +27,19 @@ import { useAsync, useHubSource, useWho } from "./hub/useHub";
  * `usesLocation`: measured from the device or area. `asksLocation`: the screens where C-LOC is asked in
  * context (docs/legal/07: Near me and Right Now); other feeds use an answer already given.
  */
-export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean; asksLocation?: boolean }> = {
-  for_you: { title: "For you", icon: "sparkle", usesLocation: true },
-  friends: { title: "Seen by friends", sub: "Takes and visits from people you follow", icon: "eyes" },
-  nearby: { title: "Near you", icon: "map-pin", usesLocation: true, asksLocation: true },
-  trending: { title: "Trending this week", icon: "star" },
-  collections: { title: "Collections", icon: "bookmark-simple" },
-  right_now: { title: "Right now", sub: "Open for the next 90 minutes, a short trip away", icon: "timer", usesLocation: true, asksLocation: true },
-  events_tonight: { title: "Events tonight", icon: "ticket", usesLocation: true },
-  new_this_week: { title: "New this week", sub: "Places and events we found in the last 7 days", icon: "sparkle" },
-  opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock" },
-  this_weekend: { title: "This weekend", sub: "Friday 5pm to Sunday night", icon: "sun-horizon" },
-  business_this_month: { title: "Business this month", sub: "Expos, talks and networking in the next 30 days", icon: "buildings" },
-  deals: { title: "Deals and offers", sub: "Offers, soonest to end first. Each says when we last checked it: confirm with the venue.", icon: "sparkle" },
+export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean; asksLocation?: boolean; /** Said in a row on Tonight and Explore when the feed has nothing. */ empty: string; /** Rows of feeds outside the five and the collections stay out of sight when empty. */ quietWhenEmpty?: boolean }> = {
+  for_you: { title: "For you", icon: "sparkle", usesLocation: true, empty: "Nothing for you yet." },
+  friends: { title: "Seen by friends", sub: "Takes and visits from people you follow", icon: "eyes", empty: "Your friends haven't picked anything yet." },
+  nearby: { title: "Near you", icon: "map-pin", usesLocation: true, asksLocation: true, empty: "Nothing near you yet." },
+  trending: { title: "Trending this week", icon: "star", empty: "Nothing is trending yet." },
+  collections: { title: "Collections", icon: "bookmark-simple", empty: "No collections yet. Come back soon." },
+  right_now: { title: "Right now", sub: "Open for the next 90 minutes, a short trip away", icon: "timer", usesLocation: true, asksLocation: true, empty: "Nothing open near you right now." },
+  events_tonight: { title: "Events tonight", icon: "ticket", usesLocation: true, empty: "Nothing on tonight yet. Check back later." },
+  new_this_week: { title: "New this week", sub: "Places and events we found in the last 7 days", icon: "sparkle", empty: "Nothing new this week yet." },
+  opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock", empty: "No openings listed yet.", quietWhenEmpty: true },
+  this_weekend: { title: "This weekend", sub: "Friday 5pm to Sunday night", icon: "sun-horizon", empty: "Nothing listed for this weekend yet." },
+  business_this_month: { title: "Business this month", sub: "Expos, talks and networking in the next 30 days", icon: "buildings", empty: "No business events listed yet.", quietWhenEmpty: true },
+  deals: { title: "Deals and offers", sub: "Offers, soonest to end first. Each says when we last checked it: confirm with the venue.", icon: "sparkle", empty: "No offers right now.", quietWhenEmpty: true },
 };
 
 export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { feed: FeedName; occasion?: string; collectionId?: string; title?: string; onBack: () => void }) {
@@ -52,11 +54,15 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const c = useTheme().colors;
   const ready = !meta.usesLocation || loc.state.kind !== "loading";
   const who = useWho();
+  const pull = usePullRefresh();
+  // A pull starts the later pages again: only page 0 is reloaded in place.
+  const epoch = useRefresh()?.epoch ?? 0;
   const key = ready ? `${who}:${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
   const first = useAsync(key, () => loadFeed(src, feed, loc.where, { page: 0, occasion, collectionId }));
   // Later pages for this key only; a new key (another area) starts again from page 0.
   const [later, setLater] = useState<{ key: string | null; pages: FeedPage[]; error: unknown; busy: boolean }>({ key: null, pages: [], error: null, busy: false });
-  const mine = later.key === key ? later : { key, pages: [] as FeedPage[], error: null, busy: false };
+  const laterKey = key === null ? null : `${key}#${epoch}`;
+  const mine = later.key === laterKey ? later : { key: laterKey, pages: [] as FeedPage[], error: null, busy: false };
   const lastPage = mine.pages[mine.pages.length - 1] ?? (first.status === "ready" ? first.data : null);
   const items = useMemo(() => {
     const seen = new Set<string>();
@@ -66,6 +72,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const loading = first.status === "loading" || mine.busy;
   const error = first.status === "error" ? first.error : mine.error;
   const page = first.data ?? null;
+  const noFollows = feed === "friends" && page?.coldStart === "no_follows";
 
   // One page at a time: onEndReached can fire twice before a render (Android).
   const fetching = useRef(false);
@@ -76,9 +83,9 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
     setLater({ ...mine, busy: true, error: null });
     try {
       const r = await loadFeed(src, feed, loc.where, { page: n, occasion, collectionId });
-      setLater((l) => (l.key === key ? { key, pages: [...l.pages, r], error: null, busy: false } : l));
+      setLater((l) => (l.key === laterKey ? { key: laterKey, pages: [...l.pages, r], error: null, busy: false } : l));
     } catch (e) {
-      setLater((l) => (l.key === key ? { ...l, error: e, busy: false } : l));
+      setLater((l) => (l.key === laterKey ? { ...l, error: e, busy: false } : l));
     } finally {
       fetching.current = false;
     }
@@ -136,17 +143,27 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
       {meta.asksLocation && loc.shouldAsk ? <LocationAsk /> : null}
       {meta.usesLocation ? <PickAreaHint /> : null}
       {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
+      {first.refreshError ? <Notice tone="error" icon="warning-circle">{"Couldn't refresh. This is the list we had."}</Notice> : null}
+      {noFollows ? (
+        <>
+          <FollowCrew onAction={() => router.push(nav.people("following") as never)} />
+          {items.length ? <Text variant="body" color="text-2">Meanwhile, here's what trusted locals say.</Text> : null}
+        </>
+      ) : null}
     </View>
   );
 
+  const isCollection = feed === "collections" && !!(collectionId || occasion);
   const empty = loading ? (
     <Loading label={`Loading ${meta.title}`} />
   ) : error ? (
     <LoadError error={error} onRetry={retry} />
   ) : mode === "none" ? (
     <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Back" onAction={onBack} />
-  ) : feed === "friends" && page?.coldStart === "no_follows" ? (
-    <Empty kind="quiet-feed" title="Your feed is quiet." body="Follow friends to see where they've been. Until then, here's what trusted locals say." />
+  ) : noFollows ? <View /> : isCollection ? (
+    <Empty title="This collection isn't available right now." body="It may be getting a fresh check. Look at the other collections, or come back soon." action="Back" onAction={onBack} />
+  ) : feed === "collections" ? (
+    <Empty title="No collections yet." body="Our team is still checking places for them. Come back soon." action="Back" onAction={onBack} />
   ) : (
     <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open near you right now. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
   );
@@ -159,6 +176,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         renderItem={renderItem}
         extraData={saves.version}
         ListHeaderComponent={header}
+        refreshControl={pull}
         ListEmptyComponent={empty}
         ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}

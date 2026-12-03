@@ -39,7 +39,12 @@ export type WhatsappCommand =
   /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
   | { name: "forget"; userId: string }
   /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
-  | { name: "forget_hash"; phoneHash: string; at?: string };
+  | { name: "forget_hash"; phoneHash: string; at?: string }
+  /**
+   * The organiser of a 1:1 WhatsApp plan acts from the app (POST /me/whatsapp/plans/:planId/command). The worker
+   * checks again that this account's WhatsApp number is the plan's organiser, then does what a tap on WhatsApp would.
+   */
+  | { name: "people_command"; planId: string; userId: string; action: "lock" | "cancel" | "walk_in" | "book" };
 
 export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
   await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
@@ -147,7 +152,7 @@ export async function bookingDetails(tx: Tx, bookingId: string): Promise<(Bookin
 
 const HOW_TO_GATEWAY = { claim_flow: "venue_claim_flow", inbound_message: "whatsapp_reply", recorded_call: "phone_call", recorded_email: "email" } as const;
 
-async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
+export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
   const db = deps.db;
   switch (cmd.name) {
     case "venue_optin": {
@@ -313,6 +318,19 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
         },
       );
       return { result: summarise([r]), outcome };
+    }
+    case "people_command": {
+      const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
+        select phone_hash from public.whatsapp_contacts where user_id = ${cmd.userId}
+        union select phone_hash from public.whatsapp_member_links where member_ref = ${cmd.userId}`);
+      return rt.run(async (gw) => {
+        const plan = gw.people.store.get(cmd.planId);
+        const by = plan && hashes.map((h) => h.phoneHash).find((h) => h === plan.organiser);
+        // Not this account's plan: the same answer as no such plan, so a plan id tells a stranger nothing.
+        if (!plan || !by) return { ok: false, reason: "unknown_plan" };
+        const action = cmd.action === "lock" ? { kind: "lock_now" as const } : cmd.action === "walk_in" ? { kind: "walk_in" as const } : cmd.action === "book" ? { kind: "book" as const } : { kind: "cancel" as const };
+        return gw.people.organiserCommand(cmd.planId, by as never, action);
+      });
     }
     case "counter_decision":
       return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));

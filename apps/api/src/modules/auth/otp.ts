@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
+import { seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
@@ -29,6 +30,11 @@ export function smsText(code: string, minutes: number): string {
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = normalise(deps, a.phone);
+  // Staging seeded sign-in: no SMS and no code. Still counted per IP, so the open door can't be hammered.
+  if (seedSignInActive(deps.config)) {
+    await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0 };
+  }
   // Only countries we serve (SMS to premium international ranges is the classic way to run up a bill).
   if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
     throw bad("We can't send codes to numbers in that country yet.");
@@ -101,8 +107,11 @@ export async function verifyOtp(
   });
   await deps.limiter.hit(OTP.verifyPerPhone, `phone:${phoneHash}`);
 
+  // Staging seeded sign-in: any 6 digits are accepted and no code is looked up.
+  const seeded = seedSignInActive(deps.config);
+
   // Step 1: check the code. A wrong try is counted and committed even though the call fails.
-  const check = await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
+  const check: CheckOutcome = seeded ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
     const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number; expired: boolean }[]>`
       select id, code_hash, attempts, max_attempts, expires_at <= now() as expired
         from public.auth_codes
@@ -143,6 +152,11 @@ export async function verifyOtp(
       isNew = true;
     }
     await tx`select set_config('tonightly.actor', ${userId}, true)`;
+    // Mark accounts the staging switch made, so they can be found and cleared before any real launch.
+    if (seeded && isNew) {
+      await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
+      deps.log.info("staging test account seeded", { userId });
+    }
     return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew });
   });
 }

@@ -14,7 +14,7 @@ env:
     file: ../subflows/sign-in.yaml
     env:
       PHONE: ${PHONE}
-- tapOn: "Plan"
+- tapOn: "Plans"
 - tapOn: "Host a party"
 - tapOn: "Birthday"
 - inputText: "Kevin's birthday"

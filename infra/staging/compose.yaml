@@ -1,0 +1,116 @@
+# Plansy staging on the jenga-cloud server. Zero cost: open-source images on our own server.
+# Started only by infra/staging/deploy.sh (never by an agent; see docs/ops/STAGING.md).
+#
+# One port leaves the Docker network: the front door on 127.0.0.1:${STAGING_PORT:-5188}.
+#   /_api/*  -> the API (prefix removed)
+#   /*       -> the web app
+# The database is a dedicated database (tonightly_staging) inside the server's one Supabase stack,
+# reached over that stack's own Docker network. Nothing here binds to 0.0.0.0.
+name: plansy-staging
+
+x-api-env: &api-env
+  TONIGHTLY_ENV: staging
+  API_HOST: 0.0.0.0
+  API_PORT: "5185"
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in infra/staging/.env.staging}
+  SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:?set SUPABASE_JWT_SECRET}
+  API_HASH_KEY: ${API_HASH_KEY:?set API_HASH_KEY}
+  SMS_PROVIDER: ${SMS_PROVIDER:-mock}
+  SMS_SENDER_NAME: ${SMS_SENDER_NAME:-Plansy}
+  SMS_COUNTRIES: ${SMS_COUNTRIES:-254}
+  SMS_MAX_PER_HOUR: ${SMS_MAX_PER_HOUR:-50}
+  SMS_MAX_PER_DAY: ${SMS_MAX_PER_DAY:-200}
+  GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+  APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
+  STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}
+  TRUST_PROXY: "1"
+  SUPABASE_URL: ${SUPABASE_URL:-}
+  SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+
+services:
+  api:
+    image: plansy-staging-api:${STAGING_TAG:-current}
+    build:
+      context: ../..
+      dockerfile: infra/staging/api.Dockerfile
+    command: ["node", "apps/api/dist/server.js"]
+    environment: *api-env
+    restart: unless-stopped
+    networks: [staging, supabase]
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5185/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    image: plansy-staging-api:${STAGING_TAG:-current}
+    command: ["node", "apps/api/dist/worker.js"]
+    environment:
+      <<: *api-env
+      WORKER_ID: staging-worker-1
+    restart: unless-stopped
+    networks: [supabase]
+    mem_limit: 384m
+    cpus: 0.5
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    image: plansy-staging-web:${STAGING_TAG:-current}
+    build:
+      context: ../..
+      dockerfile: infra/staging/web.Dockerfile
+      args:
+        # Baked into the browser bundle at build time: change STAGING_PUBLIC_URL, rebuild.
+        PUBLIC_API_URL: ${STAGING_PUBLIC_URL:-http://127.0.0.1:5188}/_api
+        PUBLIC_SITE_URL: ${STAGING_PUBLIC_URL:-http://127.0.0.1:5188}
+    environment:
+      NODE_ENV: production
+      TONIGHTLY_ENV: staging
+      # Server-side calls go straight to the API on the private network.
+      API_URL: http://api:5185
+      TONIGHTLY_API_URL: http://api:5185
+    restart: unless-stopped
+    networks: [staging]
+    mem_limit: 768m
+    cpus: 1.0
+    depends_on:
+      api:
+        condition: service_healthy
+
+  front:
+    image: caddy:2.10.2-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-5188}:8080"
+    restart: unless-stopped
+    networks: [staging]
+    mem_limit: 128m
+    cpus: 0.25
+    depends_on: [web, api]
+
+  # OFF by default. Only after Nilay's yes (docs/ops/STAGING.md step 7): a Cloudflare "quick tunnel"
+  # gives a public https://<random>.trycloudflare.com link with no account and no cost. The link
+  # changes on every restart of this container, and Cloudflare offers it for testing only.
+  tunnel:
+    profiles: [public]
+    image: cloudflare/cloudflared:2024.12.2
+    command: ["tunnel", "--no-autoupdate", "--url", "http://front:8080"]
+    restart: unless-stopped
+    networks: [staging]
+    mem_limit: 128m
+    cpus: 0.25
+    depends_on: [front]
+
+networks:
+  staging: {}
+  # The server's Supabase stack network (created by scripts/db-start.sh). Must already exist.
+  supabase:
+    name: supabase_network_tonightly
+    external: true

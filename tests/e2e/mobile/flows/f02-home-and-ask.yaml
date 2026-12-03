@@ -14,7 +14,7 @@ env:
     file: ../subflows/sign-in.yaml
     env:
       PHONE: ${PHONE}
-- tapOn: "Ask for anything"
+- tapOn: "Ask Tilly.*"
 - inputText: "rooftop for 6 tonight"
 - pressKey: Enter
 - assertVisible:

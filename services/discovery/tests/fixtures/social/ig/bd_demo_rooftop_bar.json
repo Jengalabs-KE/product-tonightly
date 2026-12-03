@@ -1,0 +1,40 @@
+{
+ "business_discovery": {
+  "username": "demo_rooftop_bar",
+  "name": "Demo Rooftop Bar",
+  "media_count": 120,
+  "media": {
+   "data": [
+    {
+     "id": "17900000003",
+     "caption": "Saturday 5 Dec, doors 8pm. Live band + DJ set. Tickets KES 1,500 at the link in bio. Call 0712 345 678 to book.",
+     "timestamp": "2026-12-02T14:05:00+0000",
+     "permalink": "https://www.instagram.com/p/DEMO0003/",
+     "media_type": "IMAGE",
+     "like_count": 13,
+     "comments_count": 3
+    },
+    {
+     "id": "17900000002",
+     "caption": "Fresh cocktails every day. Come say hi.",
+     "timestamp": "2026-12-01T09:30:00+0000",
+     "permalink": "https://www.instagram.com/p/DEMO0002/",
+     "media_type": "IMAGE",
+     "like_count": 12,
+     "comments_count": 2
+    },
+    {
+     "id": "17900000001",
+     "caption": "Big news: we're opening soon at a second spot! Details to follow.",
+     "timestamp": "2026-11-29T10:00:00+0000",
+     "permalink": "https://www.instagram.com/p/DEMO0001/",
+     "media_type": "IMAGE",
+     "like_count": 11,
+     "comments_count": 1
+    }
+   ]
+  },
+  "id": "17841400000000001"
+ },
+ "id": "17841400000000099"
+}

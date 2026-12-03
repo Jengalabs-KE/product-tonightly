@@ -37,6 +37,12 @@ export interface Config {
   commit: string | null;
   workerId: string;
   workerPollMs: number;
+  /**
+   * STAGING_SEED_SIGNIN (decision 44): on staging only, any phone number signs a tester in with no
+   * real code, and the account is made on first use. True only when the variable is exactly "on".
+   * It does nothing outside staging, and the API refuses to start with it set in production.
+   */
+  stagingSeedSignIn: boolean;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -53,9 +59,15 @@ function int(v: string | undefined, fallback: number): number {
   return n;
 }
 
+export const SEED_SIGNIN_IN_PRODUCTION =
+  "refusing to start: STAGING_SEED_SIGNIN is set but TONIGHTLY_ENV is production. " +
+  "That switch lets any phone number sign in with no code and is for staging only. Remove it from the production settings.";
+
 export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   const env = (e.TONIGHTLY_ENV ?? "local") as Env;
   if (!["local", "test", "staging", "production"].includes(env)) throw new Error(`TONIGHTLY_ENV ${env} is not known`);
+  // Any value at all counts as set here ("ON", "true", "1" too): a typo must not slip into production.
+  if (env === "production" && (e.STAGING_SEED_SIGNIN ?? "").trim() !== "") throw new Error(SEED_SIGNIN_IN_PRODUCTION);
   const port = int(e.API_PORT, API_PORT);
   if (env === "local" && (port < 5180 || port > 5189)) throw new Error("local API port must be in 5180-5189");
   const cfg: Config = {
@@ -84,13 +96,20 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     commit: e.GIT_COMMIT ?? null,
     workerId: e.WORKER_ID ?? `worker-${process.pid}`,
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
+    stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
   };
   checkConfig(cfg);
   return cfg;
 }
 
+/** True when the staging seeded sign-in is in force: the switch is on and this is staging. */
+export function seedSignInActive(cfg: Config): boolean {
+  return cfg.stagingSeedSignIn && cfg.env === "staging";
+}
+
 /** Refuses demo values outside local and test. */
 export function checkConfig(cfg: Config): void {
+  if (cfg.env === "production" && cfg.stagingSeedSignIn) throw new Error(SEED_SIGNIN_IN_PRODUCTION);
   if (cfg.env === "staging" || cfg.env === "production") {
     const problems: string[] = [];
     if (cfg.jwtSecret === LOCAL_JWT_SECRET || cfg.jwtSecret.length < 32) problems.push("SUPABASE_JWT_SECRET");

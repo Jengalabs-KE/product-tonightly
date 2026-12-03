@@ -1,0 +1,424 @@
+// The one Explore card (UI plan 2.2, row pui03): a place, an event or a thing to do, drawn the same way.
+// Photo, title and verified seal, one meta line, up to 2 reasons, a social or rating line, at most one tag,
+// the actions, and a "More" menu with Why this and Not for me (with Undo).
+// Built from v2 kit parts only; its styles are the .xc- block at the end of v2.css. packages/ui-native has
+// the same part with the same props (onPress there, onClick here). The block between the two "rules"
+// markers is the same text in both kits.
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
+import { AvatarStack, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
+import type { Person } from "./feed";
+import { GroupedList, Sheet } from "./structure";
+
+/* ---- rules: the same text in both kits (start) ---- */
+
+export type ExploreCardKind = "place" | "event" | "thing";
+export type ExploreCardWarning = "sold-out" | "cancelled" | "not-rechecked" | "hours-stale";
+/** The buzz label in the shape ranking.buzzText() gives: the pill's words and the sentence a screen reader says. */
+export type ExploreCardBuzz = { pill: string; spoken: string };
+/**
+ * The line under the reasons: faces and a line ("Wanjiru went"), or one rating from one source.
+ * Faces are about the viewer's friends, so that form counts as personal unless `personal` is false.
+ */
+export type ExploreCardSocial =
+  | { people: Person[]; text: string; personal?: boolean }
+  | { rating: number; source: string; count: number };
+/** The one tag a card draws. `spoken` is what a screen reader says for it. */
+export type ExploreCardTag = { kind: "warning" | "unconfirmed" | "buzz" | "new"; text: string; spoken: string };
+
+const WARNING_WORDS: Record<ExploreCardWarning, string> = {
+  "sold-out": "Sold out",
+  cancelled: "Cancelled",
+  "not-rechecked": "Not re-checked yet",
+  "hours-stale": "Hours may be out of date",
+};
+
+/**
+ * The ONE tag to draw, or null. First that applies wins: a warning, then Unconfirmed, then the buzz pill,
+ * then New this week. A card with a warning never shows buzz, even a warning this build has no words for.
+ */
+export function cardTag(props: { warning?: ExploreCardWarning; unconfirmed?: boolean; buzz?: ExploreCardBuzz | null; isNew?: boolean }): ExploreCardTag | null {
+  const { warning, unconfirmed, buzz, isNew } = props;
+  if (warning && Object.hasOwn(WARNING_WORDS, warning)) {
+    const text = WARNING_WORDS[warning];
+    return { kind: "warning", text, spoken: text };
+  }
+  if (unconfirmed) return { kind: "unconfirmed", text: "Unconfirmed", spoken: "Unconfirmed" };
+  const pill = !warning && buzz && typeof buzz.pill === "string" ? buzz.pill.trim() : "";
+  if (pill) return { kind: "buzz", text: pill, spoken: typeof buzz?.spoken === "string" && buzz.spoken.trim() ? buzz.spoken.trim() : pill };
+  if (isNew) return { kind: "new", text: "New this week", spoken: "New this week" };
+  return null;
+}
+
+type Audience = { shared?: boolean; personalised?: boolean };
+
+/** Personal lines show only to the person, with personalisation on. Left out counts as shared and as off. */
+const mayShowPersonal = (a: Audience) => a.shared === false && a.personalised === true;
+
+const PERSONAL_CODE = /^(taste|friends|distance)\./;
+
+/** Personal by flag, by code, or because there is no code to judge it by. */
+function isPersonalReason(r: ExploreReason): boolean {
+  const code = typeof r.code === "string" ? r.code.trim().toLowerCase() : "";
+  return !!r.personal || !code || PERSONAL_CODE.test(code);
+}
+
+/**
+ * The reasons the card may draw, at most MAX_CARD_REASONS. It fails closed: a reason about taste, friends or
+ * distance, or one with no code, is personal even without the flag, and personal reasons show only when the
+ * screen is not shared and personalisation is on. A sensitive reason is never drawn.
+ * (This check belongs in explore/model.ts once the Explore parts fix lands there.)
+ */
+export function cardReasons(reasons: readonly ExploreReason[] | undefined, opts: Audience = {}): ExploreReason[] {
+  const personalOk = mayShowPersonal(opts);
+  const marked = (reasons ?? [])
+    .filter((r) => !!r && typeof r.text === "string" && r.text.trim() !== "")
+    .map((r) => (isPersonalReason(r) ? { ...r, personal: true } : r));
+  return shownReasons(marked, { shared: !personalOk, personalised: personalOk }).slice(0, MAX_CARD_REASONS);
+}
+
+/** The social line that may be drawn: a rating always, a personal line under the same rule as personal reasons. */
+function shownSocial(social: ExploreCardSocial | undefined, opts: Audience): ExploreCardSocial | null {
+  if (!social) return null;
+  if ("people" in social) {
+    if (typeof social.text !== "string" || social.text.trim() === "") return null;
+    return social.personal === false || mayShowPersonal(opts) ? social : null;
+  }
+  const ok = Number.isFinite(social.rating) && social.rating >= 0 && social.rating <= 5 && typeof social.source === "string" && social.source.trim() !== "";
+  return ok ? social : null;
+}
+
+/** Counts are rounded down and never zero: 58, 860, 1.2k. */
+function countText(n: number): string {
+  if (!Number.isFinite(n) || n < 1) return "";
+  if (n < 1000) return String(Math.floor(n));
+  if (n < 1_000_000) return `${Math.floor(n / 100) / 10}k`;
+  return `${Math.floor(n / 100_000) / 10}m`;
+}
+
+function socialSpoken(social: ExploreCardSocial | null): string {
+  if (!social) return "";
+  if ("rating" in social) {
+    const count = countText(social.count);
+    return `Rated ${social.rating.toFixed(1)} out of 5 on ${social.source.trim()}${count ? `, ${count} ${count === "1" ? "rating" : "ratings"}` : ""}`;
+  }
+  return social.text;
+}
+
+const sentence = (s: string) => {
+  const t = s.replace(/\s*·\s*/g, ", ").trim();
+  return t === "" || /[.!?]$/.test(t) ? t : `${t}.`;
+};
+
+/** What a screen reader says for the card: full sentences, in reading order. */
+function cardLabel(p: { title: string; verified?: boolean; meta: string; reasons: readonly ExploreReason[]; social: ExploreCardSocial | null; tag: ExploreCardTag | null }): string {
+  return [p.title, p.verified ? "Verified" : "", p.meta, ...p.reasons.map((r) => r.text), socialSpoken(p.social), p.tag?.spoken ?? ""]
+    .map(sentence)
+    .filter(Boolean)
+    .join(" ");
+}
+
+type CardAction = { key: string; label: string; icon: IconName; run: () => void; on?: boolean };
+type ActionProps = { kind: ExploreCardKind; onBook?: () => void; onTickets?: () => void; onDirections?: () => void; onPlanThis?: () => void; onSave?: () => void; saved?: boolean };
+
+/** Each kind has its own first action, then Plan this and Save. An action with no callback is not drawn. */
+function cardActions(p: ActionProps): CardAction[] {
+  const list: CardAction[] = [];
+  if (p.kind === "place" && p.onBook) list.push({ key: "book", label: "Book", icon: "calendar-check", run: p.onBook });
+  if (p.kind === "event" && p.onTickets) list.push({ key: "tickets", label: "Get tickets", icon: "ticket", run: p.onTickets });
+  if (p.kind === "thing" && p.onDirections) list.push({ key: "directions", label: "Directions", icon: "navigation-arrow", run: p.onDirections });
+  if (p.onPlanThis) list.push({ key: "plan", label: "Plan this", icon: "users-three", run: p.onPlanThis });
+  if (p.onSave) list.push({ key: "save", label: "Save", icon: "bookmark-simple", run: p.onSave, on: !!p.saved });
+  return list;
+}
+
+/** How long "Hidden. Undo" stays before the app is told. */
+const UNDO_MS = 5000;
+
+/**
+ * Not for me: the card hides at once and the app is told only when the Undo time ends. Undo inside that
+ * time brings the card back and the app never hears of it. If the card leaves the screen while the time
+ * is still running, the choice stands and the app is told then.
+ */
+function useNotForMe(onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
+  const [state, setState] = useState<"shown" | "undo" | "told">("shown");
+  const box = useRef<{ timer: ReturnType<typeof setTimeout> | null; onNotForMe?: () => void; onUndo?: () => void }>({ timer: null });
+  useEffect(() => {
+    box.current.onNotForMe = onNotForMe;
+    box.current.onUndo = onUndo;
+  });
+  useEffect(() => {
+    const b = box.current;
+    return () => {
+      if (b.timer === null) return;
+      clearTimeout(b.timer);
+      b.timer = null;
+      b.onNotForMe?.();
+    };
+  }, []);
+  const hide = () => {
+    const b = box.current;
+    if (b.timer !== null) return;
+    setState("undo");
+    b.timer = setTimeout(() => {
+      b.timer = null;
+      setState("told");
+      b.onNotForMe?.();
+    }, UNDO_MS);
+  };
+  const undo = () => {
+    const b = box.current;
+    if (b.timer !== null) clearTimeout(b.timer);
+    b.timer = null;
+    setState("shown");
+    b.onUndo?.();
+  };
+  return { state, hide, undo };
+}
+
+/* ---- rules: the same text in both kits (end) ---- */
+
+export type ExploreCardProps = {
+  kind: ExploreCardKind;
+  title: string;
+  /** A small seal after the title. Never a tag. */
+  verified?: boolean;
+  /** Photo address, or null: the "No photo yet" tile (also when the photo fails to load). */
+  photo?: string | null;
+  /** One ready line: "Rooftop grill · Westlands · KSh 1,800 a head". */
+  meta: string;
+  /** The card draws at most two, and only those cardReasons() lets through. */
+  reasons?: readonly ExploreReason[];
+  /** A shared screen (a plan, a guest link, a vote). Left out counts as shared. */
+  shared?: boolean;
+  /** Personalisation is on for this person. Left out counts as off. */
+  personalised?: boolean;
+  social?: ExploreCardSocial;
+  warning?: ExploreCardWarning;
+  unconfirmed?: boolean;
+  buzz?: ExploreCardBuzz | null;
+  isNew?: boolean;
+  /** A skeleton card of the same size. */
+  loading?: boolean;
+  onClick?: () => void;
+  onBook?: () => void;
+  onTickets?: () => void;
+  onDirections?: () => void;
+  onPlanThis?: () => void;
+  onSave?: () => void;
+  saved?: boolean;
+  /** Menu rows. A row with no callback is not drawn. "Why this?" only calls onWhy. */
+  onWhy?: () => void;
+  /** Called once, when the 5 seconds of "Hidden. Undo" end without Undo. */
+  onNotForMe?: () => void;
+  onUndo?: () => void;
+  onShare?: () => void;
+  onReport?: () => void;
+  /** Draws the collapsed "Hidden. Undo" row (stories, or a screen that keeps the hidden state itself). */
+  hidden?: boolean;
+  /** Draws the menu open and in place instead of over the page (stories and tests). */
+  menuInline?: boolean;
+};
+
+const ICON = 22;
+/** A touch held this long opens the menu, as a long press does on the phone. */
+const LONG_PRESS_MS = 500;
+
+/** True once this photo address has failed to load, so the card can fall back to the "No photo yet" tile. */
+function usePhotoFailed(uri: string | null | undefined) {
+  const ref = useRef<HTMLElement>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const img = uri ? ref.current?.querySelector<HTMLImageElement>(".xc-pho > img") : null;
+    if (!uri || !img) return;
+    let live = true;
+    const fail = () => {
+      if (live) setFailed(uri);
+    };
+    img.addEventListener("error", fail);
+    // A photo that broke before this ran (a page drawn on the server) has no error event left to hear.
+    if (img.complete && img.naturalWidth === 0) queueMicrotask(fail);
+    return () => {
+      live = false;
+      img.removeEventListener("error", fail);
+    };
+  }, [uri]);
+  return { ref, failed: !!uri && failed === uri };
+}
+
+export function ExploreCard(props: ExploreCardProps) {
+  const { kind, title, verified, photo, meta, reasons, shared, personalised, social, loading, onClick, onWhy, onNotForMe, onUndo, onShare, onReport, hidden, menuInline } = props;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const notForMe = useNotForMe(onNotForMe, onUndo);
+  const collapsed = !!hidden || notForMe.state !== "shown";
+  const { ref, failed: photoFailed } = usePhotoFailed(loading || collapsed ? null : photo);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  /** Where keyboard focus goes after the next draw: back to More when the menu closes, to Undo when the card hides. */
+  const focusNext = useRef<"more" | "undo" | null>(null);
+  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
+  useEffect(() => {
+    const want = focusNext.current;
+    if (!want) return;
+    focusNext.current = null;
+    (want === "more" ? moreRef.current : undoRef.current)?.focus();
+  });
+  useEffect(() => {
+    const p = press.current;
+    return () => {
+      if (p.timer !== null) clearTimeout(p.timer);
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="xc-card" data-kind={kind} role="progressbar" aria-label="Loading" aria-busy="true">
+        <span className="skel xc-skel" aria-hidden />
+        <span className="xc-skel-l xc-skel-t"><Skeleton width="55%" height={14} /></span>
+        <span className="xc-skel-l"><Skeleton width="85%" height={12} /></span>
+        <span className="xc-skel-l"><Skeleton width="70%" height={12} /></span>
+        <span className="xc-skel-a" />
+      </div>
+    );
+  }
+
+  if (collapsed) {
+    const undo = () => {
+      focusNext.current = "more";
+      notForMe.undo();
+    };
+    return (
+      <div className="xc-card xc-gone" data-kind={kind} role="status">
+        <Text variant="body" color="2">Hidden.</Text>
+        {notForMe.state !== "told" ? (
+          <button ref={undoRef} type="button" className="xc-undo t-label" aria-label={`Undo, show ${title} again`} onClick={undo}>Undo</button>
+        ) : null}
+      </div>
+    );
+  }
+
+  const audience = { shared, personalised };
+  const tag = cardTag(props);
+  const shown = cardReasons(reasons, audience);
+  const line = shownSocial(social, audience);
+  const label = cardLabel({ title, verified, meta, reasons: shown, social: line, tag });
+  const actions = cardActions(props);
+  const closeMenu = () => {
+    focusNext.current = "more";
+    setMenuOpen(false);
+  };
+  const run = (fn: () => void) => () => {
+    closeMenu();
+    fn();
+  };
+  const hide = () => {
+    setMenuOpen(false);
+    focusNext.current = "undo";
+    notForMe.hide();
+  };
+  const rows: Array<{ key: string; label: string; icon: IconName; run: () => void }> = [];
+  if (onWhy) rows.push({ key: "why", label: "Why this?", icon: "info", run: run(onWhy) });
+  if (onNotForMe) rows.push({ key: "hide", label: "Not for me", icon: "x", run: hide });
+  if (onShare) rows.push({ key: "share", label: "Share", icon: "export", run: run(onShare) });
+  if (onReport) rows.push({ key: "report", label: "Report a problem", icon: "flag-banner", run: run(onReport) });
+  const hasMenu = rows.length > 0;
+  const count = line && "rating" in line ? countText(line.count) : "";
+
+  const endPress = () => {
+    if (press.current.timer !== null) clearTimeout(press.current.timer);
+    press.current.timer = null;
+  };
+  const startPress = (e: PointerEvent) => {
+    if (!hasMenu || e.pointerType === "mouse") return;
+    endPress();
+    press.current.fired = false;
+    press.current.timer = setTimeout(() => {
+      press.current.timer = null;
+      press.current.fired = true;
+      setMenuOpen(true);
+    }, LONG_PRESS_MS);
+  };
+  const onMainClick = () => {
+    // The click that ends a long press opened the menu; it does not also open the card.
+    if (press.current.fired) {
+      press.current.fired = false;
+      return;
+    }
+    onClick?.();
+  };
+  const onContextMenu = (e: MouseEvent) => {
+    if (!hasMenu) return;
+    e.preventDefault();
+    endPress();
+    setMenuOpen(true);
+  };
+
+  const body = (
+    <>
+      <Photo uri={photoFailed ? null : photo} height={0} style={{ height: "auto" }} className="xc-pho">
+        {tag ? <span className="xc-tag" data-tag={tag.kind}><Tag kind="glass" icon={tag.kind === "buzz" ? "trend-up" : undefined}>{tag.text}</Tag></span> : null}
+      </Photo>
+      <span className="xc-title">
+        <Text variant="headline" lines={1}>{title}</Text>
+        {verified ? <span className="xc-seal"><Icon name="seal-check" size={16} fill /></span> : null}
+      </span>
+      <Text variant="body" color="2" as="div" lines={2} className="xc-line">{meta}</Text>
+      {shown.length ? <Text variant="body" as="div" lines={2} className="xc-line xc-reasons">{shown.map((r) => r.text).join(" · ")}</Text> : null}
+      {line ? (
+        <span className="xc-social t-footnote">
+          {"rating" in line ? (
+            <>
+              <span className="xc-star"><Icon name="star" size={13} fill /></span>
+              <span className="tnum ell"><b>{line.rating.toFixed(1)}</b> {line.source.trim()}{count ? ` (${count})` : ""}</span>
+            </>
+          ) : (
+            <>
+              {Array.isArray(line.people) && line.people.length ? <AvatarStack people={line.people} size={20} max={3} ring="var(--bg)" /> : null}
+              <span className="ell">{line.text}</span>
+            </>
+          )}
+        </span>
+      ) : null}
+    </>
+  );
+
+  return (
+    <article ref={ref} className="xc-card" data-kind={kind} aria-label={title}>
+      {onClick ? (
+        <button type="button" className="xc-main" aria-label={label} onClick={onMainClick} onContextMenu={onContextMenu}
+          onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}>
+          {body}
+        </button>
+      ) : (
+        <div className="xc-main" role="group" aria-label={label}>{body}</div>
+      )}
+      {actions.length || hasMenu ? (
+        <div className="xc-acts">
+          {actions.map((a) => (
+            <button key={a.key} type="button" className="xc-act" aria-label={a.label} title={a.label} aria-pressed={a.on} onClick={a.run}>
+              <Icon name={a.icon} size={ICON} fill={a.on} />
+            </button>
+          ))}
+          <span className="xc-sp" />
+          {hasMenu ? (
+            <button ref={moreRef} type="button" className="xc-act" aria-label="More" title="More" aria-haspopup="dialog" aria-expanded={menuOpen || !!menuInline} onClick={() => setMenuOpen(true)}>
+              <Icon name="dots-three" size={ICON} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {hasMenu ? (
+        <Sheet open={menuOpen || !!menuInline} title={title} onClose={closeMenu} grouped inline={menuInline}>
+          <GroupedList inset={16}>
+            {rows.map((r) => (
+              <button key={r.key} type="button" className="li xc-row" onClick={r.run}>
+                <span className="xc-ico"><Icon name={r.icon} size={ICON} /></span>
+                <Text variant="body-lg">{r.label}</Text>
+              </button>
+            ))}
+          </GroupedList>
+        </Sheet>
+      ) : null}
+    </article>
+  );
+}

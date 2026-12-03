@@ -32,6 +32,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 | `jobs.ts` | `whatsapp.inbound`, `whatsapp.command`, `whatsapp.tick` (every minute), `whatsapp.sweep` (hourly); `enqueueWhatsapp` for other modules. |
 | `contract.ts`, `mount.ts`, `routes.ts` | 17 routes in the contract's form, a binder with B09's rules, and the handlers. |
 | `config.ts`, `.env.example` | Settings; staging and production refuse made-up values. |
+| `people.ts`, `people.migration.sql` | **The free 1:1 plan flow (WG2).** Plans as rows of `whatsapp_state` (kind `peopleSession`): `loadPeople`, `diffPeople`, `writePeople`. `DbBookingPort`: "Book" is one `whatsapp_agent_events` row (stream `booking`, type `book_requested`). The migration adds the kind to the table's check and must move to `supabase/migrations`. |
 | `worker-main.ts`, `server-main.ts` | The WhatsApp worker process; the API with these routes (until `app.ts` mounts them). |
 
 ## Routes
@@ -44,6 +45,8 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 | `GET/PUT/DELETE /venues/:placeId/whatsapp` | venue owner or manager | Booking requests on WhatsApp: a number already proven by the venue switches on at once; a new number is pending until the venue sends the code from it. Off closes open requests. The confirm code is shown only in the PUT answer; after a reload, PUT again for a new one (the old one stops working). |
 | `POST /staff/venues/:placeId/whatsapp`, `.../pause` | ops, founder | Record a yes given by phone or email (refused after the venue's STOP); pause and resume. |
 | `GET/PUT/DELETE /me/whatsapp` | user (PUT: member) | Plan updates on WhatsApp to the account's number. |
+| `GET /me/whatsapp/plans`, `GET /me/whatsapp/plans/:planId` | member | Plans this account started in a WhatsApp chat with Tilly (found by the organiser's linked number): status, times, options with their picks, the winner and why, counts in / out / waiting, the join link, the hand-off. Never a hash, a number or a friend's name. Another account's plan id answers 404. |
+| `POST /me/whatsapp/plans/:planId/command` | member | `lock` (count the votes now), `cancel`, `walk_in`, `book`: queues a `people_command` job; the worker checks again that this account's number is the organiser's and does what the WhatsApp button does. 404 for a plan that is not yours, 409 for one that has ended, 202 when queued. Booking still asks you to approve the request before anything goes to a venue. |
 | `GET /staff/whatsapp/templates`, `PUT /staff/whatsapp/templates/:name` | ops; PUT founder | Templates, Meta status, submission body; mark approved. |
 | `GET /staff/whatsapp/status` | ops, founder | Numbers, lease, inbox, failed jobs, stale send claims, today's spend, templates approved. |
 | `GET/POST /webhooks/whatsapp` | Meta | The webhook (not in the apps' contract). |
@@ -54,7 +57,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 `plan_reminder`, `notify` (services/notify's hand-over: queue it only through `whatsappNotifyOutbox`; one person, the
 gateway's send key, outcome written to the `notifications` row), `booking_request` (with the approval ID: the worker spends it with exactly
 `{ placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes }` from the bookings
-row, so the app must show and approve exactly those), `counter_decision`, `forget` (account deletion).
+row, so the app must show and approve exactly those), `counter_decision`, `forget` (account deletion), `people_command` (the organiser of a 1:1 plan acts from the app: `lock`, `cancel`, `walk_in`, `book`).
 
 ## Run and test
 
@@ -78,6 +81,31 @@ database is never used by these tests.
 | `test/runtime.test.ts` | A load that fails half-way is never used or saved; renew keeps the epoch; a take-over waits for a save in progress; one lease holder; a stale holder cannot write or send; a job taken while another worker holds the gateway goes back without losing a try; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
 | `test/notify-outbox.test.ts` | services/notify's "It's on" reaches WhatsApp once: the same job twice plus the Plan-wide send, a worker restart, a refused send then B24's retry; a row the worker never answers for fails and is not sent later. |
 | `test/review-fixes.test.ts` | Round 3 fixes: a confirmed new booking number replaces the old one and a pause keeps it; STOP then a page "off" (or a change of owner): START does not switch requests back on; a venue's "Stop, we only have space at 9" is not a STOP. Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
+
+### The 1:1 plan flow's tests (`test-offline/`, no Docker)
+
+```bash
+cd apps/api
+pnpm exec vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts               # 16 tests, 9 more skipped without a database
+PEOPLE_TEST_PG_URL=postgresql://postgres@127.0.0.1:54499/postgres \
+  pnpm exec vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts             # 25 tests: the same SQL on a real Postgres
+```
+
+`PEOPLE_TEST_PG_URL` is any throwaway Postgres 16 (a local one in a scratch folder is enough: no Supabase, no
+Docker). The test makes its own database, builds `whatsapp_state` and `whatsapp_agent_events` from the migration file
+itself, applies `people.migration.sql` twice, and drops the database. Needs `pnpm --filter @tonightly/huddle-engine
+--filter @tonightly/geo --filter @tonightly/contracts build` once (the API imports their built output).
+
+| Test file | What it proves |
+| --- | --- |
+| `test-offline/people.test.ts` | Plans are written and read back equal; only the plan that changed is written; a worker rebuilt from the rows goes on (cutoff, then lock); the rows hold no number, no message text; an aged-out plan is deleted. Book is one outbox row with the place, time and head count, and nothing about a venue; a down outbox is a clean failure; a Book on WhatsApp sends nothing to anyone but the organiser. The `people_command` job: only the organiser's account acts (another account, a friend's account, a made-up id all get "unknown plan" and change nothing), cancel ends the plan, a second Book is refused. The switch: on locally, off with `WA_PEOPLE_FLOW=0` (a message that would start a plan gets the gateway's answer as before). |
+| `test-offline/huddle-parity.test.ts` | The engine's own `decideSimple` and `k1Cutoff`/`k2LockAt`/`k3SuggestionsClose` against the 1:1 flow's copy on 2,000 random plans each: same winner, same reason, same times. |
+| `test-offline/people-sql.test.ts` | With a real Postgres: the migration admits the new kind (twice) and still refuses an unknown one; plans written, read back equal, updated in place, deleted; a second worker loads and carries on; the hand-off row; the three routes (list shows counts and the join link but no hash, number or name; a friend's account, an account with no WhatsApp number and a stranger see nothing and get 404; one plan; a command is queued once with the right payload; a command for an ended plan is 409). |
+
+The existing database tests of this module were **not run** for this change (they need the local Supabase stack
+and Docker, which the cloud session does not have). What they could notice: `runtime.ts` now also loads and writes
+`peopleSession` rows (a read of `whatsapp_state`, and writes only when a plan changed), and the gateway the worker
+builds is a `PeopleGateway` (which hands everything that is not a plan message to the old gateway unchanged).
 
 ## Decisions made here (for review)
 
@@ -120,3 +148,16 @@ database is never used by these tests.
 16. **The stored number follows the confirmed number** (the row's hash): a job never switches a venue
     back to a number that does not match it.
 17. **Command results say who was not reached** (`memberRef`, `ok`), for the caller's push fallback.
+18. **The 1:1 plan flow is on in local and test runs and off in staging and production** until `WA_PEOPLE_FLOW=1`:
+    its consent words (C-WAC) are a draft for the advocate, not live (docs/legal/07).
+19. **Plans are kept as one JSON row each in `whatsapp_state`** (kind `peopleSession`), written in the gateway's own
+    transaction and under its lease, so the plans and the gateway never disagree after a crash. They hold hashes, never
+    numbers, never message text, never a friend's name. B08's sweep does not know the kind; the flow deletes aged plans
+    itself (a plan 12 months after it ends, the organiser's name after 30 days).
+20. **"Book" is a hand-over, not a request.** One `book_requested` row in `whatsapp_agent_events`; the booking agent
+    (B29) reads it, asks the organiser to approve (plan/01 6.4) and only then writes to a venue on the venue number.
+    Nothing in this part can reach a venue: the flow gets a booking port, not a sender for the venue line.
+21. **The app finds an organiser's plans through their linked number** (`whatsapp_contacts.user_id` or
+    `whatsapp_member_links`), so only an account that turned on WhatsApp in Settings has any. A plan that is not yours
+    is "not found", never "forbidden".
+

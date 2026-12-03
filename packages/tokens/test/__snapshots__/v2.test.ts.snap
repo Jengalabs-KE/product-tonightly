@@ -54,7 +54,10 @@ export const tokens = {
       "grey-700": "#383B42",
       "grey-300": "#9EA2AA",
       "grey-200": "#D3D6DC",
-      "grey-50": "#F3F4F6"
+      "grey-50": "#F3F4F6",
+      "edge": "#8A8D94",
+      "edge-dark": "#7A7D85",
+      "thumb-dark": "#4A4D55"
     },
     "status": {
       "success": "#1A7F46",
@@ -65,7 +68,12 @@ export const tokens = {
       "warning-100": "#FFF0D9",
       "error": "#D42A36",
       "error-300": "#FF6B70",
-      "error-100": "#FFE3E4"
+      "error-100": "#FFE3E4",
+      "success-700": "#136B3A",
+      "warning-700": "#8A4600",
+      "error-700": "#B01E2A",
+      "switch-on": "#1F9D55",
+      "switch-on-300": "#2FBF68"
     },
     "vote": {
       "in": "#1A7F46",
@@ -146,7 +154,22 @@ export const tokens = {
       "accent-text": "#8230BD",
       "success": "#1A7F46",
       "warning": "#A85700",
-      "error": "#D42A36"
+      "error": "#D42A36",
+      "primary-fill": "#2457F5",
+      "on-primary-fill": "#FFFFFF",
+      "success-text": "#136B3A",
+      "warning-text": "#8A4600",
+      "error-text": "#B01E2A",
+      "control-edge": "#8A8D94",
+      "switch-on": "#1F9D55",
+      "focus": "#2457F5",
+      "seg-thumb": "#FFFFFF",
+      "on-status": "#FFFFFF",
+      "knob": "#FFFFFF",
+      "toast": "#202227",
+      "on-toast": "#F3F4F6",
+      "toast-icon": "#4CD483",
+      "toast-action": "#93B2FF"
     },
     "dark": {
       "bg": "#17181C",
@@ -168,7 +191,22 @@ export const tokens = {
       "accent-text": "#D585F5",
       "success": "#4CD483",
       "warning": "#FFB547",
-      "error": "#FF6B70"
+      "error": "#FF6B70",
+      "primary-fill": "#2457F5",
+      "on-primary-fill": "#FFFFFF",
+      "success-text": "#4CD483",
+      "warning-text": "#FFB547",
+      "error-text": "#FF6B70",
+      "control-edge": "#7A7D85",
+      "switch-on": "#2FBF68",
+      "focus": "#93B2FF",
+      "seg-thumb": "#4A4D55",
+      "on-status": "#17181C",
+      "knob": "#FFFFFF",
+      "toast": "#383B42",
+      "on-toast": "#F3F4F6",
+      "toast-icon": "#4CD483",
+      "toast-action": "#93B2FF"
     }
   },
   "font": {
@@ -376,6 +414,13 @@ export const tokens = {
       "offsetX": 0,
       "offsetY": 0,
       "blur": 0,
+      "spread": 0
+    },
+    "knob": {
+      "color": "#0000001F",
+      "offsetX": 0,
+      "offsetY": 3,
+      "blur": 8,
       "spread": 0
     }
   },

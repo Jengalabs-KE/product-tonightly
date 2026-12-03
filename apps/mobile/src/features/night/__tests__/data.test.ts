@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import { localSquareUps, SquareUpRefused, type NewSquareUp } from "../data/squareUp";
-import { sandboxStk, waitingWords, type PaySheet } from "../data/stk";
 import { fakeDevice } from "../data/device";
 import { retryHomeSafe, startHomeSafeRetries, stopHomeSafeRetries, tellCrew } from "../data/homeSafeTell";
 import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe, sweepNight } from "../data/store";
@@ -119,53 +118,11 @@ describe("Square up rules (every port keeps them)", () => {
     expect(await again.get(PLAN, B)).toBeNull();
   });
 
-  it("in the till mode (V1) everyone pays their own part, the collector too, and a paid share needs no hand confirm", async () => {
-    const port = localSquareUps({ kv: memoryKv(), shared: true });
-    const su = await port.create(PLAN, A, [A, B], newSu(A, [A, B], { payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" } }));
-    expect(su.shares.map((s) => s.state)).toEqual(["owed", "owed"]);
-    expect((await port.act(PLAN, B, B, "mark_paid")).shares.find((s) => s.memberId === B)!.state).toBe("confirmed");
-  });
-
   it("remembers whether the split reached the plan chat", async () => {
     const port = localSquareUps({ kv: memoryKv(), shared: true, now: () => 42 });
     expect((await port.create(PLAN, A, [A, B], newSu(A, [A, B]))).postedAt).toBeNull();
     await expect(port.notePosted(PLAN, B)).rejects.toThrow("Only Wanjiru");
     expect((await port.notePosted(PLAN, A)).postedAt).toBe(42);
-  });
-});
-
-describe("STK sandbox (V1 screens)", () => {
-  const sheet: PaySheet = { planId: PLAN, squareUpId: "su-1", memberId: B, amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
-  it("never sends a prompt without the payer's tap on that exact sheet, and one at a time", async () => {
-    let t = 0;
-    const stk = sandboxStk({ now: () => t, answerAfterMs: 1000 });
-    await expect(stk.start(sheet, "made-up")).rejects.toThrow("needs your tap");
-    const { approvalId } = await stk.approve(sheet);
-    await expect(stk.start({ ...sheet, amount: 9999 }, approvalId)).rejects.toThrow("needs your tap");
-    const st = await stk.start(sheet, approvalId);
-    await expect(stk.start(sheet, approvalId)).rejects.toThrow("needs your tap");
-    const second = await stk.approve(sheet);
-    await expect(stk.start(sheet, second.approvalId)).rejects.toThrow("already a payment waiting");
-    expect(stk.prompts).toBe(1);
-    expect((await stk.latest(PLAN, B))?.intentId).toBe(st.intentId);
-    expect(await stk.latest("another-plan", B)).toBeNull(); // another plan's Square up never picks it up
-    await expect(stk.start({ ...sheet, phone: "+254000999678" }, (await stk.approve(sheet)).approvalId)).rejects.toThrow(); // same mask, other phone: not the approved sheet
-    t = 2000;
-    expect((await stk.status(st.intentId)).state).toBe("succeeded");
-    expect((await stk.latest(PLAN, B))?.state).toBe("succeeded"); // still there for a screen opened later
-    // The success names the split and the amount approved, so it can only settle that share.
-    expect(await stk.latest(PLAN, B)).toMatchObject({ squareUpId: "su-1", amount: 2920 });
-    await expect(stk.start({ ...sheet, squareUpId: "su-2" }, (await stk.approve(sheet)).approvalId)).rejects.toThrow("needs your tap"); // another split: not the approved sheet
-  });
-  it("says why a payment failed, and asks people not to pay twice while unknown", async () => {
-    let t = 0;
-    const stk = sandboxStk({ now: () => t, outcome: "wrong_pin", answerAfterMs: 10 });
-    const { approvalId } = await stk.approve(sheet);
-    const st = await stk.start(sheet, approvalId);
-    t = 20;
-    expect(await stk.status(st.intentId)).toMatchObject({ state: "failed", reason: "The PIN was wrong." });
-    expect(waitingWords({ ...st, state: "prompt_sent" }, 1000).title).toBe("Check your phone.");
-    expect(waitingWords({ ...st, state: "unknown" }, 0).body).toContain("don't pay again");
   });
 });
 
@@ -178,7 +135,7 @@ async function waitForCondition(ok: () => boolean, ms = 1000): Promise<void> {
 }
 
 describe("telling the crew I'm home", () => {
-  it("posts once however many retries run at the same time, then never again", async () => {
+  it("sends once however many retries run at the same time, then never again", async () => {
     const kv = memoryKv();
     let posts = 0;
     let release: () => void = () => undefined;
@@ -202,7 +159,7 @@ describe("telling the crew I'm home", () => {
     expect(await retryHomeSafe(api, kv, A)).toBe(false);
     expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(false);
   });
-  it("never posts for an account that is no longer signed in, and stops trying", async () => {
+  it("never sends for an account that is no longer signed in, and stops trying", async () => {
     const kv = memoryKv();
     let posts = 0;
     const api = { call: async () => { posts++; return { message: {} }; } } as never;

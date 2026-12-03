@@ -126,3 +126,44 @@ export const crewHandlers: Handlers = {
     return { ok: true as const };
   }),
 };
+
+/**
+ * "People you planned with" (plan/13 V13): people who share a Crew with you, or a Plan you both
+ * answered (an invitation nobody answered is not a person's say, as in `canInvite`). Parties are left
+ * out: who went to a party stays private (B31). Never across a block, never a web guest, a deleted or
+ * a suspended account, and never you. Most shared first.
+ */
+export const plannedWithHandlers: Handlers = {
+  plannedWith: handler("plannedWith", async ({ deps, user }) => {
+    const people = await deps.db.service(user.userId, (tx) => tx<{
+      userId: string; handle: string | null; firstName: string | null; photoPath: string | null;
+      sharedCrews: number; sharedPlans: number; following: boolean;
+    }[]>`
+      with crews as (
+        select b.user_id, count(distinct a.crew_id)::int as n
+          from public.crew_members a
+          join public.crew_members b on b.crew_id = a.crew_id and b.user_id <> a.user_id
+          join public.crews c on c.id = a.crew_id and c.deleted_at is null
+         where a.user_id = ${user.userId}
+         group by b.user_id),
+      plans as (
+        select b.user_id, count(distinct a.plan_id)::int as n
+          from public.plan_members a
+          join public.plan_members b on b.plan_id = a.plan_id and b.user_id <> a.user_id
+          join public.plans p on p.id = a.plan_id and p.kind = 'plan'
+         where a.user_id = ${user.userId}
+           and a.join_approved and b.join_approved and a.state <> 'invited' and b.state <> 'invited'
+         group by b.user_id),
+      both_ as (
+        select coalesce(c.user_id, p.user_id) as user_id, coalesce(c.n, 0) as shared_crews, coalesce(p.n, 0) as shared_plans
+          from crews c full join plans p on p.user_id = c.user_id)
+      select u.id as user_id, u.handle, u.first_name, u.photo_path, x.shared_crews, x.shared_plans,
+             exists (select 1 from public.follows f where f.follower_id = ${user.userId} and f.followed_id = u.id) as following
+        from both_ x join public.users u on u.id = x.user_id
+       where u.kind = 'member' and u.status = 'active' and u.deleted_at is null
+         and not private.is_blocked_between(${user.userId}::uuid, u.id)
+       order by x.shared_crews + x.shared_plans desc, u.first_name nulls last, u.id
+       limit 100`);
+    return { people };
+  }),
+};

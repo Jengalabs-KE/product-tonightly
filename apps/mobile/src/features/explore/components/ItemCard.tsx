@@ -4,7 +4,7 @@ import {
 import { memo, type ReactNode } from "react";
 import { Pressable, View, type DimensionValue } from "react-native";
 import type { BadgeSpec, Checked } from "../hub/words";
-import type { HubItem } from "../hub/cards";
+import { listCountText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 
 const loud = (b: BadgeSpec) => b.tone === "warning" || b.tone === "error";
@@ -76,7 +76,7 @@ export function spokenCard(item: HubItem): string {
     case "deal":
       return [item.title, item.meta, flags, proof].filter(Boolean).join(". ");
     case "list":
-      return [item.title, item.count !== null ? `${item.count} places` : null, proof].filter(Boolean).join(". ");
+      return [item.title, listCountText(item), proof].filter(Boolean).join(". ");
     default:
       return [`${item.author} ${item.kind === "visit" ? "went to" : "wrote a Take on"} ${item.target}`, item.overall ? `${item.overall} out of 5` : null, item.text, item.verified ? "Verified visit" : null, proof].filter(Boolean).join(". ");
   }
@@ -111,7 +111,7 @@ function metaLine(item: HubItem): string {
     case "place": return [item.meta, item.travel].filter(Boolean).join(" · ");
     case "event": return `${item.where} · ${item.price}`;
     case "deal": return item.meta;
-    case "list": return [item.count !== null ? `${item.count} places` : null, item.curated ? "Plansy collection" : null].filter(Boolean).join(" · ");
+    case "list": return [listCountText(item), item.curated ? "Plansy collection" : null].filter(Boolean).join(" · ");
     default: return item.text ?? "";
   }
 }

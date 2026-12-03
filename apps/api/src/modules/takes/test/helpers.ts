@@ -3,7 +3,6 @@ import { fillPath } from "@tonightly/contracts";
 import { fakeIp, nairobi, signIn, testEnv, type TestEnv } from "../../../../test/helpers";
 import type { TakeRequestOf, TakeResponseOf } from "../binder";
 import { takeRoutes, type TakeRouteName } from "../contract";
-import { mountTakes } from "../index";
 
 export interface CallError {
   status: number;
@@ -63,13 +62,13 @@ export interface TakesEnv extends TestEnv {
   event(placeId: string, startsInHours: number): Promise<string>;
 }
 
-/** The B09 test app with the Takes routes mounted, plus made-up people and places. */
+/** The API test app (Takes routes mounted by buildApp), plus made-up people and places. */
 export async function takesEnv(): Promise<TakesEnv> {
   const env = await testEnv();
   if (process.env.TAKES_DEBUG === "1") {
     env.deps.log = { ...env.deps.log, error: (m: string, f?: Record<string, unknown>) => console.error(m, f) };
   }
-  mountTakes(env.app, env.deps);
+  // buildApp mounts the Takes routes (src/app.ts, B42).
   const person: TakesEnv["person"] = async (opts = {}) => {
     const ip = opts.ip ?? fakeIp();
     const c = await signIn(env, { ip });

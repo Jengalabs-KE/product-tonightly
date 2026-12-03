@@ -19,6 +19,7 @@
 | `config.js` | The tab labels. **One line** (`TAB_SET`) switches the whole prototype (tab bars, the home title, the web nav). |
 | `styles.css` | Components: glass tab bar, nav bar, large titles, sheets, inset grouped lists, 3 buttons, tags, photo card, Android (M3) parts, web. |
 | `kit.js` | Shared parts. Logos load from `brand/v2/logo/` (so they follow the brand). |
+| `KIT.md`, `kit.html`, `check-kit.sh` | Kit v3 (2 Dec): the one reference for tokens and components, a page showing every component, and the drift guard. Read `KIT.md` before changing a screen. |
 | `photos.js` | Stand-in photos (Unsplash, hotlinked, labelled) and stand-in portraits. |
 | `screens-ios.js` | The core screens (iOS 26). |
 | `screens-rest.js` | Onboarding, first-run home, Ask, Tilly, Take, Seen, profile, settings. |

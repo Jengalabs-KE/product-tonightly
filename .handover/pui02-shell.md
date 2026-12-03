@@ -150,3 +150,7 @@ What is left or risky:
   on with its next item."
   What I changed because of it: I committed and pushed the code and the shots at once (two commits), then wrote and
   pushed this hand-over. The brief has no `Next:` list, so I stopped there.
+- 3 Dec 2026, seen at 14:10 UTC (17:10 Nairobi), typed in this session: "The Fable limit has reset: carry on with your
+  brief from where you stopped, push your branch, and write your hand-over."
+  What I changed because of it: nothing in the work. The part was already finished and pushed (commit `5ba5b8e`,
+  `Status: finished`). I checked that the branch on GitHub matches my copy, added this note, and pushed again.

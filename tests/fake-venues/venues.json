@@ -30,7 +30,8 @@
       "till": null,
       "language": "en",
       "tags": [
-        "confirms"
+        "confirms",
+        "changes"
       ],
       "delivery": "read",
       "script": [
@@ -43,9 +44,28 @@
               "confidence": 0.97
             }
           }
+        },
+        {
+          "at": 60,
+          "organiser": "change",
+          "partySize": 8
+        },
+        {
+          "at": 65,
+          "venue": {
+            "text": "Yes, 8 is fine, see you.",
+            "expect": {
+              "answer": "YES",
+              "confidence": 0.95
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 8,
+        "time": "20:00"
+      }
     },
     {
       "id": "fv-02",
@@ -56,7 +76,8 @@
       "language": "en",
       "tags": [
         "confirms",
-        "button"
+        "button",
+        "changes"
       ],
       "delivery": "read",
       "script": [
@@ -70,9 +91,29 @@
               "button": true
             }
           }
+        },
+        {
+          "at": 60,
+          "organiser": "change",
+          "time": "20:30"
+        },
+        {
+          "at": 64,
+          "venue": {
+            "text": "No",
+            "expect": {
+              "answer": "NO",
+              "confidence": 1.0,
+              "button": true
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 6,
+        "time": "20:00"
+      }
     },
     {
       "id": "fv-03",
@@ -83,7 +124,8 @@
       "language": "sw",
       "tags": [
         "confirms",
-        "swahili"
+        "swahili",
+        "size_note"
       ],
       "delivery": "read",
       "script": [
@@ -96,9 +138,27 @@
               "confidence": 0.93
             }
           }
+        },
+        {
+          "at": 60,
+          "organiser": "size_note",
+          "partySize": 7
+        },
+        {
+          "at": 66,
+          "venue": {
+            "text": "Sawa, watu saba ni sawa.",
+            "expect": {
+              "answer": "YES",
+              "confidence": 0.92
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 7
+      }
     },
     {
       "id": "fv-04",
@@ -109,7 +169,8 @@
       "language": "sheng",
       "tags": [
         "confirms",
-        "sheng"
+        "sheng",
+        "size_note"
       ],
       "delivery": "read",
       "script": [
@@ -122,9 +183,27 @@
               "confidence": 0.91
             }
           }
+        },
+        {
+          "at": 60,
+          "organiser": "size_note",
+          "partySize": 8
+        },
+        {
+          "at": 63,
+          "venue": {
+            "text": "Hapana msee, hatuwezi watu wanane.",
+            "expect": {
+              "answer": "NO",
+              "confidence": 0.9
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 6
+      }
     },
     {
       "id": "fv-05",
@@ -400,7 +479,8 @@
       "till": null,
       "language": "en",
       "tags": [
-        "asks_question"
+        "asks_question",
+        "running_late"
       ],
       "delivery": "read",
       "script": [
@@ -426,9 +506,28 @@
               "confidence": 0.95
             }
           }
+        },
+        {
+          "at": 300,
+          "organiser": "running_late",
+          "minutes": 30
+        },
+        {
+          "at": 305,
+          "venue": {
+            "text": "No problem, we will hold the table.",
+            "expect": {
+              "answer": "YES",
+              "confidence": 0.95
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 6,
+        "time": "20:00"
+      }
     },
     {
       "id": "fv-15",
@@ -438,7 +537,8 @@
       "till": null,
       "language": "en",
       "tags": [
-        "asks_question"
+        "asks_question",
+        "running_late"
       ],
       "delivery": "read",
       "script": [
@@ -465,9 +565,28 @@
               "confidence": 0.95
             }
           }
+        },
+        {
+          "at": 300,
+          "organiser": "running_late",
+          "minutes": 30
+        },
+        {
+          "at": 304,
+          "venue": {
+            "text": "Sorry, we can only hold tables for 15 minutes.",
+            "expect": {
+              "answer": "NO",
+              "confidence": 0.9
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "expectConfirmed": {
+        "partySize": 6,
+        "time": "20:00"
+      }
     },
     {
       "id": "fv-16",
@@ -679,7 +798,8 @@
       "till": null,
       "language": "en",
       "tags": [
-        "unsure"
+        "unsure",
+        "cancels"
       ],
       "delivery": "read",
       "script": [
@@ -703,9 +823,23 @@
               "confidence": 0.99
             }
           }
+        },
+        {
+          "at": 120,
+          "organiser": "cancel"
+        },
+        {
+          "at": 125,
+          "venue": {
+            "text": "Noted, thanks.",
+            "expect": {
+              "answer": "YES",
+              "confidence": 0.9
+            }
+          }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "cancelled_by_user"
     },
     {
       "id": "fv-25",
@@ -741,7 +875,8 @@
       "language": "sheng",
       "tags": [
         "unsure",
-        "sheng"
+        "sheng",
+        "cancels"
       ],
       "delivery": "read",
       "script": [
@@ -765,9 +900,13 @@
               "confidence": 0.93
             }
           }
+        },
+        {
+          "at": 90,
+          "organiser": "cancel"
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "cancelled_by_user"
     },
     {
       "id": "fv-27",

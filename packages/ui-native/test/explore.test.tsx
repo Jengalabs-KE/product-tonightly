@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   EXPLORE_KINDS, EXPLORE_WINDOWS, ExploreSourceLine, KindChips, MAX_CARD_REASONS, ThemeProvider, TimeSwitch, WhyLine, WhySheet,
-  exploreStories, shownReasons, sourceText,
+  PUBLIC_REASON_CODES, exploreStories, isPersonalReason, safeHref, shownReasons, sourceText,
 } from "../src";
 import { StoryFrame } from "../src/gallery/Gallery";
 import { SAMPLE_REASONS, SAMPLE_SOURCES } from "../src/explore/exploreStories";
@@ -110,20 +110,55 @@ describe("why line", () => {
     expect(screen.queryByRole("button", { name: "Why this?" })).toBeNull();
   });
   it("a sensitive fact is never a reason", () => {
-    themed(<WhyLine reasons={[{ text: "Because you eat halal", sensitive: true }, { text: "Open all day" }]} />);
+    themed(<WhyLine reasons={[{ text: "Because you eat halal", sensitive: true }, { code: "time.open_all_day", text: "Open all day" }]} />);
     expect(screen.queryByText(/halal/)).toBeNull();
     expect(screen.getByText("Open all day")).toBeTruthy();
   });
   it("personal reasons are left out on a shared screen and when personalisation is off", () => {
-    expect(shownReasons(SAMPLE_REASONS, { shared: true }).map((r) => r.text)).not.toContain("You saved 4 rooftop bars");
-    expect(shownReasons(SAMPLE_REASONS, { personalised: false }).map((r) => r.text)).not.toContain("You saved 4 rooftop bars");
-    expect(shownReasons(SAMPLE_REASONS)).toHaveLength(3);
+    const mine = { shared: false, personalised: true };
+    expect(shownReasons(SAMPLE_REASONS, mine)).toHaveLength(3);
+    expect(shownReasons(SAMPLE_REASONS, { ...mine, shared: true }).map((r) => r.text)).not.toContain("You saved 4 rooftop bars");
+    expect(shownReasons(SAMPLE_REASONS, { ...mine, personalised: false }).map((r) => r.text)).not.toContain("You saved 4 rooftop bars");
+  });
+  it("the code decides what is personal: the reply sends no flag", () => {
+    for (const code of ["taste.saved_similar", "taste.been_before", "taste.follows", "taste.matches", "taste.asked", "friends.going", "friends.saved", "distance.minutes"]) {
+      expect(isPersonalReason({ code, text: "x" }), code).toBe(true);
+      expect(shownReasons([{ code, text: "x" }], { shared: true, personalised: true }), code).toHaveLength(0);
+      expect(shownReasons([{ code, text: "x" }], { shared: false, personalised: false }), code).toHaveLength(0);
+      expect(shownReasons([{ code, text: "x" }], { shared: false, personalised: true }), code).toHaveLength(1);
+    }
+    for (const code of PUBLIC_REASON_CODES) expect(isPersonalReason({ code, text: "x" }), code).toBe(false);
+    expect(PUBLIC_REASON_CODES.size).toBe(19);
+    expect(isPersonalReason({ code: "distance.area", text: "In Karen" })).toBe(false);
+  });
+  it("a reason with no code, or a code the kit does not know, counts as personal", () => {
+    expect(isPersonalReason({ text: "No code" })).toBe(true);
+    expect(isPersonalReason({ code: "taste.new_kind", text: "x" })).toBe(true);
+    expect(isPersonalReason({ code: "something.else", text: "x" })).toBe(true);
+    expect(isPersonalReason({ code: "time.open_till", text: "x", personal: false })).toBe(false);
+    expect(isPersonalReason({ code: "friends.going", text: "x", personal: false })).toBe(true);
+    expect(isPersonalReason({ code: "time.open_till", text: "x", personal: true })).toBe(true);
+  });
+  it("fails closed: with nothing said, the screen counts as shared and personalisation as off", () => {
+    expect(shownReasons(SAMPLE_REASONS).map((r) => r.text)).toEqual(["Open till 23:00", "Dry afternoon, good for outdoors"]);
+    expect(shownReasons(SAMPLE_REASONS, { personalised: true })).toHaveLength(2);
+    expect(shownReasons(SAMPLE_REASONS, { shared: false })).toHaveLength(2);
+    themed(<WhyLine reasons={[SAMPLE_REASONS[2]!, SAMPLE_REASONS[0]!]} />);
+    expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
+    expect(screen.getByText("Open till 23:00")).toBeTruthy();
+  });
+  it("a link out is http or https only", () => {
+    expect(safeHref("https://example.com/venue")).toBe("https://example.com/venue");
+    expect(safeHref("http://example.com")).toBe("http://example.com");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "tel:+254700000000", "plansy://plan/1", "//example.com", "", undefined]) {
+      expect(safeHref(bad), String(bad)).toBeUndefined();
+    }
   });
 });
 
 describe("why sheet", () => {
   const sheet = (extra: Partial<React.ComponentProps<typeof WhySheet>> = {}) => (
-    <WhySheet inline open onClose={() => undefined} reasons={SAMPLE_REASONS} sources={SAMPLE_SOURCES} personalised onPersonalisedChange={() => undefined} {...extra} />
+    <WhySheet inline open onClose={() => undefined} reasons={SAMPLE_REASONS} sources={SAMPLE_SOURCES} shared={false} personalised onPersonalisedChange={() => undefined} {...extra} />
   );
   it("shows every reason, where it comes from, the personalisation switch and Not for me", () => {
     const onNotForMe = vi.fn();
@@ -150,6 +185,24 @@ describe("why sheet", () => {
     expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
     expect(screen.queryByText(/halal/)).toBeNull();
     expect(screen.getByText("Open till 23:00")).toBeTruthy();
+  });
+  it("on a shared screen, or with nothing said, there is no personal reason and no switch", () => {
+    const { unmount } = themed(sheet({ shared: true }));
+    expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    unmount();
+    themed(sheet({ shared: undefined }));
+    expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+  it("draws no switch when nothing listens to it", () => {
+    themed(sheet({ onPersonalisedChange: undefined }));
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+  it("a source whose link is not http or https gets no link", () => {
+    themed(sheet({ sources: [{ name: "a bad page", href: "javascript:alert(1)" }, { name: "a phone line", href: "tel:+254700000000" }] }));
+    expect(screen.getByText("Found on a bad page")).toBeTruthy();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
   it("is closed when open is false", () => {
     themed(sheet({ open: false }));

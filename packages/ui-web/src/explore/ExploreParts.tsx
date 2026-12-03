@@ -8,7 +8,7 @@ import { Button } from "../components/Button";
 import { Toggle } from "../components/Misc";
 import { Text } from "../components/Text";
 import {
-  EXPLORE_KINDS, EXPLORE_WINDOWS, MAX_CARD_REASONS, PERSONALISATION_HELP, PERSONALISATION_LABEL, shownReasons, sourceText,
+  EXPLORE_KINDS, EXPLORE_WINDOWS, MAX_CARD_REASONS, PERSONALISATION_HELP, PERSONALISATION_LABEL, safeHref, shownReasons, sourceText,
   type ExploreKind, type ExploreReason, type ExploreSource, type ExploreWindow,
 } from "./model";
 
@@ -86,9 +86,9 @@ export type WhyLineProps = {
   reasons: ReadonlyArray<ExploreReason>;
   /** Opens the why sheet. Without it, the "Why this?" link is not drawn. */
   onWhy?: () => void;
-  /** On a shared screen (a plan, a shared link, a group vote) personal reasons never show. */
+  /** On a shared screen (a plan, a shared link, a group vote) personal reasons never show. Left out, it counts as shared. */
   shared?: boolean;
-  /** With personalisation off, personal reasons never show. */
+  /** Personal reasons show only when this is true and the screen is not shared. Left out, it counts as off. */
   personalised?: boolean;
 };
 
@@ -123,7 +123,8 @@ export type ExploreSourceLineProps = {
 };
 
 /** "Found on [source], checked 2h ago", with a link out. */
-export function ExploreSourceLine({ source, checked, href }: ExploreSourceLineProps) {
+export function ExploreSourceLine({ source, checked, href: rawHref }: ExploreSourceLineProps) {
+  const href = safeHref(rawHref);
   return (
     <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem" }}>
       <Text variant="caption" color="muted">{sourceText(source, checked)}</Text>
@@ -153,6 +154,7 @@ export type WhySheetProps = {
   /** The approved words for the switch (D7). A plain placeholder until then. */
   personalisationLabel?: string;
   personalisationHelp?: string;
+  /** Left out, it counts as shared: no personal reason and no switch. */
   shared?: boolean;
   /** Draw in place, for the gallery. */
   inline?: boolean;
@@ -182,7 +184,9 @@ export function WhySheet({
             {sources.map((s, i) => <ExploreSourceLine key={`${s.name}-${i}`} source={s.name} checked={s.checked} href={s.href} />)}
           </div>
         ) : null}
-        <Toggle checked={personalised} onChange={onPersonalisedChange} label={personalisationLabel} description={personalisationHelp} />
+        {onPersonalisedChange && shared === false ? (
+          <Toggle checked={personalised} onChange={onPersonalisedChange} label={personalisationLabel} description={personalisationHelp} />
+        ) : null}
         {onNotForMe ? <Button variant="secondary" onClick={() => { onNotForMe(); onClose(); }}>Not for me</Button> : null}
       </div>
     </Sheet>

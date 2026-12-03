@@ -35,5 +35,5 @@ export { stories, type Story } from "./gallery/stories";
 
 // Explore parts (pex40). The source line is ExploreSourceLine because SourceLine ("Found on X · checked Y") already exists.
 export { TimeSwitch, KindChips, WhyLine, WhySheet, ExploreSourceLine, type TimeSwitchProps, type KindChipsProps, type WhyLineProps, type WhySheetProps, type ExploreSourceLineProps } from "./explore/ExploreParts";
-export { EXPLORE_WINDOWS, EXPLORE_KINDS, MAX_CARD_REASONS, PERSONALISATION_LABEL, PERSONALISATION_HELP, shownReasons, sourceText, type ExploreWindow, type ExploreKind, type ExploreReason, type ExploreSource } from "./explore/model";
+export { EXPLORE_WINDOWS, EXPLORE_KINDS, MAX_CARD_REASONS, PERSONALISATION_LABEL, PERSONALISATION_HELP, PUBLIC_REASON_CODES, isPersonalReason, safeHref, shownReasons, sourceText, type ExploreWindow, type ExploreKind, type ExploreReason, type ExploreSource } from "./explore/model";
 export { exploreStories } from "./explore/exploreStories";

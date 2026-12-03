@@ -31,15 +31,34 @@ export type ExploreKind = { id: string; label: string };
 
 /** One reason, built from facts in the row (spec part 4). */
 export type ExploreReason = {
-  /** The reason code, such as "time.open_till". Not shown. */
+  /** The reason code, such as "time.open_till". Not shown. It decides if the reason is personal. */
   code?: string;
   /** The exact sentence, already filled in. */
   text: string;
-  /** A personal reason (taste, friends, distance): only for that person, only with personalisation on. */
+  /** Marks a reason as personal whatever its code says. It can never make a personal code public. */
   personal?: boolean;
   /** A sensitive fact (health, faith, diet). Never shown as a reason. */
   sensitive?: boolean;
 };
+
+/**
+ * The reason codes anyone may see (spec part 4, "Personal?" is No). Every other code is personal:
+ * `taste.*`, `friends.*`, `distance.minutes`, and any code this list does not know.
+ */
+export const PUBLIC_REASON_CODES: ReadonlySet<string> = new Set([
+  "time.starts_in", "time.starts_at", "time.on_now", "time.open_till", "time.open_all_day", "time.best_at_sunset", "time.day_part", "time.takes",
+  "distance.area", "price.under_budget", "price.free", "group.fits", "kids.ok", "fresh.checked", "fresh.venue", "buzz.label",
+  "weather.dry", "weather.indoors", "new.this_week",
+]);
+
+/**
+ * Is this reason only for the person it was worked out for? The reply sends a code and a sentence, with no
+ * flag, so the code decides. A reason with no code, or a code the list does not know, counts as personal.
+ */
+export function isPersonalReason(reason: ExploreReason): boolean {
+  if (reason.personal) return true;
+  return !reason.code || !PUBLIC_REASON_CODES.has(reason.code);
+}
 
 /** One source of a card: its name, link and when it was checked ("2h ago"). */
 export type ExploreSource = { name: string; href?: string; checked?: string };
@@ -49,11 +68,19 @@ export const MAX_CARD_REASONS = 2;
 
 /**
  * The reasons that may be shown. A sensitive fact is dropped. A personal reason is dropped on a shared
- * screen (a plan, a shared link, a group vote) and when personalisation is off.
+ * screen (a plan, a shared link, a group vote) and when personalisation is off. Both fail closed: a caller
+ * that does not say "not shared" and "personalised" gets no personal reason.
  */
 export function shownReasons(reasons: readonly ExploreReason[], opts: { shared?: boolean; personalised?: boolean } = {}): ExploreReason[] {
-  const { shared = false, personalised = true } = opts;
-  return reasons.filter((r) => !r.sensitive && (!r.personal || (!shared && personalised)));
+  const { shared = true, personalised = false } = opts;
+  const personalOk = shared === false && personalised === true;
+  return reasons.filter((r) => !r.sensitive && (personalOk || !isPersonalReason(r)));
+}
+
+/** A link out is only ever http or https. Anything else (javascript:, data:, tel:, an app link) gives no link. */
+export function safeHref(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  return /^https?:\/\/[^\s]+$/i.test(href.trim()) ? href.trim() : undefined;
 }
 
 /** "Found on Mama Grill's site, checked 2h ago". */

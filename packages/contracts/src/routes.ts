@@ -8,7 +8,6 @@ import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
-import { guestPlanRoutes } from "./guest";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
 import { guestRoutes } from "./guests";
@@ -281,7 +280,6 @@ export const routes = {
   ...squareUpRoutes,
   ...uploadRoutes,
   ...plannedWithRoutes,
-  ...guestPlanRoutes, // plg3g guest: plan links for friends without the app
 } as const;
 
 export type Routes = typeof routes;

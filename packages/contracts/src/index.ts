@@ -12,6 +12,5 @@ export * from "./parties";
 export * from "./submissions";
 export * from "./notify";
 export * from "./night";
-export * from "./guest";
 export * from "./routes";
 export * from "./client";

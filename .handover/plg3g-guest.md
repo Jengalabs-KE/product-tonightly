@@ -45,7 +45,7 @@ Known limits:
 - Slots (time votes) and Can't are not on the guest routes. On `pick_time` and `rsvp` plans the vote route is refused with 409.
 - `photoUrl` is always null; `meta` is only the category.
 - A held guest sees no hint that they are held: the contract's `you` has no "approved" flag.
-- Rate limits are per address (existing classes plus the join limit); a script behind many addresses could still fill a plan up to `max_members`; the organiser can remove guests.
+- Joins are limited per plan (20 link joins per plan per hour), not per address. The read, write and vote class limits are still keyed on the caller's address, which is the guest page's server for every guest. A script could still fill a plan up to `max_members`, and no route removes a guest: the organiser has no way to take one out yet. (Corrected by plg3g-fixm; the guest module named in this file is gone, its rules now live in `apps/api/src/modules/guests`.)
 - The huddle engine counts only votes of people who are in, so an out guest's votes stop counting when the plan locks too. Read in the engine code, no test added, engine not changed.
 - The database is not the project's Docker stack (see above): stand-ins for `auth`, `realtime`, `storage`, `vault`, apt PostGIS, pgvector 0.8.0 from source, superuser `postgres`.
 

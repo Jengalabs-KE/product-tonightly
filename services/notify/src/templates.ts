@@ -146,6 +146,46 @@ const RENDER: Record<string, Renderer> = {
     const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
     return fit("Plan called off", `${cap(occasion(c.plan))}${day} is called off.`, planUrl(c.plan));
   },
+  // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
+  plan_lock_prompt: (c) =>
+    fit(
+      "Lock the pick?",
+      c.payload.prompt === "cutoff"
+        ? `Time's up for ${occasion(c.plan)}. Confirm the pick and tell everyone.`
+        : `The group agrees on ${occasion(c.plan)}. Lock the pick and tell everyone?`,
+      planUrl(c.plan, "/result"),
+    ),
+  plan_place_changed: (c) => {
+    const place = clean(c.plan?.placeName);
+    const at = when(c.plan, c.now, c.tz);
+    const body = place && at ? `Now at ${place}, ${at}.` : place ? `Now at ${place}.` : "The place changed. See the plan.";
+    return fit("The plan changed", body, planUrl(c.plan));
+  },
+  plan_rsvp_prompt: (c) => {
+    const n = c.plan?.inCount ?? 0;
+    const place = clean(c.plan?.placeName) || "the venue";
+    return fit("Final number?", `${n} ${n === 1 ? "is" : "are"} in. Give ${place} the final number?`, planUrl(c.plan, "/booking"));
+  },
+  plan_walk_in: (c) =>
+    fit("Walk-in places", `No table yet for ${occasion(c.plan)}. These places take walk-ins.`, planUrl(c.plan, "/walk-in")),
+  plan_helper_request: (c) => {
+    const who = clean(c.plan?.organiserFirstName) || "The organiser";
+    return fit("Can you help book?", `${who} could use a hand booking ${occasion(c.plan)}. Can you take it?`, planUrl(c.plan, "/help-book"));
+  },
+  plan_repick_answer: (c) => fit("About your ask", "The organiser answered your ask for another place.", planUrl(c.plan)),
+  plan_quick_repick: (c) => fit("Quick re-pick", `Vote on a few places for ${occasion(c.plan)}. It closes soon.`, planUrl(c.plan, "/vote")),
+  plan_table_lost: (c) => {
+    const place = clean(c.plan?.placeName);
+    return fit("Table lost", `${place ? `The table at ${place}` : "The table"} fell through. Walk-in places are on the plan.`, planUrl(c.plan, "/walk-in"));
+  },
+  plan_weekly_prompt: (c) => {
+    const crew = clean(c.crew?.name, 30);
+    return fit("Same again?", `${crew ? `Out with ${crew} again` : "Out again"} this week? Repeat the last plan in one tap.`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight");
+  },
+  plan_were_here: (c) => {
+    const place = clean(c.plan?.placeName);
+    return fit("Made it?", `Tap "We're here" when you arrive${place ? ` at ${place}` : ""}.`, planUrl(c.plan, "/here"));
+  },
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {

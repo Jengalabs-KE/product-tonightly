@@ -24,6 +24,9 @@ import { localParts, quietEnd, type QuietSpan } from "./time";
  *      reply that needs the person's answer (declined, another time) follows the same rules
  *      (founder decision #13, 30 Nov 2026): it waits for quiet hours to end or is dropped as stale,
  *      and either way it stays in Activity; the booking agent's own timeout handles the lapse.
+ *      A group-loop message also obeys the per-plan cap of plan/12 1.7 (`planCapHold`): a friend gets
+ *      2 capped messages a plan, or 3 with a change; the organiser 5 before the table time. A lost
+ *      table (T25) is outside that cap and outside quiet hours.
  */
 
 export interface Pref {
@@ -56,6 +59,12 @@ export interface Counts {
   week: number;
   /** Of this same type in its own window (TypeDef.perType). */
   sameType: number;
+  /**
+   * For a Plan message: what this person has had for this Plan from the capped set of their role
+   * (plan/12 1.7), sent or in flight. `changes` is how many of those were a changed place or time or
+   * a quick re-pick. Absent means none (a message with no Plan, or a caller that does not count).
+   */
+  planCap?: { counted: number; changes: number };
 }
 
 export interface Facts {
@@ -123,6 +132,26 @@ export function classOf(f: Facts, cfg: NotifyConfig): NotifyClass {
 const pushOn = (p: Pref | null) => p?.push ?? true;
 const whatsappOn = (p: Pref | null) => p?.whatsapp ?? true;
 
+/**
+ * The per-plan cap (plan/12 1.7). Returns why the message is held, or null. A friend (the
+ * co-organiser too) gets 2 capped messages a plan, or 3 once the place or time changed or a quick
+ * re-pick started (this message counts as a change if it is one). The organiser gets 5 before the
+ * table time. A message outside the cap, or one that does not count for this reader, is never held.
+ */
+function planCapHold(f: Facts, cfg: NotifyConfig): string | null {
+  const cap = f.def.planCap;
+  if (typeof cap !== "object" || !f.plan) return null;
+  const organiser = f.plan.isOrganiser;
+  if (!cap.counts.includes(organiser ? "organiser" : "friend")) return null;
+  const had = f.counts.planCap ?? { counted: 0, changes: 0 };
+  if (organiser) {
+    if (f.plan.start && f.now.getTime() >= f.plan.start.getTime()) return null;
+    return had.counted >= cfg.planCap.organiser ? `already ${had.counted} messages about this plan for the organiser` : null;
+  }
+  const limit = cap.change || had.changes > 0 ? cfg.planCap.friendWithChange : cfg.planCap.friend;
+  return had.counted >= limit ? `already ${had.counted} messages about this plan` : null;
+}
+
 export function decide(f: Facts, cfg: NotifyConfig): Decision {
   const def = f.def;
   const cls = classOf(f, cfg);
@@ -187,7 +216,8 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   // 5. Quiet hours (the city's and the person's own), except around tonight's Plan and account messages.
   const aroundTonight = cls === "tonight" && f.plan !== null && isTonight(f.plan.start, f.now, cfg);
   // A venue's reply that needs an answer gets no carve-out (founder decision #13, 30 Nov 2026).
-  if (cls !== "account" && !aroundTonight) {
+  // A table lost (T25) is pushed at once, outside quiet hours.
+  if (cls !== "account" && !aroundTonight && !def.ignoresQuiet) {
     const spans = [cfg.quiet, ...(all?.quiet ? [all.quiet] : []), ...(own?.quiet ? [own.quiet] : [])];
     const end = quietEnd(f.now, f.tz, spans);
     if (end === null) return suppress("quiet_hours", "quiet all day");
@@ -208,6 +238,9 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (cls === "plan" && f.counts.todayCapped >= cfg.pushPerDay) {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
+
+  const held = planCapHold(f, cfg);
+  if (held) return suppress("limit", held);
 
   const fallback = channel === "push" && canWhatsApp && def.whatsapp !== "ideas_opt_in" ? "whatsapp" : null;
   return { action: "send", channel, class: cls, fallback, why: channel === "push" ? "push" : "WhatsApp: no push for this person" };

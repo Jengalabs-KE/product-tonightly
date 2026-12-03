@@ -1,11 +1,13 @@
 // Consumer web shell (B18): top bar, main, footer and the phone tab bar.
 import "@/src/consumer/consumer.css";
 import { BottomTabs, Footer, TopBar } from "@/src/consumer/components/Nav";
+import { TillyShortcut } from "@/src/consumer/components/TillyShortcut";
 import { SessionProvider } from "@/src/consumer/session/SessionProvider";
 
 export default function ConsumerLayout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
+      <TillyShortcut />
       <div className="c-page">
         <a href="#main" className="c-skip">Skip to content</a>
         <TopBar />

@@ -1393,6 +1393,10 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!one.ok) return ruleRefusal(b, one.reason, null);
       const s = new Step(b, now, cfg);
       s.b.route = ev.route;
+      // A hold draft taken by the organiser is theirs to ask for (8.1 row 4: "the organiser can send the hold wording
+      // themselves"). No K7 and no standing approval of ours stands behind it, so it carries no hold intent or facts.
+      s.b.intent = 'request';
+      s.b.hold = null;
       // K12: 45 minutes after the tap; none inside 2 hours of the table.
       const first = now.getTime() + LIMITS.selfCheckMin * MINUTE_MS;
       if (first <= new Date(b.details.slot).getTime() - LIMITS.selfCheckNoneInsideMs) s.schedule('self_check', new Date(first).toISOString());

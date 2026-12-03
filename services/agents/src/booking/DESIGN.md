@@ -256,6 +256,9 @@ The machine stays pure. What only the Plan knows arrives on the event; G4 (`book
   `handed_off` and sets `route` to `self_whatsapp` or `call_self` (the database stores `message` and `call`). From
   then on `send` refuses every message for this booking, whatever the state: a later cancel gives the organiser the
   text and "venue not told", never a WhatsApp from Plansy.
+- **A hold draft that takes a self route stops being a hold.** The organiser may send the hold wording themselves
+  (8.1 row 4), but Plansy keeps no K7 and no standing approval for it. The tap sets `intent` to `request` and
+  `hold` to null, so no hold intent or facts reach `handed_off` or `confirmed`, and K14 never releases that table.
 - **One attempt per Plan** holds here too: the tap is refused while another attempt of the Plan is open.
 - **K12** is the `self_check` timer: 45 minutes after the tap, then one more 2 hours later or 3 hours before the
   table if sooner; none inside 2 hours of the table. It pushes "Did they say yes?" and never moves the state.

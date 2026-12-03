@@ -2398,3 +2398,31 @@ describe('r3 finding 2: the deposit-paid confirm at K7 against the standing appr
     expect(item).toMatch(/plan owner/);
   });
 });
+
+describe('r3 finding 3: a self-route tap on a hold draft leaves no hold behind', () => {
+  const tapped = () => next(asHold(() => fresh()), { type: 'self_route_tapped', route: 'self_whatsapp', others: [] }, NOON);
+
+  it('the draft was a hold; after the tap it is a request with no hold facts, and nothing is sent', () => {
+    const draft = asHold(() => fresh());
+    expect(draft.intent).toBe('hold');
+    expect(draft.hold).not.toBeNull();
+    const r = tapped();
+    expect(r.booking.state).toBe('handed_off');
+    expect(r.booking.intent).toBe('request');
+    expect(r.booking.hold).toBeNull();
+    expect(sends(r)).toEqual([]);
+    expect(timerOf(r.booking, 'self_check').kind).toBe('self_check'); // K12 only, no K7
+    expect(r.booking.timers).toHaveLength(1);
+  });
+
+  it('"They said yes" then confirms it as a plain user-reported table: no hold intent or facts in confirmed, and K14 never releases it', () => {
+    const c = next(ok(tapped()), { type: 'self_answer', answer: 'yes' }, at(sent(), 50));
+    expect(c.booking.state).toBe('confirmed');
+    expect(c.booking.intent).toBe('request');
+    expect(c.booking.hold).toBeNull();
+    expect(c.booking.confirmed).toMatchObject({ by: 'user_reported' });
+    const k14 = next(c.booking, { type: 'still_on_lapsed', peopleIn: 0 }, eat('2026-12-04T18:00'));
+    expect(k14.booking.state).toBe('confirmed');
+    expect(sends(k14)).toEqual([]);
+  });
+});

@@ -379,6 +379,60 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText(/Blocked\. You won't see/)).toBeTruthy();
     expect(screen.queryByTestId("follow")).toBeNull();
   });
+
+  it("blocking says only what the server does: Takes, comments, profile, no adding to plans; nobody is told", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-block"));
+    expect(await screen.findByText(/You won't see each other's Takes, comments or profile, and you can't add each other to plans\. We don't tell them\./)).toBeTruthy();
+    press(await screen.findByTestId("block-confirm"));
+    expect(await screen.findByText(/Blocked\. You won't see each other's Takes, comments or profile/)).toBeTruthy();
+    expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(1);
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
+
+  it("a block the server refuses shows the server's words, never 'opens soon'", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("PUT /users/:id/block");
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-block"));
+    press(await screen.findByTestId("block-confirm"));
+    await waitFor(() => expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(1));
+    await screen.findByTestId("follow");
+    expect(screen.queryByText(/Blocked\. You won't see/)).toBeNull();
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
+
+  it("Report on a person sends a report to the server; it never says reports open soon", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-report"));
+    press(await screen.findByText("Hate or bullying"));
+    press(tid("report-send"));
+    expect(await screen.findByTestId("report-sent")).toBeTruthy();
+    expect(h.world.callsTo("POST", "/reports")[0]!.body).toEqual({ targetType: "user", targetId: FRIEND, reason: "hate" });
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
+
+  it("a report that fails shows an error and no promise that it opens soon", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("POST /reports");
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-report"));
+    press(await screen.findByText("Something else"));
+    press(tid("report-send"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/reports")).toHaveLength(1));
+    expect(screen.queryByTestId("report-sent")).toBeNull();
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
 });
 
 describe("Activity", () => {

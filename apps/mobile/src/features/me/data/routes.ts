@@ -86,7 +86,7 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   listDataRequests: { method: "GET", path: "/me/data-requests", access: "user", owner: "B37", backend: "pending" },
   requestDataExport: { method: "POST", path: "/me/data-requests/export", access: "user", owner: "B37", backend: "pending" },
   deleteAccount: { method: "POST", path: "/me/delete", access: "user", owner: "B37", backend: "pending" },
-  listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "pending" },
-  blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
-  unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
+  listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "built" },
+  blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "built" },
+  unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "built" },
 };

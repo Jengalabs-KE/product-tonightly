@@ -100,6 +100,7 @@ class ExtractionResult:
     model: str = ""
     error: str | None = None
     zero_cost: bool = False  # read on our own server: it costs nothing, whatever token counts the server reports
+    no_answer: bool = False  # our own server said nothing (time-out, broken connection, 5xx): the page waits
 
     def cost_micro_usd(self, tier: str) -> int:
         if self.zero_cost:
@@ -192,6 +193,7 @@ LOCAL_HEADERS = {"Content-Type": "application/json", "Accept": "application/json
 LOCAL_MAX_ANSWER_BYTES = 1_000_000
 LOCAL_MAX_TOKENS = 2_000  # ten events in the fixed shape fit well inside this; it also bounds the server's work per page
 LOCAL_QUEUE_MIN = 50      # pages that may wait for the reader: this many, or a week of nights if that is more
+LOCAL_NO_ANSWERS_IN_A_ROW = 3  # this many and the reader stops for the tick: the server is down, loading or too slow
 
 
 def _is_this_machine(host: str) -> bool:
@@ -294,7 +296,8 @@ class LocalModelProvider:
     and no key or secret header. The answer's text is read as JSON and handed on; `validate()` decides what
     is kept. Anything in the answer besides that text (a tool call, a link) is ignored: nothing is fetched,
     run or followed. A time-out, a refused connection, a reply that is not 200 or an answer that is not JSON
-    is a failed result for that page, never an exception.
+    is a failed result for that page, never an exception. When the server gave no answer at all (the
+    transport raised, or HTTP 5xx) the result also says `no_answer`.
 
     It marks itself `zero_cost` and `own_server`: its results cost 0 whatever token counts the server
     reports, and it is the only kind of provider the schedule keeps under zero spend. The work is done in
@@ -327,15 +330,17 @@ class LocalModelProvider:
                 "stream": False}
 
     def read_one(self, req: ExtractionRequest) -> ExtractionResult:
-        def failed(why: str) -> ExtractionResult:
-            return ExtractionResult(req.key, False, error=f"local reader: {why}"[:200], model=self.label, zero_cost=True)
+        def failed(why: str, no_answer: bool = False) -> ExtractionResult:
+            return ExtractionResult(req.key, False, error=f"local reader: {why}"[:200], model=self.label, zero_cost=True,
+                                    no_answer=no_answer)
 
         try:
             resp = self.post(self.endpoint, dict(LOCAL_HEADERS), json.dumps(self.body(req)).encode(), self.timeout)
-        except Exception as e:  # noqa: BLE001 (a time-out or a refused connection fails this page, not the night)
-            return failed(f"no answer ({type(e).__name__})")
+        except Exception as e:  # noqa: BLE001 (a time-out or a refused connection is not this page's fault)
+            return failed(f"no answer ({type(e).__name__})", no_answer=True)
         if resp.status != 200:
-            return failed(f"HTTP {resp.status}")  # a redirect lands here too: it is not followed
+            # A redirect lands here too: it is not followed.
+            return failed(f"HTTP {resp.status}", no_answer=500 <= resp.status < 600)
         try:
             answer = json.loads(resp.text)
             text = answer["choices"][0]["message"]["content"]
@@ -607,10 +612,15 @@ class Extractor:
         return int(waiting) >= limit
 
     def _flush_local(self, now: datetime, tz, out: dict) -> dict:
-        """The reader on our own server: one page at a time, oldest first. Before each page the allowance is
-        asked (page cap, night window, time left); when it says no, the rest stay pending. No money check
-        is made and no cost is written: this reader costs nothing. Each page is marked as sent, and saved,
-        before it goes, so the night's count survives a crash and a second tick."""
+        """The reader on our own server: one page at a time. Before each page the allowance is asked (page
+        cap, night window, time left); when it says no, the rest stay pending. No money check is made and
+        no cost is written: this reader costs nothing. Each page is marked as sent, and saved, before it
+        goes, so the night's count survives a crash and a second tick.
+
+        A page the server gave no answer for goes back to pending and keeps its mark, so it still counts
+        for tonight; sending it again tonight uses no further place under the cap. Pages never tried go
+        first (oldest first), then pages put back (longest waiting first). `LOCAL_NO_ANSWERS_IN_A_ROW`
+        of these in a row end the reader's work for the tick."""
         mark = LOCAL_BATCH_PREFIX + "%"
         # A page marked as sent whose answer was never kept (the tick stopped mid-page): failed, not sent
         # again now. `updated_at` is left alone, so it still counts against the night it was sent in.
@@ -618,19 +628,47 @@ class Extractor:
             """update discovery_extractions set status = 'failed', error = 'the tick stopped before an answer was kept',
                       input = null where status = 'submitted' and batch_id like ?""", (mark,))
         pending = self.db.execute(
-            "select key, source_id, url, input from discovery_extractions where status = 'pending' order by created_at"
-        ).fetchall()
+            """select key, source_id, url, input, batch_id, updated_at from discovery_extractions
+                where status = 'pending' order by created_at""").fetchall()
+
+        def put_back(r) -> bool:
+            return str(r["batch_id"] or "").startswith(LOCAL_BATCH_PREFIX)
+
+        # A stable sort: pages never tried keep their order by age.
+        pending = sorted(pending, key=lambda r: (1, r["updated_at"]) if put_back(r) else (0,))
         budget = self.local_budget
+        # The pages that already hold a place under tonight's cap (the rows `local_pages_sent` counts).
+        counted: set[str] = set()
+        if budget is not None and budget.window is not None:
+            since = budget.window[0].astimezone(budget.clock().tzinfo)
+            counted = {row["key"] for row in self.db.execute(
+                "select key from discovery_extractions where batch_id like ? and updated_at >= ?",
+                (mark, since.isoformat())).fetchall()}
+        out["no_answer"] = out["answered"] = in_a_row = 0
         why = None
         for r in pending:
-            why = "no page allowance was set for the reader: nothing is sent" if budget is None else budget.refusal()
-            if why:
+            again = r["key"] in counted
+            if budget is None:
+                why = "no page allowance was set for the reader: nothing is sent"
+                break
+            if again:  # no new place is needed, so the cap is not asked; the window and the time still are
+                sent, budget.sent = budget.sent, 0
+                refused = budget.refusal()
+                budget.sent = sent
+            else:
+                refused = budget.refusal()
+            if refused:
+                why = refused
+                if not again and budget.window is not None and budget.sent >= budget.max_pages:
+                    continue  # the cap is full for new pages; one put back tonight may still go
                 break
             req = ExtractionRequest(r["key"], "S", r["source_id"], r["url"], r["input"] or "")
-            self.db.execute("update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ? where key = ?",
-                            (LOCAL_BATCH_PREFIX + req.key[:16], now.isoformat(), req.key))
+            self.db.execute(
+                """update discovery_extractions set status = 'submitted', batch_id = ?, error = null, updated_at = ?
+                    where key = ?""", (LOCAL_BATCH_PREFIX + req.key[:16], now.isoformat(), req.key))
             self.db.commit()
-            budget.count()
+            if not again:
+                budget.count()
             out["submitted"] += 1
             try:
                 results = self.provider.poll_batch(self.provider.submit_batch([req])) or []
@@ -638,6 +676,20 @@ class Extractor:
                 results = [ExtractionResult(req.key, False, error=f"local reader: {type(e).__name__}", zero_cost=True)]
             mine = [res for res in results if res.key == req.key][:1] or [
                 ExtractionResult(req.key, False, error="local reader: no answer", zero_cost=True)]
+            if mine[0].no_answer:
+                # The text and the mark stay on the row: it is asked again, and it still counts for tonight.
+                self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?",
+                                (mine[0].error, req.key))
+                self.db.commit()
+                out["no_answer"] += 1
+                in_a_row += 1
+                if in_a_row >= LOCAL_NO_ANSWERS_IN_A_ROW:
+                    why = (f"the model server gave no answer {in_a_row} times in a row: "
+                           "the rest wait for the next tick")
+                    break
+                continue
+            in_a_row = 0
+            out["answered"] += 1
             self._take_one(mine[0], now, tz, out, {})
             self.db.commit()
         left = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]

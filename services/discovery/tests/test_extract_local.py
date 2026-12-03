@@ -462,6 +462,10 @@ def test_a_refused_endpoint_says_which_rule_refused_it():
 RUNS = """create table discovery_runs (
   id integer primary key autoincrement, source_key text not null, city text not null, trigger text not null,
   started_at text not null, finished_at text, cost_micro_usd integer not null default 0)"""
+ALERTS = """create table discovery_alerts (
+  id integer primary key autoincrement, key text not null, severity text not null, kind text not null,
+  message text not null, detail text, first_at text, last_at text, times integer not null default 1,
+  resolved_at text, notified_at text)"""
 
 
 def sqlite_scheduler(monkeypatch, tmp_path, city, provider, at: datetime = NOW):
@@ -470,6 +474,7 @@ def sqlite_scheduler(monkeypatch, tmp_path, city, provider, at: datetime = NOW):
     monkeypatch.setattr(schedule_mod, "LiveWriter", lambda store, city: SimpleNamespace(controls={}))
     store = Store()
     store.db.execute(RUNS)
+    store.db.execute(ALERTS)
     clock = Clock(at)
     s = Scheduler(city, store, SimpleNamespace(), OptOutList(), LOCAL, tmp_path,
                   notifier=Notifier(tmp_path / "alerts.log", webhook=""), clock=clock, provider=provider)
@@ -647,32 +652,188 @@ def _raise(exc):
     return go
 
 
-def test_a_slow_or_failing_endpoint_fails_that_page_and_the_night_goes_on(src):
+def test_a_slow_or_failing_endpoint_leaves_that_page_and_the_night_goes_on(src):
     pages = saved_pages()[:6]
     endpoint = FakeEndpoint.for_pages(pages)
     endpoint.answers[data_of(pages[0][2])] = _raise(TimeoutError("timed out"))
     endpoint.answers[data_of(pages[1][2])] = _raise(ConnectionRefusedError(111, "Connection refused"))
-    endpoint.answers[data_of(pages[2][2])] = lambda: Response(url=ENDPOINT, status=503, text="loading model")
-    endpoint.answers[data_of(pages[3][2])] = _raise(RuntimeError("anything at all"))
-    endpoint.answers[data_of(pages[4][2])] = lambda: Response(url=ENDPOINT, status=302, text="",
+    endpoint.answers[data_of(pages[2][2])] = lambda: Response(url=ENDPOINT, status=302, text="",
                                                                location="https://elsewhere.example/v1")
+    endpoint.answers[data_of(pages[3][2])] = lambda: Response(url=ENDPOINT, status=503, text="loading model")
+    endpoint.answers[data_of(pages[4][2])] = _raise(RuntimeError("anything at all"))
     store = Store()
     ex = zero_money_extractor(store, reader(endpoint, timeout=7.5), allowance())
     for _, url, text, _ in pages:
         ex.read_text(src, url, text, NOW)
     out = ex.flush(NOW, NAIROBI)  # no exception
     assert len(endpoint.calls) == 6 and all(c.timeout == 7.5 for c in endpoint.calls)  # the per-page limit, every call
-    assert out["submitted"] == 6 and out["no_reading"] == 5 and out["done"] == 1
+    assert out["submitted"] == 6 and out["no_answer"] == 4 and out["no_reading"] == 1 and out["done"] == 1
     by = {r["url"]: r for r in rows(store)}
-    assert [by[p[1]]["status"] for p in pages] == ["failed"] * 5 + ["done"]
+    assert [by[p[1]]["status"] for p in pages] == ["pending", "pending", "failed", "pending", "pending", "done"]
     assert "TimeoutError" in by[pages[0][1]]["error"] and "ConnectionRefusedError" in by[pages[1][1]]["error"]
-    assert "HTTP 503" in by[pages[2][1]]["error"] and "HTTP 302" in by[pages[4][1]]["error"]
-    assert all(r["cost_micro_usd"] == 0 and r["input"] is None for r in by.values())
-    # A failed page is not read into anything, and it is not asked again on the next tick.
+    assert "HTTP 503" in by[pages[3][1]]["error"] and "HTTP 302" in by[pages[2][1]]["error"]
+    assert all(r["cost_micro_usd"] == 0 for r in by.values())
+    assert by[pages[2][1]]["input"] is None and by[pages[5][1]]["input"] is None
+    # A page with no answer is not read into anything yet.
     assert ex.read_text(src, pages[0][1], pages[0][2], NOW) == []
-    assert ex.flush(NOW, NAIROBI)["submitted"] == 0 and len(endpoint.calls) == 6
-    # Failed pages count against the night's cap too: the server did the work.
+    # Every page sent counts against the night's cap, put back or not.
     assert local_pages_sent(store.db, WINDOW[0]) == 6
+
+
+# ------------------------------------------------------------------ no answer from the model server
+
+
+def _status(code: int):
+    return lambda: Response(url=ENDPOINT, status=code, text="")
+
+
+class Down(FakeEndpoint):
+    """Refuses every call while `down` is true."""
+
+    down = True
+
+    def __call__(self, url, headers, body, timeout):
+        resp = super().__call__(url, headers, body, timeout)
+        if self.down:
+            raise ConnectionRefusedError(111, "Connection refused")
+        return resp
+
+
+def many_pages(n: int):
+    return [("", f"https://a.example/{i}", f"Live band this Friday 8pm, entry KES {500 + i}", None) for i in range(n)]
+
+
+def night_scheduler(monkeypatch, tmp_path, city, endpoint, cap):
+    city.local_reader.nightly_page_cap = cap
+    provider, _ = local_provider(city.local_reader, post=endpoint)
+    return sqlite_scheduler(monkeypatch, tmp_path, city, provider)
+
+
+def tick(s, clock, at):
+    clock.t = at
+    s.extractor = s._make_extractor(CompanyBudget(at.date(), 0))
+    return s._flush_model()
+
+
+def alerts(s):
+    return [dict(zip(r.keys(), list(r))) for r in s.db.execute(
+        "select key, severity, kind, resolved_at, times from discovery_alerts order by id").fetchall()]
+
+
+def asked(endpoint) -> list[str]:
+    return [c.body["messages"][1]["content"] for c in endpoint.calls]
+
+
+def test_a_server_that_refuses_gets_three_pages_a_tick_and_none_fails(monkeypatch, tmp_path, city, src):
+    endpoint = Down()
+    s, clock = night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
+    s.extractor = s._make_extractor(CompanyBudget(NOW.date(), 0))
+    queue_pages(s, src, many_pages(30), NOW)
+    out = tick(s, clock, NOW)
+    assert out["submitted"] == 3 == out["no_answer"] == len(endpoint.calls) and out["no_reading"] == 0
+    assert count(s.store, "pending") == 30 and count(s.store, "failed") == 0
+    assert out["waiting_local"] == 30 and "no answer" in out["local_stopped"]
+
+
+@pytest.mark.parametrize("how", [_raise(TimeoutError("timed out")), _raise(RuntimeError("transport")), _status(503)])
+def test_no_answer_puts_the_row_back_with_its_mark_and_text(src, how):
+    text = "Live band this Friday 8pm, entry KES 500"
+    store = Store()
+    ex = zero_money_extractor(store, reader(FakeEndpoint({data_of(text): how})), allowance())
+    ex.read_text(src, "https://a.example/x", text, NOW)
+    out = ex.flush(NOW, NAIROBI)
+    row = rows(store)[0]
+    assert out["no_answer"] == 1 and out["no_reading"] == 0
+    assert row["status"] == "pending" and row["batch_id"].startswith(LOCAL_BATCH_PREFIX)
+    assert row["input"] == queued_text(text) and row["error"]
+
+
+@pytest.mark.parametrize("how", [
+    _status(400), _status(404), _status(302),
+    lambda: Response(url=ENDPOINT, status=200, text="<html>"),
+    lambda: Response(url=ENDPOINT, status=200, text=json.dumps({"choices": []})),
+])
+def test_an_answer_that_cannot_be_used_still_fails_the_page(src, how):
+    text = "Live band this Friday 8pm, entry KES 500"
+    store = Store()
+    ex = zero_money_extractor(store, reader(FakeEndpoint({data_of(text): how})), allowance())
+    ex.read_text(src, "https://a.example/x", text, NOW)
+    out = ex.flush(NOW, NAIROBI)
+    row = rows(store)[0]
+    assert row["status"] == "failed" and row["input"] is None
+    assert out["no_reading"] == 1 and out["no_answer"] == 0
+
+
+def test_pages_put_back_are_read_when_the_server_returns_within_the_cap(monkeypatch, tmp_path, city, src):
+    endpoint = Down()
+    s, clock = night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=5)
+    s.extractor = s._make_extractor(CompanyBudget(NOW.date(), 0))
+    queue_pages(s, src, many_pages(8), NOW)
+    tick(s, clock, NOW)
+    endpoint.down = False
+    out = tick(s, clock, NOW + timedelta(minutes=15))
+    # Two never tried (the cap's last two), then the three put back: five pages tonight, no sixth.
+    assert out["done"] == 5 and count(s.store, "done") == 5 and count(s.store, "pending") == 3
+    assert len(set(asked(endpoint))) == 5 and local_pages_sent(s.db, WINDOW[0]) == 5
+    assert set(asked(endpoint)[3:5]).isdisjoint(asked(endpoint)[:3])
+    assert set(asked(endpoint)[5:]) == set(asked(endpoint)[:3])
+
+
+def test_a_good_answer_resets_the_count_of_no_answers(src):
+    pages = many_pages(7)
+    endpoint = FakeEndpoint({data_of(pages[i][2]): _status(503) for i in (0, 1, 3, 4)})
+    store = Store()
+    ex = zero_money_extractor(store, reader(endpoint), allowance())
+    for _, url, text, _ in pages:
+        ex.read_text(src, url, text, NOW)
+    out = ex.flush(NOW, NAIROBI)
+    assert len(endpoint.calls) == 7 and out["no_answer"] == 4 and out["done"] == 3 and "local_stopped" not in out
+
+
+def test_three_pages_that_always_time_out_do_not_starve_the_rest(monkeypatch, tmp_path, city, src):
+    pages = many_pages(8)
+    endpoint = FakeEndpoint({data_of(pages[i][2]): _raise(TimeoutError()) for i in range(3)})
+    s, clock = night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
+    s.extractor = s._make_extractor(CompanyBudget(NOW.date(), 0))
+    queue_pages(s, src, pages, NOW)
+    assert tick(s, clock, NOW)["done"] == 0
+    assert tick(s, clock, NOW + timedelta(minutes=15))["done"] == 5
+    assert count(s.store, "done") == 5 and count(s.store, "pending") == 3
+
+
+@pytest.mark.parametrize("second_tick", [NOW + timedelta(minutes=15), NOW + timedelta(days=1)])
+def test_no_night_sends_more_than_the_cap_of_different_pages(monkeypatch, tmp_path, city, src, second_tick):
+    endpoint = Down()
+    s, clock = night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=4)
+    s.extractor = s._make_extractor(CompanyBudget(NOW.date(), 0))
+    queue_pages(s, src, many_pages(12), NOW)
+    nights: dict = {}
+    for at in (NOW, NOW + timedelta(minutes=5), second_tick, second_tick + timedelta(minutes=15)):
+        before = len(endpoint.calls)
+        tick(s, clock, at)
+        nights.setdefault(at.date(), set()).update(asked(endpoint)[before:])
+    assert all(len(pages) == 4 for pages in nights.values()), nights
+    assert count(s.store, "failed") == 0
+
+
+def test_one_alert_while_the_server_gives_no_answer_and_it_clears_on_an_answer(monkeypatch, tmp_path, city, src):
+    endpoint = Down()
+    s, clock = night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
+    s.extractor = s._make_extractor(CompanyBudget(NOW.date(), 0))
+    queue_pages(s, src, many_pages(10), NOW)
+    tick(s, clock, NOW)
+    tick(s, clock, NOW + timedelta(minutes=15))
+    [a] = alerts(s)
+    assert a["key"] == "local_reader_silent:nairobi" and a["severity"] == "warn" and a["times"] == 2
+    assert a["resolved_at"] is None
+    tick(s, clock, datetime(2026, 12, 3, 9, 0, tzinfo=NAIROBI))  # nothing sent: the alert stays
+    assert alerts(s)[0]["resolved_at"] is None
+    endpoint.down = False
+    tick(s, clock, NOW + timedelta(days=1))
+    [a] = alerts(s)
+    assert a["resolved_at"] is not None
+
+# ------------------------------------------------------------------ answers that cannot be used
 
 
 def test_an_answer_that_is_not_json_or_has_the_wrong_shape_publishes_nothing_and_stops_nothing(src):

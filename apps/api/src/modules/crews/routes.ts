@@ -46,6 +46,33 @@ export async function canInvite(tx: Tx, inviter: string, invitee: string): Promi
   return !!r?.ok;
 }
 
+/**
+ * A Plan for a whole Crew: who of the Crew's members an organiser may invite, and whether they may at all.
+ * The Crew is the organiser's say about these people, so its members skip `canInvite`; only an active
+ * account and no block between the two count. A member who fails either is left out, and the Plan is
+ * still made. Only an organiser who is in the Crew by hand (or owns it) gets this: someone who came in
+ * by a forwarded link must not pull the whole Crew into their own Plan (review 1, major 1).
+ * Returns null when the organiser is not in the Crew, "link_joiner" when they may not, otherwise the
+ * other members (`members`) and those of them to invite (`invite`).
+ */
+export async function crewPlanInvitees(tx: Tx, crewId: string, organiser: string):
+  Promise<{ members: string[]; invite: string[] } | null | "link_joiner"> {
+  const members = await tx<{ userId: string; joinedVia: string | null; role: string }[]>`
+    select m.user_id, m.joined_via, m.role from public.crew_members m join public.crews c on c.id = m.crew_id
+     where m.crew_id = ${crewId} and c.deleted_at is null order by m.joined_at, m.user_id`;
+  const me = members.find((m) => m.userId === organiser);
+  if (!me) return null;
+  if (me.joinedVia === "link" && me.role !== "owner") return "link_joiner";
+  const others = members.filter((m) => m.userId !== organiser).map((m) => m.userId);
+  if (others.length === 0) return { members: [], invite: [] };
+  const ok = await tx<{ id: string }[]>`
+    select u.id from public.users u
+     where u.id = any(${others}::uuid[]) and u.status = 'active' and u.deleted_at is null
+       and not private.is_blocked_between(${organiser}::uuid, u.id)`;
+  const okIds = new Set(ok.map((r) => r.id));
+  return { members: others, invite: others.filter((id) => okIds.has(id)) };
+}
+
 async function ownerOf(tx: Tx, crewId: string, userId: string): Promise<void> {
   const [r] = await tx<{ role: string }[]>`
     select m.role from public.crew_members m join public.crews c on c.id = m.crew_id

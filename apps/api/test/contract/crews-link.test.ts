@@ -264,6 +264,116 @@ describe("crew link: joining by link is not 'someone you know' (review 1, major 
   });
 });
 
+describe("crew link: a Plan for the whole Crew (review 2, finding 1)", () => {
+  const planWindow = { proposedWindow: { start: "2099-01-01T18:00:00Z", end: "2099-01-01T20:00:00Z" }, planDate: "2099-01-01" };
+
+  async function planMembers(planId: string): Promise<string[]> {
+    const rows = await env.admin.sql<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${planId}`;
+    return rows.map((r) => r.userId).sort();
+  }
+  async function plansBy(organiser: Person): Promise<number> {
+    const [r] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plans where organiser_id = ${organiser.userId}`;
+    return r!.n;
+  }
+  /** A Crew with its owner, one member added by hand and `joiners` people who joined by the link. */
+  async function mixedCrew(joiners: number) {
+    const owner = await signIn(env);
+    const handAdded = await signIn(env);
+    const crew = await crewOf(owner);
+    await env.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew.id}, ${handAdded.userId}, 'member')`;
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    const linked: Person[] = [];
+    for (let i = 0; i < joiners; i++) {
+      const p = await signIn(env);
+      await p.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+      linked.push(p);
+    }
+    return { owner, handAdded, crew, linked };
+  }
+
+  it("a Plan for the whole Crew includes people who joined by link", async () => {
+    const { owner, handAdded, crew, linked } = await mixedCrew(2);
+    const everyone = [owner, handAdded, ...linked].map((p) => p.userId).sort();
+
+    // The owner's Plan for the Crew invites everyone, link joiners too.
+    const byOwner = (await owner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, crewId: crew.id } })).plan;
+    expect(await planMembers(byOwner.id)).toEqual(everyone);
+    const states = await env.admin.sql<{ userId: string; state: string }[]>`
+      select user_id, state from public.plan_members where plan_id = ${byOwner.id} and user_id <> ${owner.userId}`;
+    expect(states.every((s) => s.state === "invited")).toBe(true);
+    const [note] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications where user_id = ${linked[0]!.userId} and type = 'plan_invite'
+         and payload ->> 'planId' = ${byOwner.id}`;
+    expect(note!.n).toBe(1);
+
+    // A member added by hand may start one too.
+    const byHand = (await handAdded.client.call("createPlan", { body: { occasion: "drinks", ...planWindow, crewId: crew.id } })).plan;
+    expect(await planMembers(byHand.id)).toEqual(everyone);
+  });
+
+  it("a blocked pair is skipped and the Plan is still made", async () => {
+    const { owner, handAdded, crew, linked } = await mixedCrew(3);
+    const [fine, blockedByOwner, blocksOwner] = linked as [Person, Person, Person];
+    // Blocks made after they joined: the owner blocked one, another blocked the owner.
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id)
+                        values (${owner.userId}, ${blockedByOwner.userId}), (${blocksOwner.userId}, ${owner.userId})`;
+
+    const { plan } = await owner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, crewId: crew.id } });
+    expect(await planMembers(plan.id)).toEqual([owner, handAdded, fine].map((p) => p.userId).sort());
+
+    // Naming a blocked Crew member by hand as well still leaves them out, and the Plan is made.
+    const again = await owner.client.call("createPlan", {
+      body: { occasion: "drinks", ...planWindow, crewId: crew.id, memberIds: [blockedByOwner.userId] } });
+    expect(await planMembers(again.plan.id)).toEqual([owner, handAdded, fine].map((p) => p.userId).sort());
+    const [notes] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications where user_id = any(${[blockedByOwner.userId, blocksOwner.userId]}::uuid[])
+         and type = 'plan_invite'`;
+    expect(notes!.n).toBe(0);
+  });
+
+  it("a link joiner cannot start a whole-Crew Plan", async () => {
+    const { owner, crew, linked } = await mixedCrew(1);
+    const joiner = linked[0]!;
+    const err = await expectApiError(joiner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, crewId: crew.id } }), 403);
+    expect(err.message).toBe("Ask the Crew's owner to start a Plan for everyone, or pick people yourself.");
+    expect(await plansBy(joiner)).toBe(0);
+    // Someone outside the Crew still gets "No such Crew."
+    const outsider = await signIn(env);
+    await expectApiError(outsider.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, crewId: crew.id } }), 404);
+
+    // A link joiner who becomes the owner (the owner left) may.
+    const solo = await crewOf(owner, "Solo");
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: solo.id } });
+    await joiner.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    const third = await signIn(env);
+    await third.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    await owner.client.call("removeCrewMember", { params: { crewId: solo.id, userId: owner.userId } });
+    expect((await joiner.client.call("getCrew", { params: { crewId: solo.id } })).crew.myRole).toBe("owner");
+    const { plan } = await joiner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, crewId: solo.id } });
+    expect(await planMembers(plan.id)).toEqual([joiner.userId, third.userId].sort());
+  });
+
+  it("memberIds keep the full invite check", async () => {
+    const { owner, crew, linked } = await mixedCrew(1);
+    const joiner = linked[0]!;
+    const stranger = await signIn(env);
+
+    // A stranger next to the Crew: refused, and no Plan is made.
+    await expectApiError(owner.client.call("createPlan", {
+      body: { occasion: "dinner", ...planWindow, crewId: crew.id, memberIds: [stranger.userId] } }), 400);
+    expect(await plansBy(owner)).toBe(0);
+    // The link joiner picked by hand, without the Crew: the full check, which a Crew by link does not pass.
+    await expectApiError(owner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, memberIds: [joiner.userId] } }), 400);
+    expect(await plansBy(owner)).toBe(0);
+    // The same person picked by hand inside a whole-Crew Plan is one of the Crew: fine.
+    const { plan } = await owner.client.call("createPlan", {
+      body: { occasion: "dinner", ...planWindow, crewId: crew.id, memberIds: [joiner.userId] } });
+    expect(await planMembers(plan.id)).toContain(joiner.userId);
+    // Adding people to a Plan later keeps the full check too.
+    await expectApiError(owner.client.call("addPlanMembers", { params: { planId: plan.id }, body: { userIds: [stranger.userId] } }), 400);
+  });
+});
+
 describe("crew link: a removed person cannot rejoin (review 1, major 2)", () => {
   it("a removed person cannot rejoin with the same code", async () => {
     const owner = await signIn(env);

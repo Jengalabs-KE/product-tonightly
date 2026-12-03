@@ -105,13 +105,12 @@ test.describe("guest plan page v2", () => {
     await expect(page.getByTestId("coming")).toContainText("You're coming");
   });
 
-  test("a locked plan shows It's on, and takes in or can't, not votes", async ({ page }) => {
+  test("a locked plan shows It's on, with no in/can't or vote buttons (the API refuses them)", async ({ page }) => {
     await page.goto(LOCKED);
     await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
     await expect(page.getByText("Saffron Yard")).toBeVisible();
-    await page.getByRole("button", { name: "I'm coming" }).click();
-    await expect(page.getByTestId("coming")).toContainText("You're coming");
-    await expect(page.getByTestId("who-in")).toBeVisible();
+    await expect(page.getByTestId("answers-closed")).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm coming|I can't make it/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
   });
 

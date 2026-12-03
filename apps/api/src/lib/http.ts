@@ -38,7 +38,21 @@ export function handler<N extends RouteName>(_name: N, fn: Handler<N>): Handler<
   return fn;
 }
 
+/**
+ * The guest web site calls the API from its own server, so every guest would share one address.
+ * Its server may say whose browser it is for guest routes only, and only with the shared secret
+ * (GUEST_SITE_SECRET, set on both sides). Without a secret on the API this is off.
+ */
+export function guestSiteIp(c: Context, secret: string | undefined = process.env.GUEST_SITE_SECRET): string | null {
+  if (!secret || !c.req.path.startsWith("/guest/plans/")) return null;
+  if (!safeEqual(c.req.header("x-guest-site-secret") ?? "", secret)) return null;
+  const ip = c.req.header("x-guest-client-ip")?.trim().slice(0, 64);
+  return ip || null;
+}
+
 export function callerIp(c: Context, trustProxy: boolean): string {
+  const fromSite = guestSiteIp(c);
+  if (fromSite) return fromSite;
   if (trustProxy) {
     // Our proxy appends the address it saw; anything to its left was written by the caller.
     const xff = c.req.header("x-forwarded-for");

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
-import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
+import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, isOpenStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { closesLine, heroMeta, heroTitle, leadingPhoto } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
 import { Frame } from "./Frame";
@@ -223,7 +223,14 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
         ) : (
           <p className="pg-sub">{heroMeta(card)}</p>
         )}
-        <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
+        {/* The API takes in or out only while the plan is gathering or voting; after that the buttons would only fail. */}
+        {isOpenStatus(card.status) ? (
+          <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
+        ) : (
+          <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
+            Answers are closed. {card.you?.state === "out" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
+          </p>
+        )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
         {card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (

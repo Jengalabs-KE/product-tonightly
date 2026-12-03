@@ -73,7 +73,7 @@ createServer(async (req, res) => {
     return send(res, 201, { token: t, card: cardOf(code, plan, guest) });
   }
   if (!g) return error(res, 401, "guest_token_invalid");
-  if (!open && action !== "answer") return error(res, 409, "plan_closed");
+  if (!open) return error(res, 409, "plan_closed");
   if (action === "vote" && req.method === "PUT") {
     if (!plan.places.some((p) => p.pitchId === body?.pitchId)) return error(res, 400, "bad_request");
     g.pick = body.value === "in" ? body.pitchId : null;

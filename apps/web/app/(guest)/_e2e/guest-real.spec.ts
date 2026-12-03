@@ -79,6 +79,9 @@ test.describe("guest page on the real routes (mock off)", () => {
     await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
     await expect(page.getByText("Test Kitchen One")).toBeVisible();
     await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
+    // The real API refuses in/out on a decided plan (409 plan_closed), so the page offers no such button.
+    await expect(page.getByTestId("answers-closed")).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm coming|I can't make it/ })).toHaveCount(0);
   });
 
   test("a full plan says so when a friend taps I'm in", async ({ page }) => {

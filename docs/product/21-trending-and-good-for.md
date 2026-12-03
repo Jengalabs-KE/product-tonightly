@@ -304,14 +304,20 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | `trend` | Window and rank, if the item was on a list |
 | `alternates` | Up to 2 more place ids from the same answer, each with its own reasons |
 | `hardLimits` | **Server only.** The kinds applied (`allergy`, `diet`, `faith`, `age`, `budget`) are kept in the server's row for the draft check and are never returned: not by `GET /handoffs/:handoffId`, not in `GET /me/data-export`, not in the booking, the venue request or any reply. In a Plan of 2 or 3 a list of kinds would tell the crew one member's faith, diet or budget. The booking agent does not read this field; it re-reads each member's limits itself (see "What the booking agent must do") |
-| `partySize`, `slot` | From the request or the Plan |
+| `partySize`, `slot` | Set by the client in `POST /handoffs`, then checked against the request or the Plan (below). With no `slot`, the first open time in the request's window |
 | `occasionLine` | "It's a birthday." when the request carries an occasion. In the draft by default; the organiser can remove it before Send (decision 26) |
-| `createdBy`, `planId` | The organiser; the Plan, if any |
+| `createdBy`, `planId` | The caller, who must own the run or organise the Plan; the Plan, if any |
 | `expiresAt` | 30 minutes after it was written. After that the app checks afresh and writes a new one |
 
 ### How it is written
 
-`POST /handoffs` (`pbp68`) takes `{ runId, itemId }` or `{ planId, itemId }`. The server re-runs `find_things` with the stored parsed request, finds the item, and copies its card. If the item is no longer in the answer (ended, closed, over a limit), it refuses with the reason. The client sends no reason, chip or rank.
+`POST /handoffs` (`pbp68`) takes `{ runId, itemId, partySize, slot? }` or `{ planId, itemId, partySize?, slot? }`. It needs a signed-in account. **`partySize` and `slot` are the only fields a client sets besides the ids.** The server re-runs `find_things` with the stored parsed request, with the checked `partySize` as its `groupSize`, finds the item, and copies its card. If the item is no longer in the answer (ended, closed, over a limit), it refuses with the reason. The client sends no reason, chip, rank or limit.
+
+**Who may use a run or a Plan.**
+- **A run belongs to the caller.** A signed-in run is the caller's when its owner is the caller. A run made signed out belongs to that browser session (a secret session key, never in a URL or a reply). **At sign-in or sign-up the server claims the session's runs once:** it sets their owner to the new account and clears the session key, so a second account on the same device finds nothing, and a run is never claimed twice. Unclaimed signed-out runs expire after 24 hours. Any other run, whoever's it is, is refused as "not found", so nobody can copy another person's parsed request into their own hand-off.
+- **A Plan needs its organiser.** `planId` is accepted only when the caller is that Plan's organiser, the Plan is open, and the item was picked for it or is in its answer. A member who is not the organiser is refused ("only the organiser can send a request"); they can suggest. The organiser is the `createdBy` of the hand-off.
+- **Party size and slot are checked, not trusted.** `partySize` is a whole number from 1 up to the largest group the item takes and, when the request names a group size or the Plan a head count, it must be in the range the request or Plan allows (a request of "8" admits 8 only; a Plan admits 1 to the number of people "in" plus guests the organiser added). `slot` must be inside the request's window (doc `20`) and when the item is open. With a Plan and no `partySize`, the Plan's count is used. If a check fails the route refuses with the reason and writes nothing.
+- **Required tests, `pbp68`:** another account's run, an unclaimed session's run from a different session, a non-organiser's Plan, a claimed run claimed again, an out-of-range `partySize` and a `slot` outside the window are each refused and write no hand-off; a run made signed out is accepted once after sign-in, with the party size asked after sign-in.
 
 ### What the booking agent must do (`pbp69`)
 
@@ -445,7 +451,8 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `GET /staff/good-for/sample`, `POST /staff/good-for/sample/:sampleId` | **New.** The weekly 50 and their verdicts; precision per family | As above | `pbp51` |
 | `GET /staff/trending`, `POST /staff/trending/:entryId/decision` (`pltrend`) | **Changed.** Show the window lists and the jump hold | As built | `pbp33` |
 | `POST /staff/trending/booked-out-optouts`, `DELETE /staff/trending/booked-out-optouts/:placeId` | **New.** A venue's opt-out of the booked-out line | Staff: ops, founder | `pbp34` |
-| `POST /handoffs` | **New.** Part 8 | Members | `pbp68` |
+| `POST /handoffs` | **New.** Part 8. Body `{ runId, itemId, partySize, slot? }` or `{ planId, itemId, partySize?, slot? }`; `partySize` and `slot` are the only client-set fields and are checked against the request or Plan. The run must be the caller's (or the caller's session's, claimed once at sign-in); a Plan needs its organiser. Anything else is refused as not found | Members | `pbp68` |
+| Sign-in and sign-up (built) | **Changed.** Claim the session's signed-out runs once (part 8) | Anyone | `pbp68` |
 | `GET /handoffs/:handoffId` | **New.** Your own hand-off; another person's or an ended one is refused. Never returns `hardLimits` (part 8; test in the `handoffs` row) | Members | `pbp68` |
 | `POST /handoffs/:handoffId/booking-draft` | **New.** The booking agent's draft from the hand-off (or from one of its alternates). The approval and send routes are unchanged | Members | `pbp69` |
 | `POST /takes`, `PATCH /takes/:takeId` | **Unchanged.** The chip row writes tag slugs into `tags`, which already takes shared slugs | Members | `pbp58` |
@@ -557,7 +564,7 @@ expiresAt: 18:34
 **A4. Swahili, signed out, then signed in.** A visitor on the web, Thursday 10 Dec, 20:00: "kitu ya familia weekend hii, nje" ("something for the family this weekend, outside").
 - Request: `window: weekend`, `filters: { setting: outdoor, goodFor: [families] }`, `where: city`. Signed out: no personal reason.
 - Cards: the garden market at "Bustani" (event; Families and Outdoor, both Fact; "Free" as a price, not as a chip; no booking button), Karura Forest walk (thing to do; Families and Outdoor from its fields; a walk-in), "Bustani" garden restaurant (place; Families Strong).
-- She taps **Book a table** on "Bustani". A booking needs an account, so she signs in. The party size is asked (4). Only then is the hand-off written, from the same request with `groupSize: 4`.
+- The run behind these cards was made signed out, so it belongs to her browser session. She taps **Book a table** on "Bustani". A booking needs an account, so she signs in. At sign-in the server claims that session's runs once: the run is now hers. The app asks the party size (4). It calls `POST /handoffs` with `{ runId, itemId: Bustani, partySize: 4 }` (no `slot`; the request's weekend window and "Bustani"'s opening hours are used). The server checks the run is hers, that 4 is a whole number from 1 to the largest group "Bustani" takes (the request names no size, so no narrower range applies), then writes the hand-off from the same request with `groupSize: 4`. Had a different account on the same device tried the same `runId`, it would be refused as not found.
 - After sign-in her own "Why this?" shows "2 friends saved this" (her personalisation is on). The hand-off still holds only "Good for families", "Open till 16:00", "Good for outdoor" and "Checked 2 hours ago on the venue page". The market and the forest walk make no hand-off: events open the seller's page and things to do their own link.
 
 ## Self-check

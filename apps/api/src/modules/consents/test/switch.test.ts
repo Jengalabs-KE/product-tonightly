@@ -19,15 +19,18 @@ interface Call {
 /** A tagged-template function like postgres.js's `tx`. It answers the insert and the consent read. */
 function fakeTx(opts: { consentRows?: { granted: boolean }[] } = {}) {
   const calls: Call[] = [];
+  const inserted: { granted: boolean }[] = [];
   const tx = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
     calls.push({ text, values });
     if (/^insert into public\.consents/.test(text)) {
       const [, type, granted, wordingVersion, surface] = values as [string, string, boolean, string, string];
+      inserted.unshift({ granted });
       return [{ type, granted, wordingVersion, surface, at: new Date(0) }];
     }
     if (/^select type, granted, wording_version, surface, at from public\.consents/.test(text)) {
-      return (opts.consentRows ?? []).map((r) => ({ type: "location", wordingVersion: "v1", surface: "test", at: new Date(0), ...r }));
+      // Stored answers win when given (a newer answer from another request); else what this tx inserted.
+      return (opts.consentRows ?? inserted).map((r) => ({ type: "location", wordingVersion: "v1", surface: "test", at: new Date(0), ...r }));
     }
     return [];
   }) as unknown as import("../../../lib/db").Tx;
@@ -49,8 +52,8 @@ function fakeDb(tx: import("../../../lib/db").Tx) {
   return { db, seen };
 }
 
-async function record(type: string, granted: boolean, userId = ME) {
-  const { tx, calls } = fakeTx();
+async function record(type: string, granted: boolean, userId = ME, consentRows?: { granted: boolean }[]) {
+  const { tx, calls } = fakeTx({ consentRows });
   const { db } = fakeDb(tx);
   const out = await consentHandlers.recordConsent!({
     deps: { db },
@@ -68,7 +71,7 @@ describe("personalisation copy", () => {
     expect(personalisationCopy(undefined)).toBe(false);
   });
 
-  it("latest answer decides", async () => {
+  it("each request writes the copy for its own answer", async () => {
     const table: { answers: boolean[]; copy: boolean }[] = [
       { answers: [], copy: false },
       { answers: [true], copy: true },
@@ -91,13 +94,22 @@ describe("personalisation copy", () => {
     }
   });
 
-  it("withdrawal writes the copy", async () => {
+  it("the copy follows the latest stored answer, not the row just inserted", async () => {
+    // This request says yes, but a newer stored answer (another request) is no: the copy is false.
+    const a = await record("personalisation", true, ME, [{ granted: false }]);
+    expect(onTasteProfiles(a.calls).at(-1)!.values[0]).toBe(false);
+    const b = await record("personalisation", false, ME, [{ granted: true }]);
+    expect(onTasteProfiles(b.calls).at(-1)!.values[0]).toBe(true);
+  });
+
+  it("the person's answers are locked, then read, before the copy is written (one fake tx saw all)", async () => {
     const { calls, out } = await record("personalisation", false);
     const texts = calls.map((c) => c.text);
+    const lockAt = texts.findIndex((t) => t.startsWith("select pg_advisory_xact_lock"));
     const insertAt = texts.findIndex((t) => t.startsWith("insert into public.consents"));
+    const readAt = texts.findIndex((t) => t.startsWith("select type, granted"));
     const updateAt = texts.findIndex((t) => t.startsWith("update public.taste_profiles"));
-    expect(insertAt).toBe(0);
-    expect(updateAt).toBe(1); // right after the insert, on the same tx (one fake tx saw both)
+    expect([lockAt, insertAt, readAt, updateAt]).toEqual([0, 1, 2, 3]);
     expect(calls[updateAt]!.values[0]).toBe(false);
     expect(out).toMatchObject({ consent: { type: "personalisation", granted: false } });
   });
@@ -106,6 +118,11 @@ describe("personalisation copy", () => {
     const { calls } = await record("personalisation", true);
     expect(onTasteProfiles(calls)).toHaveLength(1);
     expect(onTasteProfiles(calls)[0]!.values[0]).toBe(true);
+  });
+
+  it("other types take no lock", async () => {
+    const { calls } = await record("location", false);
+    expect(calls.some((c) => c.text.includes("pg_advisory_xact_lock"))).toBe(false);
   });
 
   it("other types leave the copy", async () => {
@@ -198,6 +215,128 @@ describe("location gate", () => {
         expect(out).toEqual(before);
       }
     }
+  });
+});
+
+describe("location gate: a chosen point is not a device position", () => {
+  const base = { city: "nairobi", lat: -1.26, lng: 36.8 };
+
+  it("location off keeps an area or map_pick point", () => {
+    for (const pointFrom of ["area", "map_pick"]) {
+      for (const location of [false] as const) {
+        const out = gateWhere({ ...base, pointFrom }, { location });
+        expect(out, pointFrom).toEqual(base);
+      }
+    }
+  });
+
+  it("location off or never answered drops a device or unmarked point", () => {
+    // "Never answered" reads as `location: false` in viewerSwitches (tested below).
+    for (const w of [{ ...base, pointFrom: "device" }, { ...base }, { ...base, pointFrom: undefined }, { ...base, pointFrom: "gps" }]) {
+      const out = gateWhere(w, { location: false });
+      expect("lat" in out || "lng" in out, JSON.stringify(w)).toBe(false);
+      expect(out.city).toBe("nairobi");
+    }
+  });
+
+  it("location yes and signed out pass every point; the marker is never passed on", () => {
+    for (const pointFrom of ["device", "area", "map_pick", undefined]) {
+      for (const location of [true, null] as const) {
+        const out = gateWhere({ ...base, pointFrom }, { location });
+        expect(out).toEqual(base);
+        expect("pointFrom" in out).toBe(false);
+      }
+    }
+    expect("pointFrom" in gateWhere({ ...base, pointFrom: "area" }, { location: false })).toBe(false);
+    expect("pointFrom" in gateWhere({ ...base, pointFrom: "device" }, { location: false })).toBe(false);
+  });
+});
+
+describe("search and getFeed handlers: what reaches ranking", () => {
+  const calls: { kind: string; viewer: unknown; req: Record<string, unknown> }[] = [];
+  let discoveryHandlers: typeof import("../../places/discovery").discoveryHandlers;
+
+  beforeEach(async () => {
+    calls.length = 0;
+    vi.resetModules();
+    vi.doMock("../../../../../../packages/ranking/src/index", () => ({
+      HashingEmbedder: class {},
+      createRanking: () => ({
+        search: async (viewer: unknown, req: Record<string, unknown>) => {
+          calls.push({ kind: "search", viewer, req });
+          return { results: [] };
+        },
+        feed: async (viewer: unknown, _feed: string, req: Record<string, unknown>) => {
+          calls.push({ kind: "feed", viewer, req });
+          return { items: [] };
+        },
+      }),
+    }));
+    ({ discoveryHandlers } = await import("../../places/discovery"));
+  });
+  afterEach(() => {
+    vi.doUnmock("../../../../../../packages/ranking/src/index");
+    vi.resetModules();
+  });
+
+  async function run(which: "search" | "getFeed", query: Record<string, unknown>, answer: boolean | null, signedIn = true) {
+    const { tx } = fakeTx({ consentRows: answer === null ? [] : [{ granted: answer }] });
+    const { db } = fakeDb(tx);
+    const deps = { db, limiter: { hit: async () => undefined } };
+    await discoveryHandlers[which]!({
+      deps,
+      auth: signedIn ? { userId: ME } : null,
+      params: { feed: "nearby" },
+      query,
+    } as never);
+    return calls.at(-1)!;
+  }
+
+  for (const which of ["search", "getFeed"] as const) {
+    it(`${which}: location no plus area or map_pick keeps lat and lng`, async () => {
+      for (const pointFrom of ["area", "map_pick"]) {
+        for (const answer of [false, null]) {
+          const c = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, answer);
+          expect(c.req, `${pointFrom} ${answer}`).toMatchObject({ lat: -1.26, lng: 36.8 });
+        }
+      }
+    });
+
+    it(`${which}: location no or unanswered plus a device or unmarked point drops lat and lng`, async () => {
+      for (const q of [{ lat: -1.26, lng: 36.8, pointFrom: "device" }, { lat: -1.26, lng: 36.8 }]) {
+        for (const answer of [false, null]) {
+          const c = await run(which, q, answer);
+          expect(c.req.lat).toBeUndefined();
+          expect(c.req.lng).toBeUndefined();
+        }
+      }
+    });
+
+    it(`${which}: location yes and signed out pass every point`, async () => {
+      for (const pointFrom of ["device", "area", "map_pick", undefined]) {
+        const yes = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, true);
+        expect(yes.req).toMatchObject({ lat: -1.26, lng: 36.8 });
+        const out = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, null, false);
+        expect(out.req).toMatchObject({ lat: -1.26, lng: 36.8 });
+        expect(out.viewer).toBeNull();
+      }
+    });
+
+    it(`${which}: the marker never reaches ranking`, async () => {
+      for (const pointFrom of ["device", "area", "map_pick"]) {
+        for (const answer of [true, false]) {
+          const c = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, answer);
+          expect(JSON.stringify(c.req)).not.toMatch(/pointFrom|map_pick|"area"|"device"/);
+        }
+      }
+    });
+  }
+
+  it("logs nothing, position included", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    await run("search", { lat: -1.26, lng: 36.8, pointFrom: "area" }, false);
+    await run("getFeed", { lat: -1.26, lng: 36.8, pointFrom: "device" }, false);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 });
 

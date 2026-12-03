@@ -74,7 +74,7 @@ export const discoveryHandlers: Handlers = {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
     // A position goes to ranking only with the location consent; it is used for this request only.
-    const pos = gateWhere({ lat: q.lat, lng: q.lng }, await viewerSwitches(deps.db, viewer));
+    const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
     const r = await rankingFor(deps)
       .search(viewer, {
         q: q.q,
@@ -111,7 +111,7 @@ export const discoveryHandlers: Handlers = {
   getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
-    const pos = gateWhere({ lat: q.lat, lng: q.lng }, await viewerSwitches(deps.db, viewer));
+    const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
     return rankingFor(deps)
       .feed(viewer, params.feed, {
         city: q.city,

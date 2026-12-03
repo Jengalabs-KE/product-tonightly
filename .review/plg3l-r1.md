@@ -22,5 +22,13 @@ What works: the swap order (concierge pick with no In, then own oldest, then nob
 11. [low] apps/api/src/modules/plans/list.ts:47 A pick with no suggester counts as a concierge pick. `pitched_by` is set to null when a user deletes their account (supabase/migrations/20261129000000_schema_v0.sql:152), so a departed friend's place with no In can be swapped out as if the concierge had added it. This matches the engine (engine.ts:193) and is probably fine; worth one line in the module comment.
 12. [low] apps/api/src/modules/plans/list.ts:128 With one or two places on the list, a single place over the cap is "more than half", so the ask can fire after the very first place. The once-per-Plan rule then uses up the only ask before the list is built. Fix: wait for at least 3 places (or say in the module comment why not).
 
-Tests: pending
+## Test runs (this session, cloud container, no database)
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done. `pnpm --filter @tonightly/huddle-engine --filter @tonightly/geo build`: done.
+- `pnpm --filter @tonightly/api typecheck`: clean (`tsc --noEmit`, no errors).
+- `pnpm --filter @tonightly/api lint`: clean (`eslint .`, no errors).
+- `TEST_DB_REUSE=1 pnpm --filter @tonightly/api exec vitest run test/contract/plans-list.test.ts -t "pure"`: `Tests  10 passed | 9 skipped (19)`.
+- **Not run (needs the database):** the 9 tests in `plans-list.test.ts` "through the API", and all of `apps/api/test/contract/plans-lifecycle.test.ts` (including the changed "the open vote: up to 6 places" assertion). Docker is installed but its daemon is not running here, so the Supabase stack that `apps/api/scripts/test-db.sh` needs cannot start. An attempt to run the lifecycle file gave `Tests  17 failed (17)`, every one `connect ECONNREFUSED 127.0.0.1:5432`: not run, not a code failure. These were read closely instead; finding 1 is what the reading found. They must run on `jenga-cloud` (or the Mac) before this part is proven.
+
+Tests: pass (typecheck, lint and the 10 database-free tests; the database tests were not run, and by reading 2 of them would fail, finding 1)
 Verdict: fix needed

@@ -16,12 +16,16 @@ import { toE164 } from "../../lib/phone";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
+  NAIROBI,
+  THING_KINDS,
   redactPII,
   type Category,
+  type CityTime,
   type Costed,
   type Diet,
   type EventQuery,
   type EventsSearch,
+  type FindThingsOptions,
   type HardLimits,
   type MapsTravel,
   type OpeningHours,
@@ -29,9 +33,29 @@ import {
   type PlaceQuery,
   type PlacesSearch,
   type QueueItem,
+  type ThingsSearch,
   type TonightEvent,
   type VerificationQueue,
 } from "./agents";
+// The Explore request, its windows and its cards. Imported by path until the agents entry point
+// (services/agents/src/index.ts) exports them.
+import {
+  ExploreRequestSchema,
+  eventCard,
+  exploreWindow,
+  limitOf,
+  openIn,
+  placeCard,
+  replyWindow,
+  slugOf,
+  withSources,
+  type DayPart,
+  type ExploreCard,
+  type ExploreReply,
+  type ExploreRequest,
+} from "../../../../../services/agents/src/finder/explore";
+import { SOFT_TAGS } from "../../../../../services/agents/src/finder/rules";
+import { cityTime } from "../../../../../services/agents/src/util/clock";
 
 const DIETS: Diet[] = ["vegetarian", "vegan", "halal", "gluten_free", "kosher"];
 const CATEGORY_SET = new Set(["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"]);
@@ -115,19 +139,40 @@ function dietKey(slug: string): Diet | undefined {
   return (DIETS as string[]).includes(s) ? (s as Diet) : undefined;
 }
 
-export class DbCatalog implements PlacesSearch, VerificationQueue {
+const KID_TAGS = ["kids", "family", "kid_friendly", "family_friendly", "playground"];
+const OUTDOOR_TAGS = ["outdoor", "outdoors", "garden", "rooftop", "terrace", "open_air", "picnic"];
+const NO_LIMITS: HardLimits = { diet: [], allergies: [], noAlcohol: false };
+const least = (...n: (number | undefined)[]) => {
+  const set = n.filter((x): x is number => x !== undefined);
+  return set.length ? Math.min(...set) : undefined;
+};
+
+/** What one pass of `find_things` looks at: the hours, the areas, and whether opening hours count. */
+interface ThingsPass {
+  from: Date;
+  to: Date;
+  parts: readonly DayPart[];
+  areas?: string[];
+  checkHours: boolean;
+  tonight: boolean;
+}
+
+export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue {
   private readonly ranking: Ranking;
+  private readonly now: () => Date;
   private areas: { at: number; city: string; rows: AreaRow[] } | null = null;
+  private zones = new Map<string, CityTime>();
   private sourceId: string | null = null;
 
   constructor(
     private readonly deps: Deps,
-    opts: { embedder?: EmbeddingProvider } = {},
+    opts: { embedder?: EmbeddingProvider; clock?: { now(): Date } } = {},
   ) {
     this.ranking = createRanking({
       db: { query: async (text, values) => ({ rows: await deps.db.service(null, (tx) => tx.unsafe(text, (values ?? []) as never[])) as never[] }) },
       embedder: opts.embedder,
     });
+    this.now = () => opts.clock?.now() ?? new Date();
   }
 
   /** B25's search as it is, for callers that need more than the finder's shapes (Tilly picks). */
@@ -366,6 +411,119 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
       });
   }
 
+  /** The full record behind an event card. */
+  async getEvent(id: string): Promise<TonightEvent | undefined> {
+    return (await this.eventsByIds([id]))[0];
+  }
+
+  // ---------- find_things ----------
+
+  /** The city's own time zone, from the cities table. Nairobi time when the city or its zone is not known. */
+  private async cityZone(city: string): Promise<CityTime> {
+    const hit = this.zones.get(city);
+    if (hit) return hit;
+    let tz: CityTime = NAIROBI;
+    try {
+      const [row] = await this.deps.db.service(null, (tx) => tx<{ timeZone: string | null }[]>`select c.time_zone from public.cities c where c.slug = ${city}`);
+      if (row?.timeZone) tz = cityTime(city, row.timeZone);
+    } catch {
+      tz = NAIROBI;
+    }
+    this.zones.set(city, tz);
+    return tz;
+  }
+
+  /** The request's area slugs ("upper_hill") as the names our areas carry. An unknown slug stays as it is, and finds nothing. */
+  private async areaNames(slugs: string[], city: string): Promise<string[]> {
+    const rows = await this.areaRows(city);
+    return slugs.map((s) => rows.find((a) => slugOf(a.name) === s || a.aliases.some((x) => slugOf(x) === s))?.name ?? s);
+  }
+
+  /**
+   * `find_things` on our own data: the one Explore request in, cards with their sources out.
+   *
+   * SEAM: `ranking.explore()` replaces the body of this method (plan rows pex30 and pex35).
+   * Until it is built, the answer comes from the two searches above with the shared Explore window,
+   * so it holds places and events only: no things to do, no personal order and no personal reason.
+   */
+  async findThings(request: ExploreRequest, opts: FindThingsOptions = {}): Promise<ExploreReply> {
+    const req = ExploreRequestSchema.parse(request);
+    const city = req.city.replace(/_/g, "-");
+    const tz = await this.cityZone(city);
+    const now = this.now();
+    const w = exploreWindow(req, now, tz);
+    const areas = typeof req.where === "object" && "areas" in req.where ? await this.areaNames(req.where.areas, city) : undefined;
+    const leftOut: Record<string, number> = {};
+    const found = await this.things(req, city, tz, { from: w.start, to: w.end, parts: req.dayParts ?? [], areas, checkHours: true, tonight: w.window === "tonight" }, opts, leftOut);
+    const cards = found.slice(0, limitOf(req));
+    const reply: ExploreReply = { window: replyWindow(w, tz), personalised: false, where: req.where, cards, leftOut };
+    if (!cards.length) {
+      // The closest things: the same kinds and categories, any area, the next two weeks.
+      const wide = { from: new Date(now.getTime() - 12 * 3600_000), to: new Date(now.getTime() + 14 * 86_400_000), parts: [], checkHours: false, tonight: false };
+      const closest = req.categories.length ? (await this.things(req, city, tz, wide, opts, {})).slice(0, limitOf(req)) : [];
+      reply.empty = { closest, sentence: closest.length ? "I couldn't find that. These are the closest things." : "I couldn't find that. Try another area or day." };
+    }
+    return reply;
+  }
+
+  /** Places and events for one pass, as cards. A card with no source is counted and left out. */
+  private async things(req: ExploreRequest, city: string, tz: CityTime, w: ThingsPass, opts: FindThingsOptions, leftOut: Record<string, number>): Promise<ExploreCard[]> {
+    const f = req.filters;
+    const top = req.categories.filter((c) => CATEGORY_SET.has(c)) as Category[];
+    const tags = req.categories.filter((c) => !CATEGORY_SET.has(c) && !(THING_KINDS as readonly string[]).includes(c) && !SOFT_TAGS.includes(c));
+    // The request's price and age count as limits too, so the search drops what clearly fails.
+    const limits: HardLimits = {
+      ...(opts.limits ?? NO_LIMITS),
+      budgetMaxKes: least(opts.limits?.budgetMaxKes, f.pricePerHeadMax),
+      ageYears: least(opts.limits?.ageYears, f.minAge),
+    };
+    const priced = (price: number | undefined) => !(f.free && price !== 0) && !(f.pricePerHeadMax !== undefined && price !== undefined && price > f.pricePerHeadMax);
+    const set = (outdoor: boolean) => !f.setting || (f.setting === "outdoor") === outdoor;
+    const inParts = (c: ExploreCard) => !w.parts.length || !c.dayParts.length || c.dayParts.some((p) => w.parts.includes(p));
+    const sourced = (c: ExploreCard) => {
+      if (withSources([c]).kept.length) return true;
+      leftOut.no_source = (leftOut.no_source ?? 0) + 1;
+      return false;
+    };
+
+    const places: ExploreCard[] = [];
+    if (req.kinds.includes("place")) {
+      const res = await this.search({ city, categories: top.length ? top : undefined, tags: tags.length ? tags : undefined, areas: w.areas, limits, limit: 40 });
+      for (const p of res.data) {
+        if (f.groupSize && f.groupSize >= 10 && (p.capacity === undefined || p.capacity < f.groupSize)) continue;
+        // Unknown hours are not "closed": the place stays, and the finder adds the caution.
+        if (w.checkHours && p.hours.length && !openIn(p.hours, w.from, w.to, tz)) continue;
+        if (!priced(p.avgSpendKes) || (f.minAge !== undefined && p.ageMin !== undefined && f.minAge < p.ageMin)) continue;
+        if (f.kids && (p.alcoholFocus || !(p.category === "family" || p.tags.some((t) => KID_TAGS.includes(t))))) continue;
+        if (!set(p.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && p.booking.kind === "walk_in")) continue;
+        const card = placeCard(p, w.from, w.to, tz);
+        if (inParts(card) && sourced(card)) places.push(card);
+      }
+    }
+
+    const events: ExploreCard[] = [];
+    if (req.kinds.includes("event")) {
+      const res = await this.searchEvents({ city, from: w.from.toISOString(), to: w.to.toISOString(), categories: top.length ? top : undefined, tags: tags.length ? tags : undefined, areas: w.areas, limit: 40 });
+      for (const e of res.data) {
+        if (!priced(e.priceMinKes) || (limits.ageYears !== undefined && e.ageMin !== undefined && limits.ageYears < e.ageMin)) continue;
+        if (limits.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > limits.budgetMaxKes) continue;
+        if (f.kids && !(e.category === "family" || e.tags.some((t) => KID_TAGS.includes(t)))) continue;
+        if (!set(e.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && !e.ticketUrl)) continue;
+        const card = eventCard(e, tz);
+        if (inParts(card) && sourced(card)) events.push(card);
+      }
+    }
+
+    // Tonight: events first, and none is left out for a place. Otherwise the two take turns.
+    if (w.tonight) return [...events, ...places];
+    const out: ExploreCard[] = [];
+    for (let i = 0; i < Math.max(places.length, events.length); i++) {
+      if (places[i]) out.push(places[i]!);
+      if (events[i]) out.push(events[i]!);
+    }
+    return out;
+  }
+
   // ---------- write-backs ----------
 
   private async tillySource(): Promise<string> {
@@ -447,7 +605,7 @@ function strip<T extends Record<string, unknown>>(o: T): Record<string, unknown>
 
 /** Events search as its own object (the finder's tool belt has `places` and `events`). */
 export function eventsOf(c: DbCatalog): EventsSearch {
-  return { search: (q) => c.searchEvents(q), findByTitle: (city, t, d) => c.findByTitle(city, t, d) };
+  return { search: (q) => c.searchEvents(q), get: (id) => c.getEvent(id), findByTitle: (city, t, d) => c.findByTitle(city, t, d) };
 }
 
 /** Directions are a plain map link the person opens; no maps key and nothing stored. */

@@ -86,14 +86,16 @@ export type WhyLineProps = {
   shared?: boolean;
   /** Personal reasons show only when this is true and the screen is not shared. Left out, it counts as off. */
   personalised?: boolean;
+  /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
+  locationOn?: boolean;
 };
 
 const WHY_VISIBLE = 20;
 
 /** At most two short reasons, then "Why this?". */
-export function WhyLine({ reasons, onWhy, shared, personalised }: WhyLineProps) {
+export function WhyLine({ reasons, onWhy, shared, personalised, locationOn }: WhyLineProps) {
   const c = useTheme().colors;
-  const shown = shownReasons(reasons, { shared, personalised }).slice(0, MAX_CARD_REASONS);
+  const shown = shownReasons(reasons, { shared, personalised, locationOn }).slice(0, MAX_CARD_REASONS);
   return (
     <View style={{ gap: 2 }}>
       {shown.map((r, i) => (
@@ -159,17 +161,19 @@ export type WhySheetProps = {
   personalisationHelp?: string;
   /** Left out, it counts as shared: no personal reason and no switch. */
   shared?: boolean;
+  /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
+  locationOn?: boolean;
   /** Draw in place, for the gallery. */
   inline?: boolean;
 };
 
 /** Every reason, each source with its link and check time, "Not for me", and the personalisation switch. */
 export function WhySheet({
-  open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, inline,
+  open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, locationOn, inline,
   personalisationLabel = PERSONALISATION_LABEL, personalisationHelp = PERSONALISATION_HELP,
 }: WhySheetProps) {
   const c = useTheme().colors;
-  const shown = shownReasons(reasons, { shared, personalised });
+  const shown = shownReasons(reasons, { shared, personalised, locationOn });
   return (
     <Sheet open={open} title="Why this?" onClose={onClose} inline={inline}>
       <View style={{ gap: 18 }}>

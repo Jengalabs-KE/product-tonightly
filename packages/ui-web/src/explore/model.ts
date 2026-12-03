@@ -66,15 +66,28 @@ export type ExploreSource = { name: string; href?: string; checked?: string };
 /** The most reasons a card shows. */
 export const MAX_CARD_REASONS = 2;
 
+/** The one reason that follows the location consent, not personalisation (spec part 4). */
+export const LOCATION_REASON_CODE = "distance.minutes";
+
 /**
  * The reasons that may be shown. A sensitive fact is dropped. A personal reason is dropped on a shared
- * screen (a plan, a shared link, a group vote) and when personalisation is off. Both fail closed: a caller
- * that does not say "not shared" and "personalised" gets no personal reason.
+ * screen (a plan, a shared link, a group vote) and when personalisation is off. "distance.minutes" follows
+ * the location setting alone: it shows when the screen is not shared and location is on, whatever
+ * personalisation says. All of it fails closed: a caller that does not say "not shared", "personalised" and
+ * "locationOn" gets no personal reason.
  */
-export function shownReasons(reasons: readonly ExploreReason[], opts: { shared?: boolean; personalised?: boolean } = {}): ExploreReason[] {
-  const { shared = true, personalised = false } = opts;
+export function shownReasons(
+  reasons: readonly ExploreReason[],
+  opts: { shared?: boolean; personalised?: boolean; locationOn?: boolean } = {},
+): ExploreReason[] {
+  const { shared = true, personalised = false, locationOn = false } = opts;
   const personalOk = shared === false && personalised === true;
-  return reasons.filter((r) => !r.sensitive && (personalOk || !isPersonalReason(r)));
+  const locationOk = shared === false && locationOn === true;
+  return reasons.filter((r) => {
+    if (r.sensitive) return false;
+    if (r.code === LOCATION_REASON_CODE) return locationOk;
+    return personalOk || !isPersonalReason(r);
+  });
 }
 
 /** A link out is only ever http or https. Anything else (javascript:, data:, tel:, an app link) gives no link. */

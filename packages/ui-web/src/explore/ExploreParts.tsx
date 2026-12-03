@@ -90,13 +90,15 @@ export type WhyLineProps = {
   shared?: boolean;
   /** Personal reasons show only when this is true and the screen is not shared. Left out, it counts as off. */
   personalised?: boolean;
+  /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
+  locationOn?: boolean;
 };
 
 const dot: CSSProperties = { flex: "none", width: 5, height: 5, borderRadius: "50%", marginTop: "0.5rem", background: "var(--primary-text)" };
 
 /** At most two short reasons, then "Why this?". */
-export function WhyLine({ reasons, onWhy, shared, personalised }: WhyLineProps) {
-  const shown = shownReasons(reasons, { shared, personalised }).slice(0, MAX_CARD_REASONS);
+export function WhyLine({ reasons, onWhy, shared, personalised, locationOn }: WhyLineProps) {
+  const shown = shownReasons(reasons, { shared, personalised, locationOn }).slice(0, MAX_CARD_REASONS);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.125rem", alignItems: "flex-start" }}>
       {shown.map((r, i) => (
@@ -156,16 +158,18 @@ export type WhySheetProps = {
   personalisationHelp?: string;
   /** Left out, it counts as shared: no personal reason and no switch. */
   shared?: boolean;
+  /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
+  locationOn?: boolean;
   /** Draw in place, for the gallery. */
   inline?: boolean;
 };
 
 /** Every reason, each source with its link and check time, "Not for me", and the personalisation switch. */
 export function WhySheet({
-  open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, inline,
+  open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, locationOn, inline,
   personalisationLabel = PERSONALISATION_LABEL, personalisationHelp = PERSONALISATION_HELP,
 }: WhySheetProps) {
-  const shown = shownReasons(reasons, { shared, personalised });
+  const shown = shownReasons(reasons, { shared, personalised, locationOn });
   return (
     <Sheet open={open} title="Why this?" onClose={onClose} inline={inline}>
       <div style={{ display: "flex", flexDirection: "column", gap: "1.125rem" }}>

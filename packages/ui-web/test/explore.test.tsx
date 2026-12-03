@@ -121,12 +121,15 @@ describe("why line", () => {
     expect(shownReasons(SAMPLE_REASONS, { ...mine, personalised: false }).map((r) => r.text)).not.toContain("You saved 4 rooftop bars");
   });
   it("the code decides what is personal: the reply sends no flag", () => {
-    for (const code of ["taste.saved_similar", "taste.been_before", "taste.follows", "taste.matches", "taste.asked", "friends.going", "friends.saved", "distance.minutes"]) {
+    for (const code of ["taste.saved_similar", "taste.been_before", "taste.follows", "taste.matches", "taste.asked", "friends.going", "friends.saved"]) {
       expect(isPersonalReason({ code, text: "x" }), code).toBe(true);
       expect(shownReasons([{ code, text: "x" }], { shared: true, personalised: true }), code).toHaveLength(0);
       expect(shownReasons([{ code, text: "x" }], { shared: false, personalised: false }), code).toHaveLength(0);
       expect(shownReasons([{ code, text: "x" }], { shared: false, personalised: true }), code).toHaveLength(1);
+      // location alone never shows a taste or friends reason
+      expect(shownReasons([{ code, text: "x" }], { shared: false, personalised: false, locationOn: true }), code).toHaveLength(0);
     }
+    expect(isPersonalReason({ code: "distance.minutes", text: "x" })).toBe(true);
     for (const code of PUBLIC_REASON_CODES) expect(isPersonalReason({ code, text: "x" }), code).toBe(false);
     expect(PUBLIC_REASON_CODES.size).toBe(19);
     expect(isPersonalReason({ code: "distance.area", text: "In Karen" })).toBe(false);
@@ -146,6 +149,48 @@ describe("why line", () => {
     themed(<WhyLine reasons={[SAMPLE_REASONS[2]!, SAMPLE_REASONS[0]!]} />);
     expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
     expect(screen.getByText("Open till 23:00")).toBeTruthy();
+  });
+  it("the distance reason follows the location setting alone, not personalisation", () => {
+    const d = [{ code: "distance.minutes", text: "9 minutes from you" }];
+    expect(shownReasons(d, { shared: false, personalised: false, locationOn: true })).toHaveLength(1);
+    expect(shownReasons(d, { shared: false, personalised: true, locationOn: true })).toHaveLength(1);
+    // location off or left out: hidden, whatever personalisation says
+    expect(shownReasons(d, { shared: false, personalised: true, locationOn: false })).toHaveLength(0);
+    expect(shownReasons(d, { shared: false, personalised: true })).toHaveLength(0);
+    expect(shownReasons(d, { shared: false })).toHaveLength(0);
+    // a shared screen, or "shared" left out: hidden even with location on
+    expect(shownReasons(d, { shared: true, personalised: true, locationOn: true })).toHaveLength(0);
+    expect(shownReasons(d, { personalised: true, locationOn: true })).toHaveLength(0);
+    // forged values do not count as on
+    for (const bad of [1, "true", "yes", {}, null]) {
+      const forged = { shared: false, personalised: true, locationOn: bad } as never;
+      expect(shownReasons(d, forged), String(bad)).toHaveLength(0);
+    }
+    expect(shownReasons(d, { shared: 0, locationOn: true } as never)).toHaveLength(0);
+    // a sensitive reason is never shown, a reason with no or an unknown code ignores the location setting
+    expect(shownReasons([{ code: "distance.minutes", text: "x", sensitive: true }], { shared: false, locationOn: true })).toHaveLength(0);
+    expect(shownReasons([{ text: "No code" }, { code: "something.else", text: "x" }], { shared: false, personalised: false, locationOn: true })).toHaveLength(0);
+  });
+  it("Ask 7: personalisation off, location on: the card reads Open till 02:00, then 9 minutes from you", () => {
+    const reasons = [
+      { code: "time.open_till", text: "Open till 02:00" },
+      { code: "distance.minutes", text: "9 minutes from you" },
+      { code: "taste.saved_similar", text: "You saved 4 rooftop bars" },
+    ];
+    themed(<WhyLine reasons={reasons} shared={false} personalised={false} locationOn />);
+    expect(screen.getByText("Open till 02:00")).toBeTruthy();
+    expect(screen.getByText("9 minutes from you")).toBeTruthy();
+    expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
+    expect(shownReasons(reasons, { shared: false, personalised: false, locationOn: true }).map((r) => r.text)).toEqual(["Open till 02:00", "9 minutes from you"]);
+  });
+  it("the why line hides the distance reason with location off, and on a shared screen", () => {
+    const reasons = [{ code: "time.open_till", text: "Open till 02:00" }, { code: "distance.minutes", text: "9 minutes from you" }];
+    const { unmount } = themed(<WhyLine reasons={reasons} shared={false} personalised />);
+    expect(screen.queryByText("9 minutes from you")).toBeNull();
+    unmount();
+    themed(<WhyLine reasons={reasons} shared personalised locationOn />);
+    expect(screen.queryByText("9 minutes from you")).toBeNull();
+    expect(screen.getByText("Open till 02:00")).toBeTruthy();
   });
   it("a link out is http or https only", () => {
     expect(safeHref("https://example.com/venue")).toBe("https://example.com/venue");
@@ -185,6 +230,17 @@ describe("why sheet", () => {
     expect(screen.queryByText("You saved 4 rooftop bars")).toBeNull();
     expect(screen.queryByText(/halal/)).toBeNull();
     expect(screen.getByText("Open till 23:00")).toBeTruthy();
+  });
+  it("the sheet shows the distance reason with location on and personalisation off, and not otherwise", () => {
+    const reasons = [{ code: "time.open_till", text: "Open till 02:00" }, { code: "distance.minutes", text: "9 minutes from you" }];
+    const { unmount } = themed(sheet({ reasons, personalised: false, locationOn: true }));
+    expect(screen.getByText("9 minutes from you")).toBeTruthy();
+    unmount();
+    const second = themed(sheet({ reasons, personalised: true }));
+    expect(screen.queryByText("9 minutes from you")).toBeNull();
+    second.unmount();
+    themed(sheet({ reasons, personalised: true, locationOn: true, shared: true }));
+    expect(screen.queryByText("9 minutes from you")).toBeNull();
   });
   it("on a shared screen, or with nothing said, there is no personal reason and no switch", () => {
     const { unmount } = themed(sheet({ shared: true }));

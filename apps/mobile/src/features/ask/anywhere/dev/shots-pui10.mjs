@@ -38,7 +38,12 @@ const load = Module.createRequire(import.meta.url);
 const { hubFake } = load("../../../explore/__tests__/hubFake.ts");
 const { b17World } = load("../../../me/__tests__/b17Fake.ts");
 const { fakePlanApi, CREW_ID, WANJIRU, OTIENO } = load("../../../plan/__tests__/fakePlanApi.ts");
-const { addDays, dayOf, isoAt } = load("../../../plan/logic/time.ts");
+
+// Nairobi has no daylight saving (+03:00). plan/logic/time.ts pulls in the UI kit, which node cannot load, so
+// the three small helpers the plan needs are written out here.
+const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const dayOf = (at) => new Date(at.getTime() + 3 * 3600000).toISOString().slice(0, 10);
+const isoAt = (day, minutes) => new Date(Date.parse(`${day}T00:00:00Z`) + (minutes - 180) * 60000).toISOString();
 
 const PORT = Number(process.env.PREVIEW_PORT ?? 5188);
 const DIST = resolve(process.env.PREVIEW_DIST ?? join(here, "../../../../../dist"));

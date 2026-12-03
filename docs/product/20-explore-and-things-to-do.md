@@ -380,7 +380,7 @@ Tilly's finder stays a **fixed pipeline with code-owned tools**, as built. The m
 | Does | Reads what the person shared: a link, a screenshot or a poster |
 | Input | One link, or one uploaded image (through the upload links that exist) |
 | Link | Read by our polite reader: schema.org markup first, then the page text as data. A refused host is not fetched (see above) |
-| Image | Read by a vision model, only once a model key exists. Until then: "I can't read images yet. Paste the link instead." |
+| Image | Read by a vision model, only once a model key exists. Until then: "I can't read images yet." Tilly then answers from what we know |
 | Output | One candidate place, event or thing to do, as `Unconfirmed`, with the person's share as its source ("Shared by you") |
 | Writes | The candidate through `queue_find`. The image is deleted after reading, as voice notes are |
 | Cost | One page, or one vision call within the person's $0.50 month |
@@ -590,7 +590,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Reasons:**
   - Carols event: "Starts at 19:00" · "New this week".
   - Game drive: "Good for a Saturday morning" · "Dry morning, good for outdoors".
-  - Ngong Hills hike: "Good for a Sunday morning" · "Takes groups of up to 20".
+  - Ngong Hills hike: "Good for a Sunday morning" · "Dry morning, good for outdoors".
   - "Bustani": "Open till 16:00" · "Matches your taste for brunch".
 - Holidays come from `city_holidays`; the 26th (Boxing Day) is already inside the weekend.
 
@@ -615,8 +615,8 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Reply:** "Today's daytime is over, so here's tonight." Cards: "Sky Deck" rooftop (place); a jazz night (event, 20:00); an escape room at "Locked In" (thing to do).
 - **Reasons:**
   - "Sky Deck": "Best at sunset, 18:38 today" · "11 minutes from you".
-  - Jazz night: "Starts at 20:00" · "You follow Alliance Jazz Nights".
-  - Escape room: "Open till 22:00" · "Takes groups of up to 6".
+  - Jazz night: "Starts at 20:00" · "Matches your taste for jazz".
+  - Escape room: "Open till 22:00" · "12 minutes from you".
 
 ### Ask 7: personalisation switched off
 
@@ -637,7 +637,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** (the "Tilly's picks" button on the Plan)
 - **Request:** `window: day`, `date: 2026-12-05`, `dayParts: [evening]`, all kinds, `where: city`, `filters: { groupSize: 6 }`, `for: { plan: <planId> }`.
 - **Tools:** `find_things`, through the pitch rules (at most 3 picks).
-- **Reply:** three pitches by Tilly: a go-karting session at "Kart Arena" (thing to do); a Nyama choma place, "Choma Yard" (place); a family-friendly open-air film night (event, 19:30). `leftOut: { groupSettings: 4 }`: "4 left out for the group's settings".
+- **Reply:** three pitches by Tilly: a go-karting session at "Kart Arena" (thing to do); a nyama choma place, "Choma Yard" (place); a family-friendly open-air film night (event, 19:30). `leftOut: { groupSettings: 4 }`: "4 left out for the group's settings".
 - **Reasons:**
   - Go-karting: "Good for a Saturday evening" · "Takes groups of up to 12".
   - "Choma Yard": "Open till 23:00" · "Checked 5 hours ago on the venue page".
@@ -650,7 +650,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** "is this on saturday?" plus a link to an Instagram post by a venue.
 - **Request:** `read_shared` gets the link. Instagram is a refused host, so it is not fetched. Tilly then sends `window: day`, `date: 2026-12-05`, all kinds, `where: city`, matched to the venue named in the link's account handle where it is in `social_accounts`.
 - **Tools:** `read_shared` (refused, nothing fetched); `find_things`; `social_recent` returns `skipped: not_enabled` (before Meta approval).
-- **Reply:** "I can't open that link. Send a screenshot instead. Here's what we know is on at 'Club Ngoma' on Saturday." Card: Saturday's Amapiano night at "Club Ngoma" (event, `Found`). When a screenshot is sent before a model key exists: "I can't read images yet. Paste the link instead."
+- **Reply:** "I can't open that link. Send a screenshot instead. Here's what we know is on at 'Club Ngoma' on Saturday." Card: Saturday's Amapiano night at "Club Ngoma" (event, `Found`). If they send a screenshot before a model key exists, Tilly says "I can't read images yet" and answers from what we know.
 - **Reasons:**
   - Amapiano night: "Starts at 22:00" · "Checked 6 hours ago on the ticket page".
 
@@ -662,8 +662,9 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Tools:** `find_things` (empty); no `web_search` (no live Asks left); `queue_find` logs a demand signal (the parsed request only).
 - **Reply:** `empty` is set. "I couldn't find a salsa class on Thursday morning in Karen. Closest: a Saturday morning class in Lavington, or a Thursday evening salsa night in Westlands. I've used today's live searches, so this is from what we already know." "Tell me when one shows up" appears later (alerts, V1).
 - **Reasons:**
-  - Saturday class in Lavington: "Good for a Saturday morning" · "Takes about 1 hour, done by 11:00" is not used (it is not now); it shows "Good for a Saturday morning" · "Under your KES 1,000 a head" only if a budget was given, else "New this week".
-  - Thursday evening salsa night: "Starts at 19:30" · "In Westlands" is not used (the person picked Karen); it shows "Starts at 19:30" · "Checked 2 hours ago on the venue page".
+  - Saturday class in Lavington: "Good for a Saturday morning" · "New this week".
+  - Thursday evening salsa night: "Starts at 19:30" · "Checked 2 hours ago on the venue page".
+- "In Westlands" is not used: the person picked Karen, and `distance.area` names only the area they picked.
 
 ## Open points for the founder
 

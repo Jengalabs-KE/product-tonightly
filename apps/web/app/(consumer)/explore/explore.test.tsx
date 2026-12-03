@@ -65,6 +65,9 @@ function parts(html: string) {
   return i < 0 ? { card: html, sheet: "" } : { card: html.slice(0, i), sheet: html.slice(i) };
 }
 
+/** A paragraph opened inside a paragraph that is still open (not an svg path). */
+const NESTED_P = /<p(?:\s[^>]*)?>(?:(?!<\/p>).)*<p[\s>]/;
+
 const s = (patch: Partial<ExploreState> = {}): ExploreState => ({ when: DEFAULT_WHEN, date: null, kinds: [], view: "list", ...patch });
 
 beforeEach(() => {
@@ -615,6 +618,15 @@ describe("failing and loading", () => {
     const html = renderToStaticMarkup(<ExploreLoading />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('role="status"');
+    // Found in a real browser: a paragraph inside a paragraph breaks the page when it loads.
+    expect(html).not.toMatch(NESTED_P);
+    expect("<p><span>a</span><p>b</p></p>").toMatch(NESTED_P);
+    expect('<p>a</p><path d="1"></path><p class="x">b</p>').not.toMatch(NESTED_P);
+  });
+
+  it("no page state nests a paragraph in a paragraph", async () => {
+    const pages = [await page({ when: "weekend" }), await page({ when: "weekend", view: "map" }), await page({ when: "day", date: "2026-12-15" }), await page({ when: "today" }, at(5, 18))];
+    for (const p of [...pages.map((x) => x.html), drawCard("fx-a1", true)]) expect(NESTED_P.test(p)).toBe(false);
   });
 
   it("a weather line is shown only when the reply has one", async () => {

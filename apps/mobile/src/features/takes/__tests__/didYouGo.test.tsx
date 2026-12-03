@@ -8,7 +8,7 @@ import { router } from "@/src/shell/__tests__/setup";
 import { b17Harness } from "../../me/__tests__/harness";
 import { PLACE, PLAN, take } from "../../me/__tests__/b17Fake";
 import { DidYouGoCard } from "../DidYouGo";
-import { askLine, askSub, makeDidYouGoClient, type DidYouGoAsk } from "../didYouGo";
+import { askLine, askSub, makeDidYouGoClient, type DidYouGoAsk } from "../didYouGoClient";
 import { PlanTake } from "../PlanTake";
 import { photoSrc } from "../photos";
 import { TakeBlock } from "../TakeBlock";

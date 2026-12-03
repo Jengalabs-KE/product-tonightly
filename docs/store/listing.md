@@ -100,7 +100,7 @@ FIND SOMETHING GOOD
 - Explore places and events around Nairobi.
 - Search for a place or an event.
 - Save places and events for later.
-- Read Takes: short reviews from people who went.
+- Read Takes: short reviews from people on Plansy. A Visited mark shows who checked in.
 
 ASK TILLY
 Tilly is our AI helper. Type what you want, like "rooftop for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
@@ -139,8 +139,6 @@ Welcome to Plansy, the first version.
 - Ask Tilly, our AI helper, for ideas by typing.
 - Share Takes: short reviews of where you went.
 - On the night, tap "We're here" and "Home safe", and square up the bill.
-
-Tell us what you think from the app. We read everything.
 ```
 
 #### [apple.category]
@@ -200,7 +198,7 @@ FIND SOMETHING GOOD
 - Explore places and events around Nairobi.
 - Search for a place or an event.
 - Save places and events for later.
-- Read Takes: short reviews from people who went.
+- Read Takes: short reviews from people on Plansy. A Visited mark shows who checked in.
 
 ASK TILLY
 Tilly is our AI helper. Type what you want, like "rooftop for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
@@ -294,7 +292,7 @@ How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings value
 | Simulated gambling | None | None. |
 | Contests | None | None. |
 | Loot boxes | None | None. |
-| AI chat | Yes (say so in review notes) | Ask Tilly sends typed text to a third-party AI service. Apple has no row for it on the definitions page read. State it in review notes and in the in-app consent (5.1.2(i)). |
+| AI chat | Yes (say so in review notes) | Ask Tilly sends typed text to a third-party AI service. Apple has no row for it on the definitions page read. State it in review notes. The in-app consent (5.1.2(i)) and a line in the Ask screen saying Tilly is an AI are not built yet (checklist 5). |
 | In-app purchases | None | `apps/mobile` has no purchase code (searched `purchase`, `billing`, `storekit`, `stripe`, `revenuecat`). |
 
 Calculated rating will likely be 16+ or 18+ because of frequent alcohol references and user content.
@@ -329,11 +327,11 @@ Plansy helps a group decide what to do tonight. Friends start a plan, suggest pl
 
 Sign-in is by a code sent by SMS to a phone number. There is no password and no Google or Apple sign-in in this version.
 
-Reviewer login: TO CONFIRM: a fixed reviewer phone number and a fixed code that works from any country. The sign-in code system must accept it for reviewers. This is not built yet.
+Reviewer login: TO CONFIRM: a fixed reviewer phone number and a fixed code that works from any country; the sign-in code system must accept it for reviewers, and this is not built yet.
 
 Account deletion: TO CONFIRM: path in the app once it works (Settings, Privacy, Delete my account).
 
-Tilly: Tilly is an AI. What a person types to Tilly is sent to a third-party AI service (TO CONFIRM: provider) after the person agrees. Tilly can be wrong and says so.
+Tilly: Tilly is an AI. What a person types to Tilly is sent to a third-party AI service (TO CONFIRM: provider). TO CONFIRM: before submission the app must ask first and the Ask screen must say Tilly is an AI; today it does neither.
 
 User content: people can report a Take, a comment or a person from the app. TO CONFIRM: block and a published contact for reports.
 
@@ -351,8 +349,8 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 | 1 | Account deletion inside the app (Apple 5.1.1(v); Google) | not ready | App calls `POST /me/delete`, API serves `/me/account-deletion`: `apps/mobile/src/features/settings/Data.tsx:104`, `apps/api/src/modules/privacy/contract.ts:55` |
 | 2 | Account deletion web page that works without the app (Google; phone sign-up counts as an account) | not ready | `<site>/delete-account` does not exist: no page in `apps/site/src/pages/` |
 | 3 | User content: filter before posting, report, block, published contact (Apple 1.2) | not ready | Report a person, Take or comment works (`apps/mobile/src/features/takes/Report.tsx`). Block not served (`apps/mobile/src/features/me/data/routes.ts:90`). Report a place or event says "open soon" (`apps/mobile/src/features/place/sheets.tsx:208`). Contact not decided. Pre-post filter: check `apps/api/src/modules/takes/moderation.ts` |
-| 4 | Google: accept terms before posting, banned content defined, moderate | check | Community rules draft: `docs/legal/04-community-rules.md`. No terms-acceptance screen found in `apps/mobile/src/features/onboarding` |
-| 5 | AI chat: name the third-party AI and ask permission before the first send (Apple 5.1.2(i)) | not ready | Privacy notice says `[provider]` (`docs/legal/01-privacy-notice.md:100`). No consent card for Ask text found in `apps/mobile/src/features/ask` (only voice, in `apps/mobile/src/features/ask/voice/VoiceSheet.tsx`) |
+| 4 | Google: accept terms before posting, banned content defined, moderate | not ready | Community rules draft: `docs/legal/04-community-rules.md`. Nothing in `apps/mobile/src/features/onboarding` or `apps/mobile/src/features/takes/Composer.tsx` asks anyone to accept terms or community rules before posting a Take, comment or chat message |
+| 5 | AI chat: name the third-party AI, ask permission before the first send (Apple 5.1.2(i)), and say in the Ask screen that Tilly is an AI | not ready | Privacy notice says `[provider]` (`docs/legal/01-privacy-notice.md:100`). `ask()` in `apps/mobile/src/features/ask/AskScreen.tsx` sends at once and the example chips send on one tap; the only consent in Ask is for the microphone (`apps/mobile/src/features/ask/voice/VoiceSheet.tsx`). The Ask screen never calls Tilly an AI or says it can be wrong |
 | 6 | Google: AI output must not be offensive or deceptive | check | Tilly rules live in `services/agents`; no store-specific review done |
 | 7 | Sign in with Apple needed if Google sign-in is offered on iOS (Apple 4.8) | not ready | Google and Apple buttons exist but say "not switched on yet" (`apps/mobile/src/features/onboarding/__tests__/screens.test.tsx:65`). Hide them in the first release: they are also placeholders (row 17) |
 | 8 | Permission purpose texts (Apple); declare in Data safety (Google) | check | Texts exist in `apps/mobile/app.json` for contacts, location, microphone and photos. The microphone and contacts matching are not live (F13, F18), so remove those permissions or confirm the use before submission |
@@ -364,7 +362,7 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 | 14 | Build tools: Xcode 26 and iOS 26 SDK; Android 16 (API 36) | check | App uses Expo `~58.1.0` (`apps/mobile/package.json`). Confirm the target SDK on the first real build |
 | 15 | No stubs, placeholders or "coming soon" in the app (Apple 2.1) | not ready | Screens still show "coming soon" or "opens soon": F13 to F24 in section 1, for example `apps/mobile/src/features/settings/Account.tsx:148` |
 | 16 | Payments: digital features need in-app purchase; real-world tables and tickets use outside payment | ok | No purchase or payment code in `apps/mobile/src`; the copy promises no booking or payment |
-| 17 | Copy describes only what works | ok | Section 1: every "yes" row has status `works`; tested in `tests/unit/store-listing.test.ts` |
+| 17 | Copy describes only what works | ok | Section 1: every "yes" row has status `works`. Each copy sentence maps to a `works` row or to a short allow list of true sentences; tested in `tests/unit/store-listing.test.ts` |
 | 18 | Permanent app ID before first upload | not ready | `apps/mobile/app.json` still has `app.tonightly.dev`; decided: `com.jengalabs.plansy` |
 | 19 | Privacy policy URL works and covers the app | not ready | `<site>/privacy/app/` is being built by another part. The notice itself is a draft with blanks (`docs/legal/01-privacy-notice.md`) |
 | 20 | Name not already taken or infringing | check | Plansy trademark search open (decision 25) |
@@ -379,7 +377,7 @@ Blockers (the stores would reject the app today):
 1. Make in-app account deletion and data download work: the app and API use different paths (checklist 1, F22).
 2. Build and publish `<site>/delete-account`, a page that works without the app (checklist 2).
 3. Serve "block a person", and make reports about places and events work (checklist 3, F19, F21).
-4. Name the AI provider and ask permission before the first Ask is sent (checklist 5).
+4. Name the AI provider, ask permission before the first Ask is sent, and say in the Ask screen that Tilly is an AI (checklist 5).
 5. Switch on or hide Google and Apple sign-in buttons (checklist 7).
 6. Remove every "coming soon" and "opens soon" the user can see, or hide those screens (checklist 15).
 7. Give reviewers a fixed phone number and code, and a live API (checklist 13).
@@ -387,6 +385,8 @@ Blockers (the stores would reject the app today):
 9. Finish and publish the privacy notice and `<site>/privacy/app/` (checklist 19).
 10. Fill App Privacy labels and Data safety (checklist 9).
 11. Fix the date-of-birth mismatch (checklist 22).
+12. Ask people to accept the terms and community rules before they post a Take, comment or chat message (checklist 4).
+13. Remove the microphone and contacts permissions, or confirm their use, before submission (checklist 8).
 
 Values only Nilay can give:
 

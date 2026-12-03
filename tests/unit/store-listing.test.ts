@@ -86,6 +86,95 @@ function tableRows(text: string): string[][] {
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
+/** Prose fields: every sentence in them is a claim, so each is checked. */
+const CLAIM_FIELDS = [
+  "apple.subtitle",
+  "apple.promo",
+  "apple.description",
+  "apple.whatsnew",
+  "google.short",
+  "google.full",
+  "google.release_notes",
+  "review.notes",
+];
+
+/** Sentence -> the feature rows it relies on. Every row must be `works`. */
+const CLAIM_ROWS: Array<[RegExp, string[]]> = [
+  [/\bplan\b|share (one|a) link|\bjoin\b|what time suits/, ["F02"]],
+  [/\bvot|by swiping|suggest (a )?(places?|events?)|everyone suggest/, ["F03"]],
+  [/\bchat\b/, ["F04"]],
+  [/\bexplore\b|search for|search places/, ["F05"]],
+  [/\bsave\b/, ["F06"]],
+  [/\btakes?\b|visited mark/, ["F07"]],
+  [/\btilly\b/, ["F08"]],
+  [/we're here|home safe/, ["F09"]],
+  [/square up/, ["F10"]],
+  [/code sent (to your phone|by sms)/, ["F01"]],
+  [/\breport (a|an) (take|comment|person)/, ["F20"]],
+];
+
+/** True sentences with no feature row. Exact match after normalising. Never loosen a pattern: add the sentence here. */
+const ALLOW = new Set([
+  "what are we doing tonight?",
+  "plansy helps your group decide.",
+  "plansy helps a group decide what to do tonight.",
+  "decide tonight with friends",
+  "welcome to plansy, the first version.",
+  "plansy asks before it uses your location.",
+  "you can say no and still use the app.",
+  "plansy is for people aged 18 and over.",
+  "launching first in nairobi, kenya.",
+  "plansy is not the venue.",
+  "prices, times, door rules and bookings are the venue's.",
+  "there is no password and no google or apple sign-in in this version.",
+  "plansy takes no payments in this version.",
+  "bookings, tickets and prices are with the venue.",
+]);
+
+/** Claims the app cannot back. Run on every sentence that is not allow-listed. */
+const BANNED: RegExp[] = [
+  /\bbook/, /deposit/, /\bpay/, /\bbuy\b|ticket/, /voice/, /find friends/, /contacts/,
+  /\bdelete\b|delete your account/, /sign in with (google|apple)|google sign|apple sign/, /kiswahili/, /reminders/,
+  /feedback|tell us|what you think|we read/, /agree|consent/, /who went|people who went/, /location/,
+];
+
+/** Cuts `TO CONFIRM: ...` up to the end of its sentence. The text before it is still checked. */
+function stripConfirm(text: string): string {
+  return text.replace(/TO CONFIRM:[^.\n]*\.?/g, "");
+}
+
+function sentences(text: string): string[] {
+  return stripConfirm(text)
+    .split("\n")
+    .flatMap((l) => l.trim().replace(/^- /, "").split(/(?<=[.!?])\s+/))
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !/^[A-Z' ]+$/.test(s) && !/^[A-Za-z ]{1,24}:$/.test(s) && !/^\($/.test(s));
+}
+
+/** Returns one problem per bad sentence. Empty means clean. */
+function checkCopy(fields: Map<string, string>, status: Map<string, string>): string[] {
+  const problems: string[] = [];
+  for (const [key, text] of fields) {
+    for (const raw of sentences(text)) {
+      const s = raw.toLowerCase().replace(/\s+/g, " ");
+      if (ALLOW.has(s)) continue;
+      const hit = BANNED.find((b) => b.test(s));
+      if (hit) {
+        problems.push(`${key}: banned claim ${hit} in "${raw}"`);
+        continue;
+      }
+      const ids = new Set<string>();
+      for (const [re, rowIds] of CLAIM_ROWS) if (re.test(s)) rowIds.forEach((i) => ids.add(i));
+      if (ids.size === 0) {
+        problems.push(`${key}: no feature row or allow-list entry for "${raw}"`);
+        continue;
+      }
+      for (const id of ids) if (status.get(id) !== "works") problems.push(`${key}: "${raw}" relies on ${id}, which is not works`);
+    }
+  }
+  return problems;
+}
+
 describe("reading code", () => {
   it("fails when a marker is missing", () => {
     expect(() => readField(DOC, "apple.nonexistent")).toThrow(/marker missing/);
@@ -182,32 +271,71 @@ describe("feature table", () => {
     }
   });
 
-  it("every claimed feature is backed by a works row in the description copy (word check)", () => {
-    const text = `${readField(DOC, "apple.description")}\n${readField(DOC, "google.full")}`.toLowerCase();
-    // What the copy says -> the feature rows it relies on. A phrase here without a works row fails.
-    const claims: Array<[RegExp, string[]]> = [
-      [/start a plan/, ["F02"]],
-      [/vote/, ["F03"]],
-      [/chat inside the plan/, ["F04"]],
-      [/explore places and events/, ["F05"]],
-      [/save places and events/, ["F06"]],
-      [/takes/, ["F07"]],
-      [/tilly/, ["F08"]],
-      [/we're here|home safe/, ["F09"]],
-      [/square up/, ["F10"]],
-      [/code sent to your phone/, ["F01"]],
-    ];
-    const status = new Map(rows.map((r) => [r[0]!, r[2]!]));
-    for (const [re, ids] of claims) {
-      if (re.test(text)) for (const id of ids) expect(status.get(id), `${re} needs ${id}`).toBe("works");
+  const status = new Map(rows.map((r) => [r[0]!, r[2]!]));
+  const copy = () => new Map(CLAIM_FIELDS.map((k) => [k, readField(DOC, k)]));
+
+  it("every copy sentence in every claim field maps to a works row or the allow list", () => {
+    expect(checkCopy(copy(), status)).toEqual([]);
+  });
+
+  it("claim fields cover promo, short, review notes and all other prose fields", () => {
+    for (const k of ["apple.promo", "google.short", "review.notes", "apple.whatsnew", "google.release_notes", "apple.description", "google.full", "apple.subtitle"]) {
+      expect(CLAIM_FIELDS, k).toContain(k);
     }
   });
 
-  it("copy promises none of the features that are not works", () => {
-    const text = `${readField(DOC, "apple.description")}\n${readField(DOC, "google.full")}\n${readField(DOC, "apple.whatsnew")}\n${readField(DOC, "google.release_notes")}`.toLowerCase();
-    for (const bad of [/book(ing)? a table/, /buy tickets/, /voice/, /find friends/, /from your contacts/, /delete your account/, /google sign/, /apple sign/, /kiswahili/, /reminders/]) {
-      expect(text, String(bad)).not.toMatch(bad);
+  it("a sentence with no row and no allow-list entry fails", () => {
+    const m = copy();
+    m.set("apple.promo", "We have a great time together.");
+    expect(checkCopy(m, status).join("\n")).toMatch(/no feature row/);
+  });
+
+  it("a mapped sentence fails when its row is not works", () => {
+    const m = copy();
+    const s = new Map(status);
+    s.set("F02", "opens soon");
+    expect(checkCopy(m, s).join("\n")).toMatch(/F02/);
+  });
+
+  it("the reviewer's scratch sentences are caught in promo, short and review notes", () => {
+    for (const sentence of [
+      "Book a table, buy tickets, find friends from your contacts, use voice Ask.",
+      "Book tables and pay deposits in the app. Kiswahili inside. Sign in with Google.",
+    ]) {
+      for (const k of ["apple.promo", "google.short", "review.notes"]) {
+        const m = copy();
+        m.set(k, sentence);
+        expect(checkCopy(m, status).length, `${k}: ${sentence}`).toBeGreaterThan(0);
+      }
     }
+  });
+
+  for (const phrase of ["Book tables", "pay deposits", "tell us", "Tell us what you think", "after the person agrees", "people who went", "Send feedback"]) {
+    it(`"${phrase}" is caught in every claim field`, () => {
+      for (const k of CLAIM_FIELDS) {
+        const m = copy();
+        m.set(k, `Start a plan. ${phrase}.`);
+        expect(checkCopy(m, status).length, `${k}: ${phrase}`).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it("a TO CONFIRM sentence is not a claim, but the rest of the field still is", () => {
+    const m = copy();
+    m.set("review.notes", "Tilly: TO CONFIRM: a consent step before the first send.");
+    expect(checkCopy(m, status)).toEqual([]);
+    m.set("review.notes", "Tilly asks after the person agrees. TO CONFIRM: provider.");
+    expect(checkCopy(m, status).length).toBeGreaterThan(0);
+  });
+
+  it("review notes claim no AI consent step and no in-app AI or 'can be wrong' notice", () => {
+    const t = stripConfirm(readField(DOC, "review.notes"));
+    expect(t).not.toMatch(/agree|consent|permission|asks first/i);
+    expect(t).not.toMatch(/can be wrong|says so|the app (tells|says|shows)/i);
+  });
+
+  it("the what's new text promises no in-app feedback", () => {
+    expect(readField(DOC, "apple.whatsnew")).not.toMatch(/feedback|tell us|what you think|we read/i);
   });
 });
 
@@ -261,6 +389,26 @@ describe("rejection checklist", () => {
     for (const topic of ["account deletion", "user content", "ai", "sign in with apple", "permission", "privacy labels", "age rating", "child-safety", "reviewer login", "build tools", "stubs", "payments"]) {
       expect(text, topic).toContain(topic);
     }
+  });
+
+  it("row 4 (terms before posting) is not ready, with the evidence", () => {
+    const r = rows.find((x) => x[0] === "4")!;
+    expect(r[2]).toBe("not ready");
+    expect(r[3]).toMatch(/Composer\.tsx/);
+    expect(r[3]).toMatch(/accept terms or community rules/);
+  });
+
+  it("row 5 and blocker 4 both say the Ask screen must say Tilly is an AI", () => {
+    const r = rows.find((x) => x[0] === "5")!;
+    expect(r[2]).toBe("not ready");
+    const line = section(DOC, "8. Before submission").split("\n").find((l) => /^4\. /.test(l))!;
+    for (const t of [r[1]! + " " + r[3]!, line]) expect(t).toMatch(/say in the Ask screen that Tilly is an AI/);
+  });
+
+  it("section 8 lists terms before posting and the permissions action", () => {
+    const s = section(DOC, "8. Before submission");
+    expect(s).toMatch(/accept the terms and community rules before they post/);
+    expect(s).toMatch(/Remove the microphone and contacts permissions, or confirm their use/);
   });
 
   it("every file path cited as evidence exists", () => {

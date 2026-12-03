@@ -15,7 +15,7 @@ Majors: 1
 4. [minor] knowledge/research/2026-12-explore-source-facts.md:49 Row 13's terms cell leaves out lines that set the edge of the "yes": the copyright clause says "ALL RIGHTS RESERVED" and covers the owner's "information and material ... together with its arrangement"; the terms can change "at any time ... without notice"; and the page says "Last updated: 25 October 2026". Fix: say in the verdict "facts and links only: no copied text, pictures or whole lists", and record the "last updated" date so a later check can see a change.
 5. [low] knowledge/research/2026-12-explore-source-facts.md:25 The MET Norway row is right but leaves out rules that `pex33` will need: cut coordinates to at most 4 decimals (5 or more return HTTP 403 on new products), do not send requests on the hour, support gzip, and apps should call through our own server, not direct. The terms were last revised on 5 Nov 2026. Fix: add them to the limits cell.
 6. [low] knowledge/research/2026-12-explore-source-facts.md:60 Row 24 (Nairobi Now, proposed): the blog's newest post is dated 25 Apr 2026, more than seven months ago, with about seven posts in 2026. It is a slow source for a listing guide. Fix: say so in the row, so the founder can weigh it when he confirms the list.
-Tests: not run yet
+Tests: pass
 Verdict: fix needed
 ```
 
@@ -85,7 +85,11 @@ Licence, limit and [U] rows:
 
 ## Tests
 
-Not run yet. This first push holds the findings only.
+Run on this branch, whose note is the same as at 332f1284.
+
+- `timeout 900 python3 ops/tools/opscheck.py validate`: pass. Output: `OK: 8 data files checked, 0 problem(s)`.
+- `grep -c '^|' knowledge/research/2026-12-explore-source-facts.md`: 46, as the note states.
+- No `pnpm` check, database test or GitHub Action was run.
 
 ## Not checked
 

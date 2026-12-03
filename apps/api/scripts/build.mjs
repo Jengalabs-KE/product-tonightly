@@ -1,8 +1,9 @@
 // Bundles the API and the worker into dist/ (workspace TypeScript packages are bundled in).
 import { build } from "esbuild";
+import { ENTRIES } from "./entries.mjs";
 
 await build({
-  entryPoints: ["src/server.ts", "src/worker.ts"],
+  entryPoints: ENTRIES,
   outdir: "dist",
   bundle: true,
   platform: "node",

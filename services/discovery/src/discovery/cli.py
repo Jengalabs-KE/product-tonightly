@@ -76,7 +76,8 @@ def _setup(args):
     if fixtures:
         seed_history(store, checks, now)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
-                            sleep=(lambda s: None) if fixtures else __import__("time").sleep)
+                            sleep=(lambda s: None) if fixtures else __import__("time").sleep,
+                            held_hosts=city.held_hosts())
     return city, store, fetcher, optout, now, data_dir, venues
 
 
@@ -264,7 +265,8 @@ def _scheduler(args, clock=None):
     city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     store = Store(conn=connect_postgres(url))
-    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval)
+    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
+                           held_hosts=city.held_hosts())
     var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
     return Scheduler(city, store, fetcher, optout, PACKAGE_ROOT, var, clock=clock), var
 

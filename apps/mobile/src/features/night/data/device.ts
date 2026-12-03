@@ -21,10 +21,11 @@ export interface NightDevice {
   /** Local alerts for the home-safe check. Returns false when the phone won't show them. */
   scheduleAlerts(planId: string, times: readonly number[], words: { title: string; body: string; url: string }): Promise<boolean>;
   cancelAlerts(planId: string): Promise<void>;
-  /** Copies text where the platform allows it (web preview); false otherwise. */
+  /** Copies text where the phone allows it (the web preview, or a phone with `expo-clipboard`); false otherwise. */
   copy(text: string): Promise<boolean>;
 }
 
+type Clipboard = { setStringAsync(text: string): Promise<boolean | void> };
 type FileSystem = { cacheDirectory: string | null; writeAsStringAsync(uri: string, s: string): Promise<void> };
 type Sharing = { isAvailableAsync(): Promise<boolean>; shareAsync(uri: string, o?: { mimeType?: string; UTI?: string; dialogTitle?: string }): Promise<void> };
 
@@ -38,6 +39,14 @@ function loadFileSystem(): FileSystem | null {
     } catch {
       return null;
     }
+  }
+}
+
+function loadClipboard(): Clipboard | null {
+  try {
+    return require("expo-clipboard") as Clipboard;
+  } catch {
+    return null;
   }
 }
 
@@ -125,9 +134,16 @@ export const phoneDevice: NightDevice = {
   },
   async copy(text) {
     try {
-      const nav = (globalThis as { navigator?: { clipboard?: { writeText(t: string): Promise<void> } } }).navigator;
-      if (Platform.OS !== "web" || !nav?.clipboard) return false;
-      await nav.clipboard.writeText(text);
+      if (Platform.OS === "web") {
+        const nav = (globalThis as { navigator?: { clipboard?: { writeText(t: string): Promise<void> } } }).navigator;
+        if (!nav?.clipboard) return false;
+        await nav.clipboard.writeText(text);
+        return true;
+      }
+      // `expo-clipboard` is not an app dependency yet: used when the build has it, else the caller opens the share sheet.
+      const clip = loadClipboard();
+      if (!clip) return false;
+      await clip.setStringAsync(text);
       return true;
     } catch {
       return false;
@@ -136,15 +152,17 @@ export const phoneDevice: NightDevice = {
 };
 
 /** For screen tests: records what would have opened. */
-export function fakeDevice(o: { alerts?: boolean; calendarFile?: boolean } = {}): NightDevice & {
+export function fakeDevice(o: { alerts?: boolean; calendarFile?: boolean; clipboard?: boolean } = {}): NightDevice & {
   opened: string[];
   shared: string[];
+  copied: string[];
   files: Array<{ name: string; ics: string }>;
   alerts: Map<string, number[]>;
 } {
   const d = {
     opened: [] as string[],
     shared: [] as string[],
+    copied: [] as string[],
     files: [] as Array<{ name: string; ics: string }>,
     alerts: new Map<string, number[]>(),
     async open(url: string) {
@@ -167,8 +185,10 @@ export function fakeDevice(o: { alerts?: boolean; calendarFile?: boolean } = {})
     async cancelAlerts(planId: string) {
       d.alerts.delete(planId);
     },
-    async copy() {
-      return false;
+    async copy(text: string) {
+      if (!o.clipboard) return false;
+      d.copied.push(text);
+      return true;
     },
   };
   return d;

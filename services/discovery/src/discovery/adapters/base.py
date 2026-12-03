@@ -28,6 +28,7 @@ class AdapterContext:
     data_dir: Path
     pages: Any = None  # PageStates: change detection (None in dry runs: always read)
     extractor: Any = None  # Extractor: model reading for what rules cannot read (extract/)
+    browser: Any = None  # render.BrowserPolicy: a headless browser only for allow-listed hosts (none by default)
 
 
 @dataclass

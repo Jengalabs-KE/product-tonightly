@@ -1,0 +1,10 @@
+{
+ "https://tsasa.example/robots.txt": {"text": "User-agent: *\nDisallow: \n", "content_type": "text/plain"},
+ "https://tsasa.example/events": "pages/tsasa-listing.html",
+ "https://tsasa.example/events/fx-gengetone-friday": {"file": "pages/tsasa-gengetone.html", "etag": "\"g1\""},
+ "https://mookh.example/robots.txt": {"text": "User-Agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ticket/\n", "content_type": "text/plain"},
+ "https://mookh.example/sitemap.xml": {"file": "pages/mookh-sitemap.xml", "content_type": "application/xml"},
+ "https://mookh.example/fx-rhumba-sunday/": "pages/mookh-rhumba.html",
+ "https://quicket.example/robots.txt": {"text": "User-agent: WebZip\nDisallow: /\n", "content_type": "text/plain"},
+ "https://quicket.example/events/kenya/": "pages/quicket-kenya.html"
+}

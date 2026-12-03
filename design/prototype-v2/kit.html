@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plansy kit v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@700;800&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html,body{margin:0;background:#E9EAEE}
+  body.dk{background:#0B0B0D}
+  .wrap{display:flex;gap:28px;padding:24px;align-items:flex-start;flex-wrap:wrap}
+  .scr{height:auto;min-height:852px;border-radius:40px;padding:24px 0 40px}
+  .lab{font:var(--t-footnote-em);letter-spacing:var(--ls-footnote-em);color:var(--text-muted);padding:0 var(--gutter);margin:20px 0 8px}
+  .lab:first-child{margin-top:0}
+  .p{padding:0 var(--gutter)}
+  .demo-toast .toast{position:static;transform:none;display:inline-flex}
+</style>
+</head>
+<body class="shoot">
+<div class="wrap" id="w"></div>
+<script src="config.js"></script>
+<script src="photos.js"></script>
+<script src="kit.js"></script>
+<script>
+const theme = new URLSearchParams(location.search).get('theme') || 'light';
+THEME = theme; if (theme === 'dark') document.body.classList.add('dk');
+const L = t => `<div class="lab">${t}</div>`;
+const col1 = `
+${L('Type')}<div class="p stack-1"><span class="lt">Large title</span><span class="t1">Title 1</span><span class="t2">Title 2</span><span class="t3">Title 3</span><span class="hl">Headline</span><span class="bd">Body 17</span><span class="sb">Subheadline 15</span><span class="fn">Footnote 13 <span class="fn-em">emphasis</span></span><span class="cp">Caption 12 <span class="cp-em">emphasis</span></span><span class="num">KSh 2,920 <span class="num-lg">4.8</span></span><span class="dsp">It's on.</span></div>
+${L('Buttons: filled, tinted, plain, ghost, danger · lg, md, sm')}<div class="p stack-2">${btn('Book a table for 5')}${btnRow(btn('Tinted', { kind: 'tinted', size: 'md' }), btn('Ghost', { kind: 'ghost', size: 'md' }))}<div class="row gap-2">${btn('Nudge', { kind: 'tinted', size: 'sm', full: false })}${btn('Allow', { size: 'sm', full: false })}${btn('Delete', { kind: 'danger', size: 'sm', full: false })}${btn('Skip', { kind: 'plain', size: 'sm', full: false })}</div>${btn('Send code', { disabled: true })}${btn('Sending', { loading: true, size: 'md' })}</div>
+${L('Text fields')}<div class="p stack-3">${field({ label: 'Your name', value: 'Amani', helper: 'Shown to your crew only.' })}${field({ label: 'Plan name', value: 'Friday dinner', focus: true })}${field({ label: 'Email', value: 'amani@', error: 'Add the full address, like name@mail.com' })}${field({ label: 'Venue', value: 'Saffron Yard', disabled: true, icon: 'lock-simple' })}${field({ label: 'Notes for the venue', value: 'A birthday', float: true })}${phoneField({ value: '712 345 67', focus: true, helper: 'We text a code. Nothing else.' })}</div>
+${L('Search')}<div class="p stack-2">${searchField({ placeholder: 'Ask Plansy', mic: true })}${searchField({ value: 'rooftop with halal food', clear: true, cancel: true })}</div>
+${L('Select row, list rows')}${grp([selectRow('Party size', '5 people'), li({ icon: 'map-pin', iconBg: 'var(--primary-fill)', title: 'Location', value: 'While using', chev: true }), li({ lead: withBadge(av('Brian', 40), 'car', 'var(--success)'), title: 'Brian', sub: 'On the way', value2: ['6', 'min'] }), li({ title: 'Saffron Yard', check: true }), li({ title: 'Reminders', sw: true })], { cls: 'ico-rows' })}`;
+const col2 = `
+${L('Segmented md, sm')}${seg(['Plans', 'Crews'], 0)}<div class="p mt-3">${seg(['List', 'Map'], 1, { size: 'sm', inline: true })}</div>
+${L('Chips: rest, on (ink), on + check, count, add, removable, sm, reaction')}${chips([chip('Open now', { on: true }), chip('Halal', { on: true, check: true }), chip('Filters', { icon: 'sliders-horizontal', count: 2 }), chip('Rooftop')])}<div class="mt-2"></div>${chips([chip('Add', { add: true }), chip('Wanjiru', { x: true }), chip('Lamb chops', { size: 'sm', count: 14 }), chip('Yummy', { react: true, on: true, icon: 'heart', count: 13 })])}
+${L('Tags (one family) and status text')}<div class="p tags">${tag('Live', 'live')}${tag('New', 'pri')}${tag('Booked', { tone: 'ok', icon: 'check-circle' })}${tag('Closes soon', 'wn')}${tag('Closed', 'er')}${tag("Tilly's pick", 'tilly')}${tag('18+', 'age')}${tag('Weekly', { tone: 'line', icon: 'repeat', fill: false })}${tag('+120 XP', { tone: 'pri', size: 'sm', icon: 'lightning' })}</div><div class="p row gap-3 mt-2">${statusText('Open till 11pm', { tone: 'ok', dot: true })}${statusText('Hours not confirmed', { tone: 'wn', icon: 'warning' })}${vLabel('verified')}${countBadge(4)}${kbd('A')}</div>
+${L('Choice tiles, choice card, checks, switch')}<div class="p">${tiles([tile({ label: 'Peanuts', allergen: 'peanut', on: true }), tile({ label: 'Gluten', allergen: 'gluten' }), tile({ value: '10', sub: 'min', center: true })], 3)}<div class="mt-2">${choice({ title: 'Quick re-pick', sub: 'Crew picks between the two. Closes 6:55pm.', on: true })}</div><div class="row gap-4 mt-3">${check(true)}${check(false)}${check(true, { shape: 'square' })}${check(false, { shape: 'square' })}${check(true, { done: true })}${toggle(true)}${toggle(false)}${toggle(false, { size: 'sm' })}</div></div>
+${L('Slider, stepper')}<div class="p">${slider({ value: .45, ticks: ['Walk', '10 min', '20 min', '30+'], on: 1 })}<div class="row between mt-4"><span class="bd">Party size</span>${stepper(5, { min: 1, max: 12 })}</div></div>
+${L('Progress: bar, segments, tally, ring, steps')}<div class="p stack-3">${barProgress(.62)}${barSeg(2, 4, { size: 'md' })}${tally([3, 1, 1])}<div class="row gap-4">${ringProgress(.6, { inner: '<span class="num">7</span>' })}${countdown('Picks close 6pm', '2h 18m')}</div></div><div class="mt-4">${stepBar(1)}</div><div class="mt-4">${stepBar(2, { steps: PLAN_STEPS_FULL })}</div>`;
+const col3 = `
+${L('Cards: plain, callout, hero')}<div class="p stack-3">${kitCard(`<div class="hl">Friday dinner</div><div class="fn mu mt-1">${FRIDAY.placeName} · ${FRIDAY.day} · ${FRIDAY.time}</div>${hr()}${crewIn('picks')}`)}${callout({ icon: 'lock-simple', tone: 'pri', title: 'Only you see this', body: 'Your budget and allergies never show to the crew.' })}${tillyLine('Saffron Yard fits all 5 diets. I can ask for a table at 8pm.', { card: true })}${stats([['14', 'plans'], ['11', 'booked'], ['4.4', 'avg', 'star']])}</div>
+${L('Ratings and freshness')}<div class="p stack-2"><div class="row gap-2">${starRow(4.5, 15)}${srcRating('4.6', 'Google', '1.2k')}</div>${freshLine('Hours by venue', '3d ago')}${freshLine('Menu 40 days old', '', { tone: 'wn', icon: 'warning' })}<div>${starInput(4)}</div></div><div class="mt-3">${ratingCells([['4.8', 'Plansy', '32'], ['4.5', 'Google', '1.2k'], ['4.6', 'Friends', '4']])}</div>
+${L('People: In by name, the rest as counts')}<div class="p row gap-2">${FRIDAY.stages.picks.in.map(n => ringAv(n, 'in', 40, n === 'Amani' ? 'You' : 'In')).join('')}${ringCount(1, 'Waiting', 40)}</div>
+${L('Empty, error, offline, loading')}${emptyState({ icon: 'calendar-plus', title: 'Nothing planned. Yet.', body: 'Start a plan and Tilly fills in the rest.', action: btn('Start a plan', { size: 'md', full: false }) })}${offlineBar()}<div class="mt-3"></div>${skeleton('row', { n: 2 })}
+${L('Sheet header, toast')}<div class="card" style="margin:0 16px;padding:0 0 12px">${sheetHead({ title: 'Booking details', sub: 'Saffron Yard', right: 'Done' })}</div><div class="p mt-3 demo-toast">${toast('Saved to Want to go', { action: 'Undo' })}</div>`;
+const fr = (inner, cls = '') => `<div class="scr theme-${theme} ${cls}" style="position:relative">${inner}</div>`;
+document.getElementById('w').innerHTML = fr(col1) + fr(col2) + fr(col3);
+</script>
+</body>
+</html>

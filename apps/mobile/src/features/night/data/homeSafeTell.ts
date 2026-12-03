@@ -1,7 +1,8 @@
 /**
- * "I'm home safe." for the crew, delivered even when the tap happened with no connection.
+ * "I'm home safe." for the crew, through the night route (`nightHomeSafe`: words and a time, never a
+ * place), delivered even when the tap happened with no connection.
  *
- * One place posts it, with one guard per plan, so the button and the retries never post twice.
+ * One place sends it, with one guard per plan, so the button and the retries never post twice.
  * Retries: on the tap, whenever the app comes back to the front, and every minute while something
  * is still waiting, until it gets through. They run from the moment a night screen has been open in
  * this run of the app (an "I'm home" tap always happens on one). A cold start with something still
@@ -11,7 +12,6 @@
 import type { Client } from "@tonightly/contracts";
 import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
-import { homeMessage } from "../logic/homeSafe";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
 
 const inFlight = new Map<string, Promise<boolean>>();
@@ -24,9 +24,10 @@ export function onHomeSafeTold(fn: () => void): () => void {
 }
 
 /**
- * Posts "I'm home safe." for one plan if it is waiting. True when the crew has been told.
+ * Sends "I'm home safe." for one plan if it is waiting. True when the crew has been told. The route
+ * call goes out once per plan (one guard, and `told` is kept), and the route itself keeps the first tap.
  * `isCurrent` says whether `userId` is still the account signed in: the API client always speaks
- * for whoever is signed in now, so nothing is ever posted for one account under another's name.
+ * for whoever is signed in now, so nothing is ever sent for one account under another's name.
  */
 export function tellCrew(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
   const key = `${userId}:${planId}`;
@@ -38,7 +39,7 @@ export function tellCrew(api: Client, kv: Kv, userId: string, planId: string, is
     if (s.told) return true;
     if (!isCurrent()) return false;
     try {
-      await api.call("postMessage", { params: { planId }, body: { body: homeMessage() } });
+      await api.call("nightHomeSafe", { params: { planId } });
     } catch {
       return false;
     }
@@ -79,7 +80,7 @@ export async function retryHomeSafe(api: Client, kv: Kv, userId: string, isCurre
 let started: { userId: string; isCurrent: () => boolean; stop: () => void } | null = null;
 
 /** Starts the retries for this account (once per run; a new account replaces the old one). */
-export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, everyMs = 60_000): void {
+export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, everyMs = 60_000, immediate = true): void {
   if (started?.userId === userId) return;
   started?.stop();
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -113,17 +114,19 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurr
     if (st === "active") void run();
   });
   started = { userId, isCurrent, stop };
-  void run();
+  // Right after a tap that just failed there is nothing new to try: wait for the first tick.
+  if (immediate) void run();
+  else timer = setInterval(() => void run(), everyMs);
 }
 
-/** Kicks the retries now (after a tap that couldn't get through). */
+/** Starts the minute-by-minute retries (after a tap that couldn't get through). */
 export function homeSafeWaiting(api: Client, kv: Kv, userId: string, isCurrent: () => boolean): void {
   // Restart so the minute timer runs from now.
   if (started?.userId === userId) {
     started.stop();
     started = null;
   }
-  startHomeSafeRetries(api, kv, userId, isCurrent);
+  startHomeSafeRetries(api, kv, userId, isCurrent, 60_000, false);
 }
 
 /** For tests. */

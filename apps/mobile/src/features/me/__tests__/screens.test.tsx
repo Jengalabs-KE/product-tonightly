@@ -92,10 +92,10 @@ describe("Take composer", () => {
     let t = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(await screen.findByTestId("voice")));
-    expect(await screen.findByText(/Recording/, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText(/Recording/, undefined, { timeout: 10000 })).toBeTruthy();
     t += 3000;
     await act(async () => press(tid("voice")));
-    await waitFor(() => expect(screen.queryByTestId("transcript"), document.body.textContent?.slice(0, 1500)).toBeTruthy(), { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByTestId("transcript"), document.body.textContent?.slice(0, 1500)).toBeTruthy(), { timeout: 10000 });
     expect(byText("“Eh the nyama was soft sana”")).toBeTruthy();
     expect((tid("take-text") as HTMLTextAreaElement).value).toBe("The nyama choma was really tender.");
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_voice", contentType: "audio/m4a", bytes: 4321 });

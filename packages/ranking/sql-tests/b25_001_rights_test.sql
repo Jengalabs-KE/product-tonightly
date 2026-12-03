@@ -26,7 +26,7 @@ select set_eq(
         'set_onboarding_taste', 'set_taste_vector', 'embedding_backlog', 'store_embeddings', 'settings', 'vocabulary',
         'refresh_taste_neighbours',
         -- B46 buzz jobs (service key only).
-        'record_buzz', 'refresh_buzz', 'release_buzz_hold', 'buzz_labels', 'buzz_sources',
+        'record_buzz', 'refresh_buzz', 'release_buzz_hold', 'buzz_labels', 'buzz_sources', 'buzz_run_log',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

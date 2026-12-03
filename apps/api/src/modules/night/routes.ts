@@ -1,0 +1,75 @@
+/**
+ * The night (B16 screens 33 and 35; plan/13 V5): "We're here", "I'm home safe" and "Did you go?".
+ *
+ * - Only an approved member of the Plan, and only once the Plan is decided.
+ * - "Did you go?" only once the agreed time has started (or the Plan has happened).
+ * - Words and times only. No location is sent or kept; leaving the Plan removes the row.
+ * - Everyone in the Plan sees who is here and who is home safe; "Did you go?" shows as counts.
+ */
+import { iso, type Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+import { requireMember } from "../plans/read";
+
+const DECIDED = ["locked", "booking", "booked", "happened"];
+
+async function decidedPlan(tx: Tx, planId: string, userId: string) {
+  await requireMember(tx, planId, userId);
+  const [p] = await tx<{ status: string; started: boolean }[]>`
+    select status, coalesce(lower(coalesce(agreed_window, proposed_window)) <= now(), true) as started
+      from public.plans where id = ${planId}`;
+  if (!p || !DECIDED.includes(p.status)) throw new ApiError(409, "conflict", "This Plan isn't decided yet. The night starts once it is.");
+  return p;
+}
+
+async function readNight(tx: Tx, planId: string, userId: string) {
+  const rows = await tx<{ userId: string; hereAt: Date | null; homeSafeAt: Date | null; went: boolean | null }[]>`
+    select n.user_id, n.here_at, n.home_safe_at, n.went from public.plan_night n
+      join public.plan_members m on m.plan_id = n.plan_id and m.user_id = n.user_id and m.join_approved
+     where n.plan_id = ${planId}`;
+  const me = rows.find((r) => r.userId === userId);
+  const marks = (pick: (r: (typeof rows)[number]) => Date | null) =>
+    rows.filter((r) => pick(r)).sort((a, b) => pick(a)!.getTime() - pick(b)!.getTime() || a.userId.localeCompare(b.userId))
+      .map((r) => ({ userId: r.userId, at: pick(r)!.toISOString() }));
+  return {
+    planId,
+    here: marks((r) => r.hereAt),
+    homeSafe: marks((r) => r.homeSafeAt),
+    went: { yes: rows.filter((r) => r.went === true).length, no: rows.filter((r) => r.went === false).length },
+    me: { hereAt: iso(me?.hereAt), homeSafeAt: iso(me?.homeSafeAt), went: me?.went ?? null },
+  };
+}
+
+export const nightHandlers: Handlers = {
+  getNight: handler("getNight", ({ deps, user, params }) =>
+    deps.db.service(user.userId, async (tx) => {
+      await decidedPlan(tx, params.planId, user.userId);
+      return readNight(tx, params.planId, user.userId);
+    })),
+
+  nightHere: handler("nightHere", ({ deps, user, params }) =>
+    deps.db.service(user.userId, async (tx) => {
+      await decidedPlan(tx, params.planId, user.userId);
+      // The first tap counts; a second one changes nothing.
+      await tx`insert into public.plan_night (plan_id, user_id, here_at) values (${params.planId}, ${user.userId}, now())
+               on conflict (plan_id, user_id) do update set here_at = coalesce(plan_night.here_at, now()), updated_at = now()`;
+      return readNight(tx, params.planId, user.userId);
+    })),
+
+  nightHomeSafe: handler("nightHomeSafe", ({ deps, user, params }) =>
+    deps.db.service(user.userId, async (tx) => {
+      await decidedPlan(tx, params.planId, user.userId);
+      await tx`insert into public.plan_night (plan_id, user_id, home_safe_at) values (${params.planId}, ${user.userId}, now())
+               on conflict (plan_id, user_id) do update set home_safe_at = coalesce(plan_night.home_safe_at, now()), updated_at = now()`;
+      return readNight(tx, params.planId, user.userId);
+    })),
+
+  nightWent: handler("nightWent", ({ deps, user, params, body }) =>
+    deps.db.service(user.userId, async (tx) => {
+      const p = await decidedPlan(tx, params.planId, user.userId);
+      if (!p.started && p.status !== "happened") throw new ApiError(409, "conflict", "Ask me again once the night has started.");
+      await tx`insert into public.plan_night (plan_id, user_id, went, went_at) values (${params.planId}, ${user.userId}, ${body.went}, now())
+               on conflict (plan_id, user_id) do update set went = excluded.went, went_at = now(), updated_at = now()`;
+      return readNight(tx, params.planId, user.userId);
+    })),
+};

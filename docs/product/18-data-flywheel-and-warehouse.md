@@ -40,6 +40,8 @@ A warehouse we own, separate from the app database, loaded continuously. Main ru
 | demand_signals | Area × category × week | Unanswered searches, saves without supply, booking failures | Aggregated, anonymous |
 | buzz_observations | Item × source × channel × day × outside account | Mentions, voices, engagement, ticket signal, self, paid and suspect flags (`19`). No link, account fingerprint, handle or phone number reaches the warehouse | Every version kept; purged with its source |
 | fact_buzz_daily | Item × source × channel × day | Observations, voices, mentions, engagement, self, paid and suspect rows, ticket signals. Lets us check which sources make buzz labels and tune the weights | Rebuilt nightly from the lake |
+
+The warehouse worker also runs the hourly buzz job (`buzz-hourly`, `19` step 3). It rebuilds the labels in the database through `wh_export.refresh_buzz_hourly` and logs each hour in `ranking.buzz_runs`. Nothing from it reaches the lake.
 | costs | Day × service | Spend on maps, vendors, messaging, models, search | Append-only |
 
 Sensitive fields (allergies, diet, faith, exact location, contact hashes) sit in a restricted area with stricter access and are never used in demand data sold or shown to venues.

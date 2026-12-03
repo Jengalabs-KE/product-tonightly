@@ -163,11 +163,11 @@ Since 15 Jan 2026, Meta's WhatsApp Business terms bar general-purpose AI assista
 
 | Rule | Detail |
 | --- | --- |
-| Two numbers | **People number:** start a Plan, vote, reminders, booking status, forwarded posters, short going-out finds that end in a Plan or a link. **Venue number:** booking requests and replies only. A problem on one does not stop the other. A third, unused number is kept ready. |
+| Two numbers | **People number:** start a Plan, pick or vote (one tap in Simple mode; In / Maybe / Pass in the open vote), reminders, booking status, forwarded posters, short going-out finds that end in a Plan or a link. **Venue number:** booking requests and replies only. A problem on one does not stop the other. A third, unused number is kept ready. |
 | Users write first | Entry by click-to-WhatsApp links and QR codes. Replies inside the 24-hour window are service messages. Outside it, only approved utility templates, and only for a Plan the user created or joined, to people who opted in. |
 | Scope guard | Buttons and lists first. Free text is classed as plan, vote, booking, poster, find, help or other. "Other" gets one polite line and the buttons, with no model answer. A "find" answer is always cards from our data ending in "Plan this" or a link; no essays, no general knowledge. |
 | No marketing | No marketing templates without a separate opt-in. None are planned for MVP. |
-| Venues opt in | No template goes to a venue without a row in `venue_messaging_optins`. Others get the "message the venue yourself" link. |
+| Venues opt in | No template goes to a venue without a row in `venue_messaging_optins` whose number the desk has confirmed by a call (GD-18). Others get the "message the venue yourself" link. |
 | STOP | Honoured at once, for people and venues, and logged. |
 | Written check | Before launch the founder gets written confirmation of the use case from Meta or a solution provider (`07`, decision 3). |
 | Apart from collection | The Meta app, the numbers and their keys are never used by, or hosted with, discovery. |
@@ -267,16 +267,16 @@ Answer cache keyed on intent, area, date window and budget band (hours for event
 
 ## 8. Hard rule: the booking agent state machine
 
-Scope: one booking attempt for one Plan at one venue by WhatsApp. One attempt is active per Plan at a time; we never ask two venues at once at MVP. All times are East Africa Time for Nairobi and come from the venue's time zone elsewhere.
+Scope: one booking attempt for one Plan at one venue by WhatsApp, made **for the customer** (GD-0a). An attempt is a **request** or a **hold** (GD-5). One attempt is active per Plan at a time; we never ask two venues at once, except a replacement request beside a confirmed table during a swap (`plan/12` 2.5). All times are East Africa Time for Nairobi and come from the venue's time zone elsewhere. Timer names K1 to K24 are the one table in `plan/12` section 1.6; where this section and that table differ, the table wins. The full group-side rules (holds, swaps, cancels, the hand-off capture) are `plan/12` sections 2 and 3. While a person stands in for the agent (the desk, pilot stage A; the founder from 11 Dec, N-9), the desk follows these same states by hand.
 
 ### 8.1 Before anything is sent
 
 | Check | If it fails |
 | --- | --- |
-| The organiser tapped **Send request** on a sheet showing venue, date, time, acceptable window, party size, name for the table and notes. An approval record exists, unexpired, with a matching hash. | Nothing is sent. |
-| The venue has an opt-in row, is not opted out, not paused. | Route `self_whatsapp`: a pre-written message the user sends from their own WhatsApp, or `call_self` with a script. |
-| It is at least **2 hours** before the requested time. | The WhatsApp route is not offered. Show call-yourself and walk-in options. |
-| The venue is open now, or it is between 09:00 and 21:00. | Tell the organiser "They're closed now. We'll send at 9:00am", and queue it, if that still leaves 2 hours. Otherwise offer call-yourself. |
+| The organiser or co-organiser tapped **Send request** (or, for a hold, **Ask them to hold a table**) on a sheet showing venue, date, time, head count, name for the table, notes and the exact message; a hold sheet also shows the confirm-by time (K7) and the later confirm, release and extend messages word for word. An approval record exists, unexpired, with a matching hash; a hold also creates the standing approvals of `plan/12` 2.4. | Nothing is sent. |
+| The venue has an opt-in row **with a desk-confirmed number** (GD-18: the desk called and the person said yes), is not opted out, not paused, not flagged wrong number. | Route `self_whatsapp`: a pre-written message the user sends from their own WhatsApp (before the lock, the hold wording), or `call_self` with a script. State `handed_off`. |
+| **K6:** it is between 09:00 and 21:00 and not inside **2 hours** of the requested time; in the pilot, also inside desk hours (K24). The desk may call inside 2 hours. | The WhatsApp route is not offered; the app says why before the tap. Show the self routes and walk-in options. A request outside 09:00 to 21:00 may be queued for 9:00am if that still leaves 2 hours. |
+| A hold only: K7 falls inside K6, and no other plan of the same crew (or, with no crew, the same organiser) holds a table that night. | No hold is offered; the organiser can send the hold wording themselves. |
 | This is attempt 1, 2 or 3 for the Plan. | Attempt 4 goes to the human desk. |
 | No pause switch covers the agent, venue or city. | Do-it-yourself options. |
 
@@ -284,7 +284,10 @@ Scope: one booking attempt for one Plan at one venue by WhatsApp. One attempt is
 
 | State | Meaning | Tracker shows |
 | --- | --- | --- |
-| `draft` | Tilly prepared the request. | "Ready to send" |
+| `draft` | Tilly prepared the request or hold. | "Ready to send" |
+| `handed_off` | A self route: the organiser tapped "Message the venue" or "Call the venue". K12 runs. Left by "Did they say yes?" answers. | "Waiting for your answer: did they say yes?" |
+| `held` | The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop. | "Held until 3:20pm" |
+| `released` | A hold released: the plan locked elsewhere, was cancelled or moved, or K7 passed with no confirm and no deposit paid. Terminal. Also a confirmed table released under K14. | "Released" |
 | `approved` | The tap is recorded. | "Sending" |
 | `sending` | Handed to the gateway. | "Sending" |
 | `sent` / `delivered` / `read` | WhatsApp status webhooks. | "Sent" / "Sent" / "Seen" |
@@ -295,9 +298,9 @@ Scope: one booking attempt for one Plan at one venue by WhatsApp. One attempt is
 | `counter_offered` | The venue offered another time. | "They can do 8:45. Take it?" |
 | `deposit_info` | The venue asks for a deposit. | Amount, payee, the venue's rule |
 | `human_review` | The desk is reading an unclear reply. | "Our team is checking" |
-| `confirmed` | A clear yes. Terminal until changed. | "You're booked" + code |
+| `confirmed` | A clear yes, or a hold confirmed (inside the standing approval and the guards of `plan/12` 2.3), or "They said yes" on a self route (`confirmed_by: user_reported`). Terminal until changed. | "Booked with Plansy" + code, or "Confirmed by you" |
 | `declined` | A clear no. Terminal. | Re-plan |
-| `no_reply` | 45 minutes with no answer. | Options |
+| `no_reply` | K11 (45 minutes from the first send) with no answer. | Options |
 | `expired` | Hard stop reached. Terminal. | Options |
 | `send_failed` | Could not send. | Options |
 | `withdrawn` | The user moved on before an answer. Terminal. | — |
@@ -309,11 +312,14 @@ Scope: one booking attempt for one Plan at one venue by WhatsApp. One attempt is
 
 | Timer | Value | Then |
 | --- | --- | --- |
-| Reply window T1 | **20 minutes** in peak (Thursday to Saturday 17:00–23:00, and any same-day request made after 16:00). **30 minutes** otherwise. Measured from `sent`. | Send **one** follow-up template. State `followed_up`. |
-| Final window T2 | **45 minutes** from the first send. | State `no_reply`. Offer: call them yourself (script), message from your own WhatsApp, re-plan (rules in `docs/product/04`, step 10), or keep waiting once more for 30 minutes if that still ends 3 hours before the booking time. |
-| Hard stop | **2 hours** before the requested time. | Any waiting state becomes `expired`. Send the venue one "no longer needed, thank you" message if it never answered. |
+| Chase (K10) | **20 minutes** in peak (Thursday to Saturday 17:00–23:00, and any same-day request made after 16:00). **30 minutes** otherwise. Measured from `sent`. | Send **one** follow-up template. State `followed_up`. |
+| No reply (K11) | **45 minutes** from the first send, everywhere, holds included. | In desk hours the desk calls first. Then state `no_reply`. Offer: call them yourself (script), message from your own WhatsApp (the hold wording for a hold), the next place (`docs/product/04` step 10), or "wait 30 more" once if that still ends 3 hours before the booking time. |
+| Hard stop | **2 hours** before the requested time, for **requests**. A hold in `held` is not ended by it; only K7 ends a hold. | Any waiting request becomes `expired`. Send the venue one "no longer needed, thank you" message if it never answered. |
+| Hold confirm-by (K7) | The cutoff K1 plus 20 minutes (shape D: K4 plus 20), or the venue's own earlier limit after the organiser's tap. | Confirm (inside the standing approval and the guards) or release (`plan/12` 2.3). With "Deposit paid" set, never release: confirm at the sheet's count, push the organiser, alarm the desk. |
+| Self-route check (K12) | 45 minutes after the tap; a second and last one later (`plan/12` 1.6). None inside 2 hours of the table. | Push: "Did Mama Rocks say yes?" with Call them. No timer moves a `handed_off` booking back. |
+| Still on (K14) | For every confirmed table, 3 hours before (skips in `plan/12` 1.6). | Any one "Still on" keeps it. Released by timer only when confirmed with no fresh tap and fewer than 2 people are in at 2 hours before; then `released` with the cancel wording and the table-lost push. |
 | Counter-offer hold | **15 minutes** (or the venue's stated hold if longer, to a maximum of 60) for the organiser to decide. One reminder at 10 minutes. | At expiry: tell the venue "the guest could not confirm in time, please release it"; state `no_reply`, with the same options. |
-| Clarify | 10 minutes for the venue to answer a one-word confirmation. | `human_review` in desk hours (10:00–23:00, target 15 minutes); otherwise show the organiser the venue's words and let them decide or call. |
+| Clarify | 10 minutes for the venue to answer a one-word confirmation. | `human_review` in desk hours (K24; pilot: Thursday to Sunday, 10:00 to 21:00; target 15 minutes); otherwise show the organiser the venue's words and let them decide or call. |
 | Not delivered | No `delivered` status 5 minutes after `sent`. | Keep the other timers running; show "They may be offline" and surface the call option early. |
 
 Every timer is a row in `job_timers` holding the state version it expects. When it fires, the worker checks the version. If the state moved on, the timer does nothing.
@@ -340,7 +346,7 @@ Buttons first: the request template carries **Yes**, **No** and **Another time**
 | **NO** | Clear refusal or "fully booked" with no offer | `declined`, then re-plan |
 | **OTHER_TIME** | Any yes that names a different time, date or size, even inside the agreed window | `counter_offered`. **Always the organiser's tap.** On accept: send the acceptance; `confirmed` when it is delivered. |
 | **NEEDS_INFO** | A question | Answer alone only from the approved details and shared Plan facts (name, size, time, occasion, diet needs as counts with no names). Anything else goes to the organiser. At most 2 rounds. |
-| **DEPOSIT** | The venue asks for money | `deposit_info`. At MVP Tilly shows the amount, the payee and the venue's own instructions, says clearly that Plansy does not handle this payment yet, and the organiser pays the venue directly and taps "I've paid". The booking is confirmed only when the venue says so. |
+| **DEPOSIT** | The venue asks for money, a card number, a pre-order or a payment link | `deposit_info`. The agent never agrees. Tilly shows the venue's own words and "Pay the venue directly if you choose to. Card details never go through Plansy or our desk"; the organiser taps "Deposit paid" if they paid. The booking is confirmed only when the venue says so. |
 | **STOP** | "Stop", "don't message", "remove us", in English or Swahili | `venue_opted_out` at once. Opt-out recorded. No further messages. Ops told. |
 | Unclear | None of the above | `clarifying` once, then `human_review`. |
 
@@ -350,11 +356,12 @@ A booking is **confirmed** only by a venue's clear yes or a person on the desk. 
 
 | Event | Rule |
 | --- | --- |
-| Party size changes by 1 or 2 | Tilly tells the venue inside the approved booking. |
-| Party size changes by more than 2, or the time changes | A draft for the organiser's tap. |
-| The organiser cancels | A tap, then a cancel message. `cancelled_by_user`. |
-| The venue cancels | `cancelled_by_venue`. Re-plan starts at once; the organiser is told first. |
-| Running late over 15 minutes | A draft for the organiser's tap. |
+| Head count changes by 1 | **Never sent.** The venue is told on arrival. (The one head-count rule, `plan/12` 1.4; it replaces the old "1 or 2 inside the approval".) |
+| Head count changes by 2 or more, or the time changes | A draft for one tap by the organiser or co-organiser; the sheet shows the message. A move of day is always a change request first, never a silent cancel. |
+| The organiser cancels | The cancel sheet shows the exact message; **the tap sends it** within K15. `cancelled_by_user`. Outside K6 or desk hours, the organiser gets the text and a Call button and the card says the venue has not been told yet. |
+| Swap in a re-pick | The old table is kept until the new place says yes; then it is cancelled under `booking_cancel_on_swap`. |
+| The venue cancels after its yes | `cancelled_by_venue`. The plan goes back to `locked` (T25); the organiser and co-organiser are pushed at once, outside the message cap and quiet hours, with the next place, a call script and walk-in places. |
+| Running late | One tap, and the venue is told. |
 | 3 hours after the booked time | `completed`, unless the venue reported a no-show. |
 
 ### 8.7 What is logged

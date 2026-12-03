@@ -91,7 +91,8 @@ def test_ticketsasa_rules_fix_dates_links_and_prices(city):
     sunset = by["Sunset Sessions: Rooftop Jazz"]
     assert sunset.fields["start"] == datetime(2026, 12, 12, 17, 30, tzinfo=NAIROBI)
     assert sunset.fields["ticket_url"] == "https://tsasa.example/events/fx-sunset-sessions"  # never 127.0.0.1
-    assert sunset.fields["price_min"] is None and not sunset.fields.get("organiser")
+    # The markup's offer is a placeholder (0); the page's own text says "Tickets KES 1,500" (B26b-lite).
+    assert sunset.fields["price_min"] == 1500 and not sunset.fields.get("organiser")
     assert "0700" not in json.dumps(sunset.fields, default=str)  # phone numbers never kept
     assert "outside_city" in by["Coast Weekender"].flags
     assert not any("127.0.0.1" in line for line in ctx.fetcher.log)
@@ -104,7 +105,8 @@ def test_mookh_reads_event_pages_from_the_sitemap_and_respects_robots(city):
     assert ev.fields["organiser"] is None and ev.fields["price_min"] == 1000
     fetched = " ".join(ctx.fetcher.log)
     assert "/legal/" not in fetched and "/api/" not in fetched  # excluded by rule, and by robots.txt
-    assert any("disallowed by robots.txt" in e for e in res.errors)
+    # /api/ links are dropped by our own rule before any request (b26lite review fix), so robots.txt is not even asked.
+    assert not any("/api/" in e for e in res.errors)
 
 
 def test_quicket_listing_blocks_are_enough_and_zero_without_currency_is_unknown(city):
@@ -139,7 +141,8 @@ def test_a_304_page_is_not_fetched_or_parsed_again(city, monkeypatch):
     pages2 = PageStates(store)
     second, _ = collect(city, "ticketing:tsasa", pages=pages2)
     c = pages2.counts["ticketing:tsasa"]
-    assert c["not_modified"] == 1 and c["same_text"] == 1 and c["changed"] == 0  # ETag, then text hash
+    # ETag for one event page; text hash for the other and for the listing (it now goes through the checks too).
+    assert c["not_modified"] == 1 and c["same_text"] == 2 and c["changed"] == 0
     # The 304 page is not fetched or parsed; a fetched body is parsed again (rules are free, the model is not asked again).
     assert calls == ["https://tsasa.example/events", "https://tsasa.example/events/fx-coast-weekender"]
     assert sorted(i.fields["title"] for i in second.items) == sorted(i.fields["title"] for i in first.items)

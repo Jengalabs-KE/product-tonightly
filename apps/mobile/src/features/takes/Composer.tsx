@@ -123,7 +123,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         try {
           const clean = await media.cleanPhoto(uri);
           made.current.add(clean.uri);
-          const up = await b17.call("startUpload", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
+          const up = await api.call("createUploadLink", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
           await media.upload(up, clean.uri, "image/jpeg");
           next = { localUri: clean.uri, path: up.path, state: "ready" };
         } catch (e) {
@@ -183,12 +183,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     setDrafting(true);
     try {
       const bytes = await media.size(r.uri);
-      const up = await b17.call("startUpload", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } });
+      // The shared upload contract takes images only for now (voice drafts go through Ask), so the API answers 400;
+      // the catch below shows the same "open soon" line as before rather than the raw error.
+      const up = await api.call("createUploadLink", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } as never });
       await media.upload(up, r.uri, "audio/m4a");
       const { draft } = await b17.call("createTakeDraft", { body: { ...query, audioPath: up.path, seconds: r.seconds } });
       applyDraft(draft);
     } catch (e) {
-      if (isNotServed(e)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
+      if (isNotServed(e) || (e instanceof ApiCallError && e.status === 400)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
       else setNote(messageFor(e));
     } finally {
       // The recording never stays on the phone: sent or not, it is deleted here (C-MIC).
@@ -520,7 +522,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
                 <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
               ) : (
-                // A stored photo with no address to show it from yet (EXPO_PUBLIC_TAKES_PHOTO_BASE unset).
+                // A stored photo with no address to show it from (no signed link and no public base).
                 <View accessible aria-label="Photo" style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center" }}>
                   <Icon name="seal-check" size={22} color={c["text-muted"]} />
                 </View>

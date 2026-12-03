@@ -22,3 +22,7 @@ export const systemHandlers: Handlers = {
     engine: ENGINE_VERSION,
   })),
 };
+
+// B42 step 2: notifications (B24) and upload links, each in its own file.
+export { notifyHandlers } from "./notify";
+export { uploadHandlers } from "./uploads";

@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { IsoTime, Uuid } from "./common";
+
+/**
+ * Search and feeds (B25's ranking, wired by B42). The shapes follow `packages/ranking/src/types.ts`
+ * (SearchRequest, FeedRequest, SearchResponse, FeedResponse), flattened into query strings.
+ *
+ * Lists in a query are comma-separated (`categories=food,drinks`): a query string carries one value
+ * per name. Booleans are `true`/`false` (or `1`/`0`).
+ */
+
+/** B25's twelve feeds (packages/ranking FEEDS; an API test keeps the two lists equal). */
+export const FEED_NAMES = [
+  "for_you",
+  "friends",
+  "nearby",
+  "trending",
+  "collections",
+  "right_now",
+  "events_tonight",
+  "new_this_week",
+  "opening_soon",
+  "this_weekend",
+  "business_this_month",
+  "deals",
+] as const;
+export const FeedName = z.enum(FEED_NAMES);
+export type FeedName = z.infer<typeof FeedName>;
+
+const Slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word");
+const Word = z.string().trim().min(1).max(40);
+
+/** "a,b,c" → ["a","b","c"], each checked; at most `max` items. */
+const csv = <T extends z.ZodType<unknown, string>>(item: T, max = 12) =>
+  z
+    .string()
+    .max(600)
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(item).min(1).max(max));
+
+const QBool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+const Lat = z.coerce.number().min(-90).max(90);
+const Lng = z.coerce.number().min(-180).max(180);
+
+/** Where to rank for. `lat`/`lng` only with the person's location consent (the app decides). */
+const WhereFields = {
+  city: Slug.optional(),
+  lat: Lat.optional(),
+  lng: Lng.optional(),
+  /** A Plan: the hard limits of every member who is in. Signed-in members of the Plan only. */
+  planId: Uuid.optional(),
+  /** The moment to rank for; defaults to now. */
+  at: IsoTime.optional(),
+};
+
+const bothOrNeither = (q: { lat?: number; lng?: number }) => (q.lat === undefined) === (q.lng === undefined);
+const LAT_LNG = { message: "send lat and lng together", path: ["lat"] };
+
+export const SearchQuery = z
+  .strictObject({
+    ...WhereFields,
+    q: z.string().trim().min(1).max(120).optional(),
+    kinds: csv(z.enum(["place", "event"]), 2).optional(),
+    categories: csv(Slug).optional(),
+    subcategories: csv(Word).optional(),
+    /** Must have every one of these tags (tag chips). */
+    tags: csv(Word).optional(),
+    areaIds: csv(Uuid).optional(),
+    radiusKm: z.coerce.number().min(0.1).max(100).optional(),
+    maxTravelMin: z.coerce.number().int().min(1).max(240).optional(),
+    openNow: QBool.optional(),
+    minRating: z.coerce.number().min(0).max(5).optional(),
+    maxPriceMinor: z.coerce.number().int().min(0).max(100_000_000).optional(),
+    maxPriceBand: z.coerce.number().int().min(1).max(4).optional(),
+    diets: csv(Word).optional(),
+    allergenFree: csv(Word).optional(),
+    bookable: QBool.optional(),
+    from: IsoTime.optional(),
+    to: IsoTime.optional(),
+    limit: z.coerce.number().int().min(1).max(49).default(20),
+    offset: z.coerce.number().int().min(0).max(500).default(0),
+  })
+  .refine(bothOrNeither, LAT_LNG)
+  .refine((q) => !q.from || !q.to || Date.parse(q.to) > Date.parse(q.from), { message: "to must be after from", path: ["to"] });
+
+export const FeedParams = z.strictObject({ feed: FeedName });
+
+export const FeedQuery = z
+  .strictObject({
+    ...WhereFields,
+    page: z.coerce.number().int().min(0).max(50).default(0),
+    pageSize: z.coerce.number().int().min(1).max(50).optional(),
+    radiusKm: z.coerce.number().min(0.1).max(100).optional(),
+    maxTravelMin: z.coerce.number().int().min(1).max(240).optional(),
+    includeWeekend: QBool.optional(),
+    collectionId: Uuid.optional(),
+    occasion: Slug.optional(),
+  })
+  .refine(bothOrNeither, LAT_LNG);
+
+const Bag = z.record(z.string(), z.unknown());
+
+/** One card. `display` holds what the app shows; `flags` what it must show ("18+", "unconfirmed:diet:vegetarian"). */
+const RankedRow = z.object({
+  kind: z.enum(["place", "event", "list", "take", "visit", "deal"]),
+  id: Uuid,
+  score: z.number(),
+  parts: Bag,
+  flags: z.array(z.string()),
+  display: Bag,
+});
+
+export const SearchResult = RankedRow.extend({ kind: z.enum(["place", "event"]), relevance: z.number().nullable() });
+
+export const ParsedQuery = z.object({
+  text: z.string(),
+  areaIds: z.array(Uuid),
+  areas: z.array(z.string()),
+  categories: z.array(z.string()),
+  boostCategories: z.array(z.string()),
+  subcategories: z.array(z.string()),
+  tags: z.array(z.string()),
+  diets: z.array(z.string()),
+  maxPriceMinor: z.number().optional(),
+  openNow: z.boolean().optional(),
+  tonight: z.boolean().optional(),
+  kinds: z.array(z.enum(["place", "event"])).optional(),
+  corrections: z.array(z.object({ from: z.string(), to: z.string() })),
+});
+
+export const SearchResponse = z.object({
+  results: z.array(SearchResult),
+  /** What the words were read as, so the app can show the chips it applied. */
+  understood: ParsedQuery,
+  hasMore: z.boolean(),
+  tookMs: z.number(),
+});
+
+/** Facts the mix rules used (B25 MixFacts). */
+const MixFacts = z.object({
+  category: z.string().optional(),
+  new_to_viewer: z.boolean().optional(),
+  new_place: z.boolean().optional(),
+  curated: z.boolean().optional(),
+  outside_top3: z.boolean().optional(),
+  author: z.string().nullable().optional(),
+  sold_out: z.boolean().optional(),
+});
+
+export const FeedItem = RankedRow.extend({ reason: Bag, mix: MixFacts });
+
+export const FeedResponse = z.object({
+  feed: FeedName,
+  items: z.array(FeedItem),
+  page: z.number().int(),
+  hasMore: z.boolean(),
+  coldStart: z.enum(["new_user", "no_follows"]).optional(),
+  prompt: z.string().optional(),
+  tookMs: z.number(),
+});

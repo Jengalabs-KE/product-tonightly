@@ -49,17 +49,35 @@ A new user is **activated** when, within 7 days, they do any two of: join or sta
 | Retention alerts opened (`18`) | 15% open rate; under 2% turn-off rate per type |
 | Thursday weekend plan accepted | 10% of crews shown it |
 
+## The proof marks (the pilot and the beta)
+
+The group loop is judged by the marks P1 to P5 (`plan/13` section 2, the stage B marks of `plan/12` section 10.2, accepted with GD-17 in decision 38 and kept by N-2). The decision rule is `plan/12` section 10.3. This file does not repeat their targets; the scorecard (PS) shows them.
+
+| # | Mark | Counted from |
+| --- | --- | --- |
+| P1 | Decided by a person, not by default | The lock reason on every plan |
+| P2 | Friends answer; time to the first friend's reply | `link_opened`, `first_friend_reply` |
+| P3 | The night is settled and happens | "Did they say yes?", "We're here", "Did you go?", the booking log |
+| P4 | Crews come back within 14 days | Plans per crew |
+| P5 | It is little work: organiser 4 steps and about 6 taps to share; a friend 1 tap | `create_to_share_ms`, `create_to_share_taps`, `taps_to_in` |
+
 ## Group conversion
+
+Simple mode is the default (decision 36); the open vote ("More options") runs In / Maybe / Pass (decision 17). Metrics below are read for each mode apart.
 
 | Metric | Definition | Target |
 | --- | --- | --- |
-| Plan completion | Plans that lock with a decision | 70% |
-| Time to decision | Median from plan created to lock | Under 3 hours |
-| Invite open rate | Invite links opened / sent | 60% |
-| Response rate | "In" members who answer availability | 80% |
-| Vote participation | "In" members who vote on 3 or more places | 70% |
-| Concierge pick win rate | Plans won by a concierge pick | 30–50% (too high means members stop suggesting) |
-| Fairness | Plans where no "in" member voted No on the winner | 85% |
+| Plan completion | Shared plans that lock with a decision | 70% |
+| Time to decision | Median from share to lock | Under 3 hours |
+| Invite open rate | Plan links opened / shared | 60% |
+| Friend reply rate | Shared plans where someone other than the organiser taps | 60% (P2) |
+| Open vote use | Plans the organiser opens to "More options" | Recorded; under 1 in 10 makes the open vote a candidate to cut (`plan/12` 10.2) |
+| Open vote taps | Median friend taps in an open vote | 4 or fewer |
+| Maybe share | Share of open-vote votes that are Maybe, and how often Maybe breaks a tie | Recorded only: the evidence for the provision to drop Maybe (decision 17) |
+| Concierge pick win rate | Plans won by a Tilly pick or "Let Tilly pick" | 30–50% (too high means members stop suggesting) |
+| Fairness | Open-vote plans where no "in" member passed on the winner | 85% |
+| Re-pick asks | Plans with an "Ask for another place"; share kept, swapped, re-picked | Recorded |
+| Helper use | Plans where a co-organiser booked | Recorded |
 | Group satisfaction | Average post-visit group rating | 4.2 of 5 |
 | Viral factor | New users per plan from invites | 1.5 |
 
@@ -67,12 +85,15 @@ A new user is **activated** when, within 7 days, they do any two of: join or sta
 
 | Metric | Target |
 | --- | --- |
-| Booking request rate | Locked plans where the organiser taps Book: 60% |
+| Booking request rate | Locked plans where the organiser taps Book or a self route: 60% |
 | Booking confirmation rate | Requests confirmed by the venue: 75% |
+| Outcome known | Decided plans marked confirmed (by the venue or "Confirmed by you") or walk-in: 50% (P3) |
+| Holds closed on time | Holds confirmed or released by their K7: 100% (`plan/12` B11) |
+| Cancels and releases on time | Sent within K15: 95% (`plan/12` B12) |
 | Venue reply time (WhatsApp) | Median under 15 minutes |
 | Re-plan success | Declined bookings rebooked elsewhere within 30 min: 60% |
 | False confirmations | Bookings shown as confirmed that were not: under 1% |
-| No-show rate | Under 10% (under 5% with deposits) |
+| No-show rate | Under 10%, counted only when the venue says so (`plan/12` 2.6 rule 8) |
 | Human escalations | Under 10% of bookings |
 
 ## Reviews
@@ -91,17 +112,15 @@ A new user is **activated** when, within 7 days, they do any two of: join or sta
 | Metric | Target (month 3) |
 | --- | --- |
 | Claimed venues | 100 |
-| Opted in to WhatsApp booking requests | 60 |
+| Venues whose number the desk confirmed for booking messages (GD-18) | 300 (the top venues, by the place-facts calls) |
 | Listings fixed by venues in the last 30 days | 50% of claimed |
 | Menus with allergen data | 40% of claimed |
 | Bookings sent per active venue per month | 10 |
 | Venue reply rate | 90% |
-| Paid venues (V1, month 6) | 50 |
-| Venue churn (paid) | Under 5% a month |
 
 ## Unit economics to watch
 
-User cost per monthly active user (planning figure KES 18, about US$0.14, all in; cut features if it stays above KES 25 for two months, `docs/business/02`), WhatsApp cost per plan, Google and vendor data cost per month, human verification hours per 1,000 listings, revenue per paid venue, affiliate revenue per 1,000 click-outs.
+User cost per monthly active user (planning figure KES 18, about US$0.14, all in; cut features if it stays above KES 25 for two months, `docs/business/02`), WhatsApp cost per plan, Google and vendor data cost per month, human verification hours per 1,000 listings, desk hours per booked night, affiliate revenue per 1,000 click-outs. No venue revenue is counted (decision 37).
 
 ## Guardrail metrics (must not get worse)
 

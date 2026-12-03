@@ -119,10 +119,19 @@ export function scorePlace(place: Place, ctx: ScoreContext): PlaceScore {
     const travelMinutes = travelOf(m.id) ?? fallback;
     const vote = ctx.votes.get(m.id)?.get(place.id);
     const T = tasteMatch(m.taste, features);
-    const V = vote ? config.voteValues[vote] : T * config.silentVoteFactor;
+    const standIn = config.standInVote !== false;
+    const V = vote ? config.voteValues[vote] : standIn ? T * config.silentVoteFactor : 0;
     const R = reach(travelMinutes, config);
     const B = budgetComfort(place.pricePerHead, m.budget, config);
-    const u = mw.vote * V + mw.taste * T + mw.reach * R + mw.budget * B;
+    // v2 (04, G0): no vote means no stand-in. V is left out and the other
+    // three parts are scaled up to fill its weight.
+    const rest = mw.taste + mw.reach + mw.budget;
+    const u =
+      vote || standIn
+        ? mw.vote * V + mw.taste * T + mw.reach * R + mw.budget * B
+        : rest > 0
+          ? (mw.taste * T + mw.reach * R + mw.budget * B) / rest
+          : 0;
     if (vote) counts[vote]++;
     else counts.none++;
     const weight = 1 + clamp(ctx.credits?.[m.id] ?? 0, 0, config.fairness.max);

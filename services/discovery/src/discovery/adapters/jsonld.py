@@ -162,9 +162,18 @@ class JsonLdAdapter(BaseAdapter):
                 self.errors.append(f"{self.source.id}: {e}")
         return items
 
-    def parse_page(self, url: str, html: str) -> list[RawItem]:
-        """Rules first: schema.org markup. A page with none goes to the model reader when one is set."""
+    def parse_page(self, url: str, html: str, rendered: bool = False) -> list[RawItem]:
+        """Rules first: schema.org markup. A page with none goes to the model reader when one is set.
+        A page on the browser allow-list (empty by default) whose text only appears after its scripts run
+        is opened once in the headless browser and read again by the same rules."""
         items: list[RawItem] = []
+        browser = self.ctx.browser
+        if not rendered and browser is not None and browser.allowed(url) and browser.renderer is not None:
+            from ..fetch import Response
+            from ..pages import main_text
+
+            if not extract_jsonld(html) and browser.needs_browser(url, Response(url=url, status=200, text=html, final_url=url), main_text(html)):
+                return self.parse_page(url, browser.render(url), rendered=True)
         for node in extract_jsonld(html):
             types = types_of(node)
             if set(types) & taxonomy.EVENT_TYPES:

@@ -14,8 +14,14 @@ export interface EngineConfig {
     bookability: number;
   };
   voteValues: { love: number; yes: number; fine: number; no: number };
-  /** No vote: V = T x this. */
+  /** No vote: V = T x this (v1 only; see `standInVote`). */
   silentVoteFactor: number;
+  /**
+   * v1 gives a member with no vote a stand-in V (T x `silentVoteFactor`).
+   * v2 (04, G0) sets this to false: V is left out and the other three
+   * member parts are scaled up to fill its weight. Default true (v1).
+   */
+  standInVote?: boolean;
   /** Travel at or above this many minutes gives R = 0. */
   reachMinutes: number;
   /** Used when no travel time is known for anyone. */

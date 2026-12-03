@@ -69,9 +69,9 @@ Plan's area, the person's home area, or the city centre, and cards say which (`d
 | Embeddings | `runEmbeddingJob(db, provider)` | Every few minutes; a first full run at night (plan/05). It also refreshes each person's taste neighbours. |
 | Onboarding | `saveOnboardingTaste(db, userId, answers)` | When the person finishes onboarding |
 | A held Trending item | `select ranking.release_momentum_hold('place', id)` | When ops have looked at an item that jumped tenfold in a day (the release holds for a day of runs) |
-| Buzz (B46) | `select ranking.refresh_buzz()` | Every hour |
+| Buzz (B46) | `select wh_export.refresh_buzz_hourly(now())`, run by the warehouse worker (`services/warehouse`, `buzz-hourly`) | Every hour; pinned to the hour, safe to repeat, logged in `ranking.buzz_runs` |
 | A held buzz item | `select ranking.release_buzz_hold('place', id)` | When ops have looked at an item held for a tenfold day or for suspect signals |
-| Outside buzz signals | `select ranking.record_buzz($1::jsonb)` | The discovery adapters, as they read (docs/product/16) |
+| Outside buzz signals | `writeDiscoverySignals(db, signals, { fingerprintKey })` (ticket, press, posters), which calls `ranking.record_buzz($1::jsonb)` | The discovery adapters, as they read (docs/product/16) |
 
 ## Buzz label (B46)
 
@@ -83,14 +83,18 @@ the cards on the page and words them:
 const labels = await ranking.buzz(page.items);              // Map keyed "place:<id>" / "event:<id>"
 const b = labels.get(`place:${id}`);
 const text = b && buzzAllowedWith(card.flags) ? buzzText(b) : null;   // { icon, pill, line, spoken }
-const sheet = await ranking.buzzSources("place", id);       // outside posts and pages counted, with links
+const sources = await ranking.buzzSources("place", id);     // outside posts and pages counted, with links
+const sheet = buzzSheet(b, sources, new Date());            // the words of "Where this buzz comes from"
 ```
+
+The UI kits draw `text` and `sheet` (`BuzzPill`, `BuzzLine`, `BuzzSheet` in `src/buzz` of ui-web and ui-native).
 
 `ranking.refresh_buzz()` builds `ranking.buzz` every hour from `ranking.buzz_observations` (outside signals
 the adapters send through `ranking.record_buzz()`) and Plansy's own saves, Takes, shares and searches. Labels:
 Selling fast, Talked about (20+ mentions, two families with 3+ voices each, fresh), Saved on Plansy (15+
 trusted people), or nothing. Settings in `app_config` `ranking.buzz`. Checks: `sql-tests/b46_001_buzz_test.sql`
-(pgTAP) and `test/buzz.test.ts`.
+and `b46_002_buzz_hourly_test.sql` (pgTAP), `test/buzz.test.ts`, `test/buzz-sheet.test.ts`, `test/buzz-signals.test.ts`
+and `test/db/buzz-signals.test.ts` (the writer against the database; needs no fixture world).
 
 ## Search
 

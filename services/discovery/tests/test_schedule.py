@@ -182,16 +182,27 @@ def test_a_stopped_schedule_is_noticed(sched):
     assert s.db.execute("select resolved_at from discovery_alerts where key = 'tick_gap:nairobi'").fetchone()[0]
 
 
+def _paid(db, day, zero_spend=True):
+    """The paid path, for the day Nilay sets a cap: a $5 company cap (zero spend switched off)."""
+    b = load_company_budget(db, day, zero_spend=True)
+    b.cap_micro_usd = 5_000_000
+    return b
+
+
 @pg
-def test_company_budget_warns_at_70_percent(sched):
+def test_company_budget_warns_at_70_percent(sched, monkeypatch):
+    import discovery.schedule as schedule_mod
+
+    monkeypatch.setattr(schedule_mod, "load_company_budget", _paid)
     s, clock, _ = sched
-    b = load_company_budget(s.db, clock.t.date())
+    s.city.zero_spend = False
+    b = _paid(s.db, clock.t.date())
     record_spend(s.db, b, int(b.cap_micro_usd * 0.75))
     out = s.tick()
     assert any(k.startswith("company_budget:") for k in out["alerts"])
-    assert load_company_budget(s.db, clock.t.date()).allows(urgent=False)
+    assert _paid(s.db, clock.t.date()).allows(urgent=False)
     record_spend(s.db, b, b.cap_micro_usd)
-    b2 = load_company_budget(s.db, clock.t.date())
+    b2 = _paid(s.db, clock.t.date())
     assert b2.state == "tripped" and not b2.allows(urgent=False) and b2.allows(urgent=True)
 
 

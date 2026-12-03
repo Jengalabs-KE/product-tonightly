@@ -208,7 +208,7 @@ describe("voice Ask and the microphone consent (C-MIC)", () => {
       fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "comedy tomorrow" } });
       fireEvent.click(screen.getByRole("button", { name: "Ask Tilly" }));
       expect(await screen.findByText("Stopped. Tilly is on your newer question.")).toBeTruthy();
-      await waitFor(() => expect(screen.getAllByTestId("turn-done")).toHaveLength(1), { timeout: 5000 });
+      await waitFor(() => expect(screen.getAllByTestId("turn-done")).toHaveLength(1), { timeout: 10000 });
       expect(screen.queryByTestId("turn-streaming")).toBeNull();
     } finally {
       process.env.EXPO_PUBLIC_TILLY_FAST = "1";

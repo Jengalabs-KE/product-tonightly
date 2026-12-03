@@ -11,7 +11,7 @@ Inputs: `knowledge/research/2026-11-29-always-fresh-hub-research.md`, `knowledge
   - We never log in (with a real, fake or "burner" account) to collect data.
   - We never get around captchas, login walls, rate limits or IP blocks, and never buy "unblocker" proxy services.
   - We honour robots.txt and "no bots" notices on venue and ticketing sites.
-  - We never read private WhatsApp groups, Communities or Status, and never read WhatsApp Channels without an official route.
+  - We never read private WhatsApp groups, Communities or Status, and never read WhatsApp Channels without an official route. The only exceptions are for plans, never for discovery (decision 36, `07` rule 9): a Plansy-made Plan group that each member joins by their own yes (V1 at the earliest), and the hand-run desk test (WG-T), run by a person. Nothing from either is used to find places or events.
   - We store facts, not copies: no re-hosted posters, photos of people, captions or comments without permission.
   - Scraping infrastructure is kept separate from the official Meta developer app and the Plansy WhatsApp number.
 
@@ -94,7 +94,7 @@ Many big events repeat at near-fixed dates (Nairobi International Trade Fair, Af
 | Places grid scan | Weekly per neighbourhood |
 | Partner hotel offers | Weekly, and on expiry dates |
 | Luma iCal, newsletters | Daily |
-| Buzz label (`19`) | Hourly SQL pass over what the adapters above already wrote; no extra fetches |
+| Buzz label (`19`) | Hourly SQL pass over what the adapters above already wrote; no extra fetches. Run by the warehouse worker (`buzz-hourly`) |
 
 ## Extraction
 
@@ -209,6 +209,8 @@ Rules for adapters:
 - Self-posts (the venue or promoter about itself) and paid partnerships are flagged; they count at a low weight and never as mentions.
 - Nothing logged in, no personal accounts, no Stories, no private groups (our line above). Google counts are never used.
 - A source opt-out, pause or purge removes its buzz observations with everything else.
+
+**The writer (built).** Ticket, press and poster signals go through `writeDiscoverySignals()` in `packages/ranking` (`19`, step 3). It shapes each row and keeps its source. It fingerprints the press outlet, keeps posters as counts, strips query strings from credit links, and refuses Instagram, Facebook and TikTok. Discovery calls it with what it already fetched; the writer fetches nothing.
 
 ## Credit, link back and what we store
 

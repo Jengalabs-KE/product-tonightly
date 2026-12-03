@@ -726,16 +726,19 @@ export class BookingTx implements ExecutorPorts {
 
   /**
    * The Plan follows its booking, as the self routes do (G4): the tap moves a decided Plan to `booking`,
-   * a confirmed table to `booked`, and a re-plan back to `locked` (unless another table is confirmed).
+   * a confirmed table to `booked`, and a re-plan or an attempt that ended (declined, expired, withdrawn,
+   * cancelled...) back to `locked`, unless another table is confirmed. `completed` and `no_show` leave the
+   * Plan to the night's own flow.
    */
   private async movePlan(bookingId: string, t: { before: BookingState; after: BookingState; planId: string | null; replan: boolean }): Promise<void> {
     if (!t.planId) return;
     const set = (to: string, from: string[]) => this.tx`
       update public.plans set status = ${to}, state_version = state_version + 1, updated_at = now()
        where id = ${t.planId} and status = any(${from}::text[])`;
+    const ended = DONE.includes(t.after) && t.after !== "completed" && t.after !== "no_show" && !DONE.includes(t.before) && t.before !== "draft";
     if (t.after === "confirmed" && t.before !== "confirmed") await set("booked", ["locked", "booking"]);
-    else if (t.before === "draft" && t.after !== "draft" && !DONE.includes(t.after) && t.after !== "withdrawn") await set("booking", ["locked"]);
-    else if (t.replan) {
+    else if (t.before === "draft" && t.after !== "draft" && !DONE.includes(t.after)) await set("booking", ["locked"]);
+    else if (t.replan || ended) {
       const [c] = await this.tx<{ n: number }[]>`
         select count(*)::int as n from public.bookings where plan_id = ${t.planId} and id <> ${bookingId} and state = 'confirmed'`;
       if (!c?.n) await set("locked", ["booking", "booked"]);

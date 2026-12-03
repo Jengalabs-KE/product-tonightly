@@ -2,6 +2,7 @@ import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
+import { reopenLoop } from "../plans/close";
 import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
@@ -214,6 +215,8 @@ export const voteHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
+      // Group loop: its own re-open (plan/12 T10). The rest of this handler is the older flow.
+      if (isLoop(row)) return reopenLoop(tx, row, user.userId, body.deadline);
       if (row.status !== "locked") throw new ApiError(409, "plan_closed", "Only a decided Plan that isn't booked yet can be opened again.");
       const [t] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
       const start = (row.aStart ?? row.wStart)?.getTime() ?? Infinity;

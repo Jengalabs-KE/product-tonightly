@@ -120,4 +120,5 @@ What is left or risky:
 Blocked on (only if blocked): not blocked.
 
 ## Founder said
-nothing
+- 3 Dec 2026, 14:10 UTC (typed in this session; I cannot tell whether Nilay or the orchestrator sent it): "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
+  What I changed because of it: nothing in the work. The part was already finished and pushed (commit 31c49f0) when this arrived. I checked that the branch on GitHub matches my local branch, added this note and pushed again.

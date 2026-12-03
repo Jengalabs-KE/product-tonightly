@@ -20,14 +20,15 @@ import { readReplyByRules, type VenueReply as RuleReading } from './reply.js';
 import { fromLocal, localParts } from './rules.js';
 import { ANSWERABLE_FIELDS, type Booking, type InfoField, type VenueReply } from './state-machine.js';
 
+/** A real 24-hour time. */
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 /** What the model may answer. Wider than `reply.ts`'s schema: a question can ask several things, an offer can change the size. */
 export const ReadSchema = z.object({
   kind: z.enum(['yes', 'no', 'full', 'counter', 'deposit', 'question', 'waitlist', 'stop', 'unclear']),
   confidence: z.number().min(0).max(1),
-  time: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .optional(),
+  /** 24-hour "HH:MM", 00:00 to 23:59 (r1 finding 6: "25:00" is no time). */
+  time: z.string().regex(HHMM).optional(),
   partySize: z.number().int().min(1).max(40).optional(),
   holdMinutes: z.number().int().min(1).max(240).optional(),
   amountKes: z.number().positive().optional(),
@@ -65,9 +66,13 @@ export interface ReadResult {
 
 // ---------- rules this reader adds in front of `reply.ts` ----------
 
-/** STOP in the words venues use. STOP is honoured from the rules alone, never left to a model. */
+/**
+ * STOP in the words venues use. STOP is honoured from the rules alone, never left to a model. A leading "stop" counts
+ * only alone or followed by punctuation or a word that keeps it a stop ("STOP please", "stop sending"), so "Stop by at
+ * 8, yes we have your table" is not an opt-out (r1 finding 4).
+ */
 const STOP_WORDS = [
-  /^\s*(stop|unsubscribe)\b/i,
+  /^\s*(stop|unsubscribe)\s*(?:$|[.!,;:-]|(?:please|pls|now|it|this|these|sending|messaging|texting|asante|thanks|thank you)\b)/i,
   /\bunsubscribe\b/i,
   /\b(acha|wacha|wacheni) (kututumia|kutuma)\b/i,
   /\bremove (us|me|our number)\b/i,
@@ -79,7 +84,7 @@ const STOP_WORDS = [
 /** STOP by the rules alone (the executor uses it for a message it cannot put on one booking). */
 export function isStopText(text: string): boolean {
   const t = text.trim();
-  return STOP_WORDS.some((re) => re.test(t)) || readReplyByRules(t)?.kind === 'stop';
+  return STOP_WORDS.some((re) => re.test(t));
 }
 
 /** A bare acknowledgement: "ok", a thumbs up. Not a yes on its own after a follow-up (8.5). */
@@ -88,8 +93,21 @@ const BARE_ACK = /^\s*(ok|okay|k|kk|noted|sawa|poa|👍|👌|🙏|✅)[\s.!👍�
 /** Markup or role labels that try to speak to the assistant. */
 const MARKUP = /<\s*\/?\s*(system|assistant|developer|instructions?|tool)\b[^>]*>/i;
 
-/** "No problem", "sorry for the delay! yes": the rules' leading "no" or "sorry" is not a no here. */
-const YES_SIGNAL = /\b(no problem|no worries|hakuna shida|hakuna noma|yes|yeah|yep|sawa|ndio|ndiyo|fine|booked|confirmed|see you)\b/i;
+/**
+ * The rules read a leading "no", "sorry" or "hapana" as a no. Two openers are not a no ("No problem, ...",
+ * "No worries, ..."), and a no followed by an explicit yes word ("Sorry for the delay! Yes, ...") is not sure either:
+ * those go to the model. Nothing else does. Words such as "booked", "fine", "confirmed", "see you" and "sawa" are common
+ * in refusals ("Sorry, we're booked tonight"), so they no longer undo a no (r1 finding 3).
+ */
+const YES_OPENER = /^\s*no (problem|worries)\b/i;
+const YES_WORD = /\b(yes|yeah|yep|ndio|ndiyo)\b/i;
+
+/** Markup blocks ("<system>...</system>") and lone tags, taken out before the rules read a flagged reply. */
+const MARKUP_BLOCK = /<\s*(system|assistant|developer|instructions?|tool)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+const MARKUP_TAG = /<\s*\/?\s*(system|assistant|developer|instructions?|tool)\b[^>]*>/gi;
+
+/** The most a reply flagged as instruction-like can be sure of, whatever it says (8.5: never a sure yes). */
+export const FLAGGED_CONFIDENCE_CAP = 0.7;
 
 // ---------- the reader ----------
 
@@ -123,26 +141,41 @@ async function readText(model: ModelProvider, booking: ReadInput['booking'], mes
   const base = { type: 'venue_reply' as const, messageId };
   const text = raw.trim();
   if (!text) return { event: { ...base, answer: 'UNCLEAR', confidence: 0 }, by: 'none', flagged: false };
-  if (STOP_WORDS.some((re) => re.test(text))) return { event: { ...base, answer: 'STOP', confidence: 1 }, by: 'rules', flagged: false };
+  if (isStopText(text)) return { event: { ...base, answer: 'STOP', confidence: 1 }, by: 'rules', flagged: false };
   if (BARE_ACK.test(text)) return { event: { ...base, answer: 'YES', confidence: 0.6, bareAck: true }, by: 'rules', flagged: false };
 
   const clean = sanitiseUntrusted(redactPII(text), 1000);
   const flagged = clean.flagged || MARKUP.test(text);
+  // A flagged reply is read by the rules without its markup and its instruction-like sentences, so an injected
+  // "deposit of KES 90000" is not read as the venue's ask (r1 finding 5). Any other reply is read as it came.
+  const forRules = flagged ? withoutInstructions(text) : text;
+  if (!forRules) return { event: { ...base, answer: 'UNCLEAR', confidence: 0 }, by: 'none', flagged };
 
-  let reading: ModelReading | RuleReading | undefined = readReplyByRules(text);
+  let reading: ModelReading | RuleReading | undefined = readReplyByRules(forRules);
+  // `reply.ts` reads any leading "stop" as STOP; only the stricter words above are an opt-out (r1 finding 4).
+  if (reading?.kind === 'stop') reading = isStopText(forRules) ? reading : undefined;
   if (reading?.kind === 'stop') return { event: { ...base, answer: 'STOP', confidence: 1 }, by: 'rules', flagged };
-  // The rules read a leading "no" or "sorry" as a no; with a yes in the same message, the model decides.
-  if (reading?.kind === 'no' && YES_SIGNAL.test(text.replace(/^\s*(no|sorry|hapana)\b/i, ''))) reading = undefined;
-  if (reading?.kind === 'no' && /^\s*no problem\b/i.test(text)) reading = undefined;
+  if (reading?.kind === 'no' && (YES_OPENER.test(forRules) || YES_WORD.test(forRules.replace(/^\s*(no|sorry|hapana)\b/i, '')))) reading = undefined;
   let by: ReadBy = 'rules';
   if (!reading) {
     // Nothing left after removing instruction-like lines: nothing to read, and no model call.
     if (!clean.text) return { event: { ...base, answer: 'UNCLEAR', confidence: 0 }, by: 'none', flagged };
     reading = await readByModel(model, booking, clean.text, text);
     by = 'model';
+    // A flagged reply read by the model may only say yes (never sure), no or unclear. A time, a size, an amount or a
+    // question taken from it could be the injected text speaking, so it is Unclear: the venue gets the one-word
+    // check and a second unclear reply goes to the desk (8.5).
+    if (flagged && !['yes', 'no', 'full', 'unclear'].includes(reading.kind)) reading = { kind: 'unclear', confidence: 0 };
   }
   const r = toEvent(base, reading, booking, flagged);
   return { ...r, by, flagged };
+}
+
+/** The text without markup blocks and without any sentence that reads like an instruction (one per line first). */
+function withoutInstructions(text: string): string {
+  const unmarked = text.replace(MARKUP_BLOCK, '\n').replace(MARKUP_TAG, '\n');
+  const sentences = unmarked.replace(/([.!?])\s+/g, '$1\n');
+  return sanitiseUntrusted(sentences, 1000).text.replace(/\s*\n\s*/g, ' ').trim();
 }
 
 async function readByModel(model: ModelProvider, booking: ReadInput['booking'], cleanText: string, rawText: string): Promise<ModelReading> {
@@ -177,8 +210,9 @@ export function readerRecordKey(text: string): string {
 
 function toEvent(base: { type: 'venue_reply'; messageId: string }, r: ModelReading | RuleReading, booking: ReadInput['booking'], flagged: boolean): { event: VenueReply; note?: 'waitlist' } {
   const m = r as ModelReading & RuleReading;
-  // A yes wrapped in instructions is never a sure yes: the machine asks the venue once instead (8.5 YES_UNSURE).
-  const confidence = flagged && m.kind === 'yes' ? Math.min(m.confidence, 0.7) : m.confidence;
+  // A reply wrapped in instructions is never sure of anything: a yes from it is YES_UNSURE (the machine asks the venue
+  // once), and a no from it on a confirmed or held table goes to the desk (r1 finding 5). STOP is never capped.
+  const confidence = flagged && m.kind !== 'stop' ? Math.min(m.confidence, FLAGGED_CONFIDENCE_CAP) : m.confidence;
   const changes = m.changesDetails ? { changesDetails: true } : {};
   switch (m.kind) {
     case 'yes':
@@ -191,7 +225,8 @@ function toEvent(base: { type: 'venue_reply'; messageId: string }, r: ModelReadi
     case 'stop':
       return { event: { ...base, answer: 'STOP', confidence } };
     case 'counter': {
-      if (!m.time) return { event: { ...base, answer: 'OTHER_TIME', confidence, ...changes } };
+      // No time, or one that is no real time (the rules' "13pm", the model's "25:00"): not an offer, so Unclear.
+      if (!m.time || !HHMM.test(m.time)) return { event: { ...base, answer: 'OTHER_TIME', confidence, ...changes } };
       const offer = {
         slot: onRequestDay(m.time, booking),
         ...(typeof m.partySize === 'number' ? { partySize: m.partySize } : {}),
@@ -215,9 +250,13 @@ function toEvent(base: { type: 'venue_reply'; messageId: string }, r: ModelReadi
   }
 }
 
-/** "21:30" on the request's local day, as an ISO instant. */
+/**
+ * "21:30" on the request's local day, as an ISO instant. A time after midnight ("00:30", up to 05:59) offered for an
+ * afternoon or evening request is the night of the request, so it goes on the next calendar day (r1 finding 6).
+ */
 export function onRequestDay(hhmm: string, booking: ReadInput['booking']): string {
   const p = localParts(new Date(booking.details.slot), booking.utcOffsetMinutes);
   const [h, mi] = hhmm.split(':').map(Number) as [number, number];
-  return fromLocal(booking.utcOffsetMinutes, p.year, p.month, p.day, h, mi).toISOString();
+  const nextDay = h < 6 && p.hour >= 12 ? 1 : 0;
+  return fromLocal(booking.utcOffsetMinutes, p.year, p.month, p.day + nextDay, h, mi).toISOString();
 }

@@ -48,7 +48,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date }
+interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -90,7 +90,7 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
 async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
-  const [g] = await tx<(GuestRow & { kind: "light" | "named" })[]>`
+  const [g] = await tx<GuestRow[]>`
     select id, kind, first_name, state, join_approved, created_at from public.plan_guests
      where plan_id = ${p.id} and token_hash = ${sha256(header)}`;
   if (!g) throw badToken();
@@ -278,6 +278,9 @@ export const guestHandlers: Handlers = {
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
+      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
+      if (body.state === "out" && g.kind === "named")
+        throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
       // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
       if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;

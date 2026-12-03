@@ -382,6 +382,20 @@ describe("name chips and late joiners", () => {
     expect((await card(caller(env), code)).chips).toEqual([{ chipId: known, firstName: "Baraka" }]);
   });
 
+  it("a claimed name can never answer out (409) and stays in the head count; a light guest still can", async () => {
+    const { org, plan, code } = await newPlan();
+    const id = await addName(org, plan.id, "Baraka", true);
+    const res = await caller(env).client.call("claimGuestName", { params: { linkCode: code }, body: { chipId: id } });
+    const mine = withToken(res.token);
+    const before = (await card(mine, code)).inCount;
+    await expectRaw(await mine.raw("PUT", `/guest/plans/${code}/answer`, { state: "out" }), 409, "conflict");
+    const after = await card(mine, code);
+    expect(after.you).toEqual({ firstName: "Baraka", state: "in" });
+    expect(after.inCount).toBe(before);
+    const light = await join(code, "Chui");
+    expect((await light.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } })).you!.state).toBe("out");
+  });
+
   it("no chips and no claim on an approval-needed plan or with the link off", async () => {
     const { org, plan, code } = await newPlan();
     const id = await addName(org, plan.id, "Baraka", true);

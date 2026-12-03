@@ -34,5 +34,15 @@ Majors: 7
 13. [low] `apps/admin/app/(console)/collections/[id]/page.tsx:271` The spec's empty row has a glyph and text; the lines have no glyph. Two lines still use a bare muted paragraph (`collections/[id]/page.tsx:271`, `places/[id]/page.tsx:155`) and the candidate line (`collections/[id]/page.tsx:221`) is built inline, not taken from the one `EMPTY` list the hand-over describes. Suggested fix: add a small neutral glyph to `EmptyRow` and `EmptyLine` and route the three lines through them.
 14. [low] `apps/admin/e2e/shots/shots.spec.ts:1` The file sits in a folder `apps/admin/.gitignore` ignores (`shots/`), so it was added with `git add -f`. The next edit there is easy to lose. Suggested fix: un-ignore `e2e/shots/*.spec.ts` in a part that owns `.gitignore`.
 
-Tests: pending (filled in below after the run)
+Tests: pass
 Verdict: fix needed
+
+## Tests run (diff only, each under `timeout 900`)
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done; lockfile up to date.
+- `pnpm --filter @tonightly/ui-web build` (needed: the admin now imports its built `dist/v2.css`): pass, "Wrote dist/tokens.css, dist/styles.css and dist/v2.css".
+- `pnpm --filter @tonightly/admin exec vitest run test/unit/polish.test.tsx`: pass, "Test Files 1 passed (1) / Tests 19 passed (19)".
+- `pnpm --filter @tonightly/admin typecheck` (`tsc --noEmit`): pass, no errors.
+- Not run: the admin e2e and `pnpm shots` (need the local database stack and a seeded preview, which this session does not have), the full suite and the turbo line (not asked for in a review).
+
+The tests pass, but they pass on choices the spec rejects (finding 11), so a pass does not mean the spec is met.

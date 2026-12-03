@@ -18,5 +18,12 @@ results with the count lines (`Tests  418 passed (418)`), and a self-check line 
 5. [minor] services/agents/test/cost-map.test.ts:64 `callWindow` ends at the first line that is only `})`. A call written on one line (`model.complete({ task: 'x', tier: 'small', ... });`) has no such line, so the window runs on up to 3,000 characters into the next call; if the first call leaves out `tier` or `maxOutputTokens`, the next call's values are read for it and the check can pass a call with no output limit. Fix: end the window at the matching closing brace (count `{` and `}` from the opening one), and fail when the brace is not found.
 6. [minor] services/agents/src/guardrails/cost-map.ts:88 Three input budgets are not real bounds and two lines break the rung table. `booking.read_reply`: the comment adds to 510 (160 + 250 + 100), the value is 500, and `requestSummary` has no length limit in `readReplyByModel` (`src/booking/reply.ts:84`). `discovery.read_poster`: 1,200 tokens "plus the image", but the image is not counted, so `maxModelCallUsd` under-states a vision call. `MapsTravel.travelMinutes` ($0.005) and `WhatsAppSend.send` ($0.004) are put on rung a, which the plan's ladder (6a) and the map's own header define as "$0, no model"; a priced call there makes the share-per-rung meter (`pbp87`) read wrong. Fix: correct the booking number and cap or note the summary length; add an image-token allowance to the poster line; say in the header that rung a can carry a per-unit tool price, or move these two lines.
 
-Tests: pending (filled in after the run)
+Test runs (on jenga-cloud, through the heavy-test gate, after `pnpm install --frozen-lockfile --config.strict-dep-builds=false`; the package has no workspace dependencies to build):
+- `pnpm --filter @tonightly/agents exec vitest run test/cost-map.test.ts`: `Test Files  1 passed (1)`, `Tests  16 passed (16)`
+- `pnpm --filter @tonightly/agents typecheck` (`tsc --noEmit`): pass, no errors
+- Not run (outside this brief's list): the package's full suite and lint. The builder reports both passing (418 tests).
+
+The tests are new, not weakened, and do test the change: the negative cases build bad code or a bad map and check the exact problem line. The gaps above are in what the scan reads, not in the tests that exist.
+
+Tests: pass
 Verdict: fix needed

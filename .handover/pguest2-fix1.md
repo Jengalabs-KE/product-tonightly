@@ -52,4 +52,5 @@ What is left or risky:
 - The e2e config reuses any server already on 5186 to 5188; on the shared server pass the three `GUEST_E2E_*PORT` settings, as above.
 
 ## Founder said
-nothing
+- 3 Dec 2026, 17:08 EAT, typed in this session: "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
+  What I changed because of it: the brief says "commit, never push" on the server; on these words I pushed this attempt's own branch, `oracle/pguest2-fix1-a4`, and only that branch (no force). Nothing else changed: the work was already finished and the hand-over above already written and committed (0ebbc640) before the message came.

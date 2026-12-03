@@ -239,6 +239,7 @@ export function checkOnePerPlan(thisBookingId: string, thisKind: 'request' | 'ho
   for (const o of others) {
     if (o.bookingId === thisBookingId) continue;
     if (DONE_STATES.has(o.state)) continue;
+    if (o.state === 'draft') continue; // never sent: nothing is at a venue
     if (o.kind === 'hold' || o.state === 'held') {
       if (thisKind === 'hold') return { ok: false, reason: 'another_hold_active' };
       // A request while a hold is live is a second venue at once: refused (the hold is released first).

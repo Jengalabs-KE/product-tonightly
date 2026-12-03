@@ -31,6 +31,22 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   tap covers the messages 8.5 and 8.6 put "inside the approved request": the one follow-up, the one-word confirmation,
   answers from the approved details, a size change of 1 or 2, and the closing or release notes. `next` throws if a send
   ever lacks an approval, and a test walks 400 random runs to check it.
+- **A "covered" send goes through the gate without a new tap (rule for part 2).** The request's approval is spent when
+  the request is sent (`useApproval` marks it used once). A covered send (`coveredBy: 'booking_send'` with a
+  `sequence` above 1, not the request) is therefore not run through `useApproval` again. The executor checks that the
+  request's approval row exists, belongs to this booking and organiser, and was spent for the request's key; it runs
+  `guardSend` as for every send; and it writes the `agent_actions` row with `coveredBy` and the spent approval ID. A
+  covered send with no spent request approval behind it is refused. Part 2 done when: a covered send with no spent
+  request approval is refused, and every covered send has an `agent_actions` row naming `coveredBy`.
+- **Every outbound message is retried, not only the request.** Any message after the request that fails (temporary
+  failure: 10 s, 60 s, 5 min under the same key; permanent failure or a `failed` status: at once) is tracked in
+  `pendingSends` until a delivered or read status. After the last try the organiser is told (`send_failed`, or
+  `venue_not_told` for a cancel) with call-yourself. A cancel keeps `venueNotTold` until it is delivered.
+- **Waiting always has a reply timer.** Every entry into `waiting` (a venue question answered, the organiser's answer,
+  the desk handing back) starts a fresh 45-minute window, capped by the hard stop, that ends in `no_reply` with options.
+- **Size changes are measured from the size the organiser last tapped** (`tappedPartySize`), so +1 repeated cannot pass
+  the limit of 2 without a tap.
+- **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).
 - **The venue's words never enter the machine.** A reply arrives already read into one of the eight answers. Notices to
   the organiser point at the inbound message ID, so the app can quote it (`plan/03` section 4, layer 4).
 
@@ -124,6 +140,8 @@ and changes nothing. The tests run each row from every state it lists.
 | T53 | every state | `timer_fired` | (stays) | a timer the state moved past, or one not due: ignored | 8.3: "If the state moved on, the timer does nothing." |
 | T54 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `message_status` | (stays) | a status that does not move this state (late, repeated, another message): ignored | 8.4 duplicates |
 | T55 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_accepted` | (stays) | a repeated acceptance (a retried unit of work): ignored | 8.4: "The gateway refuses a repeat." |
+| T56 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_temp` | (stays) | a temporary failure of a message after the request (cancel, change, acceptance, follow-up, closing note): retried like the request; after the third retry the organiser is told | 8.4 "Retry up to 3 times"; the organiser must not be told it is done when the venue was not |
+| T57 | `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `confirmed`, `declined`, `no_reply`, `expired`, `send_failed`, `withdrawn`, `cancelled_by_user`, `cancelled_by_venue`, `venue_opted_out`, `completed`, `no_show` | `send_failed_perm` | (stays) | a permanent failure of a message after the request: no retry, the organiser is told, the venue is flagged for ops | 8.4 permanent failure: "No retry. … Flag the venue for ops." |
 
 ### Timers (8.3), as data
 
@@ -205,7 +223,11 @@ One database transaction per event, with `update bookings ... where state_versio
 Spend the approval only when `next` returns `moved` or `stayed`. A `refused` outcome (a failed 8.1 check) leaves the
 approval unspent, so the organiser can tap again after, say, a pause is lifted.
 
-`job_timers`: `schedule_timer` inserts a row with `expected_version`; `cancel_timer` sets `fired_at` and
+`job_timers`: `schedule_timer` inserts a row with `expected_version`. That value is the timer's own generation
+(`timerSeq` when it was scheduled), not the booking's `state_version`: it does not change while the timer lives.
+The worker passes the timer ID in `timer_fired` and `next` decides (a timer not in `booking.timers` is ignored).
+**The worker must not compare `expected_version` with `state_version`**, or every status webhook would stale the
+hard stop and the reply timers. `send_retry` rows carry the message `key` to send again; `cancel_timer` sets `fired_at` and
 `result = 'cancelled'`. The approval is spent with `useApproval` (`modules/approvals/gate.ts`) in the same
 transaction as the send row.
 

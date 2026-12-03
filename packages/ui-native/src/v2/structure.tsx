@@ -54,8 +54,9 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
 }
 
 /**
- * One tab. The colour swap is a 120 ms cross-fade on the kit curve (opacity only, no bounce, no slide);
- * press feedback is the kit press (scale 0.97, opacity 0.85; Reduce Motion keeps only the opacity).
+ * One tab. The selected pill fades in and out in 120 ms on the kit curve (opacity only, no bounce, no slide)
+ * and the icon and label take the selected colour with it; press feedback is the kit press
+ * (scale 0.97, opacity 0.85; Reduce Motion keeps only the opacity).
  */
 function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean; dot: boolean; mePhoto?: string | null; onPress: () => void }) {
   const c = useTheme().colors;
@@ -66,28 +67,19 @@ function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean;
     anim.start();
     return () => anim.stop();
   }, [on, v]);
-  const face = (sel: boolean) => {
-    const col = sel ? c["primary-text"] : c.text;
-    return (
-      <>
-        {t.key === "me" && mePhoto ? (
-          <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: sel ? 2 : 0, borderColor: c.primary }} />
-        ) : (
-          <Icon name={t.icon} size={24} color={col} fill={sel} />
-        )}
-        <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
-      </>
-    );
-  };
-  const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 2 } as const;
+  const col = on ? c["primary-text"] : c.text;
   return (
     <Pressable role="tab" aria-selected={on} aria-label={dot ? `${t.label}, new` : t.label}
       onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={{ flex: 1, height: 54 }}>
-      <Animated.View style={[{ flex: 1 }, press.style]}>
-        <Animated.View aria-hidden style={[fill, { backgroundColor: c.fill, opacity: v }]} />
-        <Animated.View aria-hidden style={[fill, { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>{face(false)}</Animated.View>
-        <Animated.View aria-hidden style={[fill, { opacity: v }]}>{face(true)}</Animated.View>
+      <Animated.View style={[{ flex: 1, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 2 }, press.style]}>
+        <Animated.View aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 27, backgroundColor: c.fill, opacity: v }} />
+        {t.key === "me" && mePhoto ? (
+          <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 2 : 0, borderColor: c.primary }} />
+        ) : (
+          <Icon name={t.icon} size={24} color={col} fill={on} />
+        )}
         {dot ? <View aria-hidden style={{ position: "absolute", top: 7, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
+        <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
       </Animated.View>
     </Pressable>
   );

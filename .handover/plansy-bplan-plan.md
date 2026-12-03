@@ -18,6 +18,8 @@ Files changed: this file and the plan. Nothing else. No code, no installs, no se
 7. One queue: 58 `pex` rows (ids kept) and 132 new `pbp` rows (`pbp01` to `pbp141`; `pbp19` and `pbp122` to `pbp129` unused), in 6 waves.
 8. 47 decisions for Nilay; 11 already answered for now by sprint decision D20. Plus a "not verified" table.
 
+> **Changed after review round 1 (`plbplan-fix1`, see `.handover/plbplan-fix1.md`).** The plan now has 191 rows (133 `pbp`; `pbp19` is used) and **10** READY rows (now **9**, see "4 Dec, Mac" below): `pbp03` `pbp04` `pbp05` `pbp08` `pbp09` `pbp10` `pbp11` `pex16` `pex18` `pex61`. `pbp01`, `pbp07` and `pbp12` wait for `pbp19`; `pbp02` waits for `pex03` clean; `pbp06` and `pbp16` are held for decision 4. The text below is the first draft's record and is left as it was written.
+
 ## READY rows (exactly 15)
 
 `pbp01` `pbp02` `pbp03` `pbp04` `pbp05` `pbp06` `pbp07` `pbp08` `pbp09` `pbp10` `pbp11` `pbp12` `pex16` `pex18` `pex61`
@@ -103,3 +105,27 @@ Queue:
 - A brief per startable row (the 15 above).
 - The orchestrator's owner copies `pbp01` to `pbp141` into the agency build plan (decision 47).
 - A review of this plan, as for any plan (rule 7).
+
+
+## 4 Dec, Mac: the two copies joined; pex16 off READY
+
+- Two branches held this plan: `oracle/plansy-bplan-plan-mac` (first draft, 15 READY) and `oracle/plbplan` (two review rounds, two fix rounds, 10 READY). `oracle/plbplan` (`a574d1d`) is merged into `oracle/plansy-bplan-plan-mac`, and its plan text is the one kept. Merge only this branch; `oracle/plbplan` needs no separate merge.
+- A fresh review of the first draft (`.review/plansy-bplan-plan-mac-r1.md`, 0 blockers, 6 majors) was checked against the plbplan text. Majors 1, 2, 4, 5 and 6 are already fixed there. Major 3 was not: `pex16` was READY but is built on `oracle/pex16` and in review (round 1 found 1 major). It is now "in review", not READY.
+- READY rows now (9): `pbp03` `pbp04` `pbp05` `pbp08` `pbp09` `pbp10` `pbp11` `pex18` `pex61`. Count check: `grep -c '| READY |$' plan/PLANSY-BUILD-PLAN-2026-12-03.md` gives 9.
+- Also fixed: section 1 says `plwa` is merged.
+- Decision 144: the plan has had its two review rounds (plbplan r1, r2). No third round. The minors below are open items.
+
+### Open items (minors, not fixed)
+
+1. `pbp27` and `pbp30` wait on rows in later waves.
+2. Section 1 statuses: `pltrend` fix round finished; `pex24`, `pex30`, `pex42`, `pex44` are already built on their branches.
+3. Section 6 says 36 venue replies; main also has a 300-reply set (`REPLY_SET` in `sets.ts`). Check before `pbp10` grows the 36-reply set.
+4. `pbp11` may touch `run-suites.ts`, which `pex44` also changes: the brief should keep `pbp11` to its own files.
+5. Luma terms are quoted without their "publicly supported interfaces" exception (decision 2).
+6. Decision 1 is labelled as answered by D20, but its option (a) differs from D20.
+7. READY rows lean on open decisions 20, 38 and 40 (tags, first targets, curator): briefs should treat those as drafts.
+8. The hand-over does not record `pex18`'s changed After or the new `pex88`.
+9. No mention of the 96% usage line.
+10. `pbp06` is too big for one row (held anyway).
+11. No row keeps `pbp08`'s cost map current after later merges.
+12. `pbp04`'s done line does not match section 6.

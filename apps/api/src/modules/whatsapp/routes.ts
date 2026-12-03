@@ -6,6 +6,8 @@ import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./ada
 import type { WhatsappConfig } from "./config";
 import type { whatsappRoutes } from "./contract";
 import { enqueueWhatsapp } from "./jobs";
+import { PEOPLE_KIND } from "./people";
+import { summarySession, type Session } from "../../../../../services/whatsapp/src/people/index";
 import { PhoneHasher, TEMPLATES, type TemplateName, templateSubmission } from "./lib";
 import type { ExtraHandlers } from "./mount";
 import { syncTemplates } from "./runtime";
@@ -302,6 +304,27 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
     },
 
+    // ---- The person's WhatsApp plans (free 1:1 Tilly) -------------------------------------------------
+    listMyWhatsappPlans: async ({ deps, user }) => {
+      const rows = await myPlanRows(deps, user.userId, null);
+      return { plans: rows.map((s) => planView(s, g.displayNumber)) };
+    },
+
+    getMyWhatsappPlan: async ({ deps, user, params }) => {
+      const [s] = await myPlanRows(deps, user.userId, params.planId);
+      if (!s) throw notFound("We couldn't find that plan.");
+      return { plan: planView(s, g.displayNumber) };
+    },
+
+    commandMyWhatsappPlan: async ({ deps, user, params, body }) => {
+      await deps.limiter.hit([{ name: "wa_plan_command.hour", windowSeconds: 3600, max: 60 }], `user:${user.userId}`);
+      const [s] = await myPlanRows(deps, user.userId, params.planId);
+      if (!s) throw notFound("We couldn't find that plan.");
+      if (s.status === "cancelled" || s.status === "closed") throw conflict("conflict", "That plan has ended.");
+      await deps.db.service(user.userId, (tx) => enqueueWhatsapp(tx, { name: "people_command", planId: s.id, userId: user.userId, action: body.action }));
+      return { queued: true as const };
+    },
+
     // ---- Staff ------------------------------------------------------------------------------------
     staffListWhatsappTemplates: async ({ deps, user }) =>
       deps.db.service(user.userId, async (tx) => {
@@ -364,4 +387,30 @@ async function myWhatsapp(deps: Deps, userId: string, display: string) {
      order by type, at desc, created_at desc`);
   const on = (t: string) => rows.find((r) => r.type === t)?.granted ?? false;
   return { planUpdates: on("whatsapp_reminders"), marketing: on("whatsapp_reminders") && on("marketing"), chatLink: `https://wa.me/${display}` };
+}
+
+/**
+ * The 1:1 plans this account started on WhatsApp (their number is linked to the account when they turn on
+ * WhatsApp updates in the app). A plan is found only by its organiser's number, so another account's plan id
+ * answers "not found". The rows carry phone hashes; only counts and the options leave through `planView`.
+ */
+async function myPlanRows(deps: Deps, userId: string, planId: string | null): Promise<Session[]> {
+  const rows = await deps.db.service(userId, async (tx) => {
+    const hashes = (
+      await tx<{ phoneHash: string }[]>`
+        select phone_hash from public.whatsapp_contacts where user_id = ${userId}
+        union select phone_hash from public.whatsapp_member_links where member_ref = ${userId}`
+    ).map((h) => h.phoneHash);
+    if (!hashes.length) return [] as { value: Session }[];
+    return tx<{ value: Session }[]>`
+      select value from public.whatsapp_state
+       where kind = ${PEOPLE_KIND} and value ->> 'organiser' = any(${hashes}::text[]) and (${planId}::text is null or key = ${planId})
+       order by value ->> 'createdAt' desc limit 20`;
+  });
+  return rows.map((r) => r.value);
+}
+
+function planView(s: Session, display: string) {
+  const v = summarySession(s);
+  return { ...v, joinLink: `https://wa.me/${display}?text=${encodeURIComponent(`JOIN ${s.code}`)}` };
 }

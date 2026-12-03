@@ -34,7 +34,19 @@ interface Expect {
   offer?: { time: string; partySize?: number; holdMinutes?: number };
   deposit?: { amountMinor: number; currency: string; till?: string };
 }
-type Step = { at: number; venue: { text: string; expect: Expect } } | { at: number; organiser: 'accept_counter' | 'decline_counter' | 'deposit_paid' | 'answer' | 'keep_waiting' | 'withdraw'; text?: string };
+type Step =
+  | { at: number; venue: { text: string; expect: Expect } }
+  | {
+      at: number;
+      organiser: 'accept_counter' | 'decline_counter' | 'deposit_paid' | 'answer' | 'keep_waiting' | 'withdraw' | 'cancel' | 'change' | 'size_note' | 'running_late';
+      text?: string;
+      /** change and size_note: the new size. */
+      partySize?: number;
+      /** change: the new local time, HH:MM. */
+      time?: string;
+      /** running_late: minutes. */
+      minutes?: number;
+    };
 interface Venue {
   id: string;
   name: string;
@@ -46,6 +58,8 @@ interface Venue {
   delivery: 'read' | 'delivered' | 'none';
   script: Step[];
   outcome: BookingState;
+  /** After confirmation steps: the table the venue holds at the end (size, local time HH:MM). */
+  expectConfirmed?: { partySize?: number; time?: string };
 }
 interface VenuesFile {
   about: string;
@@ -105,7 +119,7 @@ describe('the 40 fake venues load', () => {
 
   it('covers every behaviour the brief asks for, each at least twice', () => {
     const tags = venues.flatMap((v) => v.tags);
-    for (const t of ['confirms', 'declines', 'counters', 'asks_question', 'replies_late', 'never_replies', 'swahili', 'sheng', 'off_topic', 'injection']) {
+    for (const t of ['confirms', 'declines', 'counters', 'asks_question', 'replies_late', 'never_replies', 'swahili', 'sheng', 'off_topic', 'injection', 'changes', 'size_note', 'running_late', 'cancels']) {
       expect(tags.filter((x) => x === t).length, t).toBeGreaterThanOrEqual(2);
     }
     // Replies are in English, Swahili and Sheng, and the Swahili ones are tagged.
@@ -226,6 +240,24 @@ function replay(v: Venue) {
       case 'withdraw':
         apply({ type: 'withdraw', reason: 'plan_moved_on' }, now);
         break;
+      case 'cancel': {
+        const c = b.confirmed!;
+        apply({ type: 'cancel', approval: tap(b, 'booking_cancel', { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize }, now) }, now);
+        break;
+      }
+      case 'change': {
+        const c = b.confirmed!;
+        const slot = s.time ? eat(`${day}T${s.time}`).toISOString() : c.slot;
+        const partySize = s.partySize ?? c.partySize;
+        apply({ type: 'change', approval: tap(b, 'booking_change', { placeId: b.details.placeId, slot, partySize }, now), ...(s.time ? { slot } : {}), ...(s.partySize ? { partySize } : {}) }, now);
+        break;
+      }
+      case 'size_note':
+        apply({ type: 'party_size_changed', partySize: s.partySize! }, now);
+        break;
+      case 'running_late':
+        apply({ type: 'running_late', approval: tap(b, 'venue_message', { placeId: b.details.placeId, kind: 'running_late', minutes: s.minutes! }, now), minutes: s.minutes! }, now);
+        break;
     }
   }
   // Run the clock to the table time.
@@ -251,6 +283,11 @@ describe('each venue script replays to its outcome on a fake clock', () => {
       if (stopAt >= 0) expect(actions.slice(stopAt).some((a) => a.type === 'send'), v.id).toBe(false);
       // A confirmed table is confirmed by the venue in these scripts, never by the agent's own reading of an injection.
       if (booking.state === 'confirmed') expect(booking.confirmed?.by).toBe('venue');
+      // Changes, size notes and running late: the venue's answer to that message decides the table, nothing else.
+      if (v.expectConfirmed?.partySize) expect(booking.confirmed?.partySize, v.id).toBe(v.expectConfirmed.partySize);
+      if (v.expectConfirmed?.time) expect(booking.confirmed?.slot, v.id).toBe(eat(`${file.request.slotLocal.slice(0, 10)}T${v.expectConfirmed.time}`).toISOString());
+      // A cancel reaches the venue.
+      if (booking.state === 'cancelled_by_user') expect(sends.some((x) => x.step === 'cancel'), v.id).toBe(true);
     });
   }
 

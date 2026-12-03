@@ -8,8 +8,10 @@
  * send, schedule timer, cancel timer, hand to desk, re-plan, tell the organiser, record an opt-out.
  *
  * Scope (plan/03 8): one booking attempt for one Plan at one venue by WhatsApp. One attempt is active
- * per Plan at a time (rules.checkOnePerPlan). The hold of plan/12 2.3 (`held`, standing approvals) is
- * G8's and lives in `bookings/hold/`; it is not in this table.
+ * per Plan at a time (rules.checkOnePerPlan). An attempt is a request or a hold (GD-5). The table also has
+ * the three states plan/03 8.2 gained from plan/12: `handed_off` (a self route), `held` (the venue said yes to
+ * a hold) and `released` (a hold, or a table confirmed from one, let go). The facts only the Plan knows (who is
+ * in, who tapped the lock) arrive on the event; G8 (`bookings/hold/`) and G4 (`bookings/self/`) supply them.
  *
  * Outcomes:
  * - `moved`: the state changed (write one `booking_events` row).
@@ -20,8 +22,11 @@
  */
 import {
   checkApproval,
+  type ApprovalFailure,
+  type CheckResult,
   checkBeforeSend,
   checkContext,
+  checkOnePerPlan,
   inDeskHours,
   localParts,
   HOUR_MS,
@@ -34,6 +39,7 @@ import {
   type ApprovalRecord,
   type BookingRulesConfig,
   type Fallback,
+  type PlanAttempt,
   type SendContext,
 } from './rules.js';
 
@@ -41,6 +47,9 @@ import {
 
 export const BOOKING_STATES = [
   'draft',
+  'handed_off',
+  'held',
+  'released',
   'approved',
   'sending',
   'sent',
@@ -69,6 +78,7 @@ export type BookingState = (typeof BOOKING_STATES)[number];
 
 /** Marked "Terminal" in 8.2. `confirmed` is "terminal until changed", so it is not here. */
 export const TERMINAL_STATES: readonly BookingState[] = [
+  'released',
   'declined',
   'expired',
   'withdrawn',
@@ -85,7 +95,7 @@ export const AWAITING_VENUE: readonly BookingState[] = ['sent', 'delivered', 're
 /** States a venue reply is read in as an answer to the open request. */
 const ANSWERABLE: readonly BookingState[] = [...AWAITING_VENUE, 'clarifying', 'needs_info', 'no_reply'];
 
-/** "Any waiting state becomes expired" at the hard stop (8.3). */
+/** "Any waiting request becomes expired" at the hard stop (8.3). `held` is not here: only K7 ends a hold. `handed_off` is not here: no timer moves it. */
 export const HARD_STOP_STATES: readonly BookingState[] = [
   'approved',
   'sending',
@@ -101,6 +111,7 @@ export const HARD_STOP_STATES: readonly BookingState[] = [
 /** Before confirmation and not finished: the organiser (or the Plan moving on) can withdraw. */
 export const WITHDRAWABLE: readonly BookingState[] = [
   'draft',
+  'handed_off',
   'approved',
   'sending',
   ...AWAITING_VENUE,
@@ -116,6 +127,9 @@ export const WITHDRAWABLE: readonly BookingState[] = [
 /** What the tracker shows (8.2, third column). */
 export const TRACKER_TEXT: Record<BookingState, string> = {
   draft: 'Ready to send',
+  handed_off: 'Waiting for your answer: did they say yes?',
+  held: 'Held until <time>',
+  released: 'Released',
   approved: 'Sending',
   sending: 'Sending',
   sent: 'Sent',
@@ -172,10 +186,29 @@ export const LIMITS = {
   maxInfoRounds: 2,
   /** 8.6: party size changes by 1 or 2 are told to the venue inside the approved booking. */
   smallSizeChange: 2,
+  /** 8.6: how long a change, size note or running-late note waits for the venue's answer (T2 length). */
+  askWindowMin: 45,
+  /** bookings.party_size check in the database. */
+  minPartySize: 1,
+  maxPartySize: 40,
+  /** A counter acceptance that failed for good: the hold restarts for at least this long. */
+  minCounterRestartMin: 5,
   /** 8.6: completed 3 hours after the booked time. */
   completeAfterMs: 3 * HOUR_MS,
   /** First contact is a template; free-form only inside the 24-hour window the venue's reply opens (8.4). */
   freeformWindowMs: 24 * HOUR_MS,
+  /** K12 (8.3, plan/12 1.6): the self-route check, 45 minutes after the tap. None inside 2 hours of the table. */
+  selfCheckMin: 45,
+  selfCheckNoneInsideMs: 2 * HOUR_MS,
+  /** K12: a second and last check 2 hours after the first, or 3 hours before the table if sooner. */
+  selfCheckSecondAfterMs: 2 * HOUR_MS,
+  selfCheckSecondBeforeTableMs: 3 * HOUR_MS,
+  /** plan/12 2.3: the agent confirms a hold without a new tap only with at least this many people in. */
+  holdMinPeopleIn: 2,
+  /** plan/12 2.3 and 2.4: the head count may be within this of the sheet. */
+  holdHeadCountSlack: 1,
+  /** K14 (8.3): a table confirmed with no fresh tap is released by timer only inside this long before it. */
+  stillOnReleaseBeforeMs: 2 * HOUR_MS,
 } as const;
 
 // ---------- timers (8.3) as data ----------
@@ -191,7 +224,10 @@ export type TimerKind =
   | 'counter_expiry'
   | 'clarify'
   | 'not_delivered'
-  | 'complete';
+  | 'ask_window'
+  | 'complete'
+  | 'self_check'
+  | 'hold_confirm_by';
 
 export interface TimerSpec {
   /** The `job_timers.kind` the worker stores. `inDbToday` says whether the migration already allows it. */
@@ -288,13 +324,37 @@ export const TIMERS: Record<TimerKind, TimerSpec> = {
     fires: 'keep other timers; show "They may be offline" and the call option early',
     liveIn: ['sent'],
   },
+  ask_window: {
+    jobKind: 'booking_ask_window',
+    inDbToday: false,
+    plan: '8.6 change, size note and running late: the venue\'s next reply answers the open message; T2 length (45 minutes) for it to answer.',
+    delay: '45 min after the change, size note or running-late note is sent',
+    fires: 'close the open ask; an unanswered change is not applied (the organiser is told, call yourself)',
+    liveIn: ['confirmed'],
+  },
   complete: {
     jobKind: 'booking_complete',
-    inDbToday: false,
+    inDbToday: true,
     plan: '8.6: 3 hours after the booked time, completed, unless the venue reported a no-show.',
     delay: 'booked time plus 3 hours',
     fires: 'state completed',
     liveIn: ['confirmed'],
+  },
+  self_check: {
+    jobKind: 'booking_selfcheck',
+    inDbToday: true,
+    plan: '8.3 self-route check (K12): 45 minutes after the tap; a second and last one later. None inside 2 hours of the table. No timer moves a handed_off booking back.',
+    delay: '45 min after the tap; then 2 hours after the first, or 3 hours before the table if sooner',
+    fires: 'push "Did they say yes?" with Call them; the state stays handed_off',
+    liveIn: ['handed_off'],
+  },
+  hold_confirm_by: {
+    jobKind: 'hold_confirm_by',
+    inDbToday: true,
+    plan: '8.3 hold confirm-by (K7): confirm or release. With "Deposit paid" set, never release: confirm at the sheet\'s count, push the organiser, alarm the desk.',
+    delay: 'at K7, the confirm-by time on the hold sheet',
+    fires: 'no confirm sent: the release note, state released; deposit paid: the confirm at the sheet\'s count and the desk',
+    liveIn: ['held'],
   },
 };
 
@@ -337,6 +397,45 @@ export interface RequestDetails {
 
 export type ConfirmedBy = 'venue' | 'human' | 'user_reported';
 
+/**
+ * Who talks to the venue. `agent`: Plansy sends on WhatsApp. `self_whatsapp` and `call_self`: the organiser does
+ * (plan/03 8.1 row 2; the database stores them as `message` and `call`). On a self route nothing is ever sent.
+ */
+export type BookingRoute = 'agent' | 'self_whatsapp' | 'call_self';
+export type SelfRoute = Exclude<BookingRoute, 'agent'>;
+
+/**
+ * A hold (plan/12 2.3). `confirmBy` is K7, shown on the hold sheet and told to the venue. The two standing
+ * approvals were made by the hold tap (plan/12 2.4); the confirm and the release go out under their IDs.
+ */
+export interface HoldFacts {
+  confirmBy: string;
+  confirmApprovalId: string | null;
+  releaseApprovalId: string | null;
+  /** The confirm message, once sent: the booking is `confirmed` when it is delivered. */
+  confirmKey: string | null;
+  /** A confirm was tried and did not reach the venue: K7 must not release; the desk decides. */
+  confirmFailed: boolean;
+  /** The one push "Confirm the table at <venue>?" was sent (a guard of plan/12 2.3 failed). */
+  confirmAsked: boolean;
+  /** Confirmed with no fresh tap (the guards passed, or K7 with a deposit paid). Only then may K14 release it. */
+  autoConfirmed: boolean;
+}
+
+/**
+ * The one message after confirmation that waits for the venue's answer (8.6). The venue's next reply answers it,
+ * or it closes unanswered after `LIMITS.askWindowMin`. `prevSize` and `prevTapped` are the sizes before it, put back
+ * when the venue says no or the message fails for good.
+ */
+export interface OpenAsk {
+  kind: 'change' | 'size_note' | 'running_late';
+  key: string;
+  slot: string;
+  partySize: number;
+  prevSize: number;
+  prevTapped: number;
+}
+
 export interface Booking {
   id: string;
   planId: string;
@@ -366,9 +465,12 @@ export interface Booking {
   unclearCount: number;
   infoRounds: number;
   keptWaiting: boolean;
-  counter: { slot: string; partySize: number; holdMinutes: number; acceptKey: string | null } | null;
-  deposit: { amountMinor: number; currency: string; paidByUser: boolean } | null;
-  pendingChange: { slot: string; partySize: number; key: string } | null;
+  /** The venue's latest offer. `expiresAt` is the end of its hold. */
+  counter: { slot: string; partySize: number; holdMinutes: number; expiresAt: string; acceptKey: string | null } | null;
+  /** The venue's latest deposit ask. `amountMinor` is null when the reader found no amount. */
+  deposit: { amountMinor: number | null; currency: string; paidByUser: boolean } | null;
+  /** The open change, size note or running-late note after confirmation (8.6). */
+  openAsk: OpenAsk | null;
   confirmed: { slot: string; partySize: number; by: ConfirmedBy; at: string } | null;
   timers: TimerRow[];
   /** Inbound WhatsApp message IDs already handled (8.4 de-duplication). */
@@ -380,11 +482,28 @@ export interface Booking {
   tappedPartySize: number;
   /** Messages (not the request) handed over and not yet delivered: retried on a temporary failure (8.4). */
   pendingSends: PendingSend[];
-  /** A cancel was tapped but the venue has not been told (not sent, or not delivered). */
+  /** A cancel or release is due but the venue has not been told (not sent, or not delivered). */
   venueNotTold: boolean;
+  /** A request or a hold (GD-5; `bookings.intent`). */
+  intent: 'request' | 'hold';
+  /** Null for a request. */
+  hold: HoldFacts | null;
+  route: BookingRoute;
+  /** K12 checks already pushed on a self route (at most 2). */
+  selfChecks: number;
 }
 
-export function createBooking(input: { id: string; planId: string; organiserId: string; attempt: number; details: RequestDetails; utcOffsetMinutes?: number }): Booking {
+export function createBooking(input: {
+  id: string;
+  planId: string;
+  organiserId: string;
+  attempt: number;
+  details: RequestDetails;
+  utcOffsetMinutes?: number;
+  /** A hold: the confirm-by time (K7) from the hold sheet, ISO. Left out, the attempt is a request. */
+  hold?: { confirmBy: string };
+}): Booking {
+  if (input.hold && !Number.isFinite(new Date(input.hold.confirmBy).getTime())) throw new Error('invariant: a hold needs its confirm-by time (K7)');
   return {
     id: input.id,
     planId: input.planId,
@@ -411,7 +530,7 @@ export function createBooking(input: { id: string; planId: string; organiserId: 
     keptWaiting: false,
     counter: null,
     deposit: null,
-    pendingChange: null,
+    openAsk: null,
     confirmed: null,
     timers: [],
     seenInbound: [],
@@ -420,8 +539,21 @@ export function createBooking(input: { id: string; planId: string; organiserId: 
     tappedPartySize: input.details.partySize,
     pendingSends: [],
     venueNotTold: false,
+    intent: input.hold ? 'hold' : 'request',
+    hold: input.hold ? { confirmBy: new Date(input.hold.confirmBy).toISOString(), confirmApprovalId: null, releaseApprovalId: null, confirmKey: null, confirmFailed: false, confirmAsked: false, autoConfirmed: false } : null,
+    route: 'agent',
+    selfChecks: 0,
   };
 }
+
+/** What the organiser saw on the hold sheet: the request details and the confirm-by time (8.1 row 1). */
+export function holdApprovalDetails(b: Booking): ApprovalDetails {
+  return { ...requestApprovalDetails(b), confirmBy: b.hold?.confirmBy ?? null };
+}
+
+/** The answers to "Did they say yes?" on a self route (plan/12 section 3). */
+export const SELF_ANSWERS = ['yes', 'no', 'another_time', 'still_waiting', 'wrong_number'] as const;
+export type SelfAnswer = (typeof SELF_ANSWERS)[number];
 
 // ---------- events ----------
 
@@ -454,7 +586,13 @@ export interface VenueReply {
 }
 
 export type BookingEvent =
-  | { type: 'approve'; approval: ApprovalRecord | null; ctx: SendContext }
+  | {
+      type: 'approve';
+      approval: ApprovalRecord | null;
+      ctx: SendContext;
+      /** A hold only: the two standing approvals the hold tap made (plan/12 2.4). */
+      standing?: { confirm: ApprovalRecord | null; release: ApprovalRecord | null };
+    }
   | { type: 'send_started'; key: string }
   | { type: 'send_accepted'; key: string }
   | { type: 'send_failed_temp'; key: string }
@@ -477,7 +615,22 @@ export type BookingEvent =
   | { type: 'party_size_changed'; partySize: number }
   | { type: 'running_late'; approval: ApprovalRecord | null; minutes: number }
   | { type: 'venue_cancelled' }
-  | { type: 'venue_reports_no_show' };
+  | { type: 'venue_reports_no_show' }
+  | { type: 'organiser_told_venue' }
+  /** The organiser tapped "Message the venue" or "Call the venue" (plan/12 section 3). `others`: the Plan's other attempts. */
+  | { type: 'self_route_tapped'; route: SelfRoute; others: PlanAttempt[] }
+  /** The organiser's answer to "Did they say yes?". `slot` is the time they typed for `another_time`. */
+  | { type: 'self_answer'; answer: SelfAnswer; slot?: string }
+  /**
+   * The Plan locked on the held place (plan/12 2.3). `approval` is the standing `hold_confirm` record. `slot` and
+   * `partySize` are the Plan's now. `organiserActive`: the organiser or co-organiser tapped the lock, or opened the
+   * plan in the last 3 hours. `tapped`: they answered the push "Confirm the table at <venue>?", a fresh tap.
+   */
+  | { type: 'hold_confirm'; approval: ApprovalRecord | null; slot: string; partySize: number; peopleIn: number; organiserActive: boolean; tapped?: boolean }
+  /** Any reachable person tapped "Still on" (K14), or the organiser confirmed by their own tap. */
+  | { type: 'still_on' }
+  /** K14 passed with no "Still on" tap. `peopleIn`: how many are in now. */
+  | { type: 'still_on_lapsed'; peopleIn: number };
 
 export type EventType = BookingEvent['type'];
 
@@ -506,6 +659,12 @@ export const EVENT_TYPES: readonly EventType[] = [
   'running_late',
   'venue_cancelled',
   'venue_reports_no_show',
+  'organiser_told_venue',
+  'self_route_tapped',
+  'self_answer',
+  'hold_confirm',
+  'still_on',
+  'still_on_lapsed',
 ];
 
 // ---------- actions ----------
@@ -523,7 +682,9 @@ export type SendStep =
   | 'size_change_small'
   | 'change'
   | 'cancel'
-  | 'running_late';
+  | 'running_late'
+  | 'hold_confirm'
+  | 'hold_release';
 
 export type Notice =
   | 'queued_until'
@@ -548,7 +709,22 @@ export type Notice =
   | 'change_answered'
   | 'reply_after_close'
   | 'reply_noted'
-  | 'venue_not_told';
+  | 'venue_not_told'
+  | 'change_unanswered'
+  | 'size_note_refused'
+  | 'late_refused'
+  | 'late_unanswered'
+  | 'ask_open'
+  | 'deposit_paid_directly'
+  | 'self_check'
+  | 'tell_venue_yourself'
+  | 'held'
+  | 'hold_confirm_needs_tap'
+  | 'hold_confirm_sent'
+  | 'hold_confirm_not_sent'
+  | 'hold_released'
+  | 'table_lost'
+  | 'still_on_unanswered';
 
 export type Option = 'call_yourself' | 'message_yourself' | 'replan' | 'keep_waiting' | 'walk_in' | 'accept' | 'try_elsewhere' | 'i_have_paid' | 'reply';
 
@@ -564,7 +740,7 @@ export type Action =
       /** The approval action that covers this message: a new tap, or the request's own tap. */
       coveredBy: ApprovalAction;
       mode: 'template' | 'freeform';
-      template?: 'venue_booking_request' | 'venue_booking_followup' | 'venue_booking_closed';
+      template?: 'venue_booking_request' | 'venue_hold_request' | 'venue_booking_followup' | 'venue_booking_closed';
       retry?: boolean;
     }
   | { type: 'schedule_timer'; timer: TimerRow }
@@ -621,7 +797,7 @@ export const TRANSITIONS: readonly Transition[] = [
   // 8.2 status webhooks
   { id: 'T10', from: ['sent'], on: 'message_status', to: 'delivered', when: 'delivered status for the request', plan: '8.2 sent / delivered / read' },
   { id: 'T11', from: ['sent', 'delivered'], on: 'message_status', to: 'read', when: 'read status for the request', plan: '8.2 read: "Seen"' },
-  { id: 'T12', from: ['sent'], on: 'message_status', to: 'send_failed', when: 'failed status for the request before delivery', plan: '8.2 send_failed: "Could not send."' },
+  { id: 'T12', from: ['sent', 'followed_up'], on: 'message_status', to: 'send_failed', when: 'failed status for the request before delivery (also when it arrives after the follow-up)', plan: '8.2 send_failed: "Could not send."' },
   { id: 'T13', from: ['counter_offered'], on: 'message_status', to: 'confirmed', when: 'delivered status for the counter-offer acceptance', plan: '8.5 OTHER_TIME: "On accept: send the acceptance; confirmed when it is delivered."' },
   // 8.3 timers on the open request
   { id: 'T14', from: ['sent', 'delivered', 'read'], on: 'timer_fired', to: 'followed_up', when: 'T1 reply window ends with no reply: one follow-up template', plan: '8.3 T1: "Send one follow-up template. State followed_up."' },
@@ -635,17 +811,17 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T22', from: ['clarifying'], on: 'timer_fired', to: 'clarifying', when: 'clarify window ends outside desk hours: the organiser sees the venue\'s words', plan: '8.3 clarify: "otherwise show the organiser the venue\'s words"' },
   { id: 'T23', from: ['confirmed'], on: 'timer_fired', to: 'completed', when: '3 hours after the booked time', plan: '8.6: "3 hours after the booked time: completed"' },
   // 8.5 venue replies
-  { id: 'T24', from: [...ANSWERABLE, 'deposit_info'], on: 'venue_reply', to: 'confirmed', when: 'YES with confidence 0.90 or more and nothing changes the time, date or size', plan: '8.5 YES: "confirmed"' },
+  { id: 'T24', from: [...ANSWERABLE, 'deposit_info'], on: 'venue_reply', to: 'confirmed', when: 'a request: YES with confidence 0.90 or more and nothing changes the time, date or size', plan: '8.5 YES: "confirmed"' },
   { id: 'T25', from: [...AWAITING_VENUE, 'needs_info', 'no_reply'], on: 'venue_reply', to: 'clarifying', when: 'YES under 0.90, a bare "ok" to a follow-up, or Unclear: the first time', plan: '8.5 YES, unsure / Unclear: "clarifying"' },
   { id: 'T26', from: ANSWERABLE, on: 'venue_reply', to: 'human_review', when: 'a second unclear reply', plan: '8.5: "A second unclear reply goes to human_review."' },
-  { id: 'T27', from: [...ANSWERABLE, 'deposit_info', 'counter_offered'], on: 'venue_reply', to: 'declined', when: 'NO: a clear refusal or fully booked with no offer', plan: '8.5 NO: "declined, then re-plan"' },
-  { id: 'T28', from: [...ANSWERABLE, 'deposit_info'], on: 'venue_reply', to: 'counter_offered', when: 'OTHER_TIME, or a yes that changes time, date or size', plan: '8.5 OTHER_TIME: "counter_offered. Always the organiser\'s tap."' },
+  { id: 'T27', from: [...ANSWERABLE, 'deposit_info', 'counter_offered', 'held'], on: 'venue_reply', to: 'declined', when: 'NO: a clear refusal or fully booked with no offer; on a held table only by button or at confidence 0.90 or more (a less sure no goes to the desk)', plan: '8.5 NO: "declined, then re-plan"' },
+  { id: 'T28', from: [...ANSWERABLE, 'deposit_info', 'counter_offered'], on: 'venue_reply', to: 'counter_offered', when: 'OTHER_TIME, or a yes that changes time, date or size; in counter_offered the latest offer replaces the open one (and an acceptance already sent for the old one counts for nothing)', plan: '8.5 OTHER_TIME: "counter_offered. Always the organiser\'s tap."' },
   { id: 'T29', from: ANSWERABLE.filter((x) => x !== 'needs_info'), on: 'venue_reply', to: 'waiting', when: 'NEEDS_INFO answerable from the approved details, rounds 1 and 2', plan: '8.5 NEEDS_INFO: "Answer alone only from the approved details … At most 2 rounds."' },
   { id: 'T30', from: ANSWERABLE, on: 'venue_reply', to: 'needs_info', when: 'NEEDS_INFO we cannot answer, or after 2 rounds: to the organiser', plan: '8.5 NEEDS_INFO: "Anything else goes to the organiser."' },
   { id: 'T31', from: ANSWERABLE, on: 'venue_reply', to: 'deposit_info', when: 'DEPOSIT: the venue asks for money', plan: '8.5 DEPOSIT: "deposit_info"' },
-  { id: 'T32', from: NON_TERMINAL.filter((s) => s !== 'draft' && s !== 'confirmed'), on: 'venue_reply', to: 'venue_opted_out', when: 'STOP, in English or Swahili', plan: '8.5 STOP: "venue_opted_out at once. Opt-out recorded. No further messages. Ops told."' },
+  { id: 'T32', from: NON_TERMINAL.filter((s) => s !== 'draft' && s !== 'handed_off' && s !== 'confirmed'), on: 'venue_reply', to: 'venue_opted_out', when: 'STOP, in English or Swahili', plan: '8.5 STOP: "venue_opted_out at once. Opt-out recorded. No further messages. Ops told."' },
   { id: 'T33', from: ['approved', 'sending', 'send_failed', 'confirmed', 'counter_offered', 'deposit_info', 'human_review', 'no_reply', ...TERMINAL_STATES], on: 'venue_reply', to: 'same', when: 'a reply that does not move the state: noted and shown (by message ID) to the organiser or the desk; a STOP after the end is still recorded', plan: '8.5 and 8.7; plan/03 section 4 layer 4: "Its words are shown to the organiser as a quote"' },
-  { id: 'T35', from: ['confirmed'], on: 'venue_reply', to: 'cancelled_by_venue', when: 'NO after confirmation: the venue cancels', plan: '8.6: "The venue cancels: cancelled_by_venue. Re-plan starts at once; the organiser is told first."' },
+  { id: 'T35', from: ['confirmed'], on: 'venue_reply', to: 'cancelled_by_venue', when: 'NO after confirmation with no change, size note or running-late note open, by button or at confidence 0.90 or more: the venue cancels. A no to an open ask answers that ask; a less sure no is noted and goes to the desk', plan: '8.6: "The venue cancels: cancelled_by_venue. Re-plan starts at once; the organiser is told first."' },
   // organiser and desk
   { id: 'T36', from: ['counter_offered'], on: 'accept_counter', to: 'counter_offered', when: 'organiser\'s tap matches the offered time: the acceptance is sent', plan: '8.5 OTHER_TIME: "Always the organiser\'s tap. On accept: send the acceptance"' },
   { id: 'T37', from: ['counter_offered'], on: 'decline_counter', to: 'declined', when: 'organiser says no to the other time', plan: '8.2 declined: "Re-plan"' },
@@ -653,7 +829,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T39', from: ['deposit_info'], on: 'deposit_paid', to: 'deposit_info', when: 'the organiser paid the venue directly and tapped "I\'ve paid"', plan: '8.5 DEPOSIT: "the organiser pays the venue directly and taps I\'ve paid"' },
   { id: 'T40', from: ['no_reply'], on: 'keep_waiting', to: 'waiting', when: 'once, and only if 30 more minutes still end 3 hours before the booking', plan: '8.3 T2: "keep waiting once more for 30 minutes"' },
   { id: 'T41', from: WITHDRAWABLE, on: 'withdraw', to: 'withdrawn', when: 'the user or the Plan moved on before an answer (GD-5: released automatically)', plan: '8.2 withdrawn: "The user moved on before an answer."' },
-  { id: 'T42', from: [...AWAITING_VENUE, 'clarifying', 'needs_info', 'deposit_info', 'no_reply'], on: 'user_reported_confirmed', to: 'confirmed', when: 'the organiser says the venue said yes: confirmed_by user_reported', plan: '8.5: "stored as confirmed_by: user_reported"' },
+  { id: 'T42', from: [...AWAITING_VENUE, 'clarifying', 'needs_info', 'deposit_info', 'human_review', 'no_reply'], on: 'user_reported_confirmed', to: 'confirmed', when: 'the organiser says the venue said yes: confirmed_by user_reported', plan: '8.5: "stored as confirmed_by: user_reported"' },
   { id: 'T43', from: ['human_review'], on: 'desk_confirm', to: 'confirmed', when: 'a person on the desk confirms', plan: '8.5: "confirmed only by a venue\'s clear yes or a person on the desk"' },
   { id: 'T44', from: ['human_review'], on: 'desk_decline', to: 'declined', when: 'the desk reads it as a no', plan: '8.2 declined' },
   { id: 'T45', from: ['human_review'], on: 'desk_resume', to: 'waiting', when: 'the desk hands it back to wait for the venue', plan: '8.2 human_review: "The desk is reading an unclear reply."' },
@@ -661,9 +837,34 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T46', from: ['confirmed'], on: 'cancel', to: 'cancelled_by_user', when: 'organiser\'s cancel tap matches: the cancel message is sent', plan: '8.6: "A tap, then a cancel message. cancelled_by_user."' },
   { id: 'T47', from: ['confirmed'], on: 'venue_cancelled', to: 'cancelled_by_venue', when: 'the venue cancels (by call, noted by the desk)', plan: '8.6: "The venue cancels"' },
   { id: 'T48', from: ['confirmed'], on: 'venue_reports_no_show', to: 'no_show', when: 'after the booked time, the venue reports a no-show', plan: '8.6: "unless the venue reported a no-show"' },
-  { id: 'T49', from: ['confirmed'], on: 'party_size_changed', to: 'confirmed', when: 'size changes by 1 or 2: told inside the approved booking; more: a draft for the tap', plan: '8.6 party size rows' },
-  { id: 'T50', from: ['confirmed'], on: 'change', to: 'confirmed', when: 'organiser\'s change tap matches: the change request is sent', plan: '8.6: "Party size changes by more than 2, or the time changes: A draft for the organiser\'s tap."' },
-  { id: 'T51', from: ['confirmed'], on: 'running_late', to: 'confirmed', when: 'organiser\'s running-late tap matches: the venue is told', plan: '8.6: "Running late over 15 minutes: A draft for the organiser\'s tap."' },
+  { id: 'T49', from: ['confirmed'], on: 'party_size_changed', to: 'confirmed', when: 'size changes by 1 or 2 from the last tapped size: told inside the approved booking and opened as an ask (a venue no puts the size back); more: a draft for the tap; size outside 1 to 40 refused', plan: '8.6 party size rows' },
+  { id: 'T50', from: ['confirmed'], on: 'change', to: 'confirmed', when: 'organiser\'s change tap matches and no other ask is open: the change request is sent and opened as an ask; applied only on the venue\'s yes to it', plan: '8.6: "Party size changes by more than 2, or the time changes: A draft for the organiser\'s tap."' },
+  { id: 'T51', from: ['confirmed'], on: 'running_late', to: 'confirmed', when: 'organiser\'s running-late tap matches and no other ask is open: the venue is told; a no from the venue goes to the organiser and the desk, the table stands', plan: '8.6: "Running late over 15 minutes: A draft for the organiser\'s tap."' },
+  { id: 'T58', from: ['confirmed'], on: 'timer_fired', to: 'confirmed', when: 'the ask window (45 minutes) ends with no answer: an unanswered change is not applied and the tapped size goes back', plan: '8.6 change: a draft for the organiser\'s tap; applied only on the venue\'s yes' },
+  { id: 'T59', from: ['counter_offered'], on: 'venue_reply', to: 'confirmed', when: 'a clear YES (0.90 or more) after the acceptance was sent: the reply proves delivery', plan: '8.5 OTHER_TIME: "On accept: send the acceptance; confirmed when it is delivered."' },
+  { id: 'T60', from: ['cancelled_by_user'], on: 'organiser_told_venue', to: 'cancelled_by_user', when: 'the organiser says they told the venue themselves: clears "venue not told"', plan: '8.6: "A tap, then a cancel message. cancelled_by_user."' },
+  // 8.1 row 2, 8.3 K12 and plan/12 section 3: the self routes
+  { id: 'T61', from: ['draft'], on: 'self_route_tapped', to: 'handed_off', when: 'the organiser tapped "Message the venue" or "Call the venue" and no other attempt of the Plan is open: nothing is sent by Plansy; K12 starts', plan: '8.2 handed_off: "A self route: the organiser tapped Message the venue or Call the venue. K12 runs."' },
+  { id: 'T62', from: ['handed_off'], on: 'self_answer', to: 'confirmed', when: 'the organiser answers Yes, or Another time with the time they agreed: confirmed_by user_reported', plan: '8.2 confirmed: "They said yes on a self route (confirmed_by: user_reported)"; plan/12 3: "Another time: the organiser types it; accepting confirms."' },
+  { id: 'T63', from: ['handed_off'], on: 'self_answer', to: 'declined', when: 'the organiser answers No or Wrong number (the place is flagged for ops): re-plan', plan: '8.2 handed_off: "Left by Did they say yes? answers."; plan/12 3: No and Wrong number, T9b' },
+  { id: 'T64', from: ['handed_off'], on: 'self_answer', to: 'handed_off', when: 'the organiser answers Still waiting: K12 continues', plan: 'plan/12 3: "Still waiting: K12 continues."' },
+  { id: 'T65', from: ['handed_off'], on: 'timer_fired', to: 'handed_off', when: 'K12: push "Did they say yes?"; the first check schedules the second and last', plan: '8.3 self-route check (K12): "No timer moves a handed_off booking back."' },
+  // 8.2 held and released, 8.3 K7 and K14; plan/12 2.3: the hold
+  { id: 'T66', from: [...ANSWERABLE, 'deposit_info'], on: 'venue_reply', to: 'held', when: 'a hold: YES with confidence 0.90 or more and nothing changes the time, date or size; the hard stop is cancelled and K7 is armed', plan: '8.2 held: "The venue said yes to a hold. Ended only by K7 (a confirm or a release), not by the hard stop."' },
+  { id: 'T67', from: ['human_review'], on: 'desk_confirm', to: 'held', when: 'a hold: a person on the desk reads the venue\'s reply as a yes to the hold', plan: '8.2 held: "The venue said yes to a hold."' },
+  { id: 'T68', from: ['held'], on: 'hold_confirm', to: 'held', when: 'the Plan locked on the held place before K7, at the sheet\'s time: with the guards passed, or on the organiser\'s tap, the confirm goes out under the standing approval at the sheet\'s count; with a guard failed, one push asks the organiser', plan: '8.3 K7: "Confirm (inside the standing approval and the guards)"; plan/12 2.3: "A guard fails: one push"' },
+  { id: 'T69', from: ['held'], on: 'message_status', to: 'confirmed', when: 'delivered or read status for the hold confirm', plan: '8.2 confirmed: "a hold confirmed (inside the standing approval and the guards of plan/12 2.3)"' },
+  { id: 'T70', from: ['held'], on: 'venue_reply', to: 'confirmed', when: 'a clear YES (0.90 or more) after the hold confirm was sent: the reply proves delivery', plan: '8.2 confirmed: "a hold confirmed"' },
+  { id: 'T71', from: ['held'], on: 'timer_fired', to: 'released', when: 'K7 arrives with no confirm sent and no deposit marked paid: the release note goes out under the standing approval', plan: '8.2 released: "K7 passed with no confirm and no deposit paid. Terminal."' },
+  { id: 'T72', from: ['held'], on: 'timer_fired', to: 'held', when: 'K7 with "Deposit paid" set: the confirm goes at the sheet\'s count, the organiser is pushed, the desk is alarmed; K7 with a confirm in flight or failed: the desk takes it, nothing is released', plan: '8.3 K7: "With Deposit paid set, never release: confirm at the sheet\'s count, push the organiser, alarm the desk."' },
+  { id: 'T73', from: ['held'], on: 'withdraw', to: 'released', when: 'the Plan locked elsewhere, was cancelled or moved, or the organiser drops the hold: released at once (not when the Plan moved on with a deposit marked paid)', plan: '8.2 released: "the plan locked elsewhere, was cancelled or moved"' },
+  { id: 'T74', from: ['held'], on: 'desk_confirm', to: 'confirmed', when: 'a person on the desk confirmed the held table with the venue', plan: '8.5: "confirmed only by a venue\'s clear yes or a person on the desk"' },
+  { id: 'T75', from: ['held'], on: 'deposit_paid', to: 'held', when: 'the venue asked for a deposit on the held table and the organiser tapped "Deposit paid"', plan: '8.3 K7: "With Deposit paid set, never release"' },
+  { id: 'T76', from: ['held'], on: 'venue_reply', to: 'held', when: 'any other reply on a held table: a deposit ask is stored and shown; the rest is noted (by message ID) and, when it is not a plain yes, goes to the desk', plan: '8.5 DEPOSIT and 8.7; plan/03 section 4 layer 4' },
+  { id: 'T77', from: ['confirmed'], on: 'still_on', to: 'confirmed', when: 'any reachable person tapped "Still on": a fresh tap, so K14 no longer releases this table', plan: '8.3 still on (K14): "Any one Still on keeps it."' },
+  { id: 'T78', from: ['confirmed'], on: 'still_on_lapsed', to: 'released', when: 'K14: a table confirmed from a hold with no fresh tap, fewer than 2 people in, inside 2 hours of the table, no deposit marked paid: the cancel wording goes out under the standing release approval', plan: '8.2 released: "Also a confirmed table released under K14."' },
+  { id: 'T79', from: ['confirmed'], on: 'still_on_lapsed', to: 'confirmed', when: 'K14 with no answer in every other case: the table is kept and the desk is alarmed', plan: '8.3 still on (K14): "Released by timer only when confirmed with no fresh tap and fewer than 2 people are in at 2 hours before"' },
+  { id: 'T80', from: ['released'], on: 'organiser_told_venue', to: 'same', when: 'the release note could not go: the organiser says they told the venue themselves', plan: 'plan/12 2.5: "Tell them you no longer need it"' },
   // late gateway acceptance after the booking ended
   { id: 'T52', from: ['withdrawn', 'expired'], on: 'send_accepted', to: 'same', when: 'a request in flight went out after the booking ended: send the closing note', plan: '8.3 hard stop: "Send the venue one no longer needed, thank you message"' },
   // stale or repeated input: allowed, and ignored
@@ -690,6 +891,11 @@ export function isAllowed(state: BookingState, on: EventType): boolean {
 export function requestApprovalDetails(b: Booking): ApprovalDetails {
   const d = b.details;
   return { placeId: d.placeId, slot: d.slot, windowFrom: d.windowFrom, windowTo: d.windowTo, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
+}
+
+/** The approval action of the first message: a request's tap or a hold's. Later "covered" sends go out under it. */
+export function requestCover(b: Booking): ApprovalAction {
+  return b.intent === 'hold' ? 'hold_send' : 'booking_send';
 }
 
 function expectation(b: Booking, action: ApprovalAction, details: ApprovalDetails): ApprovalExpectation {
@@ -777,17 +983,28 @@ class Step {
    */
   send(step: SendStep, approvalId: string | null, coveredBy: ApprovalAction): string | null {
     if (!approvalId) throw new Error(`invariant: send ${step} without an approval`);
-    if (this.b.venueOptedOut) {
-      this.actions.push({ type: 'offer_self_route', routes: ['call_self'], reason: `venue said stop: ${step} not sent` });
+    if (this.b.route !== 'agent') {
+      // A self route: the organiser talks to the venue. Plansy sends it nothing, whatever the state.
+      this.actions.push({ type: 'offer_self_route', routes: [this.b.route], reason: `self route: ${step} is the organiser's to send` });
+      this.actions.push({ type: 'log_refusal', reason: `self_route: ${step} not sent`, approvalId });
       return null;
     }
-    const template = step === 'request' ? 'venue_booking_request' : step === 'followup' ? 'venue_booking_followup' : step === 'closing' && !this.windowOpen() ? 'venue_booking_closed' : undefined;
+    if (this.b.venueOptedOut) {
+      this.actions.push({ type: 'offer_self_route', routes: ['call_self'], reason: `venue said stop: ${step} not sent` });
+      this.actions.push({ type: 'log_refusal', reason: `venue_opted_out: ${step} not sent`, approvalId });
+      return null;
+    }
+    // Outside the 24-hour window a closing note or a cancel goes as the approved "no longer needs the table" template.
+    const closes = step === 'closing' || step === 'cancel' || step === 'hold_release';
+    const template = step === 'request' ? (this.b.intent === 'hold' ? 'venue_hold_request' : 'venue_booking_request') : step === 'followup' ? 'venue_booking_followup' : closes && !this.windowOpen() ? 'venue_booking_closed' : undefined;
     if (!template && !this.windowOpen()) {
       this.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `free-form ${step} outside the 24-hour window` });
+      this.actions.push({ type: 'log_refusal', reason: `outside_24h_window: ${step} not sent`, approvalId });
       return null;
     }
     if (this.b.messagesSent >= LIMITS.messageBudget) {
       this.actions.push({ type: 'hand_to_desk', reason: `message budget: ${step} would be message ${this.b.messagesSent + 1}` });
+      this.actions.push({ type: 'log_refusal', reason: `message_budget: ${step} not sent`, approvalId });
       return null;
     }
     this.b.messagesSent += 1;
@@ -804,6 +1021,13 @@ class Step {
    * desk handing it back): start a fresh 45-minute window, capped by the hard stop, so silence ends in `no_reply`
    * with its options and not days later at the hard stop (plan/03 8.3 T2).
    */
+  /** The booking ends after the organiser paid the venue directly: tell them to ask the venue for it back, and the desk. */
+  depositPaidNotice(): void {
+    if (!this.b.deposit?.paidByUser) return;
+    this.notify('deposit_paid_directly', ['call_yourself']);
+    this.actions.push({ type: 'hand_to_desk', reason: 'the booking ended after the organiser paid a deposit to the venue' });
+  }
+
   ensureReplyWindow(): void {
     if (this.b.timers.some((t) => t.kind === 'final_window' || t.kind === 'keep_waiting')) return;
     const hardStop = new Date(this.b.details.slot).getTime() - LIMITS.hardStopBeforeMs;
@@ -814,12 +1038,84 @@ class Step {
   /** The closing note: "no longer needed, thank you", once, only if the venue has the request. */
   closeWithVenue(): void {
     if (this.b.closedToVenue || !this.b.firstSentAt || !this.b.approvalId) return;
-    this.send('closing', this.b.approvalId, 'booking_send');
+    this.send('closing', this.b.approvalId, requestCover(this.b));
     this.b.closedToVenue = true;
+  }
+
+  /** The venue said yes to a hold (plan/12 2.3): only K7 ends it, so every other timer stops, the hard stop too. */
+  holdNow(): void {
+    const h = this.b.hold!;
+    this.cancel('all');
+    this.b.venueAnswered = true;
+    this.schedule('hold_confirm_by', h.confirmBy);
+    this.notify('held', [], { at: h.confirmBy });
+  }
+
+  /**
+   * Send the hold confirm at the sheet's count under the standing approval. `auto`: no fresh tap stands behind it.
+   * Returns false when it could not go (no approval on file, STOP, the 24-hour window, the budget): the desk takes it.
+   */
+  sendHoldConfirm(auto: boolean): boolean {
+    const h = this.b.hold!;
+    const key = h.confirmApprovalId ? this.send('hold_confirm', h.confirmApprovalId, 'hold_confirm') : null;
+    if (key) {
+      this.b.hold = { ...h, confirmKey: key, confirmFailed: false, autoConfirmed: auto };
+      this.notify('hold_confirm_sent');
+      return true;
+    }
+    this.b.hold = { ...h, confirmFailed: true };
+    this.notify('hold_confirm_not_sent', ['call_yourself', 'message_yourself']);
+    this.actions.push({ type: 'hand_to_desk', reason: 'the hold confirm could not be sent: the venue may release the table at K7' });
+    return false;
+  }
+
+  /**
+   * Let a held or confirmed table go under the standing release approval. `step`: the release note for a hold, the
+   * cancel wording for a confirmed table (K14). The venue is "not told" until the note is delivered.
+   */
+  release(step: 'hold_release' | 'cancel'): void {
+    const id = this.b.hold?.releaseApprovalId ?? null;
+    this.cancel('all');
+    this.b.openAsk = null;
+    this.b.pendingSends = [];
+    if (this.b.hold) this.b.hold = { ...this.b.hold, confirmKey: null };
+    const key = id ? this.send(step, id, 'hold_release') : null;
+    this.b.venueNotTold = true;
+    if (key) this.b.closedToVenue = true;
+    else this.notify('venue_not_told', ['call_yourself', 'message_yourself']);
+  }
+
+  /** Open an ask after confirmation. Size notes stack: the sizes to put back stay those before the first open one. */
+  openAsk(kind: OpenAsk['kind'], key: string, slot: string, partySize: number): void {
+    const prev = this.b.openAsk;
+    this.cancel(['ask_window']);
+    this.b.openAsk = { kind, key, slot, partySize, prevSize: prev?.prevSize ?? this.b.confirmed!.partySize, prevTapped: prev?.prevTapped ?? this.b.tappedPartySize };
+    this.schedule('ask_window', this.at(LIMITS.askWindowMin * MINUTE_MS));
+  }
+
+  /** Close the open ask. With `restore`, the confirmed size and the tapped size go back to what they were before it. */
+  closeAsk(restore: boolean): OpenAsk | null {
+    const a = this.b.openAsk;
+    if (!a) return null;
+    this.cancel(['ask_window']);
+    if (restore) {
+      if (this.b.confirmed) this.b.confirmed = { ...this.b.confirmed, partySize: a.prevSize };
+      this.b.tappedPartySize = a.prevTapped;
+    }
+    this.b.openAsk = null;
+    return a;
+  }
+
+  /** Drop a message from the in-flight list and cancel its retry timers. */
+  dropSend(key: string): void {
+    this.b.pendingSends = this.b.pendingSends.filter((x) => x.action.key !== key);
+    for (const t of this.b.timers.filter((x) => x.kind === 'send_retry' && x.key === key)) this.actions.push({ type: 'cancel_timer', timerId: t.id, kind: t.kind });
+    this.b.timers = this.b.timers.filter((x) => !(x.kind === 'send_retry' && x.key === key));
   }
 
   confirm(by: ConfirmedBy, slot: string, partySize: number): void {
     this.cancel('all');
+    this.b.openAsk = null;
     this.b.confirmed = { slot, partySize, by, at: this.now.toISOString() };
     this.schedule('complete', new Date(new Date(slot).getTime() + LIMITS.completeAfterMs).toISOString());
     this.notify('confirmed');
@@ -909,6 +1205,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
     case 'accept_counter': {
       if (!b.counter || b.counter.acceptKey) return refuse(b, 'no open counter-offer');
       const c = b.counter;
+      if (now.getTime() >= new Date(c.expiresAt).getTime()) return ruleRefusal(b, 'counter_hold_ended', ev.approval);
       const want = expectation(b, 'counter_accept', { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize, tableName: b.details.tableName });
       const ok = checkApproval(ev.approval, want, now);
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
@@ -923,10 +1220,11 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!b.counter || b.counter.acceptKey) return refuse(b, 'no open counter-offer');
       const s = new Step(b, now, cfg);
       s.cancel('all');
-      if (b.approvalId) s.send('counter_decline', b.approvalId, 'booking_send');
+      if (b.approvalId) s.send('counter_decline', b.approvalId, requestCover(b));
       s.b.closedToVenue = true;
       s.actions.push({ type: 'replan', reason: 'organiser declined the other time' });
       s.notify('declined', ['replan']);
+      s.depositPaidNotice();
       return result(s, b, 'declined');
     }
     case 'organiser_answer': {
@@ -942,7 +1240,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!b.deposit) return refuse(b, 'no deposit asked');
       const s = new Step(b, now, cfg);
       s.b.deposit = { ...b.deposit, paidByUser: true };
-      return result(s, b, 'deposit_info');
+      return result(s, b, b.state);
     }
     case 'keep_waiting': {
       if (b.keptWaiting) return refuse(b, 'keep waiting is allowed once');
@@ -957,17 +1255,35 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
     case 'withdraw': {
       if (ev.reason === 'plan_moved_on' && b.deposit?.paidByUser) return refuse(b, 'deposit marked paid: no automatic release (plan/12 2.5)');
       const s = new Step(b, now, cfg);
+      if (b.state === 'held') {
+        // plan/12 2.3 and 2.5: a hold is released at once when the Plan locks elsewhere, is cancelled or is moved.
+        s.release('hold_release');
+        s.notify('hold_released', ev.reason === 'organiser' ? [] : ['replan']);
+        s.depositPaidNotice();
+        return result(s, b, 'released');
+      }
       s.cancel('all');
       s.closeWithVenue();
+      // A self route: Plansy sent nothing, so the organiser tells the venue (plan/12 2.5, self-route column).
+      if (b.state === 'handed_off') s.notify('tell_venue_yourself', ['message_yourself', 'call_yourself']);
+      s.depositPaidNotice();
       return result(s, b, 'withdrawn');
     }
     case 'user_reported_confirmed': {
+      // A hold is confirmed at the lock (plan/12 2.3). The organiser who got the hold themselves uses a self route.
+      if (b.intent === 'hold') return refuse(b, 'a hold is not confirmed by a report: withdraw it and use the self route');
       const s = new Step(b, now, cfg);
       s.confirm('user_reported', b.details.slot, b.details.partySize);
       return result(s, b, 'confirmed');
     }
     case 'desk_confirm': {
       const s = new Step(b, now, cfg);
+      if (b.intent === 'hold' && b.state === 'human_review') {
+        // The desk read the venue's reply as a yes to the hold: held, not confirmed.
+        s.holdNow();
+        return result(s, b, 'held');
+      }
+      if (b.state === 'held' && b.hold?.confirmKey) s.dropSend(b.hold.confirmKey);
       s.confirm('human', b.details.slot, b.details.partySize);
       return result(s, b, 'confirmed');
     }
@@ -976,6 +1292,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.cancel('all');
       s.actions.push({ type: 'replan', reason: 'desk read the reply as a no' });
       s.notify('declined', ['replan']);
+      s.depositPaidNotice();
       return result(s, b, 'declined');
     }
     case 'desk_resume': {
@@ -990,10 +1307,12 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
       s.cancel('all');
+      s.b.openAsk = null;
       const sentKey = s.send('cancel', ev.approval!.id, 'booking_cancel');
       s.b.venueNotTold = true; // until the cancel is delivered
       if (sentKey) s.b.closedToVenue = true;
       else s.notify('venue_not_told', ['call_yourself', 'message_yourself']);
+      s.depositPaidNotice();
       return result(s, b, 'cancelled_by_user');
     }
     case 'change': {
@@ -1001,25 +1320,36 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       const slot = ev.slot ?? c.slot;
       const partySize = ev.partySize ?? c.partySize;
       if (slot === c.slot && partySize === c.partySize) return refuse(b, 'nothing to change');
+      if (partySize < LIMITS.minPartySize || partySize > LIMITS.maxPartySize) return refuse(b, 'party size must be 1 to 40');
+      // One open ask at a time, so the venue's next reply can only answer one message.
+      if (b.openAsk) return ruleRefusal(b, b.openAsk.kind === 'change' ? 'change_already_open' : 'venue_not_answered_yet', ev.approval);
       const want = expectation(b, 'booking_change', { placeId: b.details.placeId, slot, partySize });
       const ok = checkApproval(ev.approval, want, now);
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
       const key = s.send('change', ev.approval!.id, 'booking_change');
       if (key) {
-        s.b.pendingChange = { slot, partySize, key };
+        s.openAsk('change', key, slot, partySize);
         s.b.tappedPartySize = partySize;
       }
       return result(s, b, 'confirmed');
     }
     case 'party_size_changed': {
       const c = b.confirmed!;
+      if (!Number.isInteger(ev.partySize) || ev.partySize < LIMITS.minPartySize || ev.partySize > LIMITS.maxPartySize) return refuse(b, 'party size must be 1 to 40');
       if (ev.partySize === c.partySize) return ignore(b, 'same size');
       // 8.6: measured from the size the organiser last tapped, so guests joining one at a time cannot walk past the limit.
       const delta = Math.abs(ev.partySize - b.tappedPartySize);
       const s = new Step(b, now, cfg);
-      if (delta <= LIMITS.smallSizeChange && b.approvalId) {
-        if (s.send('size_change_small', b.approvalId, 'booking_send')) s.b.confirmed = { ...c, partySize: ev.partySize };
+      if (b.openAsk && b.openAsk.kind !== 'size_note') {
+        // A change or running-late note is waiting for the venue: a size note now would make its answer ambiguous.
+        s.notify('ask_open', ['call_yourself']);
+      } else if (delta <= LIMITS.smallSizeChange && b.approvalId) {
+        const key = s.send('size_change_small', b.approvalId, requestCover(b));
+        if (key) {
+          s.openAsk('size_note', key, c.slot, ev.partySize);
+          s.b.confirmed = { ...c, partySize: ev.partySize };
+        }
       } else {
         s.notify('change_needs_tap', ['accept']);
       }
@@ -1027,11 +1357,13 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
     }
     case 'running_late': {
       if (ev.minutes <= 15) return refuse(b, 'running late is for more than 15 minutes');
+      if (b.openAsk) return ruleRefusal(b, 'venue_not_answered_yet', ev.approval, [{ type: 'offer_self_route', routes: ['call_self'], reason: 'another message is waiting for the venue\'s answer' }]);
       const want = expectation(b, 'venue_message', { placeId: b.details.placeId, kind: 'running_late', minutes: ev.minutes });
       const ok = checkApproval(ev.approval, want, now);
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
-      s.send('running_late', ev.approval!.id, 'venue_message');
+      const key = s.send('running_late', ev.approval!.id, 'venue_message');
+      if (key) s.openAsk('running_late', key, b.confirmed!.slot, b.confirmed!.partySize);
       return result(s, b, 'confirmed');
     }
     case 'venue_cancelled': {
@@ -1039,7 +1371,100 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.cancel('all');
       s.notify('venue_cancelled', ['replan']);
       s.actions.push({ type: 'replan', reason: 'venue cancelled a confirmed table' });
+      s.depositPaidNotice();
       return result(s, b, 'cancelled_by_venue');
+    }
+    case 'organiser_told_venue': {
+      if (!b.venueNotTold) return ignore(b, 'the venue was already told');
+      const s = new Step(b, now, cfg);
+      s.b.venueNotTold = false;
+      return result(s, b, b.state);
+    }
+    case 'self_route_tapped': {
+      // One attempt per Plan holds for the self routes too (plan/03 8 scope).
+      const one = checkOnePerPlan(b.id, 'request', ev.others);
+      if (!one.ok) return ruleRefusal(b, one.reason, null);
+      const s = new Step(b, now, cfg);
+      s.b.route = ev.route;
+      // K12: 45 minutes after the tap; none inside 2 hours of the table.
+      const first = now.getTime() + LIMITS.selfCheckMin * MINUTE_MS;
+      if (first <= new Date(b.details.slot).getTime() - LIMITS.selfCheckNoneInsideMs) s.schedule('self_check', new Date(first).toISOString());
+      return result(s, b, 'handed_off');
+    }
+    case 'self_answer': {
+      const s = new Step(b, now, cfg);
+      switch (ev.answer) {
+        case 'yes':
+          s.confirm('user_reported', b.details.slot, b.details.partySize);
+          return result(s, b, 'confirmed');
+        case 'another_time': {
+          const t = ev.slot ? new Date(ev.slot).getTime() : NaN;
+          if (!Number.isFinite(t) || t <= now.getTime()) return refuse(b, 'another time needs the time agreed with the venue, in the future');
+          s.confirm('user_reported', new Date(t).toISOString(), b.details.partySize);
+          return result(s, b, 'confirmed');
+        }
+        case 'no':
+        case 'wrong_number':
+          s.cancel('all');
+          if (ev.answer === 'wrong_number') s.actions.push({ type: 'flag_venue_ops', reason: 'wrong number reported on a self route' });
+          s.actions.push({ type: 'replan', reason: ev.answer === 'no' ? 'the venue said no to the organiser' : 'wrong number for the venue' });
+          s.notify('declined', ['replan']);
+          return result(s, b, 'declined');
+        case 'still_waiting':
+          return result(s, b, 'handed_off');
+        default:
+          return refuse(b, 'unknown answer');
+      }
+    }
+    case 'hold_confirm': {
+      const h = b.hold;
+      if (!h) return refuse(b, 'not a hold');
+      if (h.confirmKey) return ignore(b, 'the confirm is already sent');
+      if (!Number.isInteger(ev.partySize) || ev.partySize < LIMITS.minPartySize || ev.partySize > LIMITS.maxPartySize) return refuse(b, 'party size must be 1 to 40');
+      if (!Number.isInteger(ev.peopleIn) || ev.peopleIn < 0) return refuse(b, 'people in must be a count');
+      // Only K7 ends a hold; after it the timer decides, never a late confirm.
+      if (now.getTime() >= new Date(h.confirmBy).getTime()) return ruleRefusal(b, 'hold_confirm_by_passed', ev.approval);
+      // A moved Plan is not confirmed under this approval: the hold is released (withdraw) and a new one asked.
+      if (new Date(ev.slot).getTime() !== new Date(b.details.slot).getTime()) return ruleRefusal(b, 'time_changed', ev.approval);
+      const ok = checkStandingApproval(ev.approval, b, 'hold_confirm', h.confirmApprovalId, now);
+      if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
+      const s = new Step(b, now, cfg);
+      // plan/12 2.3: without a new tap only if the organiser or co-organiser is active and at least 2 people are in.
+      if (!ev.tapped && !(ev.organiserActive && ev.peopleIn >= LIMITS.holdMinPeopleIn)) {
+        if (h.confirmAsked) return ignore(b, 'the organiser was already asked to confirm');
+        s.b.hold = { ...h, confirmAsked: true };
+        s.notify('hold_confirm_needs_tap', ['accept']);
+        return result(s, b, 'held');
+      }
+      const sent = s.sendHoldConfirm(!ev.tapped);
+      // The head count moved by 2 or more: confirmed at the sheet's count; the change is a draft for a tap.
+      if (sent && Math.abs(ev.partySize - b.details.partySize) > LIMITS.holdHeadCountSlack) s.notify('change_needs_tap', ['accept']);
+      return result(s, b, 'held');
+    }
+    case 'still_on': {
+      if (!b.hold?.autoConfirmed) return ignore(b, 'this table already has a fresh tap behind it');
+      const s = new Step(b, now, cfg);
+      s.b.hold = { ...b.hold, autoConfirmed: false };
+      return result(s, b, 'confirmed');
+    }
+    case 'still_on_lapsed': {
+      const c = b.confirmed!;
+      if (!Number.isInteger(ev.peopleIn) || ev.peopleIn < 0) return refuse(b, 'people in must be a count');
+      const table = new Date(c.slot).getTime();
+      if (now.getTime() < table - LIMITS.stillOnReleaseBeforeMs) return refuse(b, 'K14 decides at 2 hours before the table, not earlier');
+      if (now.getTime() >= table) return refuse(b, 'the table time has passed');
+      const s = new Step(b, now, cfg);
+      const mayRelease = !!b.hold?.autoConfirmed && !!b.hold.releaseApprovalId && ev.peopleIn < LIMITS.holdMinPeopleIn && !b.deposit?.paidByUser;
+      if (!mayRelease) {
+        // Every other case with no answer: the table is kept, the desk is alarmed (plan/12 K14).
+        s.actions.push({ type: 'hand_to_desk', reason: 'K14: nobody tapped "Still on"; the table is kept' });
+        s.notify('still_on_unanswered', ['call_yourself']);
+        return result(s, b, 'confirmed');
+      }
+      s.release('cancel');
+      s.notify('table_lost', ['replan']);
+      s.actions.push({ type: 'replan', reason: 'K14: the table was released, fewer than 2 people were in' });
+      return result(s, b, 'released');
     }
     case 'venue_reports_no_show': {
       if (now.getTime() < new Date(b.confirmed!.slot).getTime()) return refuse(b, 'a no-show only after the booked time');
@@ -1050,17 +1475,39 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
   }
 }
 
-function onApprove(b: Booking, ev: { approval: ApprovalRecord | null; ctx: SendContext }, now: Date, cfg: BookingRulesConfig): StepResult {
+/**
+ * A standing approval of the hold (plan/12 2.4), as far as the machine can check it: it is the record the hold tap
+ * made (`storedId`, once the hold is approved), for this action, booking and person, unused, unexpired, for the
+ * sheet's place and time. The head-count range (N minus 1 to N plus 1) and the use count are the database gate's.
+ */
+function checkStandingApproval(approval: ApprovalRecord | null | undefined, b: Booking, action: 'hold_confirm' | 'hold_release', storedId: string | null, now: Date): CheckResult<ApprovalFailure> {
+  if (!approval || !approval.id) return { ok: false, reason: 'no_approval' };
+  if (storedId !== null && approval.id !== storedId) return { ok: false, reason: 'no_approval' };
+  if (approval.action !== action) return { ok: false, reason: 'wrong_action' };
+  if (approval.targetTable !== 'bookings' || approval.targetId !== b.id) return { ok: false, reason: 'wrong_target' };
+  if (approval.userId !== b.organiserId) return { ok: false, reason: 'wrong_user' };
+  if (approval.usedAt) return { ok: false, reason: 'used' };
+  if (new Date(approval.expiresAt).getTime() <= now.getTime()) return { ok: false, reason: 'expired' };
+  const d = approval.details;
+  const sameSlot = typeof d.slot === 'string' && new Date(d.slot).getTime() === new Date(b.details.slot).getTime();
+  if (d.placeId !== b.details.placeId || !sameSlot) return { ok: false, reason: 'details_mismatch' };
+  if (action === 'hold_confirm' && d.partySize !== b.details.partySize) return { ok: false, reason: 'details_mismatch' };
+  return { ok: true };
+}
+
+function onApprove(b: Booking, ev: Extract<BookingEvent, { type: 'approve' }>, now: Date, cfg: BookingRulesConfig): StepResult {
   if (ev.ctx.attempt !== b.attempt) return ruleRefusal(b, 'attempt_mismatch', ev.approval);
+  const hold = b.intent === 'hold' ? b.hold : null;
   const check = checkBeforeSend({
     approval: ev.approval,
-    want: expectation(b, 'booking_send', requestApprovalDetails(b)),
+    want: expectation(b, requestCover(b), hold ? holdApprovalDetails(b) : requestApprovalDetails(b)),
     bookingId: b.id,
     slot: new Date(b.details.slot),
     utcOffsetMinutes: b.utcOffsetMinutes,
     ctx: ev.ctx,
     now,
     cfg,
+    ...(hold ? { hold: { confirmBy: new Date(hold.confirmBy) } } : {}),
   });
   if (!check.ok) {
     const extra: Action[] = [];
@@ -1069,12 +1516,20 @@ function onApprove(b: Booking, ev: { approval: ApprovalRecord | null; ctx: SendC
     if (routes.length) extra.push({ type: 'offer_self_route', routes, reason: check.reason });
     return ruleRefusal(b, check.reason, ev.approval, extra);
   }
+  if (hold) {
+    // 8.1 row 1: "a hold also creates the standing approvals". Without both, the hold could never be confirmed or let go.
+    for (const [rec, action] of [[ev.standing?.confirm, 'hold_confirm'], [ev.standing?.release, 'hold_release']] as const) {
+      const st = checkStandingApproval(rec, b, action, null, now);
+      if (!st.ok) return ruleRefusal(b, `standing_${action}: ${st.reason}`, ev.approval);
+    }
+  }
   const s = new Step(b, now, cfg);
+  if (hold) s.b.hold = { ...hold, confirmApprovalId: ev.standing!.confirm!.id, releaseApprovalId: ev.standing!.release!.id };
   s.b.approvalId = ev.approval!.id;
   s.b.approvedAt = now.toISOString();
   s.schedule('hard_stop', new Date(new Date(b.details.slot).getTime() - LIMITS.hardStopBeforeMs).toISOString());
   if (check.sendAt === 'now') {
-    s.send('request', s.b.approvalId, 'booking_send');
+    s.send('request', s.b.approvalId, requestCover(b));
   } else {
     s.schedule('queued_send', check.at);
     s.notify('queued_until', [], { at: check.at });
@@ -1120,11 +1575,30 @@ function onLaterSendFailed(b: Booking, key: string, now: Date, cfg: BookingRules
 /** The message will not go: tell the organiser, offer call-yourself. A cancel stays flagged "venue not told". */
 function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean): void {
   const p = s.b.pendingSends.find((x) => x.action.key === key);
-  s.b.pendingSends = s.b.pendingSends.filter((x) => x.action.key !== key);
-  s.cancel(['send_retry']);
+  s.dropSend(key);
+  // A change or size note that never reached the venue changes nothing: the sizes go back and the ask closes.
+  if (s.b.openAsk?.key === key) s.closeAsk(true);
+  // An acceptance that never reached the venue: the offer is open again (a new tap works), its hold restarts, the desk is told.
+  const c = s.b.counter;
+  if (p?.action.step === 'counter_accept' && c?.acceptKey === key && s.b.state === 'counter_offered') {
+    s.b.counter = { ...c, acceptKey: null };
+    const due = Math.max(new Date(c.expiresAt).getTime(), s.now.getTime() + LIMITS.minCounterRestartMin * MINUTE_MS);
+    s.b.counter.expiresAt = new Date(due).toISOString();
+    s.cancel(['counter_expiry']);
+    s.schedule('counter_expiry', s.b.counter.expiresAt);
+    s.actions.push({ type: 'hand_to_desk', reason: 'the acceptance of the other time was not delivered' });
+  }
+  // A hold confirm that never reached the venue: K7 must not release the table the group locked on; the desk calls.
+  const h = s.b.hold;
+  const holdConfirm = p?.action.step === 'hold_confirm' && h?.confirmKey === key && s.b.state === 'held';
+  if (holdConfirm) {
+    s.b.hold = { ...h!, confirmKey: null, confirmFailed: true, autoConfirmed: false };
+    s.actions.push({ type: 'hand_to_desk', reason: 'the hold confirm was not delivered: the venue may release the table at K7' });
+  }
   if (flagOps) s.actions.push({ type: 'flag_venue_ops', reason });
   s.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `${p?.action.step ?? 'message'} not delivered: ${reason}` });
-  s.notify(p?.action.step === 'cancel' ? 'venue_not_told' : 'send_failed', ['call_yourself', 'message_yourself']);
+  const closes = p?.action.step === 'cancel' || p?.action.step === 'hold_release';
+  s.notify(closes ? 'venue_not_told' : holdConfirm ? 'hold_confirm_not_sent' : 'send_failed', ['call_yourself', 'message_yourself']);
 }
 
 function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 'failed' }, now: Date, cfg: BookingRulesConfig): StepResult {
@@ -1132,13 +1606,19 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
   if (pending && ev.status === 'failed') {
     const s = new Step(b, now, cfg);
     giveUpOnSend(s, ev.key, 'WhatsApp reported the message failed', false);
-    if (pending.action.step === 'counter_accept' && b.state === 'counter_offered') s.actions.push({ type: 'hand_to_desk', reason: 'the acceptance of the other time was not delivered' });
     return result(s, b, b.state, 'stayed');
+  }
+  if (pending && ev.status !== 'failed' && b.state === 'held' && b.hold?.confirmKey === ev.key) {
+    // The venue has the confirm: the held table is confirmed, at the sheet's time and count.
+    const s = new Step(b, now, cfg);
+    s.dropSend(ev.key);
+    s.confirm('venue', b.details.slot, b.details.partySize);
+    return result(s, b, 'confirmed');
   }
   if (pending && ev.status !== 'failed' && !(b.counter?.acceptKey === ev.key && b.state === 'counter_offered')) {
     const s = new Step(b, now, cfg);
     s.b.pendingSends = s.b.pendingSends.filter((x) => x.action.key !== ev.key);
-    if (pending.action.step === 'cancel') s.b.venueNotTold = false;
+    if (pending.action.step === 'cancel' || pending.action.step === 'hold_release') s.b.venueNotTold = false;
     return result(s, b, b.state, 'stayed');
   }
   if (b.counter?.acceptKey && ev.key === b.counter.acceptKey && ev.status !== 'failed' && b.state === 'counter_offered') {
@@ -1147,10 +1627,11 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
     s.confirm('venue', b.counter.slot, b.counter.partySize);
     return result(s, b, 'confirmed');
   }
-  if (b.pendingChange && ev.key === b.pendingChange.key) return ignore(b, 'change status; the venue\'s answer decides');
+  if (b.openAsk && ev.key === b.openAsk.key) return ignore(b, 'ask status; the venue\'s answer decides');
   if (ev.key !== b.requestKey) return ignore(b, 'status for another message');
   if (ev.status === 'failed') {
-    if (b.state !== 'sent') return ignore(b, 'late failed status');
+    // A failure that arrives after the follow-up still means the venue never got the request (r2 finding 15).
+    if (!(b.state === 'sent' || (b.state === 'followed_up' && !b.delivered && !b.venueAnswered))) return ignore(b, 'late failed status');
     const s = new Step(b, now, cfg);
     s.cancel('all');
     s.notify('send_failed', ['call_yourself', 'message_yourself', 'replan']);
@@ -1196,7 +1677,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
         s.notify('send_failed', ['call_yourself', 'message_yourself', 'replan']);
         return result(s, b, 'send_failed');
       }
-      s.send('request', b.approvalId, 'booking_send');
+      s.send('request', b.approvalId, requestCover(b));
       return result(s, b, 'approved');
     }
     case 'send_retry': {
@@ -1207,13 +1688,13 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
         return result(s, b, b.state, 'stayed');
       }
       if (b.state !== 'sending') return ignore(b, 'request retry after it left sending');
-      s.actions.push({ type: 'send', step: 'request', key: b.requestKey!, sequence: 1, approvalId: b.approvalId!, coveredBy: 'booking_send', mode: 'template', template: 'venue_booking_request', retry: true });
+      s.actions.push({ type: 'send', step: 'request', key: b.requestKey!, sequence: 1, approvalId: b.approvalId!, coveredBy: requestCover(b), mode: 'template', template: b.intent === 'hold' ? 'venue_hold_request' : 'venue_booking_request', retry: true });
       return result(s, b, 'sending');
     }
     case 'reply_window': {
       if (b.followUpSent) return ignore(b, 'one follow-up only');
       s.b.followUpSent = true;
-      s.send('followup', b.approvalId, 'booking_send');
+      s.send('followup', b.approvalId, requestCover(b));
       s.notify('followed_up');
       return result(s, b, 'followed_up');
     }
@@ -1233,7 +1714,12 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
       // A message handed over but not delivered (for example the acceptance of a counter-offer) may never reach the
       // venue, yet the venue may hold the table: close with a note and give it to the desk.
       const undelivered = !!b.counter?.acceptKey && b.pendingSends.some((x) => x.action.key === b.counter!.acceptKey);
-      if (!b.venueAnswered || undelivered) s.closeWithVenue();
+      const openCounter = b.state === 'counter_offered' && !!b.counter && !b.counter.acceptKey;
+      if (openCounter && !b.closedToVenue && b.approvalId) {
+        // The venue is holding the time it offered: ask it to release it.
+        s.send('counter_release', b.approvalId, requestCover(b));
+        s.b.closedToVenue = true;
+      } else if (!b.venueAnswered || undelivered) s.closeWithVenue();
       if (undelivered) s.actions.push({ type: 'hand_to_desk', reason: 'hard stop with an undelivered acceptance: the venue may hold a table' });
       s.notify('expired', ['call_yourself', 'walk_in', 'replan']);
       return result(s, b, 'expired');
@@ -1244,7 +1730,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
     }
     case 'counter_expiry': {
       s.cancel(['counter_reminder']);
-      s.send('counter_release', b.approvalId, 'booking_send');
+      s.send('counter_release', b.approvalId, requestCover(b));
       s.b.closedToVenue = true;
       s.b.counter = null;
       s.notify('counter_released', noReplyOptions(s.b, now));
@@ -1264,8 +1750,48 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
       s.notify('may_be_offline', ['call_yourself']);
       return result(s, b, 'sent');
     }
+    case 'ask_window': {
+      const a = s.closeAsk(false);
+      if (!a) return ignore(b, 'no open ask');
+      if (a.kind === 'change') {
+        // Not answered: the old booking stands; a later yes or no is only noted.
+        s.b.tappedPartySize = a.prevTapped;
+        s.notify('change_unanswered', ['call_yourself']);
+      } else if (a.kind === 'running_late') {
+        s.notify('late_unanswered', ['call_yourself']);
+      }
+      return result(s, b, 'confirmed');
+    }
     case 'complete': {
       return result(s, b, 'completed');
+    }
+    case 'self_check': {
+      // K12: a push, never a state change. The first check schedules the second and last.
+      s.b.selfChecks += 1;
+      s.notify('self_check', ['call_yourself']);
+      if (s.b.selfChecks === 1) {
+        const table = new Date(b.details.slot).getTime();
+        const first = new Date(t.dueAt).getTime();
+        const second = Math.min(first + LIMITS.selfCheckSecondAfterMs, table - LIMITS.selfCheckSecondBeforeTableMs);
+        if (second > first && second > now.getTime()) s.schedule('self_check', new Date(second).toISOString());
+      }
+      return result(s, b, 'handed_off');
+    }
+    case 'hold_confirm_by': {
+      const h = b.hold!;
+      if (h.confirmKey || h.confirmFailed) {
+        // The Plan locked here and a confirm is in flight or failed: releasing now would lose the group's table.
+        s.actions.push({ type: 'hand_to_desk', reason: 'K7 with a hold confirm not delivered: the desk calls the venue' });
+        return result(s, b, 'held');
+      }
+      if (b.deposit?.paidByUser) {
+        // 8.3 K7: never release with "Deposit paid" set. Confirm at the sheet's count, push the organiser, alarm the desk.
+        if (s.sendHoldConfirm(true)) s.actions.push({ type: 'hand_to_desk', reason: 'K7 with a deposit marked paid: confirmed at the sheet\'s count, nothing released' });
+        return result(s, b, 'held');
+      }
+      s.release('hold_release');
+      s.notify('hold_released', ['call_yourself', 'replan']);
+      return result(s, b, 'released');
     }
   }
 }
@@ -1282,7 +1808,9 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   const s = new Step(b, now, cfg);
   s.b.seenInbound.push(r.messageId);
   s.b.lastVenueReplyAt = now.toISOString();
-  const answer = effectiveAnswer(r, b.state);
+  let answer = effectiveAnswer(r, b.state);
+  // An offer for a time that is already past is not an offer.
+  if (answer === 'OTHER_TIME' && r.offer && new Date(r.offer.slot).getTime() <= now.getTime()) answer = 'UNCLEAR';
   const quote = { quoteMessageId: r.messageId };
 
   // STOP is honoured at once, in every state (8.5; plan/12 2.6 rule 7).
@@ -1303,29 +1831,13 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
 
   if (TERMINAL_STATES.includes(b.state) || b.state === 'send_failed' || b.state === 'sending' || b.state === 'approved') {
     s.notify('reply_after_close', ['call_yourself'], quote);
+    // A yes after the booking expired with no closing note: the venue may now hold a table nobody needs.
+    if (answer === 'YES' && b.state === 'expired' && !b.closedToVenue) s.actions.push({ type: 'hand_to_desk', reason: 'a venue yes after the booking expired' });
     return result(s, b, b.state);
   }
 
-  if (b.state === 'confirmed') {
-    if (b.pendingChange && (answer === 'YES' || answer === 'NO')) {
-      if (answer === 'YES') s.b.confirmed = { ...b.confirmed!, slot: b.pendingChange.slot, partySize: b.pendingChange.partySize };
-      s.b.pendingChange = null;
-      s.notify('change_answered', answer === 'YES' ? [] : ['reply'], quote);
-      if (answer === 'YES') {
-        s.cancel(['complete']);
-        s.schedule('complete', new Date(new Date(s.b.confirmed!.slot).getTime() + LIMITS.completeAfterMs).toISOString());
-      }
-      return result(s, b, 'confirmed');
-    }
-    if (answer === 'NO') {
-      s.cancel('all');
-      s.notify('venue_cancelled', ['replan'], quote);
-      s.actions.push({ type: 'replan', reason: 'venue cancelled a confirmed table' });
-      return result(s, b, 'cancelled_by_venue');
-    }
-    s.notify('reply_noted', ['reply'], quote);
-    return result(s, b, 'confirmed');
-  }
+  if (b.state === 'confirmed') return onReplyConfirmed(s, b, r, answer, quote);
+  if (b.state === 'held') return onReplyHeld(s, b, r, answer, quote);
 
   if (b.closedToVenue && b.state === 'no_reply') {
     // We told the venue to release it; a later yes is not a booking. Show it, decide by hand.
@@ -1340,6 +1852,23 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
 
   if (b.state === 'counter_offered') {
     if (answer === 'NO') return declineFromVenue(s, b, quote);
+    const c = b.counter;
+    if (answer === 'OTHER_TIME') {
+      // The venue's latest word replaces the open offer. An acceptance already sent for the old one counts for nothing.
+      if (c?.acceptKey) s.dropSend(c.acceptKey);
+      return counterFromVenue(s, b, r, quote);
+    }
+    if (c?.acceptKey) {
+      // Any reply after the acceptance went out proves it was delivered, even if the status webhook was lost.
+      if (answer === 'YES') {
+        s.dropSend(c.acceptKey);
+        s.confirm('venue', c.slot, c.partySize);
+        return result(s, b, 'confirmed');
+      }
+      s.actions.push({ type: 'hand_to_desk', reason: 'a venue reply after the acceptance that is not a clear yes' });
+      s.notify('reply_noted', [], quote);
+      return result(s, b, 'counter_offered');
+    }
     // The organiser decides; a yes from the venue here is them repeating their offer.
     s.notify('reply_noted', ['accept', 'try_elsewhere'], quote);
     return result(s, b, 'counter_offered');
@@ -1348,11 +1877,24 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   if (b.state === 'deposit_info') {
     if (answer === 'YES') {
       s.b.venueAnswered = true;
+      if (b.intent === 'hold') {
+        s.holdNow();
+        return result(s, b, 'held');
+      }
       s.confirm('venue', b.details.slot, b.details.partySize);
       return result(s, b, 'confirmed');
     }
     if (answer === 'NO') return declineFromVenue(s, b, quote);
     if (answer === 'OTHER_TIME') return counterFromVenue(s, b, r, quote);
+    const amount = readAmount(r);
+    if (answer === 'DEPOSIT' && amount !== null) {
+      // The venue's latest amount replaces the one shown. If the organiser already paid, the desk sorts the difference.
+      const paid = b.deposit?.paidByUser ?? false;
+      s.b.deposit = { amountMinor: amount, currency: r.deposit!.currency, paidByUser: paid };
+      s.notify('deposit_asked', ['i_have_paid', 'try_elsewhere'], quote);
+      if (paid) s.actions.push({ type: 'hand_to_desk', reason: 'the venue changed the deposit after the organiser marked it paid' });
+      return result(s, b, 'deposit_info');
+    }
     s.notify('reply_noted', ['i_have_paid', 'try_elsewhere'], quote);
     return result(s, b, 'deposit_info');
   }
@@ -1362,6 +1904,11 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   s.cancel(['reply_window', 'final_window', 'keep_waiting', 'not_delivered', 'clarify']);
   switch (answer) {
     case 'YES':
+      if (b.intent === 'hold') {
+        // A yes to a hold holds the table; it is confirmed only at the lock (plan/12 2.3).
+        s.holdNow();
+        return result(s, b, 'held');
+      }
       s.confirm('venue', b.details.slot, b.details.partySize);
       return result(s, b, 'confirmed');
     case 'NO':
@@ -1369,7 +1916,8 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
     case 'OTHER_TIME':
       return counterFromVenue(s, b, r, quote);
     case 'DEPOSIT': {
-      s.b.deposit = { amountMinor: r.deposit?.amountMinor ?? 0, currency: r.deposit?.currency ?? 'KES', paidByUser: false };
+      // No amount read: null, so the screen asks the organiser to check the venue's words, never "KSh 0".
+      s.b.deposit = { amountMinor: readAmount(r), currency: r.deposit?.currency ?? 'KES', paidByUser: false };
       // Decision 37: Plansy does not handle this payment; the organiser pays the venue directly.
       s.notify('deposit_asked', ['i_have_paid', 'try_elsewhere'], quote);
       return result(s, b, 'deposit_info');
@@ -1379,7 +1927,7 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
       const answerable = asks.length > 0 && asks.every((a) => (ANSWERABLE_FIELDS as readonly string[]).includes(a));
       if (answerable && b.infoRounds < LIMITS.maxInfoRounds && b.state !== 'needs_info') {
         s.b.infoRounds += 1;
-        if (s.send('answer', b.approvalId, 'booking_send')) {
+        if (s.send('answer', b.approvalId, requestCover(b))) {
           s.ensureReplyWindow();
           return result(s, b, 'waiting');
         }
@@ -1400,7 +1948,7 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
         return result(s, b, 'human_review');
       }
       s.b.unclearCount = 1;
-      if (!s.send('clarify', b.approvalId, 'booking_send')) {
+      if (!s.send('clarify', b.approvalId, requestCover(b))) {
         s.actions.push({ type: 'hand_to_desk', reason: 'could not send the one-word confirmation' });
         return result(s, b, 'human_review');
       }
@@ -1410,18 +1958,107 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   }
 }
 
+function readAmount(r: VenueReply): number | null {
+  const a = r.deposit?.amountMinor;
+  return typeof a === 'number' && Number.isFinite(a) && a > 0 ? a : null;
+}
+
+/**
+ * A venue reply after confirmation (8.6). With a change, size note or running-late note open, the reply answers that
+ * message and nothing else. With nothing open, only a clear no (a button, or 0.90 or more) cancels the table.
+ */
+function onReplyConfirmed(s: Step, b: Booking, r: VenueReply, answer: VenueAnswer, quote: { quoteMessageId: string }): StepResult {
+  const a = s.closeAsk(false);
+  if (a) {
+    if (answer === 'NO') {
+      if (a.kind === 'running_late') {
+        s.notify('late_refused', ['call_yourself'], quote);
+        s.actions.push({ type: 'hand_to_desk', reason: 'the venue said no to the running-late note' });
+      } else {
+        // Change or size note refused: the table stands as it was before it.
+        s.b.confirmed = { ...s.b.confirmed!, partySize: a.prevSize };
+        s.b.tappedPartySize = a.prevTapped;
+        s.notify(a.kind === 'change' ? 'change_answered' : 'size_note_refused', ['reply', 'call_yourself'], quote);
+      }
+      return result(s, b, 'confirmed');
+    }
+    if (answer === 'YES') {
+      if (a.kind === 'change') {
+        s.b.confirmed = { ...s.b.confirmed!, slot: a.slot, partySize: a.partySize };
+        s.cancel(['complete']);
+        s.schedule('complete', new Date(new Date(a.slot).getTime() + LIMITS.completeAfterMs).toISOString());
+      }
+      s.notify('change_answered', [], quote);
+      return result(s, b, 'confirmed');
+    }
+    // Not a clear yes or no: an open change is not applied; the desk reads the words.
+    if (a.kind === 'change') {
+      s.b.tappedPartySize = a.prevTapped;
+      s.notify('change_unanswered', ['call_yourself'], quote);
+    } else {
+      s.notify('reply_noted', ['reply'], quote);
+    }
+    s.actions.push({ type: 'hand_to_desk', reason: `an unclear venue reply to the ${a.kind.replace('_', ' ')}` });
+    return result(s, b, 'confirmed');
+  }
+  if (answer === 'NO') {
+    if (r.button || r.confidence >= LIMITS.confirmConfidence) {
+      s.cancel('all');
+      s.notify('venue_cancelled', ['replan'], quote);
+      s.actions.push({ type: 'replan', reason: 'venue cancelled a confirmed table' });
+      s.depositPaidNotice();
+      return result(s, b, 'cancelled_by_venue');
+    }
+    s.notify('reply_noted', ['reply', 'call_yourself'], quote);
+    s.actions.push({ type: 'hand_to_desk', reason: 'a less sure no after confirmation' });
+    return result(s, b, 'confirmed');
+  }
+  s.notify('reply_noted', ['reply'], quote);
+  return result(s, b, 'confirmed');
+}
+
+/**
+ * A venue reply on a held table (plan/12 2.3). Only K7 ends a hold, so a reply moves it in two cases: a clear yes
+ * after the confirm went out (it proves delivery), and a clear no (the venue no longer holds the table).
+ */
+function onReplyHeld(s: Step, b: Booking, r: VenueReply, answer: VenueAnswer, quote: { quoteMessageId: string }): StepResult {
+  const h = b.hold!;
+  if (answer === 'YES' && h.confirmKey) {
+    s.dropSend(h.confirmKey);
+    s.confirm('venue', b.details.slot, b.details.partySize);
+    return result(s, b, 'confirmed');
+  }
+  if (answer === 'NO' && (r.button || r.confidence >= LIMITS.confirmConfidence)) {
+    if (h.confirmKey) s.dropSend(h.confirmKey);
+    return declineFromVenue(s, b, quote);
+  }
+  if (answer === 'DEPOSIT') {
+    // Decision 37: Plansy moves no money. The ask is shown; "Deposit paid" is the organiser's tap.
+    const paid = b.deposit?.paidByUser ?? false;
+    s.b.deposit = { amountMinor: readAmount(r), currency: r.deposit?.currency ?? b.deposit?.currency ?? 'KES', paidByUser: paid };
+    s.notify('deposit_asked', ['i_have_paid'], quote);
+    if (paid) s.actions.push({ type: 'hand_to_desk', reason: 'the venue asked for a deposit again after the organiser marked it paid' });
+    return result(s, b, 'held');
+  }
+  s.notify('reply_noted', [], quote);
+  // A plain yes repeats the hold. Anything else (a less sure no, another time, a question) needs a person.
+  if (answer !== 'YES') s.actions.push({ type: 'hand_to_desk', reason: 'a venue reply on a held table that is not a clear yes or no' });
+  return result(s, b, 'held');
+}
+
 function declineFromVenue(s: Step, b: Booking, quote: { quoteMessageId: string }): StepResult {
   s.b.venueAnswered = true;
   s.cancel('all');
   s.actions.push({ type: 'replan', reason: 'venue said no' });
   s.notify('declined', ['replan'], quote);
+  s.depositPaidNotice();
   return result(s, b, 'declined');
 }
 
 function counterFromVenue(s: Step, b: Booking, r: VenueReply, quote: { quoteMessageId: string }): StepResult {
   s.b.venueAnswered = true;
   const hold = counterHoldMinutes(r.offer!.holdMinutes);
-  s.b.counter = { slot: r.offer!.slot, partySize: r.offer!.partySize ?? b.details.partySize, holdMinutes: hold, acceptKey: null };
+  s.b.counter = { slot: r.offer!.slot, partySize: r.offer!.partySize ?? b.details.partySize, holdMinutes: hold, expiresAt: s.at(hold * MINUTE_MS), acceptKey: null };
   s.cancel(['reply_window', 'final_window', 'keep_waiting', 'not_delivered', 'clarify', 'counter_reminder', 'counter_expiry']);
   s.schedule('counter_reminder', s.at(LIMITS.counterReminderMin * MINUTE_MS));
   s.schedule('counter_expiry', s.at(hold * MINUTE_MS));

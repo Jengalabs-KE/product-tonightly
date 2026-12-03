@@ -3,6 +3,8 @@
  * so the screen and the tests share one set of rules.
  */
 import type { AskAnswer, AskOption, AskQuota, AskStreamEvent } from "./contract";
+import type { FailReason } from "./errors";
+import { COPY } from "./port";
 
 export interface Turn {
   id: string;
@@ -20,6 +22,8 @@ export interface Turn {
   options: AskOption[];
   answer?: AskAnswer;
   error?: string;
+  /** Why it failed, so each failure has its own state (offline, error, slow, cut). */
+  failure?: FailReason;
 }
 
 export interface Thread {
@@ -30,7 +34,9 @@ export interface Thread {
 export type ThreadAction =
   | { type: "start"; id: string; text: string; mode: "text" | "voice" }
   | { type: "event"; id: string; event: AskStreamEvent }
-  | { type: "fail"; id: string; message: string }
+  | { type: "fail"; id: string; message: string; reason?: FailReason }
+  /** The route said "too many Asks" (HTTP 429): the same state as the daily cap. */
+  | { type: "limited"; id: string; message: string }
   | { type: "stop"; id: string }
   /** Out of time: ends with the cards already shown, or fails if there are none. */
   | { type: "slow"; id: string; message: string }
@@ -75,12 +81,14 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
     case "start":
       return { ...t, turns: [...t.turns, { id: a.id, text: a.text, mode: a.mode, status: "streaming", understood: [], searching: null, usedWeb: false, options: [] }] };
     case "fail":
-      return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "failed", searching: null, error: a.message } : x));
+      return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "failed", searching: null, error: a.message, failure: a.reason ?? "error" } : x));
+    case "limited":
+      return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "done", searching: null, answer: { kind: "rate_limited", runId: x.runId ?? "", levelReached: 0, cached: false, message: a.message } } : x));
     case "slow":
       return patch(t, a.id, (x) => {
         if (x.status !== "streaming") return x;
-        if (!x.options.length || !x.runId) return { ...x, status: "failed", searching: null, error: a.message };
-        const answer: AskAnswer = { kind: "options", runId: x.runId, levelReached: x.usedWeb ? 2 : 1, cached: false, intro: "Here's what I found so far.", options: x.options, notes: ["Some sources were slow; showing what we have."], feedback: "Wrong or missing? Tell us", followUps: [] };
+        if (!x.options.length || !x.runId) return { ...x, status: "failed", searching: null, error: a.message, failure: "slow" };
+        const answer: AskAnswer = { kind: "options", runId: x.runId, levelReached: x.usedWeb ? 2 : 1, cached: false, intro: "Here's what I found so far.", options: x.options, notes: [COPY.sourcesSlow], feedback: COPY.feedback, followUps: [] };
         return { ...x, status: "done", searching: null, answer };
       });
     case "stop":
@@ -102,7 +110,7 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
           case "understood": return { ...x, understood: e.summary };
           case "searching": return { ...x, searching: { step: e.step, detail: e.detail }, usedWeb: x.usedWeb || e.step === "web" };
           case "options": return { ...x, options: merge(x.options, e.options) };
-          case "error": return { ...x, status: "failed", searching: null, error: e.message };
+          case "error": return { ...x, status: "failed", searching: null, error: e.message, failure: "error" };
         }
       });
     }

@@ -94,20 +94,20 @@ describe("venue mock: uploads", () => {
     expect((await call("startVenueUpload", owner, { purpose: "photo", contentType: "image/png", bytes: 9 * 1024 * 1024 })).status).toBe(400);
     const doc = (await handle("startClaimUpload", {}, q, { purpose: "claim_document", contentType: "application/pdf", bytes: 4 }, member, deps)).body as Upload;
     expect(doc.path.startsWith("u-member/")).toBe(true);
-    expect(receiveUpload(doc.uploadUrl.split("/").pop()!, "application/pdf", Buffer.from("%PDF")).status).toBe(200);
+    expect(receiveUpload(doc.uploadUrl.split("/").pop()!, "application/pdf", Buffer.from("%PDF"), now).status).toBe(200);
     expect(servedFile(doc.path)).toBeNull();
     const ph = (await call("startVenueUpload", owner, { purpose: "photo", contentType: "image/png", bytes: 3 })).body as Upload;
     const token = ph.uploadUrl.split("/").pop()!;
-    expect(receiveUpload(token, "image/jpeg", Buffer.from("abc")).status).toBe(400);
-    expect(receiveUpload(token, "image/png", Buffer.from("abcd")).status).toBe(400);
-    expect(receiveUpload(token, "image/png", Buffer.from("abc")).status).toBe(200);
-    expect(receiveUpload(token, "image/png", Buffer.from("abc")).status).toBe(410);
+    expect(receiveUpload(token, "image/jpeg", Buffer.from("abc"), now).status).toBe(400);
+    expect(receiveUpload(token, "image/png", Buffer.from("abcd"), now).status).toBe(400);
+    expect(receiveUpload(token, "image/png", Buffer.from("abc"), now).status).toBe(200);
+    expect(receiveUpload(token, "image/png", Buffer.from("abc"), now).status).toBe(410);
     expect(servedFile(ph.path)?.contentType).toBe("image/png");
     const added = await call("addVenuePhotos", owner, { paths: [ph.path] });
     expect(added.status).toBe(201);
     // Another person's finished photo upload, for the same venue, cannot be attached.
     const ph2 = (await call("startVenueUpload", owner, { purpose: "photo", contentType: "image/png", bytes: 3 })).body as Upload;
-    receiveUpload(ph2.uploadUrl.split("/").pop()!, "image/png", Buffer.from("xyz"));
+    receiveUpload(ph2.uploadUrl.split("/").pop()!, "image/png", Buffer.from("xyz"), now);
     const other: Caller = { userId: "u-other", staffOf: new Map([[PLACE, "manager"]]) };
     expect((await call("addVenuePhotos", other, { paths: [ph2.path] })).status).toBe(400);
     // All or nothing: one bad path attaches none.

@@ -1,0 +1,366 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ApiCallError } from "@tonightly/contracts";
+import { leaveState, morningAfter, phaseLine, phaseOf, type NightCard, type NightPhase } from "../_night/card";
+import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, whatsappToUrl } from "../_night/links";
+import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe } from "../_night/load";
+import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "../_night/parts";
+import { NightView, type NightViewProps } from "../_night/NightView";
+import { ACHIENG, END, ME, NAMES, OTIENO, PLAN, STRANGER, START, WANJIRU, makeWorld } from "./world";
+
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+async function card(o: Parameters<typeof makeWorld>[0] = {}, as = ME): Promise<{ card: NightCard; world: ReturnType<typeof makeWorld> }> {
+  const world = makeWorld(o);
+  const r = await loadNight(world.api(as), PLAN, as);
+  if (r.kind !== "ready") throw new Error(`expected a card, got ${r.kind}`);
+  return { card: r.card, world };
+}
+
+function props(c: NightCard, now: number, over: Partial<NightViewProps> = {}): NightViewProps {
+  return {
+    card: c, now, phase: phaseOf(c, now), travelMin: null, onTravel: () => undefined, marks: null, marksError: null, onRetryMarks: () => undefined,
+    onHere: () => undefined, hereBusy: false, onHomeSafe: () => undefined, homeSafeBusy: false, tapError: null, savedNote: null, ...over,
+  };
+}
+
+describe("the night page shows the plan from the real route", () => {
+  it("builds the card from the plan, the winning pitch and the place routes", async () => {
+    const { card: c, world } = await card();
+    expect(world.callsTo("getPlan")).toHaveLength(1);
+    expect(world.callsTo("getResult")).toHaveLength(1);
+    expect(world.callsTo("getPlace")).toHaveLength(1);
+    expect(c.venue?.name).toBe("Saffron Yard");
+    expect(c.venue?.address).toBe("12 Riverside Lane, Westlands");
+    expect(c.title).toBe("Saturday dinner");
+    expect(c.startMs).toBe(START);
+    expect(c.endMs).toBe(END);
+    expect(c.people.map((p) => p.name)).toEqual(["Amani", "Wanjiru", "Otieno", "Achieng"]);
+    expect(c.people.find((p) => p.me)?.id).toBe(ME);
+    expect(c.organiserName).toBe("Amani");
+  });
+
+  it("draws where, when and who, with directions, ride links and Square up as plain links", async () => {
+    const { card: c } = await card();
+    const out = html(<NightView {...props(c, START - 3 * 3600_000)} />);
+    const t = text(out);
+    expect(t).toContain("Saffron Yard");
+    expect(t).toContain("7pm");
+    expect(t).toContain("3 going · 1 maybe");
+    expect(t).toContain("12 Riverside Lane, Westlands");
+    expect(out).toContain('href="/night/' + PLAN + '/square-up"');
+    expect(out).toContain("https://www.google.com/maps/dir/?api=1&amp;destination=-1.2641%2C36.8029");
+    expect(out).toContain("https://m.uber.com/ul/?action=setPickup");
+    expect(out).toContain("tel:+254000000111");
+    expect(out).toContain("https://wa.me/254000000222");
+    // Every outside link opens in a new tab without handing over the opener.
+    for (const m of out.matchAll(/<a [^>]*href="https?:\/\/[^"]*"[^>]*>/g)) expect(m[0]).toContain('rel="noopener noreferrer"');
+  });
+
+  it("a person who is not in the plan gets no plan data", async () => {
+    const world = makeWorld();
+    const r = await loadNight(world.api(STRANGER), PLAN, STRANGER);
+    expect(r).toEqual({ kind: "no_access" });
+    // Nothing about the plan was asked for after the 404, and the answer carries nothing from it.
+    expect(world.log.map((l) => l.name)).toEqual(["getPlan"]);
+    const shown = html(<NoAccess />);
+    for (const secret of ["Saffron", "Saturday dinner", "Amani", "Wanjiru", "Riverside", "7pm"]) {
+      expect(JSON.stringify(r)).not.toContain(secret);
+      expect(shown).not.toContain(secret);
+    }
+    expect(text(shown)).toContain("We can't find that plan");
+  });
+
+  it("a plan that comes back without the person in it is dropped too (never shown from a stale or wrong answer)", async () => {
+    const world = makeWorld();
+    // The API says yes to the stranger's call (a bug upstream), but the plan lists no such member.
+    const api = world.api(ME);
+    const r = await loadNight({ call: ((n: string, q: never) => api.call(n as never, q)) as never }, PLAN, STRANGER);
+    expect(r).toEqual({ kind: "no_access" });
+  });
+
+  it("a plan someone has left (403) is no access as well", async () => {
+    const world = makeWorld();
+    world.failNext("getPlan", new ApiCallError(403, "forbidden", "Not yours."));
+    expect(await loadNight(world.api(ME), PLAN, ME)).toEqual({ kind: "no_access" });
+  });
+});
+
+describe("each page has loading, empty, offline and error states", () => {
+  it("loading", () => {
+    const out = html(<LoadingState label="Opening your night…" />);
+    expect(out).toContain('data-state="loading"');
+    expect(out).toContain('aria-busy="true"');
+    expect(text(out)).toContain("Opening your night");
+  });
+
+  it("empty: the crew is still deciding, so there is no venue and no night yet", async () => {
+    const { card: c, world } = await card({ status: "voting", noWinner: true });
+    expect(c.venue).toBeNull();
+    // No winner is asked for until the plan is decided, and the night routes are never called.
+    expect(world.callsTo("getResult")).toHaveLength(0);
+    const out = html(<NightView {...props(c, START - 86400_000)} />);
+    expect(out).toContain('data-state="empty"');
+    expect(text(out)).toContain("The crew is still deciding");
+    expect(out).not.toContain("night-card");
+    expect(out).not.toContain("Getting there");
+  });
+
+  it("empty block says what is missing and offers a way on", () => {
+    const out = html(<EmptyBlock title="Nothing here yet" body="No night to show." />);
+    expect(out).toContain('data-state="empty"');
+  });
+
+  it("offline: no connection is told apart from a broken server", async () => {
+    const world = makeWorld();
+    world.setOffline(true);
+    const r = await loadNight(world.api(ME), PLAN, ME);
+    expect(r).toMatchObject({ kind: "error", offline: true });
+    const out = html(<ProblemBlock offline message={(r as { message: string }).message} onRetry={() => undefined} />);
+    expect(out).toContain('data-state="offline"');
+    expect(text(out)).toContain("You're offline");
+    expect(text(out)).toContain("Check your connection");
+    expect(out).toContain('role="alert"');
+  });
+
+  it("offline with a saved copy: the card still opens, says it is a saved copy and offers no live taps", async () => {
+    const { card: c } = await card();
+    const store = memoryStore();
+    saveCard(c, START - 7200_000, store);
+    const saved = readSavedCard(ME, PLAN, START - 3600_000, store);
+    expect(saved?.card.venue?.name).toBe("Saffron Yard");
+    expect(savedAgo(saved!.savedAt, START - 3600_000)).toBe("Saved 1 h ago");
+    const now = START + 3600_000; // during the night
+    const out = html(<NightView {...props(c, now, { savedNote: "Saved 1 h ago" })} />);
+    expect(text(out)).toContain("No connection. This is the copy saved on this browser. Saved 1 h ago.");
+    expect(out).not.toContain("We&#x27;re here");
+    expect(out).not.toContain("home safe</span>");
+    expect(text(out)).toContain("Saffron Yard");
+  });
+
+  it("a saved copy belongs to one person and one plan, and is dropped after a week", async () => {
+    const { card: c } = await card();
+    const store = memoryStore();
+    saveCard(c, START, store);
+    expect(readSavedCard(WANJIRU, PLAN, START, store)).toBeNull();
+    expect(readSavedCard(ME, "55555555-0000-4000-8000-000000000000", START, store)).toBeNull();
+    expect(readSavedCard(ME, PLAN, START + 8 * 86400_000, store)).toBeNull();
+    store.setItem("tn.night.v1", "not json");
+    expect(readSavedCard(ME, PLAN, START, store)).toBeNull();
+    expect(readSavedCard(ME, PLAN, START, null)).toBeNull();
+  });
+
+  it("error: a failing server shows a plain message and one way to try again", async () => {
+    const world = makeWorld();
+    world.failNext("getPlan", new ApiCallError(500, "internal", "boom: stack trace here"));
+    const r = await loadNight(world.api(ME), PLAN, ME);
+    expect(r).toMatchObject({ kind: "error", offline: false });
+    expect(JSON.stringify(r)).not.toContain("stack trace");
+    const out = html(<ProblemBlock offline={false} message={(r as { message: string }).message} onRetry={() => undefined} />);
+    expect(out).toContain('data-state="error"');
+    expect(text(out)).toContain("Something went wrong");
+    expect(text(out)).toContain("Try again");
+  });
+
+  it("the place page failing only costs the address and pin: the card still opens", async () => {
+    const { card: c } = await card({ placeFails: true });
+    expect(c.venue?.name).toBe("Saffron Yard");
+    expect(c.venue?.address).toBeNull();
+    const out = html(<NightView {...props(c, START - 3 * 3600_000)} />);
+    expect(text(out)).toContain("No address listed yet");
+  });
+
+  it("who is here: a failed read says so and offers a retry, without hiding the card", async () => {
+    const { card: c, world } = await card();
+    world.failNext("getNight");
+    const r = await loadMarks(world.api(ME), PLAN);
+    expect(r.kind).toBe("error");
+    const out = html(<NightView {...props(c, START + 1800_000, { marksError: (r as { message: string }).message })} />);
+    expect(out).toContain('data-testid="marks-error"');
+    expect(text(out)).toContain("Can't check who's here right now");
+    expect(text(out)).toContain("Saffron Yard");
+  });
+});
+
+describe("on the night: We're here and home safe, words only", () => {
+  it("We're here sends one night route call and the crew sees it", async () => {
+    const { world } = await card();
+    const mine = await sendHere(world.api(ME), PLAN);
+    expect(mine.ok).toBe(true);
+    expect(world.callsTo("nightHere")).toHaveLength(1);
+    // No place, coordinates or body go with the tap.
+    expect(world.callsTo("nightHere")[0]!.req).toEqual({ params: { planId: PLAN } });
+    const theirs = await loadMarks(world.api(WANJIRU), PLAN);
+    expect(theirs.kind === "ok" && theirs.view.here.map((x) => x.userId)).toEqual([ME]);
+    const out = html(<NightView {...props((await card()).card, START + 1800_000, { marks: theirs.kind === "ok" ? theirs.view : null })} />);
+    // Amani is looking, so the crew list says "You".
+    expect(text(out)).toContain("Here now: You");
+  });
+
+  it("the tap is offered only from two hours before, and not from a saved copy", async () => {
+    const { card: c } = await card();
+    const early = text(html(<NightView {...props(c, START - 5 * 3600_000)} />));
+    expect(early).not.toContain("We're here");
+    const soon = text(html(<NightView {...props(c, START - 3600_000)} />));
+    expect(soon).toContain("We're here");
+    const marked = text(html(<NightView {...props(c, START + 600_000, { marks: { planId: PLAN, here: [{ userId: ME, at: new Date(START).toISOString() }], homeSafe: [], went: { yes: 0, no: 0 }, me: { hereAt: new Date(START).toISOString(), homeSafeAt: null, went: null } } })} />));
+    expect(marked).toContain("You're here. Your crew can see it.");
+  });
+
+  it("a failed tap says why and the same button tries again", async () => {
+    const { world } = await card();
+    world.failNext("nightHere");
+    const bad = await sendHere(world.api(ME), PLAN);
+    expect(bad).toEqual({ ok: false, message: "That didn't work on our side. Try again in a moment." });
+    expect((await sendHere(world.api(ME), PLAN)).ok).toBe(true);
+    world.setOffline(true);
+    const off = await sendHere(world.api(ME), PLAN);
+    expect(off.ok === false && off.message).toContain("Check your connection");
+  });
+
+  it("I'm home safe sends words only; the crew then sees it", async () => {
+    const { card: c, world } = await card();
+    expect((await sendHomeSafe(world.api(WANJIRU), PLAN)).ok).toBe(true);
+    expect(world.callsTo("nightHomeSafe")[0]!.req).toEqual({ params: { planId: PLAN } });
+    const view = await loadMarks(world.api(ME), PLAN);
+    const out = html(<NightView {...props(c, END + 3600_000, { marks: view.kind === "ok" ? view.view : null })} />);
+    expect(text(out)).toContain("Home safe: Wanjiru");
+    expect(text(out)).toContain("I'm home safe");
+  });
+
+  it("an error from the tap shows in the card and the page is still there", async () => {
+    const { card: c } = await card();
+    const out = html(<NightView {...props(c, START + 600_000, { tapError: "That didn't work on our side. Try again in a moment." })} />);
+    expect(text(out)).toContain("That didn't work on our side");
+    expect(text(out)).toContain("We're here");
+  });
+});
+
+describe("phases and leave now, at a set time", () => {
+  const phaseAt = async (now: number) => { const { card: c } = await card(); return phaseOf(c, now); };
+  const cases: Array<[string, number, NightPhase]> = [
+    ["three days before", START - 3 * 86400_000, "ahead"],
+    ["the morning of", Date.parse("2026-12-05T08:00:00+03:00"), "today"],
+    ["90 minutes before", START - 90 * 60_000, "soon"],
+    ["at the start", START, "on"],
+    ["one minute before the end", END - 60_000, "on"],
+    ["right after the end", END + 60_000, "after"],
+    ["5am the next morning", Date.parse("2026-12-06T05:00:00+03:00"), "after"],
+    ["6am the next morning", Date.parse("2026-12-06T06:00:00+03:00"), "morning"],
+    ["midnight after that", Date.parse("2026-12-07T00:00:00+03:00"), "past"],
+  ];
+  for (const [label, at, phase] of cases) it(`${label}: ${phase}`, async () => expect(await phaseAt(at)).toBe(phase));
+
+  it("called off and not decided", async () => {
+    expect(phaseOf((await card({ status: "cancelled" })).card, START)).toBe("called_off");
+    expect(phaseOf((await card({ status: "expired" })).card, START)).toBe("called_off");
+    expect(phaseOf((await card({ status: "voting", noWinner: true })).card, START)).toBe("not_decided");
+  });
+
+  it("a night that ends after midnight has its morning after the same day", () => {
+    const end = Date.parse("2026-12-06T02:00:00+03:00");
+    expect(morningAfter(end).morning).toBe(Date.parse("2026-12-06T06:00:00+03:00"));
+  });
+
+  it("leave now follows the trip time the person picked (45 minutes until they do)", async () => {
+    const { card: c } = await card();
+    // 30 min before the start: with the default 45 it is already time to go.
+    const at = START - 30 * 60_000;
+    expect(leaveState(c, null, at)).toMatchObject({ kind: "now", startsInMs: 30 * 60_000 });
+    expect(phaseLine(c, "soon", at, null)).toEqual({ text: "Leave now. Starts in 30 min.", leaveNow: true });
+    // With a 20 minute trip the same moment is still ten minutes early.
+    expect(leaveState(c, 20, at)).toMatchObject({ kind: "later", inMs: 10 * 60_000 });
+    expect(phaseLine(c, "soon", at, 20)?.text).toBe("Leave in about 10 min, at 6:40pm, to be there on time");
+    // With a 90 minute trip, 100 minutes out, it is still later; at 60 minutes out it is time.
+    expect(leaveState(c, 90, START - 100 * 60_000)).toMatchObject({ kind: "later" });
+    expect(leaveState(c, 90, START - 60 * 60_000)).toMatchObject({ kind: "now" });
+    expect(leaveState(c, 20, START)).toEqual({ kind: "started" });
+    expect(leaveState({ startMs: null }, null, at)).toBeNull();
+  });
+
+  it("the Leave now button shows only when it is time, and goes to the venue's directions", async () => {
+    const { card: c } = await card();
+    const early = html(<NightView {...props(c, START - 100 * 60_000)} />);
+    expect(text(early)).toContain("Leave in about");
+    expect(text(early)).not.toContain("Leave now: directions");
+    const out = html(<NightView {...props(c, START - 30 * 60_000)} />);
+    expect(text(out)).toContain("Leave now: directions");
+    expect(out).toContain("https://www.google.com/maps/dir/");
+  });
+
+  it("the trip time picked is kept for this person and plan", () => {
+    const store = memoryStore();
+    saveTravel(ME, PLAN, 20, store);
+    expect(loadTravel(ME, PLAN, store)).toBe(20);
+    expect(loadTravel(WANJIRU, PLAN, store)).toBeNull();
+    store.setItem("tn.night.travel.v1", "{{");
+    expect(loadTravel(ME, PLAN, store)).toBeNull();
+  });
+
+  it("the phase line names who is asked for what", async () => {
+    const { card: c } = await card();
+    expect(phaseLine(c, "ahead", START - 2 * 86400_000, null)?.text).toBe("Starts in 2 days");
+    expect(phaseLine(c, "on", START, null)?.text).toBe("It's on now. Have a good one.");
+    expect(phaseLine(c, "after", END + 1, null)?.text).toBe("That's a wrap.");
+    expect(phaseLine(c, "called_off", START, null)?.text).toBe("This plan was called off.");
+  });
+});
+
+describe("links are plain links to other apps, never a paid service", () => {
+  const v = { name: "Saffron Yard", address: "12 Riverside Lane, Westlands", lat: -1.2641, lng: 36.8029 };
+  it("directions", () => {
+    expect(directionsUrl(v)).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.2641%2C36.8029");
+    expect(directionsUrl(v, "apple")).toBe("https://maps.apple.com/?daddr=-1.2641%2C36.8029&q=Saffron%20Yard");
+    // No pin: the map searches by name and address.
+    expect(directionsUrl({ ...v, lat: null, lng: null })).toContain(encodeURIComponent("Saffron Yard, 12 Riverside Lane, Westlands"));
+  });
+  it("rides", () => {
+    const [uber, bolt, little] = rideLinks(v);
+    expect(uber!.url).toBe("https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=-1.2641&dropoff[longitude]=36.8029&dropoff[nickname]=Saffron%20Yard");
+    expect(uber!.fillsDropOff).toBe(true);
+    expect(bolt!.fillsDropOff).toBe(false);
+    expect(little!.url).toBe("https://little.africa/");
+    expect(rideLinks({ ...v, lat: null, lng: null })[0]!.fillsDropOff).toBe(false);
+    for (const r of rideLinks(v)) expect(new URL(r.url).protocol).toBe("https:");
+  });
+  it("calls, WhatsApp, calendar", async () => {
+    expect(telUrl("+254 (0)00 000 111")).toBe("tel:+254000000111");
+    expect(whatsappToUrl("+254000000222", "Hi there")).toBe("https://wa.me/254000000222?text=Hi%20there");
+    const { card: c } = await card();
+    const cal = new URL(googleCalendarUrl(c)!);
+    expect(cal.host).toBe("calendar.google.com");
+    expect(cal.searchParams.get("dates")).toBe("20261205T160000Z/20261205T190000Z");
+    expect(cal.searchParams.get("text")).toBe("Saturday dinner at Saffron Yard");
+    expect(googleCalendarUrl({ ...c, startMs: null })).toBeNull();
+  });
+  it("share my plan has the place, time, a head count and a pin: no live location", async () => {
+    const { card: c } = await card();
+    const msg = sharePlanMessage(c, "Amani");
+    expect(msg).toContain("Amani is at Saffron Yard, 12 Riverside Lane, Westlands on Sat 5 Dec from 7pm until about 10pm with 2 friends.");
+    expect(msg).toContain("https://www.google.com/maps/search/?api=1&query=-1.2641%2C36.8029");
+    expect(msg).toContain("Sent from Plansy so you know where I'll be.");
+    expect(msg).not.toMatch(/phone|\+254/i);
+  });
+  it("directions and ride links add no money step", async () => {
+    const { card: c } = await card();
+    const out = html(<NightView {...props(c, START - 3600_000)} />);
+    expect(out).not.toMatch(/mpesa|stk|daraja|card number|\bpin\b/i);
+  });
+});
+
+describe("the card carries nothing private", () => {
+  it("holds names the group already sees, and only the venue's own public numbers", async () => {
+    const { card: c } = await card();
+    expect(Object.keys(c.people[0]!).sort()).toEqual(["id", "me", "name", "organiser", "state"]);
+    expect(Object.keys(c.venue!).sort()).toEqual(["address", "credits", "eventId", "lat", "lng", "name", "phone", "placeId", "whatsapp"]);
+    // The only numbers in it are the venue's.
+    expect([...JSON.stringify(c).matchAll(/\+254\d+/g)].map((m) => m[0]).sort()).toEqual(["+254000000111", "+254000000222"]);
+  });
+});
+
+function memoryStore() {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+}
+void OTIENO; void ACHIENG; void NAMES;

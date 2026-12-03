@@ -1,6 +1,7 @@
 import type { Deps } from "../../deps";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { VERIFICATION_BADGE, type VerificationLevel } from "../../../../../services/trust/src";
+import { readSignerFor, signedRead } from "../system/uploads";
 import type { Take } from "./contract";
 import { placeOrEvent } from "./shared";
 
@@ -124,6 +125,14 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
     return { authors, media, reactions, comments, replies };
   });
   const author = new Map(extra.authors.map((a) => [a.id, a]));
+  // Signed read links, only for Takes the caller may already see (rows came from visibleTake / audience rules).
+  const signer = readSignerFor(deps);
+  const photoUrls = new Map<string, string | null>();
+  const avatarUrls = new Map<string, string | null>();
+  await Promise.all([
+    ...extra.media.map(async (m) => photoUrls.set(m.id, await signedRead(signer, "takes", m.storagePath))),
+    ...extra.authors.map(async (a) => avatarUrls.set(a.id, a.photoPath ? await signedRead(signer, "avatars", a.photoPath) : null)),
+  ]);
   return rows.map((r) => {
     const rs = extra.reactions.filter((x) => x.takeId === r.id);
     const reply = extra.replies.find((x) => x.takeId === r.id);
@@ -131,7 +140,7 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
     return {
       id: r.id,
       target: placeOrEvent(r),
-      author: a ? { id: a.id, handle: a.handle, firstName: a.firstName, photoPath: a.photoPath } : null,
+      author: a ? { id: a.id, handle: a.handle, firstName: a.firstName, photoPath: a.photoPath, photoUrl: avatarUrls.get(a.id) ?? null } : null,
       formerUser: r.formerUser || !r.authorId,
       mine: !!viewer && r.authorId === viewer,
       overall: Number(r.overall),
@@ -140,7 +149,7 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
       language: r.language,
       tags: r.tags ?? [],
       customTags: r.customTags ?? [],
-      photos: extra.media.filter((m) => m.takeId === r.id).map((m) => ({ id: m.id, path: m.storagePath, dishTag: m.dishTag })),
+      photos: extra.media.filter((m) => m.takeId === r.id).map((m) => ({ id: m.id, path: m.storagePath, url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
       verification: { level: r.verificationLevel, badge: VERIFICATION_BADGE[r.verificationLevel] },
       isSafetyReport: r.isSafetyReport,
       status: r.status,

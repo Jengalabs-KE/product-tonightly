@@ -605,7 +605,7 @@ Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload lin
 
 | Route | Change | Who | Row |
 | --- | --- | --- | --- |
-| `POST /explore` | **New.** The Explore request in, the Explore reply out (part 3) | Anyone; personal parts for members with consent | `pex44` |
+| `GET /explore` | **New.** The Explore request in, the Explore reply out (part 3) | Anyone; personal parts for members with consent | `pex35` |
 | `GET /activities/:activityId` | **New.** A thing-to-do page: facts, sources, day parts, booking, the place it belongs to | Anyone | `pex20` |
 | `GET /me/hides` | **New.** What you marked "Not for me", to undo | Members | `pex32` |
 | `PUT /me/hides` | **New.** "Not for me" on a place, event or thing to do | Members | `pex32` |
@@ -617,7 +617,7 @@ Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload lin
 | `GET /search` | **Changed.** Includes things to do | Anyone | `pex20` |
 | `GET /places/:placeId` | **Changed.** Shows the place's things to do and day parts | Anyone | `pex20`, `pex24` |
 | `GET /events/:eventId` | **Changed.** Shows day parts | Anyone | `pex24` |
-| `GET /feeds/:feed` | **Changed.** Windows from `ranking.window()` | Anyone | `pex44` |
+| `GET /feeds/:feed` | **Changed.** Windows from `ranking.window()` | Anyone | `pex30` |
 | `POST /me/consents` | **Changed.** A no to personalisation turns every personal signal off in the same request, and deletes the person's affinity and seen-history rows (the delete is added in `pex32`) | Members | `pex31`, `pex32` |
 | `POST /ask` | **Changed.** The `understood` event carries the Explore request; `options` cards are Explore cards, with things to do and reasons | Anyone | `pex44` |
 | `POST /plans/:planId/tilly-picks` | **Changed.** Picks come from `find_things` with `for: plan`; no personal reasons and no `leftOut` | Plan members | `pex44` |

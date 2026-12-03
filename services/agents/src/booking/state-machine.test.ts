@@ -2367,3 +2367,34 @@ describe('r3 finding 1: an unanswered self-route booking expires with its plan (
     expect(TERMINAL_STATES).toContain('expired');
   });
 });
+
+describe('r3 finding 2: the deposit-paid confirm at K7 against the standing approval (a plan question, not settled in code)', () => {
+  it('probe: the K7 timer is due exactly when the standing hold_confirm approval expires, so the confirm goes out at or after its expiry', () => {
+    let h = bookingIn('held');
+    h = ok(next(h, reply('DEPOSIT', { deposit: { amountMinor: 200_000, currency: 'KES' } }), at(sent(), 10)));
+    h = ok(next(h, { type: 'deposit_paid' }, at(sent(), 12)));
+    const timer = timerOf(h, 'hold_confirm_by');
+    const standing = confirmRecord(h); // expires at K7 (plan/12 2.4)
+    expect(standing.expiresAt).toBe(K7.toISOString());
+    expect(timer.dueAt).toBe(standing.expiresAt);
+    // One millisecond early the timer does nothing; at K7 the confirm goes out under the approval that ends at K7.
+    expect(next(h, { type: 'timer_fired', timerId: timer.id }, new Date(K7.getTime() - 1)).outcome).toBe('ignored');
+    const r = fire(h, 'hold_confirm_by');
+    expect(sends(r)).toEqual([expect.objectContaining({ step: 'hold_confirm', coveredBy: 'hold_confirm', approvalId: standing.id })]);
+    expect(new Date(standing.expiresAt).getTime()).toBeLessThanOrEqual(new Date(timer.dueAt).getTime());
+    // The machine itself reads that record as past at K7 when it arrives on an event (the lock).
+    expect(next(h, lockEvent(h), K7).outcome).toBe('refused');
+  });
+
+  it('DESIGN.md hands the question to the plan owner under "Left for G8 and G4", with both options', () => {
+    const design = readFileSync(fileURLToPath(new URL('./DESIGN.md', import.meta.url)), 'utf8');
+    const left = design.slice(design.indexOf('### Left for G8 and G4'), design.indexOf('## What parts 2 and 3 do'));
+    const item = left.split('\n- ').find((x) => x.startsWith('**The deposit-paid confirm at K7'));
+    expect(item).toBeTruthy();
+    expect(item).toContain('`hold_confirm`');
+    expect(item).toContain('`plan/12` 2.4');
+    expect(item).toMatch(/a short grace after K7/);
+    expect(item).toMatch(/a separate standing action/);
+    expect(item).toMatch(/plan owner/);
+  });
+});

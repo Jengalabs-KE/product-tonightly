@@ -1799,6 +1799,8 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
       }
       if (b.deposit?.paidByUser) {
         // 8.3 K7: never release with "Deposit paid" set. Confirm at the sheet's count, push the organiser, alarm the desk.
+        // Open plan question (DESIGN.md, "Left for G8 and G4"): plan/12 2.4 ends the standing `hold_confirm` approval
+        // at K7, and this timer fires at or after K7, so the database gate would refuse this send as the plan stands.
         if (s.sendHoldConfirm(true)) s.actions.push({ type: 'hand_to_desk', reason: 'K7 with a deposit marked paid: confirmed at the sheet\'s count, nothing released' });
         return result(s, b, 'held');
       }

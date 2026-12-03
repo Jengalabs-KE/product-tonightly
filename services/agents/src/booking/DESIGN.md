@@ -316,6 +316,16 @@ The machine stays pure. What only the Plan knows arrives on the event; G4 (`book
 - `hold_extend` (K8, "may we confirm by X instead?"), the venue naming an earlier limit, the swap and
   `booking_cancel_on_swap`, the desk screen of holds, and the 15-minute alarm before K7.
 - The head-count range of `hold_confirm` and the use counts are the database gate's (`modules/approvals/gate.ts`).
+- **The deposit-paid confirm at K7: a question for the plan owner.** With "Deposit paid" set, the K7 timer sends
+  the confirm under the standing `hold_confirm` approval (T72). `plan/12` 2.4 says that approval expires at K7, and
+  the timer is due at K7 and fires at or after it. So the database gate would refuse the one confirm that
+  `plan/12` 2.3 says must go, and the table would be left to the desk alone. The machine does not settle this: it
+  still names the `hold_confirm` record on the send (a test shows the timer time equal to the approval's expiry).
+  The plan owner picks one: **a short grace after K7** for `hold_confirm` (for example 15 minutes, used only by
+  the K7 timer with "Deposit paid" set), or **a separate standing action** for the deposit case, made by the hold
+  tap, shown on the hold sheet and expiring at the table time. G8 and G4 build whichever is chosen. Until then the
+  executor should feed a confirm the gate refused back as `send_failed_perm`, as it does for guard refusals: the
+  machine then tells the organiser and the desk, and nothing is released.
 
 
 ## What parts 2 and 3 do

@@ -69,12 +69,12 @@ describe("play: every part has its states (decision 43)", () => {
 });
 
 describe("play: reactions", () => {
-  it("a tap fills the reaction, ticks the count and bursts; a second tap takes it back", () => {
+  it("a tap fills the reaction, ticks the count and pops once (no particles); a second tap takes it back", () => {
     const onToggle = vi.fn();
     const { container } = render(<ReactionBar reactions={SAMPLE_REACTIONS} onToggle={onToggle} />);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 4" }));
     expect(screen.getByRole("button", { name: "Helpful, 5" }).getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelectorAll(".pts b")).toHaveLength(10);
+    expect(container.querySelectorAll(".pts")).toHaveLength(0);
     expect(container.querySelector(".pl-bounce")).toBeTruthy();
     expect(onToggle).toHaveBeenLastCalledWith("helpful", true);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 5" }));
@@ -112,7 +112,7 @@ describe("play: motion wrapper", () => {
     expect(container.querySelector(".pl-bounce")).toBeNull();
     rerender(<Pop motionId="stamp-earned" trigger={2}>x</Pop>);
     const el = container.querySelector(".pl-bounce") as HTMLElement;
-    expect(el.style.getPropertyValue("--pl-dur")).toBe("700ms");
+    expect(el.style.getPropertyValue("--pl-dur")).toBe("240ms");
     rerender(<Pop motionId="booking-pass" trigger={3}>x</Pop>);
     rerender(<Pop motionId="booking-pass" trigger={4}>x</Pop>);
     expect(container.querySelector(".pl-rise")).toBeTruthy();
@@ -140,9 +140,9 @@ describe("play: live feed and drop", () => {
 });
 
 describe("play: Stamp, board and streak", () => {
-  it("the Stamp moment has confetti, which Reduce Motion removes", () => {
+  it("the Stamp moment has no confetti (retired 4 Dec), with or without Reduce Motion", () => {
     const a = render(<ThemeProvider theme="light"><StampEarned stamp={SAMPLE_STAMP} reduceMotion={false} /></ThemeProvider>);
-    expect(a.container.querySelector(".pl-confetti")).toBeTruthy();
+    expect(a.container.querySelector(".pl-confetti")).toBeNull();
     a.unmount();
     const b = render(<StampEarned stamp={SAMPLE_STAMP} reduceMotion />);
     expect(b.container.querySelector(".pl-confetti")).toBeNull();

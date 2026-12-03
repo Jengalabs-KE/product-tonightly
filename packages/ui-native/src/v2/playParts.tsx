@@ -12,7 +12,7 @@ import { AvatarStack, Avatar, Button, Icon, Photo, Skeleton, Tag, Text, type Ico
 import { EmptyState, GroupedList } from "./structure";
 import type { Person } from "./feed";
 import {
-  PLAY_COPY, REACTIONS, clamp01, confettiPieces, countdownText, levelProgress, motion, motionPlan, reactionLine, sortBoard,
+  PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motion, motionPlan, reactionLine, sortBoard,
   type BoardRow, type Challenge, type CrewStreak, type Drop, type Easing, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
   type StampEarnedData, type StampKind, type StreakWeek, LEVELS,
 } from "./play";
@@ -125,7 +125,6 @@ export function XPChip({ children, glass }: { children: string; glass?: boolean 
   const fg = glass ? c["on-photo"] : c["primary-text"];
   return (
     <View aria-label={children.replace(/^\+/, "plus ")} style={{ flexDirection: "row", alignItems: "center", gap: 3, height: 24, paddingHorizontal: 9, borderRadius: R.pill, backgroundColor: glass ? c["photo-glass"] : c["primary-soft"], alignSelf: "flex-start" }}>
-      <Icon name="lightning" size={13} fill color={fg} />
       <Text variant="caption" color="inherit" weight={700} style={{ color: fg }}>{children}</Text>
     </View>
   );
@@ -181,19 +180,12 @@ export function WeekDots({ weeks }: { weeks: StreakWeek[] }) {
   );
 }
 
-/** Brand-colour confetti, frozen mid-fall (seeded, so shots and snapshots are stable). Twice only: "Everyone's in." and a new Stamp. Reduce Motion: none. */
-export function Confetti({ count = 34, seed = 7, height = 330, reduceMotion }: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
-  const reduced = useReducedMotion(reduceMotion);
-  const c = useTheme().colors;
-  if (reduced) return null;
-  const cols = [c.primary, c.accent, c.success, FLAME, tokens.color.brand["cobalt-300"]];
-  return (
-    <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height, overflow: "hidden" }}>
-      {confettiPieces(count, seed).map((p, i) => (
-        <View key={i} style={{ position: "absolute", left: `${p.left}%`, top: `${p.top}%`, width: p.shape === 2 ? 12 : p.shape === 1 ? 8 : 7, height: p.shape === 2 ? 5 : p.shape === 1 ? 8 : 12, borderRadius: p.shape === 1 ? 4 : 2, backgroundColor: cols[p.colour], opacity: 0.9, transform: [{ rotate: `${p.rotate}deg` }] }} />
-      ))}
-    </View>
-  );
+/**
+ * Confetti is retired (Nilay, 4 Dec: no confetti; design fix spec rule 10). Kept as a no-op so screens that
+ * still place it keep compiling; the celebration is the tick and the title, once.
+ */
+export function Confetti(_props: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
+  return null;
 }
 
 const Card = ({ children, style, soft }: { children: ReactNode; style?: ViewStyle; soft?: boolean }) => {
@@ -281,7 +273,7 @@ export function StampEarned({ stamp, loading, reduceMotion, total, onShare, onSe
           </View>
         </Pop>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 18 }}>
-          <Tag kind="live" icon="seal-check">New Stamp</Tag>
+          <Tag kind="new">New Stamp</Tag>
           <XPChip>{stamp.xp}</XPChip>
         </View>
         <Text variant="display" style={{ marginTop: 8, textAlign: "center" }}>{stamp.name}</Text>

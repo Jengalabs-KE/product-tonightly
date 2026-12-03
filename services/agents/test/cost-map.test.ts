@@ -1,0 +1,330 @@
+/**
+ * The cost map check (pbp08). The code is read, not run: every model call, paid tool method and
+ * outbound network file in `src/` and `eval/` must be listed in `src/guardrails/cost-map.ts`, and
+ * every line in the map must still match the code. A call the map does not list fails the test.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { STEP_ESTIMATE, MVP_LIMITS, SERVICES } from '../src/finder/limits.js';
+import { serviceForTier } from '../src/guardrails/cost.js';
+import {
+  FREE_TOOLS,
+  MODEL_ADAPTER_FILES,
+  MODEL_TASKS,
+  PASS_THROUGH_FILES,
+  PAID_TOOLS,
+  maxModelCallUsd,
+  networkFiles,
+  type ModelTaskEntry,
+  type PaidToolEntry,
+} from '../src/guardrails/cost-map.js';
+import { DEFAULT_PRICES } from '../src/model/provider.js';
+import { TOOL_PRICES } from '../src/tools/mocks/index.js';
+
+// ---------- reading the code ----------
+
+interface SourceFile {
+  path: string; // relative to services/agents, with forward slashes
+  text: string;
+}
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'reports', 'sets', 'fixtures', 'recordings']);
+
+function walk(dir: string, out: SourceFile[]): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!SKIP_DIRS.has(e.name)) walk(full, out);
+    } else if (e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !e.name.endsWith('.d.ts')) {
+      out.push({ path: relative(ROOT, full).split(sep).join('/'), text: readFileSync(full, 'utf8') });
+    }
+  }
+}
+
+/** Every non-test source file in `src/` and `eval/`. */
+function readCode(): SourceFile[] {
+  const out: SourceFile[] = [];
+  walk(join(ROOT, 'src'), out);
+  walk(join(ROOT, 'eval'), out);
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+// ---------- model calls ----------
+
+interface ModelCall {
+  file: string;
+  task?: string;
+  tier?: string;
+  maxOutputTokens?: number;
+}
+
+/** The text of one `.complete(...)` call: up to the first line that is only `})`. */
+function callWindow(text: string, from: number): string {
+  const rest = text.slice(from, from + 3000);
+  const end = rest.search(/\n\s*\}\)/);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+function scanModelCalls(files: SourceFile[]): { calls: ModelCall[]; problems: string[] } {
+  const calls: ModelCall[] = [];
+  const problems: string[] = [];
+  for (const f of files) {
+    for (const m of f.text.matchAll(/\.complete\(\s*/g)) {
+      const at = (m.index ?? 0) + m[0].length;
+      if (f.text[at] !== '{') {
+        // `inner.complete(req)`: only a listed pass-through file may do this.
+        if (!PASS_THROUGH_FILES.includes(f.path)) problems.push(`${f.path}: a model call passes a request it does not build here; name the task in an object, or list the file as a pass-through`);
+        continue;
+      }
+      const w = callWindow(f.text, at);
+      const task = /\btask:\s*'([^']+)'/.exec(w)?.[1];
+      const tier = /\btier:\s*'(\w+)'/.exec(w)?.[1];
+      const out = /\bmaxOutputTokens:\s*(\d+)/.exec(w)?.[1];
+      if (!task) problems.push(`${f.path}: a model call does not name its task as a plain string`);
+      calls.push({ file: f.path, task, tier, maxOutputTokens: out ? Number(out) : undefined });
+    }
+  }
+  return { calls, problems };
+}
+
+// ---------- tool methods that return Costed<...> ----------
+
+interface CostedMethod {
+  id: string; // Interface.method
+  iface: string;
+  method: string;
+  file: string;
+}
+
+function scanCostedMethods(files: SourceFile[]): CostedMethod[] {
+  const out: CostedMethod[] = [];
+  for (const f of files) {
+    for (const m of f.text.matchAll(/(?:^|\n)(?:export\s+)?interface\s+(\w+)[^{\n]*\{\n([\s\S]*?)\n\}/g)) {
+      const iface = m[1]!;
+      const body = m[2]!;
+      const starts = [...body.matchAll(/^ {2}(\w+)\(/gm)];
+      starts.forEach((s, i) => {
+        const chunk = body.slice(s.index ?? 0, starts[i + 1]?.index ?? body.length);
+        if (chunk.includes('Promise<Costed<')) out.push({ id: `${iface}.${s[1]}`, iface, method: s[1]!, file: f.path });
+      });
+    }
+  }
+  return out;
+}
+
+/** `web: WebSearch;` in the `Tools` interface gives WebSearch -> "web". */
+function beltKeys(files: SourceFile[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const f of files) {
+    const m = /interface\s+Tools\s*\{\n([\s\S]*?)\n\}/.exec(f.text);
+    if (!m) continue;
+    for (const l of m[1]!.matchAll(/^ {2}(\w+):\s*(\w+);/gm)) keys.set(l[2]!, l[1]!);
+  }
+  return keys;
+}
+
+const NETWORK = /\bfetchImpl\b|\bawait\s+fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from 'node:(?:https?|net|dgram|tls)'|from 'undici'/;
+
+// ---------- the check ----------
+
+interface MapShape {
+  models: Record<string, ModelTaskEntry>;
+  paid: Record<string, PaidToolEntry>;
+  free: Record<string, string>;
+}
+
+const REAL_MAP: MapShape = { models: MODEL_TASKS, paid: PAID_TOOLS, free: FREE_TOOLS };
+
+/** Every way the code and the map can disagree, as plain lines. Empty means the map is complete and true. */
+function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
+  const problems: string[] = [];
+
+  // Model calls.
+  const scan = scanModelCalls(files);
+  problems.push(...scan.problems);
+  const filesByTask = new Map<string, Set<string>>();
+  for (const c of scan.calls) {
+    if (!c.task) continue;
+    (filesByTask.get(c.task) ?? filesByTask.set(c.task, new Set()).get(c.task)!).add(c.file);
+    const entry = map.models[c.task];
+    if (!entry) {
+      problems.push(`${c.file}: model task "${c.task}" is not in the cost map`);
+      continue;
+    }
+    if (!entry.calledFrom.includes(c.file)) problems.push(`${c.file}: calls "${c.task}", which the cost map lists only for ${entry.calledFrom.join(', ')}`);
+    if (c.tier !== entry.tier) problems.push(`${c.file}: "${c.task}" runs on tier ${String(c.tier)}, the cost map says ${entry.tier}`);
+    if (c.maxOutputTokens !== entry.maxOutputTokens) problems.push(`${c.file}: "${c.task}" allows ${String(c.maxOutputTokens)} output tokens, the cost map says ${entry.maxOutputTokens}`);
+  }
+  for (const [task, entry] of Object.entries(map.models)) {
+    const found = filesByTask.get(task);
+    if (!found) problems.push(`cost map lists model task "${task}" but no code calls it`);
+    else for (const f of entry.calledFrom) if (!found.has(f)) problems.push(`cost map says ${f} calls "${task}" but it does not`);
+    if (entry.breaker !== serviceForTier(entry.tier)) problems.push(`"${task}": a ${entry.tier} model is billed to ${serviceForTier(entry.tier)}, the cost map says ${entry.breaker}`);
+  }
+
+  // Paid and free tool methods.
+  const methods = scanCostedMethods(files);
+  const belt = beltKeys(files);
+  const seen = new Set(methods.map((m) => m.id));
+  for (const m of methods) {
+    const inPaid = m.id in map.paid;
+    const inFree = m.id in map.free;
+    if (!inPaid && !inFree) problems.push(`${m.file}: tool method ${m.id} returns a cost and is in neither PAID_TOOLS nor FREE_TOOLS`);
+    if (inPaid && inFree) problems.push(`${m.id} is listed as both paid and free`);
+  }
+  for (const id of [...Object.keys(map.paid), ...Object.keys(map.free)]) if (!seen.has(id)) problems.push(`cost map lists tool ${id} but no interface declares it`);
+
+  const calledFilesSkipped = new Set([...PASS_THROUGH_FILES, ...networkFiles()]);
+  for (const [id, entry] of Object.entries(map.paid)) {
+    const m = methods.find((x) => x.id === id);
+    if (!m) continue;
+    const key = belt.get(m.iface);
+    const call = new RegExp(key ? `\\.${key}\\.${m.method}\\(` : `\\.${m.method}\\(`);
+    const callers = files.filter((f) => !f.path.startsWith('src/tools/mocks/') && !calledFilesSkipped.has(f.path) && call.test(f.text)).map((f) => f.path);
+    for (const f of callers) if (!entry.calledFrom.includes(f)) problems.push(`${f}: calls paid tool ${id}, which the cost map lists only for ${entry.calledFrom.join(', ')}`);
+    for (const f of entry.calledFrom) if (!callers.includes(f)) problems.push(`cost map says ${f} calls ${id} but it does not`);
+    if (entry.breaker === 'none' && !entry.noBreakerReason) problems.push(`${id}: no breaker service and no reason`);
+    if (entry.breaker !== 'none' && !(SERVICES as readonly string[]).includes(entry.breaker)) problems.push(`${id}: "${entry.breaker}" is not a breaker service`);
+  }
+
+  // Outbound network calls come only from files the map lists.
+  const listed = new Set(networkFiles());
+  for (const f of files) {
+    if (NETWORK.test(f.text) && !listed.has(f.path)) problems.push(`${f.path}: makes outbound calls and is not a listed adapter in the cost map`);
+  }
+  for (const f of listed) if (!files.some((x) => x.path === f && NETWORK.test(x.text))) problems.push(`cost map lists adapter ${f} but it makes no outbound call`);
+
+  return problems;
+}
+
+// ---------- tests ----------
+
+const code = readCode();
+
+describe('cost map: the code on main', () => {
+  it('lists every model task, paid tool and network file, and every line is true', () => {
+    expect(checkCostMap(code)).toEqual([]);
+  });
+
+  it('finds the model tasks that are in the code today', () => {
+    const { calls, problems } = scanModelCalls(code);
+    expect(problems).toEqual([]);
+    expect(new Set(calls.map((c) => c.task))).toEqual(
+      new Set(['finder.classify', 'finder.extract', 'booking.read_reply', 'plan.read_message', 'review.draft', 'discovery.read_poster']),
+    );
+    expect(Object.keys(MODEL_TASKS).sort()).toEqual([...new Set(calls.map((c) => c.task))].sort());
+  });
+
+  it('finds the paid tools that are in the code today', () => {
+    const paid = scanCostedMethods(code).map((m) => m.id);
+    for (const id of Object.keys(PAID_TOOLS)) expect(paid).toContain(id);
+    expect(paid.filter((id) => id in PAID_TOOLS || id in FREE_TOOLS).length).toBe(paid.length);
+  });
+
+  it('keeps the ModelTask type, the map and the code in step', () => {
+    const provider = readFileSync(join(ROOT, 'src/model/provider.ts'), 'utf8');
+    const union = /export type ModelTask =([\s\S]*?);/.exec(provider)?.[1] ?? '';
+    const names = [...union.matchAll(/'([a-z_.]+)'/g)].map((m) => m[1]!).sort();
+    expect(names.length).toBeGreaterThan(0);
+    expect(Object.keys(MODEL_TASKS).sort()).toEqual(names);
+  });
+
+  it('gives every line a rung, a breaker and a budget that match the code', () => {
+    for (const [task, e] of Object.entries(MODEL_TASKS)) {
+      expect(['a', 'b', 'c', 'd'], task).toContain(e.rung);
+      expect(e.maxInputTokens, task).toBeGreaterThan(0);
+      expect(e.maxOutputTokens, task).toBeGreaterThan(0);
+      expect(SERVICES as readonly string[], task).toContain(e.breaker);
+    }
+    for (const [id, e] of Object.entries(PAID_TOOLS)) {
+      expect(['a', 'b', 'c', 'd'], id).toContain(e.rung);
+      expect(e.unitUsd, id).toBeGreaterThanOrEqual(0);
+    }
+    // The model lines cost the same as the step estimates that book the company breaker.
+    const small = DEFAULT_PRICES.small;
+    expect(maxModelCallUsd(MODEL_TASKS['finder.classify'], small)).toBeCloseTo(STEP_ESTIMATE.classify[0]!.usd, 9);
+    expect(maxModelCallUsd(MODEL_TASKS['finder.extract'], small)).toBeCloseTo(STEP_ESTIMATE.extract[0]!.usd, 9);
+    expect(maxModelCallUsd(MODEL_TASKS['review.draft'], small)).toBeCloseTo(STEP_ESTIMATE.takeDraft[0]!.usd, 9);
+    // The tool lines carry the same prices and limits as the code.
+    expect(PAID_TOOLS['WebSearch.search']!.unitUsd).toBe(TOOL_PRICES.webSearch);
+    expect(PAID_TOOLS['PageExtract.fetch']!.unitUsd).toBe(TOOL_PRICES.pageFetch);
+    expect(PAID_TOOLS['SocialSearch.search']!.unitUsd).toBe(TOOL_PRICES.socialPull);
+    expect(PAID_TOOLS['MapsTravel.travelMinutes']!.unitUsd).toBe(TOOL_PRICES.travelTime);
+    expect(PAID_TOOLS['WhatsAppSend.send']!.unitUsd).toBe(TOOL_PRICES.whatsappTemplate);
+    expect(PAID_TOOLS['PageExtract.fetch']!.maxUnitsPerRequest).toBe(MVP_LIMITS.pagesPerRequest);
+  });
+
+  it('lists the model adapters as network files', () => {
+    for (const f of MODEL_ADAPTER_FILES) expect(networkFiles()).toContain(f);
+  });
+});
+
+describe('cost map: a call the map does not list fails the check', () => {
+  const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
+
+  it('fails on a made-up model task', () => {
+    const problems = checkCostMap(
+      extra(
+        'src/finder/made-up.ts',
+        "const r = await model.complete({\n  task: 'finder.made_up',\n  tier: 'small',\n  system: 's',\n  prompt: 'p',\n  json: true,\n  maxOutputTokens: 10,\n  recordKey: 'k',\n});\n",
+      ),
+    );
+    expect(problems).toContain('src/finder/made-up.ts: model task "finder.made_up" is not in the cost map');
+  });
+
+  it('fails on a listed task called from a new file', () => {
+    const problems = checkCostMap(
+      extra('src/plan/second.ts', "await d.model.complete({\n  task: 'plan.read_message',\n  tier: 'small',\n  maxOutputTokens: 60,\n  recordKey: 'k',\n});\n"),
+    );
+    expect(problems.some((p) => p.startsWith('src/plan/second.ts: calls "plan.read_message"'))).toBe(true);
+  });
+
+  it('fails when a call changes tier or output limit', () => {
+    const changed = code.map((f) => (f.path === 'src/finder/classify.ts' ? { ...f, text: f.text.replace("tier: 'small'", "tier: 'large'").replace('maxOutputTokens: 300', 'maxOutputTokens: 900') } : f));
+    const problems = checkCostMap(changed);
+    expect(problems.some((p) => p.includes('"finder.classify" runs on tier large'))).toBe(true);
+    expect(problems.some((p) => p.includes('"finder.classify" allows 900 output tokens'))).toBe(true);
+  });
+
+  it('fails on a call that hides its task or passes a request through from an unlisted file', () => {
+    expect(checkCostMap(extra('src/x/hidden.ts', 'await model.complete({ task: pick(), tier: "small", recordKey: "k" });\n')).some((p) => p.includes('does not name its task'))).toBe(true);
+    expect(checkCostMap(extra('src/x/wrap.ts', 'return inner.complete(req);\n')).some((p) => p.startsWith('src/x/wrap.ts: a model call passes a request'))).toBe(true);
+  });
+
+  it('fails when a task is dropped from the map', () => {
+    const rest: Record<string, ModelTaskEntry> = { ...MODEL_TASKS };
+    delete rest['finder.extract'];
+    const problems = checkCostMap(code, { ...REAL_MAP, models: rest });
+    expect(problems.some((p) => p.includes('model task "finder.extract" is not in the cost map'))).toBe(true);
+  });
+
+  it('fails when the map lists a task no code calls', () => {
+    const models = { ...MODEL_TASKS, 'ghost.task': { ...MODEL_TASKS['finder.classify'], calledFrom: ['src/finder/classify.ts'] } };
+    expect(checkCostMap(code, { ...REAL_MAP, models })).toContain('cost map lists model task "ghost.task" but no code calls it');
+  });
+
+  it('fails on a new paid tool method with no map line', () => {
+    const problems = checkCostMap(
+      extra('src/tools/new-tool.ts', 'export interface TranslateApi {\n  translate(q: { text: string }): Promise<Costed<string>>;\n}\n'),
+    );
+    expect(problems.some((p) => p.includes('TranslateApi.translate returns a cost and is in neither PAID_TOOLS nor FREE_TOOLS'))).toBe(true);
+  });
+
+  it('fails when a listed paid tool is called from a new file', () => {
+    const problems = checkCostMap(extra('src/plan/search-more.ts', 'const r = await this.d.tools.web.search({ query: "x", count: 5, country: "KE" });\n'));
+    expect(problems.some((p) => p.startsWith('src/plan/search-more.ts: calls paid tool WebSearch.search'))).toBe(true);
+  });
+
+  it('fails on a new file that calls the network', () => {
+    const problems = checkCostMap(extra('src/live/new-host.ts', 'const res = await fetch("https://example.invalid");\n'));
+    expect(problems).toContain('src/live/new-host.ts: makes outbound calls and is not a listed adapter in the cost map');
+  });
+
+  it('fails when a line has no breaker and gives no reason', () => {
+    const paid = { ...PAID_TOOLS, 'MapsTravel.travelMinutes': { ...PAID_TOOLS['MapsTravel.travelMinutes']!, noBreakerReason: undefined } };
+    expect(checkCostMap(code, { ...REAL_MAP, paid })).toContain('MapsTravel.travelMinutes: no breaker service and no reason');
+  });
+});

@@ -126,6 +126,7 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 ### Before it goes live
 
 - A Kenyan data-protection lawyer reads the privacy page and the questions (`docs/product/12`).
+- `/privacy/app/` is the Plansy app's privacy notice (built from `docs/legal/01` and the app's code); both app stores use it as the privacy policy URL. It shows a "draft" line until every `[to be confirmed]` in `src/pages/privacy/app.astro` is filled in, and `tests/app-privacy.test.ts` builds the site and checks it.
 - Add the company's legal name, and set `PUBLIC_CONTACT_EMAIL` once there is an inbox for privacy requests.
 - Set `SITE_URL` to the real domain, so share cards and canonical links point to it.
 - Trademark checks on the name (`brand/NAME.md`).
@@ -141,7 +142,7 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 
 ```
 src/
-  pages/              index, venues, organisers, takedown, privacy, thanks, 404, sitemap, robots
+  pages/              index, venues, organisers, takedown, privacy (and privacy/app), thanks, 404, sitemap, robots
   components/
     sections/         the home page sections
     art/              inline SVG illustrations and the phone mock-up

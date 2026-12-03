@@ -88,7 +88,7 @@ saw odd failures around 01:21, it should re-run them. No other data was touched.
 - Behaviour change: after "We're here", "Did you go?" is accepted before the table time, because the plan has happened
   (the route's existing rule). The `wiring2` test expected a refusal there; I moved that check to before the tap.
 - `plans/happened.ts` and `bookings/self/routes.ts` import each other. It is safe because neither uses the other at
-  load time (noted in the file); tests load them in both orders.
+  load time (noted in the file). I did not run a test that loads the bookings file first; the order is not expected to matter.
 - Seen, not changed: `src/app.ts` does not mount the self booking routes, so booking check-in is reachable only in tests.
 - Notifications (review major 2): this part adds and sends none, so there is no type to use and no plg3n2 TODO.
 

@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import type { z } from "zod";
 import type { Deps } from "../deps";
 import { verifyAccessToken } from "../modules/auth/tokens";
+import { isIP } from "node:net";
 import { safeEqual } from "./crypto";
 import { ApiError, bad, forbidden, fromPostgres, unauthorised } from "./errors";
 import { CLASS_LIMITS, ipKey } from "./limits";
@@ -40,19 +41,20 @@ export function handler<N extends RouteName>(_name: N, fn: Handler<N>): Handler<
 
 /**
  * The guest web site calls the API from its own server, so every guest would share one address.
- * Its server may say whose browser it is for guest routes only, and only with the shared secret
- * (GUEST_SITE_SECRET, set on both sides). Without a secret on the API this is off.
+ * For guest routes only, and only with the shared secret (GUEST_GATEWAY_SECRET, set on both sides),
+ * its server may say whose browser it is. With no secret, a wrong secret or a bad address, the
+ * headers are ignored.
  */
-export function guestSiteIp(c: Context, secret: string | undefined = process.env.GUEST_SITE_SECRET): string | null {
-  if (!secret || !c.req.path.startsWith("/guest/plans/")) return null;
-  if (!safeEqual(c.req.header("x-guest-site-secret") ?? "", secret)) return null;
-  const ip = c.req.header("x-guest-client-ip")?.trim().slice(0, 64);
-  return ip || null;
+export function guestClientIp(c: Context, secret: string | null | undefined): string | null {
+  if (!secret || !c.req.path.startsWith("/guest/")) return null;
+  if (!safeEqual(c.req.header("x-guest-gateway") ?? "", secret)) return null;
+  const ip = c.req.header("x-guest-client-ip")?.trim();
+  return ip && isIP(ip) ? ip : null;
 }
 
-export function callerIp(c: Context, trustProxy: boolean): string {
-  const fromSite = guestSiteIp(c);
-  if (fromSite) return fromSite;
+export function callerIp(c: Context, trustProxy: boolean, guestGatewaySecret?: string | null): string {
+  const fromGuestSite = guestClientIp(c, guestGatewaySecret);
+  if (fromGuestSite) return fromGuestSite;
   if (trustProxy) {
     // Our proxy appends the address it saw; anything to its left was written by the caller.
     const xff = c.req.header("x-forwarded-for");
@@ -103,7 +105,7 @@ export function mountRoutes(app: Hono, deps: Deps, handlers: Handlers): void {
     const fn = handlers[name] as Handler<RouteName>;
     app.on(def.method, def.path, async (c) => {
       const auth = await resolveAuth(deps, c);
-      const ip = callerIp(c, deps.config.trustProxy);
+      const ip = callerIp(c, deps.config.trustProxy, deps.config.guestGatewaySecret);
       const deviceId = c.req.header("x-device-id")?.slice(0, 128) ?? null;
 
       if (def.access !== "public" && !auth) throw unauthorised();

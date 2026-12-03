@@ -21,20 +21,20 @@ afterEach(() => { vi.unstubAllEnvs(); h.headers.clear(); });
 
 describe("guest address for the API's rate limit", () => {
   it("two guests from different browsers send different addresses, with the shared secret", async () => {
-    vi.stubEnv("GUEST_SITE_SECRET", "shared-secret-for-test");
+    vi.stubEnv("GUEST_GATEWAY_SECRET", "shared-secret-for-test");
     h.headers.set("x-forwarded-for", "203.0.113.7, 198.51.100.1");
     const a = await sentHeaders();
     h.headers.set("x-forwarded-for", "203.0.113.7, 198.51.100.2");
     const b = await sentHeaders();
     expect(a["x-guest-client-ip"]).toBe("198.51.100.1");
     expect(b["x-guest-client-ip"]).toBe("198.51.100.2");
-    expect(a["x-guest-site-secret"]).toBe("shared-secret-for-test");
+    expect(a["x-guest-gateway"]).toBe("shared-secret-for-test");
   });
   it("sends nothing without a secret, so a site with no secret changes nothing", async () => {
     h.headers.set("x-forwarded-for", "198.51.100.1");
     const a = await sentHeaders();
     expect(a["x-guest-client-ip"]).toBeUndefined();
-    expect(a["x-guest-site-secret"]).toBeUndefined();
+    expect(a["x-guest-gateway"]).toBeUndefined();
     expect(a["x-guest-token"]).toBe(TOKEN);
   });
 });

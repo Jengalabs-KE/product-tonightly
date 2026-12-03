@@ -84,6 +84,13 @@ test.describe("guest page on the real routes (mock off)", () => {
     await expect(page.getByRole("button", { name: /I'm coming|I can't make it/ })).toHaveCount(0);
   });
 
+  test("a join posted to a locked plan through /guest-api is refused with the closed message", async ({ request }) => {
+    // An answer cannot even start: a guest has no token for a plan it could not join (that case: guest-mock.test.ts).
+    const res = await request.post("/guest-api/REALLOCKED/join", { data: {} });
+    expect(res.status()).toBe(409);
+    expect(JSON.stringify(await res.json())).toContain("This plan is locked, so votes are closed.");
+  });
+
   test("a full plan says so when a friend taps I'm in", async ({ page }) => {
     await page.goto("/p/REALFULL01");
     await page.getByRole("button", { name: /I.m in, Test Kitchen One/ }).click();

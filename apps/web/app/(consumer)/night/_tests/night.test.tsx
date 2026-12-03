@@ -6,10 +6,7 @@ import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, 
 import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe } from "../_night/load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "../_night/parts";
 import { NightView, type NightViewProps } from "../_night/NightView";
-<<<<<<< HEAD
 import { createTapGuard } from "../_night/tapGuard";
-=======
->>>>>>> origin/main
 import { ACHIENG, END, ME, NAMES, OTIENO, PLAN, STRANGER, START, WANJIRU, makeWorld } from "./world";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -233,7 +230,6 @@ describe("on the night: We're here and home safe, words only", () => {
     expect(text(out)).toContain("I'm home safe");
   });
 
-<<<<<<< HEAD
   it("a double click on We're here sends one call", async () => {
     const { world } = await card();
     const guard = createTapGuard();
@@ -282,8 +278,6 @@ describe("on the night: We're here and home safe, words only", () => {
     expect(world.callsTo("nightHomeSafe")).toHaveLength(1);
   });
 
-=======
->>>>>>> origin/main
   it("an error from the tap shows in the card and the page is still there", async () => {
     const { card: c } = await card();
     const out = html(<NightView {...props(c, START + 600_000, { tapError: "That didn't work on our side. Try again in a moment." })} />);
@@ -379,7 +373,6 @@ describe("links are plain links to other apps, never a paid service", () => {
     expect(rideLinks({ ...v, lat: null, lng: null })[0]!.fillsDropOff).toBe(false);
     for (const r of rideLinks(v)) expect(new URL(r.url).protocol).toBe("https:");
   });
-<<<<<<< HEAD
   it("ride links match the phone's: same links going, a plain open of each app going home", () => {
     // The phone's rideLinks (apps/mobile/src/features/night/logic/links.ts) gives these exact links.
     const going = rideLinks(v).map((r) => [r.key, r.label, r.url, r.fillsDropOff]);
@@ -408,8 +401,6 @@ describe("links are plain links to other apps, never a paid service", () => {
       expect(links.map((r) => r.key)).toEqual(["uber", "bolt", "little"]);
     }
   });
-=======
->>>>>>> origin/main
   it("calls, WhatsApp, calendar", async () => {
     expect(telUrl("+254 (0)00 000 111")).toBe("tel:+254000000111");
     expect(whatsappToUrl("+254000000222", "Hi there")).toBe("https://wa.me/254000000222?text=Hi%20there");

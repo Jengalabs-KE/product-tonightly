@@ -1,7 +1,4 @@
-<<<<<<< HEAD
 import { ApiCallError } from "@tonightly/contracts";
-=======
->>>>>>> origin/main
 import { ThemeProvider } from "@tonightly/ui-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
@@ -385,7 +382,6 @@ describe("home safe", () => {
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
   });
 
-<<<<<<< HEAD
   it("409 on 'I'm home' says the plan isn't on right now (never 'called off'), and sends nothing more by itself", async () => {
     const { h, planId, start, night } = await decidedPlan();
     env.params = { planId };
@@ -481,8 +477,6 @@ describe("home safe", () => {
     await waitFor(() => expect(id("go-home-safe").textContent).toContain("You're home. Not posted to your crew yet."));
   });
 
-=======
->>>>>>> origin/main
   it("turns the check on, sets two alerts, and 'I'm home' tells the crew with one route call and words only", async () => {
     const { h, planId, start, night } = await decidedPlan();
     const device = fakeDevice();

@@ -1,13 +1,10 @@
 // Links the night page opens: maps, ride apps, calls, WhatsApp, calendar. All plain links to another
 // app or site, with the details filled in; nothing here sends anything or calls a paid service.
 // Same links as the phone (apps/mobile/src/features/night/logic/links.ts).
-<<<<<<< HEAD
 // Ride apps: Uber publishes a link that takes a drop-off, so it carries the venue. Bolt and Little publish
 // no link or app scheme that takes a destination (the phone part checked this on 2 Dec 2026), so their
 // buttons stay the app makers' home pages with `fillsDropOff: false` and the page shows the address to
 // paste. Do not add guessed parameters; change this file and the phone's together if either publishes one.
-=======
->>>>>>> origin/main
 import { clock, dayLabel } from "@/src/consumer/lib/format";
 import { DEFAULT_LENGTH_MIN, type CardVenue, type NightCard } from "./card";
 
@@ -39,20 +36,12 @@ export interface RideLink {
   fillsDropOff: boolean;
 }
 
-<<<<<<< HEAD
 /** Ride links to the venue (going) or, with `home`, a plain open of each app (going home). Uber takes a
  * drop-off point; Bolt and Little open the app. Same as the phone's rideLinks. */
 export function rideLinks(v: Where | null, opts: { home?: boolean } = {}): RideLink[] {
   const canDrop = !opts.home && v !== null && v.lat !== null && v.lng !== null;
   const uber = canDrop
     ? `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${v!.lat}&dropoff[longitude]=${v!.lng}&dropoff[nickname]=${encodeURIComponent(v.name)}`
-=======
-/** Ride links to the venue. Uber takes a drop-off point; Bolt and Little open the app. */
-export function rideLinks(v: Where | null): RideLink[] {
-  const canDrop = v !== null && v.lat !== null && v.lng !== null;
-  const uber = canDrop
-    ? `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${v.lat}&dropoff[longitude]=${v.lng}&dropoff[nickname]=${encodeURIComponent(v.name)}`
->>>>>>> origin/main
     : "https://m.uber.com/ul/?action=setPickup&pickup=my_location";
   return [
     { key: "uber", label: "Uber", url: uber, fillsDropOff: canDrop },

@@ -34,4 +34,4 @@ What is left or risky (none of these were changed):
 Blocked on (only if blocked): n/a
 
 ## Founder said
-nothing
+2026-12-03 17:32 EAT: "Also fix line 215 (it still says POST /explore; the plan has GET /explore on pex35) so the doc agrees with the table, then commit, update the hand-over with Status: finished, and end."

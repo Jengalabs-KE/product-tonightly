@@ -146,13 +146,10 @@ export function splitMessage(p: {
   payTo: string;
   lines: Array<{ name: string; amount: number; collector: boolean }>;
   total: number;
-  /** V1 till mode: each person pays the venue with an M-Pesa prompt, never a person. */
-  till?: boolean;
 }): string {
   const head = `Square up${p.venue ? ` for ${p.venue}` : ""}: ${formatKsh(p.total)} in all.`;
   const owed = p.lines.filter((l) => !l.collector && l.amount > 0).map((l) => `${l.name} ${formatKsh(l.amount)}`);
   const pay = owed.length ? ` ${owed.join(", ")}.` : "";
-  if (p.till) return `${head}${pay} Each of us pays ${p.payTo} with an M-Pesa prompt in Plansy.`;
   return `${head}${pay} Please send it to ${p.collector} on M-Pesa: ${p.payTo}. Then tap "I've paid" in Plansy.`;
 }
 

@@ -1,0 +1,3 @@
+# Database backups hold people's test data: never in git.
+backups/
+.env.staging

@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "Tonightly",
+    "name": "Plansy",
+    "description": "Plansy: decide what your group is doing tonight. Suggest, vote, book and go.",
     "slug": "tonightly",
     "scheme": "tonightly",
     "version": "0.0.1",
@@ -14,7 +15,15 @@
     },
     "android": {
       "package": "app.tonightly.dev",
-      "adaptiveIcon": { "backgroundColor": "#2A2140" }
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.CAMERA",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#2A2140"
+      }
     },
     "web": {
       "bundler": "metro",
@@ -24,8 +33,48 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-splash-screen", { "backgroundColor": "#2A2140", "image": "./assets/splash-icon.png", "imageWidth": 160 }]
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#2A2140",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Plansy scrambles each number on your phone before anything leaves it, and throws away every number that doesn't match a Plansy user. We never see names or other details. We never message anyone unless you pick them and tap Send."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": false,
+          "microphonePermission": "Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Plansy uses photos you choose from your library to add to your reviews and takes. It never opens the camera.",
+          "cameraPermission": false,
+          "microphonePermission": "Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

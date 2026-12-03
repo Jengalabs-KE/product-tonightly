@@ -300,7 +300,6 @@ describe("Square up maths (B23's)", () => {
     expect(computeSplit({ ...base, members: [] })).toMatchObject({ ok: false });
   });
   it("writes the message with names and amounts, never anyone else's number", () => {
-    expect(splitMessage({ venue: null, collector: "Wanjiru", payTo: "SAFFRON YARD LTD till 123456", total: 100, lines: [], till: true })).toBe("Square up: KSh 100 in all. Each of us pays SAFFRON YARD LTD till 123456 with an M-Pesa prompt in Plansy.");
     const m = splitMessage({ venue: "Saffron Yard", collector: "Wanjiru", payTo: "+254 000 345 678", total: 11_680, lines: [{ name: "Wanjiru", amount: 2920, collector: true }, { name: "Amani", amount: 2920, collector: false }] });
     expect(m).toBe('Square up for Saffron Yard: KSh 11,680 in all. Amani KSh 2,920. Please send it to Wanjiru on M-Pesa: +254 000 345 678. Then tap "I\'ve paid" in Plansy.');
     expect(formatKsh(-50)).toBe("-KSh 50");

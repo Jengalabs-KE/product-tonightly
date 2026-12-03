@@ -80,3 +80,5 @@ What is left or risky:
 ## Founder said
 - 2026-12-03 14:09 UTC, one message in the session after the work was pushed (it reads like the resume note, and may not be Nilay's own words): "The Fable limit has reset: carry on with your brief from where you stopped, push your branch, and write your hand-over."
   What I changed because of it: nothing. The work was already finished and pushed at commit eb2d76a. I checked that the branch on GitHub matches the local one and added this entry.
+- 2026-12-03 14:14 UTC, a second message of the same kind (again, it may not be Nilay's own words): "Fable is back after the reset: carry on with your brief from where you stopped, push to your branch, and write your hand-over when done."
+  What I changed because of it: nothing. The brief has no step left. The branch on GitHub matched the local one at f406a0d before this entry.

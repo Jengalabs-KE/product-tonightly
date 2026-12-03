@@ -1,0 +1,32 @@
+Round: 1
+Findings: 7
+Blockers: 0
+Majors: 0
+
+Scope: `git diff 12413b1a...919cba1c` (oracle/plself2). Of its 16 code files, 13 are already identical on `origin/main`. Only three files add anything new to main: `bookings/self/routes.ts` (+22/-1), `bookings-self-checkin.test.ts` (new, 20 tests) and `bookings-self.test.ts` (+3). The review reads those three closely against plan/12 T11 and K20. It reads the other 13 only for how they meet the check-in change.
+
+Earned (decision 144 (6)): yes.
+- Definition of done with a test per edge case: the builder's self-check in `.handover/plself2-checkin2.md` on `oracle/plself2-checkin2-mac` (05c85b1). Each case it names has a test: not In (maybe, out, invited), stranger, not approved, 59 and 61 minutes early, 239 and 241 minutes late, cancelled, expired and happened plans, and a normal check-in.
+- Full tests and lint pasted: `.handover/plself2-dbtest.md` run A, on main plus this work: API 330 of 330, pgTAP 2667 of 2667, lint and typecheck clean.
+- Builder's self-check: present in both hand-overs.
+
+What the change does: check-in now needs the person to be In, the time to be from 60 minutes before the table time to 4 hours after it, and the Plan to be open. The plan row is locked before any check, so a check-in cannot race a cancel. That matches the goal and does nothing extra.
+
+1. [minor] apps/api/src/modules/bookings/self/README.md:13 and packages/contracts/src/bookings.ts:11 still say check-in is open to "any approved member", with no time window and no closed-plan rule. The route now refuses anyone who is not In (403), any tap outside the 60-minutes-before to 4-hours-after window (409) and any closed plan (409 `plan_closed`). The builder named this gap but left it. Suggested fix: change both lines to "a member who is In, from 60 minutes before the table time to 4 hours after it, not on a closed plan". Add the 403 and 409 cases to the README's refusal line.
+2. [minor] apps/api/test/contract/bookings-self-checkin.test.ts:130 The test "the window follows the confirmed time when the venue offered another time" does not test what its name says. `answer: another_time` sets `requested_slot` and `confirmed_slot` to the same new time (routes.ts:303), so the 10-minute `requested_slot` set earlier is overwritten. The test would still pass if the route used `requestedSlot` alone. On the self routes the two times are always equal, so `confirmedSlot ?? requestedSlot` is never tested where it matters. Suggested fix: after the answer, set `requested_slot = now() + interval '10 minutes'` by SQL so the two times differ, then expect the 409. Or add the opposite case: confirmed time now and requested time 3 hours away, expect 200.
+3. [minor] apps/api/src/modules/bookings/self/routes.ts:371 Once the 4-hour window closes, nothing in the API can move the plan to `happened` (T11) or close the booking. plan/12 T11 lists "Yes, we went" as a T11 trigger, and K20 asks "Did you go?" at 10:00 the next morning. Row 40 says an unanswered self booking ends by "T11 or T17". But `nightWent` (modules/night/routes.ts:66) only stores the answer, and no T17 expiry exists yet. A group that went but did not tap "We're here" within 4 hours keeps a `booked` plan with a `confirmed` booking, or a `booking` plan with a `handed_off` booking, with no end. Before this change, a late check-in closed it. This undercounts P3 "happened". Suggested fix: let a "Yes, we went" answer reach T11 (plan `happened`; an unanswered self booking `completed`, `user_reported`, with no `arrived_at`). Or log it as a G3/T17 follow-up and say so in the README.
+4. [low] apps/api/test/contract/bookings-self-checkin.test.ts:123 The inside of the closing edge (239 minutes late) is tested only for a confirmed booking. The opening edge is tested for both kinds. Suggested fix: loop the 239-minute test over `["confirmed", "unanswered"]`, as the 59-minute test does.
+5. [low] apps/api/src/modules/bookings/self/routes.ts:357 The order of checks gives the wrong reason in one case. Someone who is not In, tapping a booking that is already checked in, gets 409 "Already checked in." where 403 is expected. Too early and too late are both 409 `conflict`, told apart only by the message text, so the app cannot show "opens at 7:00pm" without reading that text. No data is exposed: the person is an approved member who can already read the booking. Suggested fix: run the In check before the `arrivedAt` check. Optionally use distinct codes, or return the window's open and close times.
+6. [low] apps/api/src/modules/bookings/self/routes.ts:359 `membership()` runs a second time. `memberPlan` → `requireMember` has already read the same row. Suggested fix: have `memberPlan` return the membership with the plan, or check `state` inside it with a flag.
+7. [low] .handover/plself2-dbtest.md The builder's hand-over and self-check (`.handover/plself2-checkin2.md`) are only on `oracle/plself2-checkin2-mac`, not on the branch under review. The dbtest hand-over says this branch fails 26 API tests on its own base (12413b1, which lacks the G2 migrations). It passes only once merged with main. Suggested fix: when merging, bring the checkin2 hand-over across too. Test the merged tree, not this branch alone.
+
+Tests (this session; base for typecheck and lint: the branch tip 919cba1):
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done (exit 0).
+- Built `@tonightly/huddle-engine` and `@tonightly/geo` (the API typecheck needs them): done.
+- `timeout 900 pnpm --filter @tonightly/api typecheck`: pass (`$ tsc --noEmit`, no errors).
+- `timeout 900 pnpm --filter @tonightly/contracts typecheck`: pass (`$ tsc --noEmit`, no errors).
+- `timeout 900 pnpm --filter @tonightly/api lint`: pass (`$ eslint .`, no output).
+- `timeout 900 pnpm --filter @tonightly/contracts lint`: pass (`$ eslint .`, no output).
+- NOT RUN here, so not counted as passed: `apps/api/test/contract/approvals-standing.test.ts`, `bookings-self-checkin.test.ts`, `bookings-self.test.ts` (and `bookings-self-helpers.ts`, which is a helper, not a test file), and `supabase/tests/g4_self_booking_test.sql`. All of them need Postgres with PostGIS and pgvector. This container has Postgres 16 without either extension, and no Docker daemon (`/var/run/docker.sock` missing). Their latest recorded results are in `.handover/plself2-dbtest.md` run A: 330 of 330 API tests and 2667 of 2667 pgTAP pass on main plus this work.
+Tests: pass (typecheck and lint only; the database tests were not run here)
+Verdict: minors only

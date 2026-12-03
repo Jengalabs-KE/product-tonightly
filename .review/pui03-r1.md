@@ -18,7 +18,65 @@ Majors: 0
 14. [low] packages/ui-web/src/v2/exploreCard.tsx:388 The card's main `button` holds block elements (`div.pho`, `div.np`, and the two `Text as="div"` lines at :365 and :366). A button may hold phrasing content only. Browsers draw it, a validator flags it. No button sits inside a button. Fix: draw these as `span` with `display: block`, or accept it and note it.
 15. [low] packages/ui-web/src/v2/exploreCard.tsx:245 The photo error listener is bound once per photo address. If `onClick` appears or goes on a mounted card, the body is redrawn as a new element with a new `img` and no listener, so a failed load there shows the browser's broken image. Fix: bind the listener in a ref callback on the photo, or add the main element's kind to the effect's inputs.
 16. [low] packages/ui-web/test/exploreCard.test.tsx:656 The contrast test types the `--fill` (6%) and `--photo-glass` (45%) formulas by hand. They match `v2.css:8` and `v2.css:18` today, but a change there would not fail the test. Fix: read the two percentages from `v2.css` in the test.
-Tests: fail
+Tests: pass
 Verdict: minors only
 
-Note: this is the first write of the report, before any test run. `Tests: fail` stands only until the two test files have run; the line is updated then.
+## What was reviewed
+
+- `git diff origin/main...origin/oracle/pui03`, tip `c3aaff2d`, base `761daea1`. 36 files, all new but the five wiring files.
+- Reviewer: a fresh session that did not write this code. Report only; nothing was fixed.
+
+## Tests that ran
+
+Both ran on the server through the heavy-test gate, each wrapped in `timeout 900`. Nothing else ran: no full suite, no lint, no typecheck, no CI.
+
+- `pnpm --filter @tonightly/ui-web exec vitest run test/exploreCard.test.tsx`: `Test Files 1 passed (1)`, `Tests 158 passed (158)`, 5.4 s.
+- `pnpm --filter @tonightly/ui-native exec vitest run test/exploreCard.test.tsx`: `Test Files 1 passed (1)`, `Tests 157 passed (157)`, 29.9 s.
+- `pnpm install --frozen-lockfile` exits 1 here too with `ERR_PNPM_IGNORED_BUILDS` (esbuild, sharp); every package installs and `pnpm ... exec vitest` starts.
+- No existing snapshot changed: the diff adds two new snapshot files and touches no other; `git status` was clean after both runs.
+
+## Was round 1 earned (decision 144 (6))
+
+- A definition of done with a test per edge case: yes (the context pack). One gap: the long press has no phone test (finding 11).
+- The builder ran the tests and lint and pasted the output: yes, in `.handover/pui03-build.md` (turbo lint, typecheck and test for both kits, `Tasks: 6 successful`, the test counts). The counts match this run.
+- The builder's self-check with known limits: yes.
+
+## Each "Done when" line of the build
+
+- Stories (18 of kind and state, plus loading and menu, light and dark): met. 20 ids in order, 40 snapshots per kit with real markup.
+- Never more than one tag, and the order: met for the four known warnings. See finding 4 for an unknown warning.
+- A warning card shows no buzz, in the card or its label: met, also for an unknown warning.
+- Never more than two reasons: met. Hidden reasons are dropped before the cut to two, so they do not use up a place.
+- Reasons fail closed: met as worded (shared or flags left out, the three code families, no code, sensitive by flag). See finding 5 for other code families.
+- Social line: met as worded. See findings 6 and 7.
+- Actions per kind, a missing callback draws no button, a press does not call `onPress`: met. No filled button. See finding 13.
+- Menu from More, `onWhy`, web Esc and focus back to More, long press: met in the web kit (the test checks the click, not the key, as jsdom cannot). Long press on the phone is in the code but has no test (finding 11); see also findings 9 and 10.
+- Not for me, Undo within 5 seconds, `onNotForMe` once at 5 seconds: met for the cases named. See findings 1, 2, 3 and 8 for the edges.
+- No photo, failed load, loading skeleton, 4:3, radius 16: met. See findings 12 and 15.
+- Verified is a seal, not a tag: met.
+- Label, named icon buttons, 44 by 44: met. Web sizes are proven from the `.xc-` rules, phone sizes from the drawn styles. The sheet's own Close buttons are the kit's.
+- No accent role, contrast 4.5:1 and 3:1: met by the tests. See finding 16.
+- Parity: met. Both `explore/model.ts` files have blob id `6217e3821747e4c5e9b04cd070d031b03ab910fd` (`git hash-object`, run in this review). The rules block is the same text in both kits (`diff` run in this review).
+- No hex colour, raw palette token, px font size or px radius: met by the "kit tokens only" test; the builder's grep was not re-run by hand.
+- Screenshots: all 18 are in `.shots/pui03/`. Two were looked at (`web-event-light-1440.png`, `native-place-dark.png`); both show six states and one tag at most.
+
+## Scope and rules
+
+- Wiring edits are only the allowed ones: the export lines in both `v2/index.ts`, two `ICONS` entries (`dots-three`, `ticket`) with their import names in both `base.tsx`, and one `.xc-` block at the end of `v2.css`.
+- Beyond the card: two screenshot scripts. They use ports 5187 and 5188 (inside 5180 to 5189), a temp folder, and stop only their own server.
+- Extra to the goal, all declared by the builder: the `menuInline` prop, and a right click that opens the menu on the web.
+- No secret, no hard-coded home path, no personal data (names and places in stories are made up), no workflow file, no change to `main`.
+
+## What was tried against the specific risks
+
+- Privacy. Tried to get a personal reason, a sensitive reason or a friend's name onto a shared card and into its label: flags left out, `shared` or `personalised` as `null`, `0` or a string, codes in other cases or with spaces, no code, a non-string code, `personal: false` on a `friends.` code, a faces line with no `people`. All closed. Two ways got through: a code outside the three families (finding 5) and a faces line marked `personal: false` (finding 6).
+- Not for me timer. Undo before 5 seconds, unmount in the wait, a second hide after Undo and a double tap all behave as promised. The edges that do not are findings 1 (item changes under the card), 2 (Undo at the edge) and 3 (never called). `onNotForMe` twice: no way found.
+- Long press also firing the card: not on the phone (the kit's `Pressable` drops the press when a long press ran) and not on the web's normal path. Finding 9 is the web edge.
+- Tags: never two. The verified seal is separate.
+- Web: no button inside a button; More and the actions sit beside the main button, not in it.
+
+## Limits of this review
+
+- Findings 1 to 3, 5 to 10, 12 and 15 come from reading the code. No extra test was written or run for them, as the brief allows only the two test files.
+- Nothing was tried in a real browser or on a real phone.
+- The Explore spec (`docs/product/20-explore-and-things-to-do.md`) is not on this branch or on `main`, so the full list of reason codes could not be checked. The codes used in this repo today are `time.`, `distance.`, `friends.`, `taste.`, `weather.`, `fit.` and `fact.`.

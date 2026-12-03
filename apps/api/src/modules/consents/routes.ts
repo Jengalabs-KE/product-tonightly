@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Consent, ConsentType } from "@tonightly/contracts";
 import { isoReq, type Tx } from "../../lib/db";
 import { handler, type Handlers } from "../../lib/http";
+import { personalisationCopy, syncPersonalisationCopy } from "./switch";
 
 type ConsentT = z.infer<typeof Consent>;
 type ConsentTypeT = z.infer<typeof ConsentType>;
@@ -42,6 +43,11 @@ export const consentHandlers: Handlers = {
         insert into public.consents (user_id, type, granted, wording_version, surface)
         values (${user.userId}, ${body.type}, ${body.granted}, ${body.wordingVersion}, ${body.surface})
         returning type, granted, wording_version, surface, at`;
+      // The latest answer is the one switch: the copy that ranking reads is written in this same
+      // transaction, so a no (or a withdrawal) is in force on the very next request.
+      if (body.type === "personalisation") {
+        await syncPersonalisationCopy(tx, user.userId, personalisationCopy(r));
+      }
       if (!body.granted && body.type === "sensitive_profile") {
         await tx`delete from public.user_sensitive where user_id = ${user.userId}`;
       }

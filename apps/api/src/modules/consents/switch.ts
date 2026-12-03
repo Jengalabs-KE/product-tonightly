@@ -1,0 +1,65 @@
+import type { Db, Tx } from "../../lib/db";
+import { latestConsent } from "./routes";
+
+/**
+ * The consent record is the single switch (Explore spec, pex31). The person's latest answer decides.
+ *
+ * - Personalisation: `public.taste_profiles.personalisation` is only a copy of the latest
+ *   `personalisation` answer. Saying no, or withdrawing, writes the copy in the same transaction as
+ *   the consent row, so the very next search or feed request already sees it.
+ * - Location: a position goes to ranking only with the location consent. It is used for the one
+ *   request and dropped; nothing here stores or logs it.
+ *
+ * The rules are pure functions first; the two database helpers below are thin.
+ */
+
+/** The part of a consent answer the rules read. */
+export interface Answer {
+  granted: boolean;
+}
+
+/**
+ * What the `personalisation` copy must hold for the latest answer.
+ * No answer is false: consent must be explicit (Kenya Data Protection Act 2019).
+ */
+export function personalisationCopy(latest: Answer | null | undefined): boolean {
+  return latest?.granted === true;
+}
+
+/**
+ * What the person's stored consents allow for one request.
+ * `location`: true (granted), false (answered no, or withdrawn) or null (no stored answer to read:
+ * signed out). Null keeps today's behaviour: the device's own location prompt is the consent for
+ * that one request and nothing is stored.
+ */
+export interface ViewerSwitches {
+  location: boolean | null;
+}
+
+/** The request with `lat` and `lng` removed when location is off. Nothing else changes; a new object. */
+export function gateWhere<W extends { lat?: number; lng?: number }>(where: W, switches: ViewerSwitches): W {
+  if (switches.location !== false) return { ...where };
+  const { lat: _lat, lng: _lng, ...rest } = where;
+  void _lat;
+  void _lng;
+  return rest as W;
+}
+
+/**
+ * Sets the copy for one person, on the caller's transaction. No profile row yet means nothing to
+ * set: this never creates a profile.
+ */
+export async function syncPersonalisationCopy(tx: Tx, userId: string, granted: boolean): Promise<void> {
+  await tx`update public.taste_profiles set personalisation = ${granted}, updated_at = now()
+            where user_id = ${userId}`;
+}
+
+/**
+ * Reads the latest `location` answer, as the caller (their own rows, under row-level security).
+ * Signed out gives `{ location: null }` without a query.
+ */
+export async function viewerSwitches(db: Db, userId: string | null): Promise<ViewerSwitches> {
+  if (!userId) return { location: null };
+  const latest = await db.asCaller(userId, (tx) => latestConsent(tx, userId, "location"));
+  return { location: latest ? latest.granted : false };
+}

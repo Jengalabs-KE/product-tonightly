@@ -226,6 +226,19 @@ export const VoteCommentBody = z.strictObject({ value: z.union([z.literal(-1), z
 export const PutReplyBody = z.strictObject({ body: z.string().trim().min(1).max(1000) });
 export const ReplyResponse = z.object({ reply: VenueReply });
 
+// Blocks -----------------------------------------------------------------------------------------------
+
+/** One person you blocked. Only ever your own list: nobody is shown who blocked them. */
+export const BlockedPerson = z.object({
+  id: Uuid,
+  handle: z.string().nullable(),
+  firstName: z.string().nullable(),
+  photoPath: z.string().nullable(),
+  blockedAt: IsoTime,
+});
+export const BlockList = z.object({ blocked: z.array(BlockedPerson) });
+export const BlockResponse = z.object({ blocked: z.boolean() });
+
 // Reports, notices and appeals ----------------------------------------------------------------------------
 
 export const ReportReason = z.enum([
@@ -233,10 +246,16 @@ export const ReportReason = z.enum([
   "venue_dispute", "safety", "legal", "other",
 ]);
 export const ReportTargetType = z.enum(["take", "comment", "reply", "user"]);
+/**
+ * What a person can report: the four above, and a place or an event (the "Report a problem" button at
+ * the bottom of those pages). Notices and the Takes queue still speak only of `ReportTargetType`:
+ * reports on places and events are decided in the admin console's queue, which reads `reports`.
+ */
+export const ReportableType = z.enum(["take", "comment", "reply", "user", "place", "event"]);
 export const ModerationCategory = z.enum(["harm", "fraud", "spam", "dispute", "safety", "legal", "other"]);
 
 export const CreateReportBody = z.strictObject({
-  targetType: ReportTargetType,
+  targetType: ReportableType,
   targetId: Uuid,
   reason: ReportReason,
   note: z.string().trim().max(500).optional(),
@@ -432,12 +451,22 @@ export const takeRoutes = {
 
   // Reports, notices, appeals --------------------------------------------------------------------------
   createReport: r({ method: "POST", path: "/reports", access: "user", limit: "report", body: CreateReportBody,
-    response: ReportResponse, status: 201, summary: "Report a Take, comment, venue reply or person." }),
+    response: ReportResponse, status: 201, summary: "Report a Take, comment, venue reply, person, place or event." }),
   listMyNotices: r({ method: "GET", path: "/me/moderation-notices", access: "user", limit: "read", allowSuspended: true,
     response: NoticeList, status: 200, summary: "What we hid or removed of yours, and why." }),
   appealNotice: r({ method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", limit: "report", allowSuspended: true,
     params: z.strictObject({ noticeId: Uuid }), body: AppealBody, response: NoticeResponse, status: 200,
     summary: "Appeal a decision, once." }),
+
+  // Blocks (served by modules/blocks; they sit in this table so one binder mounts them) ------------------
+  listBlocks: r({ method: "GET", path: "/me/blocks", access: "member", limit: "read", response: BlockList, status: 200,
+    summary: "The people you blocked, newest first. Never who blocked you." }),
+  blockUser: r({ method: "PUT", path: "/users/:userId/block", access: "member", limit: "write",
+    params: z.strictObject({ userId: Uuid }), response: BlockResponse, status: 200,
+    summary: "Block someone: no Takes, comments or profile either way, no follows, no plan invites. They are not told." }),
+  unblockUser: r({ method: "DELETE", path: "/users/:userId/block", access: "member", limit: "write",
+    params: z.strictObject({ userId: Uuid }), response: BlockResponse, status: 200,
+    summary: "Unblock someone you blocked. Follows do not come back." }),
 
   // Staff -----------------------------------------------------------------------------------------------
   staffModerationQueue: r({ method: "GET", path: "/staff/moderation/queue", access: "staff", staffRoles: MOD, limit: "staff",

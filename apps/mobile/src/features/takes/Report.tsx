@@ -7,7 +7,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { useAnalytics } from "@/src/shell/Shell";
-import { isNotServed, useB17 } from "../me/data/client";
+import { useB17 } from "../me/data/client";
 import { useOnce } from "../me/data/once";
 import type { ReportReason, ReportTargetType } from "../me/data/types";
 
@@ -71,7 +71,7 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
       setSent(true);
       onSent?.();
     } catch (e) {
-      setError(isNotServed(e) ? "Reporting opens soon. Please try again later." : messageFor(e));
+      setError(messageFor(e));
     } finally {
       setBusy(false);
     }

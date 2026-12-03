@@ -131,6 +131,31 @@ async function rolesOf(deps: Deps, userId: string) {
 
 export const takeModerationHandlers: TakeHandlers = {
   createReport: takeHandler("createReport", async ({ deps, user, body }) => {
+    if (body.targetType === "place" || body.targetType === "event") {
+      const listing = body.targetType === "place" ? "places" : "events";
+      const report = await deps.db.service(user.userId, async (tx) => {
+        // Only a listing the reporter can see: live ones.
+        const [l] = await tx.unsafe(`select 1 from public.${listing} where id = $1 and listing_status = 'live'`, [body.targetId]);
+        if (!l) throw notFound("We couldn't find that.");
+        const category = categoryOf(body.reason);
+        const { dueBy, firstLookBy } = await dueTimes(tx, category);
+        const [r] = await tx<{ id: string; status: "open"; createdAt: Date }[]>`
+          insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
+          values (${user.userId}, ${listing}, ${body.targetId}, ${body.reason}, ${category}, 'user', ${body.note ?? null}, ${dueBy}, ${firstLookBy})
+          on conflict (reporter_id, target_table, target_id) where status in ('open', 'reviewing') and reporter_id is not null
+          do update set reason = excluded.reason, category = excluded.category, due_by = excluded.due_by,
+                        first_look_by = excluded.first_look_by, note = coalesce(excluded.note, public.reports.note)
+            where excluded.due_by < public.reports.due_by
+          returning id, status, created_at`;
+        return (
+          r ??
+          (await tx<{ id: string; status: "open"; createdAt: Date }[]>`
+            select id, status, created_at from public.reports where reporter_id = ${user.userId} and target_table = ${listing}
+               and target_id = ${body.targetId} and status in ('open', 'reviewing')`)[0]!
+        );
+      });
+      return { report: { id: report.id, status: report.status, createdAt: isoReq(report.createdAt) } };
+    }
     const table = TABLE_OF[body.targetType];
     // The reporter must be able to see what they report.
     if (body.targetType === "take") {

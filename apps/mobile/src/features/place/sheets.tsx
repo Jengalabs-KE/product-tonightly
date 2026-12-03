@@ -161,7 +161,7 @@ const REASONS: Array<{ key: ListingReportReason; label: string }> = [
   { key: "other", label: "Something else" },
 ];
 
-/** B30's report reasons, until reports take a place or event (B13 request). */
+/** The report reasons the server knows; the listing reason itself travels in the note ("listing:closed"). */
 const AS_REASON: Record<ListingReportReason, string> = { wrong_info: "other", closed: "other", duplicate: "spam", unsafe: "safety", offensive: "fake", other: "other" };
 
 /** "Report a problem" (C11): bottom of the place and event pages. */
@@ -180,7 +180,9 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
       await src.hub("createReport", { body: { targetType: target.kind, targetId: target.id, reason: AS_REASON[reason], note: [`listing:${reason}`, note.trim()].filter(Boolean).join(" · ").slice(0, 500) } });
       setState("sent");
     } catch (e) {
-      // Reports take Takes, comments and people today; places and events are asked for (B30).
+      // Reports about places and events are served (POST /reports). A server that does not have the
+      // route, or still refuses the target type (400), gets the plain "couldn't send" line; every
+      // other error says what it says. Nothing is ever kept when a report could not be sent.
       if (isMissingRoute(e) || (e as { status?: number }).status === 400) setState("not_yet");
       else {
         setError(brandWords(messageFor(e)));
@@ -205,10 +207,9 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
         ) : state === "sent" ? (
           <Notice tone="success" icon="check-circle">Thanks. Our team checks every report, usually within a day.</Notice>
         ) : state === "not_yet" ? (
-          <Notice tone="plain" icon="info">{`We couldn't send this yet: reports about ${target.kind === "place" ? "places" : "events"} open soon. Nothing was sent.`}</Notice>
+          <Notice tone="plain" icon="info">We couldn't send this yet. Nothing was sent. Please try again in a little while.</Notice>
         ) : (
           <>
-            <Notice tone="plain" icon="info">{`Reports about ${target.kind === "place" ? "places" : "events"} are being switched on. If yours can't be sent yet, we'll say so straight away and nothing is kept.`}</Notice>
             <Text variant="body" color="text-2">{`What's wrong with ${name}?`}</Text>
             <ChipRow label="What's wrong">
               {REASONS.map((r) => <Chip key={r.key} selected={reason === r.key} onPress={() => setReason(r.key)}>{r.label}</Chip>)}

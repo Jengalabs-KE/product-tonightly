@@ -12,7 +12,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { ReportSheet } from "../takes/Report";
 import { TakeBlock } from "../takes/TakeBlock";
-import { isNotServed, useB17 } from "./data/client";
+import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
 import { targetOf, useTargetNames } from "./data/names";
 import { useFollows } from "./data/social";
@@ -63,11 +63,11 @@ export function UserProfile({ userId }: { userId: string }) {
       await b17.call("blockUser", { params: { userId } });
       setBlockAsk(false);
       setBlocked(true);
-      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, plans or profile. Undo it in Settings › Privacy › Blocked people." });
+      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, comments or profile, and you can't add each other to plans. Undo it in Settings › Privacy › Blocked people." });
       await follows.reload();
     } catch (e) {
       setBlockAsk(false);
-      setNote({ tone: isNotServed(e) ? "plain" : "error", text: isNotServed(e) ? "Blocking opens soon. You can report this person now." : messageFor(e) });
+      setNote({ tone: "error", text: messageFor(e) });
     } finally {
       setBusy(false);
     }
@@ -116,7 +116,7 @@ export function UserProfile({ userId }: { userId: string }) {
       </Sheet>
       <Sheet open={blockAsk} title={`Block ${name}?`} onClose={() => setBlockAsk(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">You won't see each other's Takes, plans or profile, and they can't invite you. We don't tell them.</Text>
+          <Text variant="body" color="text-2">You won't see each other's Takes, comments or profile, and you can't add each other to plans. We don't tell them.</Text>
           <Button variant="danger" full loading={busy} onPress={() => void block()} testID="block-confirm">Block</Button>
           <Button variant="ghost" full onPress={() => setBlockAsk(false)}>Cancel</Button>
         </View>

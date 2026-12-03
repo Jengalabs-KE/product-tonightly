@@ -174,6 +174,22 @@ describe("consent words follow docs/legal/07 (with the app's new name)", () => {
   });
 });
 
+describe("Report and block are served", () => {
+  it("no Report or Block button promises that it opens soon", () => {
+    for (const file of ["apps/mobile/src/features/takes/Report.tsx", "apps/mobile/src/features/place/sheets.tsx", "apps/mobile/src/features/me/People.tsx"]) {
+      const src = read(file);
+      expect(src, file).not.toMatch(/Reporting opens soon|Blocking opens soon|reports? about (places|events)[^"`]*open soon|being switched on/i);
+    }
+  });
+  it("the block routes are built, and the report body takes places and events as well", () => {
+    for (const n of ["listBlocks", "blockUser", "unblockUser"] as const) expect(b17Routes[n].backend, n).toBe("built");
+    for (const t of ["take", "comment", "reply", "user", "place", "event"]) {
+      expect(takesContract.CreateReportBody.safeParse({ targetType: t, targetId: "11111111-1111-4111-8111-111111111111", reason: "other" }).success, t).toBe(true);
+    }
+    expect(takesContract.CreateReportBody.safeParse({ targetType: "party", targetId: "11111111-1111-4111-8111-111111111111", reason: "other" }).success).toBe(false);
+  });
+});
+
 describe("route table against the real contracts", () => {
   const real: Record<string, { method: string; path: string; access: string }> = { ...takesContract.takeRoutes, ...notifyRoutes };
   for (const [name, def] of Object.entries(b17Routes)) {

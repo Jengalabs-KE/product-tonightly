@@ -10,3 +10,6 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | main (item 0) | b31b48f3 | apps/admin `vitest run --project db`, `ADMIN_TEST_DB_URL` on fresh `pdbgate2_main` | 99 / 0 / 0 (4 files) | none |
 | main (item 0) | b31b48f3 | notify `vitest run --config vitest.db.config.ts` on `tonightly_b24_pdbgate2` | 70 / 0 / 0 (5 files) | none |
 | main (item 0) | b31b48f3 | notify `scripts/run-sql-tests.sh` on `tonightly_b24_pdbgate2` | 27 / 0 / 0 | none |
+| main (item 0) | 86ccbc8f | `TEST_DB_NAME=pdbgate2_main bash apps/api/scripts/test-db.sh` | built from 52 migrations, 0 failed | none |
+| main (item 0) | 86ccbc8f | apps/api `vitest run` night-homesafe, wiring2, contract/privacy, parties/privacy, privacy/no-leak | 46 / 0 / 0 (5 files) | none |
+| main (item 0) | 86ccbc8f | notify `vitest run --config vitest.db.config.ts test/db/delivery.test.ts` | 32 / 0 / 0 (1 file) | none |

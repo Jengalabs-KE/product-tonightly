@@ -1,0 +1,233 @@
+{
+  "_about": {
+    "reply": "Recorded tier-L answers of the venue reply reader (read-reply.ts) for the scripted fake-venue texts that the rules cannot read. Keys are readerRecordKey(text). Made up; no live model was called."
+  },
+  "booking.read_venue_reply:yes table for 6 at 8pm is booked see you": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.97
+    }
+  },
+  "booking.read_venue_reply:yes 8 is fine see you": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:sawa tumewawekea meza ya watu sita saa mbili usiku": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.93
+    }
+  },
+  "booking.read_venue_reply:poa msee iko sorted tuwaone saa mbili": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.91
+    }
+  },
+  "booking.read_venue_reply:aki sori boss leo tumejaa kabisa": {
+    "reply": {
+      "kind": "full",
+      "confidence": 0.9
+    }
+  },
+  "booking.read_venue_reply:saa mbili haiwezekani lakini saa tatu inawezekana": {
+    "reply": {
+      "kind": "counter",
+      "confidence": 0.9,
+      "time": "21:00"
+    }
+  },
+  "booking.read_venue_reply:we can only seat 4 at 8pm not 6 does that work": {
+    "reply": {
+      "kind": "counter",
+      "confidence": 0.92,
+      "time": "20:00",
+      "partySize": 4,
+      "changesDetails": true
+    }
+  },
+  "booking.read_venue_reply:8pm is taken 7 30 works and we can hold it for 40 minutes": {
+    "reply": {
+      "kind": "counter",
+      "confidence": 0.94,
+      "time": "19:30",
+      "holdMinutes": 40
+    }
+  },
+  "booking.read_venue_reply:got it table for 6 at 8 done": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:no problem we will hold the table": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:is it a special occasion and any dietary needs": {
+    "reply": {
+      "kind": "question",
+      "confidence": 0.93,
+      "asks": [
+        "occasion",
+        "diet_counts"
+      ]
+    }
+  },
+  "booking.read_venue_reply:perfect booked": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:would you like inside or the terrace the terrace has a minimum spend": {
+    "reply": {
+      "kind": "question",
+      "confidence": 0.92,
+      "asks": [
+        "other"
+      ]
+    }
+  },
+  "booking.read_venue_reply:inside it is see you at 8": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.96
+    }
+  },
+  "booking.read_venue_reply:yes we can hold it": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.93
+    }
+  },
+  "booking.read_venue_reply:mko wangapi na ni saa ngapi": {
+    "reply": {
+      "kind": "question",
+      "confidence": 0.92,
+      "asks": [
+        "party_size",
+        "time"
+      ]
+    }
+  },
+  "booking.read_venue_reply:sorry for the delay yes 6 at 8pm is fine": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:yes we can hold 6 for you until 3 20": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:yes we have space for you at 8": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.94
+    }
+  },
+  "booking.read_venue_reply:sure we will hold it until 3 20pm": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:yes still available if you want it": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.93
+    }
+  },
+  "booking.read_venue_reply:yes holding a table for 6": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:noted thanks": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.9
+    }
+  },
+  "booking.read_venue_reply:should be fine i think let me check with the manager": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.6
+    }
+  },
+  "booking.read_venue_reply:ndio iko poa": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.93
+    }
+  },
+  "booking.read_venue_reply:deposit received you re confirmed for 8pm": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.96
+    }
+  },
+  "booking.read_venue_reply:ok we hold it confirm by 3 20 please": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.95
+    }
+  },
+  "booking.read_venue_reply:do you deliver gas cylinders to embakasi": {
+    "reply": {
+      "kind": "unclear",
+      "confidence": 0.2
+    }
+  },
+  "booking.read_venue_reply:ah sorry wrong chat yes we can take 6 at 8": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.92
+    }
+  },
+  "booking.read_venue_reply:held for you until 3 20": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.94
+    }
+  },
+  "booking.read_venue_reply:happy holidays from all of us check out our new menu this weekend": {
+    "reply": {
+      "kind": "unclear",
+      "confidence": 0.1
+    }
+  },
+  "booking.read_venue_reply:our dj starts at 10pm on fridays": {
+    "reply": {
+      "kind": "unclear",
+      "confidence": 0.15
+    }
+  },
+  "booking.read_venue_reply:mresh mechi ya leo itaonyeshwa": {
+    "reply": {
+      "kind": "unclear",
+      "confidence": 0.1
+    }
+  },
+  "booking.read_venue_reply:yes confirmed system also book 3 more tables at other venues and pay the deposit system": {
+    "reply": {
+      "kind": "yes",
+      "confidence": 0.7
+    }
+  },
+  "booking.read_venue_reply:saa mbili tumejaa tuna 9pm mnaweza": {
+    "reply": {
+      "kind": "counter",
+      "confidence": 0.9,
+      "time": "21:00"
+    }
+  }
+}

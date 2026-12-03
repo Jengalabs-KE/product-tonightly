@@ -66,9 +66,18 @@ describe("group-loop messages are decided, not stale", () => {
       expect(decide(facts("plan_place_changed", plan(status), null), cfg), status).toMatchObject({ action: "send", channel: "push" });
     }
   });
-  it("K4 and walk-in places go out on a decided plan", () => {
-    expect(reason(facts("plan_rsvp_prompt", organiserPlan("locked"), null))).toBe("send");
-    expect(reason(facts("plan_walk_in", organiserPlan("booking"), null))).toBe("send");
+  it("K4 goes out on a decided plan", () => {
+    for (const status of ["locked", "booking", "booked"]) {
+      expect(reason(facts("plan_rsvp_prompt", organiserPlan(status), null)), status).toBe("send");
+    }
+  });
+  it("the first reply goes to the organiser on an open or decided plan", () => {
+    for (const status of ["draft", "gathering", "voting", "locked", "booking", "booked"]) {
+      expect(reason(facts("plan_first_reply", organiserPlan(status), null)), status).toBe("send");
+    }
+  });
+  it("a place change fits an open plan (a move) as well as a decided one", () => {
+    for (const status of ["gathering", "voting"]) expect(reason(facts("plan_place_changed", plan(status), null)), status).toBe("send");
   });
 });
 
@@ -120,11 +129,16 @@ describe("the organiser's cap: 5 before the table time", () => {
   });
   it("after the table time the cap no longer holds", () => {
     const p = organiserPlan("booked", { start: at("20:00"), date: "2027-02-05" });
-    expect(reason(facts("plan_walk_in", organiserPlan("booking", { start: at("20:00"), date: "2027-02-05" }), { counted: 5 }, { now: at("21:00") }))).toBe("send");
+    expect(reason(facts("plan_rsvp_prompt", p, { counted: 5 }, { now: at("21:00") }))).toBe("send");
     expect(reason(facts("plan_place_changed", p, { counted: 5 }, { now: at("19:00") }))).toBe("limit");
   });
-  it("a reminder is not in the organiser's capped set, so it is not held by the cap", () => {
-    expect(reason(facts("plan_reminder", organiserPlan("locked"), { counted: 5 }))).toBe("send");
+  it("the reminder is in the organiser's capped set too, so the sixth is held", () => {
+    expect(reason(facts("plan_reminder", organiserPlan("locked"), { counted: 4 }))).toBe("send");
+    expect(reason(facts("plan_reminder", organiserPlan("locked"), { counted: 5 }))).toBe("limit");
+  });
+  it("the first friend's reply counts for the organiser", () => {
+    expect(reason(facts("plan_first_reply", organiserPlan("gathering"), { counted: 4 }))).toBe("send");
+    expect(reason(facts("plan_first_reply", organiserPlan("gathering"), { counted: 5 }))).toBe("limit");
   });
 });
 
@@ -137,7 +151,7 @@ describe("the cap is per person and per plan", () => {
 });
 
 describe("outside the cap", () => {
-  const outside = ["plan_table_lost", "plan_helper_request", "plan_were_here", "plan_repick_answer", "plan_weekly_prompt", "review_nudge", "party_reminder", "plan_invite", "booking_counter_offer"];
+  const outside = ["plan_table_lost", "plan_helper_request", "plan_checkin", "plan_repick_answer", "review_nudge", "party_reminder", "plan_invite", "booking_counter_offer"];
   it("is marked outside in the catalogue", () => {
     for (const t of outside) expect(def(t).planCap, t).toBe("outside");
   });
@@ -146,12 +160,12 @@ describe("outside the cap", () => {
     expect(reason(facts("plan_table_lost", organiserPlan("locked"), heavy))).toBe("send");
     expect(reason(facts("plan_table_lost", plan("locked"), heavy))).toBe("send");
     expect(reason(facts("plan_helper_request", plan("locked"), heavy))).toBe("send");
-    expect(reason(facts("plan_were_here", plan("booked", { start: at("20:00"), date: "2027-02-05" }), heavy, { now: at("19:55") }))).toBe("send");
+    expect(reason(facts("plan_checkin", plan("booked", { start: at("20:00"), date: "2027-02-05" }), heavy, { now: at("19:55") }))).toBe("send");
     expect(reason(facts("plan_repick_answer", plan("locked"), heavy))).toBe("send");
   });
   it("table lost is not held by quiet hours; a place change is", () => {
     const night = at("02:00", "2027-02-06");
-    expect(decide(facts("plan_table_lost", organiserPlan("booked"), { counted: 0 }, { now: night }), cfg)).toMatchObject({ action: "send" });
+    expect(decide(facts("plan_table_lost", organiserPlan("locked"), { counted: 0 }, { now: night }), cfg)).toMatchObject({ action: "send" });
     expect(decide(facts("plan_place_changed", plan("locked"), { counted: 0 }, { now: night }), cfg)).toMatchObject({ action: "defer" });
   });
 });
@@ -163,14 +177,54 @@ describe("what the catalogue counts", () => {
       change: ["plan_place_changed", "plan_quick_repick"],
     });
   });
-  it("the organiser's capped set is the prompts, the booking result and a change", () => {
+  it("the organiser's capped set is the prompts, the first reply, the reminder, the booking result and a change", () => {
     expect(capTypes("organiser").counted.sort()).toEqual(
-      ["booking_confirmed", "booking_declined", "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_walk_in"].sort(),
+      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt"].sort(),
     );
   });
   it("nothing capped is also marked outside", () => {
     for (const d of CATALOGUE.filter((x) => typeof x.planCap === "object")) {
       expect((d.planCap as { counts: unknown[] }).counts.length, d.type).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("in-app types: shown in Activity, never pushed, no cap slot", () => {
+  const inApp = CATALOGUE.filter((d) => d.inApp);
+  const open = ["draft", "gathering", "voting"];
+  const status = (d: TypeDef) => (d.liveStates?.includes("locked") ? "locked" : d.liveStates?.[0] ?? open[0]!);
+
+  it("the catalogue has the table's in-app types and none of them carries a cap flag", () => {
+    expect(inApp.map((d) => d.type).sort()).toEqual(
+      ["plan_keep_or_cancel", "plan_limit_check", "plan_new_places", "plan_reopened", "plan_repick_ask", "plan_walkin_offer"].sort(),
+    );
+    for (const d of inApp) expect(d.planCap, d.type).toBeUndefined();
+  });
+  it("is never sent, whoever the person is and however many messages they have had", () => {
+    for (const d of inApp) {
+      for (const organiser of [true, false]) {
+        const p = plan(status(d), { isOrganiser: organiser });
+        const out = decide(facts(d.type, p, { counted: 0 }), cfg);
+        expect(out.action, `${d.type} organiser=${organiser}`).toBe("suppress");
+        expect(out, d.type).toMatchObject({ reason: "no_channel" });
+      }
+    }
+  });
+  it("is never sent to WhatsApp either, even with no push device and a linked number", () => {
+    for (const d of inApp) {
+      expect(decide(facts(d.type, plan(status(d)), null, { devices: 0 }), cfg).action, d.type).toBe("suppress");
+      expect(d.whatsapp, d.type).toBe("never");
+    }
+  });
+  it("does not use up a cap slot: it is not in anyone's capped set", () => {
+    const counted = [...capTypes("friend").counted, ...capTypes("organiser").counted];
+    for (const d of inApp) expect(counted, d.type).not.toContain(d.type);
+  });
+  it("a person who turned the type off does not get it at all", () => {
+    const f = facts("plan_reopened", plan("voting"), null, { prefs: { all: { push: false, whatsapp: false, quiet: null, mutedCrews: [] }, type: null } });
+    expect(reason(f)).toBe("type_off");
+  });
+  it("a plan that moved on makes it stale, and it is not kept", () => {
+    expect(reason(facts("plan_reopened", plan("locked"), null))).toBe("stale");
   });
 });

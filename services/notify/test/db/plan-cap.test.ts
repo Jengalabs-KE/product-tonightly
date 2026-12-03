@@ -76,7 +76,7 @@ describe("the per-plan cap, counted from the notifications table", () => {
 
   it("the organiser is held on the sixth capped message before the table time", async () => {
     const { amani, p } = await friendAndPlan();
-    for (const t of ["plan_lock_prompt", "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_walk_in"]) {
+    for (const t of ["plan_lock_prompt", "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_first_reply"]) {
       await earlier(amani.id, p.id, t, "sent");
     }
     expect(await decided(amani.id, p.id, "plan_place_changed")).toMatchObject({ state: "suppressed", suppressionReason: "limit" });
@@ -89,5 +89,20 @@ describe("the per-plan cap, counted from the notifications table", () => {
     }
     expect(await decided(amani.id, p.id, "plan_table_lost")).toMatchObject({ state: "sent" });
     expect(await decided(otieno.id, p.id, "plan_table_lost")).toMatchObject({ state: "sent" });
+  });
+
+  it("an in-app type (the walk-in offer) is kept in Activity, never sent, and takes no organiser slot", async () => {
+    const { amani, p } = await friendAndPlan();
+    for (const t of ["plan_lock_prompt", "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt"]) await earlier(amani.id, p.id, t, "sent");
+    expect(await decided(amani.id, p.id, "plan_walkin_offer")).toMatchObject({ state: "suppressed", channel: "in_app", suppressionReason: "no_channel" });
+    // Four capped messages and one in-app row: the fifth capped message still goes out.
+    expect(await decided(amani.id, p.id, "plan_place_changed")).toMatchObject({ state: "sent", channel: "push" });
+  });
+
+  it("the first friend's reply counts for the organiser", async () => {
+    const { amani, p } = await friendAndPlan();
+    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_reminder"]) await earlier(amani.id, p.id, t, "sent");
+    expect(await decided(amani.id, p.id, "plan_first_reply")).toMatchObject({ state: "sent" });
+    expect(await decided(amani.id, p.id, "plan_first_reply")).toMatchObject({ state: "suppressed", suppressionReason: "limit" });
   });
 });

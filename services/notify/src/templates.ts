@@ -166,7 +166,19 @@ const RENDER: Record<string, Renderer> = {
     const place = clean(c.plan?.placeName) || "the venue";
     return fit("Final number?", `${n} ${n === 1 ? "is" : "are"} in. Give ${place} the final number?`, planUrl(c.plan, "/booking"));
   },
-  plan_walk_in: (c) =>
+  // The first friend to reply, told to the organiser. Never says who voted for what.
+  plan_first_reply: (c) =>
+    fit("First reply", `Someone answered your ${occasion(c.plan)} plan. See who's in so far.`, planUrl(c.plan, "/members")),
+  plan_new_places: (c) =>
+    fit("New places to look at", `There are new places for ${occasion(c.plan)}. Take a look.`, planUrl(c.plan, "/pitch")),
+  plan_keep_or_cancel: (c) =>
+    fit("Keep or cancel?", `Not many are in for ${occasion(c.plan)}. Keep the plan or call it off?`, planUrl(c.plan)),
+  // Private: it says nothing about whose limit it is.
+  plan_limit_check: (c) =>
+    fit("A quick question", `One question about ${occasion(c.plan)}, just for you. Tap to answer.`, planUrl(c.plan)),
+  plan_repick_ask: (c) =>
+    fit("Another place?", `Someone asked for another place for ${occasion(c.plan)}. Have a look.`, planUrl(c.plan, "/vote")),
+  plan_walkin_offer: (c) =>
     fit("Walk-in places", `No table yet for ${occasion(c.plan)}. These places take walk-ins.`, planUrl(c.plan, "/walk-in")),
   plan_helper_request: (c) => {
     const who = clean(c.plan?.organiserFirstName) || "The organiser";
@@ -178,11 +190,11 @@ const RENDER: Record<string, Renderer> = {
     const place = clean(c.plan?.placeName);
     return fit("Table lost", `${place ? `The table at ${place}` : "The table"} fell through. Walk-in places are on the plan.`, planUrl(c.plan, "/walk-in"));
   },
-  plan_weekly_prompt: (c) => {
+  crew_weekly_prompt: (c) => {
     const crew = clean(c.crew?.name, 30);
     return fit("Same again?", `${crew ? `Out with ${crew} again` : "Out again"} this week? Repeat the last plan in one tap.`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight");
   },
-  plan_were_here: (c) => {
+  plan_checkin: (c) => {
     const place = clean(c.plan?.placeName);
     return fit("Made it?", `Tap "We're here" when you arrive${place ? ` at ${place}` : ""}.`, planUrl(c.plan, "/here"));
   },

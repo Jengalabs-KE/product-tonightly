@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGUE, isKnownType, settingsTypes, typeDef } from "../src/catalogue";
 import { configFrom, DEFAULT_CONFIG } from "../src/config";
+import { PLAN_NOTIFICATION_TYPES, type PlanNotificationType } from "../../../packages/contracts/src/notify";
 
 describe("config from app_config", () => {
   it("the defaults are the spec: 1 alert a day, 5 a week, 3 pushes a day, 23:00-09:00", () => {
@@ -33,6 +34,32 @@ describe("config from app_config", () => {
   });
 });
 
+const OPEN = ["draft", "gathering", "voting"];
+const DECIDED = ["locked", "booking", "booked"];
+type TableRow = { cap: "outside" | "none" | { counts: string[]; change?: boolean }; inApp: boolean; states: string[] | null };
+/** The fixed type table of plan/G3-PARTS.md (plg3n1): cap flag, in-app flag and live states for each id. */
+const TABLE: Record<PlanNotificationType, TableRow> = {
+  plan_locked: { cap: { counts: ["friend"] }, inApp: false, states: DECIDED },
+  plan_lock_prompt: { cap: { counts: ["organiser"] }, inApp: false, states: OPEN },
+  plan_place_changed: { cap: { counts: ["friend", "organiser"], change: true }, inApp: false, states: [...OPEN, ...DECIDED] },
+  plan_first_reply: { cap: { counts: ["organiser"] }, inApp: false, states: [...OPEN, ...DECIDED] },
+  plan_new_places: { cap: "none", inApp: true, states: OPEN },
+  plan_reminder: { cap: { counts: ["friend", "organiser"] }, inApp: false, states: DECIDED },
+  plan_checkin: { cap: "outside", inApp: false, states: DECIDED },
+  plan_rsvp_prompt: { cap: { counts: ["organiser"] }, inApp: false, states: DECIDED },
+  plan_walkin_offer: { cap: "none", inApp: true, states: ["locked", "booking"] },
+  plan_keep_or_cancel: { cap: "none", inApp: true, states: [...OPEN, ...DECIDED] },
+  plan_cancelled: { cap: "none", inApp: false, states: ["cancelled"] },
+  plan_reopened: { cap: "none", inApp: true, states: ["voting"] },
+  plan_table_lost: { cap: "outside", inApp: false, states: ["locked"] },
+  plan_limit_check: { cap: "none", inApp: true, states: OPEN },
+  plan_helper_request: { cap: "outside", inApp: false, states: [...OPEN, "locked"] },
+  plan_repick_ask: { cap: "none", inApp: true, states: DECIDED },
+  plan_repick_answer: { cap: "outside", inApp: false, states: DECIDED },
+  plan_quick_repick: { cap: { counts: ["friend"], change: true }, inApp: false, states: DECIDED },
+  crew_weekly_prompt: { cap: "none", inApp: false, states: null },
+};
+
 describe("the catalogue", () => {
   it("names are unique and fit notification_prefs.type", () => {
     const names = CATALOGUE.map((d) => d.type);
@@ -45,27 +72,52 @@ describe("the catalogue", () => {
       expect(typeDef(t), t).toBeDefined();
     }
   });
-  it("the group loop's types are all known, each capped or outside the cap", () => {
-    const loop = [
-      "plan_lock_prompt", "plan_place_changed", "plan_rsvp_prompt", "plan_walk_in", "plan_helper_request",
-      "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "plan_weekly_prompt", "plan_were_here",
-    ];
-    for (const t of loop) {
-      expect(typeDef(t), t).toBeDefined();
-      expect(typeDef(t)!.planCap, t).toBeDefined();
+  it("the shared list is walked: every id has a catalogue row, and the cap flag, in-app flag and live states are the table's", () => {
+    for (const id of PLAN_NOTIFICATION_TYPES) {
+      const want = TABLE[id];
+      const d = typeDef(id);
+      expect(d, `${id} has a catalogue row`).toBeDefined();
+      expect(isKnownType(id), id).toBe(true);
+      expect(!!d!.inApp, `${id} in-app`).toBe(want.inApp);
+      if (want.cap === "outside") expect(d!.planCap, `${id} cap`).toBe("outside");
+      else if (want.cap === "none") expect(d!.planCap, `${id} cap`).toBeUndefined();
+      else {
+        expect(typeof d!.planCap, `${id} cap`).toBe("object");
+        const c = d!.planCap as { counts: string[]; change?: boolean };
+        expect([...c.counts].sort(), `${id} counts`).toEqual([...want.cap.counts].sort());
+        expect(!!c.change, `${id} change`).toBe(!!want.cap.change);
+      }
+      expect(d!.planBound, `${id} planBound`).toBe(want.states !== null);
+      if (want.states) expect([...(d!.liveStates ?? [])].sort(), `${id} live states`).toEqual([...want.states].sort());
+      // The API's WhatsApp worker has a template only for these two (the template test is in apps/api).
+      if (id !== "plan_locked" && id !== "plan_reminder") expect(d!.whatsapp, `${id} whatsapp`).toBe("never");
     }
-    expect(isKnownType("plan_lock_prompt")).toBe(true);
-    expect(isKnownType("plan_place_changed")).toBe(true);
+  });
+  it("the table and the shared list name the same ids", () => {
+    expect(Object.keys(TABLE).sort()).toEqual([...PLAN_NOTIFICATION_TYPES].sort());
+    expect(new Set(PLAN_NOTIFICATION_TYPES).size).toBe(PLAN_NOTIFICATION_TYPES.length);
+  });
+  it("no old id is left in the catalogue", () => {
+    for (const old of ["plan_walk_in", "plan_weekly_prompt", "plan_were_here"]) expect(isKnownType(old), old).toBe(false);
+  });
+  it("in-app rows never carry a cap flag (they use no slot), and only the table's rows are in-app", () => {
+    for (const d of CATALOGUE.filter((x) => x.inApp)) {
+      expect(d.planCap, d.type).toBeUndefined();
+      expect(d.whatsapp, d.type).toBe("never");
+    }
+    expect(CATALOGUE.filter((x) => x.inApp).map((x) => x.type).sort()).toEqual(
+      PLAN_NOTIFICATION_TYPES.filter((t) => TABLE[t].inApp).sort(),
+    );
   });
   it("types nothing produces yet are marked later; the two written today are not", () => {
-    for (const t of ["plan_helper_request", "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "plan_weekly_prompt", "plan_were_here"]) {
+    for (const t of ["plan_helper_request", "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "crew_weekly_prompt", "plan_checkin", "plan_first_reply", "plan_walkin_offer"]) {
       expect(typeDef(t)!.later, t).toBe(true);
     }
     for (const t of ["plan_lock_prompt", "plan_place_changed"]) expect(typeDef(t)!.later, t).toBeUndefined();
   });
-  it("the lock prompt fits open plans; a place change fits decided ones", () => {
+  it("the lock prompt fits open plans; a place change fits open and decided ones", () => {
     expect(typeDef("plan_lock_prompt")!.liveStates).toEqual(["draft", "gathering", "voting"]);
-    expect(typeDef("plan_place_changed")!.liveStates).toEqual(["locked", "booking", "booked"]);
+    expect(typeDef("plan_place_changed")!.liveStates).toEqual(["draft", "gathering", "voting", "locked", "booking", "booked"]);
   });
   it("the cap numbers are 2, or 3 with a change, for a friend and 5 for the organiser", () => {
     expect(DEFAULT_CONFIG.planCap).toEqual({ friend: 2, friendWithChange: 3, organiser: 5 });

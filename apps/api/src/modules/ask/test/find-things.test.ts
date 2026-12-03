@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ExploreReplySchema, ExploreRequestSchema } from "../../../../../../services/agents/src/finder/explore";
-import { askEnv, seedEvent, seedTagged, type AskEnv } from "./helpers";
+import { addTag, askEnv, seedDay, seedEvent, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 let ids: string[];
@@ -128,6 +128,44 @@ describe("find_things on our own places and events", () => {
     const out = await seedTagged(env, { area: "Westlands", tag: "garden", category: "food", n: 3 });
     const outReply = await env.rt.catalog.findThings(request({ categories: ["food"], filters: { setting: "outdoor" } }));
     expect(outReply.cards.map((c) => c.id).sort()).toEqual([...out].sort());
+  });
+
+  it("a word with kids still finds every place the word finds that is kid-friendly, among 45 others", async () => {
+    const match = await seedTagged(env, { area: "Westlands", tag: "pex44-choma", category: "food", n: 3 });
+    await addTag(env, match, "kids");
+    const crowd = await seedTagged(env, { area: "Westlands", tag: "pex44-kidcrowd", category: "food", n: 45 });
+    await addTag(env, crowd, "kids");
+    const alone = await env.rt.catalog.findThings(request({ categories: ["pex44_choma"], limit: 8 }));
+    expect(alone.cards.map((c) => c.id).sort()).toEqual([...match].sort());
+    const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_choma"], filters: { kids: true } }));
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...match].sort());
+  });
+
+  it("a word with outdoors still finds every place the word finds that is outdoor, among 45 others", async () => {
+    const match = await seedTagged(env, { area: "Westlands", tag: "pex44-nyama", category: "food", n: 3 });
+    await addTag(env, match, "garden");
+    const crowd = await seedTagged(env, { area: "Westlands", tag: "pex44-gardencrowd", category: "food", n: 45 });
+    await addTag(env, crowd, "garden");
+    const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_nyama"], filters: { setting: "outdoor" } }));
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...match].sort());
+  });
+
+  it("a word with kids and outdoors together finds the places that are both", async () => {
+    const match = await seedTagged(env, { area: "Westlands", tag: "pex44-both", category: "food", n: 3 });
+    await addTag(env, match, "kids");
+    await addTag(env, match, "garden");
+    const crowd = await seedTagged(env, { area: "Westlands", tag: "pex44-bothcrowd", category: "food", n: 45 });
+    await addTag(env, crowd, "kids");
+    const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_both"], filters: { kids: true, setting: "outdoor" } }));
+    expect(reply.cards.map((c) => c.id).sort()).toEqual([...match].sort());
+  });
+
+  it("the Explore day for a 00:47 Nairobi clock is still the day before", () => {
+    // 21:47 UTC on 4 Dec is 00:47 on 5 Dec in Nairobi; Explore's day starts at 05:00, so "today" is 4 Dec.
+    const night = new Date("2026-12-04T21:47:00Z");
+    expect(seedDay(night, 0)).toEqual([2026, 12, 4]);
+    expect(seedDay(night, 1)).toEqual([2026, 12, 5]);
+    expect(seedDay(new Date("2026-12-05T02:00:00Z"), 1)).toEqual([2026, 12, 6]);
   });
 
   it("refuses a request that carries free text", async () => {

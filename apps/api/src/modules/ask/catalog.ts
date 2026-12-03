@@ -493,11 +493,15 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     // the request strips kids and family from the categories, so they are put back here.
     const passes = (): { categories?: Category[]; tags?: string[] }[] => {
       const baseCats = top.length ? top : undefined;
-      const primary = f.setting === "outdoor" ? [...OUTDOOR_TAGS] : tags.length ? tags : undefined;
-      if (!f.kids) return [{ categories: baseCats, tags: primary }];
+      const outdoor = f.setting === "outdoor";
       const out: { categories?: Category[]; tags?: string[] }[] = [];
-      if (!top.length || top.includes("family")) out.push({ categories: ["family"], tags: primary });
-      out.push({ categories: baseCats, tags: [...KID_TAGS] });
+      // The asked-for words are always searched on their own: kids and outdoors only add passes.
+      if (tags.length || (!f.kids && !outdoor)) out.push({ categories: baseCats, tags: tags.length ? tags : undefined });
+      if (f.kids) {
+        if (!top.length || top.includes("family")) out.push({ categories: ["family"], tags: outdoor ? [...OUTDOOR_TAGS] : tags.length ? tags : undefined });
+        out.push({ categories: baseCats, tags: [...KID_TAGS] });
+      }
+      if (outdoor) out.push({ categories: baseCats, tags: [...OUTDOOR_TAGS] });
       return out;
     };
     // The asked-for words still have to match when a pass searched on the kid or outdoor tags instead.

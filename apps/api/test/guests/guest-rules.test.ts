@@ -136,9 +136,7 @@ describe("join limit and approval", () => {
 });
 
 describe("which plans a link opens", () => {
-  // Skipped until the open point in `.handover/plg3g-fixm.md` is decided: the check is not in the
-  // code, because the first guest tests (guest-routes.test.ts) use plans that are not on the loop.
-  it.skip("a plan that is not on the group loop is 404 link_gone on all five routes", async () => {
+  it("a plan that is not on the group loop is 404 link_gone on all five routes", async () => {
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code, "Early");
     await env.admin.sql`update public.plans set settings = settings - 'loop' where id = ${plan.id}`;

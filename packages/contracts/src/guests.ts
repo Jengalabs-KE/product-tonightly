@@ -9,9 +9,9 @@ import type { RouteDef } from "./routes";
  * Rules the API keeps:
  *  - a guest sees only the plan their link or token names; a token of another plan, a header that
  *    is not a guest token, or a token made before the link was reset is 401, on reads too;
- *  - the link opens plans only (`kind` is `plan`); a party, or a link the organiser switched off,
- *    is 404 on all five routes, for guests who joined earlier too. Open point: a plan that is not
- *    on the group loop (`settings.loop` is not `v2`) still opens;
+ *  - the link opens plans on the group loop only (`kind` is `plan`, `settings.loop` is `v2`); a
+ *    party, an old-style plan, or a link the organiser switched off, is 404 on all five routes,
+ *    for guests who joined earlier too;
  *  - joining: at most 20 link joins per plan per hour (counted per plan, not per address, because
  *    the guest page's server is the only caller): the next one is 429 rate_limited and writes
  *    nothing. On a plan where the organiser approves joins, a link join is refused with
@@ -28,7 +28,8 @@ import type { RouteDef } from "./routes";
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, plan ended),
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan,
+ *    plan ended),
  *    401 guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full,
  *    409 join_needs_approval, 409 conflict, 429 rate_limited.
  */

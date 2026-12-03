@@ -56,13 +56,9 @@ const takesAnswers = (p: Pick<PlanRow, "status" | "shape">): boolean =>
   OPEN.includes(p.status) || (p.shape === "rsvp" && DECIDED.includes(p.status));
 
 /**
- * The plan a link names. No such plan, a party, a draft, cancelled or expired, or the link
- * switched off: all the same 404, for token holders too. `forUpdate` locks the plan row, so a
- * change cannot slip in beside a lock.
- *
- * Open point: plans that are not on the group loop (`settings.loop` is not 'v2') still open here.
- * Refusing them is one more condition below; the first guest tests use such plans, so it waits
- * for a decision (see `.handover/plg3g-fixm.md`).
+ * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
+ * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
+ * locks the plan row, so a change cannot slip in beside a lock.
  */
 async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -72,7 +68,7 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
   if (!p || p.status === ("draft" as string) || p.status === "cancelled" || p.status === "expired") throw gone();
-  if (p.settings.anyone_with_link !== true) throw gone();
+  if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
   return p;
 }
 

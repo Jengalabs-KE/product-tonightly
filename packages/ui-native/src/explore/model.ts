@@ -84,8 +84,9 @@ export function shownReasons(
   const personalOk = shared === false && personalised === true;
   const locationOk = shared === false && locationOn === true;
   return reasons.filter((r) => {
-    if (r.sensitive) return false;
-    if (r.code === LOCATION_REASON_CODE) return locationOk;
+    if (!r || r.sensitive) return false;
+    // Padded or odd-case spellings of the distance code follow the location rule too. They are never public.
+    if (typeof r.code === "string" && r.code.trim().toLowerCase() === LOCATION_REASON_CODE) return locationOk;
     return personalOk || !isPersonalReason(r);
   });
 }

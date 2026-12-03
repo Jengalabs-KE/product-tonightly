@@ -15,7 +15,13 @@ type ConsentType = ResponseOf<"listConsents">["consents"][number]["type"];
 type Audience = "everyone" | "friends" | "only_me";
 
 const WORDING = "web-2026-11-30";
-const CONSENTS: Array<{ type: ConsentType; label: string; description: string }> = [
+// C-AI v1 (docs/legal/07, DRAFT for the advocate): the words, so a person reads them before turning it
+// on. The web Ask page reads our own listings and sends nothing to an AI provider, so there is no ask
+// before it; this switch is where a person gives, or withdraws, the answer the app's Ask also reads.
+const AI_WORDING = "c-ai-1";
+const AI_WORDS = "Tilly is an AI. To answer you, Plansy sends the words of your Ask, typed or spoken, to an AI provider, a company we pay to run it. We don't send your name or phone number. We keep your Asks for 90 days. If you say no, nothing you type or say is sent to an AI provider. Off: Tilly answers from our own listings only.";
+const CONSENTS: Array<{ type: ConsentType; label: string; description: string; wording?: string }> = [
+  { type: "ai_chat", label: "Let Tilly use AI to answer you", description: AI_WORDS, wording: AI_WORDING },
   { type: "location", label: "Location", description: "Show what's near you and travel times. Only while you use Tonightly." },
   { type: "notifications", label: "Notifications", description: "Votes closing, “It's on”, reminders on the day." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", description: "Plan reminders on WhatsApp on the day of a plan." },
@@ -61,7 +67,8 @@ export function PrivacyScreen() {
     const before = granted[type];
     setGranted((g) => ({ ...g, [type]: v }));
     try {
-      await api.call("recordConsent", { body: { type, granted: v, wordingVersion: WORDING, surface: "web.privacy" } });
+      const wordingVersion = CONSENTS.find((c) => c.type === type)?.wording ?? WORDING;
+      await api.call("recordConsent", { body: { type, granted: v, wordingVersion, surface: "web.privacy" } });
       setSaved(v ? "Thanks. You can change this any time." : "Done. We've stopped.");
     } catch (e) {
       setGranted((g) => ({ ...g, [type]: before ?? false }));

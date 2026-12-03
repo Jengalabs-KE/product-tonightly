@@ -9,7 +9,7 @@ DTEND:20261211T200000Z
 LOCATION:Sample Gallery\, Gallery Road 7\, Nairobi
 URL:https://tickets.example.test/gallery
 ORGANIZER;CN="Sample Gallery Foundation":mailto:info@example.test
-DESCRIPTION:Call Jane on 0712 345 678 or mail jane@example.test for a private tour.
+DESCRIPTION:Call Jane on 0700 000 000 or mail jane@example.test for a private tour.
 END:VEVENT
 BEGIN:VEVENT
 UID:si-2@example.test
@@ -17,7 +17,7 @@ SUMMARY:Poetry Evening
 DTSTART:20261216T160000Z
 LOCATION:Sample Library\, Library Lane 8\, Nairobi
 ORGANIZER;CN="John Person":mailto:john.person@example.test
-DESCRIPTION:Ask John Person on +254 722 123 456.
+DESCRIPTION:Ask John Person on +254 766 666 666.
 END:VEVENT
 BEGIN:VEVENT
 UID:si-bad@example.test

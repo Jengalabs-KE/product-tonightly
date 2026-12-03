@@ -16,14 +16,21 @@ Self-check against the brief:
 - Hand-over finished and committed: this file.
 Known limits:
 - No `uv`, so `uv run pytest` itself was not run; the uv.lock versions were not used (pins from pyproject only).
-- Credit is carried as `fields["credit"]` and `fields["partner"]`; normalise.py does not read them yet, so the credit does not reach the stored Event until a later part wires it.
+- Credit is carried in `fields` and also in `evidence` ("credit", "partner"); normalise.py keeps filled evidence keys, so `Event.evidence["credit"]` and `Place.evidence["credit"]` read "via <partner>" (tested). A proper `credit` on `SourceLink` is a later wiring change.
 - iCal recurring events expand the way feeds.py does (60-day horizon, `horizon_days` option); past events are dropped.
 - iCal UIDs that contain "@" are replaced by a hash so an address cannot leak through external_id.
 - Place kind (JSON/CSV) supports name, address, area, category, lat, lng, website only.
 What is left or risky:
 - A city config entry (`adapter = "partner"`, `settings = "<path>"`) is needed to use it; city configs and check_source in sites.py/config.py were not touched. If check_source refuses unknown options, that is a wiring change for a later part.
-- normalise.py should show `credit` ("via <partner>") on the event; not in my allowed files.
 Blocked on (only if blocked): n/a
 
 ## Founder said
 nothing
+
+## Review round 1 (4 Dec 2026, Mac build seat, Opus)
+Review: `.review/pex18-r1.md`. 0 blockers, 2 majors, 10 minors.
+- Major 1 fixed: JSON and CSV rows now get the always-human flags (`text_flags`), tested per format with a children's and a private-party title.
+- Major 2 fixed: credit in evidence, so it survives normalise (tested for all three formats).
+- Minors fixed: 5 (non-finite numbers rejected), 9 (email-like ids hashed), 10 and 11 (fixture phone numbers now repeated-digit placeholders; the privacy test checks all of them).
+- Minors left for OPEN-ITEMS: 3 (source link is the settings location), 4 (a bad optional value drops the row), 6 (date-only start), 7 (JSON and CSV keep past events), 8 (fallback id for places), 11 (a place-feed test), 12 (run `uv run pytest` on the server).
+Tests after the fixes: `PYTHONPATH=src python -m pytest` in a scratch venv: 402 passed, 81 skipped. Ruff shows only findings that were already in the first build.

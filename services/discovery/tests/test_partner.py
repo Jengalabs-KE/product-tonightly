@@ -142,7 +142,7 @@ def test_broken_rows_do_not_stop_collect(now):
 def test_unsafe_link_skips_the_row(tmp_path, now):
     settings = json.loads((PARTNER / "sample-json-settings.json").read_text())
     feed = {"data": {"events": [
-        {"id": "x1", "name": "WhatsApp Only", "starts_at": "2026-12-12T19:00:00+03:00", "tickets": "https://wa.me/254712345678"},
+        {"id": "x1", "name": "WhatsApp Only", "starts_at": "2026-12-12T19:00:00+03:00", "tickets": "https://wa.me/254700000000"},
         {"id": "x2", "name": "Fine Event", "starts_at": "2026-12-12T19:00:00+03:00"},
     ]}}
     (tmp_path / "feed.json").write_text(json.dumps(feed))
@@ -274,7 +274,7 @@ def test_personal_details_not_carried(fmt, now):
     _, items = run(PARTNER / settings, now)
     blob = repr([(i.fields, i.evidence, i.flags, i.url, i.external_id) for i in items])
     for secret in ("Jane Sample", "Mary Person", "Peter Example", "Ann Example", "Sam Example", "John Person",
-                   "0712 345 678", "0722 000 111", "+254 733 222 333", "0711 111 222", "+254 722 123 456",
+                   "0700 000 000", "0711 111 111", "+254 722 222 222", "0733 333 333", "+254 744 444 444", "0755 555 555", "+254 766 666 666",
                    "@example.test", "private tour"):
         assert secret not in blob, secret
     for item in items:
@@ -298,3 +298,62 @@ def test_person_organiser_is_dropped_business_kept(now):
 def test_ical_description_is_not_kept(now):
     _, items = run(PARTNER / "sample-ical-settings.json", now)
     assert all("_text" not in i.fields for i in items)
+
+
+# ---------------------------------------------------------------- review round 1
+
+
+ROUND1_ROWS = [
+    ("k1", "Kids Christmas Party", "2026-12-20T10:00:00+03:00", "aimed_at_children"),
+    ("p1", "Private party, DM for location", "2026-12-20T20:00:00+03:00", "looks_private"),
+]
+
+
+def feed_with_rows(tmp_path, fmt):
+    settings = json.loads((PARTNER / f"sample-{fmt}-settings.json").read_text())
+    if fmt == "json":
+        feed = {"data": {"events": [{"id": i, "name": t, "starts_at": s} for i, t, s, _ in ROUND1_ROWS]}}
+        (tmp_path / "feed.json").write_text(json.dumps(feed))
+        settings["location"] = "feed.json"
+    else:
+        lines = ["event_id,title,start"] + [f'{i},"{t}",{s}' for i, t, s, _ in ROUND1_ROWS]
+        (tmp_path / "feed.csv").write_text("\n".join(lines) + "\n")
+        settings["location"] = "feed.csv"
+        settings["fields"] = {"external_id": "event_id", "title": "title", "start": "start"}
+    (tmp_path / "s.json").write_text(json.dumps(settings))
+    return tmp_path / "s.json"
+
+
+@pytest.mark.parametrize("fmt", ["json", "csv"])
+def test_rows_get_the_always_human_flags(tmp_path, fmt, now):
+    _, items = run(feed_with_rows(tmp_path, fmt), now)
+    flags = {i.fields["title"]: i.flags for i in items}
+    for _, title, _, flag in ROUND1_ROWS:
+        assert flag in flags[title], (fmt, title)
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_credit_survives_normalise(fmt, now):
+    from discovery.normalise import normalise
+
+    settings, partner, *_ = FORMATS[fmt]
+    _, items = run(PARTNER / settings, now)
+    city = fixture_ctx(now).city
+    for item in items:
+        assert normalise(item, city).evidence["credit"] == f"via {partner}"
+
+
+def test_non_finite_numbers_and_email_ids(tmp_path, now):
+    settings = json.loads((PARTNER / "sample-json-settings.json").read_text())
+    settings["fields"]["lat"] = "lat"
+    feed = {"data": {"events": [
+        {"id": "x1", "name": "Not A Number", "starts_at": "2026-12-12T19:00:00+03:00", "lat": "nan"},
+        {"id": "someone@example.test", "name": "Email Id", "starts_at": "2026-12-12T19:00:00+03:00"},
+    ]}}
+    (tmp_path / "feed.json").write_text(json.dumps(feed))
+    settings["location"] = "feed.json"
+    (tmp_path / "s.json").write_text(json.dumps(settings))
+    adapter, items = run(tmp_path / "s.json", now)
+    assert [i.fields["title"] for i in items] == ["Email Id"]
+    assert "@" not in items[0].external_id
+    assert len(adapter.errors) == 1

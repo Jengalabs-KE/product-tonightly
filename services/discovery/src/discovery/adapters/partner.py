@@ -18,13 +18,14 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 from .. import privacy
 from ..models import ItemKind, RawItem, SourceType, stable_id
 from .base import BaseAdapter
-from .feeds import FeedAdapter, _parse_any_date, first, parse_dt, parse_ics
+from .feeds import FeedAdapter, _parse_any_date, first, parse_dt, parse_ics, text_flags
 
 FORMATS = ("json", "csv", "ical")
 KINDS = {"event": ItemKind.EVENT, "place": ItemKind.PLACE}
@@ -171,6 +172,8 @@ class PartnerFeedAdapter(BaseAdapter):
                 continue
             if ours == "external_id":
                 ext = str(value).strip()
+                if "@" in ext:  # may be an email address: keep a hash, as on the iCal path
+                    ext = stable_id("partner", self.source.id, ext)
                 continue
             fields[ours] = self.clean(kind, ours, value)
             evidence[ours] = f"partner:{theirs}"
@@ -182,7 +185,10 @@ class PartnerFeedAdapter(BaseAdapter):
             evidence.pop("organiser", None)
         label = fields.get("title") or fields.get("name")
         ext = ext or stable_id("partner", self.source.id, label, fields.get("start"))
-        return self.make_item(settings, kind, fields, evidence, ext)
+        # The same always-human checks as every other adapter (children's, private and personal-payment events).
+        about = " ".join(str(fields.get(k) or "") for k in ("description", "venue_name", "address"))
+        flags = text_flags(str(label), about)
+        return self.make_item(settings, kind, fields, evidence, ext, flags)
 
     def clean(self, kind: ItemKind, key: str, value: Any) -> Any:
         if key in TEXT[kind]:
@@ -198,7 +204,10 @@ class PartnerFeedAdapter(BaseAdapter):
                 raise ValueError(f"{key} is not a date")
             return d
         if key in NUMBERS[kind]:
-            return float(str(value).strip().replace(",", ""))
+            number = float(str(value).strip().replace(",", ""))
+            if not math.isfinite(number):
+                raise ValueError(f"{key} is not a number")
+            return number
         if key in BOOLS[kind]:
             v = str(value).strip().lower()
             if v in ("1", "true", "yes", "y"):
@@ -215,6 +224,8 @@ class PartnerFeedAdapter(BaseAdapter):
     def make_item(self, settings, kind, fields, evidence, external_id, flags=None) -> RawItem:
         partner = settings["partner"]
         fields = {**fields, "partner": partner, "credit": f"via {partner}"}
+        # normalise.py keeps evidence keys whose field is filled, so the credit reaches the stored Event or Place.
+        evidence = {**evidence, "partner": partner, "credit": f"via {partner}"}
         return RawItem(
             source=self.source.id,
             source_type=SourceType.PARTNER_FEED,

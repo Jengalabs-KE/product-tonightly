@@ -10,7 +10,7 @@ afterAll(async () => env.close());
 
 async function simplePlan() {
   const a = await signIn(env);
-  const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple" } });
   const places = await seedPlaces(env, 2);
   const pitched = [];
   for (const placeId of places) pitched.push((await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId } })).pitch.id);

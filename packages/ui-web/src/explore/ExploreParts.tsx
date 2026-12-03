@@ -8,7 +8,11 @@ import { Button } from "../components/Button";
 import { Toggle } from "../components/Misc";
 import { Text } from "../components/Text";
 import {
+<<<<<<< HEAD
   EXPLORE_KINDS, EXPLORE_WINDOWS, MAX_CARD_REASONS, PERSONALISATION_HELP, PERSONALISATION_LABEL, safeHref, shownReasons, sourceText,
+=======
+  EXPLORE_KINDS, EXPLORE_WINDOWS, MAX_CARD_REASONS, PERSONALISATION_HELP, PERSONALISATION_LABEL, shownReasons, sourceText,
+>>>>>>> origin/main
   type ExploreKind, type ExploreReason, type ExploreSource, type ExploreWindow,
 } from "./model";
 
@@ -86,19 +90,31 @@ export type WhyLineProps = {
   reasons: ReadonlyArray<ExploreReason>;
   /** Opens the why sheet. Without it, the "Why this?" link is not drawn. */
   onWhy?: () => void;
+<<<<<<< HEAD
   /** On a shared screen (a plan, a shared link, a group vote) personal reasons never show. Left out, it counts as shared. */
   shared?: boolean;
   /** Personal reasons show only when this is true and the screen is not shared. Left out, it counts as off. */
   personalised?: boolean;
   /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
   locationOn?: boolean;
+=======
+  /** On a shared screen (a plan, a shared link, a group vote) personal reasons never show. */
+  shared?: boolean;
+  /** With personalisation off, personal reasons never show. */
+  personalised?: boolean;
+>>>>>>> origin/main
 };
 
 const dot: CSSProperties = { flex: "none", width: 5, height: 5, borderRadius: "50%", marginTop: "0.5rem", background: "var(--primary-text)" };
 
 /** At most two short reasons, then "Why this?". */
+<<<<<<< HEAD
 export function WhyLine({ reasons, onWhy, shared, personalised, locationOn }: WhyLineProps) {
   const shown = shownReasons(reasons, { shared, personalised, locationOn }).slice(0, MAX_CARD_REASONS);
+=======
+export function WhyLine({ reasons, onWhy, shared, personalised }: WhyLineProps) {
+  const shown = shownReasons(reasons, { shared, personalised }).slice(0, MAX_CARD_REASONS);
+>>>>>>> origin/main
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.125rem", alignItems: "flex-start" }}>
       {shown.map((r, i) => (
@@ -125,8 +141,12 @@ export type ExploreSourceLineProps = {
 };
 
 /** "Found on [source], checked 2h ago", with a link out. */
+<<<<<<< HEAD
 export function ExploreSourceLine({ source, checked, href: rawHref }: ExploreSourceLineProps) {
   const href = safeHref(rawHref);
+=======
+export function ExploreSourceLine({ source, checked, href }: ExploreSourceLineProps) {
+>>>>>>> origin/main
   return (
     <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: "0.5rem" }}>
       <Text variant="caption" color="muted">{sourceText(source, checked)}</Text>
@@ -156,20 +176,31 @@ export type WhySheetProps = {
   /** The approved words for the switch (D7). A plain placeholder until then. */
   personalisationLabel?: string;
   personalisationHelp?: string;
+<<<<<<< HEAD
   /** Left out, it counts as shared: no personal reason and no switch. */
   shared?: boolean;
   /** The location consent. It alone decides "9 minutes from you" (not on a shared screen). Left out, it counts as off. */
   locationOn?: boolean;
+=======
+  shared?: boolean;
+>>>>>>> origin/main
   /** Draw in place, for the gallery. */
   inline?: boolean;
 };
 
 /** Every reason, each source with its link and check time, "Not for me", and the personalisation switch. */
 export function WhySheet({
+<<<<<<< HEAD
   open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, locationOn, inline,
   personalisationLabel = PERSONALISATION_LABEL, personalisationHelp = PERSONALISATION_HELP,
 }: WhySheetProps) {
   const shown = shownReasons(reasons, { shared, personalised, locationOn });
+=======
+  open, onClose, reasons, sources, onNotForMe, personalised, onPersonalisedChange, shared, inline,
+  personalisationLabel = PERSONALISATION_LABEL, personalisationHelp = PERSONALISATION_HELP,
+}: WhySheetProps) {
+  const shown = shownReasons(reasons, { shared, personalised });
+>>>>>>> origin/main
   return (
     <Sheet open={open} title="Why this?" onClose={onClose} inline={inline}>
       <div style={{ display: "flex", flexDirection: "column", gap: "1.125rem" }}>
@@ -188,9 +219,13 @@ export function WhySheet({
             {sources.map((s, i) => <ExploreSourceLine key={`${s.name}-${i}`} source={s.name} checked={s.checked} href={s.href} />)}
           </div>
         ) : null}
+<<<<<<< HEAD
         {onPersonalisedChange && shared === false ? (
           <Toggle checked={personalised} onChange={onPersonalisedChange} label={personalisationLabel} description={personalisationHelp} />
         ) : null}
+=======
+        <Toggle checked={personalised} onChange={onPersonalisedChange} label={personalisationLabel} description={personalisationHelp} />
+>>>>>>> origin/main
         {onNotForMe ? <Button variant="secondary" onClick={() => { onNotForMe(); onClose(); }}>Not for me</Button> : null}
       </div>
     </Sheet>

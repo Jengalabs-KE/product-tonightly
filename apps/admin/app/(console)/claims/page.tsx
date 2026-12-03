@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyLine } from "@/src/components/Empty.tsx";
 import { claimList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
@@ -23,7 +24,7 @@ export default async function Claims() {
         contact stays sealed; it is never shown here.
       </p>
       {pending.length === 0 ? (
-        <p className="muted">No claims waiting.</p>
+        <EmptyLine text={EMPTY.claims} testId="no-claims" />
       ) : (
         <table>
           <thead>

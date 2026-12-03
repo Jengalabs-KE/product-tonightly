@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { placeDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
@@ -102,9 +103,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
             </thead>
             <tbody>
               {d.history.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="muted">No changes yet.</td>
-                </tr>
+                <EmptyRow colSpan={3} text={EMPTY.placeHistory} />
               ) : (
                 d.history.map((h) => (
                   <tr key={String(h.history_id)}>
@@ -153,7 +152,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Merges</h3>
             {d.merges.length === 0 ? (
-              <p className="muted small">No merges.</p>
+              <p className="muted small">{EMPTY.placeMerges}</p>
             ) : (
               d.merges.map((m) => (
                 <div key={String(m.id)} className="stack small" style={{ marginBottom: 10 }}>

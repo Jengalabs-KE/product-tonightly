@@ -1,4 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { seriesList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay, show } from "@/src/lib/format.ts";
@@ -27,9 +28,7 @@ export default async function Series() {
         </thead>
         <tbody>
           {list.length === 0 ? (
-            <tr>
-              <td colSpan={6} className="muted">No series yet.</td>
-            </tr>
+            <EmptyRow colSpan={6} text={EMPTY.series} />
           ) : (
             list.map((s) => (
               <tr key={String(s.id)}>

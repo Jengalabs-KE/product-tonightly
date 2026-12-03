@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { eventList } from "@/src/server/data.ts";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, isStaleEvent, relative } from "@/src/lib/format.ts";
 
@@ -42,9 +43,9 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
             <option value="removed">Removed</option>
           </select>
         </div>
-        <div className="field" style={{ minWidth: 0, flex: 0 }}>
-          <label htmlFor="past">Past</label>
+        <div className="field check">
           <input id="past" type="checkbox" name="past" value="1" defaultChecked={sp.past === "1"} />
+          <label htmlFor="past">Past</label>
         </div>
         <button type="submit">Filter</button>
       </form>
@@ -61,9 +62,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
         </thead>
         <tbody>
           {list.length === 0 ? (
-            <tr>
-              <td colSpan={6} className="muted">No events match.</td>
-            </tr>
+            <EmptyRow colSpan={6} text={EMPTY.events} />
           ) : (
             list.map((e) => {
               const stale = isStaleEvent(e);

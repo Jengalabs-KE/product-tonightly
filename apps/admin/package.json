@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tonightly admin console: verification queue, place and event editors, claims, moderation, takedowns, agent controls, bookings desk, quality, cost and sources.",
+  "description": "Plansy admin console: verification queue, place and event editors, claims, moderation, takedowns, agent controls, bookings desk, quality, cost and sources.",
   "scripts": {
     "dev": "NEXT_TELEMETRY_DISABLED=1 next dev --port 5186 --hostname 127.0.0.1",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.86.0",
     "@tonightly/tokens": "workspace:*",
+    "@tonightly/ui-web": "workspace:*",
     "jose": "^6.2.18",
     "next": "16.4.6",
     "pg": "^8.16.3",

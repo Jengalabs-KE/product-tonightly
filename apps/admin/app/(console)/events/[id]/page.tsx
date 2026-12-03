@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { eventDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
@@ -42,9 +43,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             </thead>
             <tbody>
               {d.sightings.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="muted">No source sightings.</td>
-                </tr>
+                <EmptyRow colSpan={3} text={EMPTY.eventSightings} />
               ) : (
                 d.sightings.map((s) => {
                   const src = (Array.isArray(s.sources) ? s.sources[0] : s.sources) as { name?: string } | null;
@@ -82,9 +81,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <table className="small">
             <tbody>
               {d.history.length === 0 ? (
-                <tr>
-                  <td className="muted">No changes yet.</td>
-                </tr>
+                <EmptyRow text={EMPTY.eventHistory} />
               ) : (
                 d.history.map((h) => (
                   <tr key={String(h.history_id)}>

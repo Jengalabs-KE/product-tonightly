@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The console's tsconfig keeps JSX for Next; the screen tests render it, so turn it into calls here.
+  esbuild: { jsx: "automatic" },
   resolve: {
     alias: {
       "@": import.meta.dirname,

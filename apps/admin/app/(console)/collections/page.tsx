@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
 import { CollectionForm } from "@/src/collections/CollectionForm.tsx";
@@ -86,11 +87,7 @@ export default async function Collections() {
         </thead>
         <tbody>
           {sorted.length === 0 ? (
-            <tr>
-              <td colSpan={7} className="muted">
-                Nothing to show until the rules are loaded.
-              </td>
-            </tr>
+            <EmptyRow colSpan={7} text={EMPTY.collections} />
           ) : (
             sorted.map((d) => {
               const row = bySlug.get(d.slug);

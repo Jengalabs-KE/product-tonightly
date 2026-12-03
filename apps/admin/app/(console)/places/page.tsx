@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { placeSearch } from "@/src/server/data.ts";
+import { EMPTY, EmptyLine } from "@/src/components/Empty.tsx";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
 
@@ -56,9 +57,11 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
             ))}
           </tbody>
         </table>
-      ) : sp.q ? (
-        <p className="muted">No place matches.</p>
-      ) : null}
+      ) : sp.q || sp.listing ? (
+        <EmptyLine text={EMPTY.placesNoMatch} testId="places-no-match" />
+      ) : (
+        <EmptyLine text={EMPTY.placesBeforeSearch} testId="places-search-first" />
+      )}
     </>
   );
 }

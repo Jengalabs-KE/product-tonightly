@@ -13,8 +13,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   if (s.kind === "gateway_missing") redirect("/refused?why=gateway");
   return (
     <div className="center">
-      <h1>Tonightly admin</h1>
-      <p className="muted">For the Tonightly team only. Sign in with your work email; we send a one-time sign-in link and code.</p>
+      <h1>Plansy admin</h1>
+      <p className="muted">For the Plansy team only. Sign in with your work email; we send a one-time sign-in link and code.</p>
       {expired ? <p className="msg bad">That sign-in link has expired or was already used. Ask for a new one.</p> : null}
       <SignInForm />
     </div>

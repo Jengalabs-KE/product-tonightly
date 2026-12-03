@@ -1,3 +1,4 @@
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { qualityByArea } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { pct } from "@/src/lib/format.ts";
@@ -56,7 +57,9 @@ export default async function Quality() {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {rows.length === 0 ? (
+            <EmptyRow colSpan={12} text={EMPTY.quality} />
+          ) : rows.map((r) => (
             <tr key={String(r.area_id)}>
               <td>{String(r.area_name)}</td>
               <td className="num">{n(r.live_places).toLocaleString("en-KE")}</td>

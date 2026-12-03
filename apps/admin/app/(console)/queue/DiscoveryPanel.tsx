@@ -1,3 +1,4 @@
+import { EMPTY, EmptyLine } from "@/src/components/Empty.tsx";
 import { formatTime, relative } from "@/src/lib/format.ts";
 import type { Staff } from "@/src/server/session.ts";
 import { staffClient } from "@/src/server/supabase.ts";
@@ -34,9 +35,7 @@ export async function DiscoveryPanel({ staff }: { staff: Staff }) {
       <p className="muted small">What the nightly finder raised and how its last nights went. Alerts close themselves when the cause is gone.</p>
       <h3>Open alerts</h3>
       {open.length === 0 ? (
-        <p className="muted" data-testid="no-alerts">
-          No open alerts.
-        </p>
+        <EmptyLine text={EMPTY.alerts} testId="no-alerts" />
       ) : (
         <table data-testid="alerts">
           <thead>
@@ -65,7 +64,7 @@ export async function DiscoveryPanel({ staff }: { staff: Staff }) {
       )}
       <h3>Last nights</h3>
       {list.length === 0 ? (
-        <p className="muted">No night reports yet.</p>
+        <EmptyLine text={EMPTY.nights} testId="no-nights" />
       ) : (
         <table data-testid="nights">
           <thead>

@@ -14,6 +14,7 @@ export {
 } from "./cards";
 export * from "./feed";
 export { TodayFeed, TodayScreen, type TodayFeedProps, type TodayScreenProps } from "./today";
+export { TillyButton, TillySheet, type TillyButtonProps, type TillyContext, type TillySheetProps, type TillyVoice } from "./tilly";
 export { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PHOTOS, SAMPLE_PLAN } from "./sample";
 export * from "./play";
 export {

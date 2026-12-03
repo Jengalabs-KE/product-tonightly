@@ -225,7 +225,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 | 2 | Take text | Our own Take text marked "for" or "against" by the rules reader (`pbp44`), later by the night model on our own server (`pbp45`, decision 10) | A person (a Take counts once: a pick on the same Take wins) | 0.7 rules; 0.6 model | 6 | 365 days | 3 | Yes | Rules: after `pbp44`. Model: held (decision 10, `pbp131`) |
 | 3 | What groups did | Part 5's occasions and group sizes, from Plans and confirmed bookings that picked the item | A crew (a keyed fingerprint of the Plan's crew, or the organiser alone) | 0.8 | 6 | 180 days | 3 crews | Yes | Yes |
 | 4 | Hard facts | Part 5's facts, each from a stored field with its source | none (a fact) | Sets the level to Fact | n/a | Until the fact changes; hours older than 30 days stop being a Fact | 1 | Only when it counts as a plain voice (aged hours, part 7) | Yes |
-| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu") | The venue | 0.5, at most one voice | 0.5 | none | 1 | **No** | Yes. Shown as "The venue says", never a chip |
+| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu") | The venue | **0.** Shown only: it adds nothing to `for`, is not a voice and does not count toward "2 families" or "5 voices" | n/a | none | 1 | **No** | Yes. Shown as "The venue says" on the item's page, never a chip, never in any level. A venue cannot lift its own tag |
 | 6 | Our team checked | A person confirmed it from the venue's own public page, with the link and date (`pbp16`, held on decision 4) | none (a check) | Sets the level to Checked | n/a | 180 days, then it needs a re-check | 1 | n/a | Yes, once `pbp16` runs |
 | 7 | Public social posts | Posts by **other** business accounts naming the place, through the official API only, read for occasion words. Stored as tag, link and date; **never the caption** | An account | 0.5 | 1.5 | 90 days | 3 accounts | Yes | **Off.** After Meta approval (decision 7) **and** the legal read of Meta's section 12 (`pbp05`, question 1). Built on made-up posts (`pbp47`) |
 | 8 | Press and city guides | "Best date spots" lists on sites cleared in plan section 2. Tag, link and date; never the words | An outlet | 0.8 | 2.4 | 365 days | 1 | Yes | Only cleared sites |
@@ -243,7 +243,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 ## 7. Confidence rules
 
 **For one item and one tag.**
-1. Collect the evidence rows for and against. Each voice counts once per item and tag, in its strongest family.
+1. Collect the evidence rows for and against. Each voice counts once per item and tag, in its strongest family. **Family 5 (the venue's own facts) is left out of every step below:** it has weight 0, is not a voice and is not a counting family, so a claimed venue cannot move its own level. (Check: 7 Take picks and 2 crews give for 7 + 1.6 = 8.6, confidence 8.6 ÷ 11.6 = 0.74, **Likely**, with or without the venue's fact. 4 picks give 4 ÷ 7 = 0.57, **Hidden**, with or without it. Required test, `pbp46`: both cases, and "venue-only is never a chip".)
 2. Weight each row: family weight × trust × age (half-life of part 6).
 3. Cap each family at its cap.
 4. `confidence = for ÷ (for + against + 3)`. The 3 keeps one lone voice from looking certain (plan section 4b).

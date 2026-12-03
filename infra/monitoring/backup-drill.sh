@@ -15,6 +15,8 @@
 #
 # What it does: dump staging -> restore into a scratch database -> compare the row count of every table
 # -> drop the scratch database -> write a PASS, FAIL or NOTRUN line to infra/staging/backups/drill-log.tsv.
+# The restore runs in three parts: tables and rows, then the account ids (the id only) are copied into the scratch
+# auth.users so that the foreign key public.users -> auth.users can be restored, then indexes and constraints.
 # The fresh dump and the "before" row counts are taken from ONE snapshot, so a write to staging while the
 # drill runs (the worker writes every minute) can not cause a false FAIL.
 # NOTRUN means the drill could not start (stack down, scratch database already there): not a failed restore.
@@ -34,7 +36,7 @@ for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --from-latest) FROM_LATEST=1 ;;
-    -h|--help) sed -n 2,23p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,24p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -80,6 +82,29 @@ COUNT_SQL="select table_schema || '.' || table_name || '|' ||
   (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
   from information_schema.tables where table_type = 'BASE TABLE'
   and table_schema in ($SCHEMA_LIST)
+  order by 1"
+# Foreign keys from the backed-up schemas into a table outside them. Today there is one: public.users.id -> auth.users.id.
+# The dump does not hold those tables' rows, so in the scratch database they are empty and the key could not be restored once
+# an account exists. The drill restores tables and rows first, copies ONLY the key column(s) from the restored table into the
+# outside table, and then restores the constraints. No other column of auth.users (phone, email) is read or copied.
+# One line per key: schema.table.constraint|outside table (columns)|restored table (columns)|the statement, which returns the rows added.
+FK_SQL="select n.nspname || '.' || r.relname || '.' || c.conname
+    || '|' || fn.nspname || '.' || f.relname || ' (' || k.refcols || ')'
+    || '|' || n.nspname || '.' || r.relname || ' (' || k.cols || ')'
+    || '|' || format('with added as (insert into %I.%I (%s) select distinct %s from %I.%I where %s on conflict do nothing returning 1) select count(*) from added',
+                     fn.nspname, f.relname, k.refcols, k.cols, n.nspname, r.relname, k.notnull)
+  from pg_constraint c
+  join pg_class r on r.oid = c.conrelid join pg_namespace n on n.oid = r.relnamespace
+  join pg_class f on f.oid = c.confrelid join pg_namespace fn on fn.oid = f.relnamespace
+  cross join lateral (
+    select string_agg(quote_ident(fa.attname), ', ' order by u.ord) as refcols,
+           string_agg(quote_ident(a.attname), ', ' order by u.ord) as cols,
+           string_agg(quote_ident(a.attname) || ' is not null', ' and ' order by u.ord) as notnull
+    from unnest(c.conkey, c.confkey) with ordinality u(att, fatt, ord)
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = u.att
+    join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = u.fatt) k
+  where c.contype = 'f' and c.conparentid = 0
+    and n.nspname in ($SCHEMA_LIST) and fn.nspname not in ($SCHEMA_LIST)
   order by 1"
 
 T0=$(date +%s); LAST=$T0
@@ -198,20 +223,36 @@ if [ "$APPLY" = 1 ]; then
   lap "create-scratch"
 else note_dry; fi
 
-step "Restore the dump into $SCRATCH (the timed step: this is how long a real restore takes)"
-show "$PG_PREFIX pg_restore -U postgres --no-owner -d $SCRATCH < <dump>"
+step "Restore the dump into $SCRATCH in three parts (the timed step: this is how long a real restore takes)"
+show "$PG_PREFIX pg_restore -U postgres --no-owner --section=pre-data --section=data -d $SCRATCH < <dump>   # tables and rows"
+show "$PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH -c \"insert into auth.users (id) select distinct id from public.users on conflict do nothing\"   # the same for every foreign key into a schema that is not in the dump: key columns only"
+show "$PG_PREFIX pg_restore -U postgres --no-owner --section=post-data -d $SCRATCH < <dump>   # indexes, constraints, foreign keys"
 if [ "$APPLY" = 1 ]; then
-  rs=$(date +%s); rlog=$(mktemp); rc=0
-  $PG_PREFIX pg_restore -U postgres --no-owner -d "$SCRATCH" <"$DUMP" 2>"$rlog" || rc=$?
+  FKS=$(pg_owner -d "$DB" -c "$FK_SQL") || die "could not read the foreign keys of $DB"
+  rs=$(date +%s); rlog=$(mktemp); rc=0; fill_err=""
+  restore_part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$SCRATCH" <"$DUMP" 2>>"$rlog" || rc=$?; }
+  # Harmless errors (see DRILL_ALLOWED_ERRORS) are counted; any other error, or a non-zero exit with no error line, fails the drill.
+  bad_lines() { grep '^pg_restore: error:' "$rlog" | grep -Eiv "$ALLOWED_ERRORS" || true; }
+  restore_part --section=pre-data --section=data
+  if [ -z "$(bad_lines)" ]; then
+    # Triggers are off for the fill (session_replication_role), so nothing but the key columns is written.
+    while IFS='|' read -r fk_name fk_to fk_from fk_sql; do
+      [ -n "$fk_name" ] || continue
+      filled=$(pg_admin -d "$SCRATCH" -c "set session_replication_role = replica" -c "$fk_sql" 2>&1) \
+        || { fill_err="could not fill $fk_to for the foreign key $fk_name: $(head -1 <<<"$filled" | cut -c1-160)"; break; }
+      echo "    filled $fk_to from $fk_from: $filled row(s), key column(s) only ($fk_name)"
+    done <<<"$FKS"
+    [ -n "$fill_err" ] || restore_part --section=post-data
+  fi
   RESTORE_SECS=$(( $(date +%s) - rs ))
   errs=$(grep -c '^pg_restore: error:' "$rlog" || true)
-  # Harmless errors (see DRILL_ALLOWED_ERRORS) are counted; any other error, or a non-zero exit with no error line, fails the drill.
-  bad_errs=$(grep '^pg_restore: error:' "$rlog" | grep -Eiv "$ALLOWED_ERRORS" || true)
+  bad_errs=$(bad_lines)
   [ "$rc" = 0 ] || [ "$errs" != 0 ] || bad_errs="pg_restore exited with code $rc and printed no error line"
   echo "    restore took ${RESTORE_SECS}s, pg_restore exit code $rc, ${errs} error line(s)"
   [ "$errs" = 0 ] || { echo "    first errors:"; grep '^pg_restore: error:' "$rlog" | head -3 | sed 's/^/      /'; }
   rm -f "$rlog"; lap "restore"
   [ -z "$bad_errs" ] || die "pg_restore failed: $(head -1 <<<"$bad_errs" | cut -c1-200)"
+  [ -z "$fill_err" ] || die "$fill_err"
 else note_dry; fi
 
 step "Read the restored row counts and compare table by table"

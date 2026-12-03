@@ -185,7 +185,7 @@ SQL
     $P -d tonightly_staging -c "create table other_owner.t(id int primary key); insert into other_owner.t values (1); create table public.refs_other(id int references other_owner.t); insert into public.refs_other values (1)"
     out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
     [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "refs_other_id_fkey" && pass "drill: a foreign key into a table missing from the scratch database FAILS" || fail "drill: foreign key into a missing table passed (exit $rc)" "$out"
-    $P -d tonightly_staging -c "drop table public.refs_other" -c "drop schema other_owner cascade"
+    $P -d tonightly_staging -c "set client_min_messages = warning" -c "drop table public.refs_other" -c "drop schema other_owner cascade"
 
     # a drill that could not start is NOTRUN, not FAIL
     out=$(STAGING_DB=no_such_db bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?

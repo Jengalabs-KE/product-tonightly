@@ -85,6 +85,8 @@ bash infra/monitoring/backup-drill.sh --apply --from-latest # the newest real ba
 
 It writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS` or `FAIL`, seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
 
+Accounts: the backup holds our own schemas, not Supabase's `auth` schema. So the drill restores tables and rows first, copies the account ids (the id only, no phone or email) from the restored `public.users` into the scratch `auth.users`, and then restores indexes and foreign keys. A line `filled auth.users (id) from public.users (id): N row(s)` shows it. `STOP: could not fill ...` means a new foreign key points at a table the scratch database does not have: the drill needs a fix, the backup itself may be fine.
+
 If the drill says FAIL, or the health check shows `drill` red:
 1. Read the reason printed on the `STOP:` line and the first `pg_restore` errors.
 2. `tonightly_staging_drill` left behind? Look at it, then drop it by hand: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.

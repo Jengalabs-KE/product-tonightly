@@ -9,10 +9,13 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { isLoop, isOpen } from "../plans/engine";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
-const closed = () => new ApiError(409, "plan_closed", "This plan is decided. Answers are closed.");
+const votesClosed = () => new ApiError(409, "plan_closed", "This plan is decided. Votes are closed.");
+const over = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
+const noLateJoin = () => new ApiError(409, "plan_closed", "This plan is already decided. Ask the organiser.");
 
 interface PlanRow {
   id: string;
@@ -26,12 +29,12 @@ interface PlanRow {
   deadline: Date | null;
   organiser: string | null;
   decidedPitchId: string | null;
-  settings: { anyone_with_link?: boolean; approval_needed?: boolean };
+  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string };
   maxMembers: number;
 }
 interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean }
 
-const OPEN = ["gathering", "voting"];
+const DECIDED = ["locked", "booking", "booked"];
 
 async function loadPlan(tx: Tx, code: string): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -107,7 +110,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   }
 
   // Totals only after this guest's own vote, so the list is not read top-down. An out guest's own
-  // pick is not counted (answer out clears it), so `picked` follows the live row.
+  // pick is not counted and not shown as picked.
   const hasVoted = mineRows.length > 0;
   const cardOpts = opts.map((o) => {
     const mine = mineRows.find((m) => m.pitchId === o.pitchId);
@@ -148,12 +151,15 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
 /** The token header: absent is fine on a read; on a change it must be there. */
 const headerToken = (h: string | undefined): string | null => (h && h.length >= 16 && h.length <= 200 ? h : null);
 
-/** A change: the plan is open and the token is a guest of this plan. Locks the guest row. */
+/**
+ * A change by a guest: the token is a guest of this plan and the plan has not happened. As for a
+ * member (setMyState), in, out and a name stay open after the lock. Locks the guest row.
+ */
 async function asGuest(tx: Tx, code: string, tok: string | null): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code);
   const g = await loadGuest(tx, p.id, tok);
   if (!g) throw badToken();
-  if (!OPEN.includes(p.status)) throw closed();
+  if (p.status === "happened") throw over();
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
 }
@@ -171,7 +177,8 @@ export const guestHandlers: Handlers = {
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
       if (p.settings.anyone_with_link !== true) throw gone();
-      if (!OPEN.includes(p.status)) throw closed();
+      // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
+      if (!isOpen(p.status) && !(isLoop(p) && DECIDED.includes(p.status))) throw p.status === "happened" ? over() : noLateJoin();
       await tx`select 1 from public.plans where id = ${p.id} for update`;
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
@@ -189,6 +196,8 @@ export const guestHandlers: Handlers = {
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
+      // The vote closes at the lock; an RSVP plan never has one.
+      if (!isOpen(p.status) || p.shape === "rsvp") throw votesClosed();
       const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id}`;
       if (!pitch) throw bad("That option is not on this plan.");
       if (p.mode === "simple") {
@@ -214,8 +223,9 @@ export const guestHandlers: Handlers = {
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
-      if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+      // While the vote is open, "out" clears the pick. After the lock the vote rows stay, as for a
+      // member's "Can't make it". Either way an out guest's votes are not counted (see buildCard).
+      if (body.state === "out" && isOpen(p.status)) await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);

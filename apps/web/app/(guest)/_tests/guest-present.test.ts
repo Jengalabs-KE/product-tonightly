@@ -46,9 +46,9 @@ describe("contract checks", () => {
     expect(isGuestCard({})).toBe(false);
     expect(isGuestCard({ planId: "x" })).toBe(false);
   });
-  it("the page offers in, can't, a join or a name only on an open plan, never on a decided one (the API answers 409 plan_closed)", () => {
-    for (const status of ["gathering", "voting"] as const) expect(takesAnswers({ status })).toBe(true);
-    for (const status of ["locked", "booking", "booked", "happened", "cancelled", "expired"] as const) expect(takesAnswers({ status })).toBe(false);
+  it("the page offers in, can't, a join or a name where the API takes them: open and decided plans, not happened or ended ones", () => {
+    for (const status of ["gathering", "voting", "locked", "booking", "booked"] as const) expect(takesAnswers({ status })).toBe(true);
+    for (const status of ["happened", "cancelled", "expired"] as const) expect(takesAnswers({ status })).toBe(false);
   });
   it("only gathering and voting take votes", () => {
     expect(["gathering", "voting"].every((s) => isOpenStatus(s as never))).toBe(true);

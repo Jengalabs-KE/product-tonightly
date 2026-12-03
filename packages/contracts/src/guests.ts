@@ -10,12 +10,17 @@ import type { RouteDef } from "./routes";
  *  - a guest sees only the plan their link or token names; a token of another plan is 401;
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only;
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out; saying "in" again keeps no old pick;
+ *  - while a guest is out their votes do not count (in the totals, "N in" and the winner). While
+ *    the vote is open, answer "out" also clears their pick, so saying "in" again keeps no old pick;
+ *    after the lock the vote rows stay, as for a member's "Can't make it";
+ *  - after the lock (locked, booking, booked) a guest can still say in or out and set a name, and a
+ *    group-loop plan (an RSVP plan is one, locked from the start) takes a late joiner; votes are
+ *    closed, and an RSVP plan never takes one; a happened plan takes no change;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - errors: 404 link_gone (no such link, link reset or switched off, plan ended), 401
- *    guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full.
+ *    guest_token_invalid, 409 plan_closed (a vote after the lock, any change on a happened plan, or
+ *    a join on a decided plan that is not a group-loop plan), 409 plan_full.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 

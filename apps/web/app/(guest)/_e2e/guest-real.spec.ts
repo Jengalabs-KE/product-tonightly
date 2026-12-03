@@ -79,38 +79,47 @@ test.describe("guest page on the real routes (mock off)", () => {
     await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
     await expect(page.getByText("Test Kitchen One")).toBeVisible();
     await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
-    // The real API refuses in/out on a decided plan (409 plan_closed), so the page offers no such button.
-    await expect(page.getByTestId("answers-closed")).toBeVisible();
-    await expect(page.getByRole("button", { name: /I'm coming|I can't make it/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "I'm coming" })).toBeVisible();
   });
 
-  test("a join posted to a locked plan through /guest-api is refused with the closed message", async ({ request }) => {
-    const res = await request.post("/guest-api/REALLOCKED/join", { data: {} });
+  test("a locked RSVP plan: I'm coming joins and answers through the real routes", async ({ page, request }) => {
+    await page.goto("/p/REALRSVP01");
+    await expect(page.getByRole("heading", { name: "You're invited." })).toBeVisible();
+    await page.getByRole("button", { name: "I'm coming" }).click();
+    await expect(page.getByTestId("coming")).toContainText("You're coming");
+    const sent = (await callsOf(request)).filter((c) => c.method !== "GET");
+    expect(sent.map((c) => `${c.method} ${c.path.replace("/guest/plans/REALRSVP01", "")}`)).toEqual(["POST /join", "PUT /answer"]);
+  });
+
+  test("a happened plan says answers are closed and refuses a join with the closed message", async ({ page, request }) => {
+    await page.goto("/p/REALDONE01");
+    await expect(page.getByTestId("answers-closed")).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm coming|I can't make it/ })).toHaveCount(0);
+    const res = await request.post("/guest-api/REALDONE01/join", { data: {} });
     expect(res.status()).toBe(409);
     expect(JSON.stringify(await res.json())).toContain("This plan is locked, so votes are closed.");
   });
 
-  test("a guest who joined before the lock: an answer posted through /guest-api gets the closed message, and the page has no answer buttons", async ({ page, request }) => {
+  test("a guest who joined before the lock: a vote is refused with the closed message, and in or can't still work", async ({ page, request }) => {
     await page.goto("/p/REALROUTE1");
     await page.getByRole("button", { name: /I.m in, Test Kitchen One/ }).click();
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("button", { name: "I can't make it" })).toBeVisible();
     expect((await request.get(`${FAKE}/__lock?code=REALROUTE1`)).ok()).toBe(true);
     // The page's own call, with this browser's token cookie: the API refuses it, and the guest reads why.
-    const res = await page.request.put("/guest-api/REALROUTE1/answer", { data: { state: "out" } });
+    const res = await page.request.put("/guest-api/REALROUTE1/vote", { data: { pitchId: "00000000-0000-4000-8000-000000000002", value: "in" } });
     expect(res.status()).toBe(409);
     const body = await res.json();
     expect(body.error.code).toBe("plan_closed");
     expect(body.error.message).toBe("This plan is locked, so votes are closed.");
-    const sent = (await callsOf(request)).filter((c) => c.path.endsWith("/answer"));
-    expect(sent).toHaveLength(1);
+    const sent = (await callsOf(request)).filter((c) => c.method === "PUT" && c.path.endsWith("/vote") && (c.body as { pitchId: string }).pitchId.endsWith("2"));
     expect(sent[0]!.token).toMatch(/^gst_/);
-    // Opened again, the decided plan offers nothing the API would refuse; the guest is still in.
+    // Opened again, the decided plan has no vote buttons; the guest can still say they can't make it.
     await page.reload();
     await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
-    await expect(page.getByTestId("answers-closed")).toBeVisible();
-    await expect(page.getByRole("button", { name: /I'm coming|I can't make it|^I.m in|Save/ })).toHaveCount(0);
-    await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await expect(page.getByTestId("coming")).toContainText("You can't make it");
   });
 
   test("a full plan says so when a friend taps I'm in", async ({ page }) => {

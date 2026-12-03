@@ -224,7 +224,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
         ) : (
           <p className="pg-sub">{heroMeta(card)}</p>
         )}
-        {/* The API takes in, out, a join or a name only while the plan is gathering or voting; after that the controls would only fail. */}
+        {/* In, out, a join and a name stay open after the lock; a happened plan takes nothing. */}
         {open ? (
           <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
         ) : (

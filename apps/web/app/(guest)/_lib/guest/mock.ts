@@ -4,8 +4,8 @@
  * It keeps the rules the real API keeps: only the SHA-256 of a token is stored; a wrong token is
  * refused even with a good link; names go only to a guest who is in; a vote of In marks the guest
  * as in; in Simple mode an In is the guest's pick and moves between options; the vote is In, Maybe
- * or Pass; locked plans take no votes; and option totals follow GD-10 in the open vote (after your
- * own vote).
+ * or Pass; locked plans take no votes but still take a join, in or out and a name; and option totals
+ * follow GD-10 in the open vote (after your own vote).
  *
  * Codes: FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
  */
@@ -13,6 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type VoteValue } from "./contract";
 import type { GuestBackend } from "./backend";
 import { fail, ok, type Outcome } from "./outcome";
+import { takesAnswers } from "./present";
 
 type Place = { id: string; name: string; meta: string };
 type Seed = { in: number; maybe: number; pass: number };
@@ -24,8 +25,8 @@ type Plan = {
   guests: Map<string, Guest>; // key: token hash
 };
 
-/** In, out, a name and joining follow the API: only while the plan is gathering or voting (a decided plan answers 409 plan_closed). */
-const takesPeople = (s: PlanStatus): boolean => isOpenStatus(s);
+/** In, out, a name and joining follow the API (every mock plan is a group-loop plan): all but a happened or ended plan. */
+const takesPeople = (s: PlanStatus): boolean => takesAnswers({ status: s });
 
 const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 
@@ -43,7 +44,7 @@ function seedWorld(): Map<string, Plan> {
       places: [SAFFRON, LANTERN, KIKO], seeds: { [SAFFRON.id]: { in: 2, maybe: 1, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 1, pass: 1 }, [KIKO.id]: { in: 0, maybe: 0, pass: 2 } }, members: ["Wanjiru", "Brian", "Achieng"], winnerId: null }),
     mk({ code: "LOCKEDPLAN", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 4, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: SAFFRON.id }),
-    mk({ code: "RSVPNIGHT", status: "gathering", mode: "simple", shape: "rsvp", title: "Sunday brunch", area: "Karen", organiser: "Kamau", window: { start: "2026-12-06T08:00:00Z", end: "2026-12-06T11:00:00Z" }, cutoff: null,
+    mk({ code: "RSVPNIGHT", status: "locked", mode: "simple", shape: "rsvp", title: "Sunday brunch", area: "Karen", organiser: "Kamau", window: { start: "2026-12-06T08:00:00Z", end: "2026-12-06T11:00:00Z" }, cutoff: null,
       places: [{ id: "p-thornhill", name: "Thornhill Gardens", meta: "Brunch · KSh 1,500" }], seeds: {}, members: ["Kamau", "Imani"], winnerId: "p-thornhill" }),
   ];
   return new Map(plans.map((p) => [p.code, p]));
@@ -92,7 +93,7 @@ function cardOf(plan: Plan, guest: Guest | null): GuestCard {
       pitchId: p.id, name: p.name, meta: p.meta, photoUrl: null,
       // Simple mode shows how many picked each place (prototype); the open vote only after your own vote (GD-10).
       counts: plan.mode === "simple" || voted ? counts(plan, p.id) : null,
-      mine, picked: plan.mode === "simple" && guest?.pick === p.id,
+      mine, picked: plan.mode === "simple" && guest?.pick === p.id && guest.state !== "out",
     };
   });
   const win = plan.winnerId ? plan.places.find((p) => p.id === plan.winnerId) ?? null : null;
@@ -132,7 +133,8 @@ export function mockBackend(): GuestBackend {
       const { plan, guest } = f.value;
       if (!guest) return fail("bad_token");
       if (!isOpenStatus(plan.status)) return fail("closed");
-      if (plan.shape === "rsvp" || !plan.places.some((p) => p.id === pitchId) || !VOTE_VALUES.includes(value)) return fail("bad_request");
+      if (plan.shape === "rsvp") return fail("closed");
+      if (!plan.places.some((p) => p.id === pitchId) || !VOTE_VALUES.includes(value)) return fail("bad_request");
       if (plan.mode === "simple") {
         if (value !== "in") return fail("bad_request", "In Simple mode you pick one place with I'm in.");
         guest.pick = pitchId;
@@ -149,8 +151,8 @@ export function mockBackend(): GuestBackend {
       if (!guest) return fail("bad_token");
       if (state !== "in" && state !== "out") return fail("bad_request");
       if (!takesPeople(plan.status)) return fail("closed");
-      // The rule (contract.ts): out clears the pick. In again keeps no old pick.
-      if (state === "out") guest.pick = null;
+      // While the vote is open, out clears the pick. After the lock it is kept, and not counted while out.
+      if (state === "out" && isOpenStatus(plan.status)) guest.pick = null;
       guest.state = state;
       return ok(cardOf(plan, guest));
     },

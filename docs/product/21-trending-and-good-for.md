@@ -71,7 +71,7 @@ The shelf only picks which of doc `20`'s windows to read. It does not change the
 | 2 | `take` | A live Take on the item | `takes` | 3 | As 1 |
 | 3 | `rsvp` | A person "in" on a Plan whose result picked the item | `plan_results`, `pitches`, `plan_members` | 4 | As 1 |
 | 4 | `link_out` | A ticket or venue link tap | `events_raw` (`outbound_link_tapped`, `ticket_link_tapped`) | 1 | As 1 |
-| 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the order in one change | One per outside account, outlet or forwarding person per day (doc `19`) |
+| 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the Trending lists in one change. **Only the Trending lists read this signal.** Explore, search and Tilly never do (part 7, "Order in Explore and Tilly") | One per outside account, outlet or forwarding person per day (doc `19`) |
 | 6 | `new_source` | A newly found listing source for an event | `event_sources` | 2 | One per source |
 | 7 | `booking` (**new**, `pbp34`) | A booking that reached `confirmed` | `bookings`, `booking_events` (`to_state = 'confirmed'`) | 4 | One per crew, place and day. A booking with no Plan counts its organiser as a crew of one |
 
@@ -280,7 +280,10 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 Plan section 4d, in doc `20`'s request:
 1. Doc `20`'s hard limits remove items first. A good-for level never brings an item back.
 2. `filters.goodFor` (new, part 10) keeps items with every named tag at Fact, Checked or Strong. With `filters.includeLikely`, Likely items follow, after all the others.
-3. `prefer.goodFor` and `prefer.trending` (new) add a small lift inside doc `20`'s sum, through two new parts in `ranking.explore.weights`: `good_for` and `trend`. The `trend` lift is capped below the gap between two good-for levels, so trending never beats fit.
+3. `prefer.goodFor` and `prefer.trending` (new) add a small lift inside doc `20`'s sum, through two new parts in `ranking.explore.weights`: `good_for` and `trend`.
+   - **Outside buzz never changes this order** (decision 21 lets it change the Trending lists only; doc `20` part 2: "Buzz is shown, not ranked"). The `trend` part is worked out from the **no-buzz score**: the item's 7-day trending score with signal 5 left out and nothing else changed (`ranking.trending_inputs()` returns it as `score_nobuzz`, kept on the entry beside `score`). `trend` = `trend` weight × the item's rank-share on that window's list built from `score_nobuzz` (1.0 for first, falling evenly to 0 for the last; 0 if not on it). The `buzz_weight` setting is not read here, so setting it to 0 or to 5 changes the Trending tab and does not change a single Explore or Tilly order.
+   - `filters.trendingOnly` uses the same no-buzz list, so buzz cannot add or remove an item from an Explore answer either. A card's own `trend` field and "Trending tonight" line still say what the published Trending list says (shown, not ranked).
+   - **The cap is a number.** Starting values in `ranking.explore.weights`: `good_for` 0.12 for Fact or Checked, 0.08 for Strong, 0.04 for Likely (the smallest gap between two levels is 0.04); `trend` at most **0.03**. A setting that puts `trend` at or above the smallest `good_for` gap is refused by the database. So trending never beats fit.
 4. Doc `20`'s mix rule and Tonight rule then apply as written.
 5. Tilly never turns Likely into "good for". It says "may suit" or "not confirmed yet" (`pbp67`).
 
@@ -383,7 +386,7 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | --- | --- | --- |
 | `ranking.trending_lists` (branch `pltrend`) | **Changed.** Adds `window` (`week`, `now`, `tonight`, `weekend`; `week` is the 7-day base list, admin only) and `area_id`. The key becomes window, area, kind and item | `pbp33` |
 | `ranking.trending_entries` (`pltrend`) | **Changed.** Adds `jump_held`. The database refuses auto-publish for a held entry. Ending waits `grace_hours` unless the item ended, sold out or was cancelled | `pbp33` |
-| `ranking.trending_inputs()` (`pltrend`) | **Changed.** Adds signal 7, the aimed facts (Plan date, booking slot) and the per-signal share | `pbp33`, `pbp34` |
+| `ranking.trending_inputs()` (`pltrend`) | **Changed.** Adds signal 7, the aimed facts (Plan date, booking slot), the per-signal share, and a second score without signal 5 (`score_nobuzz`, stored on `trending_entries`) that Explore and Tilly read in place of the main score | `pbp33`, `pbp34`, `pbp49` |
 | `ranking.trending_feed()` (`pltrend`) | **Changed.** Takes a window and an area; returns reason facts for `pbp37` | `pbp33` |
 | `app_config` `ranking.trending_now` (`pltrend`) | **Changed.** Adds `min_people` by stage, `buzz_weight`, `aimed_lift`, `max_signal_share`, `jump_factor`, `grace_hours`, `weights.booking`, and the reason floors of part 4 | `pbp33` |
 | `ranking.full_replies` | **New.** Part 3. Service only | `pbp34` |
@@ -404,7 +407,7 @@ Rows with no migration: `pbp32` (job code; its database half is in `pbp_01`), `p
 | `ranking.goodfor_levels_refresh()` | **New** function: all items, or one | `pbp46` |
 | `ranking.goodfor_events_refresh()` | **New** function | `pbp48` |
 | `ranking.explore()` (doc `20`) | **Changed.** Reads `filters.goodFor`, `filters.includeLikely`, `filters.trendingOnly`, `prefer.goodFor`, `prefer.trending`; returns each item's chips and trend facts | `pbp49` |
-| `app_config` `ranking.explore` (doc `20`) | **Changed.** Adds the `good_for` and `trend` parts to the weights (part 7) | `pbp49` |
+| `app_config` `ranking.explore` (doc `20`) | **Changed.** Adds the `good_for` and `trend` parts to the weights (part 7), with the `trend` cap of 0.03 and a database check that it stays under the smallest `good_for` gap. **Required tests, `pbp49`:** (a) changing, adding or deleting `ranking.buzz_observations` rows, and setting `buzz_weight` to 0 or 5, does not change the order or the set returned by `ranking.explore()` for any request, with `prefer.trending` and `filters.trendingOnly` on, and does change the Trending list; (b) the `trend` lift of any item is at most 0.03 and a setting at or above the smallest `good_for` gap is refused | `pbp49` |
 | Occasion collections (`ranking.feed()`, built) | **Changed.** Read good-for levels instead of raw tag strength | `pbp49` |
 | `handoffs` | **New.** Part 8. The organiser reads their own; only the service writes. The `hard_limits` column is service-only: no read policy, no view, not in the export. **Required tests, `pbp68`:** (a) `GET /handoffs/:handoffId` and `GET /me/data-export` never return `hardLimits`, for a Plan of 2 and of 3 where one member has a faith or diet limit; (b) a hand-off from a Plan never carries `price.under_budget` or any amount taken from a member's private budget, and the booking's frozen reasons and the venue request carry none | `pbp68` |
 | `bookings` | **Changed.** Adds `handoff_id`, `reasons` (the frozen copy) and `occasion_line` | `pbp69` |

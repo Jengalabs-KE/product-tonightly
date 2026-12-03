@@ -47,6 +47,38 @@ describe("B09's queued rows are delivered", () => {
     expect(push.sent.map((m) => m.data)).toEqual([{ notificationId: row!.id, url: `tonightly://plan/${p.id}`, type: "plan_locked" }]);
   });
 
+  it("drain sends a friend's home-safe news by push with the rendered words, not failed as an unknown type", async () => {
+    const amani = await person("Amani");
+    const otieno = await person("Otieno");
+    const p = await plan(amani, { start: at("20:00"), status: "booked", members: [{ person: otieno }] });
+    // 00:40 after tonight's plan: inside quiet hours, but the plan is tonight, so it goes straight out.
+    const { n, push } = notifier(at("00:40", "2027-02-06"));
+    // The row as apps/api's night route queues it (tellCrewHomeSafe): one for each other member.
+    await owner()`insert into public.notifications (user_id, type, payload, created_at)
+                  values (${otieno.id}, 'night_home_safe', ${owner().json({ planId: p.id, memberId: amani.id, firstName: "Amani" })}, ${at("00:39", "2027-02-06")})`;
+    const r = await n.drain(100, { userId: otieno.id });
+    expect(r.outcomes.filter((o) => o.result === "sent")).toHaveLength(1);
+    expect(r.outcomes.filter((o) => o.result === "failed")).toHaveLength(0);
+    const [row] = await rows(otieno.id);
+    expect(row).toMatchObject({ state: "sent", channel: "push", class: "tonight", attempts: 1, lastError: null });
+    expect(row!.content).toEqual({ title: "Home safe", body: "Amani got home safe.", url: `tonightly://plan/${p.id}/directions` });
+    expect(push.sent.map((m) => ({ title: m.title, body: m.body, data: m.data }))).toEqual([
+      { title: "Home safe", body: "Amani got home safe.", data: { notificationId: row!.id, url: `tonightly://plan/${p.id}/directions`, type: "night_home_safe" } },
+    ]);
+  });
+
+  it("a friend's home-safe news for a plan that was called off is dropped as stale, not sent", async () => {
+    const amani = await person("Amani");
+    const otieno = await person("Otieno");
+    const p = await plan(amani, { start: at("20:00"), status: "booked", members: [{ person: otieno }] });
+    await queue({ userId: otieno.id, type: "night_home_safe", payload: { planId: p.id, memberId: amani.id, firstName: "Amani" } }, at("23:30"));
+    await owner()`update public.plans set status = 'cancelled' where id = ${p.id}`;
+    const { n, push } = notifier(at("23:31"));
+    await n.drain(100, { userId: otieno.id });
+    expect((await rows(otieno.id))[0]).toMatchObject({ state: "suppressed", suppressionReason: "stale" });
+    expect(push.sent).toHaveLength(0);
+  });
+
   it("a type the catalogue does not know is marked failed, not retried for ever", async () => {
     const a = await person("Amani");
     await owner()`insert into public.notifications (user_id, type) values (${a.id}, 'test')`;

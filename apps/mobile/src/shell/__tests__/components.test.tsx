@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { TabBar, ThemeProvider } from "@tonightly/ui-native";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { ThemeProvider } from "@tonightly/ui-native";
+import { TABS, TabBar, ThemeProvider as KitV2ThemeProvider, themeColors } from "@tonightly/ui-native/v2";
 import * as Network from "expo-network";
 import { useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -15,6 +16,13 @@ const wrap = (ui: React.ReactNode, theme: "light" | "dark" = "light") => (
     <ThemeProvider theme={theme} fonts="system">{ui}</ThemeProvider>
   </SafeAreaProvider>
 );
+
+/** A colour as jsdom reports it ("rgb(r, g, b)"), from a six-digit hex or from an rgb() string. */
+function rgb(colour: string): string {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour.trim());
+  if (hex) return `rgb(${parseInt(hex[1]!, 16)}, ${parseInt(hex[2]!, 16)}, ${parseInt(hex[3]!, 16)})`;
+  return colour.replace(/\s+/g, "").replace(/,/g, ", ");
+}
 
 function Bomb({ on }: { on: boolean }) {
   if (on) throw new Error("boom");
@@ -52,13 +60,43 @@ describe("shell parts", () => {
     expect(screen.getByTestId("offline-banner").textContent).toContain("You're offline.");
   });
 
-  it("five tabs from the build plan, each a named tab", () => {
-    expect(APP_TABS.map((t) => t.label)).toEqual(["Tonight", "Explore", "Plan", "Activity", "Me"]);
+  it("five decided tabs, read from the v2 kit, each a named tab", () => {
+    // Decision 41: Today, Explore, Plans, Activity, Me. The app takes them from the kit and types none again.
+    expect(APP_TABS.map((t) => t.label)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
+    expect(APP_TABS.map((t) => [t.key, t.label, t.icon])).toEqual(TABS.map((t) => [t.key, t.label, t.icon]));
     const onChange = vi.fn();
-    render(wrap(<TabBar items={APP_TABS} active="tonight" onChange={onChange} />));
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    render(wrap(<TabBar active="today" onChange={onChange} />));
+    expect(screen.getByRole("tablist", { name: "Main" })).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
+    for (const t of APP_TABS) expect(screen.getByRole("tab", { name: t.label }).textContent).toBe(t.label);
+    expect(screen.getByRole("tab", { name: "Today" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("tab", { name: "Activity" }));
     expect(onChange).toHaveBeenCalledWith("activity");
+  });
+
+  it.each(["light", "dark"] as const)("the five tabs read the same in %s, drawn with that theme's colours", (theme) => {
+    render(<KitV2ThemeProvider theme={theme}><TabBar active="plans" /></KitV2ThemeProvider>);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
+    // The label takes its colour from the theme: Cobalt text on the chosen tab, the theme's ink on the rest.
+    const colours = themeColors[theme];
+    const label = (name: string) => within(screen.getByRole("tab", { name })).getByText(name);
+    expect(rgb(getComputedStyle(label("Plans")).color)).toBe(rgb(colours["primary-text"]));
+    expect(rgb(getComputedStyle(label("Today")).color)).toBe(rgb(colours.text));
+    expect(themeColors.light.text).not.toBe(themeColors.dark.text);
+  });
+
+  it("every tab is tall enough to tap: 54 points high, above the 44 point floor", () => {
+    render(<KitV2ThemeProvider theme="light"><TabBar active="today" /></KitV2ThemeProvider>);
+    for (const tab of screen.getAllByRole("tab")) expect(parseFloat(getComputedStyle(tab).height)).toBeGreaterThanOrEqual(44);
+    // Five tabs share the bar: on a 320 point phone each is (320 - 40 margin - 12 padding) / 5 = 53.6 wide.
+    expect((320 - 40 - 12) / TABS.length).toBeGreaterThanOrEqual(44);
+  });
+
+  it("a new-item dot is said aloud, and the chosen tab never shows one", () => {
+    render(<KitV2ThemeProvider theme="light"><TabBar active="today" dots={["plans", "today"]} /></KitV2ThemeProvider>);
+    expect(screen.getByRole("tab", { name: "Plans, new" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Today" })).toBeTruthy();
   });
 
   it("a stub names the workstream that builds the screen", () => {

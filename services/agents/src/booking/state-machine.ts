@@ -124,7 +124,7 @@ export const WITHDRAWABLE: readonly BookingState[] = [
   'send_failed',
 ];
 
-/** What the tracker shows (8.2, third column). */
+/** What the tracker shows (8.2, third column). `confirmed` has two labels: `trackerText` picks the one for a booking. */
 export const TRACKER_TEXT: Record<BookingState, string> = {
   draft: 'Ready to send',
   handed_off: 'Waiting for your answer: did they say yes?',
@@ -142,7 +142,7 @@ export const TRACKER_TEXT: Record<BookingState, string> = {
   counter_offered: 'They can do <time>. Take it?',
   deposit_info: "Amount, payee, the venue's rule",
   human_review: 'Our team is checking',
-  confirmed: "You're booked + code",
+  confirmed: 'Booked with Plansy + code, or Confirmed by you',
   declined: 'Re-plan',
   no_reply: 'Options',
   expired: 'Options',
@@ -544,6 +544,20 @@ export function createBooking(input: {
     route: 'agent',
     selfChecks: 0,
   };
+}
+
+/** The two labels of a confirmed table (8.2; 8.5; plan/12 section 3 "Labels on the card"). */
+export const CONFIRMED_TRACKER_TEXT = {
+  /** The venue said yes to the agent or the desk. */
+  plansy: 'Booked with Plansy + code',
+  /** The organiser's own report (`confirmed_by: user_reported`): no "Booked with Plansy" mark. */
+  self: 'Confirmed by you',
+} as const;
+
+/** What the tracker shows for this booking: the 8.2 text of its state; for `confirmed`, the label of who confirmed. */
+export function trackerText(b: Booking): string {
+  if (b.state !== 'confirmed') return TRACKER_TEXT[b.state];
+  return b.confirmed?.by === 'user_reported' ? CONFIRMED_TRACKER_TEXT.self : CONFIRMED_TRACKER_TEXT.plansy;
 }
 
 /** What the organiser saw on the hold sheet: the request details and the confirm-by time (8.1 row 1). */

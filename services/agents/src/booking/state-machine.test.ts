@@ -21,6 +21,7 @@ import {
   isAllowed,
   next,
   requestApprovalDetails,
+  trackerText,
   type Action,
   type Booking,
   type BookingEvent,
@@ -2424,5 +2425,44 @@ describe('r3 finding 3: a self-route tap on a hold draft leaves no hold behind',
     const k14 = next(c.booking, { type: 'still_on_lapsed', peopleIn: 0 }, eat('2026-12-04T18:00'));
     expect(k14.booking.state).toBe('confirmed');
     expect(sends(k14)).toEqual([]);
+  });
+});
+
+describe('r3 finding 4: the confirmed tracker uses the words of plan/03 8.2, for each confirm source', () => {
+  it('the plan row says "Booked with Plansy" + code, or "Confirmed by you"; the old "You\'re booked" is gone from the table and DESIGN', () => {
+    const plan = readFileSync(fileURLToPath(new URL('../../../../plan/03-ai-and-agents.md', import.meta.url)), 'utf8');
+    const row = plan.split('\n').find((l) => l.startsWith('| `confirmed` |'));
+    expect(row).toContain('"Booked with Plansy" + code, or "Confirmed by you"');
+    expect(TRACKER_TEXT.confirmed).toBe('Booked with Plansy + code, or Confirmed by you');
+    const design = readFileSync(fileURLToPath(new URL('./DESIGN.md', import.meta.url)), 'utf8');
+    const designRow = design.split('\n').find((l) => l.startsWith('| `confirmed` |'));
+    expect(designRow).toContain('"Booked with Plansy" + code, or "Confirmed by you"');
+    expect(design).not.toContain("You're booked");
+    expect(Object.values(TRACKER_TEXT).join('|')).not.toContain("You're booked");
+  });
+
+  it('a venue yes, a desk confirm and a hold confirm show "Booked with Plansy" + code', () => {
+    const venue = bookingIn('confirmed');
+    expect(venue.confirmed!.by).toBe('venue');
+    expect(trackerText(venue)).toBe('Booked with Plansy + code');
+    const desk = ok(next(bookingIn('human_review'), { type: 'desk_confirm' }, at(sent(), 20)));
+    expect(desk.confirmed!.by).toBe('human');
+    expect(trackerText(desk)).toBe('Booked with Plansy + code');
+    expect(trackerText(autoConfirmed())).toBe('Booked with Plansy + code');
+  });
+
+  it('"They said yes" on a self route, and the organiser\'s own report on the agent route, show "Confirmed by you"', () => {
+    const self = ok(next(bookingIn('handed_off'), { type: 'self_answer', answer: 'yes' }, at(sent(), 50)));
+    expect(self.confirmed!.by).toBe('user_reported');
+    expect(trackerText(self)).toBe('Confirmed by you');
+    const otherTime = ok(next(bookingIn('handed_off'), { type: 'self_answer', answer: 'another_time', slot: OFFER }, at(sent(), 50)));
+    expect(trackerText(otherTime)).toBe('Confirmed by you');
+    const reported = ok(next(bookingIn('no_reply'), { type: 'user_reported_confirmed' }, at(sent(), 50)));
+    expect(reported.confirmed!.by).toBe('user_reported');
+    expect(trackerText(reported)).toBe('Confirmed by you');
+  });
+
+  it('every other state shows its 8.2 text unchanged', () => {
+    for (const s of BOOKING_STATES) if (s !== 'confirmed') expect(trackerText(bookingIn(s)), s).toBe(TRACKER_TEXT[s]);
   });
 });

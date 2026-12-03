@@ -89,7 +89,7 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 | `counter_offered` | The venue offered another time. | They can do <time>. Take it? | T13, T17, T20, T27, T32, T37, T41, T59 |
 | `deposit_info` | The venue asks for a deposit. | Amount, payee, the venue's rule | T17, T18, T24, T27, T28, T32, T41, T42, T66 |
 | `human_review` | The desk is reading an unclear reply. | Our team is checking | T17, T32, T41, T42, T43, T44, T45, T67 |
-| `confirmed` | A clear yes, or a hold confirmed, or "They said yes" on a self route. Terminal until changed. | You're booked + code | T23, T35, T46, T47, T48, T78 |
+| `confirmed` | A clear yes, or a hold confirmed, or "They said yes" on a self route. Terminal until changed. | "Booked with Plansy" + code, or "Confirmed by you" (`trackerText`: the second for `confirmed_by: user_reported`) | T23, T35, T46, T47, T48, T78 |
 | `declined` | A clear no. Terminal. | Re-plan | terminal |
 | `no_reply` | 45 minutes with no answer. | Options | T17, T24, T25, T26, T27, T28, T29, T30, T31, T32, T40, T41, T42, T66 |
 | `expired` | Hard stop reached. Terminal. | Options | terminal |

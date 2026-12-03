@@ -48,8 +48,9 @@ async function tellCrewHomeSafe(tx: Tx, planId: string, userId: string) {
   const name = u?.firstName?.replace(/\s+/g, " ").trim().slice(0, 60) || "Someone";
   await tx`insert into public.plan_messages (plan_id, author_id, author_kind, kind, body)
            values (${planId}, ${userId}, 'system', 'home_safe', ${`${name} is home safe.`})`;
+  // The first name goes in the payload so the notify service has its words without another look-up.
   await tx`insert into public.notifications (user_id, type, payload)
-           select user_id, 'night_home_safe', ${tx.json({ planId, memberId: userId })} from public.plan_members
+           select user_id, 'night_home_safe', ${tx.json({ planId, memberId: userId, firstName: name })} from public.plan_members
             where plan_id = ${planId} and join_approved and state <> 'out' and user_id <> ${userId}`;
 }
 

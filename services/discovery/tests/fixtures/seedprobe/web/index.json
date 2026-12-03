@@ -1,0 +1,206 @@
+{
+ "https://blue-note-nbo.example/": {
+  "content_type": "text/html",
+  "file": "blue-note-nbo.html"
+ },
+ "https://blue-note-nbo.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://capital-pub.example/": {
+  "content_type": "text/html",
+  "file": "capital-pub.html"
+ },
+ "https://capital-pub.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\nSitemap: https://capital-pub.example/gigs-sitemap.xml\n"
+ },
+ "https://closed-doors.example/": {
+  "content_type": "text/html",
+  "file": "closed-doors.html"
+ },
+ "https://closed-doors.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nDisallow: /\n"
+ },
+ "https://forbidden-robots.example/": {
+  "content_type": "text/html",
+  "file": "forbidden-robots.html"
+ },
+ "https://forbidden-robots.example/robots.txt": {
+  "content_type": "text/html",
+  "status": 403,
+  "text": "Forbidden"
+ },
+ "https://gallery-cafe.example/": {
+  "content_type": "text/html",
+  "file": "gallery-cafe.html"
+ },
+ "https://gallery-cafe.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://garden-grill.example/": {
+  "content_type": "text/html",
+  "file": "garden-grill.html"
+ },
+ "https://garden-grill.example/robots.txt": {
+  "content_type": "text/plain",
+  "status": 500,
+  "text": "Internal Server Error"
+ },
+ "https://guarded-bar.example/": {
+  "content_type": "text/html",
+  "text": "<html><head><title>Just a moment...</title></head><body>cf-challenge</body></html>"
+ },
+ "https://guarded-bar.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://harbour-grill.example/": {
+  "content_type": "text/html",
+  "file": "harbour-grill.html"
+ },
+ "https://harbour-grill.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://html-robots.example/": {
+  "content_type": "text/html",
+  "file": "html-robots.html"
+ },
+ "https://html-robots.example/robots.txt": {
+  "content_type": "text/html",
+  "text": "<!doctype html><html><head><title>Welcome</title></head><body>Home</body></html>"
+ },
+ "https://kilimani-bistro.example/": {
+  "content_type": "text/html",
+  "file": "kilimani-bistro.html"
+ },
+ "https://kilimani-bistro.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\nSitemap: https://kilimani-bistro.example/sitemap-events.xml\nSitemap: https://kilimani-bistro.example/sitemap-pages.xml\n"
+ },
+ "https://lakeside-terrace.example/": {
+  "content_type": "text/html",
+  "file": "lakeside-terrace.html"
+ },
+ "https://lakeside-terrace.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nDisallow: /whats-on\nSitemap: https://www.google.com/events-sitemap.xml\nSitemap: /sitemap-events.xml\n"
+ },
+ "https://laugh-lane.example/": {
+  "content_type": "text/html",
+  "file": "laugh-lane.html"
+ },
+ "https://laugh-lane.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nDisallow: /admin/\nSitemap: https://laugh-lane.example/events-sitemap.xml\n"
+ },
+ "https://moved-to-sites.example/": {
+  "status": 302,
+  "location": "https://sites.google.com/view/moved-venue"
+ },
+ "https://moved-to-sites.example/robots.txt": {
+  "status": 404
+ },
+ "https://night-owl.example/": {
+  "content_type": "text/html",
+  "file": "night-owl.html"
+ },
+ "https://night-owl.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://old-mill.example/": {
+  "status": 302,
+  "location": "https://www.old-mill.example/"
+ },
+ "https://old-mill.example/robots.txt": {
+  "status": 404
+ },
+ "https://playhouse-theatre.example/": {
+  "content_type": "text/html",
+  "file": "playhouse-theatre.html"
+ },
+ "https://playhouse-theatre.example/robots.txt": {
+  "status": 404
+ },
+ "https://riverside-hall.example/": {
+  "status": 301,
+  "location": "https://www.riverside-hall.example/"
+ },
+ "https://riverside-hall.example/robots.txt": {
+  "status": 301,
+  "location": "https://www.riverside-hall.example/robots.txt"
+ },
+ "https://savanna-lounge.example/": {
+  "content_type": "text/html",
+  "file": "savanna-lounge.html"
+ },
+ "https://savanna-lounge.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://short-link-venue.example/": {
+  "content_type": "text/html",
+  "text": "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed\"></head></html>"
+ },
+ "https://short-link-venue.example/robots.txt": {
+  "status": 301,
+  "location": "https://g.page/robots.txt"
+ },
+ "https://skyline-rooftop.example/": {
+  "content_type": "text/html",
+  "file": "skyline-rooftop.html"
+ },
+ "https://skyline-rooftop.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\n"
+ },
+ "https://urban-kitchen.example/": {
+  "content_type": "text/html",
+  "file": "urban-kitchen.html"
+ },
+ "https://urban-kitchen.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "Sitemap: https://cdn.example-feeds.test/urban-kitchen/event-sitemap.xml\nUser-agent: *\nAllow: /\n"
+ },
+ "https://wine-and-vine.example/": {
+  "content_type": "text/html",
+  "file": "wine-and-vine.html"
+ },
+ "https://wine-and-vine.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nDisallow: /cart/\nSitemap: https://wine-and-vine.example/agenda-sitemap.xml\n"
+ },
+ "https://www.old-mill.example/": {
+  "content_type": "text/html",
+  "text": "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed\"></head></html>"
+ },
+ "https://www.old-mill.example/robots.txt": {
+  "status": 503,
+  "content_type": "text/plain",
+  "text": "Service Unavailable"
+ },
+ "https://www.riverside-hall.example/": {
+  "content_type": "text/html",
+  "file": "riverside-hall.html"
+ },
+ "https://www.riverside-hall.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nAllow: /\nSitemap: https://www.riverside-hall.example/sitemap_events.xml\n"
+ },
+ "https://www.venue-group.example/robots.txt": {
+  "content_type": "text/plain",
+  "text": "User-agent: *\nDisallow: /private/\n"
+ },
+ "https://www.venue-group.example/venue-one": {
+  "content_type": "text/html",
+  "file": "group-venue-one.html"
+ },
+ "https://www.venue-group.example/venue-two": {
+  "content_type": "text/html",
+  "file": "group-venue-two.html"
+ }
+}

@@ -14,6 +14,7 @@
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { holdOffer, venueHeadCount } from "./booking-side";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -415,5 +416,7 @@ export async function loopView(tx: Tx, planId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
+    hold: await holdOffer(tx, loop),
+    venueHeadCount: await venueHeadCount(tx, loop),
   };
 }

@@ -63,6 +63,36 @@ export const LockReason = z.enum([
   "repick_vote",
 ]);
 export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+
+/**
+ * Whether "Ask them to hold a table" may be offered (plan/12 T22, 2.3), and when the hold must be
+ * confirmed (K7). `has_hold` and `hold_tonight` say why not; `confirmBy` is the live hold's K7 when
+ * this Plan already has one.
+ */
+export const HoldOfferReason = z.enum([
+  "offered",
+  "not_open",
+  "has_hold",
+  "hold_tonight",
+  "outside_window",
+  "no_place",
+  "number_not_confirmed",
+]);
+export const HoldOffer = z.object({
+  offered: z.boolean(),
+  reason: HoldOfferReason,
+  confirmBy: IsoTime.nullable(),
+});
+
+/**
+ * The head count against what the venue was given (plan/12 1.4). `needsMessage` is true when they
+ * differ by 2 or more; a change of 1 is told to the venue on arrival.
+ */
+export const VenueHeadCount = z.object({
+  given: z.number().int(),
+  count: z.number().int(),
+  needsMessage: z.boolean(),
+});
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -78,6 +108,10 @@ export const PlanLoop = z.object({
   lockReason: LockReason.nullable(),
   decidedPitchId: Uuid.nullable(),
   slots: z.array(PlanSlot),
+  /** The hold offer and its K7 time. Absent on older servers. */
+  hold: HoldOffer.optional(),
+  /** Null until a table has been asked for. */
+  venueHeadCount: VenueHeadCount.nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -132,6 +166,12 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
+
+/**
+ * "They cancelled on us" and "Problem at the door" (plan/12 T25): the Plan is back to `locked`. The
+ * walk-in places are offered with it, nearest the lost place first.
+ */
+export const TableLostResponse = z.object({ plan: Plan, walkInPlaceIds: z.array(Uuid) });
 
 export const PlanSummary = z.object({
   id: Uuid,

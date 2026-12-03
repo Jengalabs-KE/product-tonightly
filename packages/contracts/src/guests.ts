@@ -21,7 +21,11 @@ import type { RouteDef } from "./routes";
  *    that is still active; an out guest can vote In only (it brings them back);
  *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
  *    the winner) while they are out, and are not shown back as theirs; saying "in" again keeps no
- *    old pick;
+ *    old pick; it clears their time-slot taps too;
+ *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
+ *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
+ *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
+ *    count per slot shows only after the guest's own tap, and counts people who are in;
  *  - a decided plan is read-only (409 plan_closed), except an RSVP plan: it is locked from the
  *    moment it is shared, so join, answer and name keep working while it is locked, booking or
  *    booked. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
@@ -49,6 +53,17 @@ const GuestOption = z.strictObject({
   picked: z.boolean(),
 });
 
+/**
+ * A time slot on a "when?" plan (shapes B and C). `works` is the count of people who are in and said
+ * it works, shown only after the guest's own answer (null before), like the option totals.
+ */
+export const GuestSlot = z.strictObject({
+  slotId: z.string(),
+  startsAt: z.string(),
+  works: Count.nullable(),
+  mine: z.boolean(),
+});
+
 export const GuestCard = z.strictObject({
   planId: z.string(),
   status: GuestStatus,
@@ -68,6 +83,8 @@ export const GuestCard = z.strictObject({
   you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
+  /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
+  slots: z.array(GuestSlot).optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 
@@ -79,6 +96,8 @@ export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card:
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
+/** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
+export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
 
 const r = <const T extends RouteDef>(def: T): T => def;
 
@@ -91,6 +110,9 @@ export const guestRoutes = {
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
+  answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
+    body: GuestSlotsBody, response: GuestCard, status: 200,
+    summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
 } as const;

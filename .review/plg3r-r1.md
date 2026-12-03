@@ -79,5 +79,22 @@ or vendor names in the diff.
     has no `reopen` value, so a reader filtering lock rows sees re-opens as locks. Fix: add `reopen` to the check in a
     later migration, or note the summary text as the way to tell them apart.
 
-Tests: pending (filled in below after the run)
+Tests: not run (database test); typecheck pass
 Verdict: fix needed
+
+## Test runs (this session)
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done. Then `pnpm --filter @tonightly/geo
+  --filter @tonightly/huddle-engine build` (turbo could not start its child processes in this container).
+- `timeout 900 pnpm --filter @tonightly/contracts --filter @tonightly/api typecheck`: pass (both `tsc --noEmit`
+  finished with no error).
+- `apps/api/test/contract/plans-cancel.test.ts`: **not run to a result.** A local database was started (the repo's own
+  database-only start, every migration applied, `tonightly_api_test` built from it). Every test then stopped in the
+  shared `signIn` helper (`otpStart` answered 400 "That value is not allowed.") before any plan code ran:
+  `Test Files  1 failed (1)` / `Tests  17 failed (17)`. Main's own `test/auth/sign-in.test.ts` fails the same way here,
+  so the cause is this container's database setup, not the change. The 15-minute test budget ran out before it was
+  found. This is neither a pass nor a fail of the change.
+- The builder ran this file on the server: `Test Files  8 passed (8)` / `Tests  115 passed (115)` for the brief's list,
+  this file included (hand-over). I read all 17 tests closely instead. They test the real routes and check the database
+  directly. None is weakened. The one wrong test is the re-open from `booked` one (finding 1).
+- GitHub Actions: none run, none changed.

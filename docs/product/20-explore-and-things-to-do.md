@@ -307,3 +307,117 @@ Ages read: "just now" (under 10 minutes), "{n} minutes ago", "{n} hours ago", "y
 - **Buzz never sits beside a warning.** A card marked "Sold out", "Cancelled" or "Not re-checked yet" shows no buzz reason (`buzzAllowedWith`, built).
 - English now. Swahili sentences come with the Swahili copy pass; codes do not change.
 - A new reason needs a code, a sentence here, and a test that builds it from a row.
+
+## 5. Tilly's tool contracts
+
+Tilly's finder stays a **fixed pipeline with code-owned tools**, as built. The model never fetches anything itself. Page text is data. The reading step has no tools and cannot send, book or call a tool; its output must match the schema.
+
+### Rules for every tool
+
+- **Code calls the tools,** in a fixed order. A model may only fill the Explore request and pick which of the top results to re-check.
+- **Every call is logged** in `agent_tool_calls` (tool, run, inputs without free text, outcome, cost), as built.
+- **Every paid step books its cost first,** per person (`private.b28_month_reserve`) and for the company (`private.b28_budget_reserve`), as built. A tripped service means the tool returns `skipped: budget` and Tilly says so.
+- **Every fetch goes through our polite reader** with our own named user agent, robots.txt honoured, the page cache, the host block list and the opt-out lists. If robots.txt or the terms cannot be read, the page is "could not be read" and is not fetched.
+- **Refused hosts:** Google, Instagram, Facebook, TikTok and X pages are never fetched by any tool. A link to one is answered with "I can't open that link. Send a screenshot instead." No log-in, no proxy, no disguised client, no CAPTCHA workaround.
+- **Every result is a card with at least one source.** A card with no source is dropped before sending (test in `pex44`).
+- **The intro line may only state facts that are on the cards.**
+- **A live find is never "Verified"** and never beats a verified item on freshness alone.
+- **Takedowns:** every answer is checked again just before it is sent, as built.
+
+### The order in one Ask
+
+1. **Understand.** Rules (now) or a model (once a key exists) turn the words into an Explore request. One clarifying question only when the window or city cannot be known.
+2. **`read_shared`**, if the person sent a link, screenshot or poster.
+3. **`find_things`** with the request.
+4. **`check_fresh`** on up to 4 of the top results.
+5. **`open_knowledge`**, when the request is about a sight or the store has fewer than 3 good results for a well-known place.
+6. **`social_recent`**, when the request names a business account we hold (after Meta approval).
+7. **`web_search` + `read_page`**, when there are still fewer than 3 good results and the person has live Asks left.
+8. **`queue_find`** for every live find.
+9. **Answer:** at most 8 cards, 3 good ones preferred, with the one-line intro.
+
+### `find_things` (`pex44`)
+
+| | |
+| --- | --- |
+| Does | The one Explore request. Returns places, events and things to do |
+| Input | The Explore request (part 3), with `source: tilly`, `limit` at most 8, and `for` set to `me` or the Plan |
+| Output | The Explore reply (part 3): cards with sources, trust, flags, buzz and reasons |
+| Cost | None (our own database). Counts as one Ask |
+| Time | Under 3 seconds |
+| Never | Takes free text; returns a card with no source; shows a personal reason in a Plan |
+| Fails | Returns `empty` with the closest things; Tilly says "I couldn't find …" and gives them |
+
+### `check_fresh` (`pex45`)
+
+| | |
+| --- | --- |
+| Does | Re-reads the stored source pages of up to 4 results, live |
+| Input | Up to 4 `{ kind, id }` from `find_things` |
+| Reads | Only links already stored for that item (`event_sources`, `place_sources`, `discovery_item_sources`, the activity's sources). Never a new link |
+| Output | For each item: `still_on`, `changed` (with the fields that changed), `sold_out`, `ended`, `not_found`, or `could_not_read`; and the new check time |
+| Writes | One row per page in `discovery_rechecks`, as the discovery re-checks do. A change goes through the normal change rules (`16`) |
+| Cost | Counts against the `pages` service; at most 4 pages per Ask; page cache 6 hours |
+| Time | Under 8 seconds; slower pages are skipped and the card keeps its old check time |
+| Never | Fetches a refused host; follows a link off the stored page |
+
+### `open_knowledge` (`pex46`)
+
+| | |
+| --- | --- |
+| Does | Facts about well-known sights and areas from open sources |
+| Input | A place or area name, or a Wikidata id, and the city |
+| Reads | Wikidata and Wikivoyage through their public APIs (we identify ourselves, stay inside their published limits); OpenStreetMap from our own stored copy (`pex21`), not the live map servers |
+| Output | Facts only: what it is, opening hours where mapped, fees where stated, the official site link, each with its source and licence credit (Wikidata CC0; Wikivoyage CC BY-SA, facts only, no copied text; OpenStreetMap ODbL "© OpenStreetMap contributors") |
+| Writes | A cached answer for 30 days. A new sight goes to `queue_find` |
+| Cost | $0 |
+| Never | Copies article text; treats a Wikivoyage listing as Verified |
+
+### `read_shared` (`pex47`)
+
+| | |
+| --- | --- |
+| Does | Reads what the person shared: a link, a screenshot or a poster |
+| Input | One link, or one uploaded image (through the upload links that exist) |
+| Link | Read by our polite reader: schema.org markup first, then the page text as data. A refused host is not fetched (see above) |
+| Image | Read by a vision model, only once a model key exists. Until then: "I can't read images yet. Paste the link instead." |
+| Output | One candidate place, event or thing to do, as `Unconfirmed`, with the person's share as its source ("Shared by you") |
+| Writes | The candidate through `queue_find`. The image is deleted after reading, as voice notes are |
+| Cost | One page, or one vision call within the person's $0.50 month |
+| Never | Stores faces, names or phone numbers from the image; shows the candidate to anyone else before it passes the queue |
+
+### `social_recent` (`pex50`)
+
+| | |
+| --- | --- |
+| Does | Recent posts of **named business accounts** (venues, promoters) |
+| Input | Up to 3 business account handles from our curated list, matched to the request |
+| Reads | Our stored copy, filled only through the official Instagram API (Business Discovery) after Meta App Review. A refresh of up to 3 accounts per Ask through that API |
+| Output | Facts only (a date, a time, a price, the venue) and the link to each post, with its post time. Never the caption, never the image |
+| Writes | Facts to `queue_find` as `Found` |
+| Cost | Counts against the `social` service |
+| Stage | Off until Meta approval. Until then it returns `skipped: not_enabled` |
+| Never | Reads a personal account, Stories or anything logged in; fetches the Instagram page itself |
+
+### `web_search` + `read_page` (built; live in `pex82`)
+
+| | |
+| --- | --- |
+| Does | Searches the live web, then reads the best 2 to 4 pages |
+| Search | Brave Search API, as built |
+| Read | Our own polite reader, as built (`TILLY_READER=own`) |
+| Limit | 5 live Asks a day per person (founder decision 18); 4 pages per Ask; 15 seconds |
+| Output | Candidates as `Found` or `Unconfirmed`, each with its page link and read time |
+| Never | Reads a refused host (search results on those hosts are dropped before reading) |
+
+### `queue_find` (built)
+
+Sends every live find to the verification queue with its source, fields and confidence. A find from `read_shared` is marked as shared by a person. A request we could not answer becomes a demand signal (parsed request only).
+
+### What a person notices, by stage
+
+| Stage | Tilly can |
+| --- | --- |
+| Now (no keys) | Understand "something to do Saturday afternoon with kids, outdoors, under 1,500" by rules, in English, Swahili and Sheng; answer from the store with `find_things`; re-check the top results with `check_fresh`; add open facts with `open_knowledge`; read a link you paste |
+| After Meta approval | Add what named venues and promoters posted (`social_recent`) |
+| After the search key and a model | Search the live web and read pages, 5 times a day per person; read screenshots and posters |

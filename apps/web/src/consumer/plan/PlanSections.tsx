@@ -9,18 +9,12 @@ import { SITE_URL } from "../lib/config";
 import { clock, dayLabel } from "../lib/format";
 import { wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Chip, ChipRow, Heading, LinkButton, Notice, TextField, TimeRangeSlider } from "./kit";
+import { ActionButton, Card, Chip, ChipRow, LinkButton, Notice, TextField, TimeRangeSlider } from "./kit";
 import { planLinkPath, planTitle, windowText, type Plan } from "./words";
 
-export function Card({ title, id, children, note }: { title: string; id: string; children: React.ReactNode; note?: string }) {
-  return (
-    <section className="plw-card" aria-labelledby={`${id}-h`}>
-      <Heading id={`${id}-h`}>{title}</Heading>
-      {note ? <Text variant="footnote" color="muted" as="p" className="plw-card-note">{note}</Text> : null}
-      <div className="plw-card-body">{children}</div>
-    </section>
-  );
-}
+// Me and Privacy import `Card` from this file. They are outside /plans and still on the old kit,
+// so the card they get is the old one, exactly as it was. Plan files take their card from ./kit.
+export { OldCard as Card } from "./kit";
 
 // ---------- invite ----------
 

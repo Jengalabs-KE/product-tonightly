@@ -8,8 +8,7 @@ import type { ResponseOf } from "@tonightly/contracts";
 import { Button, Icon, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Disc, Heading, LinkButton, Notice, TillyBubble } from "./kit";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, Disc, Heading, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
 import { isOpen, windowText } from "./words";
 

@@ -5,8 +5,7 @@ import type { ResponseOf } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { clock } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, TextField } from "./kit";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, TextField } from "./kit";
 import type { Plan } from "./words";
 
 type Message = ResponseOf<"listMessages">["messages"][number];

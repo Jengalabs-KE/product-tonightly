@@ -5,7 +5,7 @@
 // the v2 variables that .p2 defines. When the v2 kit gains a part, delete its stand-in here.
 import Link from "next/link";
 import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
-import { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "@tonightly/ui-web";
+import { EMPTY_COPY, ERROR_COPY, Text as OldText, type EmptyKind, type ErrorKind } from "@tonightly/ui-web";
 import { EmptyState as KitEmptyState, Icon, Sheet as KitSheet, ThemeProvider, tokens, type IconName, type SheetProps } from "@tonightly/ui-web/v2";
 
 // Parts with real behaviour inside (drag, arrow keys, a ticking clock): kept from the old kit and
@@ -16,6 +16,31 @@ export { Countdown, HuddleVote, RoundVoteButtons, SwipeCard, TimeRangeSlider, ty
 export { EmptyState as HomeEmptyState, PlanCard as HomePlanCard } from "@tonightly/ui-web";
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
+
+/* ---------- cards ---------- */
+
+/** A section of a plan page: a titled card. The heading's id names the section (`<id>-h`). */
+export function Card({ title, id, children, note }: { title: string; id: string; children: ReactNode; note?: string }) {
+  return (
+    <section className="plw-card" aria-labelledby={`${id}-h`}>
+      <Heading id={`${id}-h`}>{title}</Heading>
+      {note ? <p className="t-footnote c-muted plw-card-note">{note}</p> : null}
+      <div className="plw-card-body">{children}</div>
+    </section>
+  );
+}
+
+/** The card as it was before the re-skin, on the old kit. Me and Privacy (outside /plans, where
+ * the v2 styles are not loaded) take their card from PlanSections; this keeps them as they were. */
+export function OldCard({ title, id, children, note }: { title: string; id: string; children: ReactNode; note?: string }) {
+  return (
+    <section className="c-panel-flat" aria-labelledby={`${id}-h`}>
+      <OldText variant="title-3" as="h2" id={`${id}-h`}>{title}</OldText>
+      {note ? <OldText variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{note}</OldText> : null}
+      <div style={{ marginTop: "0.875rem" }}>{children}</div>
+    </section>
+  );
+}
 
 /* ---------------- theme ---------------- */
 

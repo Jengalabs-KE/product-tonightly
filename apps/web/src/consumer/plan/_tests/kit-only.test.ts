@@ -35,7 +35,25 @@ describe("kit-only imports", () => {
   it("kit.tsx is the only file that names the old kit, and only for parts the v2 kit lacks", () => {
     const src = read("kit.tsx");
     const old = [...src.matchAll(/(?:import|export)\s*\{([^}]*)\}\s*from\s+"@tonightly\/ui-web";/g)].flatMap((m) => m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!));
-    expect(old.sort()).toEqual(["Countdown", "EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "PlanCard", "RoundVoteButtons", "SwipeCard", "TimeRangeSlider", "Vote"]);
+    expect(old.sort()).toEqual(["Countdown", "EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "PlanCard", "RoundVoteButtons", "SwipeCard", "Text", "TimeRangeSlider", "Vote"]);
+  });
+
+  it("pages outside /plans that borrow from the plan folder get what they got before", () => {
+    // Me and Privacy import Card from PlanSections; Home imports MyPlansStrip. Neither has the v2
+    // styles, so both must stay on the old kit's parts.
+    const sections = read("PlanSections.tsx");
+    expect(sections).toContain('export { OldCard as Card } from "./kit";');
+    const oldCard = /export function OldCard\([\s\S]*?\n\}/.exec(read("kit.tsx"))![0];
+    expect(oldCard).toContain('className="c-panel-flat"');
+    expect(oldCard).toContain('<OldText variant="title-3" as="h2" id={`${id}-h`}>');
+    expect(oldCard).not.toMatch(/plw-|t-title|Heading/);
+    const strip = read("MyPlansStrip.tsx");
+    expect(strip).toContain('import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";');
+    expect(strip).not.toMatch(/plw-|ui-web\/v2/);
+    // Every other import of the plan folder from outside it is one of the four /plans pages, the
+    // plans layout, or logic (words, deadlineChoices), which did not change.
+    const outside = ["../../../app/(consumer)/me/privacy/_parts/PrivacyScreen.tsx", "../me/Me.tsx", "../me/Privacy.tsx"];
+    for (const f of outside) expect(readFileSync(resolve(dir, f), "utf8")).toMatch(/import \{ Card \} from "(?:@\/src\/consumer|\.\.)\/plan\/PlanSections";/);
   });
 
   it("the plans layout loads v2.css and plan.css, and wraps the routes in the theme", () => {

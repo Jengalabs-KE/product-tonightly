@@ -6,8 +6,7 @@ import Link from "next/link";
 import { LoadingState, Text } from "@tonightly/ui-web/v2";
 import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
-import { ActionButton, Chip, ChipRow, ErrorState, Heading, Notice, SegmentedControl, TextField } from "./kit";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, Chip, ChipRow, ErrorState, Heading, Notice, SegmentedControl, TextField } from "./kit";
 import { calculateSquareUp, type SquareUpReply } from "./squareup-action";
 import { planTitle, type Plan } from "./words";
 

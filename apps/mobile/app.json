@@ -10,11 +10,11 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#2A2140",
     "ios": {
-      "bundleIdentifier": "app.tonightly.dev",
+      "bundleIdentifier": "com.jengalabs.plansy",
       "supportsTablet": true
     },
     "android": {
-      "package": "app.tonightly.dev",
+      "package": "com.jengalabs.plansy",
       "versionCode": 1,
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",

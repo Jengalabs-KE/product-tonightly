@@ -150,7 +150,7 @@ export async function leaveFirstGate(
   answer: boolean | undefined,
   approvalNeeded: boolean,
 ): Promise<{ ask: Question } | { ask?: undefined }> {
-  const [link] = await tx<{ parentId: string | null }[]>`select parent_plan_id from public.plans where id = ${fork.id}`;
+  const [link] = await tx<{ parentId: string | null }[]>`select parent_plan_id as parent_id from public.plans where id = ${fork.id}`;
   if (!link?.parentId) return {};
   const probe = await lockPlanRow(tx, link.parentId, false);
   if (CLOSED.includes(probe.status)) return {};

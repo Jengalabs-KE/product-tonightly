@@ -118,9 +118,18 @@ export const guestAdminHandlers: Handlers = {
       const row = await asOrganiser(tx, params.planId, user.userId);
       const code = linkCode();
       await tx`update public.plans set link_code = ${code}, link_reset_at = now(), updated_at = now() where id = ${row.id}`;
-      // Claims are freed; light guests' tokens are refused by their date (guests/routes).
-      await tx`update public.plan_guests set token_hash = null, joined_via = 'added_by_organiser', reachable = false, updated_at = now()
-                where plan_id = ${row.id} and kind = 'named' and token_hash is not null`;
+      // Claims are freed the way an undo frees them: the next claimant inherits nothing.
+      const claimed = await tx<{ id: string }[]>`
+        select id from public.plan_guests where plan_id = ${row.id} and kind = 'named' and token_hash is not null`;
+      for (const g of claimed) await unclaim(tx, row.id, g.id);
+      // Light guests from before the reset are refused by their date (guests/routes). They stop
+      // counting too, so the same friends rejoining by the new link are not counted twice.
+      const old = tx`select id from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+      await tx`delete from public.votes where plan_id = ${row.id} and guest_id in (${old})`;
+      await tx`delete from public.plan_cants where plan_id = ${row.id} and guest_id in (${old})`;
+      await tx`delete from public.plan_slot_answers where plan_id = ${row.id} and guest_id in (${old})`;
+      await tx`update public.plan_guests set state = 'invited', reachable = false, answered_at = null, updated_at = now()
+                where plan_id = ${row.id} and kind = 'light'`;
       return { linkCode: code };
     })),
 };

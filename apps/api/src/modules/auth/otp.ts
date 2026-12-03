@@ -1,18 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
-import { seedSignInActive } from "../../config";
+import { reviewerCodeFor, seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
 import { ipKey, OTP } from "../../lib/limits";
 import { isFakePhone, toE164 } from "../../lib/phone";
-import { createAccount } from "./accounts";
+import { createAccount, holdsPrivilegedRole } from "./accounts";
 import { startSession } from "./sessions";
 
 function normalise(deps: Deps, phone: string): string {
   const e164 = toE164(phone);
   // The fixture range is for tests and local runs only; in production it is never a real person.
-  if (deps.config.env === "production" && isFakePhone(e164)) throw bad("That phone number doesn't look right.");
+  // The one exception is the store reviewers' number, when that login is switched on.
+  if (deps.config.env === "production" && isFakePhone(e164) && reviewerCodeFor(deps.config, e164) === null)
+    throw bad("That phone number doesn't look right.");
   return e164;
 }
 
@@ -35,8 +37,11 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
     await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
     return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0 };
   }
+  // Store reviewers: one fixed number gets one fixed code and no SMS. Everything else below (limits,
+  // a stored code with its tries and expiry) is the same as for any number.
+  const fixedCode = reviewerCodeFor(deps.config, e164);
   // Only countries we serve (SMS to premium international ranges is the classic way to run up a bill).
-  if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
+  if (!fixedCode && !deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
     throw bad("We can't send codes to numbers in that country yet.");
   await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
   if (ipKey(a.ip) !== ipKey(a.ip, 48)) await deps.limiter.hit(OTP.startPerSite, `ip48:${ipKey(a.ip, 48)}`);
@@ -50,8 +55,9 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
   // Company-wide caps on codes to numbers with no account yet (SMS pumping goes to random numbers).
   // People who already have an account are not held back by them, so filling the cap cannot lock
   // members out. Checked last, so a request refused elsewhere does not use them up. Fails closed.
+  // The reviewer number sends no SMS, so it costs nothing and is left out of them.
   const [known] = await deps.db.service(null, (tx) => tx<{ id: string | null }[]>`select private.user_by_phone(${e164}) as id`);
-  if (!known?.id) {
+  if (!known?.id && !fixedCode) {
     try {
       await deps.limiter.hit(
         [
@@ -66,7 +72,7 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
     }
   }
 
-  const code = sixDigitCode();
+  const code = fixedCode ?? sixDigitCode();
   const codeId = await deps.db.service(null, async (tx) => {
     // A new code replaces any open one for the number.
     await tx`update public.auth_codes set dead_at = now(), updated_at = now()
@@ -77,6 +83,11 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
                      now() + make_interval(secs => ${OTP.codeSeconds}))`;
     return id;
   });
+
+  if (fixedCode) {
+    deps.log.info("reviewer sign-in code opened", { codeId });
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: OTP.resendSeconds };
+  }
 
   let sent = false;
   try {
@@ -142,6 +153,9 @@ export async function verifyOtp(
       const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null }[]>`
         select kind, status, deleted_at from public.users where id = ${userId} for update`;
       if (u!.status === "suspended") throw forbidden("This account is suspended.");
+      // The reviewer's fixed code never opens an account that holds a staff or venue role.
+      if (reviewerCodeFor(deps.config, e164) !== null && (await holdsPrivilegedRole(tx, userId)))
+        throw forbidden("This account can't sign in with a code that is shared with the app stores.");
       // A web guest who signs in from the app becomes a full account with the same number.
       if (u!.kind === "guest" && !a.guestFirstName) {
         await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;

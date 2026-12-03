@@ -3,6 +3,8 @@
  * Local and test runs work with no variables set (the local stack's demo values); staging and
  * production refuse to start with a demo secret or the mock SMS provider.
  */
+import { isFakePhone, toE164 } from "./lib/phone";
+
 export type Env = "local" | "test" | "staging" | "production";
 
 export interface Config {
@@ -43,6 +45,13 @@ export interface Config {
    * It does nothing outside staging, and the API refuses to start with it set in production.
    */
   stagingSeedSignIn: boolean;
+  /**
+   * REVIEWER_LOGIN_PHONE and REVIEWER_LOGIN_CODE: one fixed number and one fixed code for the app
+   * store reviewers, who cannot receive an SMS. Null (off) unless both are set. The number must be
+   * in the reserved fixture range, so it can never be a real person's. The code goes through the
+   * same tries, expiry and limits as any other code, and works for that one number only.
+   */
+  reviewerLogin: { phone: string; code: string } | null;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -62,6 +71,46 @@ function int(v: string | undefined, fallback: number): number {
 export const SEED_SIGNIN_IN_PRODUCTION =
   "refusing to start: STAGING_SEED_SIGNIN is set but TONIGHTLY_ENV is production. " +
   "That switch lets any phone number sign in with no code and is for staging only. Remove it from the production settings.";
+
+export const REVIEWER_LOGIN_HALF_SET =
+  "refusing to start: set both REVIEWER_LOGIN_PHONE and REVIEWER_LOGIN_CODE, or neither. " +
+  "A reviewer login with only one of them set is a mistake, not a switch.";
+export const REVIEWER_PHONE_NOT_FIXTURE =
+  "refusing to start: REVIEWER_LOGIN_PHONE must be a number in the reserved fixture range (+254 000 ...). " +
+  "That range belongs to no operator, so the fixed code can never open a real person's account.";
+export const REVIEWER_CODE_BAD = "refusing to start: REVIEWER_LOGIN_CODE must be 6 digits that are not a run or a repeat (not 123456 or 111111).";
+
+/** Codes anyone would try first. Refused even though the limits make guessing slow. */
+function weakCode(code: string): boolean {
+  return /^(\d)\1{5}$/.test(code) || "0123456789".includes(code) || "9876543210".includes(code);
+}
+
+/** Reads the reviewer login settings. Both unset: off. One set, or a bad value: refuse to start. */
+export function parseReviewerLogin(e: NodeJS.ProcessEnv): Config["reviewerLogin"] {
+  const rawPhone = (e.REVIEWER_LOGIN_PHONE ?? "").trim();
+  const code = (e.REVIEWER_LOGIN_CODE ?? "").trim();
+  if (!rawPhone && !code) return null;
+  if (!rawPhone || !code) throw new Error(REVIEWER_LOGIN_HALF_SET);
+  let phone: string;
+  try {
+    phone = toE164(rawPhone);
+  } catch {
+    throw new Error(REVIEWER_PHONE_NOT_FIXTURE);
+  }
+  const cfg = { phone, code };
+  checkReviewerLogin(cfg);
+  return cfg;
+}
+
+function checkReviewerLogin(r: { phone: string; code: string }): void {
+  if (!isFakePhone(r.phone)) throw new Error(REVIEWER_PHONE_NOT_FIXTURE);
+  if (!/^\d{6}$/.test(r.code) || weakCode(r.code)) throw new Error(REVIEWER_CODE_BAD);
+}
+
+/** The fixed code, if `e164` is exactly the reviewer number and the login is switched on; else null. */
+export function reviewerCodeFor(cfg: Config, e164: string): string | null {
+  return cfg.reviewerLogin && cfg.reviewerLogin.phone === e164 ? cfg.reviewerLogin.code : null;
+}
 
 export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   const env = (e.TONIGHTLY_ENV ?? "local") as Env;
@@ -97,6 +146,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     workerId: e.WORKER_ID ?? `worker-${process.pid}`,
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
+    reviewerLogin: parseReviewerLogin(e),
   };
   checkConfig(cfg);
   return cfg;
@@ -110,6 +160,8 @@ export function seedSignInActive(cfg: Config): boolean {
 /** Refuses demo values outside local and test. */
 export function checkConfig(cfg: Config): void {
   if (cfg.env === "production" && cfg.stagingSeedSignIn) throw new Error(SEED_SIGNIN_IN_PRODUCTION);
+  // A config built in code is held to the same rules as one read from the environment.
+  if (cfg.reviewerLogin) checkReviewerLogin(cfg.reviewerLogin);
   if (cfg.env === "staging" || cfg.env === "production") {
     const problems: string[] = [];
     if (cfg.jwtSecret === LOCAL_JWT_SECRET || cfg.jwtSecret.length < 32) problems.push("SUPABASE_JWT_SECRET");

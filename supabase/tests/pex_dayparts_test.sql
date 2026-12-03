@@ -253,6 +253,47 @@ select throws_ok($$ update public.app_config set value = jsonb_set(value, '{type
                      where scope = 'global' and key = 'explore.time' $$, '23514', null,
                  'settings: a type rule that names another part is refused');
 
+-- A row that names only some parts leaves the others in force (review round 1, finding 1).
+-- The city row from above is put back at the end of this block.
+update public.app_config set value = '{"day_parts": {"sundowner": {"from": "17:30", "to": "19:00"}}}'
+ where scope = 'city:nairobi' and key = 'explore.time';
+select is((select array_agg(w.part order by w.pos) from private.day_part_windows(private.explore_time('nairobi')) w),
+          array['morning', 'afternoon', 'sundowner', 'evening', 'late'], 'one-part city row: all five parts stay in force');
+select is((select w.lo || '-' || w.hi from private.day_part_windows(private.explore_time('nairobi')) w where w.part = 'sundowner'),
+          '1050-1140', 'one-part city row: the named part takes the city''s bounds');
+select is((select w.lo || '-' || w.hi from private.day_part_windows(private.explore_time('nairobi')) w where w.part = 'evening'),
+          '1140-1380', 'one-part city row: the others come from global');
+select ok((select d.day_parts from private.day_parts_from_hours(pg_temp.every_day('00:00-24:00'), 'food', null, 'nairobi') d)
+          @> array['morning', 'afternoon', 'evening'], 'one-part city row: a place open all day still gets the other parts');
+select is(private.day_parts_from_span('2026-12-12 09:00+03', '2026-12-12 12:00+03', 'Africa/Nairobi', 'nairobi'),
+          array['morning'], 'one-part city row: a 09:00 to 12:00 event is morning');
+update public.app_config set value = '{"day_parts": {}}' where scope = 'city:nairobi' and key = 'explore.time';
+select is((select count(*) from private.day_part_windows(private.explore_time('nairobi'))), 5::bigint,
+          'an empty day_parts in a city row leaves the five parts');
+select is((select d.day_parts from private.day_parts_from_hours(pg_temp.every_day('09:00-17:30'), 'culture', 'museum', 'nairobi') d),
+          array['morning', 'afternoon'], 'an empty day_parts in a city row changes no answer');
+insert into public.app_config (scope, key, value)
+values ('country:KE', 'explore.time', '{"day_parts": {"late": {"from": "22:00", "to": "05:00"}}}');
+select is((select count(*) from private.day_part_windows(private.explore_time('nairobi'))), 5::bigint,
+          'one-part country row: all five parts stay in force');
+select is((select w.lo from private.day_part_windows(private.explore_time('nairobi')) w where w.part = 'late'),
+          1320, 'one-part country row: the named part takes the country''s bounds');
+delete from public.app_config where scope = 'country:KE' and key = 'explore.time';
+select throws_ok($$ update public.app_config set value = value - 'day_parts'
+                     where scope = 'global' and key = 'explore.time' $$, '23514', null,
+                 'settings: a global row with no day parts is refused');
+select throws_ok($$ update public.app_config set value = jsonb_set(value, '{day_parts}', '{"late": {"from": "23:00", "to": "05:00"}}')
+                     where scope = 'global' and key = 'explore.time' $$, '23514', null,
+                 'settings: a global row that names fewer than five day parts is refused');
+select throws_ok($$ update public.app_config set value = jsonb_set(value, '{day_parts}', '{}')
+                     where scope = 'global' and key = 'explore.time' $$, '23514', null,
+                 'settings: a global row with empty day parts is refused');
+update public.app_config set value = '{"place_min_minutes": 30, "event_default_minutes": 60,
+         "day_parts": {"morning": {"from": "06:00", "to": "12:00"}, "afternoon": {"from": "12:00", "to": "16:00"},
+                       "sundowner": {"from": "16:00", "to": "19:00"}, "evening": {"from": "19:00", "to": "23:00"},
+                       "late": {"from": "23:00", "to": "05:00"}}}'
+ where scope = 'city:nairobi' and key = 'explore.time';
+
 -- 11. Refresh is idempotent -----------------------------------------------------------------------
 -- The city row above changed the answer for rows written before it. The refresh writes those
 -- rows, and a second run writes none.

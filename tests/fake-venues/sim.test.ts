@@ -361,8 +361,9 @@ describe('the 7 hold scripts over the gateway simulator', () => {
     expect(run.booking.state).toBe('send_failed');
     expect(run.sim.graph.sent).toHaveLength(0);
     expect(run.effects.rows.some((r) => r.action.type === 'offer_self_route')).toBe(true);
-    // The hold tap was spent on the request that was written; the standing approvals were not.
+    // The hold tap was spent on the request that was written and refused; the standing approvals were not touched.
     expect(run.store.outboundRows[0]).toMatchObject({ step: 'request', status: 'failed' });
+    for (const ap of run.approvals.rows.values()) expect(ap.usedAt !== null, ap.action).toBe(ap.action === 'hold_send');
   });
 
   describe('with a test stand-in for the template (until B22 adds it)', () => {

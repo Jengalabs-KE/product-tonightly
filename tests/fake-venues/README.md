@@ -33,8 +33,50 @@ It also checks that no message leaves without an approval and that the venue's w
 replays each `hold` script: a confirmed hold has the confirm and no release, a released one the release note (or the
 cancel wording for K14) under the standing release approval, and a deposit marked paid is never released.
 
-B29 part 2 replays the same scripts over the WhatsApp gateway simulator and scores the reply reader
-against each `expect` (see `services/agents/src/booking/DESIGN.md`).
+## The simulation (B29 part 2)
+
+`sim.test.ts` plays the same 40 scripts, and the 7 hold scripts, end to end over the WhatsApp gateway simulator:
+
+- The organiser's taps go to the booking executor (`services/agents/src/booking/executor.ts`).
+- The executor sends through the gateway's real send layer to its fake Graph API. Nothing reaches a network.
+- The venue's phone answers with signed webhooks: a status a minute after each message (`read` or `delivered`
+  for the request, as `delivery` says; none at all for `none`), and the script's replies. A `button` reply of
+  "Yes" or "No" is a tap on the request's button; other replies are typed text.
+- Webhooks go through the gateway's signature check, parser and de-duplication store.
+- The reply reader (`read-reply.ts`) reads each reply: rules first, then the recorded model answers in
+  `services/agents/src/booking/read-reply.recorded.json`. No live model is called; a reply with no recording
+  fails the test.
+- Timers fire on a fake clock until 8:00pm.
+
+Then it checks each venue's end state, and the gateway's outbox: every message has an approval behind it, nothing
+goes after a STOP, and no booking sends more than 6. It also checks that a repeated webhook and a repeated
+gateway acceptance change nothing.
+
+`sim-gateway.ts` is the adapter between the executor's gateway port and the gateway simulator. The gateway's
+catalogue has no `venue_hold_request` template yet, so the hold scripts run with a stand-in added for that test
+only (and one test shows the gateway refusing a hold without it).
+
+Run it:
+
+```
+pnpm --filter @tonightly/tests exec vitest run fake-venues
+```
+
+See one venue's messages, in time order:
+
+```
+cd tests && SIM_TRANSCRIPT=fv-14 npx vitest run fake-venues/sim.test.ts -t "fv-14 "
+```
+
+The reader is also scored on its own against every `expect` (at least 95%, and every STOP and injection reply
+exactly):
+
+```
+pnpm --filter @tonightly/agents exec vitest run src/booking/read-reply.test.ts
+```
+
+If you add a venue whose reply the rules cannot read, add its model answer to `read-reply.recorded.json` under
+`readerRecordKey(text)`.
 
 ## Adding a venue
 

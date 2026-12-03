@@ -193,6 +193,9 @@ export class BookingExecutor {
     const b = await this.bookingForMessage(ev);
     if (!b) return [];
     const read = await this.ports.reader({ booking: b, messageId: ev.messageId, content: ev.content });
+    const reports = await this.dispatch(b.id, read.event, now);
+    // The inbound row after the step it caused (one transaction in part 3): a step that fails leaves no row, so the
+    // gateway's next delivery of the same message is read again.
     await store.addInbound({
       bookingId: b.id,
       waMessageId: ev.messageId,
@@ -204,7 +207,7 @@ export class BookingExecutor {
       flagged: read.flagged,
       at: now.toISOString(),
     });
-    return this.dispatch(b.id, read.event, now);
+    return reports;
   }
 
   private async bookingForMessage(ev: Extract<GatewayEvent, { kind: 'message' }>): Promise<Booking | null> {

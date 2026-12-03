@@ -6,15 +6,17 @@ These are seven draft emails. They ask partners for a feed or written permission
 
 ## The seven drafts
 
-| # | File | Who it is for |
-| --- | --- | --- |
-| 1 | `01-ticketer.md` | Ticket seller |
-| 2 | `02-ticketer.md` | Ticketing platform |
-| 3 | `03-ticketer.md` | Single venue that sells its own tickets |
-| 4 | `04-ticketer.md` | Promoter that sells through a ticket link |
-| 5 | `05-listing-guide.md` | Nairobi listing guide |
-| 6 | `06-malls.md` | Shopping centre management |
-| 7 | `07-culture-centres.md` | Culture centres and cultural institutes |
+Drafts 1 to 4 go to the plan's four ticketing platforms (`plan/10-cheap-discovery-plan.md`, section 8). Each goes to that company only.
+
+| # | File | Who it is for | What is different, and why |
+| --- | --- | --- | --- |
+| 1 | `01-ticketer.md` | Ticketsasa (ticketing platform) | Feed first. Its terms of use could not be read. |
+| 2 | `02-ticketer.md` | Mookh (ticketing platform) | Feed first. Its terms (v1.0, 20 Feb 2026) bar copying without written consent, so the draft asks for written consent. Mookh's public pages only, never `/api/`. |
+| 3 | `03-ticketer.md` | Quicket (ticketing platform) | Feed first. Its terms of use could not be read. |
+| 4 | `04-ticketer.md` | Hustlesasa (ticketing platform) | Feed only. We could not read its robots file, so we read nothing on its site until there is a partner deal. The draft does not ask to read its pages. |
+| 5 | `05-listing-guide.md` | A Nairobi listing guide | |
+| 6 | `06-malls.md` | A shopping centre's management | An iCal or a monthly email is enough. |
+| 7 | `07-culture-centres.md` | A culture centre or cultural institute | |
 
 ## Sending rule
 

@@ -129,6 +129,18 @@ select is((select day_parts_week from public.places where id = (select id from t
           '{"4": ["sundowner", "evening", "late"]}'::jsonb, 'the same night written on two rows gives the same answer');
 select is((select d.day_parts from private.day_parts_from_hours('{"1": ["12:00-12:30", "16:00-16:30"], "9": ["09:00-17:00"], "2": ["lunch", "25:00-26:00"], "3": "09:00-17:00"}', 'food', 'restaurant') d),
           array['afternoon'], 'two short stretches add up inside one part; rows it cannot read are skipped, not guessed');
+-- The other shape the repo stores (weekday names, start and end as a pair, "special" dates).
+insert into t values ('named', pg_temp.place('Test Named Days Club', 'nightlife', 'dance_club',
+  '{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [["21:00", "04:00"]], "sat": [["21:00", "04:00"]], "sun": [],
+    "special": [{"date": "2026-12-25", "ranges": [], "note": "Closed"}]}'));
+select is((select day_parts_week from public.places where id = (select id from t where name = 'named')),
+          '{"4": ["evening", "late"], "5": ["evening", "late"]}'::jsonb,
+          'hours keyed by weekday name, with start and end as a pair, give the same answer');
+select is((select d.day_parts_week from private.day_parts_from_hours('{"sun": [["0:00", "3:00"]], "wed": [["9:00", "17:30"], ["x", "y"], ["09:00"]]}', 'food', 'restaurant') d),
+          '{"2": ["morning", "afternoon"], "5": ["late"]}'::jsonb,
+          'a time with one hour digit is read; a pair that is not two times is skipped');
+select is(ranking.week_ranges('{"fri": [["21:00", "04:00"]], "6": ["00:00-03:00"]}')::text, '{[7020,7440),[8640,8820)}',
+          'search reads the same two shapes (B25), so "open now" and day parts agree');
 
 -- 7. Time zone ------------------------------------------------------------------------------------
 -- 16:30 to 17:15 UTC. In London that is 16:30 to 17:15 before the clocks change (28 March 2027)
@@ -270,6 +282,11 @@ select is(pg_temp.rows('anon', format('select day_parts, day_parts_week from pub
 select is(pg_temp.try('service', format('update public.places set hours = %L where id = %L', '{"0": ["09:00-12:00"]}', pg_temp.id('P1'))),
           'ok', 'a write with the service key fires the trigger without rights on the helpers');
 select is((select day_parts from public.places where id = pg_temp.id('P1')), array['morning'], 'and the day parts follow');
+select is(pg_temp.try('service', 'select private.day_parts_refresh(''nairobi'')'), 'ok',
+          'the service key can run the refresh from start to end (the nightly job)');
+select is(pg_temp.try('service', 'select private.day_parts_from_span(now(), null, ''Africa/Nairobi'', ''nairobi'')'), 'ok',
+          'and work out an event''s day parts');
+select is(pg_temp.try('carol', 'select private.day_parts_refresh(''nairobi'')'), '42501', 'a signed-in user cannot run the refresh');
 
 select * from finish();
 rollback;

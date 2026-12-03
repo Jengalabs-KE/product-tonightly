@@ -59,10 +59,11 @@ language sql immutable set search_path = '' as $$
   select array['morning', 'afternoon', 'sundowner', 'evening', 'late']
 $$;
 
--- "HH:MM" as minutes from midnight; "24:00" is 1440. Anything else: null.
+-- "HH:MM" (or "H:MM") as minutes from midnight; "24:00" is 1440. Anything else: null.
 create or replace function private.clock_minutes(clock text) returns integer
 language sql immutable set search_path = '' as $$
-  select case when clock ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then substr(clock, 1, 2)::integer * 60 + substr(clock, 4, 2)::integer
+  select case when clock ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+              then split_part(clock, ':', 1)::integer * 60 + split_part(clock, ':', 2)::integer
               when clock = '24:00' then 1440 end
 $$;
 
@@ -177,9 +178,12 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- 3. Places: from opening hours and type ---------------------------------------------------------
--- hours is places.hours: {"0": ["09:00-17:00"], "4": ["18:00-02:00"]}, 0 = Monday. Returns the
--- week ({"0": ["morning", "afternoon"], ...}; a weekday with no part is left out) and the list for
--- all days. Rules:
+-- hours is places.hours, in either shape the repo stores (the same two that search, B25's
+-- ranking.week_ranges, and the apps read): {"0": ["09:00-17:00"], "4": ["18:00-02:00"]} with
+-- 0 = Monday, or {"mon": [["09:00", "17:00"]], ..., "special": [...]}. A weekday named both ways
+-- is read from its name, as search does. "special" (single dates) plays no part in a weekly list.
+-- Returns the week ({"0": ["morning", "afternoon"], ...}, always keyed 0 to 6; a weekday with no
+-- part is left out) and the list for all days. Rules:
 --   * A weekday has a part when the place is open at least place_min_minutes inside it.
 --   * A span past midnight ("18:00-02:00") runs on into the next morning, so it counts for the
 --     weekday it starts on. Hours written on a weekday's own row before the city day starts
@@ -189,19 +193,30 @@ $$;
 --     stretch that opens in it: a bakery open 05:00 to 06:00 is morning, a bar that closes at
 --     06:00 is not.
 --   * Then the type rules take away what makes no sense (a club is never morning).
--- Anything it cannot read (a span that is not HH:MM-HH:MM, a weekday other than 0 to 6) is
--- skipped, never guessed.
+-- Anything it cannot read (a span that is not two clock times, a time past 24:00, a key that is
+-- not a weekday) is skipped, never guessed.
 create or replace function private.day_parts_of_hours(p_hours jsonb, p_category text, p_subcategory text, p_cfg jsonb,
                                                       out day_parts_week jsonb, out day_parts text[])
 language sql immutable set search_path = '' as $$
-  with spans as (
-    select position(d.key in '0123456') - 1 as day,
-           private.clock_minutes(split_part(s.span, '-', 1)) as a,
-           private.clock_minutes(split_part(s.span, '-', 2)) as b
-    from jsonb_each(case when jsonb_typeof(p_hours) = 'object' then p_hours else '{}'::jsonb end) d
-    cross join lateral jsonb_array_elements_text(
-      case when jsonb_typeof(d.value) = 'array' then d.value else '[]'::jsonb end) s(span)
-    where d.key ~ '^[0-6]$' and s.span ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'
+  with days as (
+    select g.day,
+           coalesce(h.week -> (array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])[g.day + 1],
+                    h.week -> g.day::text) as spans
+    from generate_series(0, 6) g(day)
+    cross join (select case when jsonb_typeof(p_hours) = 'object' then p_hours else '{}'::jsonb end as week) h
+  ), spans as (
+    select y.day,
+           private.clock_minutes(case jsonb_typeof(s.item) when 'array' then s.item ->> 0
+                                                           else split_part(s.item #>> '{}', '-', 1) end) as a,
+           private.clock_minutes(case jsonb_typeof(s.item) when 'array' then s.item ->> 1
+                                                           else split_part(s.item #>> '{}', '-', 2) end) as b
+    from days y
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(y.spans) = 'array' then y.spans else '[]'::jsonb end) s(item)
+    where case jsonb_typeof(s.item)
+            when 'array' then jsonb_array_length(s.item) = 2
+            when 'string' then (s.item #>> '{}') ~ '^[0-9]{1,2}:[0-9]{2}-[0-9]{1,2}:[0-9]{2}$'
+            else false end
   ), merged as (
     -- Minutes from Monday 00:00, joined into stretches, and repeated one week back and one week
     -- on so that Sunday night runs into Monday morning.
@@ -366,6 +381,12 @@ begin
      and new.city_id is not distinct from old.city_id
      and new.day_parts is not distinct from old.day_parts
      and new.day_parts_week is not distinct from old.day_parts_week then
+    return new;
+  end if;
+  if new.hours is null then
+    -- Most places in a bulk load: no hours, so no day parts, and no setting to read.
+    new.day_parts_week := '{}'::jsonb;
+    new.day_parts := '{}'::text[];
     return new;
   end if;
   select d.day_parts_week, d.day_parts into calc

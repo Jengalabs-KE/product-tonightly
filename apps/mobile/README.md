@@ -33,9 +33,10 @@ The latest screenshots are in `src/shell/dev/shots/`.
 
 ## Android test build (free)
 
-The app shows the name **Plansy** (home screen, store text, first-open screen, messages). Code names stay
-as they are: package `app.tonightly.dev`, links `tonightly://...`. Renaming either would break the links
-already sent in notifications and WhatsApp messages and the store listing; that is a separate decision.
+The app shows the name **Plansy** (home screen, store text, first-open screen, messages). The app ID is
+`com.jengalabs.plansy` on iOS and Android (Nilay, 3 Dec 2026); it becomes permanent at the first store
+upload. Links stay `tonightly://...`: renaming the scheme would break the links already sent in
+notifications and WhatsApp messages. Nothing is uploaded to a store yet.
 
 ### Settings for a build
 
@@ -91,7 +92,7 @@ Expo's machines (still needs the login, uses no build allowance).
 
 ```bash
 cd apps/mobile
-npx expo config --type public --json                  # name Plansy, scheme tonightly, package app.tonightly.dev
+npx expo config --type public --json                  # name Plansy, scheme tonightly, package com.jengalabs.plansy
 npx expo prebuild --platform android --no-install     # then read android/app/src/main/AndroidManifest.xml
                                                       # and res/values/strings.xml (app_name Plansy); delete android/
 EXPO_PUBLIC_API_URL=https://staging-api.example.invalid npx expo export --platform android --output-dir /tmp/b36

@@ -370,7 +370,13 @@ def cmd_load(args: argparse.Namespace) -> int:
               "before loading places. Nothing was written.", file=sys.stderr)
         return 2
 
-    city_id, created = _register(db_url, pack)
+    try:
+        city_id, created = _register(db_url, pack)
+    except psycopg.errors.ExclusionViolation as exc:
+        # The database refuses a box that overlaps or touches another city's box.
+        reason = (exc.diag.message_primary or str(exc)).strip().splitlines()[0]
+        print(f"error: {reason}. Nothing was written.", file=sys.stderr)
+        return 2
     print(f"City {pack.id}: {'registered (launched = false)' if created else 'already in the database, left as it is'} "
           f"[{city_id}]")
     print(_write_config(pack, config_dir))

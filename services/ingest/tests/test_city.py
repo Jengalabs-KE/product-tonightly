@@ -247,6 +247,22 @@ def test_config_never_overwritten(live, capsys, tmp_path):
     assert path.read_bytes() == before
 
 
+def test_refused_box_gives_one_error_line_and_writes_nothing(live, monkeypatch, capsys, tmp_path):
+    def refuse(db_url, pack):
+        raise psycopg.errors.ExclusionViolation("city box for mombasa overlaps or touches the box of city other")
+
+    monkeypatch.setattr(city, "_register", refuse)
+    config_dir = tmp_path / "cities"
+    args = ["load", "--city", "mombasa", "--config-dir", str(config_dir), "--db-url", "postgres://x"]
+    assert city.main(args) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.strip().splitlines()) == 1
+    assert "overlaps or touches the box of city other" in captured.err
+    assert not config_dir.exists()
+    assert live["places"] == []
+
+
 def test_no_database_url(live, capsys, tmp_path):
     config_dir = tmp_path / "cities"
     assert city.main(["load", "--city", "mombasa", "--config-dir", str(config_dir)]) == 2
@@ -374,6 +390,19 @@ def test_fixtures_are_made_up():
     assert names and all(n.startswith(("Fixture ", "The Fixture ")) for n in names)
     # The empty config holds no link, phone or person.
     assert "http" not in city.render_discovery_config(city.load_pack("mombasa"))
+
+
+def test_migration_refuses_overlap_and_orders_the_place_choice():
+    sql = MIGRATION.read_text()
+    assert "create or replace function private.city_bbox_no_overlap()" in sql
+    assert "before insert or update of bbox on public.cities" in sql
+    assert "extensions.st_intersects(c.bbox, new.bbox)" in sql
+    assert "pg_advisory_xact_lock" in sql
+    assert "errcode = '23P01'" in sql
+    assert "revoke execute on function private.city_bbox_no_overlap() from public, anon, authenticated;" in sql
+    place_fn = sql.split("create or replace function private.place_set_city_area()", 1)[1].split("end $$;", 1)[0]
+    assert "order by c.slug limit 1" in place_fn
+    assert "order by a.priority limit 1" in place_fn
 
 
 def test_migration_shape():

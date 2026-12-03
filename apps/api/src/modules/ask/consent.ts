@@ -15,6 +15,8 @@ import { latestConsent } from "../consents/routes";
 const WHERE = "Settings > Privacy > Permissions";
 
 export const AI_OFF_NOTE = `AI is off for your Asks, so this answer comes from our own listings only. You can turn it on in ${WHERE}.`;
+/** For a visitor with no account: there is nowhere to record a yes, so the way to AI is to sign in. */
+export const AI_OFF_SIGNED_OUT = "Sign in to let Tilly use AI and search the web too. These answers come from our own listings.";
 export const AI_OFF_VOICE = `Voice notes need AI to turn them into text. Turn it on in ${WHERE}, or type your Ask.`;
 export const AI_OFF_PICKS = `AI is off for your account, so Tilly can't pick for this Plan. Turn it on in ${WHERE}, or pitch your own.`;
 

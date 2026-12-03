@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { classifyKey } from "../../../../../../services/agents/src/finder/classify";
 import { fakeIp, tomorrowEvening } from "../../../../test/helpers";
 import type { RecordingSet } from "../agents";
-import { AI_OFF_NOTE, AI_OFF_PICKS, AI_OFF_VOICE } from "../consent";
+import { AI_OFF_NOTE, AI_OFF_PICKS, AI_OFF_SIGNED_OUT, AI_OFF_VOICE } from "../consent";
 import { answerAi, ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
@@ -53,6 +53,7 @@ describe("no yes on record: an Ask makes no model call", () => {
     const r = await ask(env, { ip: fakeIp(), deviceId: `dev-${crypto.randomUUID()}` }, { text: ROOFTOP });
     expect(r.status).toBe(200);
     expect(r.lines.at(-1)!.type).toBe("answer");
+    expect(answerOf(r).notes).toContain(AI_OFF_SIGNED_OUT);
     expect(env.model.calls).toHaveLength(0);
   });
 

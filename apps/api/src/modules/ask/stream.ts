@@ -22,7 +22,7 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
-import { AI_OFF_NOTE, AI_OFF_VOICE, hasAiConsent } from "./consent";
+import { AI_OFF_NOTE, AI_OFF_SIGNED_OUT, AI_OFF_VOICE, hasAiConsent } from "./consent";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
@@ -206,7 +206,10 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         });
         await Promise.all(events);
         // Say why the answer is from our listings only, in the answer's own notes.
-        if (!aiOk && "notes" in answer && Array.isArray(answer.notes)) answer.notes = [AI_OFF_NOTE, ...answer.notes.filter((n) => n !== AI_OFF_NOTE)];
+        if (!aiOk && "notes" in answer && Array.isArray(answer.notes)) {
+          const why = asker.user.signedIn ? AI_OFF_NOTE : AI_OFF_SIGNED_OUT;
+          answer.notes = [why, ...answer.notes.filter((n) => n !== why)];
+        }
         await recordRun(deps, asker, answer, text, body.mode === "voice" ? "ask_voice" : body.followUpOf ? "ask_follow_up" : "ask_text", sttCost).catch((e: Error) =>
           deps.log.error("ask run not recorded", { error: e.message.slice(0, 200) }),
         );

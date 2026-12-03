@@ -26,3 +26,9 @@ export {
   SAMPLE_BIG_CHALLENGE, SAMPLE_BOARD, SAMPLE_CHALLENGES, SAMPLE_CHALLENGES_DONE, SAMPLE_DROP_OPEN, SAMPLE_DROP_WRAPPED, SAMPLE_FRIENDS_OUT, SAMPLE_LEVEL,
   SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,
 } from "./playSample";
+export {
+  ExploreCard, cardReasons, cardTag,
+  type ExploreCardBuzz, type ExploreCardKind, type ExploreCardProps, type ExploreCardSocial, type ExploreCardTag, type ExploreCardWarning,
+} from "./exploreCard";
+export { exploreCardStories } from "./exploreCardStories";
+export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";

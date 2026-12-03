@@ -20,9 +20,20 @@ Majors: 4
 11. [low] apps/api/src/modules/plans/guests-admin.ts:121 `link_reset_at = now()` is the reset transaction's start time, taken before it waits for the plan lock. A guest whose join commits between that start and the lock keeps a working token although they joined through the old link. Harmless in practice. Fix: set `link_reset_at = clock_timestamp()` after the plan row is locked.
 12. [low] apps/api/src/modules/plans/guests-admin.ts:116-125 The reset changes `link_code` but not `plans.keycode`, so a member can still join with the old keycode (the builder named this). Fix: reset the keycode too, or say in the spec that 1.10's reset covers the link only.
 13. [low] packages/contracts/src/guests.ts:100 `PlanGuest.guestId` is `z.string()`; every other id in the file is a UUID. Fix: use `Uuid`.
-Tests: pending
+Tests: pass
 DB tests: pending
 Verdict: fix needed
+
+## Tests run (detached worktree of `59a7b13e`, no database)
+
+- `pnpm install --frozen-lockfile`, then built `@tonightly/geo` and `@tonightly/huddle-engine` (the API imports them).
+- `packages/contracts`: `npx vitest run test/guests.test.ts`: 1 file passed, 4 tests passed.
+- `apps/api`: `TEST_DB_REUSE=1 npx vitest run test/route-table.test.ts test/coverage.test.ts test/guests/window.test.ts`:
+  3 files passed, 12 tests passed. (`TEST_DB_REUSE=1` skips the global setup that starts a database, as the builder did.)
+- DB tests pending, not run and not claimed: `test/contract/plans-guests.test.ts`, `test/contract/plans-lifecycle.test.ts`,
+  `test/guests/guest-routes.test.ts`, `test/guests/guest-rules.test.ts`.
+
+`Tests: pass` covers only the targeted no-DB set. A clean review still needs the DB tests to run on the server.
 
 ## Round 1 was earned (decision 144 (6))
 

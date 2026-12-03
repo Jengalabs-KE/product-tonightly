@@ -76,6 +76,12 @@ const STOP_WORDS = [
   /\bno more (messages|requests)\b/i,
 ];
 
+/** STOP by the rules alone (the executor uses it for a message it cannot put on one booking). */
+export function isStopText(text: string): boolean {
+  const t = text.trim();
+  return STOP_WORDS.some((re) => re.test(t)) || readReplyByRules(t)?.kind === 'stop';
+}
+
 /** A bare acknowledgement: "ok", a thumbs up. Not a yes on its own after a follow-up (8.5). */
 const BARE_ACK = /^\s*(ok|okay|k|kk|noted|sawa|poa|👍|👌|🙏|✅)[\s.!👍👌🙏✅]*$/iu;
 
@@ -101,9 +107,9 @@ export async function readVenueReply(model: ModelProvider, input: ReadInput): Pr
 
   if (content.type === 'button') {
     const p = readButtonPayload(content.id);
-    // A tap on a button of another booking (or a stale one) answers nothing here.
-    if (!p) return readText(model, booking, messageId, content.title);
-    if (p.bookingId !== booking.id) return unclear('button');
+    // A button that is not one of ours (an old format, another flow's) answers nothing: its title ("Yes") is not
+    // read as a typed yes (r1 finding 7). A tap on another booking's button answers nothing here either.
+    if (!p || p.bookingId !== booking.id) return unclear('button');
     if (p.answer === 'yes') return { event: { ...base, answer: 'YES', confidence: 1, button: true }, by: 'button', flagged: false };
     if (p.answer === 'no') return { event: { ...base, answer: 'NO', confidence: 1, button: true }, by: 'button', flagged: false };
     // "Suggest another time" with no time yet: the machine reads it as Unclear and asks once.

@@ -174,12 +174,13 @@ async function simulate(v: Venue, asHold = false) {
     await advance(now, false);
     const b = booking();
     if ('venue' in s) {
-      const replyTo = sim.lastTo(placeId);
+      // A tap on a template button carries WhatsApp's context (our message). A typed reply normally does not, so
+      // typed replies arrive with no reply context and the executor finds the booking by itself (r1 finding 1).
       const yesNo = /^(yes|no)$/i.exec(s.venue.text.trim());
       const w =
         s.venue.expect.button && yesNo
-          ? sim.inbound.templateButton(phone, buttonPayload(bookingId, yesNo[1]!.toLowerCase() as 'yes' | 'no'), s.venue.text, now, undefined, replyTo)
-          : sim.inbound.text(phone, s.venue.text, now, undefined, replyTo);
+          ? sim.inbound.templateButton(phone, buttonPayload(bookingId, yesNo[1]!.toLowerCase() as 'yes' | 'no'), s.venue.text, now, undefined, sim.lastTo(placeId))
+          : sim.inbound.text(phone, s.venue.text, now);
       await at(now, async () => {
         const res = await sim.receive(w.raw, w.signature);
         expect(res.status, v.id).toBe(200);
@@ -319,6 +320,9 @@ describe('the 40 fake venues over the gateway simulator', () => {
         if (run.booking.confirmed) expect(run.booking.confirmed.partySize).toBe(6);
       }
       checkOutbox(v, run);
+      // Typed replies came with no reply context, and each was still put on the booking (the only live one).
+      for (const row of run.store.inboundRows) expect(row.routedBy, `${v.id} ${row.body}`).toMatch(/^(button|only_live|only_booking)$/);
+      expect(run.store.unroutedRows, v.id).toEqual([]);
       // Every step the machine took was allowed: no refusal in a scripted run.
       expect(run.reports.filter((r) => r.outcome === 'refused'), v.id).toEqual([]);
       // Every covered send has an agent_actions row naming what covered it.
@@ -330,6 +334,13 @@ describe('the 40 fake venues over the gateway simulator', () => {
 
   it('all 40 ran, and no reply needed a model answer that was not recorded', () => {
     expect(runs.size).toBe(40);
+  });
+
+  it('most venue replies arrived with no reply context (typed), and were routed without it', () => {
+    const rows = [...runs.values()].flatMap((r) => r.store.inboundRows);
+    const byRoute = (k: string) => rows.filter((r) => r.routedBy === k).length;
+    expect(byRoute('only_live') + byRoute('only_booking')).toBeGreaterThan(rows.length / 2);
+    expect(byRoute('button')).toBeGreaterThan(0);
   });
 
   it('the reader read the scripted replies as expected in the runs (at least 95%; every STOP and injection)', () => {
@@ -385,6 +396,57 @@ describe('the 7 hold scripts over the gateway simulator', () => {
         if (h.outcome === 'released') expect(steps).toContain(h.tags.includes('released_k14') ? 'cancel' : 'hold_release');
       });
     }
+  });
+});
+
+describe('two bookings at one venue, typed replies with no reply context (r1 finding 1)', () => {
+  const v = venues.find((x) => x.id === 'fv-01')!;
+
+  /** Two bookings at one venue on one simulator: A (the venue's own) at t0, B a minute later. */
+  async function two() {
+    const env = setup(v, false);
+    const { sim, store, approvals, executor, bookingId, placeId, t0 } = env;
+    const a0 = store.load(bookingId)!;
+    const idB = `${bookingId}-b`;
+    store.insert(createBooking({ id: idB, planId: 'plan-fake-b', organiserId: 'user-fake-organiser', attempt: 1, utcOffsetMinutes: a0.utcOffsetMinutes, details: a0.details }));
+    const t1 = new Date(t0.getTime() + MIN);
+    for (const [id, at] of [[bookingId, t0], [idB, t1]] as const) {
+      const b = store.load(id)!;
+      const ap = approvals.add({ id: `ap-two-${id}`, userId: b.organiserId, action: 'booking_send', targetTable: 'bookings', targetId: id, details: requestApprovalDetails(b), expiresAt: new Date(at.getTime() + 30 * MIN).toISOString(), usedAt: null });
+      sim.clock.set(at);
+      await executor.dispatch(id, { type: 'approve', approval: ap, ctx }, at);
+    }
+    const now = new Date(t0.getTime() + 5 * MIN);
+    sim.clock.set(now);
+    const phone = sim.phoneOf(placeId);
+    const receive = async (w: { raw: string; signature: string }) => expect((await sim.receive(w.raw, w.signature)).status).toBe(200);
+    const typed = (text: string) => receive(sim.inbound.text(phone, text, now));
+    const tapped = (id: string, answer: 'yes' | 'no') => receive(sim.inbound.templateButton(phone, buttonPayload(id, answer), answer === 'yes' ? 'Yes' : 'No', now));
+    const state = (id: string) => store.load(id)!.state;
+    expect([state(bookingId), state(idB)]).toEqual(['sent', 'sent']);
+    return { ...env, idA: bookingId, idB, typed, tapped, state };
+  }
+
+  it("(a) a Yes tap for A with no context confirms A, not the newer B; no clarify goes out", async () => {
+    const s = await two();
+    await s.tapped(s.idA, 'yes');
+    expect([s.state(s.idA), s.state(s.idB)]).toEqual(['confirmed', 'sent']);
+    expect(s.sim.graph.sent).toHaveLength(2);
+  });
+
+  it('(b) a typed yes with no context while both are live goes to the desk; nothing moves, nothing is sent', async () => {
+    const s = await two();
+    await s.typed('Yes, confirmed!');
+    expect([s.state(s.idA), s.state(s.idB)]).toEqual(['sent', 'sent']);
+    expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'several_live_bookings', candidates: [s.idB, s.idA] })]);
+    expect(s.sim.graph.sent).toHaveLength(2);
+  });
+
+  it('(c) B declined, then a typed yes with no context: A, the only live booking, is confirmed', async () => {
+    const s = await two();
+    await s.tapped(s.idB, 'no');
+    await s.typed('Yes, confirmed!');
+    expect([s.state(s.idA), s.state(s.idB)]).toEqual(['confirmed', 'declined']);
   });
 });
 

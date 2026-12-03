@@ -226,6 +226,121 @@ describe('repeats change nothing', () => {
   });
 });
 
+describe('which booking a venue message is for (r1 finding 1: two bookings at one place, no reply context)', () => {
+  /** A at t0 and B a minute later, both at place-ex, both with the request out (A's is wamid.T1, B's wamid.T2). */
+  async function twoBookings() {
+    const s = setup();
+    await s.approve();
+    const b2 = createBooking({ id: 'bk-ex-2', planId: 'plan-ex-2', organiserId: 'user-ex', attempt: 1, details: s.b.details });
+    s.store.insert(b2);
+    const t1 = new Date(t0.getTime() + MIN);
+    const ap2 = s.approvals.add({ id: 'ap-ex-b2', userId: 'user-ex', action: 'booking_send', targetTable: 'bookings', targetId: b2.id, details: requestApprovalDetails(b2), expiresAt: new Date(t0.getTime() + 30 * MIN).toISOString(), usedAt: null });
+    await s.executor.dispatch(b2.id, { type: 'approve', approval: ap2, ctx: s.ctx }, t1);
+    const A = () => s.store.load('bk-ex-1')!;
+    const B = () => s.store.load('bk-ex-2')!;
+    expect([A().state, B().state]).toEqual(['sent', 'sent']);
+    expect(s.gateway.sent.map((x) => x.key)).toEqual([A().requestKey, B().requestKey]);
+    const at = new Date(t0.getTime() + 5 * MIN);
+    const typed = (id: string, text: string, replyTo?: string) => s.executor.onGatewayEvent({ kind: 'message', messageId: id, placeId: 'place-ex', ...(replyTo ? { replyTo } : {}), content: { type: 'text', text } }, at, text);
+    const button = (id: string, payload: string, placeId = 'place-ex') => s.executor.onGatewayEvent({ kind: 'message', messageId: id, placeId, content: { type: 'button', id: payload, title: 'Yes' } }, at, 'Yes');
+    return { ...s, A, B, at, typed, button };
+  }
+
+  it("(a) a Yes tap with A's payload and no reply context confirms A; B is untouched and nothing is sent", async () => {
+    const s = await twoBookings();
+    const vB = s.B().version;
+    await s.button('wamid.INa', 'v1:bk:bk-ex-1:yes');
+    expect(s.A().state).toBe('confirmed');
+    expect(s.B()).toMatchObject({ state: 'sent', version: vB });
+    expect(s.gateway.sent.map((x) => x.step)).toEqual(['request', 'request']);
+    expect(s.store.inboundRows).toEqual([expect.objectContaining({ bookingId: 'bk-ex-1', parsedAnswer: 'YES', by: 'button', routedBy: 'button' })]);
+  });
+
+  it('(b) a typed yes with no reply context and two live bookings is not guessed: it goes to the desk, nothing moves', async () => {
+    const s = await twoBookings();
+    const [vA, vB] = [s.A().version, s.B().version];
+    expect(await s.typed('wamid.INb', 'Yes, confirmed!')).toEqual([]);
+    expect([s.A().version, s.B().version]).toEqual([vA, vB]);
+    expect(s.gateway.sent).toHaveLength(2);
+    expect(s.store.inboundRows).toEqual([]);
+    expect(s.store.unroutedRows).toEqual([expect.objectContaining({ waMessageId: 'wamid.INb', placeId: 'place-ex', reason: 'several_live_bookings', candidates: ['bk-ex-2', 'bk-ex-1'], appliedTo: [], body: 'Yes, confirmed!' })]);
+    // A redelivery does not make a second desk item.
+    expect(await s.typed('wamid.INb', 'Yes, confirmed!')).toEqual([]);
+    expect(s.store.unroutedRows).toHaveLength(1);
+    // The desk picks A: it is read for A and applied there.
+    await s.executor.deliverTo('bk-ex-1', { kind: 'message', messageId: 'wamid.INb', placeId: 'place-ex', content: s.store.unroutedRows[0]!.content }, s.at, 'Yes, confirmed!');
+    expect(s.A().state).toBe('confirmed');
+    expect(s.B().state).toBe('sent');
+    expect(s.store.inboundRows).toEqual([expect.objectContaining({ bookingId: 'bk-ex-1', parsedAnswer: 'YES', routedBy: 'desk' })]);
+  });
+
+  it('(c) B declined, then a typed yes with no context: it is for the only live booking, A', async () => {
+    const s = await twoBookings();
+    await s.button('wamid.INc1', 'v1:bk:bk-ex-2:no');
+    expect(s.B().state).toBe('declined');
+    await s.typed('wamid.INc2', 'Yes, confirmed!');
+    expect(s.A().state).toBe('confirmed');
+    expect(s.store.inboundRows.map((r) => [r.bookingId, r.parsedAnswer, r.routedBy])).toEqual([
+      ['bk-ex-2', 'NO', 'button'],
+      ['bk-ex-1', 'YES', 'only_live'],
+    ]);
+  });
+
+  it("a typed reply that quotes B's request goes to B", async () => {
+    const s = await twoBookings();
+    await s.typed('wamid.INd', 'Yes, confirmed!', s.store.outbound(s.B().requestKey!)!.waMessageId!);
+    expect([s.A().state, s.B().state]).toEqual(['sent', 'confirmed']);
+    expect(s.store.inboundRows[0]).toMatchObject({ bookingId: 'bk-ex-2', routedBy: 'reply_to' });
+  });
+
+  it('a STOP with no context is honoured on every live booking at the place at once', async () => {
+    const s = await twoBookings();
+    await s.typed('wamid.INe', 'STOP');
+    expect([s.A().state, s.B().state]).toEqual(['venue_opted_out', 'venue_opted_out']);
+    expect(s.store.unroutedRows[0]).toMatchObject({ reason: 'several_live_bookings', appliedTo: ['bk-ex-2', 'bk-ex-1'] });
+    expect(s.effects.rows.filter((r) => r.action.type === 'record_opt_out').map((r) => r.bookingId).sort()).toEqual(['bk-ex-1', 'bk-ex-2']);
+    expect(s.gateway.sent).toHaveLength(2);
+  });
+
+  it("a button naming a booking at another place, or a reply context to another place's message, moves nothing", async () => {
+    const s = await twoBookings();
+    const [vA, vB] = [s.A().version, s.B().version];
+    await s.button('wamid.INf1', 'v1:bk:bk-ex-1:yes', 'place-other');
+    await s.button('wamid.INf2', 'v1:bk:bk-unknown:yes');
+    expect([s.A().version, s.B().version]).toEqual([vA, vB]);
+    expect(s.store.unroutedRows.map((r) => r.reason)).toEqual(['not_this_place', 'not_this_place']);
+  });
+
+  it('an old-format button with no booking in it is routed like a typed reply, and read as Unclear (r1 finding 7)', async () => {
+    const s = setup();
+    await s.approve();
+    await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INg', placeId: 'place-ex', content: { type: 'button', id: 'v1:plan:xyz:join', title: 'Yes' } }, new Date(t0.getTime() + 2 * MIN), 'Yes');
+    expect(s.store.inboundRows[0]).toMatchObject({ bookingId: 'bk-ex-1', parsedAnswer: 'UNCLEAR', routedBy: 'only_live' });
+    expect(s.load().state).not.toBe('confirmed');
+  });
+
+  it('with no live booking, a reply goes to the only booking that had its request out (and is shown, not acted on)', async () => {
+    const s = setup();
+    await s.approve();
+    await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INh1', placeId: 'place-ex', content: { type: 'button', id: 'v1:bk:bk-ex-1:no', title: 'No' } }, new Date(t0.getTime() + 2 * MIN), 'No');
+    expect(s.load().state).toBe('declined');
+    const v = s.load().version;
+    await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INh2', placeId: 'place-ex', content: { type: 'text', text: 'Yes, confirmed!' } }, new Date(t0.getTime() + 3 * MIN), 'Yes, confirmed!');
+    expect(s.load()).toMatchObject({ state: 'declined' });
+    expect(s.load().version).toBeGreaterThanOrEqual(v);
+    expect(s.store.inboundRows[1]).toMatchObject({ routedBy: 'only_booking' });
+    expect(s.effects.rows.some((r) => r.action.type === 'notify_organiser' && r.action.notice === 'reply_after_close')).toBe(true);
+  });
+
+  it('a message from a number that is no venue we know is not a booking message', async () => {
+    const s = setup();
+    await s.approve();
+    expect(await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INi', placeId: null, content: { type: 'text', text: 'Yes' } }, t0)).toEqual([]);
+    expect(s.store.inboundRows).toEqual([]);
+    expect(s.store.unroutedRows).toEqual([]);
+  });
+});
+
 describe('the store', () => {
   it('refuses a write on a stale version', () => {
     const s = setup();

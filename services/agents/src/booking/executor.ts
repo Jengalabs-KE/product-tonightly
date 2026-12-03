@@ -20,9 +20,9 @@
  * ports on Postgres in one transaction per event.
  */
 import { guardSend, PLAN03_RULES, type ApprovalAction, type ApprovalRecord, type BookingRulesConfig, type Pauses, type SendContext, type VenueOptIn } from './rules.js';
-import { next, requestCover, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
-import { composeVenueMessage, type ComposeContext, type GatewayEvent, type GatewayPort, type InboundContent, type VenueMessage } from './gateway-port.js';
-import type { ReadBy, ReadResult } from './read-reply.js';
+import { next, requestCover, TERMINAL_STATES, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
+import { composeVenueMessage, readButtonPayload, type ComposeContext, type GatewayEvent, type GatewayPort, type InboundContent, type VenueMessage } from './gateway-port.js';
+import { isStopText, type ReadBy, type ReadResult } from './read-reply.js';
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -64,8 +64,48 @@ export interface InboundRow {
   by: ReadBy;
   note?: string;
   flagged: boolean;
+  /** How the message was matched to this booking (r1 finding 1). */
+  routedBy?: RouteBy;
   at: string;
 }
+
+/**
+ * How a venue message is matched to a booking, in this order (r1 finding 1):
+ * - `button`: a tap on one of our buttons names its booking in the payload (checked against the sender's place).
+ * - `reply_to`: WhatsApp's reply context names one of our messages to that place.
+ * - `only_live`: no context, and exactly one booking at the place is live (request out, not finished, not failed).
+ * - `only_booking`: no context, no live booking, and exactly one booking at the place ever had its request out.
+ * - `desk`: the desk chose the booking for a message that was not routed (`deliverTo`).
+ */
+export type RouteBy = 'button' | 'reply_to' | 'only_live' | 'only_booking' | 'desk';
+
+/**
+ * A venue message the executor would not put on one booking, because that would be a guess. It goes to the desk
+ * (part 3: one desk item listing the candidates; the desk picks the booking and calls `deliverTo`). A STOP is not
+ * left waiting: it is applied to every candidate at once (`appliedTo`), since it is about the venue, not one booking.
+ */
+export interface UnroutedRow {
+  waMessageId: string;
+  placeId: string;
+  reason: UnroutedReason;
+  /** The bookings it could be for, newest first (IDs only). */
+  candidates: string[];
+  /** The bookings a STOP was applied to (empty for anything else). */
+  appliedTo: string[];
+  /** Kept so the desk can deliver it to the booking it picks. */
+  content: InboundContent;
+  /** The venue's words, for the desk only (dropped after 90 days, like `booking_messages.body`). */
+  body: string;
+  at: string;
+}
+
+/**
+ * - `several_live_bookings`: more than one live booking at the place, and no button or reply context.
+ * - `several_closed_bookings`: no live booking, and more than one finished one.
+ * - `no_booking_at_place`: the place has no booking whose request went out.
+ * - `not_this_place`: the button or reply context names a booking at another place (or none we know).
+ */
+export type UnroutedReason = 'several_live_bookings' | 'several_closed_bookings' | 'no_booking_at_place' | 'not_this_place';
 
 export interface AgentActionRow {
   bookingId: string;
@@ -102,6 +142,9 @@ export interface BookingStorePort {
   outboundByWaId(waMessageId: string): Awaitable<OutboundRow | null>;
   addInbound(row: InboundRow): Awaitable<void>;
   inbound(waMessageId: string): Awaitable<InboundRow | null>;
+  /** A venue message not put on one booking: the desk decides (part 3: a desk item). */
+  addUnrouted(row: UnroutedRow): Awaitable<void>;
+  unrouted(waMessageId: string): Awaitable<UnroutedRow | null>;
   addAgentAction(row: AgentActionRow): Awaitable<void>;
 }
 
@@ -152,6 +195,16 @@ export interface StepReport {
 
 type Work = { kind: 'event'; bookingId: string; event: BookingEvent; ctx?: ComposeContext } | { kind: 'send'; bookingId: string; placeId: string; action: SendAction; message: VenueMessage };
 
+type Route =
+  | { kind: 'unknown' }
+  | { kind: 'booking'; booking: Booking; by: RouteBy }
+  | { kind: 'unrouted'; placeId: string; reason: UnroutedReason; candidates: Booking[] };
+
+/** A booking a venue may still be answering: its request went out, it has not ended, and it did not fail to send. */
+function isLive(b: Booking): boolean {
+  return b.firstSentAt !== null && !TERMINAL_STATES.includes(b.state) && b.state !== 'send_failed';
+}
+
 type Decision = { ok: true; message: VenueMessage; spend: boolean; coveredByApprovalId?: string } | { ok: false; reason: string };
 
 export class BookingExecutor {
@@ -190,8 +243,47 @@ export class BookingExecutor {
       return this.dispatch(row.bookingId, { type: 'message_status', key: row.key, status: ev.status }, now);
     }
     if (await store.inbound(ev.messageId)) return [];
-    const b = await this.bookingForMessage(ev);
-    if (!b) return [];
+    if (await store.unrouted(ev.messageId)) return [];
+    const route = await this.route(ev);
+    if (route.kind === 'unknown') return [];
+    if (route.kind === 'booking') return this.readAndApply(route.booking, ev, now, body, route.by);
+
+    // Not one booking: do not guess. A STOP is honoured on every candidate at once (8.5: "at once"); anything else
+    // waits for the desk, and nothing is read (no model call) and nothing is sent.
+    const reports: StepReport[] = [];
+    const appliedTo: string[] = [];
+    if (ev.content.type === 'text' && isStopText(ev.content.text)) {
+      for (const c of route.candidates) {
+        reports.push(...(await this.dispatch(c.id, { type: 'venue_reply', messageId: ev.messageId, answer: 'STOP', confidence: 1 }, now)));
+        appliedTo.push(c.id);
+      }
+    }
+    await store.addUnrouted({
+      waMessageId: ev.messageId,
+      placeId: route.placeId,
+      reason: route.reason,
+      candidates: route.candidates.map((c) => c.id),
+      appliedTo,
+      content: ev.content,
+      body,
+      at: now.toISOString(),
+    });
+    return reports;
+  }
+
+  /**
+   * The desk picked the booking for a venue message that was not routed (or a person routes one by hand): read it
+   * for that booking and apply it. A message already applied is not read again.
+   */
+  async deliverTo(bookingId: string, ev: Extract<GatewayEvent, { kind: 'message' }>, now: Date, body = ''): Promise<StepReport[]> {
+    if (await this.ports.store.inbound(ev.messageId)) return [];
+    const b = await this.ports.store.load(bookingId);
+    if (!b) throw new Error(`no booking ${bookingId}`);
+    return this.readAndApply(b, ev, now, body, 'desk');
+  }
+
+  private async readAndApply(b: Booking, ev: Extract<GatewayEvent, { kind: 'message' }>, now: Date, body: string, routedBy: RouteBy): Promise<StepReport[]> {
+    const { store } = this.ports;
     const read = await this.ports.reader({ booking: b, messageId: ev.messageId, content: ev.content });
     const reports = await this.dispatch(b.id, read.event, now);
     // The inbound row after the step it caused (one transaction in part 3): a step that fails leaves no row, so the
@@ -205,21 +297,45 @@ export class BookingExecutor {
       by: read.by,
       ...(read.note ? { note: read.note } : {}),
       flagged: read.flagged,
+      routedBy,
       at: now.toISOString(),
     });
     return reports;
   }
 
-  private async bookingForMessage(ev: Extract<GatewayEvent, { kind: 'message' }>): Promise<Booking | null> {
+  /** Which booking a venue message is about (see `RouteBy`). Never a guess between two bookings. */
+  private async route(ev: Extract<GatewayEvent, { kind: 'message' }>): Promise<Route> {
     const { store } = this.ports;
+    // A number that is no venue we know: not a booking message.
+    if (!ev.placeId) return { kind: 'unknown' };
+    const placeId = ev.placeId;
+    const atPlace = (b: Booking | null): b is Booking => !!b && b.details.placeId === placeId;
+
+    // Our button names its booking. A payload that does not parse is no booking (read as Unclear below).
+    if (ev.content.type === 'button') {
+      const p = readButtonPayload(ev.content.id);
+      if (p) {
+        const b = await store.load(p.bookingId);
+        if (atPlace(b)) return { kind: 'booking', booking: b, by: 'button' };
+        return { kind: 'unrouted', placeId, reason: 'not_this_place', candidates: [] };
+      }
+    }
     if (ev.replyTo) {
       const row = await store.outboundByWaId(ev.replyTo);
-      if (row) return store.load(row.bookingId);
+      if (row) {
+        const b = await store.load(row.bookingId);
+        if (atPlace(b)) return { kind: 'booking', booking: b, by: 'reply_to' };
+        return { kind: 'unrouted', placeId, reason: 'not_this_place', candidates: [] };
+      }
     }
-    if (!ev.placeId) return null;
-    const list = await store.forPlace(ev.placeId);
-    // The newest booking at that place that has the request out; else the newest.
-    return list.find((x) => x.firstSentAt !== null) ?? list[0] ?? null;
+    // No context (a typed reply normally has none): only a booking that is the only one it can be.
+    const asked = (await store.forPlace(placeId)).filter((b) => b.firstSentAt !== null);
+    const live = asked.filter(isLive);
+    if (live.length === 1) return { kind: 'booking', booking: live[0]!, by: 'only_live' };
+    if (live.length > 1) return { kind: 'unrouted', placeId, reason: 'several_live_bookings', candidates: live };
+    if (asked.length === 1) return { kind: 'booking', booking: asked[0]!, by: 'only_booking' };
+    if (asked.length > 1) return { kind: 'unrouted', placeId, reason: 'several_closed_bookings', candidates: asked };
+    return { kind: 'unrouted', placeId, reason: 'no_booking_at_place', candidates: [] };
   }
 
   private async run(queue: Work[], now: Date): Promise<StepReport[]> {
@@ -396,6 +512,7 @@ export class MemoryBookingStore implements BookingStorePort {
   readonly events: BookingEventRow[] = [];
   readonly outboundRows: OutboundRow[] = [];
   readonly inboundRows: InboundRow[] = [];
+  readonly unroutedRows: UnroutedRow[] = [];
   readonly agentActions: AgentActionRow[] = [];
   private order: string[] = [];
 
@@ -438,6 +555,12 @@ export class MemoryBookingStore implements BookingStorePort {
   }
   inbound(waMessageId: string): InboundRow | null {
     return this.inboundRows.find((x) => x.waMessageId === waMessageId) ?? null;
+  }
+  addUnrouted(row: UnroutedRow): void {
+    this.unroutedRows.push(row);
+  }
+  unrouted(waMessageId: string): UnroutedRow | null {
+    return this.unroutedRows.find((x) => x.waMessageId === waMessageId) ?? null;
   }
   addAgentAction(row: AgentActionRow): void {
     this.agentActions.push(row);

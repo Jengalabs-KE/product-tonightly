@@ -63,7 +63,6 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
    timestamp, the ODbL-1.0 licence and the credit "© OpenStreetMap contributors".
 3. **Match** (`tonightly_ingest/match.py`). Name likeness (generic words like "restaurant" and
    "bar" ignored), distance and category fit, with a shared phone or website as extra proof.
-<<<<<<< HEAD
    - *Matched*: same name within 150 m, or a near name within 60 m, or a spelling variant of the
      name within 250 m with a phone or website that no other place and no other OSM venue in the
      area holds, and the categories fit. OSM becomes a second source on the Overture place. A
@@ -74,14 +73,6 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
      hotel and a club with the same name, two branches of a chain both close, one source says
      closed and the other does not, two OSM records want the same place, or a possible (not
      certain) twin of a place we took down or that is under a takedown. These go to the
-=======
-   - *Matched*: same name within 150 m, or a near name within 60 m, or a shared phone or website
-     within 250 m, and the categories fit. OSM becomes a second source on the Overture place.
-   - *New*: nothing alike within 500 m. Added as a new place from OSM alone.
-   - *Unsure*: close but not enough (same name 150–500 m away, near name within 200 m), a
-     hotel and a club with the same name, two branches of a chain both close, one source says
-     closed and the other does not, or two OSM records want the same place. These go to the
->>>>>>> origin/main
      review list: a `candidates` row (decision `queued`, with the possible place and the scores)
      and a `verification_queue` item. Never merged blind. `--review-file` also writes them as
      JSON lines.

@@ -8,11 +8,7 @@ import pytest
 from tonightly_ingest import osm
 from tonightly_ingest.areas import AREAS
 from tonightly_ingest.load import load_places
-<<<<<<< HEAD
 from tonightly_ingest.overture import PlaceRow, transform
-=======
-from tonightly_ingest.overture import transform
->>>>>>> origin/main
 
 NAIROBI = AREAS["nairobi"]
 FIXTURE = Path(__file__).parent / "fixtures" / "osm_overpass_sample.json"
@@ -257,7 +253,6 @@ def test_paused_osm_source_stops_the_load(db_conn):
         cur.execute("UPDATE sources SET paused = true WHERE key = 'osm'")
     with pytest.raises(RuntimeError, match="paused or opted out"):
         osm.load_osm(db_conn, places, NAIROBI, version)
-<<<<<<< HEAD
 
 
 # Final fix (3 Dec): the two majors left open by the targeted check -------------------------------
@@ -469,5 +464,3 @@ def test_unsure_twin_of_held_place_is_not_merged_after_the_hold_lifts(db_conn):
         cur.execute("SELECT name, listing_status FROM places WHERE id = %s", (held,))
         assert cur.fetchone() == ("Chicken Inn", "live")
         assert len(review_entries(cur, "node/7003")) == 1
-=======
->>>>>>> origin/main

@@ -17,7 +17,7 @@ const ID_C = "00000000-0000-4000-8000-0000000000c3";
 
 const state = vi.hoisted(() => ({
   roles: ["curator"] as string[],
-  calls: [] as { table: string; select?: string; filters: [string, ...unknown[]][]; order: [string, unknown][] }[],
+  calls: [] as { table: string; select?: string; count?: string; limit?: number; filters: [string, ...unknown[]][]; order: [string, unknown][] }[],
   data: {} as Record<string, unknown[]>,
   runAction: vi.fn(),
 }));
@@ -28,8 +28,9 @@ class Query {
     this.call = { table, filters: [], order: [] };
     state.calls.push(this.call);
   }
-  select(cols: string) {
+  select(cols: string, opts?: { count?: string }) {
     this.call.select = cols;
+    this.call.count = opts?.count;
     return this;
   }
   eq(col: string, v: unknown) {
@@ -44,10 +45,12 @@ class Query {
     this.call.order.push([col, o]);
     return this;
   }
-  limit() {
+  limit(n: number) {
+    this.call.limit = n;
     return this;
   }
-  rows() {
+  /** Every row the filters match, before the limit (what `count: "exact"` counts). */
+  matching() {
     const all = state.data[this.call.table] ?? [];
     return all.filter((r) =>
       this.call.filters.every(([op, col, v]) => {
@@ -56,14 +59,18 @@ class Query {
       }),
     );
   }
+  rows() {
+    const all = this.matching();
+    return this.call.limit === undefined ? all : all.slice(0, this.call.limit);
+  }
   maybeSingle() {
     return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
   }
-  then<T = { data: unknown; error: null }, U = never>(
-    ok?: ((v: { data: unknown; error: null }) => T | PromiseLike<T>) | null,
+  then<T = { data: unknown; count: number | null; error: null }, U = never>(
+    ok?: ((v: { data: unknown; count: number | null; error: null }) => T | PromiseLike<T>) | null,
     bad?: ((e: unknown) => U | PromiseLike<U>) | null,
   ) {
-    return Promise.resolve({ data: this.rows(), error: null }).then(ok, bad);
+    return Promise.resolve({ data: this.rows(), count: this.call.count === "exact" ? this.matching().length : null, error: null }).then(ok, bad);
   }
 }
 
@@ -92,7 +99,7 @@ vi.mock("@/src/server/session.ts", async () => {
 });
 
 import { decideClaim } from "../../app/(console)/claims/actions.ts";
-import { claimDetail, claimQueue } from "../../app/(console)/claims/data.ts";
+import { PENDING_LIMIT, claimDetail, claimQueue } from "../../app/(console)/claims/data.ts";
 import { CLAIM_COLUMNS, oldestFirst, parseDecision, toClaimView } from "../../app/(console)/claims/model.ts";
 import Claims from "../../app/(console)/claims/page.tsx";
 import ClaimPage from "../../app/(console)/claims/[id]/page.tsx";
@@ -184,6 +191,37 @@ describe("pending claims list, oldest first, with their proof", () => {
 
   it("a link that is not http(s) is never made clickable", () => {
     expect(toClaimView(row({ venue_link: "javascript:alert(1)" })).venueLink).toBeNull();
+  });
+});
+
+describe("the pending list says when more claims are waiting than it shows", () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => row({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, created_at: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString() }));
+
+  it("201 pending claims: 200 rows and the note 'showing the oldest 200 of 201'", async () => {
+    state.data.venue_claims = many(PENDING_LIMIT + 1);
+    const html = renderToStaticMarkup(await Claims());
+    expect(html.split('data-testid="claim-row"').slice(1)).toHaveLength(200);
+    expect(html).toContain('data-testid="claims-limit"');
+    expect(html.replace(/<!-- -->/g, "")).toContain("showing the oldest 200 of 201");
+    const pending = state.calls.find((c) => c.filters.some(([op, col, v]) => op === "eq" && col === "status" && v === "pending"))!;
+    expect(pending.count).toBe("exact");
+    expect(pending.limit).toBe(200);
+  });
+
+  it("exactly 200 pending claims: every row and no note", async () => {
+    state.data.venue_claims = many(PENDING_LIMIT);
+    const html = renderToStaticMarkup(await Claims());
+    expect(html.split('data-testid="claim-row"').slice(1)).toHaveLength(200);
+    expect(html).not.toContain("claims-limit");
+    expect(html).not.toContain("showing the oldest");
+  });
+
+  it("below the limit the total is the number waiting", async () => {
+    state.data.venue_claims = many(3);
+    const q = await claimQueue({ accessToken: "t" } as Staff);
+    expect(q.pendingTotal).toBe(3);
+    expect(q.pending).toHaveLength(3);
   });
 });
 
@@ -321,12 +359,46 @@ describe("the claimant's contact is never shown", () => {
 });
 
 describe("the audit trail on the detail", () => {
-  it("shows the decision, the role and the reason", async () => {
+  // Shaped like a real row: the column actor_role is always "service_role" (the decision runs over
+  // a service connection); the staff member's role is in detail.staff_role.
+  const audit = (detail: Record<string, unknown>) => ({
+    target_table: "venue_claims",
+    target_id: ID_A,
+    seq: 1,
+    action: "admin.claim.reject",
+    actor_role: "service_role",
+    detail,
+    created_at: "2026-12-02T09:00:00Z",
+  });
+
+  it("shows the decision, the staff role and the reason, never service_role", async () => {
     state.data.venue_claims = [row({ id: ID_A, status: "rejected", ended_at: "2026-12-02T09:00:00Z" })];
-    state.data.audit_log = [{ target_table: "venue_claims", target_id: ID_A, seq: 1, action: "admin.claim.reject", actor_role: "curator", detail: { reason: "Documents do not match" }, created_at: "2026-12-02T09:00:00Z" }];
+    state.data.audit_log = [audit({ reason: "Documents do not match", staff_role: "curator" })];
     const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
     expect(html).toContain("admin.claim.reject");
+    expect(html).toContain("<td>curator</td>");
     expect(html).toContain("Documents do not match");
+    expect(html).not.toContain("service_role");
     expect(html).not.toContain('data-testid="claim-decision"'); // decided: no form
+  });
+
+  it("a row with no staff role shows a dash, not service_role", async () => {
+    state.data.venue_claims = [row({ id: ID_A, status: "rejected", ended_at: "2026-12-02T09:00:00Z" })];
+    state.data.audit_log = [audit({ reason: "Documents do not match" })];
+    const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
+    expect(html).toContain("<td>—</td>");
+    expect(html).not.toContain("service_role");
+  });
+
+  it("reads only this claim's rows from the audit log", async () => {
+    state.data.venue_claims = [row({ id: ID_A, status: "rejected" })];
+    await claimDetail({ accessToken: "t" } as Staff, ID_A);
+    const log = state.calls.find((c) => c.table === "audit_log")!;
+    expect(log.filters).toEqual(
+      expect.arrayContaining([
+        ["eq", "target_table", "venue_claims"],
+        ["eq", "target_id", ID_A],
+      ]),
+    );
   });
 });

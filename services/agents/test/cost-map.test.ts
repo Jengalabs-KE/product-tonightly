@@ -1,9 +1,10 @@
 /**
  * The cost map check (pbp08). The code is read, not run: every model call, paid tool method and
- * outbound network file in `src/` and `eval/` must be listed in `src/guardrails/cost-map.ts`, and
- * every line in the map must still match the code. A call the map does not list fails the test.
+ * outbound network file in the agents package, `apps/api/src` and every `services/*` `src` folder
+ * must be listed in `src/guardrails/cost-map.ts`, and every line in the map must still match the
+ * code. A call the map does not list fails the test. Paths are relative to the repo root.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -26,12 +27,14 @@ import { TOOL_PRICES } from '../src/tools/mocks/index.js';
 // ---------- reading the code ----------
 
 interface SourceFile {
-  path: string; // relative to services/agents, with forward slashes
+  path: string; // relative to the repo root, with forward slashes
   text: string;
 }
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'reports', 'sets', 'fixtures', 'recordings']);
+const AGENTS = 'services/agents';
+const AGENTS_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'reports', 'sets', 'fixtures', 'recordings', 'test', 'tests', '__tests__']);
 
 function walk(dir: string, out: SourceFile[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -44,11 +47,19 @@ function walk(dir: string, out: SourceFile[]): void {
   }
 }
 
-/** Every non-test source file in `src/` and `eval/`. */
+/** The folders that hold TypeScript code which can spend money, relative to the repo root. */
+function codeFolders(): string[] {
+  const dirs = [`${AGENTS}/src`, `${AGENTS}/eval`, 'apps/api/src'];
+  for (const s of readdirSync(join(ROOT, 'services'), { withFileTypes: true })) {
+    if (s.isDirectory() && s.name !== 'agents' && existsSync(join(ROOT, 'services', s.name, 'src'))) dirs.push(`services/${s.name}/src`);
+  }
+  return dirs.filter((d) => existsSync(join(ROOT, d)));
+}
+
+/** Every non-test source file in the agents package, `apps/api/src` and each `services/*\/src`. */
 function readCode(): SourceFile[] {
   const out: SourceFile[] = [];
-  walk(join(ROOT, 'src'), out);
-  walk(join(ROOT, 'eval'), out);
+  for (const d of codeFolders()) walk(join(ROOT, d), out);
   return out.sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -59,6 +70,7 @@ interface ModelCall {
   task?: string;
   tier?: string;
   maxOutputTokens?: number;
+  via?: string; // the helper the call goes through, when it is not a direct `.complete(`
 }
 
 /** The text of one `.complete(...)` call: up to the first line that is only `})`. */
@@ -88,6 +100,39 @@ function scanModelCalls(files: SourceFile[]): { calls: ModelCall[]; problems: st
     }
   }
   return { calls, problems };
+}
+
+/**
+ * The exported functions and classes in the agents code that run a model step, with the task each
+ * one runs. Code outside the agents package reaches a model step through these (for example
+ * `extractFromText`), not through `.complete(`.
+ */
+function modelHelpers(files: SourceFile[]): { name: string; task: string; kind: 'function' | 'class' }[] {
+  const out: { name: string; task: string; kind: 'function' | 'class' }[] = [];
+  for (const f of files) {
+    if (!f.path.startsWith(`${AGENTS}/src/`)) continue;
+    const decls = [...f.text.matchAll(/^export\s+(?:async\s+)?(function|class)\s+(\w+)/gm)];
+    decls.forEach((d, i) => {
+      const chunk = f.text.slice(d.index ?? 0, decls[i + 1]?.index ?? f.text.length);
+      if (!chunk.includes('.complete(')) return;
+      for (const t of chunk.matchAll(/\btask:\s*'([^']+)'/g)) out.push({ name: d[2]!, task: t[1]!, kind: d[1] as 'function' | 'class' });
+    });
+  }
+  return out;
+}
+
+/** Calls, from code outside the agents package, to a helper that runs a model step. */
+function scanHelperCalls(files: SourceFile[]): ModelCall[] {
+  const helpers = modelHelpers(files);
+  const calls: ModelCall[] = [];
+  for (const f of files) {
+    if (f.path.startsWith(`${AGENTS}/`)) continue;
+    for (const h of helpers) {
+      const re = h.kind === 'function' ? new RegExp(`(?<![.\\w])${h.name}\\(`) : new RegExp(`\\bnew\\s+${h.name}\\(`);
+      if (re.test(f.text)) calls.push({ file: f.path, task: h.task, via: h.name });
+    }
+  }
+  return calls;
 }
 
 // ---------- tool methods that return Costed<...> ----------
@@ -126,7 +171,8 @@ function beltKeys(files: SourceFile[]): Map<string, string> {
   return keys;
 }
 
-const NETWORK = /\bfetchImpl\b|\bawait\s+fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from 'node:(?:https?|net|dgram|tls)'|from 'undici'/;
+const NETWORK =
+  /\bfetchImpl\b|\bawait\s+fetch\(|\breturn\s+fetch\(|(?:=>|[=(,:])\s*fetch\(|\bopts\.fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from ['"](?:node:)?(?:https?|net|dgram|tls)['"]|from ['"]undici['"]/;
 
 // ---------- the check ----------
 
@@ -146,9 +192,10 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
   const scan = scanModelCalls(files);
   problems.push(...scan.problems);
   const filesByTask = new Map<string, Set<string>>();
+  const note = (task: string, file: string) => (filesByTask.get(task) ?? filesByTask.set(task, new Set()).get(task)!).add(file);
   for (const c of scan.calls) {
     if (!c.task) continue;
-    (filesByTask.get(c.task) ?? filesByTask.set(c.task, new Set()).get(c.task)!).add(c.file);
+    note(c.task, c.file);
     const entry = map.models[c.task];
     if (!entry) {
       problems.push(`${c.file}: model task "${c.task}" is not in the cost map`);
@@ -157,6 +204,12 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
     if (!entry.calledFrom.includes(c.file)) problems.push(`${c.file}: calls "${c.task}", which the cost map lists only for ${entry.calledFrom.join(', ')}`);
     if (c.tier !== entry.tier) problems.push(`${c.file}: "${c.task}" runs on tier ${String(c.tier)}, the cost map says ${entry.tier}`);
     if (c.maxOutputTokens !== entry.maxOutputTokens) problems.push(`${c.file}: "${c.task}" allows ${String(c.maxOutputTokens)} output tokens, the cost map says ${entry.maxOutputTokens}`);
+  }
+  // Model steps reached through a helper from outside the agents package.
+  for (const c of scanHelperCalls(files)) {
+    note(c.task!, c.file);
+    const entry = map.models[c.task!];
+    if (entry && !entry.calledFrom.includes(c.file)) problems.push(`${c.file}: runs model step "${c.task}" through ${c.via}, which the cost map lists only for ${entry.calledFrom.join(', ')}`);
   }
   for (const [task, entry] of Object.entries(map.models)) {
     const found = filesByTask.get(task);
@@ -177,13 +230,15 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
   }
   for (const id of [...Object.keys(map.paid), ...Object.keys(map.free)]) if (!seen.has(id)) problems.push(`cost map lists tool ${id} but no interface declares it`);
 
-  const calledFilesSkipped = new Set([...PASS_THROUGH_FILES, ...networkFiles()]);
+  const calledFilesSkipped = new Set([...PASS_THROUGH_FILES, ...networkFiles(map.paid)]);
   for (const [id, entry] of Object.entries(map.paid)) {
     const m = methods.find((x) => x.id === id);
     if (!m) continue;
     const key = belt.get(m.iface);
+    // A paid method is reached as `.<belt key>.<method>(`; some callers hold the tool under another name
+    // (`rt.stt.transcribe(`), so the method name alone is matched when the belt has no key for it.
     const call = new RegExp(key ? `\\.${key}\\.${m.method}\\(` : `\\.${m.method}\\(`);
-    const callers = files.filter((f) => !f.path.startsWith('src/tools/mocks/') && !calledFilesSkipped.has(f.path) && call.test(f.text)).map((f) => f.path);
+    const callers = files.filter((f) => !f.path.startsWith(`${AGENTS}/src/tools/mocks/`) && !calledFilesSkipped.has(f.path) && call.test(f.text)).map((f) => f.path);
     for (const f of callers) if (!entry.calledFrom.includes(f)) problems.push(`${f}: calls paid tool ${id}, which the cost map lists only for ${entry.calledFrom.join(', ')}`);
     for (const f of entry.calledFrom) if (!callers.includes(f)) problems.push(`cost map says ${f} calls ${id} but it does not`);
     if (entry.breaker === 'none' && !entry.noBreakerReason) problems.push(`${id}: no breaker service and no reason`);
@@ -191,7 +246,7 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
   }
 
   // Outbound network calls come only from files the map lists.
-  const listed = new Set(networkFiles());
+  const listed = new Set(networkFiles(map.paid));
   for (const f of files) {
     if (NETWORK.test(f.text) && !listed.has(f.path)) problems.push(`${f.path}: makes outbound calls and is not a listed adapter in the cost map`);
   }
@@ -203,8 +258,26 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
 // ---------- tests ----------
 
 const code = readCode();
+const A = (p: string) => `${AGENTS}/${p}`;
 
 describe('cost map: the code on main', () => {
+  it('reads the agents package, apps/api and every service source folder', () => {
+    const paths = code.map((f) => f.path);
+    expect(paths).toContain(A('src/finder/classify.ts'));
+    expect(paths).toContain(A('eval/bakeoff/harness.ts'));
+    expect(paths).toContain('apps/api/src/modules/ask/reader.ts');
+    expect(paths).toContain('apps/api/src/modules/ask/stream.ts');
+    expect(paths).toContain('services/whatsapp/src/send/transport.ts');
+    expect(paths).toContain('services/notify/src/channels/expo.ts');
+    // Every service folder that has TypeScript in `src` is read.
+    for (const s of readdirSync(join(ROOT, 'services'), { withFileTypes: true })) {
+      if (!s.isDirectory() || s.name === 'agents' || !existsSync(join(ROOT, 'services', s.name, 'src'))) continue;
+      const ts: SourceFile[] = [];
+      walk(join(ROOT, 'services', s.name, 'src'), ts);
+      for (const f of ts) expect(paths, f.path).toContain(f.path);
+    }
+  });
+
   it('lists every model task, paid tool and network file, and every line is true', () => {
     expect(checkCostMap(code)).toEqual([]);
   });
@@ -218,14 +291,26 @@ describe('cost map: the code on main', () => {
     expect(Object.keys(MODEL_TASKS).sort()).toEqual([...new Set(calls.map((c) => c.task))].sort());
   });
 
+  it('finds the model step the submission reader runs through a helper', () => {
+    const via = scanHelperCalls(code).filter((c) => c.file === 'apps/api/src/modules/ask/reader.ts');
+    expect(via.map((c) => c.task)).toContain('finder.extract');
+  });
+
   it('finds the paid tools that are in the code today', () => {
     const paid = scanCostedMethods(code).map((m) => m.id);
     for (const id of Object.keys(PAID_TOOLS)) expect(paid).toContain(id);
     expect(paid.filter((id) => id in PAID_TOOLS || id in FREE_TOOLS).length).toBe(paid.length);
   });
 
+  it('names the real code that calls the paid tools outside the agents package', () => {
+    expect(PAID_TOOLS['PageExtract.fetch']!.calledFrom).toContain('apps/api/src/modules/ask/reader.ts');
+    expect(PAID_TOOLS['SpeechToText.transcribe']!.calledFrom).toContain('apps/api/src/modules/ask/stream.ts');
+    expect(MODEL_TASKS['finder.extract'].calledFrom).toContain('apps/api/src/modules/ask/reader.ts');
+    expect(PAID_TOOLS['WhatsAppSend.send']!.adapters).toContain('services/whatsapp/src/send/transport.ts');
+  });
+
   it('keeps the ModelTask type, the map and the code in step', () => {
-    const provider = readFileSync(join(ROOT, 'src/model/provider.ts'), 'utf8');
+    const provider = readFileSync(join(AGENTS_ROOT, 'src/model/provider.ts'), 'utf8');
     const union = /export type ModelTask =([\s\S]*?);/.exec(provider)?.[1] ?? '';
     const names = [...union.matchAll(/'([a-z_.]+)'/g)].map((m) => m[1]!).sort();
     expect(names.length).toBeGreaterThan(0);
@@ -268,30 +353,30 @@ describe('cost map: a call the map does not list fails the check', () => {
   it('fails on a made-up model task', () => {
     const problems = checkCostMap(
       extra(
-        'src/finder/made-up.ts',
+        A('src/finder/made-up.ts'),
         "const r = await model.complete({\n  task: 'finder.made_up',\n  tier: 'small',\n  system: 's',\n  prompt: 'p',\n  json: true,\n  maxOutputTokens: 10,\n  recordKey: 'k',\n});\n",
       ),
     );
-    expect(problems).toContain('src/finder/made-up.ts: model task "finder.made_up" is not in the cost map');
+    expect(problems).toContain(`${A('src/finder/made-up.ts')}: model task "finder.made_up" is not in the cost map`);
   });
 
   it('fails on a listed task called from a new file', () => {
     const problems = checkCostMap(
-      extra('src/plan/second.ts', "await d.model.complete({\n  task: 'plan.read_message',\n  tier: 'small',\n  maxOutputTokens: 60,\n  recordKey: 'k',\n});\n"),
+      extra(A('src/plan/second.ts'), "await d.model.complete({\n  task: 'plan.read_message',\n  tier: 'small',\n  maxOutputTokens: 60,\n  recordKey: 'k',\n});\n"),
     );
-    expect(problems.some((p) => p.startsWith('src/plan/second.ts: calls "plan.read_message"'))).toBe(true);
+    expect(problems.some((p) => p.startsWith(`${A('src/plan/second.ts')}: calls "plan.read_message"`))).toBe(true);
   });
 
   it('fails when a call changes tier or output limit', () => {
-    const changed = code.map((f) => (f.path === 'src/finder/classify.ts' ? { ...f, text: f.text.replace("tier: 'small'", "tier: 'large'").replace('maxOutputTokens: 300', 'maxOutputTokens: 900') } : f));
+    const changed = code.map((f) => (f.path === A('src/finder/classify.ts') ? { ...f, text: f.text.replace("tier: 'small'", "tier: 'large'").replace('maxOutputTokens: 300', 'maxOutputTokens: 900') } : f));
     const problems = checkCostMap(changed);
     expect(problems.some((p) => p.includes('"finder.classify" runs on tier large'))).toBe(true);
     expect(problems.some((p) => p.includes('"finder.classify" allows 900 output tokens'))).toBe(true);
   });
 
   it('fails on a call that hides its task or passes a request through from an unlisted file', () => {
-    expect(checkCostMap(extra('src/x/hidden.ts', 'await model.complete({ task: pick(), tier: "small", recordKey: "k" });\n')).some((p) => p.includes('does not name its task'))).toBe(true);
-    expect(checkCostMap(extra('src/x/wrap.ts', 'return inner.complete(req);\n')).some((p) => p.startsWith('src/x/wrap.ts: a model call passes a request'))).toBe(true);
+    expect(checkCostMap(extra(A('src/x/hidden.ts'), 'await model.complete({ task: pick(), tier: "small", recordKey: "k" });\n')).some((p) => p.includes('does not name its task'))).toBe(true);
+    expect(checkCostMap(extra(A('src/x/wrap.ts'), 'return inner.complete(req);\n')).some((p) => p.startsWith(`${A('src/x/wrap.ts')}: a model call passes a request`))).toBe(true);
   });
 
   it('fails when a task is dropped from the map', () => {
@@ -302,29 +387,72 @@ describe('cost map: a call the map does not list fails the check', () => {
   });
 
   it('fails when the map lists a task no code calls', () => {
-    const models = { ...MODEL_TASKS, 'ghost.task': { ...MODEL_TASKS['finder.classify'], calledFrom: ['src/finder/classify.ts'] } };
+    const models = { ...MODEL_TASKS, 'ghost.task': { ...MODEL_TASKS['finder.classify'], calledFrom: [A('src/finder/classify.ts')] } };
     expect(checkCostMap(code, { ...REAL_MAP, models })).toContain('cost map lists model task "ghost.task" but no code calls it');
   });
 
   it('fails on a new paid tool method with no map line', () => {
     const problems = checkCostMap(
-      extra('src/tools/new-tool.ts', 'export interface TranslateApi {\n  translate(q: { text: string }): Promise<Costed<string>>;\n}\n'),
+      extra(A('src/tools/new-tool.ts'), 'export interface TranslateApi {\n  translate(q: { text: string }): Promise<Costed<string>>;\n}\n'),
     );
     expect(problems.some((p) => p.includes('TranslateApi.translate returns a cost and is in neither PAID_TOOLS nor FREE_TOOLS'))).toBe(true);
   });
 
   it('fails when a listed paid tool is called from a new file', () => {
-    const problems = checkCostMap(extra('src/plan/search-more.ts', 'const r = await this.d.tools.web.search({ query: "x", count: 5, country: "KE" });\n'));
-    expect(problems.some((p) => p.startsWith('src/plan/search-more.ts: calls paid tool WebSearch.search'))).toBe(true);
+    const problems = checkCostMap(extra(A('src/plan/search-more.ts'), 'const r = await this.d.tools.web.search({ query: "x", count: 5, country: "KE" });\n'));
+    expect(problems.some((p) => p.startsWith(`${A('src/plan/search-more.ts')}: calls paid tool WebSearch.search`))).toBe(true);
   });
 
   it('fails on a new file that calls the network', () => {
-    const problems = checkCostMap(extra('src/live/new-host.ts', 'const res = await fetch("https://example.invalid");\n'));
-    expect(problems).toContain('src/live/new-host.ts: makes outbound calls and is not a listed adapter in the cost map');
+    const problems = checkCostMap(extra(A('src/live/new-host.ts'), 'const res = await fetch("https://example.invalid");\n'));
+    expect(problems).toContain(`${A('src/live/new-host.ts')}: makes outbound calls and is not a listed adapter in the cost map`);
   });
 
   it('fails when a line has no breaker and gives no reason', () => {
     const paid = { ...PAID_TOOLS, 'MapsTravel.travelMinutes': { ...PAID_TOOLS['MapsTravel.travelMinutes']!, noBreakerReason: undefined } };
     expect(checkCostMap(code, { ...REAL_MAP, paid })).toContain('MapsTravel.travelMinutes: no breaker service and no reason');
+  });
+});
+
+describe('cost map: calls outside the agents package fail the check too', () => {
+  const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
+
+  it('fails on an unlisted paid tool call in apps/api', () => {
+    const problems = checkCostMap(extra('apps/api/src/modules/made-up/search.ts', 'const r = await rt.tilly.tools.web.search({ query: "x", count: 5, country: "KE" });\n'));
+    expect(problems.some((p) => p.startsWith('apps/api/src/modules/made-up/search.ts: calls paid tool WebSearch.search'))).toBe(true);
+  });
+
+  it('fails on an unlisted model step in apps/api, direct or through a helper', () => {
+    const direct = checkCostMap(extra('apps/api/src/modules/made-up/say.ts', "await model.complete({\n  task: 'api.made_up',\n  tier: 'small',\n  maxOutputTokens: 10,\n});\n"));
+    expect(direct).toContain('apps/api/src/modules/made-up/say.ts: model task "api.made_up" is not in the cost map');
+    const viaHelper = checkCostMap(extra('apps/api/src/modules/made-up/read.ts', 'const r = await extractFromText(model, "k", text, {});\n'));
+    expect(viaHelper.some((p) => p.startsWith('apps/api/src/modules/made-up/read.ts: runs model step "finder.extract" through extractFromText'))).toBe(true);
+  });
+
+  it('fails on an unlisted outbound fetch in another service', () => {
+    for (const path of ['services/notify/src/made-up.ts', 'services/payments/src/made-up.ts', 'apps/api/src/made-up.ts']) {
+      expect(checkCostMap(extra(path, 'export const ping = () => fetch("https://example.invalid");\n')), path).toContain(`${path}: makes outbound calls and is not a listed adapter in the cost map`);
+    }
+    expect(checkCostMap(extra('services/whatsapp/src/made-up.ts', 'const res = await fetch("https://example.invalid");\n'))).toContain(
+      'services/whatsapp/src/made-up.ts: makes outbound calls and is not a listed adapter in the cost map',
+    );
+  });
+
+  it('fails when the submission reader is removed from the map', () => {
+    const paid = { ...PAID_TOOLS, 'PageExtract.fetch': { ...PAID_TOOLS['PageExtract.fetch']!, calledFrom: PAID_TOOLS['PageExtract.fetch']!.calledFrom.filter((f) => !f.endsWith('ask/reader.ts')) } };
+    expect(checkCostMap(code, { ...REAL_MAP, paid }).some((p) => p.startsWith('apps/api/src/modules/ask/reader.ts: calls paid tool PageExtract.fetch'))).toBe(true);
+    const models = { ...MODEL_TASKS, 'finder.extract': { ...MODEL_TASKS['finder.extract'], calledFrom: MODEL_TASKS['finder.extract'].calledFrom.filter((f) => !f.endsWith('ask/reader.ts')) } };
+    expect(checkCostMap(code, { ...REAL_MAP, models }).some((p) => p.startsWith('apps/api/src/modules/ask/reader.ts: runs model step "finder.extract"'))).toBe(true);
+  });
+
+  it('fails when the voice-note stream is removed from the map', () => {
+    const paid = { ...PAID_TOOLS, 'SpeechToText.transcribe': { ...PAID_TOOLS['SpeechToText.transcribe']!, calledFrom: PAID_TOOLS['SpeechToText.transcribe']!.calledFrom.filter((f) => !f.endsWith('ask/stream.ts')) } };
+    expect(checkCostMap(code, { ...REAL_MAP, paid }).some((p) => p.startsWith('apps/api/src/modules/ask/stream.ts: calls paid tool SpeechToText.transcribe'))).toBe(true);
+  });
+
+  it('fails when the WhatsApp transport is not a listed adapter', () => {
+    const send = { ...PAID_TOOLS['WhatsAppSend.send']!, adapters: [] };
+    const problems = checkCostMap(code, { ...REAL_MAP, paid: { ...PAID_TOOLS, 'WhatsAppSend.send': send } });
+    expect(problems).toContain('services/whatsapp/src/send/transport.ts: makes outbound calls and is not a listed adapter in the cost map');
   });
 });

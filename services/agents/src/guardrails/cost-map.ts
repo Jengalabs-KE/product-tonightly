@@ -30,7 +30,10 @@ interface Base {
   breaker: BreakerService;
   /** Required when `breaker` is `none`: why no breaker guards this call. */
   noBreakerReason?: string;
-  /** The files that make the call, relative to `services/agents`. The test checks this list is exact. */
+  /**
+   * The files that make the call, relative to the repo root. They may be in `services/agents`,
+   * `apps/api/src` or any `services/*` `src` folder. The test checks this list is exact.
+   */
   calledFrom: string[];
 }
 
@@ -68,7 +71,7 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 435, // 250 system + 500 characters / 4 + 60 context (limits.ts stepEstimates)
     maxOutputTokens: 300,
     breaker: 'tier_s',
-    calledFrom: ['src/finder/classify.ts'],
+    calledFrom: ['services/agents/src/finder/classify.ts'],
   },
   'finder.extract': {
     kind: 'model',
@@ -78,7 +81,8 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 1710, // 150 system + 6,000 characters / 4 + 60 context
     maxOutputTokens: 600,
     breaker: 'tier_s',
-    calledFrom: ['src/finder/extract.ts'],
+    // reader.ts runs this step for event and place submissions, through `extractFromText`.
+    calledFrom: ['apps/api/src/modules/ask/reader.ts', 'services/agents/src/finder/extract.ts'],
   },
   'booking.read_reply': {
     kind: 'model',
@@ -88,7 +92,7 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 500, // 160 system + 1,000 characters / 4 + a request summary of about 400 characters
     maxOutputTokens: 120,
     breaker: 'tier_s',
-    calledFrom: ['src/booking/reply.ts'],
+    calledFrom: ['services/agents/src/booking/reply.ts'],
   },
   'plan.read_message': {
     kind: 'model',
@@ -98,7 +102,7 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 150, // a short system text + 300 characters / 4
     maxOutputTokens: 60,
     breaker: 'tier_s',
-    calledFrom: ['src/plan/manager.ts'],
+    calledFrom: ['services/agents/src/plan/manager.ts'],
   },
   'review.draft': {
     kind: 'model',
@@ -108,7 +112,7 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 1200, // 200 system + 4,000 characters / 4 (limits.ts stepEstimates takeDraft)
     maxOutputTokens: 700,
     breaker: 'tier_s',
-    calledFrom: ['src/review/helper.ts'],
+    calledFrom: ['services/agents/src/review/helper.ts'],
   },
   'discovery.read_poster': {
     kind: 'model',
@@ -118,7 +122,7 @@ export const MODEL_TASKS: Record<ModelTask, ModelTaskEntry> = {
     maxInputTokens: 1200, // a short system text and prompt, plus the image
     maxOutputTokens: 300,
     breaker: 'tier_s',
-    calledFrom: ['eval/bakeoff/harness.ts'],
+    calledFrom: ['services/agents/eval/bakeoff/harness.ts'],
   },
 };
 
@@ -134,8 +138,8 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     unit: 'search',
     unitUsd: 0.005,
     maxUnitsPerRequest: 1,
-    calledFrom: ['src/finder/router.ts'],
-    adapters: ['src/live/web-search.ts'],
+    calledFrom: ['services/agents/src/finder/router.ts'],
+    adapters: ['services/agents/src/live/web-search.ts'],
   },
   'PageExtract.fetch': {
     kind: 'tool',
@@ -145,8 +149,9 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     unit: 'page',
     unitUsd: 0, // our own reader costs nothing per page; a hosted reader would be about $0.004
     maxUnitsPerRequest: 4,
-    calledFrom: ['src/finder/router.ts'],
-    adapters: ['src/live/page-reader.ts'],
+    // reader.ts reads the page behind a submitted link.
+    calledFrom: ['apps/api/src/modules/ask/reader.ts', 'services/agents/src/finder/router.ts'],
+    adapters: ['services/agents/src/live/page-reader.ts'],
   },
   'SocialSearch.search': {
     kind: 'tool',
@@ -156,7 +161,7 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     unit: 'pull',
     unitUsd: 0.12,
     maxUnitsPerRequest: 1,
-    calledFrom: ['src/finder/router.ts'],
+    calledFrom: ['services/agents/src/finder/router.ts'],
   },
   'SpeechToText.transcribe': {
     kind: 'tool',
@@ -166,8 +171,9 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     unit: 'minute of audio',
     unitUsd: 0.0007,
     maxUnitsPerRequest: 1, // MAX_VOICE_SECONDS is 60
-    calledFrom: ['src/review/take-helper.ts'],
-    adapters: ['src/live/stt.ts'],
+    // stream.ts transcribes the voice note of a streamed Ask.
+    calledFrom: ['apps/api/src/modules/ask/stream.ts', 'services/agents/src/review/take-helper.ts'],
+    adapters: ['services/agents/src/live/stt.ts'],
   },
   'WhatsAppSend.send': {
     kind: 'tool',
@@ -177,7 +183,11 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     noBreakerReason: 'Booking messages are never cut (plan section 6b); a booking is never dropped for cost',
     unit: 'template message',
     unitUsd: 0.004,
-    calledFrom: ['src/booking/agent.ts'],
+    // notify's service.ts hands a notification to the WhatsApp channel, which ends in the same transport.
+    calledFrom: ['services/agents/src/booking/agent.ts', 'services/notify/src/service.ts'],
+    // The real sender: `FetchTransport` posts the template to Meta's Graph API. Its second fetch
+    // downloads media people send us, which is free (see FREE_NETWORK_FILES).
+    adapters: ['services/whatsapp/src/send/transport.ts'],
   },
   'MapsTravel.travelMinutes': {
     kind: 'tool',
@@ -187,7 +197,7 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
     noBreakerReason: 'The code has no breaker service for maps yet (a mock today). The plan does not name one: Nilay decides when a maps host is chosen',
     unit: 'route lookup',
     unitUsd: 0.005,
-    calledFrom: ['src/plan/manager.ts'],
+    calledFrom: ['services/agents/src/plan/manager.ts'],
   },
 };
 
@@ -210,19 +220,30 @@ export const FREE_TOOLS: Record<string, string> = {
  * naming a task of their own (spend caps, fixtures, recorders, meters). They add no new call.
  */
 export const PASS_THROUGH_FILES: readonly string[] = [
-  'src/model/fixture-provider.ts',
-  'src/live/spend-cap.ts',
-  'eval/run.ts',
-  'eval/bakeoff/metered.ts',
+  'services/agents/src/model/fixture-provider.ts',
+  'services/agents/src/live/spend-cap.ts',
+  'services/agents/eval/run.ts',
+  'services/agents/eval/bakeoff/metered.ts',
 ];
 
 /** Files that implement the model provider interface over the network (one per host shape). */
-export const MODEL_ADAPTER_FILES: readonly string[] = ['src/model/openai-compat.ts', 'src/model/http-provider.ts'];
+export const MODEL_ADAPTER_FILES: readonly string[] = ['services/agents/src/model/openai-compat.ts', 'services/agents/src/model/http-provider.ts'];
 
-/** Every file that may make an outbound network call: the model adapters and each tool's adapter. */
-export function networkFiles(): string[] {
-  const out = new Set<string>(MODEL_ADAPTER_FILES);
-  for (const t of Object.values(PAID_TOOLS)) for (const f of t.adapters ?? []) out.add(f);
+/**
+ * Other files the scan meets that open a connection, or only import a network module, and cost us
+ * nothing. Each has a plain reason. A new one must be listed here, or as an adapter above.
+ */
+export const FREE_NETWORK_FILES: Record<string, string> = {
+  'services/notify/src/channels/expo.ts': 'Expo push service: free, no fee per push',
+  'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
+  'apps/api/src/lib/limits.ts': 'Imports isIPv6 only to check an address: opens no connection',
+  'apps/api/src/modules/takes/shared.ts': 'Imports isIPv6 only to check an address: opens no connection',
+};
+
+/** Every file that may make an outbound network call: the model adapters, each tool's adapter and the free files. */
+export function networkFiles(paid: Record<string, PaidToolEntry> = PAID_TOOLS): string[] {
+  const out = new Set<string>([...MODEL_ADAPTER_FILES, ...Object.keys(FREE_NETWORK_FILES)]);
+  for (const t of Object.values(paid)) for (const f of t.adapters ?? []) out.add(f);
   return [...out].sort();
 }
 

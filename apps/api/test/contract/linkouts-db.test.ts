@@ -45,6 +45,7 @@ describe("link-outs read from live listings", () => {
     const map = await tap(`/out/event/${e1}/directions`);
     expect(map.headers.get("location")).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-1\.29,36\.78$/);
     expect((await tap(`/out/event/${e1}/ticket?to=${encodeURIComponent("https://evil.example/")}`)).status).toBe(400);
+    expect((await tap(`/out/event/${e1}/ticket?to=${encodeURIComponent(TICKET)}`)).status).toBe(400); // no `to` at all, not even the record's own
 
     // The answer has the shape the contract table promises.
     const counts = LinkoutCounts.parse(await (await read(`/events/${e1}/linkouts`)).json());
@@ -115,7 +116,7 @@ describe("counts are kept in the database", () => {
     expect(clicks).toBe(LINKOUT_MAX_KEYS_PER_NETWORK + 1); // the counts stay
   });
 
-  it("through the routes: 30 signed-in people on one IP count 30; 30 cookie-less taps from one IP count 21", async () => {
+  it("through the routes: 30 signed-in people on one IP count 30; 30 signed-out taps with made-up user agents from one IP count 21", async () => {
     const [p] = await seedPlaces(env, 1);
     await env.admin.sql`update public.places set website = 'https://crowd.example/' where id = ${p!}`;
     for (let i = 0; i < 30; i++) {
@@ -126,7 +127,8 @@ describe("counts are kept in the database", () => {
     expect(await sum(p!)).toBe(30);
     const [q] = await seedPlaces(env, 1);
     await env.admin.sql`update public.places set website = 'https://crowd2.example/' where id = ${q!}`;
-    for (let i = 0; i < 30; i++) await tap(`/out/place/${q}/venue_site`, "203.0.113.78");
+    // Signed out: one network, made-up user agents. Without a user agent change they would count once.
+    for (let i = 0; i < 30; i++) await env.app.request(`/out/place/${q}/venue_site`, { headers: { "x-forwarded-for": "203.0.113.78", "user-agent": `Made-Up/${i}` } });
     expect(await sum(q!)).toBe(21);
   });
 

@@ -99,8 +99,18 @@ export async function call(env: TestEnv, who: { token?: string | null; ip?: stri
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 }
 
-export async function member(env: TestEnv) {
-  return signIn(env);
+/** One answer to the AI consent (C-AI), written as the API would (append-only; the newest wins). */
+export async function answerAi(env: TestEnv, userId: string, granted: boolean, surface = "test.ask"): Promise<void> {
+  await env.admin.sql`
+    insert into public.consents (user_id, type, granted, wording_version, surface)
+    values (${userId}, 'ai_chat', ${granted}, 'c-ai-1', ${surface})`;
+}
+
+/** A signed-in member who has said yes to the AI consent. Pass `{ aiConsent: false }` for one who has not been asked. */
+export async function member(env: TestEnv, o: { aiConsent?: boolean } = {}) {
+  const m = await signIn(env);
+  if (o.aiConsent !== false) await answerAi(env, m.userId, true);
+  return m;
 }
 
 const OPEN_LATE = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]]));

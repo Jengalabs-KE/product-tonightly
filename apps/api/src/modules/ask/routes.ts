@@ -3,11 +3,12 @@
  * Tilly's picks for a Plan. `POST /ask` itself streams (stream.ts).
  */
 import { randomUUID } from "node:crypto";
-import { bad, conflict, forbidden, notFound, unavailable } from "../../lib/errors";
+import { ApiError, bad, conflict, forbidden, notFound, unavailable } from "../../lib/errors";
 import { lightClean, redactPII, SuggestAgent, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
+import { AI_OFF_PICKS, AI_OFF_VOICE, hasAiConsent } from "./consent";
 import { askRuntime } from "./runtime";
-import { paidStep } from "./paid";
+import { paidStep, type PaidResult } from "./paid";
 import { askerOf, quotaOf, transcribe } from "./stream";
 import { CapReached, PlanNotOpen, planForPicks, suggestPorts } from "./suggest";
 import { VOICE_TYPES } from "./voice";
@@ -68,6 +69,12 @@ export const askHandlers: AskHandlers = {
     if (!place) throw notFound("No such place.");
     if (body.voicePath && !body.voicePath.startsWith(`${user.userId}/`)) throw forbidden("That voice note is not yours.");
     const rt = await askRuntime(deps);
+    // C-AI: with no yes on record, neither the speech host nor the model is called.
+    const aiOk = await hasAiConsent(deps, { userId: user.userId, signedIn: true });
+    if (body.voicePath && !aiOk) {
+      await rt.voice?.remove(body.voicePath).catch(() => undefined);
+      throw new ApiError(403, "consent_needed", AI_OFF_VOICE);
+    }
     const asker = await askerOf(deps, auth, ip, deviceId);
     let transcript = body.text ?? "";
     let heard: string | null = null;
@@ -79,10 +86,12 @@ export const askHandlers: AskHandlers = {
       transcript = heard = t.text;
       sttCost = t.costUsd;
     }
-    const step = await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
-      const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
-      return { value: r.draft, actual: r.draft.costUsd > 0 ? [{ service: "tier_s" as const, usd: r.draft.costUsd }] : [] };
-    });
+    const step: PaidResult<TakeDraft> | { ok: false; why: "no_consent" } = !aiOk
+      ? { ok: false, why: "no_consent" }
+      : await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
+          const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
+          return { value: r.draft, actual: r.draft.costUsd > 0 ? [{ service: "tier_s" as const, usd: r.draft.costUsd }] : [] };
+        });
     const draft: TakeDraft | undefined = step.ok ? step.value : undefined;
     const modelCost = draft?.costUsd ?? 0;
     const total = sttCost + modelCost;
@@ -99,7 +108,7 @@ export const askHandlers: AskHandlers = {
         scores: [],
         tags: [],
         privacyWarnings: /(?:\+?254|\b0)[\s-]?(?:7|1)\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/.test(transcript) ? ["Your note has a phone number. Remove it before posting?"] : [],
-        checks: ["Draft help is busy right now; this is your note with filler words removed."],
+        checks: [!step.ok && step.why === "no_consent" ? "AI is off for your account; this is your note with filler words removed." : "Draft help is busy right now; this is your note with filler words removed."],
       };
     }
     return { heard, transcript: draft.transcript, text: draft.text, scores: draft.scores, tags: draft.tags, privacyWarnings: draft.privacyWarnings, checks: draft.checks };
@@ -108,6 +117,8 @@ export const askHandlers: AskHandlers = {
   async tillyPicks({ deps, user, params, body }) {
     const plan = await planForPicks(deps, params.planId, user.userId);
     if (!plan.open) throw conflict("plan_closed", "This Plan is already decided.");
+    // C-AI: Tilly's picks run on the model, so no yes on record means no picks (and no model call).
+    if (!(await hasAiConsent(deps, { userId: user.userId, signedIn: true }))) return { kind: "off" as const, message: AI_OFF_PICKS };
     const rt = await askRuntime(deps);
     const agent = new SuggestAgent({ ports: suggestPorts(deps, rt.catalog, user.userId), audit: rt.tilly.audit });
     try {

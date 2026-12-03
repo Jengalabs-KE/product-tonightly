@@ -201,6 +201,42 @@ describe("joining a fork asks to leave the first plan (R10)", () => {
     expect(await inPlan(fork.id, joiner.userId)).toBe(false);
   });
 
+  it("when the fork needs approval, yes is refused and nobody is ever in neither plan", async () => {
+    const { plan, fork, joiner, other, maker } = await withFork();
+    await maker.client.call("updatePlan", { params: { planId: fork.id }, body: { settings: { approvalNeeded: true } } });
+    const requests = async () =>
+      (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications where type = 'plan_join_request' and (payload->>'planId') = ${fork.id}`)[0]!.n;
+    const stays = async (who: Who) => {
+      expect(await inPlan(plan.id, who.userId)).toBe(true);
+      expect(await inPlan(fork.id, who.userId)).toBe(false);
+      const rows = await env.admin.sql`select 1 from public.plan_members where plan_id = ${fork.id} and user_id = ${who.userId}`;
+      expect(rows).toHaveLength(0);
+    };
+    // No answer: the question, and nothing changes.
+    const ask = await joiner.client.call("joinPlan", { body: { linkCode: fork.linkCode! } });
+    expect(ask.leaveFirstQuestion).toMatchObject({ firstPlanId: plan.id, approvalNeeded: true });
+    await stays(joiner);
+    // No: refused, nothing changes.
+    await expectApiError(joiner.client.call("joinPlan", { body: { linkCode: fork.linkCode!, leaveFirst: false } }), 409, "conflict");
+    await stays(joiner);
+    // Yes: refused with a plain message, nothing changes, no request is filed. Asking again is the same,
+    // so an organiser who declines or never answers cannot leave the person in neither plan.
+    for (let i = 0; i < 2; i++) {
+      await expectApiError(joiner.client.call("joinPlan", { body: { linkCode: fork.linkCode!, leaveFirst: true } }), 409, "conflict");
+      await stays(joiner);
+    }
+    expect(await requests()).toBe(0);
+    // The organiser removing them from the fork changes nothing about the first plan.
+    await maker.client.call("removeMember", { params: { planId: fork.id, userId: joiner.userId } }).catch(() => undefined);
+    await stays(joiner);
+    // Someone who is not in the first plan can still ask to join and wait for approval.
+    const newcomer = await named("Newcomer");
+    const r = await newcomer.client.call("joinPlan", { body: { linkCode: fork.linkCode! } });
+    expect(r).toMatchObject({ planId: fork.id, joinApproved: false, state: "in" });
+    expect(await requests()).toBe(1);
+    expect(await inPlan(plan.id, other.userId)).toBe(true);
+  });
+
   it("a join refused for another reason leaves the person in the first plan", async () => {
     const { org, plan, maker, fork, joiner, other } = await withFork();
     const stays = async (who: Who) => {

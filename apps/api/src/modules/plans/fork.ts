@@ -138,6 +138,8 @@ export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string):
  * "Leave Wanjiru's plan?" first.
  *  - No answer: `{ ask }`. Nothing has changed.
  *  - `true`: they leave the first Plan here, inside the caller's transaction (the join follows in it).
+ *    If the fork needs approval (`approvalNeeded`), this is refused (409) instead: nothing changes and
+ *    no join request is filed, so nobody is ever in neither Plan.
  *  - `false`: the join is refused (409) and nothing has changed.
  * Not in the first Plan, or the first Plan is over: no question, and an answer is ignored.
  * Call this only after every other refusal (closed, link off, removed, blocked, full) has passed,
@@ -171,6 +173,17 @@ export async function leaveFirstGate(
     };
   }
   if (answer === false) throw new ApiError(409, "conflict", "You stayed in your first Plan, so you weren't added to this one.");
+
+  // Yes, but the fork's organiser must let them in. Nothing stored shows that this person said "yes" for
+  // this request, so leaving now could strand them in neither Plan (declined, or never answered), and
+  // leaving later at approval cannot be proven. They stay in the first Plan and no request is filed.
+  if (approvalNeeded) {
+    throw new ApiError(
+      409,
+      "conflict",
+      "The organiser of this Plan has to let you in, so you can't leave your first Plan for it yet. Stay in your first Plan, or ask the organiser to switch off approval and try again.",
+    );
+  }
 
   // Yes: leave the first Plan the way "Leave" does (no plan_removals row: they may come back).
   const first = await lockPlanRow(tx, probe.id, true);

@@ -237,7 +237,10 @@ export const LeaveFirstQuestion = z.object({
   firstPlanTitle: z.string().nullable(),
   /** "Leave Wanjiru's plan?" */
   firstOrganiserFirstName: z.string().nullable(),
-  /** True when the fork's organiser must let you in: leaving the first Plan then waits on that. */
+  /**
+   * True when the fork's organiser must let you in. Then "yes" is refused (409) and you stay in the
+   * first Plan: you cannot ask to join while still in it.
+   */
   approvalNeeded: z.boolean(),
 });
 export const JoinPlanResponse = z.object({
@@ -247,6 +250,7 @@ export const JoinPlanResponse = z.object({
   /**
    * Set instead of joining: the person is in the first Plan of this fork and has not said whether to
    * leave it. Call again with `leaveFirst: true` or `false`. Then `joinApproved` is false and nothing changed.
+   * If the fork needs approval, `true` is refused with 409 and nothing changes.
    */
   leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
 });

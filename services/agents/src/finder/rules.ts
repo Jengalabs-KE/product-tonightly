@@ -248,10 +248,12 @@ export function partOfDayFromText(text: string): When['partOfDay'] | undefined {
   if (/\b(jioni|evening)\b/.test(t)) return 'evening';
   if (/\b(night|nite|usiku)\b/.test(t)) return 'night';
   if (/\b(asubuhi|morning|mapema)\b/.test(t)) return 'morning';
-  if (/\b(daytime|day time|during the day|in the day|by day|mchana kutwa|wakati wa mchana|kutwa)\b/.test(t)) return 'day';
+  if (/\b(daytime|day time|during the day|in the day|by day|mchana kutwa|wakati wa mchana)\b/.test(t)) return 'day';
   if (/\b(mchana|afternoon|alasiri|arvo)\b/.test(t)) return 'afternoon';
   return undefined;
 }
+
+const KESHO_KUTWA = /\b(?:kesho\s+kutwa|keshokutwa)\b/;
 
 function whenFromText(text: string): When | undefined {
   const t = text.toLowerCase();
@@ -260,6 +262,8 @@ function whenFromText(text: string): When | undefined {
   if (/\b(right now|now|sasa hivi|saa hii|saa hizi|sahii|sai)\b/.test(t)) return { kind: 'now' };
   // "Tonight" is already the night: only a narrower part ("late tonight") is kept.
   if (/\b(tonight|leo usiku|usiku wa leo|usiku huu|tonite|2nyt|leo night)\b/.test(t)) return pod === 'late' || pod === 'sundowner' ? { kind: 'tonight', partOfDay: pod } : { kind: 'tonight' };
+  // "Kesho kutwa" is the day after tomorrow, and must be read before "kesho".
+  if (KESHO_KUTWA.test(t)) return withPod({ kind: 'date', daysAhead: 2 });
   if (/\b(tomorrow|kesho|tmrw|tomoro)\b/.test(t)) return withPod({ kind: 'tomorrow' });
   if (/\b(this weekend|long weekend|weekend|wikendi|weekendi|wiikend|mwishoni mwa wiki|mwisho wa wiki)\b/.test(t)) return { kind: 'this_weekend' };
   if (/\b(next week|wiki ijayo)\b/.test(t)) return { kind: 'next_week' };
@@ -438,7 +442,9 @@ export function withExploreWords(q: StructuredQuery, text: string): StructuredQu
   if (w.tags.includes('date_idea') && out.partySize === undefined) out.partySize = 2;
   // The model's prompt knows morning, afternoon, evening and night; the newer parts are read here.
   const pod = partOfDayFromText(text);
-  if (q.when && !q.when.partOfDay && (pod === 'late' || pod === 'sundowner' || pod === 'day') && q.when.kind !== 'now') out.when = { ...q.when, partOfDay: pod };
+  // A model that read "kesho kutwa" as tomorrow gets the date two days on; a date it already has stays.
+  if (q.when?.kind === 'tomorrow' && KESHO_KUTWA.test(text.toLowerCase())) out.when = { ...q.when, kind: 'date', daysAhead: 2 };
+  if (out.when && !out.when.partOfDay && (pod === 'late' || pod === 'sundowner' || pod === 'day') && out.when.kind !== 'now') out.when = { ...out.when, partOfDay: pod };
   return out;
 }
 

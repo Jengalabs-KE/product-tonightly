@@ -30,6 +30,8 @@ export const WhenSchema = z.object({
   kind: z.enum(['now', 'tonight', 'today', 'tomorrow', 'weekday', 'this_weekend', 'next_week', 'this_month', 'date', 'any']),
   weekday: z.enum(WEEKDAYS).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** With kind `date` and no `date`: that many days after today in the city ("kesho kutwa" is 2). */
+  daysAhead: z.number().int().min(1).max(14).optional(),
   /**
    * The Explore day parts (morning, afternoon, sundowner, evening, late), plus four everyday words
    * that map onto them: day (morning and afternoon), brunch (morning and afternoon), lunch
@@ -119,6 +121,11 @@ function dayLabel(date: string): string {
   return `${wd[0]!.toUpperCase()}${wd.slice(1, 3)} ${d} ${months[m! - 1]}`;
 }
 
+function daysAfter(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
 /**
  * An Ask's "when" as an Explore window, a date and day parts. Undefined when the Ask names no time,
  * or one Explore has no window for (next week, this month).
@@ -150,7 +157,7 @@ export function exploreWhen(when: When | undefined, now: Date, tz: CityTime): { 
       return spec;
     }
     case 'date':
-      return { window: 'day', date: when.date ?? cityDateOf(now, tz), dayParts: some(parts, 5) };
+      return { window: 'day', date: when.date ?? daysAfter(cityDateOf(now, tz), when.daysAhead ?? 0), dayParts: some(parts, 5) };
     case 'this_weekend':
       return { window: 'weekend', dayParts: some(parts, 5) };
     default:

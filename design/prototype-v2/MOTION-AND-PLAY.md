@@ -25,11 +25,11 @@ Every reward pulls people toward the two things that make Plansy worth it: **goi
 | **Crew streak** | Flame and "3 Fridays in a row", week dots, best streak, next crew milestone | A week counts when 3 or more of the crew go out together through Plansy (booked, or "we went"). Any day of the week. 1 free pause a month. | Streak screen, crew card on Plans, a friend's streak inline on Today | `streak`, `feed-live` |
 | **Stamps** | A full-screen moment: the Stamp drops in, shine, "+120 XP", the 3 places that earned it, progress to the next Stamp, who else has it | Places you went (Visited or Booked with Plansy) and Takes. Rules in `docs/product/06` (Local, First to review, Trusted Taster stay as they are). | Shown the next time the app opens, then on the profile | `stamp-earned`, `profile` |
 | **Monthly city challenges** | "3 new rooftops", "First brunch in Karen", "3 cuisines you've never had", progress rings and bars, who joined | Confirmed visits and Takes. A Take counts whatever its rating. | Challenges screen; one card inline on Today | `challenges`, `feed-live` |
-| **Crew board** | This month's ranks in your crew: podium, XP, movement arrows, "50 XP to pass Wanjiru" | XP (below) | Crew board, from the streak screen | `crew-board` |
-| **Tonight's drop** | At 5pm a wrapped card on Today. Tap to unwrap: one surprise pick for you, why Tilly picked it, which challenge it counts for. Countdown to the next. Drop streak ("6 days"). | Opening it. Going counts toward challenges like any visit. | Today card, drop screen | `drop`, `feed-live` |
-| **Reactions** | Yummy, Helpful, "Found it" (Thanks to you, I found this), with a burst and a count tick; "Wanjiru and 11 others found this yummy"; "This Take helped 2 people pick Kanzi" | Other people's taps | Take page, Take cards on Today | `reactions`, `feed-live` |
-| **Live feed** | "3 new from friends" pill, "12 friends out tonight" with a pulse, the drop countdown, a friend's streak with cheers, a challenge card, "New" on fresh Takes | Real activity | Today | `feed-live` |
-| **Level in your area** | "Westlands Regular, level 7", XP ring, ladder to "Westlands Insider", last 7 days, how you earn, what Insider gives | XP | Me, the level chip on Today | `level` |
+| **Crew board** | This month in your crew: a podium of the top 3 on one card, everyone else under "Also out this month" (A to Z, no rank, no XP), the crew's total nights out, "50 XP to 1st place". An up arrow shows only on your own place, and only when you moved up. | XP (below) | Crew board, from the streak screen | `crew-board` |
+| **Tonight's drop** | Before 5pm a wrapped card on Today with one line: "Opens at 5pm · in 1h 12m" (`drop-wrapped`). At 5pm, tap to unwrap: one surprise pick for you, why Tilly picked it, which challenge it counts for. Drop streak ("6 days in a row"). On a day nothing passes the hours check there is no drop, and the streak is safe (`drop-empty`). | Opening it. Going counts toward challenges like any visit. | Today card, drop screen | `drop`, `drop-wrapped`, `feed-live` |
+| **Reactions** | Yummy (heart), Helpful, "Found it" (Thanks to you, I found this), as the kit's reaction chips, with a burst on tap and a count tick; "You, Wanjiru and 11 others found this yummy"; "This Take helped 2 people pick Kanzi". At rest there are no particles. | Other people's taps | Take page, Take cards on Today | `reactions`, `feed-live` |
+| **Live feed** | "3 new from friends" pill, "12 friends out tonight" with a Live tag (by area, never an exact spot), the wrapped drop, a friend's streak with cheers, a challenge card, "New" on fresh Takes. One card style; colour only in small marks. The flame count sits in the nav; the level lives on Me. | Real activity | Today | `feed-live` |
+| **Level in your area** | "Westlands Regular", level 7 in an XP ring (1,240 of 1,500 XP to level 8), the ladder by band name only (Newcomer to Local legend), last 7 days with no bar on zero days, how you earn, what Insider gives | XP | Me | `level` |
 | **Celebrations** | "Everyone's in." with confetti, "It's on.", "You're booked." | The plan coming together | Plan, It's on, Booked | `its-on`, `booked` |
 
 ### XP
@@ -66,12 +66,15 @@ Tokens from `tokens.css`: `--dur-instant` 100, `--dur-fast` 200, `--dur-base` 30
 | 11 | Booking pass slides up | The venue confirms | 450 ms slide, 300 ms tick | enter (never bounce) | Fade. |
 | 12 | XP ring fill | A Take posts or a night counts | 900 ms fill, 600 ms "+XP" chip | standard; enter | Jumps to the new value with a fade. |
 | 13 | "3 new from friends" pill | New friend activity while scrolled down | 450 ms in, 200 ms out | bounce; exit | Fade in place. |
-| 14 | Rank up on the crew board | You open the board after passing someone | 450 ms swap, 200 ms arrow | enter | Rows cross-fade. |
+| 14 | Rank up on the crew board | You open the board after passing someone (top 3 only) | 450 ms podium swap, 200 ms your up arrow | enter | Faces cross-fade. |
 
 Rules for motion:
 
 - **Pop for joy, gentle for everything else.** Bounce only on votes, reactions, Stamps, streaks, the drop and "Everyone's in." Sheets and navigation use the native gentle spring.
 - **Money and booking never bounce** (Brand v2). The booking pass slides in gently; Square up has no celebration.
+- **Run once, on the trigger.** No decoration loops forever: the flame flickers twice when the streak screen opens, the Stamp shines once, confetti falls once and clears, the drop wiggles twice. Shots and Reduce Motion show the rest state.
+- **No glows.** No coloured halos or shadows on rings, pills, Stamps or the flame (KIT.md, Elevation).
+- **Colours.** Confetti and bursts use Cobalt, green and amber. Jacaranda stays for Tilly and Maybe.
 - **Confetti twice only:** "Everyone's in." and a new Stamp. Brand v2 calls for calm; confetti everywhere would cheapen both moments.
 - **One celebration at a time.** If a booking also earns a Stamp, the Stamp waits for the next app open.
 - **The feed never moves under your thumb.** New items wait behind the pill.
@@ -111,6 +114,21 @@ Passive updates never buzz. Haptics follow the system setting (iOS System Haptic
 ## What to measure
 
 Against `docs/product/13-metrics.md`: week 1 retention (35%), month 1 (25%), Takes per active user, Helpful reactions per review (1.5), nights out confirmed per month. Add: share of crews with an active streak, drop open rate and drop-to-visit rate, challenge joins and completions, push turn-off rate per type (keep under 2%). If push turn-offs or "Not for me" on drops rise, we pull back, not push harder.
+
+## States on the board
+
+Each main play screen has an empty, a loading and an error state (the kit's `emptyState`, `skeleton` and `errorState`), so no flow ends on a blank screen:
+
+| Screen | Empty | Loading | Error |
+| --- | --- | --- | --- |
+| Crew streak | `streak-empty`: no streak yet, plan something this week | `streak-loading` | `streak-error`: your flame is safe |
+| Challenges | `challenges-empty`: new ones on the 1st | `challenges-loading` | `challenges-error`: progress is saved |
+| Crew board | `crew-board-empty`: a fresh month, nobody has XP yet | `crew-board-loading` | `crew-board-error` |
+| Tonight's drop | `drop-empty`: no drop tonight (nothing passed the hours check), streak safe | `drop-loading` | `drop-error`: stays wrapped till midnight |
+| Today feed | `feed-live-empty`: quiet tonight, invite your crew | `feed-live-loading` | `feed-live-error`: showing what was saved |
+| Level | `level-empty`: new to Kilimani, levels are per area | `level-loading` | `level-error`: your XP is saved |
+
+Stamp earned is a moment, not a page, so it has no states. Before 5pm the drop shows `drop-wrapped`.
 
 ## Not built yet
 

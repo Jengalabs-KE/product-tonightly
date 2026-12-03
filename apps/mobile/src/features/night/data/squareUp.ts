@@ -1,8 +1,8 @@
 /**
- * Square up: what the app needs from the Square up routes (data model `square_ups`,
- * `square_up_shares`; maths and share states from B23), behind one small interface, plus a stand-in
- * that keeps a Square up on this phone until those routes exist (none in packages/contracts today;
- * request to B09 in STATUS.md).
+ * Square up: what the app needs from the Square up routes (`getSquareUp`, `createSquareUp`,
+ * `squareUpShare`, `squareUpPosted`, `discardSquareUp`; maths and share states from B23), behind one
+ * small interface. The live port is `liveSquareUp.ts`. `localSquareUps` below is a stand-in that
+ * keeps a Square up on this phone: screen tests use it as a double, the app does not.
  *
  * At launch Square up is a calculator (founder decision 3; plan/03 9.2 MVP): nobody's money passes
  * through Plansy. The person who paid the bill (the collector) shares each person's amount and their
@@ -33,11 +33,8 @@ import {
   type SquareUpResult,
 } from "../logic/split";
 
-export type PayTo =
-  /** MVP: the collector's own M-Pesa number, which they chose to show the crew. */
-  | { kind: "mpesa"; number: string }
-  /** V1, behind the STK flag: each payer pays the venue's till through a licensed partner (plan/03 9.1). */
-  | { kind: "till"; registeredName: string; till: string };
+/** The collector's own M-Pesa number, which they chose to show the crew. Payers send to it from their own M-Pesa. */
+export type PayTo = { kind: "mpesa"; number: string };
 
 export interface SquareUp {
   id: string;
@@ -48,9 +45,12 @@ export interface SquareUp {
   names: Record<string, string>;
   venue: string | null;
   payTo: PayTo;
-  draft: SplitDraft;
+  /** What the collector typed. Only the phone's own stand-in keeps it; the routes keep the split on the server. */
+  draft: SplitDraft | null;
   result: SquareUpResult;
   shares: Share[];
+  /** Every share is paid or let off: the collector's number is no longer shown. */
+  settled?: boolean;
   /** When the split reached the plan chat; null when it hasn't yet (offline, or the post failed). */
   postedAt: number | null;
   createdAt: number;
@@ -70,7 +70,8 @@ export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "
 export interface SquareUpPort {
   /** True when everyone in the plan sees the same Square up (the routes). False: this phone only. */
   readonly live: boolean;
-  get(planId: string, viewerId: string): Promise<SquareUp | null>;
+  /** `names` are the plan's members' first names, for the lines (the routes carry ids only). */
+  get(planId: string, viewerId: string, names?: Record<string, string>): Promise<SquareUp | null>;
   /** `members` are the plan's members; the viewer must be one of them and becomes the collector. */
   create(planId: string, viewerId: string, members: readonly string[], s: NewSquareUp): Promise<SquareUp>;
   act(planId: string, viewerId: string, memberId: string, action: ShareAction): Promise<SquareUp>;
@@ -95,14 +96,13 @@ export function makeSquareUp(planId: string, collectorId: string, members: reado
   if (!members.includes(collectorId)) throw new SquareUpRefused("Only people in this plan can square up.");
   if (s.draft.members[0] !== collectorId) throw new SquareUpRefused("The person who paid the bill comes first in the split.");
   for (const m of s.draft.members) if (!members.includes(m)) throw new SquareUpRefused("Someone in the split isn't in this plan.");
-  if (s.payTo.kind === "mpesa" && !/^\+\d{8,15}$/.test(s.payTo.number)) throw new SquareUpRefused("Add the M-Pesa number to pay.");
+  if (!/^\+\d{8,15}$/.test(s.payTo.number)) throw new SquareUpRefused("Add the M-Pesa number to pay.");
   const answer = computeSplit(s.draft);
   if (!answer.ok) throw new SquareUpRefused(answer.message);
   const shares = answer.result.lines.map((l) => {
     const sh = newShare(l.memberId, l.due);
-    // Paying the collector back: they paid the bill, so their own part is settled. Paying the venue's
-    // till (V1): everyone pays their own part, the collector too.
-    return s.payTo.kind === "mpesa" && l.memberId === collectorId && sh.state === "owed" ? confirmReceived(sh, { kind: "organiser", memberId: collectorId }) : sh;
+    // Paying the collector back: they paid the bill, so their own part is settled.
+    return l.memberId === collectorId && sh.state === "owed" ? confirmReceived(sh, { kind: "organiser", memberId: collectorId }) : sh;
   });
   return {
     id: `su-${now.toString(36)}-${++seq}`,
@@ -132,9 +132,6 @@ export function applyAction(su: SquareUp, viewerId: string, memberId: string, ac
     switch (action) {
       case "mark_paid":
         next = markPaid(share, { kind: "payer", memberId: viewerId });
-        // Paying the venue's till (V1): the M-Pesa result is the proof, so nobody confirms by hand.
-        // (The live routes set this from the payment result, never from the app's word.)
-        if (su.payTo.kind === "till") next = confirmReceived(next, { kind: "organiser", memberId: su.collectorId });
         break;
       case "confirm":
         if (!collector) throw new SquareUpRefused(`Only ${su.collectorName} can confirm money arrived.`);

@@ -1,0 +1,160 @@
+"use client";
+// Download my data and delete my account (screen 45, "Your rights"), on the API's privacy routes.
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
+import { deletionDay, rights, storedToken, type DeletionStatus } from "./rights-api";
+
+type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: DeletionStatus };
+
+export function DataRights() {
+  const { api, signOut } = useSession();
+  const router = useRouter();
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [downloading, setDownloading] = useState(false);
+  const [downloadNote, setDownloadNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [keepTakes, setKeepTakes] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [justScheduled, setJustScheduled] = useState(false);
+
+  /** A fresh token: any typed call refreshes it first when it is about to expire. */
+  const token = useCallback(async (): Promise<string> => {
+    await api.call("getMe").catch(() => undefined);
+    const t = storedToken();
+    if (!t) throw new Error("signed out");
+    return t;
+  }, [api]);
+
+  const refresh = useCallback(async () => {
+    setLoad({ kind: "loading" });
+    try {
+      setLoad({ kind: "ready", status: await rights.deletionStatus(await token()) });
+    } catch (e) {
+      setLoad({ kind: "error", message: errorText(e) });
+    }
+  }, [token]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+  }, [refresh]);
+
+  const download = async () => {
+    setDownloading(true);
+    setDownloadNote(null);
+    try {
+      const { blob, fileName } = await rights.download(await token());
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setDownloadNote({ tone: "success", text: `Your file is downloading: ${fileName}. It holds only your own data.` });
+    } catch (e) {
+      setDownloadNote({ tone: "error", text: errorText(e) });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const requestDeletion = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const status = await rights.requestDeletion(await token(), keepTakes);
+      setLoad({ kind: "ready", status });
+      setJustScheduled(true);
+      setConfirming(false);
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelDeletion = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      setLoad({ kind: "ready", status: await rights.cancelDeletion(await token()) });
+      setJustScheduled(false);
+      setActionError(null);
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const leave = async () => {
+    await signOut();
+    router.push("/");
+  };
+
+  return (
+    <div className="c-stack">
+      <div>
+        <Text variant="label" as="p">Download my data</Text>
+        <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>A zip with everything we hold that is yours: account, plans, votes, messages, Takes and consents. Never anyone else's.</Text>
+        <div style={{ marginTop: "0.625rem" }}>
+          <Button variant="secondary" size="sm" loading={downloading} onClick={() => void download()}>
+            {downloading ? "Preparing your file…" : "Download my data"}
+          </Button>
+        </div>
+        {downloadNote ? <div style={{ marginTop: "0.625rem" }}><Notice tone={downloadNote.tone}>{downloadNote.text}</Notice></div> : null}
+      </div>
+
+      <div>
+        <Text variant="label" as="p">Delete my account</Text>
+        {load.kind === "loading" ? (
+          <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }} aria-busy>Checking your account…</Text>
+        ) : load.kind === "error" ? (
+          <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.5rem", alignItems: "flex-start" }}>
+            <Notice tone="error">{load.message}</Notice>
+            <Button variant="ghost" size="sm" icon="arrow-clockwise" onClick={() => void refresh()}>Try again</Button>
+          </div>
+        ) : load.status.scheduled && load.status.deleteAt ? (
+          <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.625rem", alignItems: "flex-start" }}>
+            <Notice tone="warning">
+              <b>Your account will be deleted on {deletionDay(load.status.deleteAt)}.</b>{" "}
+              {justScheduled
+                ? "You've been signed out on your other devices. Changed your mind? Tap Keep my account now. This stays open only for a few minutes; after that, write to support to keep it."
+                : "To keep it, write to support before then."}
+              {load.status.keepTakes ? " Your Takes stay public as \"former user\", with no name." : " Your Takes will be deleted too."}
+            </Notice>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Button variant="primary" size="sm" loading={busy} onClick={() => void cancelDeletion()}>Keep my account</Button>
+              {justScheduled ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void leave()}>Sign me out</Button> : null}
+            </div>
+          </div>
+        ) : confirming ? (
+          <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.75rem" }}>
+            <Text variant="body" as="p">We sign you out on your other devices now and delete your account, plans you alone are in, votes, messages and profile after 7 days. You can change your mind for a few minutes on this screen; after that, write to support.</Text>
+            <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description="They stay as &quot;former user&quot;, with no name, photo or link to you. Off: they are deleted." />
+            <TextField label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={6} />
+            {actionError ? <Notice tone="error">{actionError}</Notice> : null}
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Button variant="danger" size="sm" loading={busy} disabled={typed.trim().toUpperCase() !== "DELETE"} onClick={() => void requestDeletion()}>Delete my account</Button>
+              <Button variant="ghost" size="sm" onClick={() => { setConfirming(false); setTyped(""); setActionError(null); }}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ marginTop: "0.5rem" }}>
+            <Text variant="caption" color="muted" as="p">We remove it within 14 days, as the law asks. You can undo it for a few minutes, or write to support within 7 days.</Text>
+            <div style={{ marginTop: "0.625rem" }}>
+              <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>Delete my account…</Button>
+            </div>
+          </div>
+        )}
+        {actionError && !confirming ? <div style={{ marginTop: "0.5rem" }}><Notice tone="error">{actionError}</Notice></div> : null}
+      </div>
+    </div>
+  );
+}

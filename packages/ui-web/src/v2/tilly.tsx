@@ -139,9 +139,10 @@ function useTillyFocus({ open, mode, bodyRef, fieldRef, onClose, returnFocusRef 
     if (!open) return;
     // The trap's box: the whole panel, or the sheet's dialog (its close button sits outside our body).
     const box = () => bodyRef.current?.closest<HTMLElement>('[role="dialog"], .tl-panel') ?? bodyRef.current;
+    // Focus goes to the composer field; offline (field disabled) to the first control, which is the close button.
     const field = fieldRef.current;
     if (field && !field.disabled) field.focus();
-    else box()?.focus();
+    else box()?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       const root = box();
@@ -160,12 +161,9 @@ function useTillyFocus({ open, mode, bodyRef, fieldRef, onClose, returnFocusRef 
       const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
       const first = items[0];
       const last = items[items.length - 1];
-      if (!first || !last) {
-        e.preventDefault();
-        root.focus();
-        return;
-      }
+      if (!first || !last) return;
       const active = document.activeElement;
+      // The sheet's own box can hold focus (the kit focuses it on open); treat that as "not on a control yet".
       const inside = active !== root && root.contains(active);
       if (e.shiftKey && (!inside || active === first)) {
         e.preventDefault();
@@ -247,8 +245,8 @@ export function TillyPanel({
       </div>
       {tray.length ? (
         <div className="tl-tray" role="group" aria-label="Suggested questions">
-          {tray.map((p) => (
-            <button key={p} type="button" className="tl-prompt t-body" disabled={offline} onClick={() => onPrompt?.(p)}>{p}</button>
+          {tray.map((p, i) => (
+            <button key={`${i}-${p}`} type="button" className="tl-prompt t-body" disabled={offline} onClick={() => onPrompt?.(p)}>{p}</button>
           ))}
         </div>
       ) : null}
@@ -274,9 +272,9 @@ export function TillyPanel({
     return <Sheet open title="Tilly" onClose={onClose} detent="medium" inline={inline}>{body}</Sheet>;
   }
   return (
-    <aside className="tl-panel" aria-label="Tilly" tabIndex={-1}>
+    <aside className="tl-panel" aria-label="Tilly">
       <div className="tl-head">
-        <GlassButton icon="x" label="Close" onClick={onClose} />
+        <GlassButton icon="x" label="Close" small onClick={onClose} />
         <div className="tl-title"><TillyMark size={24} /><Text variant="headline" as="h2">Tilly</Text></div>
         <span className="tl-sp" aria-hidden />
       </div>

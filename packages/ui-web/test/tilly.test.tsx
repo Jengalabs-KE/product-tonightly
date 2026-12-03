@@ -269,10 +269,14 @@ describe("Tilly panel: focus and keys", () => {
       expect(document.activeElement).toBe(field());
     });
 
-    it(`${layout}: offline, focus goes to the panel itself, not to the disabled field`, () => {
+    it(`${layout}: offline, focus goes to the close button, not to the disabled field, and still comes back on close`, () => {
       render(<Host layout={layout} state="offline" />);
-      fireEvent.click(screen.getByRole("button", { name: "Ask Tilly" }));
-      expect(document.activeElement).toBe(box(layout));
+      const opener = screen.getByRole("button", { name: "Ask Tilly" });
+      opener.focus();
+      fireEvent.click(opener);
+      expect(document.activeElement).toBe(within(box(layout)).getByRole("button", { name: "Close" }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(document.activeElement).toBe(opener);
     });
 
     it(`${layout}: renders nothing when closed`, () => {
@@ -303,7 +307,8 @@ describe("Tilly panel: layout", () => {
     expect(panelRule).toMatch(/position: sticky/);
     // In the flow, not laid over the content.
     expect(block).not.toMatch(/position:\s*fixed/);
-    expect(rules.filter((r) => /position:\s*absolute/.test(r.body)).map((r) => r.selector)).toEqual([".p2 .tl-x::after", ".p2 .sheet .sheet-h .gb.sm::after"]);
+    // The only absolute boxes are the invisible tap-area pads inside two small buttons.
+    expect(rules.filter((r) => /position:\s*absolute/.test(r.body)).map((r) => r.selector)).toEqual([".p2 .tl-x::after", ".p2 .sheet .sheet-h .gb.sm::after, .p2 .tl-head .gb.sm::after"]);
     expect(block).not.toMatch(/var\(--dim\)/);
   });
 
@@ -617,7 +622,7 @@ describe("Tilly panel: contrast (AA) in light and dark", () => {
       ["mic while listening", '.p2 .tl-cb[aria-pressed="true"]', "background: var(--primary-soft); color: var(--primary-text)", t["primary-text"], t["primary-soft"], sheet, "ui"],
       ["send glyph", ".p2 .tl-send", "color: var(--on-primary)", t["on-primary"], t.primary, sheet, "ui"],
       ["send button on the panel", ".p2 .tl-send", "background: var(--primary)", t.primary, sheet, sheet, "ui"],
-      ["close glyph on its glass", ".p2 .tl-panel", "background: var(--sheet)", t.text, `${t.surface}${alpha(72)}`, sheet, "ui"],
+      ["close glyph on its grey body (the kit's small glass button)", ".p2 .tl-panel", "background: var(--sheet)", t.text, fill, sheet, "ui"],
       ["focus ring on the panel", ".p2 .tl-panel", "background: var(--sheet)", t.primary, sheet, sheet, "ui"],
     ];
     for (const [what, selector, declaration, fg, bg, under, level] of pairs) {
@@ -652,17 +657,18 @@ describe("Tilly panel: tap targets and names", () => {
     const pad = px(rule(".p2 .tl-x::after"), "inset");
     expect(x).toMatch(/position: relative/);
     expect([px(x, "width") - 2 * pad, px(x, "height") - 2 * pad]).toEqual([44, 44]);
-    // Kit parts: the glass close button is 44; the sheet's small one is drawn 36 and padded out by 4 on each side.
-    const gb = /\.p2 \.gb \{([^}]*)\}/.exec(css)![1]!;
-    expect([px(gb, "width"), px(gb, "height")]).toEqual([44, 44]);
+    // Kit part: the small close button (sheet header and panel header) is drawn 36 and padded out by 4 on each side.
     const small = /\.p2 \.gb\.sm \{([^}]*)\}/.exec(css)![1]!;
-    const smallPad = px(rule(".p2 .sheet .sheet-h .gb.sm::after"), "inset");
-    expect(rule(".p2 .sheet .sheet-h .gb.sm")).toMatch(/position: relative/);
-    expect([px(small, "width") - 2 * smallPad, px(small, "height") - 2 * smallPad]).toEqual([44, 44]);
+    expect(small).toContain("background: var(--fill)");
+    for (const head of [".p2 .sheet .sheet-h", ".p2 .tl-head"]) {
+      const smallPad = px(rule(`${head} .gb.sm::after`), "inset");
+      expect(rule(`${head} .gb.sm`)).toMatch(/position: relative/);
+      expect([px(small, "width") - 2 * smallPad, px(small, "height") - 2 * smallPad]).toEqual([44, 44]);
+    }
   });
 
   it("every button in every story is one of those controls and has an accessible name", () => {
-    const SIZED = ["gb", "gb sm", "tl-x", "tl-prompt t-body", "tl-cb", "tl-send"];
+    const SIZED = ["gb sm", "tl-x", "tl-prompt t-body", "tl-cb", "tl-send"];
     for (const story of stories.filter((s) => s.component === "TillyPanel" && !s.state.endsWith("-closed"))) {
       const { container, unmount } = render(<StoryFrame story={story} theme="light" />);
       const root = container.querySelector<HTMLElement>('.tl-panel, [role="dialog"]')!;

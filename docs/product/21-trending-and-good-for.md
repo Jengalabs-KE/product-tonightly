@@ -182,7 +182,7 @@ These are not card reasons. They are the lines of the evidence sheet (`pbp50`, `
 | `gfe.take_picks` | "{count} Takes say so" | 1 |
 | `gfe.take_text` | "{count} Takes describe it that way" | 2 |
 | `gfe.groups` | big groups: "{count} groups of {size} or more went"; birthdays: "{count} birthday plans picked it"; work drinks: "{count} work outings picked it"; date night: "{count} date plans picked it" | 3 |
-| `gfe.fact` | "Open till {HH:MM} on {weekday}s" · "About KES {amount} a head" · "Outdoor seating (OpenStreetMap)" · "Play area (OpenStreetMap)" · "{n} live-music nights in the last 8 weeks" · "Free entry" · "Starts at {HH:MM}" · "Takes groups of up to {n}" | 4 |
+| `gfe.fact` | "Open till {HH:MM} on {weekday}s" · "About KES {amount} a head" (a food or drink price; never an entry price) · "Outdoor seating (OpenStreetMap)" · "Play area (OpenStreetMap)" · "{n} live-music nights in the last 8 weeks" · "Starts at {HH:MM}" · "Takes groups of up to {n}" | 4 |
 | `gfe.team` | "Our team checked the venue's page, {d Mon}" | 6 |
 | `gfe.social` | "{count} posts by other businesses mention it" | 7 |
 | `gfe.press` | "In {n} city guides: {outlet}, {outlet}" | 8 |
@@ -204,7 +204,7 @@ Decision 20 names ten tags. **No tag touches faith, health, sex, ethnicity, poli
 | `birthdays` | Birthdays | `birthdays` | **Yes** (group `company`) | `birthdays` | `plans.occasion = 'birthday'` | none | Venue at half weight | none | |
 | `work_drinks` | Work drinks | `work-drinks` | **Yes** (group `company`) | `work-drinks`; `after-work` at half weight | `plans.occasion = 'team_outing'` | none | Venue at half weight | none | |
 | `families` | Families | `kid-friendly` | No | `kid-friendly`, `with-family` | none | A play area in open map data (`leisure=playground`) | `kids = yes` (`pex24`) and no age limit of 18 or more: Fact | "Good with kids" yes: Fact | An age limit of 18 or more; a club or adult venue; doc `20`'s age hard limit always wins |
-| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A sourced price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places | Free, or a price from at or under the line: Fact | Highest price a head at or under the line: Fact | A price with no source |
+| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A sourced price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places | Only when the category is food or drink (a food market, a food festival) **and** a sourced food or drink price a head is at or under the line: Fact. Free entry is not food: it never makes Cheap eats, and shows as doc `20`'s `price.free` | Only when it is a food or drink thing (a food market) **and** a sourced food or drink price a head is at or under the line: Fact. A free forest walk or museum day is never Cheap eats | A price with no source; free entry on its own; a ticket or entry price standing in for a food price |
 | `live_music` | Live music | `live-music` | No | `live-music` | none | 3 or more live-music events at the place in 8 weeks, from our own `events` | Category or subcategory live music: Fact | none | |
 | `late_night` | Late night | `late-night` | No | `late-night` | none | Sourced hours open at 00:30 on a Friday or Saturday, checked within 30 days | Starts at 22:00 or later, or ends after 00:30: Fact | Has doc `20`'s late day part: Fact | Hours older than 30 days (they become plain evidence, part 7) |
 | `quiet_talk` | Quiet talk | `quiet-talk` | **Yes** (group `vibe`) | `quiet-talk` | none | none | Venue at half weight | none | A club; an event in the live-music category |
@@ -510,7 +510,7 @@ All people and venues are made up. Venue names in quotes. Dates are December 202
 - On 22 Dec the hours are 31 days old. They stop being a Fact and count as one voice. For 4.0; confidence 4 ÷ 7 = 0.57: **Hidden**. The card shows doc `20`'s "Hours may be out of date". The chip comes back when the hours are re-checked.
 
 **G3. An event's own facts, and the 18+ rule.** Garden market at "Bustani", Sunday 13 Dec, 10:00, free, `setting` outdoor, `kids` yes, no age limit.
-- Facts: "Free entry" (Cheap eats), outdoor (Outdoor), good with kids (Families). Three chips, all **Fact**: "Good for cheap eats", "Good for outdoor", "Good for families".
+- Facts: outdoor (Outdoor), good with kids (Families). Two chips, both **Fact**: "Good for outdoor", "Good for families". "Free entry" is not food, so there is no "Good for cheap eats" chip and the market does not match that filter; the card says "Free" (doc `20`'s `price.free`). If its category were a food market with a sourced food price of KES 400 a head, Cheap eats would be a Fact.
 - "Bustani" itself is Strong for Date night. At half weight that is not enough for an event chip, and it is not a fact of the market.
 - The same venue's "Late Session", Saturday 12 Dec, 22:30, age limit 18: "Late night" is a Fact (starts after 22:00). **Families is never built**, even though the venue is good with kids by day.
 
@@ -556,7 +556,7 @@ expiresAt: 18:34
 
 **A4. Swahili, signed out, then signed in.** A visitor on the web, Thursday 10 Dec, 20:00: "kitu ya familia weekend hii, nje" ("something for the family this weekend, outside").
 - Request: `window: weekend`, `filters: { setting: outdoor, goodFor: [families] }`, `where: city`. Signed out: no personal reason.
-- Cards: the garden market at "Bustani" (event; Families, Outdoor, Cheap eats, all Fact; "Free" and no booking button), Karura Forest walk (thing to do; Families and Outdoor from its fields; a walk-in), "Bustani" garden restaurant (place; Families Strong).
+- Cards: the garden market at "Bustani" (event; Families and Outdoor, both Fact; "Free" as a price, not as a chip; no booking button), Karura Forest walk (thing to do; Families and Outdoor from its fields; a walk-in), "Bustani" garden restaurant (place; Families Strong).
 - She taps **Book a table** on "Bustani". A booking needs an account, so she signs in. The party size is asked (4). Only then is the hand-off written, from the same request with `groupSize: 4`.
 - After sign-in her own "Why this?" shows "2 friends saved this" (her personalisation is on). The hand-off still holds only "Good for families", "Open till 16:00", "Good for outdoor" and "Checked 2 hours ago on the venue page". The market and the forest walk make no hand-off: events open the seller's page and things to do their own link.
 

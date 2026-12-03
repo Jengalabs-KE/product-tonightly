@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Avatar, Icon } from "@tonightly/ui-web";
-import { Icon as KitIcon } from "@tonightly/ui-web/v2";
 import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
 import { useSession } from "../session/SessionProvider";
 import { AskForm } from "./AskForm";
@@ -27,7 +26,7 @@ export function TopBar() {
           ))}
           {/* The key cap is a hint for the eye only: the link's name stays the item's label. */}
           <Link href={ASK_TILLY.path} className="c-ask-tilly" aria-current={current === ASK_TILLY.key ? "page" : undefined}>
-            <KitIcon name={ASK_TILLY.icon} size={18} fill />
+            <Icon name={ASK_TILLY.icon} size={18} weight="fill" />
             <span>{ASK_TILLY.label}</span>
             <kbd className="c-kbd" aria-hidden>{ASK_TILLY.shortcut}</kbd>
           </Link>
@@ -64,7 +63,7 @@ export function BottomTabs() {
           const on = item.key === active;
           return (
             <Link key={item.key} href={item.path} className="tn-tab" aria-current={on ? "page" : undefined}>
-              <KitIcon name={item.icon} fill={on} size={26} />
+              <Icon name={item.icon} weight={on ? "fill" : "regular"} size={26} />
               <span>{item.label}</span>
             </Link>
           );

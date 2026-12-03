@@ -1,6 +1,7 @@
 // The tab layout with a stand-in for expo-router's Tabs that calls the `tabBar` prop the way the
 // real navigator does (state, emitter, navigateToTab), so presses can be followed end to end.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ThemeProvider, makeTheme } from "@tonightly/ui-native";
 import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,7 +54,17 @@ describe("the tab layout", () => {
     show("tonight");
     expect(nav.screens.map((s) => s.name)).toEqual(["tonight", "explore", "plans", "activity", "me"]);
     expect(nav.screens.map((s) => s.options?.title)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
-    expect(nav.screenOptions).toEqual({ headerShown: false });
+  });
+
+  it.each(["light", "dark"] as const)("hides the navigator's own header and paints each scene in the old kit's %s page colour", (theme) => {
+    nav.state = { index: 0, routes: ROUTES };
+    render(
+      <ThemeProvider theme={theme} fonts="system">
+        <KitV2ThemeProvider theme={theme}><TabsLayout /></KitV2ThemeProvider>
+      </ThemeProvider>,
+    );
+    expect(nav.screenOptions).toEqual({ headerShown: false, sceneStyle: { backgroundColor: makeTheme(theme).colors.bg } });
+    expect(makeTheme("light").colors.bg).not.toBe(makeTheme("dark").colors.bg);
   });
 
   it("draws the kit's bar with five named tabs and marks the tab of the open route", () => {

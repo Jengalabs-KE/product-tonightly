@@ -8,8 +8,12 @@
  * of packages/fixtures), then drives playwright-core's Chromium through the tabs. It stops its own
  * server when it is done and touches no other process.
  *
+ *   pnpm --filter @tonightly/fixtures build                                                     # once: the made-up Nairobi
  *   pnpm --filter @tonightly/mobile build:web                                                   # writes apps/mobile/dist
  *   node --import ../api/node_modules/tsx/dist/esm/index.mjs src/shell/dev/shots-pui01.mjs      # from apps/mobile
+ *
+ * Run it from apps/mobile (tsx reads that folder's tsconfig for the "@/" paths the fakes use), or from
+ * the repo root as: pnpm --filter @tonightly/mobile exec node --import ../api/node_modules/tsx/dist/esm/index.mjs src/shell/dev/shots-pui01.mjs
  *
  * Settings: PREVIEW_PORT (5180 to 5189, default 5187), PREVIEW_DIST (the web build), SHOTS_OUT (the
  * folder to write), CHROMIUM_PATH (a Chromium to use when playwright-core has not downloaded its own).
@@ -19,12 +23,24 @@ import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
+import Module from "node:module";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hubFake } from "../../features/explore/__tests__/hubFake.ts";
-import { b17World } from "../../features/me/__tests__/b17Fake.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
+
+// The test fakes are TypeScript in a package without "type": "module", so tsx loads them with
+// require(); packages/fixtures only names an "import" entry. Point that one name at its built file.
+const FIXTURES = resolve(here, "../../../../../packages/fixtures/dist/src/index.js");
+if (!(await stat(FIXTURES).catch(() => null))) throw new Error("packages/fixtures is not built. Run: pnpm --filter @tonightly/fixtures build");
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  return request === "@tonightly/fixtures" ? FIXTURES : resolveFilename.call(this, request, ...rest);
+};
+const load = Module.createRequire(import.meta.url);
+const { hubFake } = load("../../features/explore/__tests__/hubFake.ts");
+const { b17World } = load("../../features/me/__tests__/b17Fake.ts");
+
 const PORT = Number(process.env.PREVIEW_PORT ?? 5187);
 const DIST = resolve(process.env.PREVIEW_DIST ?? join(here, "../../../dist"));
 const OUT = resolve(process.env.SHOTS_OUT ?? join(here, "../../../../../.shots/pui01"));
@@ -124,11 +140,13 @@ async function run(browser, scheme) {
 
   await page.goto(BASE + "/");
   await page.getByTestId("tonight").first().waitFor({ timeout: 30000 });
-  await page.getByRole("tablist", { name: "Main" }).waitFor();
+  // Old screens have tab rows of their own (Plans / Crews), so every tab is looked up inside the bottom bar.
+  const bar = page.getByRole("tablist", { name: "Main" });
+  await bar.waitFor();
 
   const sizes = [];
   for (const t of TABS) {
-    const tab = page.getByRole("tab", { name: t.label, exact: true });
+    const tab = bar.getByRole("tab", { name: t.label, exact: true });
     await tab.click();
     await page.getByTestId(t.root).first().waitFor({ timeout: 15000 });
     await page.waitForURL((url) => url.pathname === t.route, { timeout: 15000 });
@@ -142,9 +160,18 @@ async function run(browser, scheme) {
     if (box.width < 44 || box.height < 44) throw new Error(`${scheme}: the ${t.label} tab is ${box.width} by ${box.height}, under 44 by 44`);
     await page.screenshot({ path: join(OUT, `${t.file}-${scheme}.png`) });
   }
-  const labels = await page.getByRole("tab").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  const labels = await bar.getByRole("tab").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  // The Tilly bar on Today, measured for the hand-over (the kit draws it).
+  await bar.getByRole("tab", { name: "Today", exact: true }).click();
+  const today = page.getByTestId("tonight").first();
+  await today.waitFor();
+  const size = async (loc) => {
+    const b = await loc.boundingBox();
+    return b ? `${Math.round(b.width)}x${Math.round(b.height)}` : "not drawn";
+  };
+  const tilly = `Tilly bar ${await size(today.getByRole("button", { name: /^Ask Tilly/ }))}, mic ${await size(today.getByRole("button", { name: "Ask by voice", exact: true }))}`;
   await ctx.close();
-  return { scheme, labels, sizes, errors: [...new Set(errors)] };
+  return { scheme, labels, sizes, tilly, errors: [...new Set(errors)] };
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -159,7 +186,7 @@ try {
   try {
     for (const scheme of ["light", "dark"]) {
       const r = await run(browser, scheme);
-      console.log(`${r.scheme}: tabs ${r.labels.join(", ")}; sizes ${r.sizes.join(", ")}; ${r.errors.length ? `page errors:\n  ${r.errors.join("\n  ")}` : "no page errors"}`);
+      console.log(`${r.scheme}: tabs ${r.labels.join(", ")}; sizes ${r.sizes.join(", ")}; ${r.tilly}; ${r.errors.length ? `page errors:\n  ${r.errors.join("\n  ")}` : "no page errors"}`);
     }
     console.log(`shots in ${OUT}`);
   } finally {

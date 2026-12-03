@@ -33,14 +33,21 @@ const phone = vi.hoisted(() => {
   return p;
 });
 
-const walk = vi.hoisted(() => ({
-  /** What the root stack shows: set by the test to the tabs layout. */
-  stack: null as null | (() => unknown),
-  /** Route name to the default export of its file in app/(tabs)/. */
-  screens: {} as Record<string, unknown>,
-  navigated: [] as string[],
-  registered: [] as string[],
-}));
+const walk = vi.hoisted(() => {
+  const w = {
+    /** What the root stack shows: set by the test to the tabs layout. */
+    stack: null as null | (() => unknown),
+    /** Route name to the default export of its file in app/(tabs)/. */
+    screens: {} as Record<string, unknown>,
+    navigated: [] as string[],
+    /** The route names the layout gave the navigator, in order. */
+    registered: [] as string[],
+    register(names: string[]) {
+      w.registered = names;
+    },
+  };
+  return w;
+});
 
 vi.mock("expo-router", async () => {
   const React = await import("react");
@@ -53,9 +60,7 @@ vi.mock("expo-router", async () => {
     const routes = names.map((name) => ({ key: `${name}-key`, name }));
     const [index, setIndex] = React.useState(0);
     const registered = names.join(",");
-    React.useEffect(() => {
-      walk.registered = registered.split(",");
-    }, [registered]);
+    React.useEffect(() => walk.register(registered.split(",")), [registered]);
     const Scene = walk.screens[names[index] ?? ""] as React.ComponentType | undefined;
     return (
       <>

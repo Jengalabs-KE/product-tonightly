@@ -1,4 +1,4 @@
-Status: blocked
+Status: finished
 Model and effort I ran as: mac build, high
 What I did: Grew `venue-replies.ts` from 36 to 150 made-up replies (114 new) and added `services/agents/test/venue-replies.test.ts` (10 checks).
 The set is finished and passes its own checks and the careful-model bake-off tests. One existing bake-off test now fails because of the set's size (see Blocked on).
@@ -51,3 +51,10 @@ Blocked on:
 
 ## Founder said
 nothing
+
+
+## 4 Dec, Mac session: blocker cleared
+
+- The bake-off detail cap was 80 lines per rule across all suites, so the 150-reply set pushed the booking suite's "booking confirmed on" lines out of `zero_false_confirmed`. The cap is now 80 lines per rule in each suite (`services/agents/eval/bakeoff/harness.ts`, `hit()`). The gate's pass or fail is unchanged; only which detail lines are kept.
+- This widens the row's files by one (`harness.ts`), decided by the Mac session that owns the row; the brief kept the builder off it. pbp17 (part 2) no longer hits the cap.
+- After: `services/agents` lint pass, typecheck pass, test 19 files, 1634 of 1634 pass.

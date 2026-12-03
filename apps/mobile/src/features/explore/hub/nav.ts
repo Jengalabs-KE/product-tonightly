@@ -48,7 +48,8 @@ export function hrefFor(item: HubItem): string | null {
       const q = new URLSearchParams({ deal: item.title, dealEnds: item.until ?? "", dealTerms: item.terms ?? "", dealChecked: item.checked.text, dealStale: item.checked.stale ? "1" : "0", dealSource: item.source });
       return `/place/${item.placeId}?${q.toString()}`;
     }
-    case "list": return feedHref({ feed: "collections", occasion: item.occasion ?? undefined, collectionId: item.occasion ? undefined : item.id, title: item.title });
+    // Always by ID: an occasion alone would list every place with that tag, not this collection's places.
+    case "list": return feedHref({ feed: "collections", collectionId: item.id, title: item.title });
     default: return item.placeId ? `/place/${item.placeId}` : item.eventId ? `/event/${item.eventId}` : null;
   }
 }

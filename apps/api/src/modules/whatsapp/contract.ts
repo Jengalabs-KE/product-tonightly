@@ -114,6 +114,36 @@ export const PutMyWhatsappBody = z.strictObject({
   noticeVersion: z.string().trim().min(1).max(40),
 });
 
+// The person's own WhatsApp plans (the free 1:1 flow, WG2) -------------------------------------------
+
+export const PeoplePlanStatus = z.enum(["pending_consent", "needs_time", "collecting", "deciding", "on", "cancelled", "closed"]);
+export const PeoplePlan = z.object({
+  id: z.string(),
+  /** Friends send "JOIN <code>" to the people number. */
+  code: z.string(),
+  /** Opens WhatsApp with JOIN <code> ready to send: the link the organiser forwards. */
+  joinLink: z.string(),
+  status: PeoplePlanStatus,
+  occasion: z.string(),
+  startsAt: IsoTime.nullable(),
+  cutoffAt: IsoTime.nullable(),
+  lockAt: IsoTime.nullable(),
+  takeSuggestions: z.boolean(),
+  options: z.array(z.object({ id: z.string(), name: z.string(), picks: z.number().int() })),
+  winner: z.string().nullable(),
+  winnerReason: z.string().nullable(),
+  /** People who are in (said yes to the notice, not out), out, and still to answer the notice. */
+  in: z.number().int(),
+  out: z.number().int(),
+  waiting: z.number().int(),
+  handoff: z.object({ kind: z.enum(["book", "walk_in"]), placeName: z.string(), partySize: z.number().int() }).nullable(),
+});
+export const PeoplePlanList = z.object({ plans: z.array(PeoplePlan) });
+export const PeoplePlanResponse = z.object({ plan: PeoplePlan });
+export const PeoplePlanParams = z.strictObject({ planId: z.string().regex(/^p[a-z0-9]{9}$/) });
+export const PeoplePlanCommandBody = z.strictObject({ action: z.enum(["lock", "cancel", "walk_in", "book"]) });
+export const PeoplePlanCommandResponse = z.object({ queued: z.literal(true) });
+
 // Staff: templates and health ------------------------------------------------------------------------
 
 export const TemplateStatus = z.enum(["draft", "pending", "approved", "rejected", "paused"]);
@@ -185,6 +215,15 @@ export const whatsappRoutes = {
     response: MyWhatsappResponse, status: 200, summary: "Send my plan updates and reminders on WhatsApp (to my account's number)." }),
   deleteMyWhatsapp: r({ method: "DELETE", path: "/me/whatsapp", access: "user", limit: "write", response: MyWhatsappResponse, status: 200,
     summary: "Stop plan updates on WhatsApp." }),
+
+  // The person's WhatsApp plans (free 1:1 Tilly). Only the organiser sees and acts; friends are never listed.
+  listMyWhatsappPlans: r({ method: "GET", path: "/me/whatsapp/plans", access: "member", limit: "read", response: PeoplePlanList, status: 200,
+    summary: "Plans you started in a WhatsApp chat with Tilly: who is in, the picks, the winner." }),
+  getMyWhatsappPlan: r({ method: "GET", path: "/me/whatsapp/plans/:planId", access: "member", limit: "read", params: PeoplePlanParams, response: PeoplePlanResponse, status: 200,
+    summary: "One of your WhatsApp plans." }),
+  commandMyWhatsappPlan: r({ method: "POST", path: "/me/whatsapp/plans/:planId/command", access: "member", limit: "write", params: PeoplePlanParams, body: PeoplePlanCommandBody,
+    response: PeoplePlanCommandResponse, status: 202,
+    summary: "Lock the vote now, cancel, walk in, or hand the plan to booking (the same as the buttons in WhatsApp). Booking still asks you to approve the request before anything goes to a venue." }),
 
   // Staff
   staffListWhatsappTemplates: r({ method: "GET", path: "/staff/whatsapp/templates", access: "staff", staffRoles: STAFF_OPS, limit: "staff",

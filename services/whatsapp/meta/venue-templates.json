@@ -1,0 +1,126 @@
+[
+  {
+    "name": "venue_booking_reminder",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). A reminder of the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. Is it still fine?",
+        "example": {
+          "body_text": [
+            [
+              "6",
+              "Fri 4 Dec",
+              "8pm",
+              "Wanjiru",
+              "TNL-48K2"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Still fine"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't host it"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Another time"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "venue_booking_change",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). {{1}} would like to change booking {{2}} to a table for {{3}} on {{4}} at {{5}}. The booking now stands for {{6}} on {{7}} at {{8}}. Can you take the new one? Please tap a reply below.",
+        "example": {
+          "body_text": [
+            [
+              "Wanjiru",
+              "TNL-48K2",
+              "8",
+              "Fri 4 Dec",
+              "8:30pm",
+              "6",
+              "Fri 4 Dec",
+              "8pm"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Yes"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "No"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Suggest another time"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "venue_booking_cancel",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest has cancelled the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. You can release it. Thank you.",
+        "example": {
+          "body_text": [
+            [
+              "6",
+              "Fri 4 Dec",
+              "8pm",
+              "Wanjiru",
+              "TNL-48K2"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Got it"
+          }
+        ]
+      }
+    ]
+  }
+]

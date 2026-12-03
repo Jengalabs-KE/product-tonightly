@@ -31,6 +31,52 @@ walks first open → sign-in → onboarding → Tonight → tabs → sign out an
 393 × 852, saving a screenshot of every screen; `WALK_MODE=human` times it at a person's pace instead.
 The latest screenshots are in `src/shell/dev/shots/`.
 
+## Store screenshots (local, nothing uploaded)
+
+One command runs the web build of the app on made-up Nairobi data and saves store-size PNGs of the
+main screens. It needs no database, key, account or simulator.
+
+```bash
+pnpm install
+pnpm --filter "@tonightly/mobile^..." build            # once: the made-up Nairobi (packages/fixtures) and the other packages
+pnpm --filter @tonightly/mobile build:web              # writes apps/mobile/dist
+pnpm --filter @tonightly/mobile store:shots            # writes apps/mobile/store-shots-out/
+pnpm --filter @tonightly/mobile store:shots --dark     # also the dark theme (files end in -dark)
+```
+
+Chromium: playwright-core uses its own download; if there is none, set `CHROMIUM_PATH` to a Chromium
+binary. Options: `--out <dir>` (or `STORE_SHOTS_OUT`), `--device ios-69,ios-ipad13,android-phone`,
+`--screen today,explore,...`, `--port` (5180 to 5189, default 5188), `--dist`.
+
+**What you get**, in `apps/mobile/store-shots-out/<device>/NN-name.png` (git ignores the folder):
+
+| Folder | Size | From |
+| --- | --- | --- |
+| `ios-69` | 1320 x 2868 | 440 x 956 at 3x (iPhone 6.9 inch) |
+| `ios-ipad13` | 2064 x 2752 | 1032 x 1376 at 2x (iPad 13 inch; `supportsTablet` is on) |
+| `android-phone` | 1080 x 1920 | 360 x 640 at 3x (Play: sides 320 to 3840 px, long side at most twice the short) |
+
+Screens: `01-today`, `02-explore`, `03-place`, `04-event`, `05-plan-vote`, `06-ask-tilly`, `07-me`
+(no place page on the iPad: nothing scrolls there, so a grey "photos coming" badge would show).
+Light theme. Both stores take PNG; there is no alpha channel in the files (App Store Connect refuses it).
+
+**How it works.** `scripts/store-shots/` has the settings as data (`config.mjs`: devices, screens, the
+fixed clock, forbidden words), the made-up world (`world.mjs`, built from the app's own test fakes),
+a local server (`server.mjs`: the web build plus `/api`), the request filter (`net.mjs`), the PNG check
+(`png.mjs`, `check.mjs`) and the runner (`run.mjs`). The clock is fixed (Friday 11 Dec 2026, 6:30pm in
+Nairobi), animation is off and motion is reduced, so two runs give the same pictures.
+
+**It fails (exit 1)** on a missing file, a wrong pixel size, an alpha channel, a page error, the error
+screen, a spinner, any request to an address that is not the local server (those are blocked), or visible
+text such as "coming soon", "opens soon", "loading", an empty-state or error title, or "fixture".
+
+**Limits.** These are renders of the web build, not device captures: no native status bar, no native
+map, web fonts and scrolling. The app has no tablet layout, so iPad pictures are the phone layout
+stretched (the vote screen is half empty). Place and event pictures use the app's drawn illustrations,
+not photos. Google Play takes 2 to 8 phone screenshots and Apple up to 10 per size, so upload either the
+light or the dark set, not both. Final uploads may still need a device or simulator pass on the Mac.
+Framing, captions and any upload are separate tasks.
+
 ## Android test build (free)
 
 The app shows the name **Plansy** (home screen, store text, first-open screen, messages). Code names stay

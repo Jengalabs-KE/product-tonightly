@@ -4,7 +4,8 @@
  * Each script runs end to end: the organiser's taps go to the booking executor; the executor sends through the
  * gateway's real send layer to its fake Graph API; the venue's phone answers with signed webhooks (statuses a
  * minute after each message, and the script's replies), which go through the gateway's signature check, parser and
- * de-duplication; the reply reader reads them (rules, then recorded model answers, no live model); timers fire on
+ * de-duplication; the reply reader reads them (rules, then hand-written stand-in model answers, no model is called;
+ * see `read-reply.recorded.json`); timers fire on
  * a fake clock. Then the outbox is checked: no message without an approval, none after a STOP, at most 6.
  */
 import { readFileSync } from 'node:fs';
@@ -343,7 +344,7 @@ describe('the 40 fake venues over the gateway simulator', () => {
     expect(byRoute('button')).toBeGreaterThan(0);
   });
 
-  it('the reader read the scripted replies as expected in the runs (at least 95%; every STOP and injection)', () => {
+  it('the reader read the scripted replies as expected in the runs (at least 95% with the hand-written stand-in model answers; every STOP and injection)', () => {
     let total = 0;
     let right = 0;
     for (const v of venues) {

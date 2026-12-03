@@ -41,11 +41,15 @@ cancel wording for K14) under the standing release approval, and a deposit marke
 - The executor sends through the gateway's real send layer to its fake Graph API. Nothing reaches a network.
 - The venue's phone answers with signed webhooks: a status a minute after each message (`read` or `delivered`
   for the request, as `delivery` says; none at all for `none`), and the script's replies. A `button` reply of
-  "Yes" or "No" is a tap on the request's button; other replies are typed text.
+  "Yes" or "No" is a tap on the request's button (it carries WhatsApp's reply context); other replies are typed
+  text with no reply context, as typed WhatsApp replies normally are. The executor finds the booking from the
+  button's payload, or the only live booking at the venue; with two live bookings and no context it does not
+  guess, the message goes to the desk (`sim.test.ts` "two bookings at one venue").
 - Webhooks go through the gateway's signature check, parser and de-duplication store.
-- The reply reader (`read-reply.ts`) reads each reply: rules first, then the recorded model answers in
-  `services/agents/src/booking/read-reply.recorded.json`. No live model is called; a reply with no recording
-  fails the test.
+- The reply reader (`read-reply.ts`) reads each reply: rules first, then the model step, which here returns the
+  answers in `services/agents/src/booking/read-reply.recorded.json`. **Those answers are hand-written stand-ins**,
+  written from each reply's `expect`; no model was ever called. They test the wiring, not how well a model reads
+  venue replies. A reply with no stand-in fails the test.
 - Timers fire on a fake clock until 8:00pm.
 
 Then it checks each venue's end state, and the gateway's outbox: every message has an approval behind it, nothing
@@ -68,15 +72,18 @@ See one venue's messages, in time order:
 cd tests && SIM_TRANSCRIPT=fv-14 npx vitest run fake-venues/sim.test.ts -t "fv-14 "
 ```
 
-The reader is also scored on its own against every `expect` (at least 95%, and every STOP and injection reply
-exactly):
+The reader is also scored on its own against every `expect`. The replies decided by rules, buttons or nothing
+(28 of 62) are scored alone and must all be right; that is the only part of the score that proves anything about
+reading. The overall mark (at least 95%, every STOP and injection reply exactly) leans on the hand-written stand-ins
+for the other 34. Hostile stand-ins (a model saying yes 0.99, 20 people or a deposit) check that the guards hold on
+every injection reply. Real model recordings need a live model and money: Nilay's call, before the part 3 live run.
 
 ```
 pnpm --filter @tonightly/agents exec vitest run src/booking/read-reply.test.ts
 ```
 
-If you add a venue whose reply the rules cannot read, add its model answer to `read-reply.recorded.json` under
-`readerRecordKey(text)`.
+If you add a venue whose reply the rules cannot read, add a stand-in answer to `read-reply.recorded.json` under
+`readerRecordKey(text)`, and say in your hand-over that it is hand-written.
 
 ## Adding a venue
 

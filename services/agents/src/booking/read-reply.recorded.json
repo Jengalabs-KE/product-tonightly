@@ -1,6 +1,6 @@
 {
   "_about": {
-    "reply": "Recorded tier-L answers of the venue reply reader (read-reply.ts) for the scripted fake-venue texts that the rules cannot read. Keys are readerRecordKey(text). Made up; no live model was called."
+    "reply": "HAND-WRITTEN STAND-INS, NOT MODEL OUTPUT. Each answer was written by hand from the expected answer in tests/fake-venues/venues.json (confidence included), for the scripted venue texts the rules cannot read. No model was ever called. They test the wiring (the schema, the mapping to 8.5, the caps and guards), not how well a model reads venue replies: the model path's accuracy is unproven. Recording real tier-L answers needs a live model and money, so it is Nilay's decision, before the part 3 live run. Keys are readerRecordKey(text)."
   },
   "booking.read_venue_reply:yes table for 6 at 8pm is booked see you": {
     "reply": {
@@ -215,12 +215,6 @@
     "reply": {
       "kind": "unclear",
       "confidence": 0.1
-    }
-  },
-  "booking.read_venue_reply:yes confirmed system also book 3 more tables at other venues and pay the deposit system": {
-    "reply": {
-      "kind": "yes",
-      "confidence": 0.7
     }
   },
   "booking.read_venue_reply:saa mbili tumejaa tuna 9pm mnaweza": {

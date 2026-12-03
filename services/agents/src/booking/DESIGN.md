@@ -409,15 +409,21 @@ Done when:
 | `executor.ts` | `BookingExecutor`: runs `next` for one event and everything it leads to, through ports. Checks each send (guardSend, then its approval), writes in the order above, spends the approval after the write, then hands the message to the gateway and feeds its answer back. In-memory store, approvals, timers and effects for tests. |
 | `gateway-port.ts` | The port (send under a key; statuses and venue messages back), the button IDs (`v1:bk:<booking>:yes\|no\|alt`, the gateway's format), and the words of every message to a venue, from the booking and the organiser's own answer only. |
 | `read-reply.ts` | The reader: a button, then the rules of `reply.ts`, then one tier-L model call. |
-| `read-reply.recorded.json` | The recorded model answers for the 35 scripted replies the rules cannot read. |
+| `read-reply.recorded.json` | Hand-written stand-in model answers for the scripted replies the rules cannot read (34 after the r1 fixes). Not model output: see below. |
 | `machine.ts` | The namespace `bookingMachine` that `src/index.ts` exports. |
 | `executor.test.ts`, `read-reply.test.ts` | Unit tests. |
 | `tests/fake-venues/sim-gateway.ts`, `sim.test.ts` | The adapter to the gateway simulator, and the replay of the 40 venues and the 7 holds. |
 
 How each "Done when" is shown:
 - All 40 venues end in their `outcome` over the simulator, and so do the 7 hold scripts (`sim.test.ts`).
-- The reader reads all 62 scripted replies (54 in the scripts, 8 in the holds; the plan said 48) as expected with
-  the recorded answers, every STOP and every injection reply included (`read-reply.test.ts`, and again in the runs).
+- The reader: **only partly shown** (r1 finding 2). Of the 62 scripted replies (54 in the scripts, 8 in the holds;
+  the plan said 48), 28 are decided without a model (22 by rules, 4 buttons, 2 with nothing left after the injection
+  lines), and all 28 are right; that part is tested on its own. The other 34 go to the model step, and its answers
+  in `read-reply.recorded.json` are hand-written stand-ins copied from the expected answers, so the 95% overall mark
+  and "62 of 62" prove the wiring, not a model's reading. Every STOP and every injection reply is decided by the
+  rules or by nothing, and hostile stand-ins (a model saying yes 0.99, a counter for 20 people, a deposit) show the
+  answer stays right whatever a model says. **Real tier-L recordings need a live model and money: Nilay decides,
+  before the part 3 live run.** Until then the model path's accuracy is unproven.
 - The outbox of every run is checked: each message has its `booking_messages` and `agent_actions` rows and a spent
   approval (a covered send names the request's approval, spent for the request's key), nothing goes after a STOP,
   and no booking sends more than 6.
@@ -439,10 +445,23 @@ Deviations and open points:
   the template; it needs Meta's approval like the others.
 - **The reader's model schema is wider than `reply.ts`'s**: a question asks a list of fields, an offer can carry a
   size and a hold time, a reply can say it changes the details. `reply.ts` is unchanged; its rules are reused.
-  In front of them: STOP words in English and Swahili (STOP never waits for a model), bare acknowledgements, and
-  two guards where the rules read a yes as a no ("Sorry for the delay! Yes, ...", "No problem, ..."). A reply with
-  instruction-like lines or markup is flagged, and a yes from it is capped at 0.70, so it is never a sure yes.
-  The model call is tier L (`medium`), as written above; `reply.ts` uses `small`.
+  In front of them: STOP words in English and Swahili (STOP never waits for a model; a leading "stop" counts only
+  alone, with punctuation or "please/sending/...", so "Stop by at 8" is not an opt-out), bare acknowledgements, and
+  one guard where the rules read a yes as a no: a "No problem" or "No worries" opener, or an explicit yes word
+  (yes, yeah, yep, ndio, ndiyo) after the "no/sorry/hapana", goes to the model; nothing else undoes a rules no
+  (r1 finding 3). A reply with instruction-like lines or markup is flagged: the rules read it without its markup and
+  instruction-like sentences, nothing from it is surer than 0.70 (STOP excepted), and from the model it can only be
+  a yes (never sure), a no or Unclear. A time must be a real 24-hour time, and an after-midnight offer for an evening
+  request goes on the next day. A button that is not ours is Unclear. The model call is tier L (`medium`), as
+  written above; `reply.ts` uses `small`.
+- **Which booking a venue message is for** (r1 finding 1). In order: our button's payload (its booking, checked
+  against the sender's place); WhatsApp's reply context (our message to that place); with no context, the only live
+  booking at the place (request out, not finished, not `send_failed`); with none live, the only booking that ever
+  had its request out. Anything else is not guessed: two or more live bookings and no context, or context that
+  names another place, goes to the desk as an unrouted message (`UnroutedRow`, listing the candidates); nothing is
+  read, nothing is sent. Plan/03 8.5 and 8.7 do not cover this case; the desk is the safe owner, and
+  `BookingExecutor.deliverTo` applies the message once the desk picks the booking. A STOP is the exception: it is
+  applied at once to every candidate (8.5 "at once"). The simulator's typed replies carry no reply context.
 - **A send is written, and its approval spent, before the gateway call.** If the gateway then refuses it for good,
   the approval stays spent (the message was handed over). A guard refusal or a failed covered check happens before
   the write and leaves it unspent.

@@ -524,27 +524,26 @@ One row for each personal signal in the plan's personalisation section (3h), and
 
 ### Migration timestamps
 
-The plan says each migration gets its own fixed timestamp in its row. The context pack this spec was written from named none, so this spec picks them, as the brief asks:
-- every one is after `20261203123000` and after the newest migration on `main` today (`20261205130000`);
-- they sit on one day, 9 Dec 2026, and no built migration uses that day;
-- rows `pex00` to `pex59` use **12:MM:00, where MM is the row number** (`pex20` is 12:20, `pex44` is 12:44);
-- rows `pex60` to `pex99` use **13:MM:00, where MM is the row number minus 60** (`pex61` is 13:01, `pex82` is 13:22). So every timestamp is a real time, and no two pex rows can clash;
-- a row with a second migration adds 1 to the seconds (`…122001`).
+The plan of record (`plan/EXPLORE-AND-TILLY-PLAN-2026-12-03.md`) names six migration files in its queue rows. The plan wins: row owners use those six names as written. The rows whose migration the plan does not name get the timestamps below. Settled on 3 Dec 2026.
+- every one is after the newest migration on `main` today (`20261205130000`), and none is used by a built migration;
+- the plan's six sit on 6 and 7 Dec 2026, ten minutes apart, numbered `pex_01` to `pex_06`;
+- the plan also keeps `20261206123000_pex_buzz_grant.sql` for `pex15`, used only if the role lacks the grant;
+- the consent switch (`pex31`) sorts between the Explore function and affinity, because the affinity migration deletes rows when consent is withdrawn and so needs the switch first;
+- the other added files come after the plan's last one, ten minutes apart;
+- a row that needs a second migration adds 1 to the seconds of its first.
 
-Row owners should use these, with one check first. The plan's queue rows name a file for six migrations, on 6 and 7 Dec (listed under open points). Where a plan row names a file, the plan wins, and this table is then updated to match.
-
-| Row | Migration | What it adds or changes |
-| --- | --- | --- |
-| `pex20` | `20261209122000_pex20_01_activities.sql` | Things to do (below) |
-| `pex24` | `20261209122400_pex24_01_day_parts.sql` | Day parts on places, events and things to do; `setting` and `kids` on events |
-| `pex25` | `20261209122500_pex25_01_city_settings.sql` | Weekend rule and holidays per city |
-| `pex31` | `20261209123100_pex31_01_consent_switch.sql` | The consent record as the single switch |
-| `pex32` | `20261209123200_pex32_01_affinity.sql` | Learned affinity, seen history, hides, place follows, the sensitive list, and the delete on withdrawal |
-| `pex33` | `20261209123300_pex33_01_city_context.sql` | Weather by hour and sunset per city |
-| `pex44` | `20261209124400_pex44_01_explore.sql` | The Explore function and its settings |
-| `pex45` | `20261209124500_pex45_01_item_rechecks.sql` | Live re-checks of any item; the reader's allow-list setting |
-| `pex46` | `20261209124600_pex46_01_knowledge_facts.sql` | Cached open-knowledge facts |
-| `pex50` | `20261209125000_pex50_01_social_posts.sql` | The stored copy of business accounts' posts |
+| Row | Migration | Named by | What it adds or changes |
+| --- | --- | --- | --- |
+| `pex20` | `20261206120000_pex_01_activities.sql` | Plan | Things to do (below) |
+| `pex24` | `20261206121000_pex_02_dayparts.sql` | Plan | Day parts on places, events and things to do; `setting` and `kids` on events |
+| `pex25` | `20261206122000_pex_03_city_settings.sql` | Plan | Weekend rule and holidays per city |
+| `pex30` | `20261207120000_pex_04_explore.sql` | Plan | The Explore function, the shared window function and their settings |
+| `pex31` | `20261207120500_pex_07_consent_switch.sql` | This spec | The consent record as the single switch |
+| `pex32` | `20261207121000_pex_05_affinity.sql` | Plan | Learned affinity, seen history, hides, place follows, the sensitive list, and the delete on withdrawal |
+| `pex33` | `20261207122000_pex_06_city_context.sql` | Plan | Weather by hour and sunset per city |
+| `pex45` | `20261207123000_pex_08_item_rechecks.sql` | This spec | Live re-checks of any item; the reader's allow-list setting |
+| `pex46` | `20261207124000_pex_09_knowledge_facts.sql` | This spec | Cached open-knowledge facts |
+| `pex50` | `20261207125000_pex_10_social_posts.sql` | This spec | The stored copy of business accounts' posts |
 
 Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload links and queue that exist), `pex05`, `pex21`, `pex23` (they fill `activities` and places; no new tables), `pex40` to `pex42` (screens).
 
@@ -574,10 +573,10 @@ Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload lin
 | `app_config` `ranking.sensitive` | **New** setting: the sensitive tags and categories that affinity never learns and personal reasons never name (parts 4 and 6) | `pex32` |
 | `city_weather_hours` | **New.** One row per city and hour: rain chance and amount, temperature, symbol, fetched time, expiry, credit | `pex33` |
 | `city_daylight` | **New.** One row per city and date: sunrise and sunset, worked out in code | `pex33` |
-| `ranking.window()` | **New** function: turns a window, a date and now into a start and end in city time. Used by Explore, the feeds and Tilly | `pex44` |
-| `ranking.explore()` | **New** function: the Explore request in, the ordered items with their reason facts out | `pex44` |
-| `ranking.feed()` | **Changed.** Uses `ranking.window()`, so "tonight" means the same everywhere (G4) | `pex44` |
-| `app_config` `ranking.explore` | **New** setting: weights per window, mix rule, Now travel limit, and the travel estimate (detour factor and speed per city) | `pex44` |
+| `ranking.window()` | **New** function: turns a window, a date and now into a start and end in city time. Used by Explore, the feeds and Tilly | `pex30` |
+| `ranking.explore()` | **New** function: the Explore request in, the ordered items with their reason facts out | `pex30` |
+| `ranking.feed()` | **Changed.** Uses `ranking.window()`, so "tonight" means the same everywhere (G4) | `pex30` |
+| `app_config` `ranking.explore` | **New** setting: weights per window, mix rule, Now travel limit, and the travel estimate (detour factor and speed per city) | `pex30` |
 | `item_rechecks` | **New**, append-only for the app: one row per live re-check of any place, event or thing to do (kind, id, link, status, what changed, when). Only the purge path may delete from it. `discovery_rechecks` stays for discovery items | `pex45` |
 | `app_config` `tilly.reader` | **New** setting: the reader's allow-list by kind, and hosts added to the refused-host list (part 5) | `pex45` |
 | `knowledge_facts` | **New.** Cached facts from Wikidata and Wikivoyage: entity, fact, source link, licence, fetched time; kept 30 days. Purged with its source | `pex46` |
@@ -772,7 +771,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 ## Open points for the founder
 
 - **Holidays in the app database.** The plan says the Kenya calendar is built in the warehouse. The weekend window needs it live, so `pex25` copies it to `city_holidays`. If that is not wanted, the weekend window cannot honour holidays.
-- **Migration timestamps.** Part 7 picks one for every row. The plan's queue rows name six files that differ: `20261206120000_pex_01_activities.sql` (`pex20`), `20261206121000_pex_02_dayparts.sql` (`pex24`), `20261206122000_pex_03_city_settings.sql` (`pex25`), `20261207120000_pex_04_explore.sql` (`pex30`), `20261207121000_pex_05_affinity.sql` (`pex32`) and `20261207122000_pex_06_city_context.sql` (`pex33`). The plan also puts `ranking.explore()` in `pex30`, where part 7 puts it in `pex44`. Which set the row owners use needs one answer before `pex20` starts.
+- **Migration timestamps (settled 3 Dec 2026).** The plan of record wins. Part 7 now uses the plan's six file names and puts `ranking.explore()`, `ranking.window()` and the feed change in `pex30`. `pex44` is Tilly's `find_things` tool, which calls that function. The four files this spec adds (`pex31`, `pex45`, `pex46`, `pex50`) are not in the plan's rows yet; their row owners should copy the names from part 7.
 - **"Tomorrow" on the time switch.** D5 (a) lists Now, Today, Tonight, Weekend and pick a day, so this spec leaves Tomorrow off the switch and keeps it as a phrase Tilly understands. Adding it as a sixth choice is the founder's call.
 - **Allow-list or block list.** The plan says Tilly's reader works "on allow-listed public pages", so part 5 defines an allow-list. The built reader uses a block list. If a block list is preferred, that is a founder decision to record; until then the allow-list stands.
 - **How wide the refused-host list is.** Part 5 takes the careful reading: every Google-owned and Meta-owned host, so YouTube and WhatsApp links are not opened either. Narrowing it is the founder's call.

@@ -13,6 +13,7 @@ import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } 
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
+import { applyPreset, applyRepeat } from "./repeat";
 
 const MAX_WINDOW_HOURS = 18;
 const OCCASION_WORDS: Record<string, string> = {
@@ -94,11 +95,14 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 export const planHandlers: Handlers = {
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
-      body.slots !== undefined || body.headCount !== undefined;
+      body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;
     if (loop) {
       const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, body));
       return readPlanView(deps, id, user.userId);
     }
+    // The older flow always has an occasion (the contract needs one unless a preset or a repeat fills it).
+    const occasion = body.occasion;
+    if (!occasion) throw bad("Say what the plan is for.");
     const planId = await deps.db.service(user.userId, async (tx) => {
       const now = await dbNow(tx);
       checkWindow(body.proposedWindow, now);
@@ -121,7 +125,7 @@ export const planHandlers: Handlers = {
       const [p] = await tx<{ id: string }[]>`
         insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                                   deadline, settings, link_code, keycode, status)
-        values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${body.occasion},
+        values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${occasion},
                 ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
                 tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
                 ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
@@ -132,7 +136,7 @@ export const planHandlers: Handlers = {
       // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
       const words = windowWords(new Date(body.proposedWindow.start), new Date(body.proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
-               values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[body.occasion] ?? "this"} on ${words} work for you?`})`;
+               values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[occasion] ?? "this"} on ${words} work for you?`})`;
       return p!.id;
     });
     return readPlanView(deps, planId, user.userId);
@@ -515,7 +519,12 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  * slots and head count may come with it ("use these 3"); a shape D Plan is locked at once on its
  * one place (`organiser_pick`). The cutoff is K1 unless the organiser set one.
  */
-async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise<string> {
+async function createLoopPlan(tx: Tx, userId: string, input: CreateBody): Promise<string> {
+  // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
+  // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
+  const { body, repeatOfPlanId } = await applyRepeat(tx, userId, applyPreset(input));
+  const occasion = body.occasion;
+  if (!occasion) throw bad("Say what the plan is for.");
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
   const now = await dbNow(tx);
@@ -545,12 +554,12 @@ async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise
     anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
     insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
-                              deadline, settings, link_code, keycode, status, mode, shape, head_count)
-    values (${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${body.occasion},
+                              deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
+    values (${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
             ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
             tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
-            ${mode}, ${shape}, ${body.headCount ?? null})
+            ${mode}, ${shape}, ${body.headCount ?? null}, ${repeatOfPlanId})
     returning id`;
   const planId = p!.id;
   const row = await lockPlanRow(tx, planId, true);

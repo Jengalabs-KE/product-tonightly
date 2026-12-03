@@ -50,8 +50,16 @@ export const PlanSettingsInput = PlanSettings.partial().strict();
  */
 export const PlanMode = z.enum(["simple", "open"]);
 export const PlanShape = z.enum(["pick_place", "pick_time", "pick_both", "rsvp"]);
-/** Presets fill mode and shape in one tap. Only Simple mode's is defined so far (04 step 1). */
-export const PlanPreset = z.enum(["simple"]);
+/**
+ * Presets fill the start of a Plan in one tap (docs/product/04 step 1; the three are named in
+ * docs/REAPER-2026-11-30-group-loop-and-personas.md, section 1):
+ *  - `dinner`: occasion Dinner, Simple mode, shape A.
+ *  - `drinks`: occasion Drinks, Simple mode, shape A.
+ *  - `picked`: "I've picked, who's in?": shape D (an RSVP plan on one place, locked from the start).
+ *  - `simple`: Simple mode and shape A with an occasion of your own (the older plain default).
+ * Anything the caller sends itself (occasion, mode, shape) wins over the preset.
+ */
+export const PlanPreset = z.enum(["simple", "dinner", "drinks", "picked"]);
 export const LockReason = z.enum([
   "early_agree",
   "deadline",
@@ -147,9 +155,10 @@ export const PlanSummary = z.object({
 export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
 
-export const CreatePlanBody = z.strictObject({
+const CreatePlanFields = z.strictObject({
   title: z.string().trim().min(1).max(80).optional(),
-  occasion: Occasion,
+  /** Needed unless the preset is `dinner` or `drinks`, or `repeatOfPlanId` brings it from the old Plan. */
+  occasion: Occasion.optional(),
   crewId: Uuid.optional(),
   cityId: Uuid.optional(),
   areaId: Uuid.optional(),
@@ -172,7 +181,38 @@ export const CreatePlanBody = z.strictObject({
   /** Shapes B and C: up to 3 start times. */
   slots: z.array(IsoTime).min(1).max(3).optional(),
   headCount: z.number().int().min(1).max(40).optional(),
+  /**
+   * T15, "Repeat this plan" / "same as last time": the Plan this one repeats. It must be over
+   * (happened, cancelled or expired) and you must be in it. What you send wins; what you leave out
+   * comes from the old Plan (title, occasion, Crew, area, city, mode, shape, head count, the people
+   * you may invite). The picks are fresh: no votes, and the last winner is not offered again.
+   */
+  repeatOfPlanId: Uuid.optional(),
 });
+export const CreatePlanBody = CreatePlanFields.refine(
+  (b) => b.occasion !== undefined || b.repeatOfPlanId !== undefined || b.preset === "dinner" || b.preset === "drinks",
+  { message: "say what the plan is for (occasion), or pick the Dinner or Drinks preset", path: ["occasion"] },
+);
+
+/** What "same as last time" fills on the create screen (T15). The picks are suggestions to tap, never votes. */
+export const RepeatDraft = z.object({
+  repeatOfPlanId: Uuid,
+  title: z.string().nullable(),
+  occasion: Occasion,
+  crewId: Uuid.nullable(),
+  cityId: Uuid.nullable(),
+  areaId: Uuid.nullable(),
+  mode: PlanMode,
+  shape: PlanShape,
+  headCount: z.number().int().nullable(),
+  /** The people from the old Plan you may invite again (never guests, never yourself). */
+  memberIds: z.array(Uuid),
+  /** Places the old Plan offered, without the one that won. Still-listed places only. */
+  suggestedOptions: z.array(Uuid),
+  /** The place that won last time. It is left out of a repeat's picks. */
+  lastWinnerPlaceId: Uuid.nullable(),
+});
+export type RepeatDraft = z.infer<typeof RepeatDraft>;
 
 export const UpdatePlanBody = z
   .strictObject({

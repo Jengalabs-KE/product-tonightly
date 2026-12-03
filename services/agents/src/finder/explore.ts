@@ -486,6 +486,17 @@ export function eventCard(e: TonightEvent, tz: CityTime, currency = 'KES'): Expl
   };
 }
 
+/** Card flags the finder reads back to keep the hard limits: an age limit and drinks. */
+export const ALCOHOL_FLAG = 'Alcohol served';
+export function ageFlag(ageMin: number): string {
+  return `${ageMin}+ only`;
+}
+/** The age limit a card's flags state, if any. */
+export function ageFromFlags(flags: string[]): number | undefined {
+  const ages = flags.map((f) => /^(\d{1,2})\+ only$/.exec(f)?.[1]).filter((x): x is string => !!x).map(Number);
+  return ages.length ? Math.max(...ages) : undefined;
+}
+
 function aboutLine(minutes: number): string {
   if (minutes < 60) return `About ${minutes} minutes`;
   const hours = Math.round(minutes / 30) / 2;
@@ -508,7 +519,7 @@ export function thingCard(t: ThingToDo, from: Date, to: Date, tz: CityTime, curr
     booking: t.bookable ? 'request' : 'walk_in',
     trust: TRUST_WORD[t.trust],
     sources: cardSources(t.sources),
-    flags: [],
+    flags: [...(t.ageMin !== undefined ? [ageFlag(t.ageMin)] : []), ...(t.tags.includes('alcohol') ? [ALCOHOL_FLAG] : [])],
     reasons: [],
     actions: [{ kind: 'plan_this' }, { kind: 'save' }],
   };

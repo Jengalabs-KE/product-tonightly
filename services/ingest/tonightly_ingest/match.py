@@ -30,12 +30,8 @@ NAME_STRONG = 0.92  # same name, allowing small spelling differences
 NAME_NEAR = 0.75  # "Java House Westlands" vs "Java House", "K1 Klubhouse" vs "K1 Club House"
 MATCH_STRONG_M = 150  # same name within this distance: same venue
 MATCH_NEAR_M = 60  # near name, same kind of venue, within this distance: same venue
-<<<<<<< HEAD
 NAME_CONTACT = 0.85  # a spelling variant; "KFC" / "KFC Sarit Centre" (0.80) is a branch, not a variant
 MATCH_CONTACT_M = 250  # a phone or website no one else holds and a spelling-variant name within this: same venue
-=======
-MATCH_CONTACT_M = 250  # shared phone or website and a related (not identical) name within this: same venue
->>>>>>> origin/main
 UNSURE_NEAR_M = 200  # near name within this distance, but not a match: ask a person
 CELL_DEG = 0.005  # grid cell (~550 m at the equator); 3x3 cells cover the search radius
 
@@ -106,12 +102,8 @@ class MatchResult:
     matched: list[Pair] = field(default_factory=list)
     new: list[Venue] = field(default_factory=list)
     unsure: list[Pair] = field(default_factory=list)
-<<<<<<< HEAD
     # A certain ("match" grade) twin of a place that is removed or under a takedown: nothing is
     # added or queued. An unsure twin of such a place is in `unsure`, never here.
-=======
-    # The best match or unsure target is removed or under a takedown: nothing is added or queued.
->>>>>>> origin/main
     skipped: list[Pair] = field(default_factory=list)
 
     def counts(self) -> dict[str, int]:
@@ -235,13 +227,9 @@ def verdict(p: Pair) -> str:
     if fit != "clash" and not p.type_clash and (
         (n >= NAME_STRONG and d <= MATCH_STRONG_M)
         or (n >= NAME_NEAR and d <= MATCH_NEAR_M)
-<<<<<<< HEAD
         # Never merged unless the names match: a shared contact stands in for distance, not for
         # the name. A name that only shares a prefix with the other is left to a person (below).
         or (p.contact and NAME_CONTACT <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
-=======
-        or (p.contact and 0.6 <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
->>>>>>> origin/main
     ):
         return "match"
     if n >= NAME_STRONG or (n >= NAME_NEAR and d <= UNSURE_NEAR_M) or (p.contact and n >= 0.5):
@@ -270,7 +258,6 @@ class _Grid:
                 yield from self.cells.get((cx + dx, cy + dy), ())
 
 
-<<<<<<< HEAD
 def match(
     osm_venues: Iterable[Venue],
     others: Iterable[Venue],
@@ -285,10 +272,6 @@ def match(
     and waiting ones too) and every place in the area (joined ones too). They are only counted,
     to tell whether a phone or website is unique. Left out, the two lists being matched are used.
     """
-=======
-def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
-    """Sort every OSM venue into matched, new or unsure against the other source's venues."""
->>>>>>> origin/main
     osm_venues = list(osm_venues)
     others_list = list(others)
     grid = _Grid(others_list)
@@ -297,18 +280,12 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
 
     # A phone or website proves the same venue only if it is unique across the whole run: held
     # by one place on the other side and one OSM venue in the extract. A chain's website or
-<<<<<<< HEAD
     # call-centre number is held by many, wherever they are, and whether or not an earlier run
     # has already joined them.
     other_count: Counter[str] = Counter(
         k for c in (others_list if all_others is None else all_others) for k in _contact_keys(c))
     osm_count: Counter[str] = Counter(
         k for o in (osm_venues if all_osm is None else all_osm) for k in _contact_keys(o))
-=======
-    # call-centre number is held by many, wherever they are.
-    other_count: Counter[str] = Counter(k for c in others_list for k in _contact_keys(c))
-    osm_count: Counter[str] = Counter(k for o in osm_venues for k in _contact_keys(o))
->>>>>>> origin/main
 
     def proof(o: Venue, c: Venue) -> bool:
         shared = _contact_keys(o) & _contact_keys(c)
@@ -333,19 +310,10 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
             else:
                 proposals.append(best)
         elif unsure:
-<<<<<<< HEAD
             # Maybe the twin of a removed or held place, maybe a different venue nearby (another
             # branch): never skipped, so never pinned to that place. A person decides.
             unsure[0].reason = "weak_match_blocked" if unsure[0].other.blocked else "weak_match"
             result.unsure.append(unsure[0])
-=======
-            if unsure[0].other.blocked:
-                unsure[0].reason = "removed_or_held"
-                result.skipped.append(unsure[0])
-            else:
-                unsure[0].reason = "weak_match"
-                result.unsure.append(unsure[0])
->>>>>>> origin/main
         else:
             result.new.append(o)
 

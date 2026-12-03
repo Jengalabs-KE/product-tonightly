@@ -341,7 +341,6 @@ def as_venue(p: OsmPlace) -> Venue:
     return Venue(p.osm_id, p.name, p.lng, p.lat, p.category, p.status, p.phone, p.website, brand=branded)
 
 
-<<<<<<< HEAD
 # Every place in the box, read once. `blocked`: removed, or under a takedown. `target`: an OSM venue
 # may be matched to it. Removed and held places are targets too: a venue we took down must never come
 # back as a new place because its OSM twin was never linked (or has a new OSM ID). Live places are
@@ -359,22 +358,6 @@ CROSS JOIN LATERAL (
   SELECT (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
 ) b
 WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
-=======
-# Every place in the box can be a match target, removed and held ones too: a venue we took down must
-# never come back as a new place because its OSM twin was never linked (or has a new OSM ID).
-# Live places are targets only if they came from Overture and no OSM record has joined them yet.
-OVERTURE_VENUES_SQL = """
-SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
-       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
-       (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
-FROM public.places p
-WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
-  AND (
-    p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL
-    OR (p.source_ids ? 'overture'
-        AND NOT EXISTS (SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))
-  )
->>>>>>> origin/main
 """
 
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"
@@ -445,7 +428,6 @@ def _params(p: OsmPlace, **extra) -> dict:
     }
 
 
-<<<<<<< HEAD
 def place_venues(conn, bbox: BBox) -> tuple[list[Venue], list[Venue]]:
     """(match targets, every place) in the box. Targets: Overture places that no OSM record has joined
     yet, plus every removed or held place. Every place: the targets and all the rest, for counting."""
@@ -454,13 +436,6 @@ def place_venues(conn, bbox: BBox) -> tuple[list[Venue], list[Venue]]:
         rows = cur.fetchall()
     everyone = [Venue(*row[:8], blocked=row[8]) for row in rows]
     return [v for v, row in zip(everyone, rows, strict=True) if row[9]], everyone
-=======
-def overture_venues(conn, bbox: BBox) -> list[Venue]:
-    """Overture places in the box that no OSM record has joined yet, plus every removed or held place."""
-    with conn.cursor() as cur:
-        cur.execute(OVERTURE_VENUES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
-        return [Venue(*row[:8], blocked=row[8]) for row in cur.fetchall()]
->>>>>>> origin/main
 
 
 def _set(cur, key: str, value: str) -> None:
@@ -532,7 +507,6 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             report.refreshed += 1
         report.waiting = len(waiting - set(linked))
 
-<<<<<<< HEAD
         # 2. Everything else is matched against Overture places in the box. Whether a phone or
         # website is unique is counted over the whole run: every OSM venue in the extract (linked
         # and waiting ones too) and every place in the box (joined ones too). Otherwise a chain's
@@ -540,11 +514,6 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
         todo = [as_venue(by_id[i]) for i in ids if i not in linked and i not in waiting]
         targets, all_places = place_venues(conn, bbox)
         result = match(todo, targets, all_osm=[as_venue(p) for p in places], all_others=all_places)
-=======
-        # 2. Everything else is matched against Overture places in the box.
-        todo = [as_venue(by_id[i]) for i in ids if i not in linked and i not in waiting]
-        result = match(todo, overture_venues(conn, bbox))
->>>>>>> origin/main
 
         for pair in result.matched:
             p, place_id = by_id[pair.osm.key], pair.other.key
@@ -555,14 +524,9 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             cur.execute(UPSERT_SOURCE, {**_params(p, place_id=place_id, version=version), "raw": json.dumps(raw)})
         report.matched = len(result.matched)
 
-<<<<<<< HEAD
         # The certain ("match" grade) twin of a removed or held place: add nothing, and write its
         # OSM ID on that row so later runs skip it by ID. Only a certain twin is pinned: an unsure
         # one may be another branch nearby, and goes to the review list below instead.
-=======
-        # The twin of a removed or held place: add nothing, and write its OSM ID on that row so
-        # later runs skip it by ID.
->>>>>>> origin/main
         for pair in result.skipped:
             cur.execute(LINK_EXTERNAL_ID, {"osm_id": pair.osm.key, "place_id": pair.other.key})
         report.skipped_removed += len(result.skipped)
@@ -577,7 +541,6 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
 
         for pair in result.unsure:
             p = by_id[pair.osm.key]
-<<<<<<< HEAD
             # A removed or held place is named for the reviewer, but is never the merge target.
             blocked = pair.other is not None and pair.other.blocked
             evidence = {
@@ -585,22 +548,12 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
                 "licence": p.licence, "attribution": p.attribution, "match": pair.evidence(),
                 "possible_place": None if pair.other is None else {
                     "id": pair.other.key, "name": pair.other.name, "removed_or_held": blocked},
-=======
-            evidence = {
-                "osm_id": p.osm_id, "url": p.raw_facts["url"], "version": version, "tags": p.raw_facts["tags"],
-                "licence": p.licence, "attribution": p.attribution, "match": pair.evidence(),
-                "possible_place": None if pair.other is None else {"id": pair.other.key, "name": pair.other.name},
->>>>>>> origin/main
             }
             fields = {**p.fields(), "lat": p.lat, "lng": p.lng}
             cur.execute(INSERT_CANDIDATE, {
                 "fields": json.dumps(fields), "evidence": json.dumps(evidence), "src": src[0],
-<<<<<<< HEAD
                 "match_id": pair.other.key if pair.other and not blocked else None,
                 "score": round(pair.name_score, 3),
-=======
-                "match_id": pair.other.key if pair.other else None, "score": round(pair.name_score, 3),
->>>>>>> origin/main
             })
             reasons = ["mid_confidence", "new_source"]
             if pair.reason == "status_conflict":

@@ -1,6 +1,16 @@
 {
   "$description": "Kit colours the prototype (design/prototype/styles.css) uses that brand/tokens.json does not name yet. Proposed for tokens.json; live here until brand adopts them. Two differ from the prototype because they failed AA: whatsapp #1F8A4C -> #1D8248 (white text 4.38 -> 4.84) and error-strong #BE2836 for error text on its tint (4.15 -> 4.90).",
+  "$bridge": "Bridge to brand/v2/tokens.json (pdes13). v2 kept the v1 token names, so the kits read v2 directly. Where a v1 pairing fails AA on the v2 value, the role is mapped here, never the test: roles (applied to the brand tokens before aliases resolve) and the light theme colours below. flare: ink text on Jacaranda was 3.41:1, so the Flare stamp uses Jacaranda 300 (v2 flare-300). moon: the Glow button draws ink text on this gradient and v2's end stop #1E4FE6 gave 2.80:1, so it runs Cobalt 400 to #4F7DFF (v2's own gradient start), ink 4.84:1 or more. success (light only): text and fill on success-soft was 4.35:1, so it takes v2's success-text, Success 700. shadow-glow (web only): v2 uses no coloured glows, so the Glow button's orange fallback shadow is switched off.",
+  "roles": {
+    "color.brand.flare": "{color.brand.jacaranda-300}",
+    "color.gradient.moon": [
+      { "color": "{color.brand.cobalt-400}", "position": 0 },
+      { "color": "#4F7DFF", "position": 1 }
+    ]
+  },
   "light": {
+    "success": "{color.status.success-700}",
+    "shadow-glow": "0 0 0 0 #00000000",
     "primary-text": "{color.brand.dusk}",
     "success-soft": "{color.status.success-100}",
     "warning-soft": "{color.status.warning-100}",
@@ -19,6 +29,7 @@
     "on-whatsapp": "#FFFFFF"
   },
   "dark": {
+    "shadow-glow": "0 0 0 0 #00000000",
     "primary-text": "{color.brand.dusk-300}",
     "success-soft": "#173A2C",
     "warning-soft": "#3D2E14",

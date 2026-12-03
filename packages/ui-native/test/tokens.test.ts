@@ -7,7 +7,7 @@ import { tokens } from "../src/tokens/generated";
 
 const pkg = resolve(__dirname, "..");
 
-describe("tokens come from brand/tokens.json", () => {
+describe("tokens come from brand/v2/tokens.json", () => {
   it("generated.ts is up to date (run npm run tokens)", () => {
     const raw = loadTokens();
     const x = resolveExtra(raw, loadTokens(resolve(pkg, "src/tokens/extra.json")));
@@ -15,7 +15,7 @@ describe("tokens come from brand/tokens.json", () => {
   });
   it("numbers are unitless (dp) for React Native", () => {
     expect(tokens.space[4]).toBe(16);
-    expect(tokens.radius.lg).toBe(20);
+    expect(tokens.radius.lg).toBe(16);
     expect(tokens.typography.body.fontSize).toBe(15);
   });
   it("light and dark name the same colours", async () => {

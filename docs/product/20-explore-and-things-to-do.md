@@ -223,7 +223,7 @@ Rules:
 
 | Field | Meaning |
 | --- | --- |
-| `window` | The window as worked out: `start`, `end` (with the city's offset), the time zone, and a label: "Tonight, Sat 6 Dec, 17:00 to 05:00" |
+| `window` | The window as worked out: `start`, `end` (with the city's offset), the time zone, and a label: "Tonight, Sat 5 Dec, 17:00 to 05:00" |
 | `personalised` | True only when personalisation is on for this person and the request is `for: me` |
 | `where` | What was used: "Near you", "Karen", or "All of Nairobi", and why when it fell back ("Location is off, so this is all of Nairobi") |
 | `weather` | One line for the window when there is a fresh forecast, with its credit: "Dry afternoon, 24°. Weather: MET Norway" |
@@ -537,3 +537,137 @@ Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload lin
 | Re-check things to do older than 90 days | Each night, a share at a time | `pex20` |
 
 **No route or job in this spec fetches a Google page, an Instagram page, a Facebook page, a TikTok page or an X page.** Social facts come only through the official API into `social_posts` (`pex50`).
+
+## Ten worked Asks
+
+Each Ask shows the request, the reply and the reasons. Venue names in quotes ("Sky Deck") are made up. Public sights are named, but their prices, hours and times here are illustrations, not checked facts. The people are made up. Dates are December 2026: Thursday 3, Friday 4, Saturday 5.
+
+### Ask 1: a Saturday afternoon outdoors with kids
+
+- **Who and when:** a member, personalisation on, location on, Thursday 3 Dec, 10:05.
+- **Words:** "something to do Saturday afternoon with kids, outdoors, under 1,500"
+- **Request:** `window: day`, `date: 2026-12-05`, `dayParts: [afternoon]`, `kinds: [activity, place]`, `where: near_me`, `filters: { kids: true, setting: outdoor, pricePerHeadMax: 1500 }`, `for: me`.
+- **Tools:** read by rules; `find_things`; `check_fresh` on the top 3.
+- **Reply:** "Saturday afternoon looks dry. Three outdoor things good with kids, all under KES 1,500 a head." Cards: Karura Forest walk; Nairobi Arboretum picnic; Giraffe Centre visit. Weather line: "Dry afternoon, 25°. Weather: MET Norway". `leftOut: { budget: 2 }`: "2 left out over your budget".
+- **Reasons:**
+  - Karura Forest walk: "Dry afternoon, good for outdoors" · "18 minutes from you". In the sheet also: "Good for a Saturday afternoon", "Under your KES 1,500 a head", "Good with kids", "Checked just now on the operator's page".
+  - Nairobi Arboretum picnic: "Dry afternoon, good for outdoors" · "12 minutes from you".
+  - Giraffe Centre visit: "Good for a Saturday afternoon" · "You saved 3 wildlife places".
+
+### Ask 2: what's on now, near me
+
+- **Who and when:** a member, location on, Friday 4 Dec, 21:10.
+- **Words:** "what's on now near me"
+- **Request:** `window: now`, `where: near_me`, all kinds, `for: me`.
+- **Tools:** `find_things`; `check_fresh` on the event.
+- **Reply:** "Three things on or open near you right now." Cards: an Afrobeats night at "Club Ngoma" (event); "Sky Deck" rooftop bar (place); karaoke at "Mic Room" (thing to do).
+- **Reasons:**
+  - Afrobeats night: "Starts in 50 minutes" · "2 friends are going". In the sheet: "Checked 1 hour ago on the ticket page".
+  - "Sky Deck": "Open till 02:00" · "9 minutes from you".
+  - Karaoke at "Mic Room": "Open till 01:00" · "14 minutes from you".
+
+### Ask 3: tonight in Westlands, four of us, under 2,000
+
+- **Who and when:** a member, personalisation on, location off, Friday 4 Dec, 16:30.
+- **Words:** "tonight in westlands, 4 of us, under 2k"
+- **Request:** `window: tonight`, `where: { areas: [westlands] }`, all kinds, `filters: { groupSize: 4, pricePerHeadMax: 2000 }`, `for: me`.
+- **Tools:** `find_things`; `check_fresh` on the top 4.
+- **Reply:** "Tonight in Westlands for 4, under KES 2,000 a head. Events first." Cards in order: a comedy night (event, 20:00); a live band night (event, 21:30); "Mama Grill" (place); bowling at "Strike Lanes" (thing to do). The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00".
+- **Reasons:**
+  - Comedy night: "Starts at 20:00" · "Under your KES 2,000 a head".
+  - Live band night: "Starts at 21:30" · "Selling fast · Mookh" (the buzz label).
+  - "Mama Grill": "Open till 23:00" · "You've been here 3 times".
+  - Bowling: "Open till 00:00" · "Takes groups of up to 8".
+- Location is off, so there is no "minutes from you" reason; travel is from Westlands.
+
+### Ask 4: a long holiday weekend, in Swahili
+
+- **Who and when:** a member, personalisation on, Monday 21 Dec, 12:00.
+- **Words:** "tuende wapi weekend hii, kitu ya nje" ("where shall we go this weekend, something outside")
+- **Request:** `window: weekend`, `filters: { setting: outdoor }`, all kinds, `where: city`, `for: me`.
+- **Tools:** read by rules (Swahili); `find_things`.
+- **Reply:** "Friday is Christmas, so your weekend starts Thursday evening. Here's a mix for outside." The window label reads "This weekend, Thu 24 Dec 17:00 to Sun 27 Dec". Cards across kinds and areas: a Christmas Eve outdoor carols event (event, Thursday 19:00); Nairobi National Park game drive (thing to do); Ngong Hills hike (thing to do); a garden brunch at "Bustani" (place, Sunday).
+- **Reasons:**
+  - Carols event: "Starts at 19:00" · "New this week".
+  - Game drive: "Good for a Saturday morning" · "Dry morning, good for outdoors".
+  - Ngong Hills hike: "Good for a Sunday morning" · "Takes groups of up to 20".
+  - "Bustani": "Open till 16:00" · "Matches your taste for brunch".
+- Holidays come from `city_holidays`; the 26th (Boxing Day) is already inside the weekend.
+
+### Ask 5: a museum tomorrow morning, and what it is
+
+- **Who and when:** a signed-out visitor on the web, Thursday 3 Dec, 20:00.
+- **Words:** "museum tomorrow morning? what's the national museum about"
+- **Request:** `window: tomorrow`, `dayParts: [morning]`, `kinds: [activity, place]`, `categories: [sights_and_culture]`, `where: city`, `for: me` (not personal: signed out).
+- **Tools:** `find_things`; `open_knowledge` for "Nairobi National Museum".
+- **Reply:** "Two museums open Friday morning. The Nairobi National Museum covers Kenya's history, culture and nature (Wikidata)." Cards: Nairobi National Museum; the Karen Blixen Museum. The fact line credits Wikidata and links the museum's own site.
+- **Reasons:**
+  - Nairobi National Museum: "Good for a Friday morning" · "Open till 17:30".
+  - Karen Blixen Museum: "Good for a Friday morning" · "Open till 18:00". Its card also shows the flag "Hours may be out of date" (hours older than 30 days).
+- Signed out, so no personal reasons and no distance.
+
+### Ask 6: "today" after 17:00
+
+- **Who and when:** a member, personalisation on, location on, Thursday 3 Dec, 18:05.
+- **Words:** "anything to do today?"
+- **Request:** Tilly reads `window: today`; the window rules say today's daytime is over, so it sends `window: tonight`, all kinds, `where: near_me`, `for: me`.
+- **Tools:** `find_things`.
+- **Reply:** "Today's daytime is over, so here's tonight." Cards: "Sky Deck" rooftop (place); a jazz night (event, 20:00); an escape room at "Locked In" (thing to do).
+- **Reasons:**
+  - "Sky Deck": "Best at sunset, 18:38 today" · "11 minutes from you".
+  - Jazz night: "Starts at 20:00" · "You follow Alliance Jazz Nights".
+  - Escape room: "Open till 22:00" · "Takes groups of up to 6".
+
+### Ask 7: personalisation switched off
+
+- **Who and when:** a member who withdrew personalisation on 1 Dec, location on, Friday 4 Dec, 19:30. They had saved 5 rooftop bars.
+- **Words:** "rooftop bars tonight"
+- **Request:** `window: tonight`, `kinds: [place]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
+- **Tools:** `find_things`.
+- **Reply:** `personalised: false`. The order is the non-personal one. Cards: "Sky Deck"; "Level 9"; "Cloud Lounge".
+- **Reasons:**
+  - "Sky Deck": "Open till 02:00" · "9 minutes from you" (location consent is separate and still on).
+  - "Level 9": "Open till 01:00" · "Checked 3 hours ago on the venue page".
+  - "Cloud Lounge": "Open till 00:00" · "New this week".
+- Never shown: "You saved 5 rooftop bars", any friends reason, any taste reason. The withdrawal took effect in the request that recorded it.
+
+### Ask 8: Tilly's picks for a Plan
+
+- **Who and when:** a Plan of 6 for Saturday evening; one member has a nut allergy in their sensitive profile; one is 17. Saturday 5 Dec, asked Thursday 3 Dec, 13:00.
+- **Words:** (the "Tilly's picks" button on the Plan)
+- **Request:** `window: day`, `date: 2026-12-05`, `dayParts: [evening]`, all kinds, `where: city`, `filters: { groupSize: 6 }`, `for: { plan: <planId> }`.
+- **Tools:** `find_things`, through the pitch rules (at most 3 picks).
+- **Reply:** three pitches by Tilly: a go-karting session at "Kart Arena" (thing to do); a Nyama choma place, "Choma Yard" (place); a family-friendly open-air film night (event, 19:30). `leftOut: { groupSettings: 4 }`: "4 left out for the group's settings".
+- **Reasons:**
+  - Go-karting: "Good for a Saturday evening" · "Takes groups of up to 12".
+  - "Choma Yard": "Open till 23:00" · "Checked 5 hours ago on the venue page".
+  - Film night: "Starts at 19:30" · "Dry evening, good for outdoors".
+- No personal reason on any pitch. The 18+ club nights and the places that cannot serve a nut-free meal were removed without saying whose limit it was.
+
+### Ask 9: a link to an Instagram post
+
+- **Who and when:** a member, Thursday 3 Dec, 15:00. No model key yet.
+- **Words:** "is this on saturday?" plus a link to an Instagram post by a venue.
+- **Request:** `read_shared` gets the link. Instagram is a refused host, so it is not fetched. Tilly then sends `window: day`, `date: 2026-12-05`, all kinds, `where: city`, matched to the venue named in the link's account handle where it is in `social_accounts`.
+- **Tools:** `read_shared` (refused, nothing fetched); `find_things`; `social_recent` returns `skipped: not_enabled` (before Meta approval).
+- **Reply:** "I can't open that link. Send a screenshot instead. Here's what we know is on at 'Club Ngoma' on Saturday." Card: Saturday's Amapiano night at "Club Ngoma" (event, `Found`). When a screenshot is sent before a model key exists: "I can't read images yet. Paste the link instead."
+- **Reasons:**
+  - Amapiano night: "Starts at 22:00" · "Checked 6 hours ago on the ticket page".
+
+### Ask 10: nothing found
+
+- **Who and when:** a member, no live Asks left today, Wednesday 2 Dec, 09:00.
+- **Words:** "salsa class thursday morning in karen"
+- **Request:** `window: day`, `date: 2026-12-03`, `dayParts: [morning]`, `kinds: [activity, event]`, `categories: [dance]`, `where: { areas: [karen] }`, `for: me`.
+- **Tools:** `find_things` (empty); no `web_search` (no live Asks left); `queue_find` logs a demand signal (the parsed request only).
+- **Reply:** `empty` is set. "I couldn't find a salsa class on Thursday morning in Karen. Closest: a Saturday morning class in Lavington, or a Thursday evening salsa night in Westlands. I've used today's live searches, so this is from what we already know." "Tell me when one shows up" appears later (alerts, V1).
+- **Reasons:**
+  - Saturday class in Lavington: "Good for a Saturday morning" · "Takes about 1 hour, done by 11:00" is not used (it is not now); it shows "Good for a Saturday morning" · "Under your KES 1,000 a head" only if a budget was given, else "New this week".
+  - Thursday evening salsa night: "Starts at 19:30" · "In Westlands" is not used (the person picked Karen); it shows "Starts at 19:30" · "Checked 2 hours ago on the venue page".
+
+## Open points for the founder
+
+- **Holidays in the app database.** The plan says the Kenya calendar is built in the warehouse. The weekend window needs it live, so `pex25` copies it to `city_holidays`. If that is not wanted, the weekend window cannot honour holidays.
+- **Migration timestamps.** The plan rows name none; part 7 picks them. Row owners should confirm.
+- **Venue follows.** "Venues you follow" needs `place_follows`, which does not exist; organiser follows wait for promoter accounts (J3).
+- **Older docs.** `09` and `17` still describe vendor reads of social pages and a deep-search level 3. This spec refuses both for Explore and Tilly; those docs should be updated to match.

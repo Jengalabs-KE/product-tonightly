@@ -25,3 +25,8 @@
 Round 1 minors 3, 4, 6, 7, 8, 11 (place-feed test) and 12 are left for OPEN-ITEMS, as the hand-over says. Not re-checked here.
 
 Verdict: not clean
+
+## Fix after the check (4 Dec 2026)
+- Major fixed: the flags are now read from the row text before scrubbing (title or name, plus the other text fields), as other adapters read raw text. The scrubbed text is still what is stored.
+- Minor 2 fixed: the unused `description` key is gone.
+- Test: a JSON row and a CSV row asking for M-Pesa to a placeholder number now get `personal_mpesa`, and the number is not kept. With the old line the 2 flag tests fail; with the fix, `test_partner.py` passes 41 and the full suite passes 402 (81 skipped).

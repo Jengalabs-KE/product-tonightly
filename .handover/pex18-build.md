@@ -29,7 +29,7 @@ nothing
 
 ## Review round 1 (4 Dec 2026, Mac build seat, Opus)
 Review: `.review/pex18-r1.md`. 0 blockers, 2 majors, 10 minors.
-- Major 1 fixed: JSON and CSV rows now get the always-human flags (`text_flags`), tested per format with a children's and a private-party title.
+- Major 1 fixed: JSON and CSV rows now get the always-human flags (`text_flags`), read from the text before scrubbing so a personal M-Pesa ask is seen; tested per format with a children's, a private-party and a personal M-Pesa title. Targeted check: `.review/pex18-c1.md`.
 - Major 2 fixed: credit in evidence, so it survives normalise (tested for all three formats).
 - Minors fixed: 5 (non-finite numbers rejected), 9 (email-like ids hashed), 10 and 11 (fixture phone numbers now repeated-digit placeholders; the privacy test checks all of them).
 - Minors left for OPEN-ITEMS: 3 (source link is the settings location), 4 (a bad optional value drops the row), 6 (date-only start), 7 (JSON and CSV keep past events), 8 (fallback id for places), 11 (a place-feed test), 12 (run `uv run pytest` on the server).

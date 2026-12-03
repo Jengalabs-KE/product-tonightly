@@ -306,6 +306,7 @@ def test_ical_description_is_not_kept(now):
 ROUND1_ROWS = [
     ("k1", "Kids Christmas Party", "2026-12-20T10:00:00+03:00", "aimed_at_children"),
     ("p1", "Private party, DM for location", "2026-12-20T20:00:00+03:00", "looks_private"),
+    ("m1", "Braai night, send money to 0700 000 000 to book", "2026-12-21T19:00:00+03:00", "personal_mpesa"),
 ]
 
 
@@ -328,8 +329,11 @@ def feed_with_rows(tmp_path, fmt):
 def test_rows_get_the_always_human_flags(tmp_path, fmt, now):
     _, items = run(feed_with_rows(tmp_path, fmt), now)
     flags = {i.fields["title"]: i.flags for i in items}
+    assert len(flags) == len(ROUND1_ROWS)
     for _, title, _, flag in ROUND1_ROWS:
-        assert flag in flags[title], (fmt, title)
+        kept = next(t for t in flags if t.split(",")[0] == title.split(",")[0])
+        assert flag in flags[kept], (fmt, title)
+        assert "0700 000 000" not in kept
 
 
 @pytest.mark.parametrize("fmt", FORMATS)

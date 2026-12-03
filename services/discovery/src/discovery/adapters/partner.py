@@ -166,6 +166,7 @@ class PartnerFeedAdapter(BaseAdapter):
         fields: dict[str, Any] = {}
         evidence: dict[str, str] = {}
         ext = None
+        raw: dict[str, str] = {}  # text before scrubbing, read only for the flags and then dropped
         for ours, theirs in settings["fields"].items():
             value = row.get(theirs)
             if value is None or (isinstance(value, str) and not value.strip()):
@@ -175,6 +176,8 @@ class PartnerFeedAdapter(BaseAdapter):
                 if "@" in ext:  # may be an email address: keep a hash, as on the iCal path
                     ext = stable_id("partner", self.source.id, ext)
                 continue
+            if ours in TEXT[kind]:
+                raw[ours] = str(value)
             fields[ours] = self.clean(kind, ours, value)
             evidence[ours] = f"partner:{theirs}"
         for key in REQUIRED[kind]:
@@ -185,9 +188,11 @@ class PartnerFeedAdapter(BaseAdapter):
             evidence.pop("organiser", None)
         label = fields.get("title") or fields.get("name")
         ext = ext or stable_id("partner", self.source.id, label, fields.get("start"))
-        # The same always-human checks as every other adapter (children's, private and personal-payment events).
-        about = " ".join(str(fields.get(k) or "") for k in ("description", "venue_name", "address"))
-        flags = text_flags(str(label), about)
+        # The same always-human checks as every other adapter (children's, private and personal-payment events),
+        # read from the text before scrubbing, since a personal M-Pesa ask needs its phone number to be seen.
+        title = raw.get("title") or raw.get("name") or str(label)
+        about = " ".join(v for k, v in raw.items() if k not in ("title", "name"))
+        flags = text_flags(title, about)
         return self.make_item(settings, kind, fields, evidence, ext, flags)
 
     def clean(self, kind: ItemKind, key: str, value: Any) -> Any:

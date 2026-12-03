@@ -170,6 +170,10 @@ describe('one attempt per Plan, and one hold per Plan (GD-5)', () => {
     }
   });
 
+  it('fix1 finding 11: a draft that was never sent does not block the next request', () => {
+    expect(checkOnePerPlan('bk-2', 'request', [{ bookingId: 'bk-1', kind: 'request', state: 'draft' }])).toEqual({ ok: true });
+  });
+
   it('refuses a second request while one is open, including one waiting after no reply', () => {
     for (const state of ['sent', 'waiting', 'clarifying', 'counter_offered', 'no_reply', 'human_review']) {
       expect(checkOnePerPlan('bk-2', 'request', [{ bookingId: 'bk-1', kind: 'request', state }])).toEqual({ ok: false, reason: 'another_attempt_active' });

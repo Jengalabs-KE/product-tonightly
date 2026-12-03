@@ -221,8 +221,8 @@ export const TIMERS: Record<TimerKind, TimerSpec> = {
     inDbToday: false,
     plan: '8.4 temporary failure: retry up to 3 times: after 10 seconds, 60 seconds, 5 minutes.',
     delay: '10 s, then 60 s, then 5 min after each temporary failure',
-    fires: 'send the same request again under the same key',
-    liveIn: ['sending'],
+    fires: 'send the same message (the request, or any later one) again under the same key',
+    liveIn: BOOKING_STATES.filter((x) => x !== 'draft'),
   },
   reply_window: {
     jobKind: 'booking_followup',
@@ -302,8 +302,22 @@ export interface TimerRow {
   id: string;
   kind: TimerKind;
   dueAt: string;
-  /** The booking version when it was scheduled (the `job_timers.expected_version` column). */
+  /**
+   * The timer's own generation (the `job_timers.expected_version` column): the booking's `timerSeq` when it was
+   * scheduled. It never changes while the timer lives, so a status webhook that bumps the booking version does not
+   * stale it. Contract for part 3: the worker passes the timer ID in `timer_fired` and `next` decides (a timer not in
+   * `booking.timers` is ignored). The worker must NOT compare `expected_version` with the booking's `state_version`.
+   */
   expectedVersion: number;
+  /** For `send_retry`: the outbound message key to send again. */
+  key?: string;
+}
+
+/** An outbound message that is handed over but not yet delivered. It can fail, and then it is retried (8.4). */
+export type SendAction = Extract<Action, { type: 'send' }>;
+export interface PendingSend {
+  action: SendAction;
+  retries: number;
 }
 
 // ---------- the booking ----------
@@ -362,6 +376,12 @@ export interface Booking {
   /** Organiser-facing notice: the clarify window ended outside desk hours. */
   clarifyTimedOut: boolean;
   timerSeq: number;
+  /** The party size the organiser last tapped (the request, a change, a counter acceptance). Size changes are measured from it. */
+  tappedPartySize: number;
+  /** Messages (not the request) handed over and not yet delivered: retried on a temporary failure (8.4). */
+  pendingSends: PendingSend[];
+  /** A cancel was tapped but the venue has not been told (not sent, or not delivered). */
+  venueNotTold: boolean;
 }
 
 export function createBooking(input: { id: string; planId: string; organiserId: string; attempt: number; details: RequestDetails; utcOffsetMinutes?: number }): Booking {
@@ -397,6 +417,9 @@ export function createBooking(input: { id: string; planId: string; organiserId: 
     seenInbound: [],
     clarifyTimedOut: false,
     timerSeq: 0,
+    tappedPartySize: input.details.partySize,
+    pendingSends: [],
+    venueNotTold: false,
   };
 }
 
@@ -524,7 +547,8 @@ export type Notice =
   | 'change_needs_tap'
   | 'change_answered'
   | 'reply_after_close'
-  | 'reply_noted';
+  | 'reply_noted'
+  | 'venue_not_told';
 
 export type Option = 'call_yourself' | 'message_yourself' | 'replan' | 'keep_waiting' | 'walk_in' | 'accept' | 'try_elsewhere' | 'i_have_paid' | 'reply';
 
@@ -645,6 +669,8 @@ export const TRANSITIONS: readonly Transition[] = [
   // stale or repeated input: allowed, and ignored
   { id: 'T53', from: BOOKING_STATES, on: 'timer_fired', to: 'same', when: 'a timer the state moved past, or one not due: ignored', plan: '8.3: "If the state moved on, the timer does nothing."' },
   { id: 'T54', from: BOOKING_STATES.filter((s) => s !== 'draft'), on: 'message_status', to: 'same', when: 'a status that does not move this state (late, repeated, another message): ignored', plan: '8.4 duplicates' },
+  { id: 'T56', from: BOOKING_STATES.filter((s) => s !== 'draft'), on: 'send_failed_temp', to: 'same', when: 'a temporary failure of a message after the request (cancel, change, acceptance, follow-up, closing note): retried like the request; after the third retry the organiser is told', plan: '8.4 "Retry up to 3 times"; the organiser must not be told it is done when the venue was not' },
+  { id: 'T57', from: BOOKING_STATES.filter((s) => s !== 'draft'), on: 'send_failed_perm', to: 'same', when: 'a permanent failure of a message after the request: no retry, the organiser is told, the venue is flagged for ops', plan: '8.4 permanent failure: "No retry. … Flag the venue for ops."' },
   { id: 'T55', from: BOOKING_STATES.filter((s) => !['draft', 'approved', 'sending'].includes(s)), on: 'send_accepted', to: 'same', when: 'a repeated acceptance (a retried unit of work): ignored', plan: '8.4: "The gateway refuses a repeat."' },
 ];
 
@@ -719,9 +745,9 @@ class Step {
     return new Date(this.now.getTime() + ms).toISOString();
   }
 
-  schedule(kind: TimerKind, dueAt: string): void {
+  schedule(kind: TimerKind, dueAt: string, key?: string): void {
     this.b.timerSeq += 1;
-    const t: TimerRow = { id: `${this.b.id}:${kind}:${this.b.timerSeq}`, kind, dueAt, expectedVersion: this.b.version + 1 };
+    const t: TimerRow = { id: `${this.b.id}:${kind}:${this.b.timerSeq}`, kind, dueAt, expectedVersion: this.b.timerSeq, ...(key ? { key } : {}) };
     this.b.timers.push(t);
     this.actions.push({ type: 'schedule_timer', timer: t });
   }
@@ -766,9 +792,23 @@ class Step {
     }
     this.b.messagesSent += 1;
     const key = `${this.b.id}:${step}:${this.b.messagesSent}`;
-    this.actions.push({ type: 'send', step, key, sequence: this.b.messagesSent, approvalId, coveredBy, mode: template ? 'template' : 'freeform', ...(template ? { template } : {}) });
+    const action: SendAction = { type: 'send', step, key, sequence: this.b.messagesSent, approvalId, coveredBy, mode: template ? 'template' : 'freeform', ...(template ? { template } : {}) };
+    this.actions.push(action);
     if (step === 'request') this.b.requestKey = key;
+    else this.b.pendingSends.push({ action, retries: 0 });
     return key;
+  }
+
+  /**
+   * Entering `waiting` with no reply timer left (after a venue question was answered, the organiser's answer, or the
+   * desk handing it back): start a fresh 45-minute window, capped by the hard stop, so silence ends in `no_reply`
+   * with its options and not days later at the hard stop (plan/03 8.3 T2).
+   */
+  ensureReplyWindow(): void {
+    if (this.b.timers.some((t) => t.kind === 'final_window' || t.kind === 'keep_waiting')) return;
+    const hardStop = new Date(this.b.details.slot).getTime() - LIMITS.hardStopBeforeMs;
+    const due = Math.min(this.now.getTime() + LIMITS.finalWindowMin * MINUTE_MS, hardStop);
+    this.schedule('final_window', new Date(Math.max(due, this.now.getTime())).toISOString());
   }
 
   /** The closing note: "no longer needed, thank you", once, only if the venue has the request. */
@@ -837,7 +877,8 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
     case 'send_accepted':
       return onSendAccepted(b, ev.key, now, cfg);
     case 'send_failed_temp': {
-      if (ev.key !== b.requestKey) return ignore(b, 'not the request key');
+      if (ev.key !== b.requestKey) return onLaterSendFailed(b, ev.key, now, cfg, 'temp', '');
+      if (b.state !== 'sending') return ignore(b, 'request failure after it left sending');
       const s = new Step(b, now, cfg);
       if (b.sendRetries < LIMITS.retryDelaysMs.length) {
         s.b.sendRetries += 1;
@@ -850,7 +891,8 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       return result(s, b, 'send_failed');
     }
     case 'send_failed_perm': {
-      if (ev.key !== b.requestKey) return ignore(b, 'not the request key');
+      if (ev.key !== b.requestKey) return onLaterSendFailed(b, ev.key, now, cfg, 'perm', ev.reason);
+      if (b.state !== 'sending') return ignore(b, 'request failure after it left sending');
       const s = new Step(b, now, cfg);
       s.cancel('all');
       s.actions.push({ type: 'flag_venue_ops', reason: ev.reason });
@@ -874,6 +916,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       s.cancel(['counter_reminder', 'counter_expiry']);
       const key = s.send('counter_accept', ev.approval!.id, 'counter_accept');
       if (key) s.b.counter = { ...c, acceptKey: key };
+      s.b.tappedPartySize = c.partySize;
       return result(s, b, 'counter_offered');
     }
     case 'decline_counter': {
@@ -892,6 +935,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
       if (!s.send('organiser_answer', ev.approval!.id, 'venue_message')) return result(s, b, 'needs_info');
+      s.ensureReplyWindow();
       return result(s, b, 'waiting');
     }
     case 'deposit_paid': {
@@ -936,6 +980,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
     }
     case 'desk_resume': {
       const s = new Step(b, now, cfg);
+      s.ensureReplyWindow();
       return result(s, b, 'waiting');
     }
     case 'cancel': {
@@ -945,8 +990,10 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
       s.cancel('all');
-      s.send('cancel', ev.approval!.id, 'booking_cancel');
-      s.b.closedToVenue = true;
+      const sentKey = s.send('cancel', ev.approval!.id, 'booking_cancel');
+      s.b.venueNotTold = true; // until the cancel is delivered
+      if (sentKey) s.b.closedToVenue = true;
+      else s.notify('venue_not_told', ['call_yourself', 'message_yourself']);
       return result(s, b, 'cancelled_by_user');
     }
     case 'change': {
@@ -959,13 +1006,17 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       if (!ok.ok) return ruleRefusal(b, ok.reason, ev.approval);
       const s = new Step(b, now, cfg);
       const key = s.send('change', ev.approval!.id, 'booking_change');
-      if (key) s.b.pendingChange = { slot, partySize, key };
+      if (key) {
+        s.b.pendingChange = { slot, partySize, key };
+        s.b.tappedPartySize = partySize;
+      }
       return result(s, b, 'confirmed');
     }
     case 'party_size_changed': {
       const c = b.confirmed!;
-      const delta = Math.abs(ev.partySize - c.partySize);
-      if (delta === 0) return ignore(b, 'same size');
+      if (ev.partySize === c.partySize) return ignore(b, 'same size');
+      // 8.6: measured from the size the organiser last tapped, so guests joining one at a time cannot walk past the limit.
+      const delta = Math.abs(ev.partySize - b.tappedPartySize);
       const s = new Step(b, now, cfg);
       if (delta <= LIMITS.smallSizeChange && b.approvalId) {
         if (s.send('size_change_small', b.approvalId, 'booking_send')) s.b.confirmed = { ...c, partySize: ev.partySize };
@@ -1000,6 +1051,7 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
 }
 
 function onApprove(b: Booking, ev: { approval: ApprovalRecord | null; ctx: SendContext }, now: Date, cfg: BookingRulesConfig): StepResult {
+  if (ev.ctx.attempt !== b.attempt) return ruleRefusal(b, 'attempt_mismatch', ev.approval);
   const check = checkBeforeSend({
     approval: ev.approval,
     want: expectation(b, 'booking_send', requestApprovalDetails(b)),
@@ -1050,9 +1102,48 @@ function onSendAccepted(b: Booking, key: string, now: Date, cfg: BookingRulesCon
   return result(s, b, 'sent');
 }
 
+/** A message after the request failed to send (8.4 applies to every outbound message, not only the request). */
+function onLaterSendFailed(b: Booking, key: string, now: Date, cfg: BookingRulesConfig, kind: 'temp' | 'perm', reason: string): StepResult {
+  const p = b.pendingSends.find((x) => x.action.key === key);
+  if (!p) return ignore(b, 'not a message in flight');
+  const s = new Step(b, now, cfg);
+  const entry = s.b.pendingSends.find((x) => x.action.key === key)!;
+  if (kind === 'temp' && entry.retries < LIMITS.retryDelaysMs.length) {
+    s.schedule('send_retry', s.at(LIMITS.retryDelaysMs[entry.retries]!), key);
+    entry.retries += 1;
+    return result(s, b, b.state, 'stayed');
+  }
+  giveUpOnSend(s, key, kind === 'perm' ? reason : 'temporary failures after 3 retries', kind === 'perm');
+  return result(s, b, b.state, 'stayed');
+}
+
+/** The message will not go: tell the organiser, offer call-yourself. A cancel stays flagged "venue not told". */
+function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean): void {
+  const p = s.b.pendingSends.find((x) => x.action.key === key);
+  s.b.pendingSends = s.b.pendingSends.filter((x) => x.action.key !== key);
+  s.cancel(['send_retry']);
+  if (flagOps) s.actions.push({ type: 'flag_venue_ops', reason });
+  s.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `${p?.action.step ?? 'message'} not delivered: ${reason}` });
+  s.notify(p?.action.step === 'cancel' ? 'venue_not_told' : 'send_failed', ['call_yourself', 'message_yourself']);
+}
+
 function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 'failed' }, now: Date, cfg: BookingRulesConfig): StepResult {
+  const pending = b.pendingSends.find((x) => x.action.key === ev.key);
+  if (pending && ev.status === 'failed') {
+    const s = new Step(b, now, cfg);
+    giveUpOnSend(s, ev.key, 'WhatsApp reported the message failed', false);
+    if (pending.action.step === 'counter_accept' && b.state === 'counter_offered') s.actions.push({ type: 'hand_to_desk', reason: 'the acceptance of the other time was not delivered' });
+    return result(s, b, b.state, 'stayed');
+  }
+  if (pending && ev.status !== 'failed' && !(b.counter?.acceptKey === ev.key && b.state === 'counter_offered')) {
+    const s = new Step(b, now, cfg);
+    s.b.pendingSends = s.b.pendingSends.filter((x) => x.action.key !== ev.key);
+    if (pending.action.step === 'cancel') s.b.venueNotTold = false;
+    return result(s, b, b.state, 'stayed');
+  }
   if (b.counter?.acceptKey && ev.key === b.counter.acceptKey && ev.status !== 'failed' && b.state === 'counter_offered') {
     const s = new Step(b, now, cfg);
+    s.b.pendingSends = s.b.pendingSends.filter((x) => x.action.key !== ev.key);
     s.confirm('venue', b.counter.slot, b.counter.partySize);
     return result(s, b, 'confirmed');
   }
@@ -1109,6 +1200,13 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
       return result(s, b, 'approved');
     }
     case 'send_retry': {
+      if (t.key && t.key !== b.requestKey) {
+        const p = b.pendingSends.find((x) => x.action.key === t.key);
+        if (!p || b.venueOptedOut) return ignore(b, 'the message is no longer in flight');
+        s.actions.push({ ...p.action, retry: true });
+        return result(s, b, b.state, 'stayed');
+      }
+      if (b.state !== 'sending') return ignore(b, 'request retry after it left sending');
       s.actions.push({ type: 'send', step: 'request', key: b.requestKey!, sequence: 1, approvalId: b.approvalId!, coveredBy: 'booking_send', mode: 'template', template: 'venue_booking_request', retry: true });
       return result(s, b, 'sending');
     }
@@ -1132,7 +1230,11 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
         return result(s, b, 'human_review');
       }
       s.cancel('all');
-      if (!b.venueAnswered) s.closeWithVenue();
+      // A message handed over but not delivered (for example the acceptance of a counter-offer) may never reach the
+      // venue, yet the venue may hold the table: close with a note and give it to the desk.
+      const undelivered = !!b.counter?.acceptKey && b.pendingSends.some((x) => x.action.key === b.counter!.acceptKey);
+      if (!b.venueAnswered || undelivered) s.closeWithVenue();
+      if (undelivered) s.actions.push({ type: 'hand_to_desk', reason: 'hard stop with an undelivered acceptance: the venue may hold a table' });
       s.notify('expired', ['call_yourself', 'walk_in', 'replan']);
       return result(s, b, 'expired');
     }
@@ -1277,7 +1379,10 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
       const answerable = asks.length > 0 && asks.every((a) => (ANSWERABLE_FIELDS as readonly string[]).includes(a));
       if (answerable && b.infoRounds < LIMITS.maxInfoRounds && b.state !== 'needs_info') {
         s.b.infoRounds += 1;
-        if (s.send('answer', b.approvalId, 'booking_send')) return result(s, b, 'waiting');
+        if (s.send('answer', b.approvalId, 'booking_send')) {
+          s.ensureReplyWindow();
+          return result(s, b, 'waiting');
+        }
         s.actions.push({ type: 'hand_to_desk', reason: 'could not answer the venue' });
         return result(s, b, 'human_review');
       }
@@ -1289,7 +1394,9 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
       if (b.unclearCount >= 1 || b.state === 'clarifying') {
         s.b.unclearCount += 1;
         s.actions.push({ type: 'hand_to_desk', reason: 'second unclear reply' });
-        s.notify('checking', [], quote);
+        // Outside desk hours nobody reads it soon: show the venue's words and offer the organiser a way to act.
+        if (inDeskHours(now, b.utcOffsetMinutes, cfg.deskHours)) s.notify('checking', [], quote);
+        else s.notify('clarify_unanswered', ['call_yourself', 'replan'], quote);
         return result(s, b, 'human_review');
       }
       s.b.unclearCount = 1;

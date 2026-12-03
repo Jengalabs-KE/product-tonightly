@@ -1,4 +1,5 @@
 import type { Deps } from "../deps";
+import { bookingJobHandlers } from "../modules/bookings/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
@@ -105,6 +106,7 @@ export const jobHandlers: Record<string, JobHandler> = {
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
   ...submissionJobHandlers,
+  ...bookingJobHandlers, // B29: every booking timer below runs as "booking.timer"
 };
 
 /** job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29. */
@@ -112,4 +114,15 @@ export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
   plan_lock_confirm: "plan.lock_confirm",
+  booking_queued_send: "booking.timer",
+  booking_send_retry: "booking.timer",
+  booking_followup: "booking.timer",
+  booking_noreply: "booking.timer",
+  booking_hardstop: "booking.timer",
+  booking_counter_reminder: "booking.timer",
+  counter_expiry: "booking.timer",
+  booking_clarify: "booking.timer",
+  booking_not_delivered: "booking.timer",
+  booking_ask_window: "booking.timer",
+  booking_complete: "booking.timer",
 };

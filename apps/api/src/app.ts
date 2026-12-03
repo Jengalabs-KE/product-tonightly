@@ -9,6 +9,7 @@ import { authHandlers } from "./modules/auth/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
+import { agentBookingRoutes, mountAgentBookings } from "./modules/bookings";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { nightHandlers } from "./modules/night/routes";
@@ -68,6 +69,7 @@ export const extraRouteTables = {
   ask: askRoutes, // B28, mounted by mountAsk
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
+  agentBookings: agentBookingRoutes, // B29 booking agent, mounted by mountAgentBookings
 } as const;
 
 /**
@@ -104,6 +106,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
+  mountAgentBookings(app, deps); // B29 booking agent (extraRouteTables.agentBookings)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

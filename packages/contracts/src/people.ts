@@ -90,6 +90,8 @@ export const ConsentType = z.enum([
   "personalisation",
   "marketing",
   "whatsapp_reminders",
+  // C-AI: before the first request to Tilly; a no (or none) means no model is called.
+  "ai_chat",
 ]);
 export const Consent = z.object({
   type: ConsentType,

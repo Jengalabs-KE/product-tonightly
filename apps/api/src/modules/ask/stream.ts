@@ -22,6 +22,7 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
+import { AI_OFF_NOTE, AI_OFF_VOICE, hasAiConsent } from "./consent";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
@@ -158,6 +159,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     if (body.mode === "voice" && !asker.user.signedIn) throw unauthorised("Sign in to ask by voice.");
     if (body.voicePath && !body.voicePath.startsWith(`${asker.user.userId}/`)) throw forbidden("That voice note is not yours.");
     const rt = await askRuntime(deps);
+    // C-AI: with no yes on record, no model, speech-to-text or live web is used for this person.
+    const aiOk = await hasAiConsent(deps, asker.user);
     const previous = body.followUpOf && asker.user.signedIn ? await previousQuery(deps, asker.user.userId, body.followUpOf) : undefined;
     const runId = randomUUID();
     const signal = c.req.raw.signal;
@@ -176,6 +179,12 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         let text = body.text ?? "";
         let sttCost = 0;
         if (body.mode === "voice") {
+          if (!aiOk) {
+            // The note is never sent to the speech host: it is deleted unheard.
+            await rt.voice?.remove(body.voicePath!).catch(() => undefined);
+            await send({ type: "error", message: AI_OFF_VOICE });
+            return;
+          }
           const heard = await transcribe(rt, asker, body.voicePath!, deps);
           if (!heard.ok) {
             await send({ type: "error", message: heard.message });
@@ -190,11 +199,14 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           requestId: runId,
           previous,
           signal,
+          rulesOnly: !aiOk,
           onEvent: (e: FinderEvent) => {
             events.push(send(e as AskStreamEvent));
           },
         });
         await Promise.all(events);
+        // Say why the answer is from our listings only, in the answer's own notes.
+        if (!aiOk && "notes" in answer && Array.isArray(answer.notes)) answer.notes = [AI_OFF_NOTE, ...answer.notes.filter((n) => n !== AI_OFF_NOTE)];
         await recordRun(deps, asker, answer, text, body.mode === "voice" ? "ask_voice" : body.followUpOf ? "ask_follow_up" : "ask_text", sttCost).catch((e: Error) =>
           deps.log.error("ask run not recorded", { error: e.message.slice(0, 200) }),
         );

@@ -13,3 +13,5 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | main (item 0) | 86ccbc8f | `TEST_DB_NAME=pdbgate2_main bash apps/api/scripts/test-db.sh` | built from 52 migrations, 0 failed | none |
 | main (item 0) | 86ccbc8f | apps/api `vitest run` night-homesafe, wiring2, contract/privacy, parties/privacy, privacy/no-leak | 46 / 0 / 0 (5 files) | none |
 | main (item 0) | 86ccbc8f | notify `vitest run --config vitest.db.config.ts test/db/delivery.test.ts` | 32 / 0 / 0 (1 file) | none |
+| oracle/plb43 | 9964860d | `TEST_DB_NAME=pdbgate2_plb43 bash apps/api/scripts/test-db.sh` | built from 48 migrations, 0 failed | none |
+| oracle/plb43 | 9964860d | `DATABASE_URL=…/pdbgate2_plb43 PYTHONPATH=services/ingest python -m pytest services/ingest/tests -rs -p no:cacheprovider`, run in a throwaway `tonightly-ingest:dev` container (see note 1) | 77 / 0 / 0 (includes test_match.py and test_osm_load.py) | none |

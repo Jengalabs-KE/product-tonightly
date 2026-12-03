@@ -36,13 +36,22 @@ export interface ViewerSwitches {
   location: boolean | null;
 }
 
-/** The request with `lat` and `lng` removed when location is off. Nothing else changes; a new object. */
-export function gateWhere<W extends { lat?: number; lng?: number }>(where: W, switches: ViewerSwitches): W {
-  if (switches.location !== false) return { ...where };
-  const { lat: _lat, lng: _lng, ...rest } = where;
+/**
+ * The request with `lat` and `lng` removed when location is off and the point is the device's own
+ * (`pointFrom` is `device` or missing). A picked area or a map pin is not a device position and stays.
+ * `pointFrom` is always removed from the result, so it never reaches ranking. A new object.
+ */
+export function gateWhere<W extends { lat?: number; lng?: number; pointFrom?: string }>(
+  where: W,
+  switches: ViewerSwitches,
+): Omit<W, "pointFrom"> {
+  const { pointFrom, ...rest } = where;
+  const chosen = pointFrom === "area" || pointFrom === "map_pick";
+  if (switches.location !== false || chosen) return rest;
+  const { lat: _lat, lng: _lng, ...noPos } = rest;
   void _lat;
   void _lng;
-  return rest as W;
+  return noPos as Omit<W, "pointFrom">;
 }
 
 /**

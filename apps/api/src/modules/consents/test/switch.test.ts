@@ -201,6 +201,128 @@ describe("location gate", () => {
   });
 });
 
+describe("location gate: a chosen point is not a device position", () => {
+  const base = { city: "nairobi", lat: -1.26, lng: 36.8 };
+
+  it("location off keeps an area or map_pick point", () => {
+    for (const pointFrom of ["area", "map_pick"]) {
+      for (const location of [false] as const) {
+        const out = gateWhere({ ...base, pointFrom }, { location });
+        expect(out, pointFrom).toEqual(base);
+      }
+    }
+  });
+
+  it("location off or never answered drops a device or unmarked point", () => {
+    // "Never answered" reads as `location: false` in viewerSwitches (tested below).
+    for (const w of [{ ...base, pointFrom: "device" }, { ...base }, { ...base, pointFrom: undefined }, { ...base, pointFrom: "gps" }]) {
+      const out = gateWhere(w, { location: false });
+      expect("lat" in out || "lng" in out, JSON.stringify(w)).toBe(false);
+      expect(out.city).toBe("nairobi");
+    }
+  });
+
+  it("location yes and signed out pass every point; the marker is never passed on", () => {
+    for (const pointFrom of ["device", "area", "map_pick", undefined]) {
+      for (const location of [true, null] as const) {
+        const out = gateWhere({ ...base, pointFrom }, { location });
+        expect(out).toEqual(base);
+        expect("pointFrom" in out).toBe(false);
+      }
+    }
+    expect("pointFrom" in gateWhere({ ...base, pointFrom: "area" }, { location: false })).toBe(false);
+    expect("pointFrom" in gateWhere({ ...base, pointFrom: "device" }, { location: false })).toBe(false);
+  });
+});
+
+describe("search and getFeed handlers: what reaches ranking", () => {
+  const calls: { kind: string; viewer: unknown; req: Record<string, unknown> }[] = [];
+  let discoveryHandlers: typeof import("../../places/discovery").discoveryHandlers;
+
+  beforeEach(async () => {
+    calls.length = 0;
+    vi.resetModules();
+    vi.doMock("../../../../../../packages/ranking/src/index", () => ({
+      HashingEmbedder: class {},
+      createRanking: () => ({
+        search: async (viewer: unknown, req: Record<string, unknown>) => {
+          calls.push({ kind: "search", viewer, req });
+          return { results: [] };
+        },
+        feed: async (viewer: unknown, _feed: string, req: Record<string, unknown>) => {
+          calls.push({ kind: "feed", viewer, req });
+          return { items: [] };
+        },
+      }),
+    }));
+    ({ discoveryHandlers } = await import("../../places/discovery"));
+  });
+  afterEach(() => {
+    vi.doUnmock("../../../../../../packages/ranking/src/index");
+    vi.resetModules();
+  });
+
+  async function run(which: "search" | "getFeed", query: Record<string, unknown>, answer: boolean | null, signedIn = true) {
+    const { tx } = fakeTx({ consentRows: answer === null ? [] : [{ granted: answer }] });
+    const { db } = fakeDb(tx);
+    const deps = { db, limiter: { hit: async () => undefined } };
+    await discoveryHandlers[which]!({
+      deps,
+      auth: signedIn ? { userId: ME } : null,
+      params: { feed: "nearby" },
+      query,
+    } as never);
+    return calls.at(-1)!;
+  }
+
+  for (const which of ["search", "getFeed"] as const) {
+    it(`${which}: location no plus area or map_pick keeps lat and lng`, async () => {
+      for (const pointFrom of ["area", "map_pick"]) {
+        for (const answer of [false, null]) {
+          const c = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, answer);
+          expect(c.req, `${pointFrom} ${answer}`).toMatchObject({ lat: -1.26, lng: 36.8 });
+        }
+      }
+    });
+
+    it(`${which}: location no or unanswered plus a device or unmarked point drops lat and lng`, async () => {
+      for (const q of [{ lat: -1.26, lng: 36.8, pointFrom: "device" }, { lat: -1.26, lng: 36.8 }]) {
+        for (const answer of [false, null]) {
+          const c = await run(which, q, answer);
+          expect(c.req.lat).toBeUndefined();
+          expect(c.req.lng).toBeUndefined();
+        }
+      }
+    });
+
+    it(`${which}: location yes and signed out pass every point`, async () => {
+      for (const pointFrom of ["device", "area", "map_pick", undefined]) {
+        const yes = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, true);
+        expect(yes.req).toMatchObject({ lat: -1.26, lng: 36.8 });
+        const out = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, null, false);
+        expect(out.req).toMatchObject({ lat: -1.26, lng: 36.8 });
+        expect(out.viewer).toBeNull();
+      }
+    });
+
+    it(`${which}: the marker never reaches ranking`, async () => {
+      for (const pointFrom of ["device", "area", "map_pick"]) {
+        for (const answer of [true, false]) {
+          const c = await run(which, { lat: -1.26, lng: 36.8, pointFrom }, answer);
+          expect(JSON.stringify(c.req)).not.toMatch(/pointFrom|map_pick|"area"|"device"/);
+        }
+      }
+    });
+  }
+
+  it("logs nothing, position included", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    await run("search", { lat: -1.26, lng: 36.8, pointFrom: "area" }, false);
+    await run("getFeed", { lat: -1.26, lng: 36.8, pointFrom: "device" }, false);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 describe("viewerSwitches", () => {
   it("signed out gives no stored answer and no query", async () => {
     const { tx, calls } = fakeTx();

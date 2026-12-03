@@ -1,0 +1,135 @@
+{
+  "theme": "light",
+  "buzz-390": {
+    "buzzLines": {
+      "count": 4,
+      "smallest": {
+        "width": 196.8,
+        "height": 44
+      }
+    },
+    "sourceLinks": {
+      "count": 2,
+      "smallest": {
+        "width": 90,
+        "height": 44
+      }
+    },
+    "doneButtons": {
+      "count": 4,
+      "smallest": {
+        "width": 326,
+        "height": 50
+      }
+    },
+    "ticketLinks": {
+      "count": 1,
+      "smallest": {
+        "width": 132.1,
+        "height": 44
+      }
+    }
+  },
+  "goodfor-390": {
+    "chips": {
+      "count": 56,
+      "smallest": {
+        "width": 58.1,
+        "height": 44
+      }
+    },
+    "chipPills": {
+      "count": 56,
+      "smallest": {
+        "width": 58.1,
+        "height": 34
+      }
+    },
+    "stepperButtons": {
+      "count": 6,
+      "smallest": {
+        "width": 44,
+        "height": 44
+      }
+    },
+    "doneButtons": {
+      "count": 3,
+      "smallest": {
+        "width": 326,
+        "height": 50
+      }
+    },
+    "chipTapArea": {
+      "chipsInView": 4,
+      "clippedByTheRow": 0,
+      "rowHeight": 44,
+      "rowScrolls": true
+    }
+  },
+  "buzz-1440": {
+    "buzzLines": {
+      "count": 4,
+      "smallest": {
+        "width": 196.8,
+        "height": 44
+      }
+    },
+    "sourceLinks": {
+      "count": 2,
+      "smallest": {
+        "width": 90,
+        "height": 44
+      }
+    },
+    "doneButtons": {
+      "count": 4,
+      "smallest": {
+        "width": 416,
+        "height": 50
+      }
+    },
+    "ticketLinks": {
+      "count": 1,
+      "smallest": {
+        "width": 132.1,
+        "height": 44
+      }
+    }
+  },
+  "goodfor-1440": {
+    "chips": {
+      "count": 56,
+      "smallest": {
+        "width": 58.1,
+        "height": 44
+      }
+    },
+    "chipPills": {
+      "count": 56,
+      "smallest": {
+        "width": 58.1,
+        "height": 34
+      }
+    },
+    "stepperButtons": {
+      "count": 6,
+      "smallest": {
+        "width": 44,
+        "height": 44
+      }
+    },
+    "doneButtons": {
+      "count": 3,
+      "smallest": {
+        "width": 416,
+        "height": 50
+      }
+    },
+    "chipTapArea": {
+      "chipsInView": 19,
+      "clippedByTheRow": 0,
+      "rowHeight": 44,
+      "rowScrolls": true
+    }
+  }
+}

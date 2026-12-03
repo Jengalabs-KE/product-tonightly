@@ -13,6 +13,14 @@
  * is kept as it is (as if the organiser had set it), so it is not worked out again from moved times.
  * "Virtual time" below is stored time plus everything moved so far.
  *
+ * Not moved by the clock: notifications, plan messages, plan results, time slots and their answers,
+ * and booking times such as when a booking was confirmed. Moving the clock also marks the cutoff as
+ * the organiser's own (`custom_deadline`) for the rest of the walk. A rule that reads one of these
+ * times (K14, "confirmed by their own tap in the last 3 hours") must not trust them after a move.
+ *
+ * Shapes. `crew({ shape })` makes shape B (`pick_time`: one place, three slots) or C (`pick_both`:
+ * places and three slots); both are the open vote. The walk takes the same shape.
+ *
  * Booking. The self-booking routes (T7, T8, T11) are not mounted by `buildApp` yet, so
  * `scenarioEnv` mounts them the way their own contract tests do. `shipped-app.test.ts` records
  * that gap.
@@ -94,26 +102,58 @@ export interface Crew {
   /** "I'm in, B works" (Simple mode) or a vote (open vote). */
   say(who: Who, placeId: string, value?: "in" | "maybe" | "pass"): Promise<void>;
   day: ReturnType<typeof tableDay>;
+  /** The Plan's shape: A `pick_place` (default), B `pick_time` or C `pick_both`. */
+  shape: PlanShape;
+  /** The time slots (shapes B and C), by position, earliest first. Empty on shape A. */
+  slots: { id: string; startsAt: string }[];
+  /** "This time works" on a slot (shapes B and C), by its index in `slots`. */
+  works(who: Who, slotIndex: number): Promise<void>;
 }
 
-/** Wanjiru's five friends: she makes the Plan, the other four join by the link. */
-export async function crew(env: TestEnv, opts: { places?: PlaceSpec[]; mode?: "simple" | "open" } = {}): Promise<Crew> {
-  const ids = await places(env, opts.places ?? [KITO, BAOBAB, JACARANDA]);
+export type PlanShape = "pick_place" | "pick_time" | "pick_both";
+
+/** Three slots inside the table window of `tableDay`, in the order offered (UTC). */
+export function slotTimes(day = tableDay()): string[] {
+  return ["17:30", "18:15", "19:00"].map((t) => `${day.planDate}T${t}:00.000Z`);
+}
+
+/**
+ * Wanjiru's five friends: she makes the Plan, the other four join by the link. Shapes B and C
+ * (`shape`) run under "More options" only, so they are always the open vote; B has one place.
+ */
+export async function crew(
+  env: TestEnv,
+  opts: { places?: PlaceSpec[]; mode?: "simple" | "open"; shape?: PlanShape } = {},
+): Promise<Crew> {
+  const shape: PlanShape = opts.shape ?? "pick_place";
+  const mode = shape === "pick_place" ? opts.mode : "open";
+  const ids = await places(env, opts.places ?? (shape === "pick_time" ? [KITO] : [KITO, BAOBAB, JACARANDA]));
   const org = await person(env, "Wanjiru");
   const friends: Who[] = [];
   for (const name of ["Brian", "Sam", "Akinyi", "Musa"]) friends.push(await person(env, name));
   const day = tableDay();
   const { plan } = await org.client.call("createPlan", {
-    body: { occasion: "dinner", ...day, preset: "simple", ...(opts.mode ? { mode: opts.mode } : {}), options: ids },
+    body: {
+      occasion: "dinner", ...day, preset: "simple", ...(mode ? { mode } : {}), options: ids,
+      ...(shape === "pick_place" ? {} : { shape, slots: slotTimes(day) }),
+    },
   });
   for (const f of friends) await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
   const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
   const pitch = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
   const [brian, sam, akinyi, musa] = friends as [Who, Who, Who, Who];
+  const slots = plan.loop?.slots ?? (await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop!.slots;
   return {
-    org, brian, sam, akinyi, musa, friends, all: [org, ...friends], planId: plan.id, places: ids, pitch, day,
+    org, brian, sam, akinyi, musa, friends, all: [org, ...friends], planId: plan.id, places: ids, pitch, day, shape, slots,
     async say(who, placeId, value = "in") {
       await who.client.call("castVote", { params: { planId: plan.id, pitchId: pitch(placeId) }, body: { value } });
+    },
+    // The API has no route for a slot answer yet, so the answer is written as the member's own row.
+    async works(who, slotIndex) {
+      await env.admin.sql`
+        insert into public.plan_slot_answers (slot_id, plan_id, user_id, works)
+        values (${slots[slotIndex]!.id}, ${plan.id}, ${who.userId}, true)
+        on conflict (slot_id, user_id) where user_id is not null do update set works = true`;
     },
   };
 }
@@ -167,7 +207,7 @@ export class ApiWalk {
   /** T1 as the API did it: the Plan is shared, with the K1 and K2 timers it set. */
   static async share(env: TestEnv, c: Crew): Promise<ApiWalk> {
     const [p] = await env.admin.sql<{ created: Date }[]>`select created_at as created from public.plans where id = ${c.planId}`;
-    const w = new ApiWalk(env, c, new PlanWalk("pick_place", p!.created.getTime()).go("T1"));
+    const w = new ApiWalk(env, c, new PlanWalk(c.shape, p!.created.getTime()).go("T1"));
     await w.arm("K1", "K2");
     await w.check();
     return w;

@@ -32,7 +32,7 @@ html[data-theme="dark"] .p2.plw-root {
   /* the kit's night-first depth (v2.css, .p2.p2-dark), written with variables */
   --glass: color-mix(in srgb, var(--surface) 70%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-neutral-white) 10%, transparent);
-  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 70%, transparent);
+  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 55%, transparent);
   --hair: color-mix(in srgb, var(--text) 14%, transparent);
   --elev: 0 0 0 0.5px var(--hair);
   --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);

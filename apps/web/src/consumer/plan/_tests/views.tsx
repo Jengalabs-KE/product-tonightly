@@ -9,7 +9,7 @@ import { NewPlan } from "../NewPlan";
 import { PlanHome, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
 import { SquareUp } from "../SquareUp";
-import { ME, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
+import { ME, PITCH_A, PITCH_B, PITCH_C, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
 
 type View = { as?: string; search?: string; el: () => ReactElement };
 
@@ -31,6 +31,8 @@ export const VIEWS: Record<string, View> = {
   "plan-waiting": { el: () => home({ data: makeData({ planOver: { settings: { ...makePlan().settings, approvalNeeded: true }, members: [...makePlan().members, member(NJERI, { joinApproved: false, answered: false, state: "invited" })] } }) }) },
   "plan-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-swipe": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }), pitches: { mode: "swipe" } }) },
+  "plan-swipe-done": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map([[PITCH_A, "in"], [PITCH_B, "maybe"], [PITCH_C, "pass"]]) }), pitches: { mode: "swipe" } }) },
+  "plan-deadline-changed": { el: () => home({ data: makeData(), deadline: { msg: { tone: "success", text: "Voting deadline changed. The crew sees the new time." } } }) },
   "plan-pitch-search": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), pitches: { searchOpen: true, hits: makeHits(), msg: { tone: "success", text: "Pitched Mango Tree Kitchen. 1 left." } } }) },
   "plan-deciding": { el: () => home({ data: makeData(), lock: { deciding: true } }) },
   "plan-itson": { el: () => home({ data: makeData({ planOver: locked, result: makeResult() }), decided: { place: makePlace() } }) },

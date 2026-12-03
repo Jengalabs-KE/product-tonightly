@@ -10,6 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { guardCutoff } from "./booking-side";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -186,6 +187,7 @@ export const planHandlers: Handlers = {
         if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
         const start = body.proposedWindow?.start ?? row.aStart?.toISOString() ?? row.wStart?.toISOString();
         if (start && Date.parse(body.deadline) > Date.parse(start)) throw bad("The deadline must be before the time starts.");
+        await guardCutoff(tx, row, Date.parse(body.deadline));
       }
       let settings = row.settings;
       if (body.settings?.openVoting === true && row.settings.open_voting !== true) {

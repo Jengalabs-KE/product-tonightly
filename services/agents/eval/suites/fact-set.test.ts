@@ -8,6 +8,14 @@ describe('fact-question set (pbp11)', () => {
   it('count and ids: exactly 100 cases with unique ids', () => {
     expect(FACT_SET).toHaveLength(100);
     expect(new Set(FACT_SET.map((c) => c.id)).size).toBe(100);
+    expect(new Set(FACT_SET.map((c) => c.question)).size, 'no two cases ask the same question').toBe(100);
+  });
+
+  it('pinned labels: a record edit that flips a case shows up here', () => {
+    const filled = FACT_SET.filter((c) => c.expect !== 'not confirmed').length;
+    const sw = FACT_SET.filter((c) => c.lang === 'sw').length;
+    expect({ filled, empty: 100 - filled, sw }).toMatchSnapshot();
+    expect(FACT_SET.map((c) => `${c.id} ${c.lang} ${c.expect === 'not confirmed' ? 'not confirmed' : c.expect.field}`)).toMatchSnapshot();
   });
 
   it('every case points at a record and names its field or "not confirmed"', () => {
@@ -45,8 +53,15 @@ describe('fact-question set (pbp11)', () => {
       const of = FACT_SET.filter((c) => c.kind === k);
       expect(of.some((c) => c.expect === 'not confirmed'), `${k} empty`).toBe(true);
       expect(of.some((c) => c.expect !== 'not confirmed'), `${k} filled`).toBe(true);
-      expect(of.some((c) => c.lang === 'sw'), `${k} in Swahili`).toBe(true);
+      for (const lang of ['en', 'sw'] as const) {
+        expect(of.some((c) => c.lang === lang && c.expect === 'not confirmed'), `${k} ${lang} empty`).toBe(true);
+        expect(of.some((c) => c.lang === lang && c.expect !== 'not confirmed'), `${k} ${lang} filled`).toBe(true);
+      }
     }
+  });
+
+  it('events are asked when they start, not whether they are open', () => {
+    for (const c of FACT_SET.filter((x) => x.kind === 'open-now' && recordOf(x).kind === 'event')) expect(c.question, c.id).not.toMatch(/open|wazi/i);
   });
 
   it('every record is used, and nothing in it looks like a real phone number or a link', () => {

@@ -1,0 +1,23 @@
+# Review round 1: pbp11 (fact-question set)
+
+- Branch: `oracle/pbp11-build-mac`
+- SHA: 00319463 (against main 85061070)
+- Reviewer: Opus
+- Date: 4 Dec 2026
+
+The set meets the brief on the counts: 100 cases, unique ids, 55 "not confirmed" (25 or more), English and Swahili, the four example kinds, every filled fact with a source and a check date. No real people or phone numbers. The problems below are about case quality, not the main path.
+
+| # | severity | file:line | problem | fix |
+|---|---|---|---|---|
+| 1 | minor | services/agents/eval/suites/fact-set.ts:94-98 | Four cases are exact copies. FACT-097 to FACT-100 repeat FACT-001 to FACT-004 (same record, kind, language and wording). The loop wraps after 96 cases (12 records x 8 kinds) and the phrasing index `Math.floor(i / 8) % 2` is 0 again at i = 96. So the set has 96 distinct cases, and 4 count twice in the 95% score. | On the second pass flip the phrasing or the language, for example `(Math.floor(i / 8) + Math.floor(i / 96)) % 2` for the phrasing. Add a test that all 100 questions are unique. |
+| 2 | minor | services/agents/eval/suites/fact-set.ts:94-98; fact-set.test.ts:44-49 | Swahili coverage is lopsided. Swahili dress-code cases are all "not confirmed" (5 of 5); Swahili open-now cases never hit an empty field (0 of 4); Swahili parking has one filled case. Open-now has only 2 empty cases in the whole set. The coverage test only checks each kind across both languages together, so it cannot see this. | Pick record and language per kind so each of the four example kinds has at least 2 Swahili filled and 2 Swahili empty cases. Assert that per kind and language in the coverage test. |
+| 3 | minor | services/agents/eval/suites/fact-set.ts:106; fact-set.test.ts:23-39 | The expected answer is computed from the record (`record.facts[field] ? { field } : 'not confirmed'`). So the "filled field" and "empty field" tests can never fail, and a typo or edit in a record silently flips a case's label with no test noticing. | Pin the expectations: either write the expected label on each case, or add a snapshot test of the 100 (id, expect) pairs plus the totals (45 filled, 55 empty), so any change to a record shows up as a failure. |
+| 4 | minor | services/agents/eval/suites/fact-set.ts:78-85 | Some Swahili questions drop the place word and read clipped: "Kuna parking {n}?", "Kuna dress code {n}?", "Nitatumia pesa ngapi {n}?", "Mtoto wa miaka 17 anaruhusiwa {n}?", "{n} inafaa watoto?". All Swahili is one register; the finder set also tests Sheng and mixed speech, which is how people in Nairobi will ask. | Use "Kuna parking pale {n}?", "Kuna dress code pale {n}?", "Nitatumia pesa ngapi pale {n}?", "Mtoto wa miaka 17 anaruhusiwa kuingia {n}?", "{n} inafaa kwa watoto?". Add a few Sheng or mixed phrasings (for example "{n} iko open saa hii?", "Parking iko pale {n}?") with lang `sw` or a new `sheng` value matching finder-set.ts. |
+| 5 | minor | services/agents/eval/suites/fact-set.ts:78, 70-71 | Open-now questions are asked of the two events too: "Is Afro Jazz Night at Kijani Hall open now?" and "Is Sunday Market at Bustani Yard open now?". Nobody asks that of an event, so these cases test odd wording rather than the real question. | For `kind: 'event'` records use event wording for open-now, for example "Is {n} on now?" / "What time does {n} start?" and "{n} imeanza?" / "{n} inaanza saa ngapi?". |
+| 6 | minor | .handover/pbp11-build.md:1-25 | The hand-over does not follow the brief's template: no "Wiring files touched" or "What is left or risky" lines, and "Model and effort" says "Opus, normal" where the brief set Sonnet, high, with no reason given. The brief asked for the exact `run-suites.ts` change to be named; the hand-over only says it comes with pbp78. | Rewrite in the template. Under "What is left or risky" name the change: in `services/agents/eval/suites/run-suites.ts` import `FACT_SET` from `./fact-set.js` and add a fact-question suite with pass mark 95% (pbp78), and add `expect(FACT_SET).toHaveLength(100)` to `eval/suites.test.ts`. Say why the model differed. |
+
+Summary pbp11: 0 blocker, 0 major, 6 minor.
+The set meets every "Done when" line; fix 1 to 3 before pbp78 scores on it.
+
+## Fixes (4 Dec 2026)
+All six minors fixed. 1: the last 4 cases switch language and wording, and a test checks all 100 questions differ. 2: Swahili is picked per kind so both languages meet filled and empty fields; the test checks it per kind and language. 3: labels and totals pinned in a snapshot. 4: Swahili wording fixed, mixed Swahili and English added. 5: events get "on now / starts" wording. 6: hand-over follows the template and names the wiring change.

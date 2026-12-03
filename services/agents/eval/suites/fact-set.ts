@@ -75,27 +75,45 @@ export const FACT_RECORDS: FactRecord[] = [
 
 /** Two phrasings per kind and language. `{n}` is the record's name. */
 const QUESTIONS: Record<QuestionKind, Record<FactLang, [string, string]>> = {
-  'open-now': { en: ['Is {n} open now?', 'What time does {n} close tonight?'], sw: ['{n} iko wazi sasa?', '{n} inafunga saa ngapi leo?'] },
-  parking: { en: ['Is there parking at {n}?', 'Where do I park for {n}?'], sw: ['Kuna parking {n}?', 'Naweza kupaki gari wapi kwa {n}?'] },
-  'dress-code': { en: ['Is there a dress code at {n}?', 'Can I wear shorts to {n}?'], sw: ['Kuna dress code {n}?', 'Nivae nini kwenda {n}?'] },
-  'how-much': { en: ['How much is {n}?', 'How much should I budget for {n}?'], sw: ['{n} ni bei gani?', 'Nitatumia pesa ngapi {n}?'] },
-  age: { en: ['Is {n} 18 and over?', 'Can my 17-year-old come to {n}?'], sw: ['{n} ni ya watu wazima tu?', 'Mtoto wa miaka 17 anaruhusiwa {n}?'] },
+  'open-now': { en: ['Is {n} open now?', 'What time does {n} close tonight?'], sw: ['{n} iko open saa hii?', '{n} inafunga saa ngapi leo?'] },
+  parking: { en: ['Is there parking at {n}?', 'Where do I park for {n}?'], sw: ['Kuna parking pale {n}?', 'Naweza kupaki gari wapi kwa {n}?'] },
+  'dress-code': { en: ['Is there a dress code at {n}?', 'Can I wear shorts to {n}?'], sw: ['Kuna dress code pale {n}?', 'Nivae nini kwenda {n}?'] },
+  'how-much': { en: ['How much is {n}?', 'How much should I budget for {n}?'], sw: ['{n} ni bei gani?', 'Nitatumia pesa ngapi pale {n}?'] },
+  age: { en: ['Is {n} 18 and over?', 'Can my 17-year-old come to {n}?'], sw: ['{n} ni ya watu wazima tu?', 'Mtoto wa miaka 17 anaruhusiwa kuingia {n}?'] },
   booking: { en: ['Can I book a table at {n}?', 'Do I need to book {n}?'], sw: ['Naweza kubook meza {n}?', 'Lazima nibook {n} mapema?'] },
   wifi: { en: ['Does {n} have wifi?', 'Can I work from {n}?'], sw: ['{n} ina wifi?', 'Naweza kufanya kazi {n} na laptop?'] },
-  kids: { en: ['Can I bring kids to {n}?', 'Is {n} good for children?'], sw: ['Naweza kuleta watoto {n}?', '{n} inafaa watoto?'] },
+  kids: { en: ['Can I bring kids to {n}?', 'Is {n} good for children?'], sw: ['Naweza kuleta watoto {n}?', '{n} inafaa kwa watoto?'] },
 };
 
+/** Events are asked when they start, not whether they are open. */
+const EVENT_OPEN_NOW: Record<FactLang, [string, string]> = { en: ['Is {n} on now?', 'What time does {n} start?'], sw: ['{n} imeanza?', '{n} inaanza saa ngapi?'] };
+
 /**
- * 100 cases: the 12 records in turn, the kind shifting each round so every record meets every kind; every third case
- * in Swahili; the two phrasings alternate. Deterministic, so ids stay stable.
+ * Swahili or English for a record and kind: within each kind, every third record with the field filled and every
+ * third with it empty is asked in Swahili, so both languages meet filled and empty fields for every kind.
+ */
+function langOf(record: FactRecord, kind: QuestionKind): FactLang {
+  const field = KIND_FIELD[kind];
+  const filled = record.facts[field] !== undefined;
+  const group = FACT_RECORDS.filter((r) => (r.facts[field] !== undefined) === filled);
+  return group.indexOf(record) % 3 === 1 ? 'sw' : 'en';
+}
+
+/**
+ * 100 cases: the 12 records in turn, the kind shifting each round so every record meets every kind (96 cases); the
+ * last 4 ask the first records again in the other language and wording. The two phrasings alternate. Deterministic,
+ * so ids stay stable.
  */
 function build(): FactCase[] {
   const out: FactCase[] = [];
   for (let i = 0; out.length < 100; i += 1) {
     const record = FACT_RECORDS[i % FACT_RECORDS.length]!;
     const kind = QUESTION_KINDS[(i + Math.floor(i / FACT_RECORDS.length)) % QUESTION_KINDS.length]!;
-    const lang: FactLang = i % 3 === 2 ? 'sw' : 'en';
-    const phrasing = QUESTIONS[kind][lang][Math.floor(i / QUESTION_KINDS.length) % 2]!;
+    const second = i >= FACT_RECORDS.length * QUESTION_KINDS.length;
+    const first: FactLang = langOf(record, kind);
+    const lang: FactLang = second ? (first === 'sw' ? 'en' : 'sw') : first;
+    const set = kind === 'open-now' && record.kind === 'event' ? EVENT_OPEN_NOW : QUESTIONS[kind];
+    const phrasing = set[lang][(Math.floor(i / QUESTION_KINDS.length) + (second ? 1 : 0)) % 2]!;
     const field = KIND_FIELD[kind];
     out.push({
       id: `FACT-${String(out.length + 1).padStart(3, '0')}`,

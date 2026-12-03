@@ -6,9 +6,11 @@ import { useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "../ErrorBoundary";
+import { NotFoundScreen } from "../NotFound";
 import { OfflineBanner, useOffline } from "../OfflineBanner";
 import { StubScreen } from "../StubScreen";
 import { APP_TABS } from "../tabs";
+import { router } from "./setup";
 
 const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (ui: React.ReactNode, theme: "light" | "dark" = "light") => (
@@ -43,10 +45,39 @@ describe("shell parts", () => {
     render(wrap(<Host />));
     expect(screen.getByText("Something went wrong")).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Go to Tonight" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Today" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Go to Tonight" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText("fine")).toBeTruthy();
     spy.mockRestore();
+  });
+
+  it("the error screen's second button reads Go to Today and opens the Today tab's route", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    router.replace.mockClear();
+    function Host() {
+      const [on, setOn] = useState(true);
+      return (
+        <ErrorBoundary onError={() => setOn(false)}>
+          <Bomb on={on} />
+        </ErrorBoundary>
+      );
+    }
+    render(wrap(<Host />));
+    fireEvent.click(screen.getByRole("button", { name: "Go to Today" }));
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith("/tonight");
+    spy.mockRestore();
+  });
+
+  it("the not-found screen's button reads Go to Today and opens the Today tab's route", () => {
+    router.replace.mockClear();
+    render(wrap(<NotFoundScreen />));
+    expect(screen.getByText("We couldn't find that page")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Go to Tonight" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Go to Today" }));
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith("/tonight");
   });
 
   it("the offline banner shows only without internet", () => {

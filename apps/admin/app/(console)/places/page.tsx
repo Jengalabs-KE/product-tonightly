@@ -9,7 +9,8 @@ export const metadata = { title: "Places" };
 export default async function Places({ searchParams }: { searchParams: Promise<{ q?: string; listing?: string }> }) {
   const staff = await requireStaff("places");
   const sp = await searchParams;
-  const list = sp.q || sp.listing ? await placeSearch(staff, sp.q ?? "", sp.listing || undefined) : [];
+  const searching = Boolean(sp.q || sp.listing);
+  const list = await placeSearch(staff, sp.q ?? "", sp.listing || undefined);
   return (
     <>
       <h1>Places</h1>
@@ -30,6 +31,7 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
         </div>
         <button type="submit">Search</button>
       </form>
+      {list.length && !searching ? <p className="muted small" data-testid="places-recent">The 50 places edited most recently. Search by name to find others.</p> : null}
       {list.length ? (
         <table>
           <thead>
@@ -57,7 +59,7 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
             ))}
           </tbody>
         </table>
-      ) : sp.q || sp.listing ? (
+      ) : searching ? (
         <EmptyLine text={EMPTY.placesNoMatch} testId="places-no-match" />
       ) : (
         <EmptyLine text={EMPTY.placesBeforeSearch} testId="places-search-first" />

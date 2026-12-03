@@ -156,7 +156,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     return () => window.removeEventListener("keydown", onKey);
   }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
 
-  const askText = `Hello, this is Tonightly. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
+  const askText = `Hello, this is Plansy. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
 
   return (
     <div data-testid="queue-bench" data-item={item.id} ref={rootRef}>

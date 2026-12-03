@@ -44,6 +44,12 @@ export interface HomeCounts {
   bookingsStuck?: number;
   breakersTripped?: number;
   pausesActive?: number;
+  /** Sources that are paused. */
+  sourcesPaused?: number;
+  /** Possible duplicate places, summed over areas. */
+  qualityDuplicates?: number;
+  /** Open discovery alerts (the queue's discovery panel reads the same rows). */
+  discoveryAlerts?: number;
 }
 
 export async function homeCounts(staff: Staff): Promise<HomeCounts> {
@@ -96,6 +102,22 @@ export async function homeCounts(staff: Staff): Promise<HomeCounts> {
     tasks.push((async () => {
       const p = rows<{ until: string | null }>(await c.from("agent_pauses").select("id, until").limit(500), "pauses");
       out.pausesActive = p.filter((x) => !x.until || new Date(x.until).getTime() > Date.now()).length;
+    })());
+  }
+  if (canOpen("sources", staff.roles)) {
+    tasks.push((async () => {
+      out.sourcesPaused = await count(c.from("sources").select("id", { count: "exact", head: true }).eq("paused", true), "paused sources");
+    })());
+  }
+  if (canOpen("quality", staff.roles)) {
+    tasks.push((async () => {
+      const q = rows<{ possible_duplicates: number | null }>(await c.from("admin_quality_by_area").select("area_id, possible_duplicates"), "data quality");
+      out.qualityDuplicates = q.reduce((sum, r) => sum + (r.possible_duplicates ?? 0), 0);
+    })());
+  }
+  if (canOpen("queue", staff.roles)) {
+    tasks.push((async () => {
+      out.discoveryAlerts = await count(c.from("discovery_alerts").select("id", { count: "exact", head: true }).is("resolved_at", null), "discovery alerts");
     })());
   }
   await Promise.all(tasks);
@@ -202,7 +224,9 @@ export async function spotChecksOpen(staff: Staff): Promise<Row[]> {
 // X2 Places ---------------------------------------------------------------------------------------
 
 export async function placeSearch(staff: Staff, q: string, listing?: string): Promise<Row[]> {
-  let r = db(staff).from("places").select(COLUMNS.places_brief).order("name").limit(50);
+  // With no name and no listing filter this is the 50 most recently edited places, newest first.
+  const recent = !q.trim() && !listing;
+  let r = db(staff).from("places").select(COLUMNS.places_brief).order(recent ? "updated_at" : "name", { ascending: !recent }).limit(50);
   if (q.trim()) r = r.ilike("name", `%${q.trim().replace(/[%_,()]/g, " ")}%`);
   if (listing) r = r.eq("listing_status", listing);
   return rows(await r, "places");

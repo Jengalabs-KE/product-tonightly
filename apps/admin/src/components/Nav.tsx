@@ -15,7 +15,7 @@ export function Nav({ screens, badges }: { screens: ScreenId[]; badges: Partial<
         return (
           <Link key={id} href={s.path} aria-current={current ? "page" : undefined} data-screen={id}>
             <span>{s.title}</span>
-            <span className="code">{n ? <span className="badge warn">{n}</span> : "code" in s ? s.code : ""}</span>
+            {n ? <span className="badge warn">{n}</span> : null}
           </Link>
         );
       })}

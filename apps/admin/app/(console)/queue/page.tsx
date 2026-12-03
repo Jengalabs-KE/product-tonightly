@@ -40,7 +40,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
         Events in the next 48 hours first. Open an item and use the keys: <kbd>a</kbd> approve, <kbd>e</kbd> edit, <kbd>m</kbd> merge, <kbd>r</kbd> reject,{" "}
         <kbd>h</kbd> hold, <kbd>j</kbd>/<kbd>k</kbd> next and previous.
       </p>
-      <form className="inline-form" style={{ margin: "12px 0" }}>
+      <form className="inline-form toolbar" style={{ margin: "12px 0" }}>
         <div className="field">
           <label htmlFor="kind">Kind</label>
           <select id="kind" name="kind" defaultValue={sp.kind ?? ""}>
@@ -70,7 +70,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
           <input id="mine" type="checkbox" name="mine" value="1" defaultChecked={sp.mine === "1"} />
           <label htmlFor="mine">Mine</label>
         </div>
-        <button type="submit">Filter</button>
+        <button type="submit" className="ghost">Filter</button>
       </form>
 
       <table data-testid="queue-table">

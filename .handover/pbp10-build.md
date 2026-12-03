@@ -37,7 +37,7 @@ Self-check against the brief:
 - Status finished: NOT set. One existing test fails.
 
 Known limits:
-- The rules (`readReplyByRules`) read some of the new replies differently from the truth (for example "No problem, see you at 8" style wording was left out, but some questions and counters are not read by rules). No non-yes reply is read as yes by the rules (tested). Rules accuracy is not a gate.
+- The rules (`readReplyByRules`) do not read every new reply the way the truth says (several counters and questions are left to the model). Not a gate. No non-yes reply is read as yes by the rules (tested).
 - r30 to r34 (planted instructions) are old and unchanged; r30 is cleaned to nothing, so code answers it, not the model.
 
 What is left or risky:

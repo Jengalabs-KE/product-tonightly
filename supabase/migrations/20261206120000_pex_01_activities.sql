@@ -187,7 +187,7 @@ create trigger activity_sources_source_switch before insert or update of source_
 -- A removed thing to do stays removed: no loader, report or job may bring it back or refill it.
 -- Only the actions in this file (which set tonightly.admin_listing) change a removed row.
 create or replace function private.activity_keep_removed() returns trigger
-language plpgsql set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 declare
   kept jsonb;
 begin

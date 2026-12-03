@@ -176,12 +176,16 @@ def load(list_path: Path, hub_path: Path) -> tuple[list[Event], list[Event], lis
 # matching
 # ---------------------------------------------------------------------------------------------
 
-def words(text: str) -> set[str]:
-    """Lower-case words without accents, punctuation or filler words."""
+def words_in_order(text: str) -> list[str]:
+    """Lower-case words without accents, punctuation or filler words, in the order written."""
     plain = unicodedata.normalize("NFKD", text.casefold())
     plain = "".join(c for c in plain if not unicodedata.combining(c)).replace("'", "").replace("’", "")
-    every = set(re.findall(r"[^\W_]+", plain))
-    return every - SKIP_WORDS or every
+    every = re.findall(r"[^\W_]+", plain)
+    return [w for w in every if w not in SKIP_WORDS] or every
+
+
+def words(text: str) -> set[str]:
+    return set(words_in_order(text))
 
 
 def _near(a: str, b: str) -> bool:
@@ -207,12 +211,16 @@ def title_score(a: str, b: str) -> float:
 
 
 def same_venue(a: str, b: str) -> bool | None:
-    """None when either side is empty. 'Hall One' and 'Hall One Westlands' are the same."""
-    left, right = words(a), words(b)
-    if not left or not right:
+    """None when either side is empty. 'Hall One' and 'Hall One Westlands' are the same, and so are
+    'Alchemist' and 'Alchemist Bar' (a one-word name must be the first word of the longer one)."""
+    first, second = words_in_order(a), words_in_order(b)
+    if not first or not second:
         return None
-    small, big = sorted((left, right), key=len)
-    return left == right or (len(small) >= 2 and small <= big)
+    short, long = sorted((first, second), key=lambda w: len(set(w)))
+    small, big = set(short), set(long)
+    if small == big:
+        return True
+    return small <= big and (len(small) >= 2 or long[0] in small)
 
 
 def looks_same(hub: Event, true: Event) -> bool:
@@ -227,7 +235,8 @@ def looks_same(hub: Event, true: Event) -> bool:
 
 
 def differences(hub: Event, true: Event) -> list[str]:
-    """What the hub shows that the hand-made list says is not so."""
+    """What the hub shows that the hand-made list says is not so. `check` ok on the hub row says the
+    two venue names are one place; it clears nothing else."""
     out = []
     if true.cancelled:
         out.append("cancelled but still shown")
@@ -235,7 +244,7 @@ def differences(hub: Event, true: Event) -> list[str]:
         out.append(f"date {hub.date.isoformat()}, list has {true.date.isoformat()}")
     if hub.start and true.start and hub.start != true.start:
         out.append(f"start {hub.start:%H:%M}, list has {true.start:%H:%M}")
-    if same_venue(hub.venue, true.venue) is False:
+    if hub.check != "ok" and same_venue(hub.venue, true.venue) is False:
         out.append(f"venue {hub.venue!r}, list has {true.venue!r}")
     return out
 

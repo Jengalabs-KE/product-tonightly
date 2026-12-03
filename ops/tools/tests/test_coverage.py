@@ -190,6 +190,49 @@ class Matching(Files):
         self.assertIn("Marked ok but still counted wrong (the list decides): H1", out)
 
 
+class VenueSpelling(Files):
+    def test_one_word_venue_is_the_first_word_of_a_longer_one(self):
+        for a, b in (("Sampler", "Sampler Bar"), ("Sampler Lounge", "The Sampler")):
+            with self.subTest(a=a, b=b):
+                s = self.card([true_row(venue=a)], [hub_row(venue=b, title="Made-up Jazz Night Live Session", start="")])
+                self.assertEqual((s.share_covered, s.wrong), (100.0, {}))
+
+    def test_one_word_venue_that_is_not_the_first_word_is_another_place(self):
+        self.assertFalse(cov.same_venue("Sampler", "Old Sampler Bar"))
+        self.assertFalse(cov.same_venue("Bar", "Sampler Bar"))
+        s = self.card([true_row(venue="Sampler")], [hub_row(venue="Old Sampler Bar")])
+        self.assertIn("venue", s.wrong["H1"][0])
+
+    def test_ok_clears_a_venue_only_difference(self):
+        rows = [true_row(venue="MICC")], [hub_row(venue="Made-up International Convention Centre", check="ok")]
+        s = self.card(*rows)
+        self.assertEqual((s.share_covered, s.wrong, s.overruled), (100.0, {}, []))
+
+    def test_without_ok_the_venue_difference_still_counts(self):
+        s = self.card([true_row(venue="MICC")], [hub_row(venue="Made-up International Convention Centre")])
+        self.assertEqual(s.wrong_per_100, 100.0)
+        self.assertIn("venue", s.wrong["H1"][0])
+
+    def test_ok_does_not_clear_the_rest(self):
+        other = "Another Sample Place"
+        cases = (([true_row()], [hub_row(venue=other, start="22:00", check="ok", true_id="T1")], "start 22:00"),
+                 ([true_row()], [hub_row(venue=other, date="2027-01-16", check="ok", true_id="T1")], "date 2027-01-16"),
+                 ([true_row(status="cancelled")], [hub_row(venue=other, check="ok")], "cancelled"),
+                 ([true_row()], [hub_row(true_id="T1"), hub_row("H2", venue=other, check="ok", true_id="T1")], "second copy"))
+        for true_rows, hub_rows, why in cases:
+            with self.subTest(why=why):
+                s = self.card(true_rows, hub_rows)
+                key = s.overruled[0]
+                self.assertEqual(len(s.wrong[key]), 1, s.wrong)
+                self.assertIn(why, s.wrong[key][0])
+
+    def test_true_id_with_ok_is_covered_and_not_wrong(self):
+        s = self.card([true_row(venue="MICC")],
+                      [hub_row(title="Made-up Jazz Night Grand Finale Party", start="",
+                               venue="Made-up International Convention Centre", true_id="T1", check="ok")])
+        self.assertEqual((s.share_covered, s.judged, s.wrong), (100.0, 1, {}))
+
+
 class BrokenRow(Files):
     def assert_refused(self, true_rows, hub_rows, *expected):
         code, out = self.run_tool(true_rows, hub_rows)

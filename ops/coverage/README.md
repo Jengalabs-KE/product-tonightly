@@ -80,7 +80,8 @@ hub_id,title,venue,date,start_time,live_at,true_id,check
 2. **Fix broken rows.** Each is named with its file and line number. No score is printed until all are fixed, so no row is dropped unseen.
 3. **Read the "Matched" list.** If a pair is not the same event, set that hub row's `true_id` to `none` or to the right id. If a "Missed" event is in fact in the hub, set its `true_id`.
 4. **Judge the "Not judged" items.** These are in the hub and not on your list. Open the source for each. If the event is real and its facts are right, set `check` to `ok`. If it is fake, over, or any fact is wrong, set `wrong`. While any are left, the result says **PROVISIONAL**.
-5. Run it again. That is your scorecard.
+5. **Clear venue spellings.** If "Wrong hub items" names a venue that is the same place written another way (such as "KICC" and its full name), set that hub row's `check` to `ok`. If the pair is not under "Matched", set `true_id` too.
+6. Run it again. That is your scorecard.
 
 Keep real lists **outside this repository**. Write the three numbers, the weekend and the date you ran it where the team records results.
 
@@ -96,12 +97,12 @@ A hub item is **judged** when it is matched to your list, or you set `check` to 
 
 - it is matched and its date differs from your list;
 - both give a start time and the times differ;
-- both give a venue and the venues differ;
+- both give a venue, the venues differ and `check` is not `ok`;
 - your list says the event was cancelled;
 - it is a second copy of an event already matched;
 - you set `check` to `wrong`.
 
-For matched items your list decides: `ok` does not cancel a difference. If the hub was right and your list was not, correct your list. An empty time or venue on either side is not counted as wrong.
+For matched items your list decides, with one exception: `check` = `ok` says the two venue names are the same place, and clears the venue difference only. A different date or start time, a cancelled event or a second copy stays wrong with `ok`, and the row is named under "Notes". If the hub was right and your list was not, correct your list. An empty time or venue on either side is not counted as wrong.
 
 When a number cannot be worked out (an empty list, nothing matched, no times), the tool says "not measurable" instead of a number.
 
@@ -113,6 +114,6 @@ A hub item with `true_id` set follows it. Otherwise titles are compared word by 
 - **one venue empty**, at least 80% shared, and the same day; or
 - **different venues**, at least 80% shared, the same day and the same start time.
 
-A venue is the same if the words are equal, or the shorter name (two words or more) is inside the longer one. Same-day pairs are made first, and each listed event takes one first match. Another item that matches it on the same day is a second copy. Only then are items with a different day paired with events still unmatched.
+A venue is the same if the words are equal, or all the words of the shorter name are in the longer one. A shorter name of one word must also be the first word of the longer one (after small words are dropped): "Alchemist" is "Alchemist Bar", but not "Old Alchemist Bar". When no word rule can join two names of one place, set `true_id` if the pair did not match, and `check` to `ok` to clear the venue difference. Same-day pairs are made first, and each listed event takes one first match. Another item that matches it on the same day is a second copy. Only then are items with a different day paired with events still unmatched.
 
 Matching is simple on purpose. It can miss a renamed event or pair two with alike names, so always read the "Matched" and "Missed" lists.

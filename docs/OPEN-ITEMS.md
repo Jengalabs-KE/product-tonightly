@@ -2,7 +2,7 @@
 
 Review findings left open when their work merged (decision 144: minors do not block). One row per finding. Delete a row when it is fixed.
 
-The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` on `claude/pui05-rev1-a1-8cajk2`.
+The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.
 
 The major in pex06 check 2 was not caused by that work. Settle it before any partner email is sent. The pex06 round 2 minors have not been rechecked since the later fix.
 
@@ -57,4 +57,4 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pui05 round 1, #11 | packages/ui-native/src/v2/structure.tsx:177 | Close is on the right; the UI plan puts it on the left for the Tilly sheet. | low |
 | pui05 round 1, #12 | .shots/pui05/TillySheet-typing-light.png | Against `tilly-light.png` and `tilly-dark.png`: the prompts wrap onto three lines (about 124 points of a medium sheet) where the prototype has one row that scrolls sideways; "Ask Tilly…" for "Message Tilly"; a camera for the plus; a grey field for a white field on a glass bar. | low |
 | pui05 round 1, #13 | packages/ui-native/src/v2/tilly.tsx:19 | "Kit tokens only" holds for colours, type and radius. | low |
-| pui01 round 2, #1 | packages/ui-native/src/v2/structure.tsx:135 | The search field has a fixed height of 44, so the line spills out at iOS accessibility text sizes. Use `minHeight`. Review on branch `claude/pui01-rev2-a1-dbih4f`. | minor |
+| pui01 round 2, #1 | packages/ui-native/src/v2/structure.tsx:135 | The search field has a fixed height of 44, so the line spills out at iOS accessibility text sizes. Use `minHeight`. Review at commit d56fb495. | minor |

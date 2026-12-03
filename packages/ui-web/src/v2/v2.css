@@ -399,7 +399,6 @@
 .p2 .pl-week .bars span.now { background: var(--primary); }
 .p2 .pl-week .bars b { font: 500 0.625rem/0.75rem var(--font-family-body); color: var(--text-muted); }
 
-<<<<<<< HEAD
 /* ---------- Tilly panel (pui06) ----------
    Desktop width: a 400 side panel in one row with the page, so it pushes the page and never covers it (no scrim).
    Phone width: the same parts inside the kit sheet. Jacaranda is on Tilly's mark only; send is the one filled button.
@@ -451,7 +450,7 @@
 .p2 .sheet .sheet-h .gb.sm, .p2 .tl-head .gb.sm { position: relative; }
 .p2 .sheet .sheet-h .gb.sm::after, .p2 .tl-head .gb.sm::after { content: ""; position: absolute; inset: -4px; }
 /* ---------- end Tilly panel ---------- */
-=======
+
 /* ---------- good-for chips and buzz parts (UI plan row pui04): classes .gf- and .bz- only ----------
    Chips: the kit's one selected look (KIT.md "Selected"): ink fill, light text, a tick. The button is the
    44pt tap area and holds the 34pt pill, so the scrolling row never clips it; the focus ring sits on the pill.
@@ -639,4 +638,3 @@
 .p2 .xc-skel-l { display: flex; align-items: center; height: 20px; margin-top: 2px; }
 .p2 .xc-skel-t { height: 22px; margin-top: var(--space-2); }
 .p2 .xc-skel-a { display: block; height: var(--space-cell-min); margin-top: var(--space-1); }
->>>>>>> origin/main

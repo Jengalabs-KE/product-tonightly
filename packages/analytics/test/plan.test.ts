@@ -55,3 +55,54 @@ describe("tracking plan", () => {
     expect(sql.slice(start, end + SQL_END.length)).toBe(trackingPlanSql());
   });
 });
+
+describe("group loop pilot events (plan/12 section 10.2, B1 to B8)", () => {
+  const spec = (n: string) => (TRACKING_PLAN as Record<string, EventSpec>)[n]!;
+  const server = ["plan_shared", "first_friend_reply", "guest_joined", "plan_happened", "plan_expired", "message_sent"];
+  const client = ["link_opened", "taps_to_in", "organiser_taps_total"];
+
+  it("are in the plan, from the right sender", () => {
+    for (const n of server) expect(spec(n)?.from, n).toBe("server");
+    for (const n of client) expect(spec(n)?.from, n).toBe("client");
+  });
+
+  it("carry only numbers, yes/no and fixed words: no name, free text or ID of a person", () => {
+    for (const n of [...server, ...client]) {
+      for (const [k, kind] of Object.entries(spec(n)!.props)) {
+        expect(kind === "bool" || kind === "int" || Array.isArray(kind), `${n}.${k}`).toBe(true);
+      }
+    }
+  });
+
+  it("plan_shared holds the mode, the shape and the two start measures", () => {
+    const p = spec("plan_shared").props;
+    expect(p.mode).toEqual(["simple", "open"]);
+    expect(p.shape).toEqual(["pick_place", "pick_time", "pick_both", "rsvp"]);
+    expect(p.create_to_share_ms).toBe("int");
+    expect(p.create_to_share_taps).toBe("int");
+  });
+
+  it("plan_locked keeps the four old words and adds the group loop's lock reasons", () => {
+    const how = spec("plan_locked").props.how as readonly string[];
+    for (const w of ["all_voted", "deadline", "organiser", "extension"]) expect(how).toContain(w);
+    for (const w of ["early_agree", "deadline", "default_pick", "organiser_pick", "concierge_pick", "outside",
+      "repick_swap", "repick_vote"]) {
+      expect(how).toContain(w);
+    }
+    expect(new Set(how).size).toBe(how.length);
+  });
+
+  it("web_guest_joined stays beside guest_joined", () => {
+    expect(spec("web_guest_joined")).toBeDefined();
+    expect(spec("guest_joined").props.kind).toEqual(["light", "named"]);
+  });
+
+  it("the migration g3_01 holds the new events", () => {
+    const sql = readFileSync(join(migrations, "20261205140000_g3_01_pilot_events.sql"), "utf8");
+    for (const n of [...server, ...client]) expect(sql, n).toContain(`"${n}": {`);
+    for (const w of ["early_agree", "default_pick", "organiser_pick", "concierge_pick", "outside", "repick_swap",
+      "repick_vote"]) {
+      expect(sql, w).toContain(`"${w}"`);
+    }
+  });
+});

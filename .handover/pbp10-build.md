@@ -22,7 +22,7 @@ How the 150 relates to main's 300 `REPLY_SET` (`services/agents/eval/suites/sets
 
 Tests run and result (services/agents, run directly with pnpm, no heavy wrapper):
 - Base (main 85061070) before my change: lint pass; typecheck pass; test pass (18 files, 1624 tests).
-- Base, `bakeoff` script: fails with "Set TILLY_MODEL_PROVIDER=openai-compat and the TILLY_MODEL_* variables". It is the live run and needs a model host and keys. Red on base, not mine.
+- Base, `bakeoff` script: stops and asks for the model host settings (the `TILLY_MODEL_*` variables). It is the live run and needs a model host and keys. Red on base, not mine.
 - After: lint pass; typecheck pass.
 - After: `pnpm --filter @tonightly/agents test`: FAIL, 1 failed | 1633 passed (1634); 18 files passed, 1 failed (the bake-off test file). The failing test is `eval/bakeoff/bakeoff.test.ts > catches a careless model: false confirmed bookings and broken JSON fail the run`.
 - New file `test/venue-replies.test.ts`: 10 passed.
@@ -58,3 +58,8 @@ nothing
 - The bake-off detail cap was 80 lines per rule across all suites, so the 150-reply set pushed the booking suite's "booking confirmed on" lines out of `zero_false_confirmed`. The cap is now 80 lines per rule in each suite (`services/agents/eval/bakeoff/harness.ts`, `hit()`). The gate's pass or fail is unchanged; only which detail lines are kept.
 - This widens the row's files by one (`harness.ts`), decided by the Mac session that owns the row; the brief kept the builder off it. pbp17 (part 2) no longer hits the cap.
 - After: `services/agents` lint pass, typecheck pass, test 19 files, 1634 of 1634 pass.
+
+## Known limits (from review round 1, `.review/pbp10-r1.md`)
+
+- The rule reader (`services/agents/src/booking/reply.ts`, outside this row) misreads some new replies: r89 ("no availability at 8pm") and r38, r49 (yes) read as a counter at 20:00; r87, r91, r92, r103 (full) read as no. None is read as yes, so the zero-false-confirmed gate holds. Follow-up row needed for the reader.
+- Wording minors 1 to 7 (r41, r72, r76, r84, r85, r78, r141, and the r36 vs main "Who is this?" label) go with pbp17 (part 2).

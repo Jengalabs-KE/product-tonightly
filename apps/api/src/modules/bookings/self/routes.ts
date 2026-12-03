@@ -163,7 +163,7 @@ async function scheduleSelfChecks(tx: Tx, b: BookingRow): Promise<void> {
              values ('booking_selfcheck', ${b.id}, ${new Date(second)}, ${b.stateVersion})`;
 }
 
-async function stopSelfChecks(tx: Tx, bookingId: string, result: string): Promise<void> {
+export async function stopSelfChecks(tx: Tx, bookingId: string, result: string): Promise<void> {
   await tx`update public.job_timers set fired_at = now(), result = ${result}, updated_at = now()
             where target_id = ${bookingId} and kind = 'booking_selfcheck' and fired_at is null`;
 }

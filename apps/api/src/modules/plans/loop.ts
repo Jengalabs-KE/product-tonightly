@@ -15,12 +15,13 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
 
-/** Timer kinds the group loop owns on a Plan (plan/12 1.6). */
-const LOOP_TIMERS = ["plan_deadline", "plan_nudge", "plan_lock_confirm", "plan_rsvp_by"] as const;
+/** Timer kinds the group loop owns on a Plan (plan/12 1.6): K1, K1's nudges, K2, K4, K13, K22. */
+export const LOOP_TIMERS = LOOP_TIMER_KINDS;
 
 export interface Loop {
   state: PlanState;
@@ -204,6 +205,8 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
     await add("plan_lock_confirm", t.lockAt);
   }
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
+  // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
+  await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
 }
 
 export function decideLoop(loop: Loop): v2.PlanDecision {
@@ -246,6 +249,8 @@ export async function lockLoop(
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
   await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
             where target_id = ${row.id} and kind = any(${["plan_deadline", "plan_nudge", "plan_lock_confirm"]}::text[]) and fired_at is null`;
+  // K13 (walk-in offer) and K22 (expiry) start at the lock; a re-pick replaces them with fresh ones.
+  await scheduleNightTimers(tx, row.id, "locked", tableTime(row), loop.state.now, row.stateVersion + 1);
   const name = loop.pitchName.get(pick.pitchId) ?? "the place";
   await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary)
            values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},

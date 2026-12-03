@@ -89,7 +89,8 @@ describe("create: Simple mode by preset", () => {
     expect(plan.loop).toMatchObject({ shape: "rsvp", lockReason: "organiser_pick", cutoff: null, lockAt: null });
     expect(plan.loop!.rsvpBy).not.toBeNull();
     const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_rsvp_by"]);
+    // K4, and K13 and K22 for a plan that is decided at share.
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
     const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
     await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
     const r = await org.client.call("getResult", { params: { planId: plan.id } });

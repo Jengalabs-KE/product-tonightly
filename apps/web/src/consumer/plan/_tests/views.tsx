@@ -1,0 +1,92 @@
+// Every state of the plan pages the tests and the screenshot script draw, by name. Each is drawn
+// through the component's own `initial` prop: the same component the route shows, started in a
+// given state, with no API. Made-up data only (world.ts).
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ApiCallError } from "@tonightly/contracts";
+import { PlanTheme } from "../kit";
+import { NewPlan } from "../NewPlan";
+import { PlanHome, type PlanHomeInitial } from "../PlanHome";
+import { PlansList } from "../PlansList";
+import { SquareUp } from "../SquareUp";
+import { ME, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
+
+type View = { as?: string; search?: string; el: () => ReactElement };
+
+const home = (initial: PlanHomeInitial) => <PlanHome planId={PLAN} initial={{ time: { list: makeAvailability(), answer: "works" }, needs: { saved: "none" }, chat: { messages: makeMessages() }, ...initial }} />;
+const locked = { status: "locked" as const, agreedWindow: makePlan().proposedWindow, deadline: null };
+
+export const VIEWS: Record<string, View> = {
+  "plans-list": { el: () => <PlansList initial={{ plans: makeSummaries() }} /> },
+  "plans-empty": { el: () => <PlansList initial={{ plans: [] }} /> },
+  "plans-loading": { el: () => <PlansList /> },
+  "plans-failed": { el: () => <PlansList initial={{ failed: true }} /> },
+  "plans-asked": { el: () => <PlansList initial={{ plans: [], asked: true }} /> },
+  "new-plan": { el: () => <NewPlan initial={{ crews: [{ id: "88888888-8888-4888-8888-888888888888", name: "Friday crew", memberCount: 6 }] }} /> },
+  "new-plan-from-place": { search: `placeId=${makePlace().id}`, el: () => <NewPlan initial={{ target: { name: "Saffron Yard", category: "food" } }} /> },
+  // The organiser, voting open, three pitches in.
+  "plan-voting": { search: "invite=1", el: () => home({ data: makeData() }) },
+  // A friend, voting open: her own budget is saved, the lock panel and deadline are not hers.
+  "plan-voting-member": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), needs: { budget: "4321", tags: ["seafood"], saved: "saved" } }) },
+  "plan-waiting": { el: () => home({ data: makeData({ planOver: { settings: { ...makePlan().settings, approvalNeeded: true }, members: [...makePlan().members, member(NJERI, { joinApproved: false, answered: false, state: "invited" })] } }) }) },
+  "plan-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "plan-swipe": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }), pitches: { mode: "swipe" } }) },
+  "plan-pitch-search": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), pitches: { searchOpen: true, hits: makeHits(), msg: { tone: "success", text: "Pitched Mango Tree Kitchen. 1 left." } } }) },
+  "plan-deciding": { el: () => home({ data: makeData(), lock: { deciding: true } }) },
+  "plan-itson": { el: () => home({ data: makeData({ planOver: locked, result: makeResult() }), decided: { place: makePlace() } }) },
+  "plan-itson-member": { as: OTIENO, el: () => home({ data: makeData({ as: OTIENO, planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace() } }) },
+  "plan-itson-confirm": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", canPickOther: true, needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace({ whatsapp: null }) } }) },
+  "plan-no-winner": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ status: "nothing_passes", winningPitchId: null, runnerUpIds: [], reasons: [], summary: null, help: "Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again." }) }) }) },
+  "plan-cancelled": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null } }) }) },
+  "plan-leave": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), confirm: "leave" }) },
+  "plan-call-off": { el: () => home({ data: makeData(), confirm: "cancel" }) },
+  "plan-loading": { el: () => <PlanHome planId={PLAN} /> },
+  "plan-missing": { el: () => home({ error: new ApiCallError(404, "not_found", "No such Plan.") }) },
+  "plan-error": { el: () => home({ error: new ApiCallError(0, "network", "Network request failed") }) },
+  "square-up": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000" }} /> },
+  "square-up-custom": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", mode: "custom" }} /> },
+  "square-up-shares": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: makeShares() }} /> },
+  "square-up-problem": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: { ok: false, message: "Enter the bill total in shillings." } }} /> },
+  "square-up-loading": { el: () => <SquareUp planId={PLAN} /> },
+};
+
+export type ViewName = keyof typeof VIEWS;
+
+/** The view as HTML, inside the plan pages' theme wrapper, the way the plans layout draws it. */
+export function draw(name: string): string {
+  const v = VIEWS[name];
+  if (!v) throw new Error(`no view called ${name}`);
+  world.me = v.as ?? ME;
+  world.search = v.search ?? "";
+  try {
+    return renderToStaticMarkup(<PlanTheme>{v.el()}</PlanTheme>);
+  } finally {
+    world.me = ME;
+    world.search = "";
+  }
+}
+
+/** The part of a drawing inside the kit's root: the view itself, without the theme wrapper's variables. */
+export const inner = (html: string): string => html.slice(html.indexOf(">", html.indexOf('class="p2 ')) + 1);
+
+/** Words as a person reads them. */
+export const text = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+/** One element with everything inside it, starting at the tag that matches `open`. */
+export function block(html: string, open: RegExp): string | null {
+  const m = open.exec(html);
+  if (!m) return null;
+  const tag = /^<([a-z0-9]+)/.exec(m[0])?.[1];
+  if (!tag) return null;
+  const step = new RegExp(`<${tag}\\b[^>]*>|</${tag}>`, "g");
+  step.lastIndex = m.index;
+  let depth = 0;
+  for (let s = step.exec(html); s; s = step.exec(html)) {
+    depth += s[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return html.slice(m.index, step.lastIndex);
+  }
+  return null;
+}
+
+/** Every open tag of this kind, as text: `tags(html, "button")`. */
+export const tags = (html: string, tag: string): string[] => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, "g"))].map((m) => m[0]);

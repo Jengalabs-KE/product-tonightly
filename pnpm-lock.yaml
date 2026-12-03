@@ -230,6 +230,9 @@ importers:
       '@tonightly/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      '@tonightly/ui-web':
+        specifier: workspace:*
+        version: link:../../packages/ui-web
       jose:
         specifier: ^6.2.18
         version: 6.2.18

@@ -1,4 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyLine } from "@/src/components/Empty.tsx";
 import { bookingEvents, stuckBookings } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, relative, show } from "@/src/lib/format.ts";
@@ -33,7 +34,7 @@ export default async function Bookings() {
         the organiser: it is always their tap. Nothing is sent from here; the Plan is told when the state changes.
       </p>
       {list.length === 0 ? (
-        <p className="muted">No bookings waiting for the desk.</p>
+        <EmptyLine text={EMPTY.bookings} testId="no-bookings" />
       ) : (
         list.map((b) => {
           const place = (Array.isArray(b.places) ? b.places[0] : b.places) as { name: string; phone: string | null } | null;

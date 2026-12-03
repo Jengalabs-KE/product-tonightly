@@ -1,4 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { agentOverview, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { AGENTS } from "@/src/contract/admin.ts";
@@ -33,9 +34,7 @@ export default async function Agents() {
         </thead>
         <tbody>
           {d.byAgent.length === 0 ? (
-            <tr>
-              <td colSpan={5} className="muted">No runs in the last 24 hours.</td>
-            </tr>
+            <EmptyRow colSpan={5} text={EMPTY.agentRuns} />
           ) : (
             d.byAgent.map((a) => {
               const sorted = [...a.latency].sort((x, y) => x - y);
@@ -68,9 +67,7 @@ export default async function Agents() {
             </thead>
             <tbody>
               {d.active.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="muted">Nothing is paused.</td>
-                </tr>
+                <EmptyRow colSpan={4} text={EMPTY.pauses} />
               ) : (
                 d.active.map((p) => (
                   <tr key={String(p.id)}>
@@ -146,9 +143,7 @@ export default async function Agents() {
         </thead>
         <tbody>
           {d.actions.length === 0 ? (
-            <tr>
-              <td colSpan={7} className="muted">No agent actions yet.</td>
-            </tr>
+            <EmptyRow colSpan={7} text={EMPTY.agentActions} />
           ) : (
             d.actions.map((a) => (
               <tr key={String(a.seq)}>

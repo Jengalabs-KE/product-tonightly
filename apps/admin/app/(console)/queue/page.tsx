@@ -4,6 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { REASON_LABELS, isUrgent } from "@/src/lib/queue.ts";
 import { formatTime, relative } from "@/src/lib/format.ts";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyLine, EmptyRow } from "@/src/components/Empty.tsx";
 import { canUseCollections } from "@/src/collections/contract.ts";
 import { DiscoveryPanel } from "./DiscoveryPanel.tsx";
 
@@ -17,6 +18,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
     spotChecksOpen(staff),
   ]);
   const first = items[0];
+  const filtered = Boolean(sp.kind || sp.category || sp.reason || sp.mine === "1");
   return (
     <>
       <div className="spread">
@@ -64,9 +66,9 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
             ))}
           </select>
         </div>
-        <div className="field" style={{ minWidth: 0, flex: 0 }}>
-          <label htmlFor="mine">Mine</label>
+        <div className="field check">
           <input id="mine" type="checkbox" name="mine" value="1" defaultChecked={sp.mine === "1"} />
+          <label htmlFor="mine">Mine</label>
         </div>
         <button type="submit">Filter</button>
       </form>
@@ -85,11 +87,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
         </thead>
         <tbody>
           {items.length === 0 ? (
-            <tr>
-              <td colSpan={7} className="muted">
-                Nothing waiting. The queue is clear.
-              </td>
-            </tr>
+            <EmptyRow colSpan={7} text={filtered ? EMPTY.queueFiltered : EMPTY.queue} />
           ) : (
             items.map((q) => (
               <tr key={q.id} data-testid="queue-row" data-urgent={isUrgent(q) ? "1" : "0"}>
@@ -121,7 +119,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
       <h2>Spot checks</h2>
       <p className="muted small">A random 5% of what was published automatically, checked by a person each day. Too many wrong from one source sends it to human-only.</p>
       {spots.length === 0 ? (
-        <p className="muted">No spot checks waiting.</p>
+        <EmptyLine text={EMPTY.spotChecks} testId="no-spot-checks" />
       ) : (
         <table>
           <thead>

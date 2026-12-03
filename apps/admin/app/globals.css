@@ -1,57 +1,41 @@
-/* Admin console. Brand tokens from @tonightly/tokens; dense, readable, light and dark. */
-:root {
-  color-scheme: light dark;
-  --bg: var(--color-neutral-paper);
-  --panel: var(--color-neutral-white);
-  --ink: var(--color-neutral-ink);
-  --muted: var(--color-neutral-muted);
-  --line: var(--color-neutral-line);
-  --soft: var(--color-neutral-cloud);
-  --accent: var(--color-brand-dusk);
-  --accent-ink: var(--color-neutral-white);
-  --mark: #ffe38a;
-  --ok: var(--color-status-success);
-  --ok-bg: var(--color-status-success-100);
-  --warn: var(--color-status-warning);
-  --warn-bg: var(--color-status-warning-100);
-  --bad: var(--color-status-error);
-  --bad-bg: var(--color-status-error-100);
-  --radius: 10px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--color-neutral-grey-950);
-    --panel: var(--color-neutral-grey-900);
-    --ink: #f4f1f7;
-    --muted: var(--color-neutral-grey-300);
-    --line: var(--color-neutral-grey-700);
-    --soft: var(--color-neutral-grey-800);
-    --accent: var(--color-brand-dusk-300);
-    --accent-ink: var(--color-neutral-grey-950);
-    --mark: #6b5310;
-    --ok: var(--color-status-success-300);
-    --ok-bg: #12352a;
-    --warn: var(--color-status-warning-300);
-    --warn-bg: #3d2c0c;
-    --bad: var(--color-status-error-300);
-    --bad-bg: #431b20;
-  }
+/* Plansy admin. Brand v2 tokens (Paper background, Cobalt selection and primary), light and dark.
+   The tokens come from @tonightly/ui-web/v2.css and apply under the `.p2 .p2-system` class on <body>
+   (layout.tsx): they follow the OS light or dark setting. Nothing here copies a colour by hand. */
+
+/* The names this console already uses, mapped onto the v2 tokens. `--primary` and `--on-primary` are
+   Cobalt (the selected nav item, the one primary action per screen, links, focus). */
+.p2 {
+  --panel: var(--surface);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --soft: var(--surface-2);
+  --link: var(--primary-text);
+  --mark: color-mix(in srgb, var(--warning) 32%, var(--surface));
+  --ok: var(--success);
+  --ok-bg: color-mix(in srgb, var(--success) 14%, var(--surface));
+  --warn: var(--warning);
+  --warn-bg: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  --bad: var(--error);
+  --bad-bg: color-mix(in srgb, var(--error) 14%, var(--surface));
+  --radius: var(--radius-sm);
+  /* The kit sets a 17px phone-sized body on .p2; staff screens are denser. */
+  font: 14px/1.45 var(--font-family-body, system-ui, sans-serif);
+  letter-spacing: 0;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body {
-  background: var(--bg);
-  color: var(--ink);
-  font: 14px/1.45 var(--font-family-body, system-ui, sans-serif);
-}
-a { color: var(--accent); text-decoration: none; }
+body { background: var(--bg); color: var(--ink); }
+a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1, h2, h3 { font-family: var(--font-family-display, system-ui, sans-serif); line-height: 1.2; margin: 0 0 8px; }
-h1 { font-size: 22px; }
-h2 { font-size: 17px; margin-top: 20px; }
-h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-p { margin: 0 0 8px; }
+/* `.p2 h1…p { margin: 0 }` and `.p2 button {…}` in the kit have the same weight as these, so these
+   are written under `.p2` too and come later: the console's own spacing and buttons win. */
+.p2 h1, .p2 h2, .p2 h3 { font-family: var(--font-family-display, system-ui, sans-serif); line-height: 1.2; margin: 0 0 8px; }
+.p2 h1 { font-size: 22px; }
+.p2 h2 { font-size: 17px; margin-top: 20px; }
+/* Sub-heads stay in sentence case: no capitals, no tracking. */
+.p2 h3 { font-size: 14px; font-weight: 600; color: var(--muted); }
+.p2 p { margin: 0 0 8px; }
 code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); font-size: 12px; }
 
 .shell { display: grid; grid-template-columns: 210px 1fr; min-height: 100vh; }
@@ -60,7 +44,7 @@ code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); fon
 .nav .who { color: var(--muted); font-size: 12px; padding: 0 8px 14px; }
 .nav a { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; color: var(--ink); }
 .nav a:hover { background: var(--soft); text-decoration: none; }
-.nav a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+.nav a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
 .nav .code { color: var(--muted); font-size: 11px; }
 .nav a[aria-current="page"] .code { color: inherit; }
 .nav form { margin-top: 16px; padding: 0 8px; }
@@ -77,12 +61,19 @@ code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); fon
 .small { font-size: 12px; }
 .stack > * + * { margin-top: 8px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 8px 0 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; color: var(--ink); display: block; }
-.tile:hover { text-decoration: none; border-color: var(--accent); }
+.tile:hover { text-decoration: none; border-color: var(--primary); }
 .tile .n { font-size: 26px; font-weight: 800; font-family: var(--font-family-display, system-ui); }
 .tile .l { color: var(--muted); font-size: 12px; }
+.tile.zero .n { color: var(--muted); font-weight: 600; }
 .tile.alert { border-color: var(--bad); }
+
+/* Empty tables and lists: one muted line that says what is empty and what comes next. */
+.empty { color: var(--muted); }
+td.empty { padding: 16px 12px; }
+p.empty { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0 12px; }
+tbody tr.empty-row:hover { background: transparent; }
 
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -95,7 +86,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.bad { background: var(--bad-bg); color: var(--bad); }
-.badge.accent { background: var(--accent); color: var(--accent-ink); }
+.badge.accent { background: var(--primary); color: var(--on-primary); }
 
 .clock { font-weight: 700; font-variant-numeric: tabular-nums; }
 .clock.ok { color: var(--ok); }
@@ -108,18 +99,24 @@ input, select, textarea {
 }
 textarea { min-height: 60px; }
 input[type="checkbox"] { width: auto; }
-input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button, .button {
-  font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* Secondary buttons are a neutral fill; the one primary action on a screen is Cobalt. */
+.p2 button, .p2 .button {
+  font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--soft); color: var(--ink);
   border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
 }
-button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button.danger { color: var(--bad); border-color: var(--bad); }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.p2 .button:hover { text-decoration: none; }
+.p2 button:hover, .p2 .button:hover { border-color: var(--primary); }
+.p2 button.primary, .p2 .button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.p2 button.danger { color: var(--bad); border-color: var(--bad); }
+.p2 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .field { margin-bottom: 8px; }
 .inline-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .inline-form .field { margin: 0; min-width: 160px; flex: 1; }
+/* A checkbox and its label read as one control: side by side, as tall as the inputs next to
+   them, never shrunk below the width of the label. */
+.inline-form .field.check { display: flex; align-items: center; gap: 6px; flex: none; min-width: 0; min-height: 33px; }
+.inline-form .field.check label { margin: 0; color: var(--ink); font-size: 13px; white-space: nowrap; }
 .msg { padding: 8px 10px; border-radius: 8px; margin: 8px 0; font-size: 13px; }
 .msg.ok { background: var(--ok-bg); color: var(--ok); }
 .msg.bad { background: var(--bad-bg); color: var(--bad); }
@@ -134,7 +131,7 @@ kbd { font-family: var(--font-family-mono, monospace); font-size: 11px; border: 
 @media (max-width: 1100px) { .bench { grid-template-columns: 1fr; } }
 .source-text { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 420px; overflow: auto; }
 mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
-mark.active { outline: 2px solid var(--accent); }
+mark.active { outline: 2px solid var(--primary); }
 .fields { width: 100%; }
 .fields td:first-child { width: 34%; color: var(--muted); font-size: 12px; }
 .fields tr.has-evidence td:first-child::after { content: " ●"; color: var(--warn); }

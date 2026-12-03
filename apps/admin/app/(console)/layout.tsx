@@ -20,7 +20,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   return (
     <div className="shell">
       <aside className="nav">
-        <div className="brand">Tonightly admin</div>
+        <div className="brand">Plansy admin</div>
         <div className="who" data-testid="who">
           {staff.firstName} · {staff.roles.join(", ")}
         </div>

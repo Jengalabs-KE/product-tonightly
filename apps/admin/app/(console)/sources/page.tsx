@@ -1,4 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { sourcesOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
@@ -87,7 +88,9 @@ export default async function Sources() {
           </tr>
         </thead>
         <tbody>
-          {d.sources.map((s) => {
+          {d.sources.length === 0 ? (
+            <EmptyRow colSpan={9} text={EMPTY.sources} />
+          ) : d.sources.map((s) => {
             const st = (s.stats ?? {}) as Record<string, unknown>;
             const state = s.opted_out ? "opted out" : s.paused ? "paused" : s.human_only ? "human-only" : "on";
             const isStaffSource = s.key === "staff";
@@ -186,9 +189,7 @@ export default async function Sources() {
         <table className="small">
           <tbody>
             {d.optouts.length === 0 ? (
-              <tr>
-                <td className="muted">No opt-outs yet.</td>
-              </tr>
+              <EmptyRow text={EMPTY.optouts} />
             ) : (
               d.optouts.map((o) => (
                 <tr key={String(o.id)}>

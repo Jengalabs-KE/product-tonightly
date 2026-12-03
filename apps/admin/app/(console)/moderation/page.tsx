@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyLine } from "@/src/components/Empty.tsx";
 import { reportList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
@@ -88,7 +89,7 @@ export default async function Moderation() {
       </p>
       <h2>Reports ({open.length})</h2>
       {open.length === 0 ? (
-        <p className="muted">No reports waiting.</p>
+        <EmptyLine text={EMPTY.reports} testId="no-reports" />
       ) : (
         <table>
           <thead>
@@ -137,7 +138,7 @@ export default async function Moderation() {
       <h2>Appeals ({appeals.length})</h2>
       <p className="muted small">The person who made the decision does not judge its appeal.</p>
       {appeals.length === 0 ? (
-        <p className="muted">No appeals.</p>
+        <EmptyLine text={EMPTY.appeals} testId="no-appeals" />
       ) : (
         <table>
           <tbody>

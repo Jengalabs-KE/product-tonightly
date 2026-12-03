@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
 import { CollectionForm } from "@/src/collections/CollectionForm.tsx";
@@ -169,11 +170,7 @@ export default async function CollectionPage({
         </thead>
         <tbody>
           {members.length === 0 ? (
-            <tr>
-              <td colSpan={5} className="muted">
-                No venues yet. Add checked venues below.
-              </td>
-            </tr>
+            <EmptyRow colSpan={5} text={EMPTY.collectionMembers} />
           ) : (
             members.map((m, i) => {
               const problems = venueProblems(def, m, row.city_id, now);
@@ -221,11 +218,7 @@ export default async function CollectionPage({
             </thead>
             <tbody>
               {candidates.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="muted">
-                    No live venues found{q ? ` for “${q}”` : ""}.
-                  </td>
-                </tr>
+                <EmptyRow colSpan={3} text={`No live venues found${q ? ` for “${q}”` : ""}. Try a different name or fewer letters.`} />
               ) : (
                 candidates.map((v) => {
                   const problems = venueProblems(def, v, row.city_id, now);
@@ -275,7 +268,7 @@ export default async function CollectionPage({
         <h3 style={{ margin: "4px 0" }}>{def.title}</h3>
         <p className="muted">{def.promise}</p>
         {members.length === 0 ? (
-          <p className="muted">No venues yet.</p>
+          <p className="muted">{EMPTY.collectionPreview}</p>
         ) : (
           <ol>
             {members.map((m) => (

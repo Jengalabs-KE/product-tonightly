@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Countdown } from "@/src/components/Countdown.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { takedownList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { parseTakedownRule } from "@/src/lib/countdown.ts";
@@ -30,9 +31,7 @@ export default async function Takedowns() {
         </thead>
         <tbody>
           {open.length === 0 ? (
-            <tr>
-              <td colSpan={5} className="muted">No open requests.</td>
-            </tr>
+            <EmptyRow colSpan={5} text={EMPTY.takedowns} />
           ) : (
             open.map((t) => (
               <tr key={String(t.id)} data-testid="takedown-row">

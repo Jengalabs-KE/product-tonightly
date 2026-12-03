@@ -1,4 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { costOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay, nairobiToday, show, usd } from "@/src/lib/format.ts";
@@ -35,11 +36,7 @@ export default async function Cost() {
         </thead>
         <tbody>
           {todays.length === 0 ? (
-            <tr>
-              <td colSpan={isFounder ? 5 : 4} className="muted">
-                No budget rows for today yet. The worker writes them with the first paid call of the day.
-              </td>
-            </tr>
+            <EmptyRow colSpan={isFounder ? 5 : 4} text={EMPTY.budget} />
           ) : (
             todays.map((b) => (
               <tr key={String(b.service)}>
@@ -80,9 +77,7 @@ export default async function Cost() {
         </thead>
         <tbody>
           {d.spend.length === 0 ? (
-            <tr>
-              <td colSpan={5} className="muted">No paid calls recorded.</td>
-            </tr>
+            <EmptyRow colSpan={5} text={EMPTY.spend} />
           ) : (
             d.spend.map((s, i) => (
               <tr key={i}>

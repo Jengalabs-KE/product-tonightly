@@ -1,3 +1,4 @@
+import { EMPTY, EmptyRow } from "@/src/components/Empty.tsx";
 import { activity, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime } from "@/src/lib/format.ts";
@@ -48,7 +49,9 @@ export default async function Activity({ searchParams }: { searchParams: Promise
           </tr>
         </thead>
         <tbody>
-          {list.map((r) => {
+          {list.length === 0 ? (
+            <EmptyRow colSpan={6} text={EMPTY.activity} />
+          ) : list.map((r) => {
             const d = (r.detail ?? {}) as Record<string, unknown>;
             const line = SHOW.filter((k) => d[k] !== undefined && d[k] !== null)
               .map((k) => `${k}: ${typeof d[k] === "object" ? JSON.stringify(d[k]) : String(d[k])}`)

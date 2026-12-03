@@ -21,9 +21,8 @@ export const LinkoutRide = z.enum(["uber"]);
 /** A kind, target or id that is not one of these answers 404 "No such link", not 400. */
 export const LinkOutParams = z.strictObject({ kind: LinkoutKind, id: Uuid, target: LinkoutTargetName });
 
+/** There is no `to`: a request that sends one (even empty) answers 400, because the destination is never the caller's. */
 export const LinkOutQuery = z.object({
-  /** A deeper link on the same site as the link held on the record. Any other site: 400. */
-  to: z.string().optional(),
   map: LinkoutMap.optional(),
   ride: LinkoutRide.optional(),
   /** A visitor token the API signed for the app, so one person counts once. A bad one never blocks the link. */

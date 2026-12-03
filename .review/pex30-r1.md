@@ -21,5 +21,5 @@ Majors: 2
 17. [low] packages/ranking/src/explore.ts:789 Event times on a card are in UTC (`2026-12-05T17:00:00.000Z` for 20:00 in Nairobi) while the window is given in city time. A screen that prints the text as it is shows the wrong hour. Fix: write them with `cityIso` and the window's zone, or say in the type's comment that they are UTC.
 18. [low] packages/ranking/src/explore.ts:637 An event with no end that started 3 to 6 hours ago is neither shown nor "ended": it is counted under `hours` in `now` and `tonight`. This follows the two spec numbers (lasts 3 hours, ended after 6), so it is right by the letter; the count will look odd to a person ("1 left out for hours" for something that is over). Fix: none needed unless Nilay wants one number.
 19. [low] .handover/pex30-build.md:10 The lint and typecheck proof is the turbo summary line ("5 successful, 5 total"), not the lint and typecheck output. Round 1 was earned (definition of done with a test per case, self-check, known limits are all there); the paste is thin. Fix: paste the lint and typecheck lines next time.
-Tests: not run yet (the report is committed first, as the brief asks; this line is updated after the run)
+Tests: pass
 Verdict: fix needed

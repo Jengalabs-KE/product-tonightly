@@ -7,21 +7,6 @@ import type { RouteDef } from "./routes";
  * token travels in the header `x-guest-token`; the guest web page's own server passes it on.
  *
  * Rules the API keeps:
-<<<<<<< HEAD
- *  - a guest sees only the plan their link or token names; a token of another plan is 401;
- *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
- *    and moves it from any other option; a vote is In, Maybe or Pass only;
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out; saying "in" again keeps no old pick;
- *  - totals per option are returned only after the guest's own vote; first names only to a guest
- *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
- *  - votes are taken while the plan is open (gathering, voting). Joining, in or out and the name
- *    are taken until the night has happened (also locked, booking, booked): a decided plan still
- *    needs to know who is coming, and an RSVP plan is locked from the start;
- *  - errors: 404 link_gone (no such link, link reset or switched off, plan ended), 401
- *    guest_token_invalid, 409 plan_closed (the plan no longer takes this: a vote once it is locked,
- *    anything once it has happened), 409 plan_full.
-=======
  *  - a guest sees only the plan their link or token names; a token of another plan, a header that
  *    is not a guest token, or a token made before the link was reset is 401, on reads too;
  *  - the link opens plans on the group loop only (`kind` is `plan`, `settings.loop` is `v2`); a
@@ -47,7 +32,6 @@ import type { RouteDef } from "./routes";
  *    plan ended),
  *    401 guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full,
  *    409 join_needs_approval, 409 conflict, 429 rate_limited.
->>>>>>> origin/main
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 

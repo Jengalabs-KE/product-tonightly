@@ -11,10 +11,7 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
-<<<<<<< HEAD
-=======
 import { nightHandlers } from "./modules/night/routes";
->>>>>>> origin/main
 import { guestHandlers } from "./modules/guests/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";

@@ -8,11 +8,8 @@ import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
-<<<<<<< HEAD
-=======
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
->>>>>>> origin/main
 import { guestRoutes } from "./guests";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";

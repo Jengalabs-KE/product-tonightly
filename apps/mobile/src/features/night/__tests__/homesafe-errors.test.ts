@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiCallError } from "@tonightly/contracts";
 import { memoryKv } from "@/src/shell/kv.web";
-import { HOME_SAFE_REFUSED_TEXT, homeSafeRefusal, outcomeOfError, refusedText, retryHomeSafe, startHomeSafeRetries, stopHomeSafeRetries, tellCrew, tellCrewOutcome } from "../data/homeSafeTell";
+import { HOME_SAFE_REFUSED_TEXT, homeSafeRefusal, outcomeOfError, refusalOf, refusedText, retryHomeSafe, startHomeSafeRetries, stopHomeSafeRetries, tellCrew, tellCrewOutcome } from "../data/homeSafeTell";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "../data/store";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -27,13 +27,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 afterEach(() => stopHomeSafeRetries());
 
 describe("I'm home safe: the route's own refusals", () => {
-  it("409 says the plan was called off, and is not retried", async () => {
+  it("409 says the plan isn't on right now, and is not retried", async () => {
     const kv = memoryKv();
     await saveHomeSafe(kv, A, PLAN, waiting);
     const { client, calls } = api(() => status(409));
-    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("called-off");
-    expect(refusedText("called-off")).toContain("This plan was called off");
-    expect(homeSafeRefusal(A, PLAN)).toBe("called-off");
+    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("not-on");
+    expect(refusedText("not-on")).toBe("This plan isn't on right now.");
+    expect(homeSafeRefusal(A, PLAN)).toBe("not-on");
     // The one-minute retries and a new account check leave it alone.
     expect(await retryHomeSafe(client, kv, A)).toBe(true);
     expect(await retryHomeSafe(client, kv, A)).toBe(true);
@@ -60,7 +60,48 @@ describe("I'm home safe: the route's own refusals", () => {
     startHomeSafeRetries(client, kv, A, () => true, 5);
     await sleep(60); // many 5 ms ticks would have passed
     expect(calls.n).toBe(1);
-    expect(homeSafeRefusal(A, PLAN)).toBe("called-off");
+    expect(homeSafeRefusal(A, PLAN)).toBe("not-on");
+  });
+
+  it("the 409 words never say 'called off': the plan may have been opened again or have expired", () => {
+    // The route answers 409 for any plan that isn't decided, and the status does not say which.
+    const text = refusedText(outcomeOfError(status(409)))!;
+    expect(text.toLowerCase()).not.toContain("called off");
+    expect(text.toLowerCase()).not.toContain("cancel");
+    expect(text).toBe(HOME_SAFE_REFUSED_TEXT["not-on"]);
+    expect(refusalOf("not-on")).toBe("not-on");
+    expect(refusalOf("left")).toBe("left");
+    expect(refusalOf("waiting")).toBeNull();
+    expect(refusalOf("told")).toBeNull();
+  });
+
+  it("asking again after a refusal is one route call, and a second refusal starts no retry", async () => {
+    const kv = memoryKv();
+    await saveHomeSafe(kv, A, PLAN, waiting);
+    const { client, calls } = api(() => status(409));
+    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("not-on");
+    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("not-on"); // the "Check again" tap
+    expect(calls.n).toBe(2);
+    expect(await retryHomeSafe(client, kv, A)).toBe(true); // background retries still leave it alone
+    expect(calls.n).toBe(2);
+    expect(homeSafeRefusal(A, PLAN)).toBe("not-on");
+  });
+
+  it("asking again with no connection forgets the refusal, so the plan waits for a connection and retries", async () => {
+    const kv = memoryKv();
+    await saveHomeSafe(kv, A, PLAN, waiting);
+    await kv.set(nightKeys.index(A), JSON.stringify([PLAN]));
+    let answer: "refuse" | "offline" | "ok" = "refuse";
+    const { client, calls } = api(() => (answer === "refuse" ? status(409) : answer === "offline" ? new ApiCallError(0, "network", "offline") : null));
+    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("not-on");
+    answer = "offline";
+    expect(await tellCrewOutcome(client, kv, A, PLAN)).toBe("waiting");
+    expect(homeSafeRefusal(A, PLAN)).toBeNull();
+    expect(await retryHomeSafe(client, kv, A)).toBe(false); // it is waiting again, so it is retried
+    expect(calls.n).toBe(3);
+    answer = "ok";
+    expect(await retryHomeSafe(client, kv, A)).toBe(true);
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(true);
   });
 
   it("a tap on the button asks again (the person may have rejoined) and clears the refusal when it works", async () => {
@@ -83,7 +124,7 @@ describe("I'm home safe: the route's own refusals", () => {
   });
 
   it("the two refusals have their own words, different from each other and from 'couldn't reach'", () => {
-    expect(HOME_SAFE_REFUSED_TEXT["called-off"]).not.toBe(HOME_SAFE_REFUSED_TEXT.left);
+    expect(HOME_SAFE_REFUSED_TEXT["not-on"]).not.toBe(HOME_SAFE_REFUSED_TEXT.left);
     expect(refusedText("waiting")).toBeNull();
     expect(refusedText("told")).toBeNull();
     for (const t of Object.values(HOME_SAFE_REFUSED_TEXT)) expect(t.toLowerCase()).not.toContain("reach");
@@ -137,7 +178,7 @@ describe("I'm home safe: no connection still retries", () => {
     const client = { call: async (_n: string, o: { params: { planId: string } }) => { throw o.params.planId === PLAN ? status(409) : new ApiCallError(0, "network", "offline"); } } as never;
     // PLAN is refused, PLAN2 can't be reached, so something is still waiting.
     expect(await retryHomeSafe(client, kv, A)).toBe(false);
-    expect(homeSafeRefusal(A, PLAN)).toBe("called-off");
+    expect(homeSafeRefusal(A, PLAN)).toBe("not-on");
     expect(homeSafeRefusal(A, PLAN2)).toBeNull();
   });
 });

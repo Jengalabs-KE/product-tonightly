@@ -14,35 +14,54 @@ import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
 
-/** How one try ended. "waiting" is the only one that retries: Plansy couldn't be reached. */
-export type TellOutcome = "told" | "waiting" | "called-off" | "left";
+/** Why the route refused: the plan isn't on right now, or the person is no longer on it. */
+export type Refusal = "not-on" | "left";
 
-/** What to show when the route refuses ("called-off" and "left" never retry). */
-export const HOME_SAFE_REFUSED_TEXT: Record<"called-off" | "left", string> = {
-  "called-off": "This plan was called off.",
+/** How one try ended. "waiting" is the only one that retries: Plansy couldn't be reached. */
+export type TellOutcome = "told" | "waiting" | Refusal;
+
+/**
+ * What to show when the route refuses (neither retries by itself). The 409 words are neutral on
+ * purpose: the route answers 409 for a plan that was called off, but also for one that expired or
+ * that the organiser opened again, and the status alone does not say which.
+ */
+export const HOME_SAFE_REFUSED_TEXT: Record<Refusal, string> = {
+  "not-on": "This plan isn't on right now.",
   left: "You're no longer on this plan.",
 };
 
+/** The refusal in an outcome, or null when it isn't one. */
+export function refusalOf(o: TellOutcome): Refusal | null {
+  return o === "not-on" || o === "left" ? o : null;
+}
+
 /** The words to show for a refusal, or null when the outcome isn't one. */
 export function refusedText(o: TellOutcome): string | null {
-  return o === "called-off" || o === "left" ? HOME_SAFE_REFUSED_TEXT[o] : null;
+  const r = refusalOf(o);
+  return r ? HOME_SAFE_REFUSED_TEXT[r] : null;
 }
 
 /**
- * The route's own answers, read from the HTTP status: 409 = the plan was called off, 403 or 404 = the
- * person is no longer on it. Everything else (no connection, 5xx, 429, 401) is "couldn't reach", so it
- * retries. Reads `status` by shape, so it works whichever copy of the client class threw it.
+ * The route's own answers, read from the HTTP status: 409 = the plan isn't decided right now (called
+ * off, expired or opened again), 403 or 404 = the person is no longer on it. Everything else (no
+ * connection, 5xx, 429, 401) is "couldn't reach", so it retries. Reads `status` by shape, so it works
+ * whichever copy of the client class threw it.
  */
 export function outcomeOfError(e: unknown): TellOutcome {
   const status = typeof e === "object" && e !== null ? (e as { status?: unknown }).status : undefined;
-  if (status === 409) return "called-off";
+  if (status === 409) return "not-on";
   if (status === 403 || status === 404) return "left";
   return "waiting";
 }
 
 const inFlight = new Map<string, Promise<TellOutcome>>();
-/** Plans the route refused this run. Background retries skip them; a tap on the button asks again. */
-const refused = new Map<string, "called-off" | "left">();
+/**
+ * Plans the route refused this run. Background retries skip them: asking again by itself would get
+ * the same answer. The person can ask once more with "Check again" on the Home safe screen (one route
+ * call per tap). If that call works the crew is told; if it can't reach Plansy the refusal is
+ * forgotten and the plan waits for a connection like any other.
+ */
+const refused = new Map<string, Refusal>();
 const listeners = new Set<() => void>();
 
 /** Screens listen so they show "told" the moment a retry gets through. */
@@ -52,13 +71,13 @@ export function onHomeSafeTold(fn: () => void): () => void {
 }
 
 /** Why the route refused this plan earlier in this run, or null. */
-export function homeSafeRefusal(userId: string, planId: string): "called-off" | "left" | null {
+export function homeSafeRefusal(userId: string, planId: string): Refusal | null {
   return refused.get(`${userId}:${planId}`) ?? null;
 }
 
 /**
  * Sends "I'm home safe." for one plan if it is waiting, and says how it ended: "told", "waiting"
- * (couldn't reach Plansy: retries), or "called-off" / "left" (the route refused: no retry, show
+ * (couldn't reach Plansy: retries), or "not-on" / "left" (the route refused: no retry, show
  * `refusedText`). The route call goes out once per plan (one guard, and `told` is kept), and the route
  * itself keeps the first tap. `isCurrent` says whether `userId` is still the account signed in: the API
  * client always speaks for whoever is signed in now, so nothing is ever sent for one account under
@@ -77,7 +96,10 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
       await api.call("nightHomeSafe", { params: { planId } });
     } catch (e) {
       const o = outcomeOfError(e);
-      if (o === "called-off" || o === "left") refused.set(key, o);
+      const r = refusalOf(o);
+      // Couldn't reach Plansy: whatever the route said before, this plan is waiting for a connection again.
+      if (r) refused.set(key, r);
+      else refused.delete(key);
       return o;
     }
     refused.delete(key);

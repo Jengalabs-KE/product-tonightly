@@ -63,7 +63,8 @@ describe("I'm home safe tells the crew", () => {
     expect(got.map((n) => n.userId).sort()).toEqual([amina.userId, baraka.userId].sort());
     expect(got.some((n) => n.userId === chebet.userId)).toBe(false); // the sender
     expect(got.some((n) => n.userId === dedan.userId)).toBe(false); // out of the Plan
-    for (const n of got) expect(n.payload).toEqual({ planId, memberId: chebet.userId });
+    // The first name rides in the payload, so the notify service needs no extra look-up for its words.
+    for (const n of got) expect(n.payload).toEqual({ planId, memberId: chebet.userId, firstName: "Chebet" });
     // The state of the night is unchanged: the tap still counts for the sender.
     expect((await chebet.client.call("getNight", { params: { planId } })).me.homeSafeAt).not.toBeNull();
   });

@@ -17,10 +17,16 @@
 import { randomInt } from "node:crypto";
 import type { Tx } from "../../../lib/db";
 import { iso, isoReq } from "../../../lib/db";
+<<<<<<< HEAD
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
 import { membership } from "../../plans/read";
+=======
+import { ApiError, bad, notFound } from "../../../lib/errors";
+import { checkStanding } from "../../approvals/standing";
+import type { PlanRow } from "../../plans/engine";
+>>>>>>> origin/main
 import { memberPlan, organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
 import type { Booking, LimitReason, SelfRoute } from "./contract";
@@ -178,6 +184,7 @@ function newCode(): string {
 
 const CLOSED = ["cancelled", "expired", "happened"];
 
+<<<<<<< HEAD
 /**
  * The check-in window, measured from the table time: opens 60 minutes before it and closes 4 hours
  * after it. Early enough for a group that arrives ahead of time, late enough for a long dinner, and
@@ -186,6 +193,8 @@ const CLOSED = ["cancelled", "expired", "happened"];
 export const CHECK_IN_OPENS_BEFORE_MS = 60 * 60_000;
 export const CHECK_IN_CLOSES_AFTER_MS = 4 * 3600_000;
 
+=======
+>>>>>>> origin/main
 /** "Hi, we no longer need the table for 6 on Fri 6 Dec at 8:00pm. Ref TNL-4F2K. Sorry, and thank you." */
 export function cancelText(b: BookingRow, zone: string): string {
   const at = b.confirmedSlot ?? b.requestedSlot;
@@ -355,6 +364,7 @@ export const selfBookingHandlers: SelfHandlers = {
       const plan = await memberPlan(tx, params.planId, user.userId, true);
       const b = await loadBooking(tx, plan.id, params.bookingId);
       if (b.arrivedAt) throw new ApiError(409, "conflict", "Already checked in.");
+<<<<<<< HEAD
       // plan/12 T11 (K20): only someone who is In on the Plan says "We're here". Invited, maybe and out do not.
       const me = await membership(tx, plan.id, user.userId);
       if (me?.state !== "in") throw forbidden("Only someone who is In on this Plan can check in.");
@@ -370,6 +380,11 @@ export const selfBookingHandlers: SelfHandlers = {
         throw new ApiError(409, "conflict", "Check-in opens an hour before the table time.");
       if (now > table + CHECK_IN_CLOSES_AFTER_MS)
         throw new ApiError(409, "conflict", "Check-in closed 4 hours after the table time.");
+=======
+      // T11: a self-route booking nobody answered is closed as completed, "user_reported", when the group says "We're here".
+      const unanswered = b.state === "handed_off" && isSelfRoute(b.route) && !b.awaitingApproval;
+      if (b.state !== "confirmed" && !unanswered) throw new ApiError(409, "conflict", "Only a confirmed table can be checked in.");
+>>>>>>> origin/main
       if (unanswered) await stopSelfChecks(tx, b.id, "checked_in");
       const row = await changeBooking(tx, b,
         unanswered

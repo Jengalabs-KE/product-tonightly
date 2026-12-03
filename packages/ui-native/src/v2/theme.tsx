@@ -8,6 +8,12 @@ export type TypeStyle = keyof typeof tokens.typography;
 /** Hex colour plus an alpha byte (prototype v2 mixes colours with transparency the same way). */
 const a = (hex: string, alpha: number) => `${hex.slice(0, 7)}${Math.round(alpha * 255).toString(16).padStart(2, "0").toUpperCase()}`;
 
+/** `color-mix(in srgb, fg t, bg)` as a solid hex: the prototype's soft status fills. */
+const mix = (fg: string, bg: string, t: number) => {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(ch(fg, i) * t + ch(bg, i) * (1 - t)).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+};
+
 /**
  * The theme roles from brand/v2/tokens.json, plus the roles prototype v2 derives from them in styles.css
  * (fill, hair, glass, on-photo, dim). Nothing here writes a brand colour of its own.
@@ -32,6 +38,13 @@ function derive(name: ThemeName) {
     "sheet-row": dark ? n["grey-800"] : t.surface,
     /** Feed cards (Takes) lift onto surface-2 in dark mode. */
     card: dark ? t["surface-2"] : t.surface,
+    /* kit v3 controls (pui29): the fixed roles come with `t` (brand/v2/tokens.json); these mix from them as the prototype does */
+    "success-soft": mix(t.success, t.surface, 0.14),
+    "warning-soft": mix(t.warning, t.surface, 0.14),
+    "error-soft": mix(t.error, t.surface, 0.12),
+    "seg-track": a(t.text, dark ? 0.12 : 0.09),
+    /** The knob and segment-thumb shadow colour (`shadow.knob`). */
+    "knob-shadow": tokens.shadow.knob.color,
   };
 }
 

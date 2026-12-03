@@ -3,10 +3,14 @@ import * as A from "./auth";
 import * as Ap from "./approvals";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
 import * as C from "./crews";
+import * as D from "./discovery";
 import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
+import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
+import { notifyRoutes } from "./notify";
+import { guestRoutes } from "./guests";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 
@@ -147,6 +151,12 @@ export const routes = {
   // Plans ----------------------------------------------------------------------------------------
   createPlan: r({ method: "POST", path: "/plans", access: "member", limit: "plan_create", body: Pn.CreatePlanBody,
     response: Pn.PlanResponse, status: 201, summary: "Start a Plan. Sets the deadline and its timers." }),
+  tillyPick: r({ method: "POST", path: "/tilly/plan-pick", access: "member", limit: "pitch", body: Pn.TillyPickBody,
+    response: Pn.TillyPickResponse, status: 200,
+    summary: "\"Let Tilly pick\": one place that fits everyone, with a signed token. Stores nothing." }),
+  confirmTillyPick: r({ method: "POST", path: "/tilly/plan-pick/confirm", access: "member", limit: "plan_create", body: Pn.TillyPickConfirmBody,
+    response: Pn.TillyPickConfirmResponse, status: 200,
+    summary: "Share Tilly's pick: makes the RSVP plan, locked as concierge_pick. An expired or used token gets a fresh pick." }),
   listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,
@@ -242,6 +252,14 @@ export const routes = {
   listFollowers: r({ method: "GET", path: "/me/followers", access: "member", limit: "read",
     response: P.PublicProfileList, status: 200, summary: "People who follow you." }),
 
+  // Search and feeds (B25's ranking, wired in B42) --------------------------------------------------
+  search: r({ method: "GET", path: "/search", access: "public", limit: "read", query: D.SearchQuery,
+    response: D.SearchResponse, status: 200,
+    summary: "One search bar for places and events: words, chips and filters. The caller's hard limits always apply." }),
+  getFeed: r({ method: "GET", path: "/feeds/:feed", access: "public", limit: "read", params: D.FeedParams, query: D.FeedQuery,
+    response: D.FeedResponse, status: 200,
+    summary: "One page of a feed (For You, Friends, Nearby, Trending, Events tonight and the rest)." }),
+
   // Places and events ------------------------------------------------------------------------------
   searchPlaces: r({ method: "GET", path: "/places", access: "public", limit: "read", query: Pl.PlaceSearchQuery,
     response: Pl.PlaceList, status: 200, summary: "Live places by name, category and distance." }),
@@ -258,8 +276,16 @@ export const routes = {
     summary: "Record your tap on Send request, Accept, Cancel or Pay, with exactly what you saw." }),
 
   // Parties and submissions (B31: packages/contracts/src/parties.ts, submissions.ts) ---------------
+  ...guestRoutes,
   ...partyRoutes,
   ...submissionRoutes,
+
+  // B42 step 2: notifications (B24), the night and Square up (B16, B23), upload links, people you planned with
+  ...notifyRoutes,
+  ...nightRoutes,
+  ...squareUpRoutes,
+  ...uploadRoutes,
+  ...plannedWithRoutes,
 } as const;
 
 export type Routes = typeof routes;

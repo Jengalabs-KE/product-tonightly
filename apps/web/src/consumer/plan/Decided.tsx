@@ -5,21 +5,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Button, Mark, Notice, Text, TillyBubble } from "@tonightly/ui-web";
-import { ButtonLink } from "../components/links";
-import { DirectionsLink } from "../components/PlaceActions";
+import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
 import { isOpen, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
-export function LockPanel({ data, onChange }: { data: PlanData; onChange: () => void }) {
+/** `initial` starts the panel in a given state (tests and the screenshot script); pages never pass it. */
+export function LockPanel({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { deciding?: boolean } }) {
   const { api } = useSession();
   const { plan, pitches, totals } = data;
-  const [deciding, setDeciding] = useState(false);
+  const [deciding, setDeciding] = useState(initial?.deciding ?? false);
   const [error, setError] = useState<string | null>(null);
   if (plan.myRole !== "organiser" || !isOpen(plan.status) || !pitches.length) return null;
 
@@ -38,35 +37,36 @@ export function LockPanel({ data, onChange }: { data: PlanData; onChange: () => 
     }
   };
   return (
-    <section className="c-panel-flat" aria-labelledby="lock-h" aria-busy={deciding}>
+    <section className="plw-card" aria-labelledby="lock-h" aria-busy={deciding}>
       {deciding ? (
-        <div className="c-center c-stack" style={{ alignItems: "center", padding: "1rem 0" }} role="status">
-          <span className="c-moon-rise"><Mark size={72} label={null} /></span>
+        <div className="plw-deciding" role="status">
+          <span className="pl-pop pl-rise"><Disc icon="hourglass-medium" size={72} /></span>
           <Text variant="title-3" as="p">Deciding…</Text>
-          <Text variant="caption" color="muted" as="p">Counting votes and checking it fits everyone.</Text>
+          <Text variant="footnote" color="muted" as="p">Counting votes and checking it fits everyone.</Text>
         </div>
       ) : (
         <>
-          <Text variant="title-3" as="h2" id="lock-h">Ready to decide?</Text>
-          <Text variant="body" color="text-2" as="p" style={{ marginTop: 2 }}>
+          <Heading id="lock-h">Ready to decide?</Heading>
+          <Text variant="body" color="2" as="p" className="plw-card-note">
             {totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted.` : ""} The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.
           </Text>
-          <div className="c-wrap-row" style={{ marginTop: "0.75rem" }}>
-            <Button onClick={lock} icon="check-circle">Lock it now</Button>
+          <div className="plw-row plw-card-body">
+            <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>
           </div>
-          {error ? <div style={{ marginTop: "0.75rem" }}><Notice tone="warning">{error}</Notice></div> : null}
+          {error ? <div className="plw-gap-top"><Notice tone="warning">{error}</Notice></div> : null}
         </>
       )}
     </section>
   );
 }
 
-export function Decided({ data, onChange }: { data: PlanData; onChange: () => void }) {
+/** `initial` gives the winner's place without the API (tests and the screenshot script); pages never pass it. */
+export function Decided({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { place?: Place } }) {
   const { api } = useSession();
   const { plan, result, pitches } = data;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [place, setPlace] = useState<Place | null>(null);
+  const [place, setPlace] = useState<Place | null>(initial?.place ?? null);
   const winner = result?.winningPitchId ? pitches.find((p) => p.id === result.winningPitchId) ?? null : null;
 
   useEffect(() => {
@@ -94,10 +94,10 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
 
   if (result.status !== "decided" || !winner) {
     return (
-      <section className="c-panel-flat c-stack" aria-labelledby="nowin-h">
-        <Text variant="title-2" as="h2" id="nowin-h">No winner this time</Text>
+      <section className="plw-card plw-stack" aria-labelledby="nowin-h">
+        <Heading id="nowin-h" variant="title-2">No winner this time</Heading>
         <TillyBubble>{result.help ?? result.summary ?? "Nothing on the list fits everyone. Pitch a few more spots and vote again."}</TillyBubble>
-        {organiser ? <Button onClick={() => act("reopenPlan")} loading={busy === "reopenPlan"} icon="arrow-clockwise">Open voting again</Button> : <Text variant="body" color="muted" as="p">The organiser can open voting again.</Text>}
+        {organiser ? <div><ActionButton onClick={() => void act("reopenPlan")} loading={busy === "reopenPlan"}>Open voting again</ActionButton></div> : <Text variant="body" color="muted" as="p">The organiser can open voting again.</Text>}
         {error ? <Notice tone="error">{error}</Notice> : null}
       </section>
     );
@@ -110,60 +110,63 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const when = windowText(plan);
+  const canBook = organiser && !!place && (place.status === "open" || place.status === "unverified");
+  // One filled button here: the WhatsApp message to the venue when it shows, else "Square up".
+  const waIsMain = canBook && !!wa;
 
   return (
-    <div className="c-stack">
-      <section className="c-winner" aria-labelledby="itson-h">
-        <div className="c-plan-head" style={{ borderRadius: 0 }}>
-          <Text variant="overline" color="inherit" as="p" style={{ color: "var(--color-brand-glow-300)" }}>It&apos;s on</Text>
-          <Text variant="display" color="inherit" as="h2" id="itson-h" style={{ marginTop: 4 }}>{href ? <Link href={href} className="c-title-link">{name}</Link> : name}</Text>
-          <Text variant="body" color="inherit" as="p" style={{ marginTop: 4 }}>{when} · {coming.length} coming</Text>
-          <span className="c-moon-rise c-winner-moon" aria-hidden><Mark size={72} disc="#C7B4FF" discOpacity={0.24} label={null} /></span>
+    <div className="plw-sections">
+      <section className="plw-itson" aria-labelledby="itson-h">
+        <div className="plw-itson-head">
+          <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>
+          <p className="plw-itson-kicker t-overline">It&apos;s on</p>
+          <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
+          <Text variant="body" color="2" as="p">{when} · {coming.length} coming</Text>
         </div>
-        <div className="c-stack" style={{ padding: "1.25rem" }}>
-          {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
-          {result.reasons.length ? (
-            <ul className="tn-reasons" style={{ listStyle: "none", padding: 0, margin: 0 }} aria-label="Why it won">
-              {result.reasons.map((r) => <li key={r} className="tn-reason"><span className="tn-c-success" aria-hidden>✓</span> {r.charAt(0).toUpperCase() + r.slice(1)}</li>)}
-            </ul>
-          ) : null}
-          {result.tieMessage ? (
-            <Notice tone="dusk">
-              {result.tieMessage}
-              {organiser && result.canPickOther ? <> <button type="button" className="c-link-btn" onClick={() => act("pickOtherWinner")} disabled={!!busy}>Pick the other one</button></> : null}
+        {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
+        {result.reasons.length ? (
+          <ul className="plw-reasons" aria-label="Why it won">
+            {result.reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
+          </ul>
+        ) : null}
+        {result.tieMessage ? (
+          <Notice tone="dusk">
+            {result.tieMessage}
+            {organiser && result.canPickOther ? <div><Button kind="plain" onClick={() => void act("pickOtherWinner")} disabled={!!busy}>Pick the other one</Button></div> : null}
+          </Notice>
+        ) : null}
+        {result.needsOrganiserConfirm && !result.organiserConfirmed ? (
+          organiser ? (
+            <Notice tone="warning">
+              Not everyone voted before the deadline. Happy with this choice?
+              <div className="plw-gap-top"><ActionButton kind="tinted" size="sm" onClick={() => void act("confirmResult")} loading={busy === "confirmResult"}>Confirm it</ActionButton></div>
             </Notice>
-          ) : null}
-          {result.needsOrganiserConfirm && !result.organiserConfirmed ? (
-            organiser ? (
-              <Notice tone="warning">
-                Not everyone voted before the deadline. Happy with this choice?{" "}
-                <Button size="xs" onClick={() => act("confirmResult")} loading={busy === "confirmResult"}>Confirm it</Button>
-              </Notice>
-            ) : (
-              <Notice tone="dusk">Not everyone voted, so the organiser is confirming this choice.</Notice>
-            )
-          ) : null}
-          {error ? <Notice tone="error">{error}</Notice> : null}
-        </div>
+          ) : (
+            <Notice tone="dusk">Not everyone voted, so the organiser is confirming this choice.</Notice>
+          )
+        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
       </section>
 
       <Card id="night" title="The plan for the night">
-        <dl className="c-facts">
+        <dl className="plw-facts t-body">
           <div><dt>Where</dt><dd>{href ? <Link href={href}>{name}</Link> : name}{place?.address ? `, ${place.address}` : ""}</dd></div>
           <div><dt>When</dt><dd>{when}</dd></div>
           <div><dt>Who</dt><dd>{coming.map((m) => m.firstName ?? "Guest").join(", ") || "Just you so far"}</dd></div>
         </dl>
-        <div className="c-mini-actions" style={{ marginTop: "0.875rem" }}>
-          {place ? <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} /> : null}
-          <ButtonLink href={`/plans/${plan.id}/square-up`} variant="secondary" size="sm" icon="cards">Square up</ButtonLink>
+        <div className="plw-row plw-gap-top">
+          {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
+          <LinkButton href={`/plans/${plan.id}/square-up`} kind={waIsMain ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
-        {organiser && place && (place.status === "open" || place.status === "unverified") ? (
-          <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
-            <Text variant="label" as="p">Book the table</Text>
-            <Text variant="caption" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>
-            <div className="c-mini-actions">
-              {wa ? <ButtonLink href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} variant="whatsapp" size="sm" icon="whatsapp-logo" external>Message on WhatsApp</ButtonLink> : null}
-              {tel ? <ButtonLink href={tel} variant="ghost" size="sm" icon="device-mobile">Call them</ButtonLink> : null}
+        {canBook && place ? (
+          <div className="plw-stack plw-gap-top">
+            <div>
+              <Text variant="label" as="p">Book the table</Text>
+              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>
+            </div>
+            <div className="plw-row">
+              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
+              {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
           </div>
         ) : null}
@@ -171,8 +174,8 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
 
       {runnersUp.length ? (
         <Card id="runners" title="Runners-up" note="In case the first choice is full.">
-          <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.375rem" }}>
-            {runnersUp.map((p) => <li key={p.id}><Text variant="label" as="span">{p.target?.name ?? "A pitch"}</Text></li>)}
+          <ul className="plw-plain-list">
+            {runnersUp.map((p) => <li key={p.id} className="t-label">{p.target?.name ?? "A pitch"}</li>)}
           </ul>
         </Card>
       ) : null}

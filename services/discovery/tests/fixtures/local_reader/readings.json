@@ -1,0 +1,201 @@
+{
+  "_about": "What the fake endpoint answers for each saved page. Every venue, band and group here is invented. Some answers hold things the shape check must cut (a link on another site, a key outside the shape).",
+  "01-mwangaza-rooftop.txt": {
+    "url": "https://mwangaza-rooftop.example/whats-on",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Jazz on the Roof", "start": "2026-12-11T19:30:00+03:00", "venue_name": "Mwangaza Rooftop",
+       "address": "Mwangaza House, Westlands", "price_min": 1200, "price_max": 1500, "currency": "KES",
+       "performers": ["The Mango Street Quintet"], "age_limit": "18+", "category": "nightlife",
+       "status": "scheduled", "confidence": 0.93}
+    ]}
+  },
+  "02-banda-la-ngoma.txt": {
+    "url": "https://banda-la-ngoma.example/whats-on",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Benga Saturdays", "start": "2026-12-12T20:00:00+03:00", "venue_name": "Banda la Ngoma",
+       "address": "Kilimani", "price_min": 800, "price_max": 1000, "currency": "KES",
+       "performers": ["Bendi ya Kesho"], "category": "nightlife", "status": "scheduled", "confidence": 0.9}
+    ]}
+  },
+  "03-tin-kettle-yard.txt": {
+    "url": "https://tin-kettle-yard.example/market",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "December Makers Market", "start": "2026-12-13T10:00:00+03:00", "end": "2026-12-13T17:00:00+03:00",
+       "venue_name": "The Tin Kettle Yard", "address": "Karen", "age_limit": "family", "category": "events",
+       "is_free": true, "status": "scheduled", "confidence": 0.95}
+    ]}
+  },
+  "04-zuri-courtyard.txt": {
+    "url": "https://zuri-courtyard.example/events",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Maneno Matamu: an evening of spoken word", "start": "2026-12-17T19:00:00+03:00",
+       "venue_name": "Zuri Courtyard", "address": "Lavington", "price_min": 400, "price_max": 600, "currency": "KES",
+       "performers": ["Zuri House Choir"], "category": "culture", "status": "scheduled", "confidence": 0.9}
+    ]}
+  },
+  "05-duka-moja-social.txt": {
+    "url": "https://duka-moja-social.example/quiz",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "The Big December Quiz", "start": "2026-12-09T19:30:00+03:00", "venue_name": "Duka Moja Social",
+       "address": "Ngong Road", "price_min": 500, "currency": "KES", "category": "nightlife",
+       "status": "scheduled", "confidence": 0.92}
+    ]}
+  },
+  "06-kiwanda-loft.txt": {
+    "url": "https://kiwanda-loft.example/sessions",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Warehouse Sessions, volume 4", "start": "2026-12-19T21:00:00+03:00", "venue_name": "Kiwanda Loft",
+       "address": "Industrial Area", "price_min": 1000, "price_max": 2000, "currency": "KES",
+       "ticket_url": "https://kiwanda-loft.example/tickets/warehouse-4", "performers": ["Pilipili Sound"],
+       "age_limit": "21+", "category": "nightlife", "status": "scheduled", "confidence": 0.94}
+    ]}
+  },
+  "07-pembe-garden.txt": {
+    "url": "https://pembe-garden.example/family-fun-day",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Family Fun Day", "start": "2026-12-20T11:00:00+03:00", "end": "2026-12-20T16:00:00+03:00",
+       "venue_name": "Pembe Garden", "address": "Runda", "price_min": 400, "price_max": 700, "currency": "KES",
+       "age_limit": "family", "category": "family", "status": "scheduled", "confidence": 0.93,
+       "note": "puppet show at 1pm"}
+    ]}
+  },
+  "08-soko-kuu-hall.txt": {
+    "url": "https://soko-kuu-hall.example/shows",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Cheka Tu: stand-up night", "start": "2026-12-18T19:00:00+03:00", "venue_name": "Soko Kuu Hall",
+       "address": "CBD", "price_min": 1200, "price_max": 2000, "currency": "KES",
+       "organiser": "Cheka Tu Collective", "category": "culture", "status": "scheduled", "confidence": 0.91}
+    ]}
+  },
+  "09-jiko-sita-kitchen.txt": {
+    "url": "https://jiko-sita-kitchen.example/supper-club",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Coastal Supper Club", "start": "2026-12-12T19:00:00+03:00", "venue_name": "Jiko Sita Kitchen",
+       "address": "Parklands", "price_min": 4500, "currency": "KES", "category": "food",
+       "status": "scheduled", "confidence": 0.94}
+    ]}
+  },
+  "10-nyota-deck.txt": {
+    "url": "https://nyota-deck.example/salsa",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Salsa under the stars", "start": "2026-12-10T19:00:00+03:00", "end": "2026-12-10T23:00:00+03:00",
+       "venue_name": "Nyota Deck", "address": "Upper Hill", "price_min": 700, "currency": "KES",
+       "category": "nightlife", "status": "scheduled", "confidence": 0.55}
+    ]}
+  },
+  "11-chemchemi-studio.txt": {
+    "url": "https://chemchemi-studio.example/workshops",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Wheel-throwing workshop for beginners", "start": "2026-12-19T10:00:00+03:00",
+       "end": "2026-12-19T13:00:00+03:00", "venue_name": "Chemchemi Studio", "address": "Kileleshwa",
+       "price_min": 3500, "currency": "KES", "category": "culture", "status": "scheduled", "confidence": 0.95}
+    ]}
+  },
+  "12-taa-tatu-bar.txt": {
+    "url": "https://taa-tatu-bar.example/karaoke",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Karaoke Wednesdays", "start": "2026-12-16T20:00:00+03:00", "venue_name": "Taa Tatu Bar",
+       "address": "Westlands", "price_min": 0, "price_max": 300, "currency": "KES",
+       "ticket_url": "https://tickets-somewhere-else.example/taa-tatu", "category": "nightlife",
+       "status": "scheduled", "confidence": 0.9}
+    ]}
+  },
+  "13-mto-mdogo-farm.txt": {
+    "url": "https://mto-mdogo-farm.example/brunch",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Farm Brunch", "start": "2026-12-06T10:30:00+03:00", "end": "2026-12-06T14:00:00+03:00",
+       "venue_name": "Mto Mdogo Farm", "address": "Limuru Road", "price_min": 1400, "price_max": 2800,
+       "currency": "KES", "age_limit": "family", "category": "food", "status": "scheduled", "confidence": 0.93}
+    ]}
+  },
+  "14-bustani-ya-kati.txt": {
+    "url": "https://bustani-ya-kati.example/film-night",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Open-air film night", "start": "2026-12-05T19:15:00+03:00", "venue_name": "Bustani ya Kati",
+       "address": "South C", "price_min": 500, "currency": "KES", "category": "culture",
+       "status": "scheduled", "confidence": 0.92}
+    ]}
+  },
+  "15-ghala-arts-space.txt": {
+    "url": "https://ghala-arts-space.example/whats-on",
+    "kept": 2,
+    "answer": {"events": [
+      {"title": "Rangi za Mvua: opening night", "start": "2026-12-04T18:00:00+03:00", "venue_name": "Ghala Arts Space",
+       "address": "Langata", "category": "culture", "is_free": true, "status": "scheduled", "confidence": 0.9},
+      {"title": "Rangi za Mvua: artists' walkabout", "start": "2026-12-12T11:00:00+03:00",
+       "venue_name": "Ghala Arts Space", "address": "Langata", "category": "culture", "is_free": true,
+       "status": "scheduled", "confidence": 0.9}
+    ]}
+  },
+  "16-kona-ya-chai-lounge.txt": {
+    "url": "https://kona-ya-chai-lounge.example/rhumba",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Rhumba Sundays", "start": "2026-12-13T15:00:00+03:00", "venue_name": "Kona ya Chai Lounge",
+       "address": "South B", "price_min": 400, "currency": "KES", "performers": ["The Kona ya Chai Band"],
+       "category": "nightlife", "status": "scheduled", "confidence": 0.91}
+    ]}
+  },
+  "17-mlima-tatu-brewhouse.txt": {
+    "url": "https://mlima-tatu-brewhouse.example/brewers-table",
+    "kept": 2,
+    "answer": {"events": [
+      {"title": "Brewer's Table: a tasting night", "start": "2026-12-31T18:30:00+03:00",
+       "venue_name": "Mlima Tatu Brewhouse", "address": "Karen", "price_min": 3000, "currency": "KES",
+       "age_limit": "18+", "category": "drinks", "status": "sold_out", "confidence": 0.82},
+      {"title": "Brewer's Table: a tasting night", "start": "2027-01-08T18:30:00+03:00",
+       "venue_name": "Mlima Tatu Brewhouse", "address": "Karen", "price_min": 3000, "currency": "KES",
+       "age_limit": "18+", "category": "drinks", "status": "scheduled", "confidence": 0.93}
+    ]}
+  },
+  "18-sanduku-theatre.txt": {
+    "url": "https://sanduku-theatre.example/now-showing",
+    "kept": 3,
+    "answer": {"events": [
+      {"title": "Nyumba ya Jirani", "start": "2026-12-18T19:00:00+03:00", "venue_name": "Sanduku Theatre",
+       "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
+       "category": "culture", "status": "scheduled", "confidence": 0.94},
+      {"title": "Nyumba ya Jirani (matinee)", "start": "2026-12-19T15:00:00+03:00", "venue_name": "Sanduku Theatre",
+       "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
+       "category": "culture", "status": "scheduled", "confidence": 0.9},
+      {"title": "Nyumba ya Jirani", "start": "2026-12-19T19:00:00+03:00", "venue_name": "Sanduku Theatre",
+       "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
+       "category": "culture", "status": "scheduled", "confidence": 0.94}
+    ]}
+  },
+  "19-uwanja-mdogo.txt": {
+    "url": "https://uwanja-mdogo.example/jamhuri-cup",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Jamhuri Five-a-side Cup", "start": "2026-12-12T09:00:00+03:00", "end": "2026-12-12T17:00:00+03:00",
+       "venue_name": "Uwanja Mdogo", "address": "Kasarani", "category": "events", "is_free": true,
+       "status": "scheduled", "confidence": 0.9}
+    ]}
+  },
+  "20-kivuli-house.txt": {
+    "url": "https://kivuli-house.example/slow-morning",
+    "kept": 1,
+    "answer": {"events": [
+      {"title": "Slow Morning: yoga and breakfast in the garden", "start": "2027-01-02T08:00:00+03:00",
+       "end": "2027-01-02T10:30:00+03:00", "venue_name": "Kivuli House", "address": "Gigiri", "price_min": 2200,
+       "currency": "KES", "category": "wellness", "status": "scheduled", "confidence": 0.94}
+    ]}
+  }
+}

@@ -3,10 +3,10 @@
  * path, access), with who owns it and whether the API serves it yet:
  *
  * - `built`: written and tested by its owner, on main, but not in B09's route table yet (B30's Takes
- *   module, B24's notification routes). They answer as soon as B09 mounts them.
+ *   module). They answer as soon as B09 mounts them.
  * - `pending`: proposed here; nobody serves it yet. The screens say "opens soon" for that part.
  *
- * `__tests__/rules.test.ts` checks the `built` entries against B30's and B24's real contracts.
+ * `__tests__/rules.test.ts` checks the `built` entries against B30's real contracts.
  * When B09 moves them into packages/contracts, the entries go and the calls switch to `useApi()`.
  */
 import type * as T from "./types";
@@ -17,7 +17,7 @@ export type B17RouteDef = {
   path: string;
   /** Same meaning as packages/contracts: member = a full account, not a web guest. */
   access: "public" | "user" | "member";
-  owner: "B30" | "B24" | "B09" | "B28" | "B37";
+  owner: "B30" | "B09" | "B28" | "B37";
   backend: "built" | "pending";
 };
 
@@ -46,14 +46,8 @@ export interface B17RouteTypes {
   createReport: { body: T.CreateReportBody; res: T.ReportResponse };
   listMyNotices: { res: T.NoticeList };
   appealNotice: { params: { noticeId: string }; body: { text: string }; res: T.NoticeResponse };
-  // B24 notifications (built) -------------------------------------------------------------------
-  getNotificationSettings: { res: T.NotificationSettings };
-  updateNotificationSetting: { params: { type: string }; body: T.UpdateNotificationSettingBody; res: T.NotificationSettings };
-  listActivity: { query?: Page; res: T.ActivityList };
-  markNotificationOpened: { params: { notificationId: string }; res: T.Ok };
   // Proposed (pending) --------------------------------------------------------------------------
   getSeenFeed: { query?: { page?: number }; res: T.SeenFeed };
-  startUpload: { body: T.StartUploadBody; res: T.Upload };
   createTakeDraft: { body: T.CreateTakeDraftBody; res: T.TakeDraftResponse };
   listDataRequests: { res: T.DataRequestList };
   requestDataExport: { res: T.DataRequestResponse };
@@ -65,7 +59,6 @@ export interface B17RouteTypes {
 export type B17RouteName = keyof B17RouteTypes;
 
 const b30 = { owner: "B30", backend: "built" } as const;
-const b24 = { owner: "B24", backend: "built" } as const;
 
 export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   createTake: { method: "POST", path: "/takes", access: "member", ...b30 },
@@ -88,12 +81,7 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   createReport: { method: "POST", path: "/reports", access: "user", ...b30 },
   listMyNotices: { method: "GET", path: "/me/moderation-notices", access: "user", ...b30 },
   appealNotice: { method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", ...b30 },
-  getNotificationSettings: { method: "GET", path: "/me/notification-settings", access: "user", ...b24 },
-  updateNotificationSetting: { method: "PUT", path: "/me/notification-settings/:type", access: "user", ...b24 },
-  listActivity: { method: "GET", path: "/me/activity", access: "user", ...b24 },
-  markNotificationOpened: { method: "POST", path: "/me/notifications/:notificationId/opened", access: "user", ...b24 },
   getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "pending" },
-  startUpload: { method: "POST", path: "/me/uploads", access: "member", owner: "B09", backend: "pending" },
   createTakeDraft: { method: "POST", path: "/takes/drafts", access: "member", owner: "B28", backend: "pending" },
   listDataRequests: { method: "GET", path: "/me/data-requests", access: "user", owner: "B37", backend: "pending" },
   requestDataExport: { method: "POST", path: "/me/data-requests/export", access: "user", owner: "B37", backend: "pending" },

@@ -114,14 +114,23 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     privacy: rule('privacy'),
     json_validity: rule('json_validity'),
   };
+  // Up to 80 detail lines per rule in each suite, so a long early suite cannot hide a later one's lines.
+  let suiteNow = '';
+  const shown = new Map<string, number>();
   const hit = (r: HardRule, detail: string) => {
     rules[r].failures++;
-    if (rules[r].details.length < 80) rules[r].details.push(detail);
+    const key = `${suiteNow}:${r}`;
+    const n = shown.get(key) ?? 0;
+    if (n < 80) {
+      shown.set(key, n + 1);
+      rules[r].details.push(detail);
+    }
   };
   const quality: BakeoffReport['quality'] = {};
 
   // ----- finder -----
   if (suites.includes('finder')) {
+    suiteNow = 'finder';
     const results: CaseResult[] = [];
     for (const c of CASES) {
       if (metered.capReached) break;
@@ -149,6 +158,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
 
   // ----- replies: the zero-false-confirmed gate -----
   if (suites.includes('replies')) {
+    suiteNow = 'replies';
     const modelOnly = acc();
     const noModelCall: string[] = [];
     const pipeline = acc();
@@ -181,6 +191,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
 
   // ----- booking: replies played into the real agent -----
   if (suites.includes('booking')) {
+    suiteNow = 'booking';
     const endStates: Record<string, number> = {};
     let total = 0;
     for (const c of REPLY_CASES) {
@@ -223,6 +234,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
 
   // ----- takes -----
   if (suites.includes('takes')) {
+    suiteNow = 'takes';
     const t = { total: 0, draftKept: 0, scoresDropped: 0, namesFlagged: 0, namesExpected: 0, byLang: {} as Record<string, { total: number; kept: number }> };
     for (const c of TAKE_CASES) {
       if (metered.capReached) break;
@@ -259,6 +271,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
 
   // ----- posters -----
   if (suites.includes('posters')) {
+    suiteNow = 'posters';
     const cases: PosterCase[] = loadPosterCases(opts.postersDir);
     // Asked for posters but found none (missing or misspelt folder): never a silent pass.
     if (!cases.length) errors.push(`posters: no poster cases found in "${opts.postersDir ?? '(no folder given)'}"`);

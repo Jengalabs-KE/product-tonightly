@@ -1,0 +1,35 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Sample Calendar Partner//EN
+BEGIN:VEVENT
+UID:si-1@example.test
+SUMMARY:Gallery Late Opening
+DTSTART:20261211T170000Z
+DTEND:20261211T200000Z
+LOCATION:Sample Gallery\, Gallery Road 7\, Nairobi
+URL:https://tickets.example.test/gallery
+ORGANIZER;CN="Sample Gallery Foundation":mailto:info@example.test
+DESCRIPTION:Call Jane on 0712 345 678 or mail jane@example.test for a private tour.
+END:VEVENT
+BEGIN:VEVENT
+UID:si-2@example.test
+SUMMARY:Poetry Evening
+DTSTART:20261216T160000Z
+LOCATION:Sample Library\, Library Lane 8\, Nairobi
+ORGANIZER;CN="John Person":mailto:john.person@example.test
+DESCRIPTION:Ask John Person on +254 722 123 456.
+END:VEVENT
+BEGIN:VEVENT
+UID:si-bad@example.test
+SUMMARY:Event With No Start
+LOCATION:Sample Hall
+END:VEVENT
+BEGIN:VEVENT
+UID:si-3@example.test
+SUMMARY:Night Run Club
+DTSTART:20261219T150000Z
+DTEND:20261219T170000Z
+LOCATION:Sample Park\, Park Road 9\, Nairobi
+ORGANIZER;CN="Night Run Club Kenya":mailto:run@example.test
+END:VEVENT
+END:VCALENDAR

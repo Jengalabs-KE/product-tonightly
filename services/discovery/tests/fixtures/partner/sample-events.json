@@ -1,0 +1,16 @@
+{
+  "data": {
+    "events": [
+      {"id": "sj-1", "name": "Rooftop Jazz Night", "starts_at": "2026-12-12T19:00:00+03:00", "ends_at": "2026-12-12T23:00:00+03:00",
+       "venue": "Skyline Rooftop Lounge", "venue_address": "Sample Road 1, Nairobi (call 0712 345 678)", "tickets": "https://tickets.example.test/jazz",
+       "host": "Skyline Events Ltd", "tags": ["music", "jazz"], "price": "1,500",
+       "contact_name": "Jane Sample", "contact_phone": "0722 000 111", "contact_email": "jane.sample@example.test"},
+      {"id": "sj-2", "name": "Sunday Market", "starts_at": "2026-12-13T09:00:00", "venue": "Sample Gardens",
+       "venue_address": "Garden Lane 2, Nairobi", "host": "Mary Person", "tags": ["market"], "price": "0",
+       "contact_name": "Mary Person", "contact_phone": "+254 733 222 333", "contact_email": "mary@example.test"},
+      {"id": "sj-bad", "name": "Broken Row Event", "starts_at": "not a date", "venue": "Nowhere"},
+      {"id": "sj-3", "name": "Pottery Workshop", "starts_at": "2026-12-15T14:00:00+03:00", "venue": "Sample Studio",
+       "tickets": "https://tickets.example.test/pottery", "host": "Clay Studio Collective", "tags": ["workshop"], "price": "2000"}
+    ]
+  }
+}

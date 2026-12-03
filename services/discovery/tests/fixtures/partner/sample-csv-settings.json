@@ -1,0 +1,18 @@
+{
+  "partner": "Sample Venue Group",
+  "format": "csv",
+  "location": "sample-events.csv",
+  "kind": "event",
+  "fields": {
+    "external_id": "event_id",
+    "title": "title",
+    "start": "start",
+    "end": "end",
+    "venue_name": "venue",
+    "address": "address",
+    "ticket_url": "link",
+    "organiser": "organiser",
+    "source_categories": "categories",
+    "is_free": "free"
+  }
+}

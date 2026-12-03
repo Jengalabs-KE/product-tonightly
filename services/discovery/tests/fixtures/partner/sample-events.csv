@@ -1,0 +1,5 @@
+event_id,title,start,end,venue,address,link,organiser,categories,free,contact_person,contact_phone,contact_email
+sc-1,Open Mic Evening,2026-12-10T18:30:00+03:00,2026-12-10T21:00:00+03:00,Sample Cafe,Cafe Street 3 Nairobi,https://tickets.example.test/openmic,Sample Cafe Ltd,"music,open mic",yes,Peter Example,0711 111 222,peter@example.test
+sc-2,Food Truck Friday,2026-12-11T12:00:00+03:00,,Sample Square,Square Road 4 Nairobi,,Food Truck Collective,food,no,Ann Example,+254 700 333 444,ann@example.test
+sc-bad,,2026-12-14T12:00:00+03:00,,Sample Hall,Hall Road 5,,,,,,,
+sc-3,Film Screening,2026-12-18T19:00:00+03:00,,Sample Cinema,Cinema Road 6 Nairobi,https://tickets.example.test/film,Sample Cinema Club,film,no,Sam Example,0799 555 666,sam@example.test

@@ -1,0 +1,6 @@
+{
+  "partner": "Sample Calendar Partner",
+  "format": "ical",
+  "location": "sample-events.ics",
+  "licence": "partner-feed-sample"
+}

@@ -1,0 +1,20 @@
+{
+  "partner": "Sample Arts Collective",
+  "format": "json",
+  "location": "sample-events.json",
+  "kind": "event",
+  "records_path": "data.events",
+  "licence": "partner-feed-sample",
+  "fields": {
+    "external_id": "id",
+    "title": "name",
+    "start": "starts_at",
+    "end": "ends_at",
+    "venue_name": "venue",
+    "address": "venue_address",
+    "ticket_url": "tickets",
+    "organiser": "host",
+    "source_categories": "tags",
+    "price_min": "price"
+  }
+}

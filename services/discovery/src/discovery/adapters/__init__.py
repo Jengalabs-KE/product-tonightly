@@ -5,6 +5,7 @@ from __future__ import annotations
 from .base import AdapterContext, BaseAdapter, CollectResult
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
+from .partner import PartnerFeedAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
 from .social_fbtt import FbPageConnectedAdapter, TikTokConnectedAdapter
 from .social_ig import IgBusinessDiscoveryAdapter, IgConnectedAdapter
@@ -17,6 +18,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "ical": FeedAdapter,  # iCal and RSS/Atom; the format is sniffed per feed
     "rss": FeedAdapter,
     "jsonld": JsonLdAdapter,
+    "partner": PartnerFeedAdapter,  # a partner feed (JSON, CSV or iCal) described by a settings file
     "vendor": VendorAdapter,
     "poster": PosterAdapter,
     "submissions": SubmissionsAdapter,
@@ -30,7 +32,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
-    "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
+    "PartnerFeedAdapter", "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
     "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "FbPageConnectedAdapter", "TikTokConnectedAdapter",
     "REGISTRY",
 ]

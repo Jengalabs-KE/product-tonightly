@@ -29,12 +29,8 @@ async function sql<T = Record<string, unknown>>(text: string, values: unknown[] 
 async function openCollection(page: Page) {
   await page.goto("/collections");
   await page.getByTestId("collection-row").and(page.locator(`[data-slug="${SLUG}"]`)).getByRole("link").first().click();
-<<<<<<< HEAD
   // The first visit compiles the page in `pnpm dev`; on a busy server that takes longer than 5 s.
   await expect(page.getByTestId("collection-title")).toBeVisible({ timeout: 45_000 });
-=======
-  await expect(page.getByTestId("collection-title")).toBeVisible();
->>>>>>> origin/main
 }
 
 async function search(page: Page, text: string) {
@@ -60,7 +56,6 @@ test("1. the founder loads the rules of the 12 collections", async ({ page }) =>
   await signIn(page, "founder");
   await page.goto("/collections");
   page.once("dialog", (d) => void d.accept());
-<<<<<<< HEAD
   const clickedAt = new Date(Date.now() - 2_000);
   await page.getByTestId("load-rules").getByRole("button").click();
   await expect(page.getByTestId("collection-row")).toHaveCount(12);
@@ -69,13 +64,6 @@ test("1. the founder loads the rules of the 12 collections", async ({ page }) =>
   await expect
     .poll(async () => (await sql(`select 1 from public.audit_log where action = 'admin.collection.define' and created_at > $1`, [clickedAt])).length, { timeout: 15_000 })
     .toBeGreaterThan(0);
-=======
-  await page.getByTestId("load-rules").getByRole("button").click();
-  await expect(page.getByTestId("collection-row")).toHaveCount(12);
-  await expect(page.getByTestId("collection-row").and(page.locator(`[data-slug="${SLUG}"]`))).toContainText("New this month");
-  const log = await sql(`select 1 from public.audit_log where action = 'admin.collection.define' and created_at > now() - interval '5 minutes'`);
-  expect(log.length).toBeGreaterThan(0);
->>>>>>> origin/main
 });
 
 test("2. the curator starts the collection; unchecked and stale venues are refused with their reason", async ({ page }) => {

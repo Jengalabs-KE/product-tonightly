@@ -32,7 +32,15 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo
 
-from .budget import BudgetedFetcher, CompanyBudget, SourceBudget, load_company_budget, month_spend, record_spend
+from .budget import (
+    BudgetedFetcher,
+    CompanyBudget,
+    SourceBudget,
+    load_company_budget,
+    local_reader_budget,
+    month_spend,
+    record_spend,
+)
 from .config import CityConfig, SourceConfig
 from .fetch import Fetcher, PoliteFetcher
 from .freshness import run_rechecks
@@ -41,6 +49,7 @@ from .monitor import (
     AlertBook,
     Notifier,
     breaker_states,
+    local_reader_alert,
     optout_violations,
     queue_overdue,
     source_empty_alert,
@@ -212,7 +221,7 @@ class Scheduler:
         night = force_night or self.cfg.night_of(now)
         if night is not None:
             step("night", lambda: self._night(night, force_night, out, src_breakers, city_breaker, company, raised))
-        out["model"] = step("model", lambda: self._flush_model())
+        out["model"] = step("model", lambda: self._flush_model(raised))
         out["rechecks"] = step("rechecks", lambda: self.recheck(self.clock()))
         sync = step("writer", lambda: self.writer.sync(self.clock(), self.optout))
         out["writer"] = sync.as_dict() if sync else None
@@ -239,13 +248,20 @@ class Scheduler:
         src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now, self._breaker_since())
         self._persist_breakers(src_breakers)
         company = load_company_budget(self.db, now.date(), zero_spend=self.city.zero_spend)
-        from .extract import Extractor
-
-        # Zero spend: no provider at all, so no model call can happen whatever key is set.
-        provider = None if self.city.zero_spend else self.provider
-        self.extractor = Extractor(self.store, provider, company, source_room=self.source_room)
+        self.extractor = self._make_extractor(company)
         self._budgets: dict[str, SourceBudget] = {}
         return src_breakers, city_breaker, company
+
+    def _make_extractor(self, company: CompanyBudget):
+        from .extract import Extractor, is_free_own_server
+
+        # Zero spend: no paid provider at all, so no paid model call can happen whatever key is set. The
+        # one provider that passes is the reader on our own server: it marks itself zero-cost and
+        # own-server, and its endpoint is this machine or a host we list as ours. Every other is dropped.
+        provider = self.provider
+        if self.city.zero_spend and not is_free_own_server(provider):
+            provider = None
+        return Extractor(self.store, provider, company, source_room=self.source_room)
 
     def source_room(self, source_id: str) -> int:
         """What a source may still spend now (micro-USD): the smaller of tonight's model budget and the
@@ -330,9 +346,22 @@ class Scheduler:
                                 (json.dumps(rep_json), self.city.id, night.isoformat()))
         return result
 
-    def _flush_model(self) -> dict[str, Any]:
-        """Send and collect model batches; each answer's cost goes on its source's latest run row."""
-        res = self.extractor.flush(self.clock(), self.city.tz)
+    def _flush_model(self, raised: list[Alert] | None = None) -> dict[str, Any]:
+        """Send and collect model batches; each answer's cost goes on its source's latest run row.
+
+        The reader on our own server gets tonight's page allowance first: inside the night window (by the
+        clock, whatever night a hand-run tick was asked for) it may send what is left of its nightly page
+        cap, counted from the rows; outside the window it sends nothing."""
+        now = self.clock()
+        if self.extractor.local:
+            night = self.cfg.night_of(now)
+            window = self.cfg.window_bounds(night, now) if night is not None else None
+            self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock)
+        res = self.extractor.flush(now, self.city.tz)
+        if self.extractor.local:
+            alert = local_reader_alert(self.city.id, self.alerts, res, now)
+            if alert and raised is not None:
+                raised.append(alert)
         for source_id, cost in self.extractor.cost_by_source.items():
             if cost:
                 self.db.execute(

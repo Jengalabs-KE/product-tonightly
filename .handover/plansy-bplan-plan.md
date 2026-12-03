@@ -18,6 +18,8 @@ Files changed: this file and the plan. Nothing else. No code, no installs, no se
 7. One queue: 58 `pex` rows (ids kept) and 132 new `pbp` rows (`pbp01` to `pbp141`; `pbp19` and `pbp122` to `pbp129` unused), in 6 waves.
 8. 47 decisions for Nilay; 11 already answered for now by sprint decision D20. Plus a "not verified" table.
 
+> **Changed after review round 1 (`plbplan-fix1`, see `.handover/plbplan-fix1.md`).** The plan now has 191 rows (133 `pbp`; `pbp19` is used) and **10** READY rows: `pbp03` `pbp04` `pbp05` `pbp08` `pbp09` `pbp10` `pbp11` `pex16` `pex18` `pex61`. `pbp01`, `pbp07` and `pbp12` wait for `pbp19`; `pbp02` waits for `pex03` clean; `pbp06` and `pbp16` are held for decision 4. The text below is the first draft's record and is left as it was written.
+
 ## READY rows (exactly 15)
 
 `pbp01` `pbp02` `pbp03` `pbp04` `pbp05` `pbp06` `pbp07` `pbp08` `pbp09` `pbp10` `pbp11` `pbp12` `pex16` `pex18` `pex61`

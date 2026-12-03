@@ -20,7 +20,7 @@ export default async function Claims() {
     <>
       <h1>Venue claims</h1>
       <p className="muted">
-        A claim is verified by a code to the listed number, a link from the venue&apos;s own site, or documents. Verifying makes an app claimant the venue&apos;s owner on Tonightly. The claimant&apos;s
+        A claim is verified by a code to the listed number, a link from the venue&apos;s own site, or documents. Verifying makes an app claimant the venue&apos;s owner on Plansy. The claimant&apos;s
         contact stays sealed; it is never shown here.
       </p>
       {pending.length === 0 ? (

@@ -18,7 +18,7 @@ const read = (p: string) => readFileSync(join(ADMIN, p), "utf8");
 const state = { roles: ["curator"] as StaffRole[], queue: [] as unknown[], spots: [] as unknown[], places: [] as unknown[] };
 
 vi.mock("next/link", () => ({ default: (p: { href: string; className?: string; children?: unknown }) => <a href={p.href} className={p.className}>{p.children as never}</a> }));
-vi.mock("next/navigation", () => ({ notFound: () => undefined, useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/queue", notFound: () => undefined, useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
 vi.mock("@/src/server/session.ts", () => ({
   requireStaff: async () => ({ userId: "u1", firstName: "Rehema", roles: state.roles, accessToken: "t", aal: "aal1" }),
 }));
@@ -40,14 +40,19 @@ function walk(dir: string, skip: Set<string>, out: string[] = []): string[] {
 }
 
 describe("the name", () => {
-  it("is Plansy admin: no 'Tonightly admin' is left in the app, its screens, titles or description", () => {
+  it("is Plansy: no visible 'Tonightly' is left in the app, its screens, titles or description", () => {
     const skip = new Set(["node_modules", ".next", "test", "test-results", "playwright-report", "shots", ".env.local"]);
-    const hits = walk(ADMIN, skip).filter((f) => /\.(tsx?|css|json|md)$/.test(f) && readFileSync(f, "utf8").includes("Tonightly admin"));
+    // Code names stay: @tonightly/ packages, tonightly.test fixture emails, tonightly.* settings and container names.
+    const allowed = /@tonightly\/|tonightly\.test|supabase_db_tonightly|tonightly\.source|tonightly\.admin_listing|TONIGHTLY_|product-tonightly/g;
+    const hits = walk(ADMIN, skip)
+      .filter((f) => /\.(tsx?|css)$/.test(f) && !/(^|\/)e2e\//.test(f.slice(ADMIN.length)))
+      .filter((f) => /tonightly/i.test(readFileSync(f, "utf8").replace(allowed, "")));
     expect(hits).toEqual([]);
     expect(read("app/layout.tsx")).toContain('default: "Plansy admin"');
     expect(read("app/(console)/layout.tsx")).toContain("Plansy admin");
     expect(read("app/sign-in/page.tsx")).toContain("<h1>Plansy admin</h1>");
     expect(JSON.parse(read("package.json")).description).toMatch(/^Plansy admin console/);
+    expect(read("src/components/QueueBench.tsx")).toContain("Hello, this is Plansy.");
   });
 });
 
@@ -60,10 +65,16 @@ describe("brand v2", () => {
     expect(layout).toContain('className="p2 p2-system"');
     expect(JSON.parse(read("package.json")).dependencies["@tonightly/ui-web"]).toBe("workspace:*");
     expect(css).toContain("body { background: var(--bg);");
-    expect(css).toMatch(/\.nav a\[aria-current="page"\] \{ background: var\(--primary\); color: var\(--on-primary\); \}/);
-    // The table header tint is a neutral surface token, not a brand colour.
-    expect(css).toMatch(/th \{[^}]*background: var\(--soft\)/);
-    expect(css).toContain("--soft: var(--surface-2)");
+    // Selected nav: soft fill, readable label, no solid pill.
+    expect(css).toMatch(/\.nav a\[aria-current="page"\] \{ background: var\(--primary-soft\); color: var\(--primary-text\); \}/);
+    // Table header: no tint. Rows 48, or 56 with a second line.
+    expect(css).toMatch(/th \{[^}]*background: none/);
+    expect(css).toMatch(/tbody tr \{ height: 48px; \}/);
+    expect(css).toMatch(/height: 56px/);
+    // Buttons are capsules with a 34 height; in tables the hit area grows to 44.
+    expect(css).toMatch(/\.p2 button, \.p2 \.button \{[^}]*border-radius: 999px[^}]*min-height: 34px/);
+    expect(css).toMatch(/\.p2 td button::after[^}]*inset: -5px 0/);
+    expect(css).toMatch(/\.p2 button\.ghost/);
   });
 
   it("has no v1 tokens import, no v1 Dusk mapping, no hand-copied hex colours and no own dark block", () => {
@@ -111,66 +122,89 @@ describe("sentence case", () => {
 const FULL: HomeCounts = {
   queueUrgent: 13, queueOpen: 70, takedownsOpen: [{ id: "t1", due_at: "", received_at: "", state: "received", subject: null, legal_notice: false }],
   reportsOpen: 3, appealsOpen: 0, claimsPending: 2, bookingsStuck: 3, breakersTripped: 2, pausesActive: 1,
+  sourcesPaused: 1, qualityDuplicates: 4, discoveryAlerts: 2,
 };
-const ZEROS: HomeCounts = { queueUrgent: 0, queueOpen: 0, takedownsOpen: [], reportsOpen: 0, appealsOpen: 0, claimsPending: 0, bookingsStuck: 0, breakersTripped: 0, pausesActive: 0 };
+const ZEROS: HomeCounts = {
+  queueUrgent: 0, queueOpen: 0, takedownsOpen: [], reportsOpen: 0, appealsOpen: 0, claimsPending: 0, bookingsStuck: 0, breakersTripped: 0, pausesActive: 0,
+  sourcesPaused: 0, qualityDuplicates: 0, discoveryAlerts: 0,
+};
 // What homeCounts returns for each role: a tile is undefined when the role may not read it.
 const MODERATOR: HomeCounts = { reportsOpen: 3, appealsOpen: 0 };
-const CURATOR: HomeCounts = { queueUrgent: 2, queueOpen: 9, takedownsOpen: [], claimsPending: 0 };
+const CURATOR: HomeCounts = {
+  queueUrgent: 2, queueOpen: 9, takedownsOpen: [], claimsPending: 0, sourcesPaused: 0, qualityDuplicates: 5, discoveryAlerts: 0,
+};
 
-describe("Today in groups", () => {
-  it("founder: three labelled groups holding all nine tiles", () => {
+describe("Today in three cards", () => {
+  it("founder: Needs a person, Data health, Bookings and agents, holding all twelve tiles", () => {
     const g = todayGroups(FULL);
-    expect(g.map((x) => x.title)).toEqual(["Checking and publishing", "Requests and reports", "Running the product"]);
-    expect(g.flatMap((x) => x.tiles)).toHaveLength(9);
+    expect(g.map((x) => x.title)).toEqual(["Needs a person", "Data health", "Bookings and agents"]);
+    expect(g.map((x) => x.tiles.length)).toEqual([6, 3, 3]);
+    expect(g[0]!.tiles.map((t) => t.href)).toEqual(["/queue", "/queue", "/claims", "/moderation", "/moderation", "/takedowns"]);
+    expect(g[1]!.tiles.map((t) => t.href)).toEqual(["/sources", "/quality", "/queue"]);
     expect(g.every((x) => !x.allZero)).toBe(true);
-    // The alert style is kept: the same tiles are marked as before.
     expect(g.flatMap((x) => x.tiles).filter((t) => t.alert).map((t) => t.label)).toEqual([
-      "Queue items starting within 48 hours", "Takedowns open (24-hour clock)", "Bookings needing the desk", "Cost breakers not OK today",
+      "Queue items starting within 48 hours", "Takedowns open (24-hour clock)", "Sources paused", "Open discovery alerts",
+      "Bookings needing the desk", "Cost breakers not OK today",
     ]);
   });
 
-  it("a limited role gets only its own groups: the moderator sees one, with no empty heading for the rest", () => {
+  it("a moderator sees one card, with no heading for the rest", () => {
     const g = todayGroups(MODERATOR);
-    expect(g.map((x) => x.id)).toEqual(["requests"]);
+    expect(g.map((x) => x.id)).toEqual(["needs"]);
     expect(g[0]!.tiles.map((t) => t.label)).toEqual(["Reports to decide", "Appeals"]);
     const html = renderToStaticMarkup(<TodayGroups counts={MODERATOR} />);
-    expect(html).toContain("Requests and reports");
-    expect(html).not.toContain("Checking and publishing");
-    expect(html).not.toContain("Running the product");
+    expect(html).toContain("Needs a person");
+    expect(html).not.toContain("Data health");
+    expect(html).not.toContain("Bookings and agents");
     expect((html.match(/<h2/g) ?? []).length).toBe(1);
   });
 
-  it("a curator sees two groups and only the tiles it may read", () => {
+  it("a curator sees two cards and only the tiles it may read", () => {
     const g = todayGroups(CURATOR);
-    expect(g.map((x) => x.id)).toEqual(["checking", "requests"]);
-    expect(g[0]!.tiles.map((t) => t.label)).toEqual(["Queue items starting within 48 hours", "Queue items open", "Venue claims waiting"]);
-    expect(g[1]!.tiles.map((t) => t.label)).toEqual(["Takedowns open (24-hour clock)"]);
+    expect(g.map((x) => x.id)).toEqual(["needs", "health"]);
+    expect(g[0]!.tiles.map((t) => t.label)).toEqual(["Queue items starting within 48 hours", "Queue items open", "Venue claims waiting", "Takedowns open (24-hour clock)"]);
+    expect(g[1]!.tiles.map((t) => t.label)).toEqual(["Sources paused", "Possible duplicate places", "Open discovery alerts"]);
   });
 
-  it("a role that reads nothing gets no groups", () => {
+  it("a role that reads nothing gets no cards", () => {
     expect(todayGroups({})).toEqual([]);
   });
 
-  it("all zeros: every group shows one calm line, not a row of zeros", () => {
+  it("all zeros: every card says All clear with a tick, not a row of zeros", () => {
     const g = todayGroups(ZEROS);
     expect(g).toHaveLength(3);
     for (const x of g) {
       expect(x.allZero).toBe(true);
-      expect(x.calm).toMatch(/^All (clear|quiet)\./);
+      expect(x.calm).toBe("All clear");
     }
     const html = renderToStaticMarkup(<TodayGroups counts={ZEROS} />);
     expect(html).not.toContain('class="tile');
     expect((html.match(/data-testid="today-calm-/g) ?? []).length).toBe(3);
-    expect(html).toContain("All clear. Nothing is waiting to be checked.");
+    expect((html.match(/class="tick"/g) ?? []).length).toBe(3);
+    expect(html).toContain("All clear");
   });
 
-  it("one group can be calm while another has work; zero tiles beside real work are quiet, and alerts stay red", () => {
+  it("'All clear' counts only the tiles the role can read; zeros beside real work stay quiet, alerts stay red", () => {
+    // A moderator with nothing open: one card, all clear, although other cards' tiles are hidden.
+    const calm = todayGroups({ reportsOpen: 0, appealsOpen: 0 });
+    expect(calm).toHaveLength(1);
+    expect(calm[0]!.allZero).toBe(true);
     const html = renderToStaticMarkup(<TodayGroups counts={{ ...ZEROS, queueUrgent: 4, queueOpen: 0 }} />);
-    expect(html).toContain('data-testid="today-calm-requests"');
+    expect(html).not.toContain('data-testid="today-calm-needs"');
+    expect(html).toContain('data-testid="today-calm-health"');
     expect(html).toContain('data-testid="today-calm-running"');
-    expect(html).not.toContain('data-testid="today-calm-checking"');
     expect(html).toContain('class="tile alert"');
     expect(html).toContain('class="tile zero"');
+  });
+});
+
+describe("sidebar", () => {
+  it("shows no screen codes (X1 to X11), keeps the badge counts", async () => {
+    const { Nav } = await import("../../src/components/Nav.tsx");
+    const html = renderToStaticMarkup(<Nav screens={["home", "queue", "places", "sources"]} badges={{ queue: 7 }} />);
+    expect(html).not.toMatch(/\bX\d{1,2}\b/);
+    expect(html).toContain('<span class="badge warn">7</span>');
+    expect(html).toContain("Verification queue");
   });
 });
 
@@ -186,7 +220,7 @@ describe("empty tables and lists", () => {
     }
   });
 
-  it("Today: every group has a calm line (tested above); the takedown clocks table is only drawn with rows", () => {
+  it("Today: every card has an All clear line (tested above); the takedown clocks table is only drawn with rows", () => {
     const page = read("app/(console)/page.tsx");
     expect(page).toContain("c.takedownsOpen.length > 0");
   });
@@ -212,12 +246,15 @@ describe("empty tables and lists", () => {
     expect(css).toMatch(/\.inline-form \.field\.check label \{[^}]*white-space: nowrap/);
   });
 
-  it("places: before a search it says to search; after one with no result it says to try again", async () => {
+  it("places: with no filter it lists the recent places; with no result after a search it says to try again", async () => {
     const { default: Places } = await import("@/app/(console)/places/page.tsx");
+    state.places = [{ id: "p1", name: "Made-up Cafe", category: "cafe", address: null, status: "verified", listing_status: "live", last_verified: null, is_claimed: false }];
+    const recent = renderToStaticMarkup(await Places({ searchParams: Promise.resolve({}) }));
+    expect(recent).toContain("Made-up Cafe");
+    expect(recent).toContain("edited most recently");
     state.places = [];
     const first = renderToStaticMarkup(await Places({ searchParams: Promise.resolve({}) }));
     expect(first).toContain(EMPTY.placesBeforeSearch);
-    expect(first).toMatch(/Search by name/);
     const none = renderToStaticMarkup(await Places({ searchParams: Promise.resolve({ q: "zzz" }) }));
     expect(none).toContain(EMPTY.placesNoMatch);
     expect(none).not.toContain(EMPTY.placesBeforeSearch);

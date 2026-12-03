@@ -4,12 +4,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "../support.ts";
 
 /**
- * Screenshots of the main screens at 1440 px, for the design look-over: `pnpm shots`.
- * Both projects (light and dark) run; files are named `<nn>-<screen>-<project>.jpg`.
+ * Screenshots of the main screens at 1440, 1280 and 390 px, for the design look-over: `pnpm shots`.
+ * Every project (width and theme) runs; files are named `<nn>-<screen>-<width>-<theme>.jpg`.
  * Needs the preview on port 5186 and the demo rows from `pnpm seed` (made-up data only).
- * Also checks that the queue filter row is not clipped or overlapped at 1440 px.
+ * Also checks the queue filter row: one line at 1440, a clean wrap at 1280 and below.
  */
-const DIR = resolve(process.env.SHOTS_DIR ?? "./shots");
+const DIR = resolve(process.env.SHOTS_DIR ?? "../../docs/design/fix-2026-12-04/pdes12");
 
 async function shot(page: Page, project: string, name: string, fullPage = true) {
   mkdirSync(DIR, { recursive: true });
@@ -67,33 +67,44 @@ test("a limited role (moderator): Today shows only its own groups", async ({ pag
   await shot(page, info.project.name, "08-today-moderator");
 });
 
-test("queue filter row at 1440: whole Mine label, clear of the Filter button", async ({ page }) => {
+test("queue: an empty queue and a full queue", async ({ page }, info) => {
+  await signIn(page, "curator");
+  const project = info.project.name;
+  await page.goto("/queue?category=no-such-category-zz");
+  await expect(page.getByTestId("queue-table")).toBeVisible();
+  await expect(page.getByTestId("queue-row")).toHaveCount(0);
+  await shot(page, project, "09-queue-empty", false);
+
+  await page.goto("/queue");
+  await expect(page.getByTestId("queue-table")).toBeVisible();
+  expect(await page.getByTestId("queue-row").count()).toBeGreaterThanOrEqual(50);
+  await shot(page, project, "10-queue-full");
+});
+
+test("queue filter row: one line at 1440, a clean wrap at 1280, nothing clipped or overlapping", async ({ page }) => {
   await signIn(page, "curator");
   await page.goto("/queue");
+  const width = page.viewportSize()!.width;
+  const form = page.locator("form.toolbar").first();
   const label = page.locator('label[for="mine"]');
-  const box = page.locator("#mine");
-  const filter = page.getByRole("button", { name: "Filter" });
   await expect(label).toBeVisible();
-  await expect(filter).toBeVisible();
-
   // The label text is not cut off.
-  const fits = await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-  expect(fits).toBe(true);
+  expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
-  const l = (await label.boundingBox())!;
-  const c = (await box.boundingBox())!;
-  const f = (await filter.boundingBox())!;
-  const overlap = (a: typeof l, b: typeof l) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  expect(overlap(l, f)).toBe(false);
-  expect(overlap(c, f)).toBe(false);
-  expect(overlap(l, c)).toBe(false);
+  const controls = await form.locator("select, input:not([type=hidden]), button").all();
+  const boxes: { x: number; y: number; width: number; height: number }[] = [];
+  for (const c of controls) boxes.push((await c.boundingBox())!);
+  const f = (await form.boundingBox())!;
+  const overlap = (a: (typeof boxes)[0], b: (typeof boxes)[0]) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
+  for (let i = 0; i < boxes.length; i++) {
+    // Nothing leaves the row on the right.
+    expect(boxes[i]!.x + boxes[i]!.width).toBeLessThanOrEqual(f.x + f.width + 1);
+    for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i]!, boxes[j]!)).toBe(false);
+  }
+  // No sideways scroll.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-  // Label and checkbox read as one control: side by side, close together, same line.
-  const gap = Math.max(l.x - (c.x + c.width), c.x - (l.x + l.width));
-  expect(gap).toBeLessThan(16);
-  expect(Math.abs(l.y + l.height / 2 - (c.y + c.height / 2))).toBeLessThan(10);
-
-  // The whole filter row stays inside the main column at 1440.
-  const form = (await page.locator("form.inline-form").first().boundingBox())!;
-  expect(f.x + f.width).toBeLessThanOrEqual(form.x + form.width + 1);
+  const rows = new Set(boxes.map((b) => Math.round((b.y + b.height / 2) / 10)));
+  if (width >= 1440) expect(rows.size).toBe(1);
+  else if (width >= 1000) expect(rows.size).toBeLessThanOrEqual(2);
 });

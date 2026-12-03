@@ -34,7 +34,7 @@ a:hover { text-decoration: underline; }
 .p2 h1 { font-size: 22px; }
 .p2 h2 { font-size: 17px; margin-top: 20px; }
 /* Sub-heads stay in sentence case: no capitals, no tracking. */
-.p2 h3 { font-size: 14px; font-weight: 600; color: var(--muted); }
+.p2 h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
 .p2 p { margin: 0 0 8px; }
 code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); font-size: 12px; }
 
@@ -44,7 +44,7 @@ code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); fon
 .nav .who { color: var(--muted); font-size: 12px; padding: 0 8px 14px; }
 .nav a { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; color: var(--ink); }
 .nav a:hover { background: var(--soft); text-decoration: none; }
-.nav a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
+.nav a[aria-current="page"] { background: var(--primary-soft); color: var(--primary-text); }
 .nav .code { color: var(--muted); font-size: 11px; }
 .nav a[aria-current="page"] .code { color: inherit; }
 .nav form { margin-top: 16px; padding: 0 8px; }
@@ -68,6 +68,12 @@ code, .mono { font-family: var(--font-family-mono, ui-monospace, monospace); fon
 .tile .l { color: var(--muted); font-size: 12px; }
 .tile.zero .n { color: var(--muted); font-weight: 600; }
 .tile.alert { border-color: var(--bad); }
+.today-cards { display: grid; gap: 16px; margin: 12px 0 8px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.p2 .today-card h2 { margin-top: 0; }
+.today-card .tiles { margin-bottom: 0; }
+.all-clear { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 0; }
+.all-clear .tick { color: var(--success); font-weight: 700; }
 
 /* Empty tables and lists: one muted line that says what is empty and what comes next. */
 .empty-line { color: var(--muted); }
@@ -76,8 +82,11 @@ p.empty-line { background: var(--panel); border: 1px solid var(--line); border-r
 tbody tr.empty-row:hover { background: transparent; }
 
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--soft); white-space: nowrap; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* No header fill: 12 semibold muted sentence case. Rows are 48 tall (56 with a second line). */
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: none; white-space: nowrap; }
+tbody tr { height: 48px; }
+tbody tr:has(td .small, td br, td .sub) { height: 56px; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--soft); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -103,8 +112,15 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 /* Secondary buttons are a neutral fill; the one primary action on a screen is Cobalt. */
 .p2 button, .p2 .button {
   font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--soft); color: var(--ink);
-  border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  border-radius: 999px; padding: 6px 14px; min-height: 34px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  position: relative;
 }
+/* Small buttons in tables are 34 tall with a 44 hit area. */
+.p2 td button, .p2 td .button { min-height: 34px; }
+.p2 td button::after, .p2 td .button::after { content: ""; position: absolute; inset: -5px 0; }
+/* Quiet toolbar actions. */
+.p2 button.ghost, .p2 .button.ghost { background: transparent; border-color: transparent; color: var(--primary-text); }
+.p2 button.ghost:hover, .p2 .button.ghost:hover { background: var(--primary-soft); border-color: transparent; }
 .p2 .button:hover { text-decoration: none; }
 .p2 button:hover, .p2 .button:hover { border-color: var(--primary); }
 .p2 button.primary, .p2 .button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
@@ -113,6 +129,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 .field { margin-bottom: 8px; }
 .inline-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .inline-form .field { margin: 0; min-width: 160px; flex: 1; }
+/* The queue filter row: one toolbar that wraps. 200 wide, 40 tall, 12 gaps. */
+.inline-form.toolbar { gap: 12px; }
+.inline-form.toolbar .field { flex: 0 0 200px; min-width: 0; }
+.inline-form.toolbar input:not([type="checkbox"]), .inline-form.toolbar select { height: 40px; }
+.inline-form.toolbar .field.check { flex: none; min-height: 40px; }
 /* A checkbox and its label read as one control: side by side, as tall as the inputs next to
    them, never shrunk below the width of the label. */
 .inline-form .field.check { display: flex; align-items: center; gap: 6px; flex: none; min-width: 0; min-height: 33px; }

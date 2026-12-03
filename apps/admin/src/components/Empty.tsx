@@ -11,7 +11,7 @@ export const EMPTY = {
   spotChecks: "No spot checks waiting. A random 5% of what is published automatically is sampled each day, and new ones appear here.",
   alerts: "No open alerts. One appears here when the nightly finder hits a problem, and closes itself when the cause is gone.",
   nights: "No night reports yet. The first appears after the nightly finder has run.",
-  placesBeforeSearch: "Search by name to see places. Pick a listing status to browse hidden or removed ones.",
+  placesBeforeSearch: "No places have been added yet. They appear here, newest edit first, once a source loads some.",
   placesNoMatch: "No place matches. Try fewer letters, or set the listing to Any.",
   placeHistory: "No changes yet. Each change to this place is recorded here.",
   placeMerges: "No merges. A merge or a split of this record is listed here.",

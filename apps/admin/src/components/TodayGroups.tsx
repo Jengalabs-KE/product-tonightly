@@ -2,15 +2,18 @@ import Link from "next/link";
 import type { HomeCounts } from "../server/data.ts";
 import { todayGroups } from "./today-groups.ts";
 
-/** The labelled groups of tiles on Today. */
+/** The three cards on Today. */
 export function TodayGroups({ counts }: { counts: HomeCounts }) {
   return (
-    <>
+    <div className="today-cards">
       {todayGroups(counts).map((g) => (
-        <section key={g.id} aria-labelledby={`today-${g.id}`} data-testid={`today-group-${g.id}`}>
+        <section key={g.id} className="card today-card" aria-labelledby={`today-${g.id}`} data-testid={`today-group-${g.id}`}>
           <h2 id={`today-${g.id}`}>{g.title}</h2>
           {g.allZero ? (
-            <p className="empty-line" data-testid={`today-calm-${g.id}`}>
+            <p className="all-clear" data-testid={`today-calm-${g.id}`}>
+              <span className="tick" aria-hidden="true">
+                ✓
+              </span>
               {g.calm}
             </p>
           ) : (
@@ -25,6 +28,6 @@ export function TodayGroups({ counts }: { counts: HomeCounts }) {
           )}
         </section>
       ))}
-    </>
+    </div>
   );
 }

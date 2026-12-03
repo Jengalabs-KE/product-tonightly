@@ -24,8 +24,8 @@ type Plan = {
   guests: Map<string, Guest>; // key: token hash
 };
 
-/** In or out can be said until the night; votes only while the plan is open. */
-const takesPeople = (s: PlanStatus): boolean => s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
+/** In, out, a name and joining follow the API: only while the plan is gathering or voting (a decided plan answers 409 plan_closed). */
+const takesPeople = (s: PlanStatus): boolean => isOpenStatus(s);
 
 const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 
@@ -43,7 +43,7 @@ function seedWorld(): Map<string, Plan> {
       places: [SAFFRON, LANTERN, KIKO], seeds: { [SAFFRON.id]: { in: 2, maybe: 1, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 1, pass: 1 }, [KIKO.id]: { in: 0, maybe: 0, pass: 2 } }, members: ["Wanjiru", "Brian", "Achieng"], winnerId: null }),
     mk({ code: "LOCKEDPLAN", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 4, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: SAFFRON.id }),
-    mk({ code: "RSVPNIGHT", status: "locked", mode: "simple", shape: "rsvp", title: "Sunday brunch", area: "Karen", organiser: "Kamau", window: { start: "2026-12-06T08:00:00Z", end: "2026-12-06T11:00:00Z" }, cutoff: null,
+    mk({ code: "RSVPNIGHT", status: "gathering", mode: "simple", shape: "rsvp", title: "Sunday brunch", area: "Karen", organiser: "Kamau", window: { start: "2026-12-06T08:00:00Z", end: "2026-12-06T11:00:00Z" }, cutoff: null,
       places: [{ id: "p-thornhill", name: "Thornhill Gardens", meta: "Brunch · KSh 1,500" }], seeds: {}, members: ["Kamau", "Imani"], winnerId: "p-thornhill" }),
   ];
   return new Map(plans.map((p) => [p.code, p]));
@@ -54,6 +54,11 @@ const world = (): Map<string, Plan> => (G.__guestPlanMock ??= seedWorld());
 /** Tests start each case from the seed. */
 export function resetMock(): void {
   G.__guestPlanMock = seedWorld();
+}
+/** Tests move a plan on (the organiser locks it after a guest has joined). */
+export function setMockStatus(code: string, status: PlanStatus): void {
+  const plan = world().get(code);
+  if (plan) plan.status = status;
 }
 
 function find(code: string, token: string | null): Outcome<{ plan: Plan; guest: Guest | null }> {
@@ -154,6 +159,7 @@ export function mockBackend(): GuestBackend {
       if (!f.ok) return f;
       const { plan, guest } = f.value;
       if (!guest) return fail("bad_token");
+      if (!takesPeople(plan.status)) return fail("closed");
       const name = cleanFirstName(firstName);
       if (!name) return fail("bad_request", "Type a first name, up to 40 characters.");
       guest.name = name;

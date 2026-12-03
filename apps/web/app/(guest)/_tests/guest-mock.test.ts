@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { isGuestCard, type GuestCard } from "../_lib/guest/contract";
-import { mockBackend, resetMock } from "../_lib/guest/mock";
+import { mockBackend, resetMock, setMockStatus } from "../_lib/guest/mock";
 
 const be = mockBackend();
 const card = async (code: string, token: string | null = null): Promise<GuestCard> => {
@@ -102,15 +102,28 @@ describe("voting without signing up", () => {
     expect(out.ok && out.value.options[0]!.counts?.in).toBe(3);
     expect(out.ok && out.value.inCount).toBe(4);
   });
-  it("takes no votes on a locked plan but still takes in or out; refuses an RSVP plan's votes (it has no options)", async () => {
-    const { token } = await join("LOCKEDPLAN");
-    expect(await be.vote("LOCKEDPLAN", token, "p-saffron", "in")).toMatchObject({ ok: false, reason: "closed" });
-    const a = await be.answer("LOCKEDPLAN", token, "in");
-    expect(a.ok && a.value.you?.state).toBe("in");
+  it("a locked plan takes no votes, no in or out and no new guest (as the API: 409 plan_closed); an RSVP plan takes in or out but no votes", async () => {
+    expect(await be.join("LOCKEDPLAN", null)).toMatchObject({ ok: false, reason: "closed" });
     const r = await join("RSVPNIGHT");
-    // RSVP plans are locked from the start: no votes, whatever the value.
-    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, reason: "closed" });
+    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, reason: "bad_request" });
+    const a = await be.answer("RSVPNIGHT", r.token, "out");
+    expect(a.ok && a.value.you?.state).toBe("out");
     expect(r.card.options).toEqual([]);
+  });
+  it("a guest who joined before the plan was decided gets plan_closed for in, out, a vote and a name on a locked, booking or booked plan", async () => {
+    for (const status of ["locked", "booking", "booked"] as const) {
+      resetMock();
+      const { token } = await join("FRIDINNER");
+      await be.answer("FRIDINNER", token, "in");
+      setMockStatus("FRIDINNER", status);
+      expect(await be.answer("FRIDINNER", token, "out")).toMatchObject({ ok: false, reason: "closed", message: "This plan is locked, so votes are closed." });
+      expect(await be.answer("FRIDINNER", token, "in")).toMatchObject({ ok: false, reason: "closed" });
+      expect(await be.vote("FRIDINNER", token, "p-saffron", "in")).toMatchObject({ ok: false, reason: "closed" });
+      expect(await be.rename("FRIDINNER", token, "Brian")).toMatchObject({ ok: false, reason: "closed" });
+      expect(await be.join("FRIDINNER", null)).toMatchObject({ ok: false, reason: "closed" });
+      // Nothing changed: the guest is still in, and can still read the card.
+      expect((await card("FRIDINNER", token)).you?.state).toBe("in");
+    }
   });
 });
 

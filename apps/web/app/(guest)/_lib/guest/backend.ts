@@ -31,6 +31,24 @@ export function apiBase(): string | null {
 
 type Fetch = typeof fetch;
 
+/**
+ * Who is this guest, for the API's rate limit? This site's server calls the API for every guest, so
+ * without this all guests share one address. Sent only when GUEST_GATEWAY_SECRET is set (the API trusts
+ * it only with the same secret). Outside a request (tests, scripts) there is no address to send.
+ */
+export async function siteHeaders(): Promise<Record<string, string>> {
+  const secret = process.env.GUEST_GATEWAY_SECRET;
+  if (!secret) return {};
+  try {
+    const h = await (await import("next/headers")).headers();
+    // Our host's proxy appends the address it saw; anything to its left was written by the caller.
+    const ip = h.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+    return ip ? { "x-guest-gateway": secret, "x-guest-client-ip": ip } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function send(
   f: Fetch,
   code: string,
@@ -51,6 +69,7 @@ async function send(
       method,
       headers: {
         accept: "application/json",
+        ...(await siteHeaders()),
         ...(token ? { "x-guest-token": token } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
@@ -72,6 +91,10 @@ async function send(
     console.warn(`guest page: the API has no guest route for ${method} /guest/plans/:code${path} (HTTP ${res.status}); falling back to the phone-and-code page`);
     return fail("unsupported");
   }
+  // A refusal with a code the page does not map (a 409 `conflict`, say): show the API's own reason.
+  // A 5xx is an outage, not a reason: it keeps our own words.
+  const apiMessage = json?.error?.message;
+  if (res.status < 500 && typeof apiMessage === "string" && apiMessage.trim()) return fail("unavailable", apiMessage.trim().slice(0, 300));
   return fail("unavailable");
 }
 

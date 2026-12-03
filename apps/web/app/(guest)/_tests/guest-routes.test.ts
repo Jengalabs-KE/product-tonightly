@@ -134,9 +134,8 @@ describe("what the routes refuse", () => {
     expect((await PUT(req("PUT", {}), ctx("OPENVOTE1", "delete"))).status).toBe(404);
     expect((await POST(req("POST", {}), ctx("OPENVOTE1", "vote"))).status).toBe(404);
   });
-  it("votes on a locked plan", async () => {
-    await POST(req("POST", {}), ctx("LOCKEDPLAN", "join"));
-    const res = await PUT(req("PUT", { pitchId: "p-saffron", value: "in" }), ctx("LOCKEDPLAN", "vote"));
+  it("a locked plan refuses a new guest (as the API does: 409 plan_closed)", async () => {
+    const res = await POST(req("POST", {}), ctx("LOCKEDPLAN", "join"));
     expect(res.status).toBe(409);
     expect((await read(res)).error?.code).toBe("plan_closed");
   });

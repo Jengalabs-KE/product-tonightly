@@ -11,13 +11,14 @@ const FIRST = { pitchId: ID(1), name: "Test Kitchen One", meta: "Grill · KSh 2,
 const SECOND = { pitchId: ID(2), name: "Test Garden Two", meta: "Garden bar · KSh 1,200" };
 const WIN = { start: "2026-12-04T17:00:00.000Z", end: "2026-12-04T20:00:00.000Z" };
 
-const PLANS = {
+const seedPlans = () => ({
   REALROUTE1: { status: "voting", mode: "simple", places: [FIRST, SECOND], seeded: 2 },
   REALLOCKED: { status: "locked", mode: "simple", places: [FIRST, SECOND], seeded: 3, winner: FIRST },
   REALFULL01: { status: "voting", mode: "simple", places: [FIRST, SECOND], seeded: 2, full: true },
   // REALOFF001 and any other code: no such link (404 link_gone), like a link switched off.
-};
+});
 
+let PLANS = seedPlans();
 let calls = [];
 let guests = new Map(); // `${code}:${tokenHash}` -> { name, state, pick }
 const hash = (t) => createHash("sha256").update(t).digest("hex");
@@ -46,7 +47,15 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
   if (url.pathname === "/__ping") return send(res, 200, { ok: true });
   if (url.pathname === "/__calls") return send(res, 200, calls);
-  if (url.pathname === "/__reset") { calls = []; guests = new Map(); return send(res, 200, { ok: true }); }
+  if (url.pathname === "/__reset") { calls = []; guests = new Map(); PLANS = seedPlans(); return send(res, 200, { ok: true }); }
+  // The organiser locks a plan after guests joined (tests only): /__lock?code=REALROUTE1
+  if (url.pathname === "/__lock") {
+    const p = PLANS[url.searchParams.get("code") ?? ""];
+    if (!p) return error(res, 404, "not_found");
+    p.status = "locked";
+    p.winner = FIRST;
+    return send(res, 200, { ok: true });
+  }
   const m = /^\/guest\/plans\/([A-Za-z0-9_-]{6,16})(?:\/(join|vote|answer|name))?$/.exec(url.pathname);
   if (!m) return error(res, 404, "not_found");
   const [, code, action] = m;
@@ -73,7 +82,7 @@ createServer(async (req, res) => {
     return send(res, 201, { token: t, card: cardOf(code, plan, guest) });
   }
   if (!g) return error(res, 401, "guest_token_invalid");
-  if (!open && action !== "answer") return error(res, 409, "plan_closed");
+  if (!open) return error(res, 409, "plan_closed");
   if (action === "vote" && req.method === "PUT") {
     if (!plan.places.some((p) => p.pitchId === body?.pitchId)) return error(res, 400, "bad_request");
     g.pick = body.value === "in" ? body.pitchId : null;

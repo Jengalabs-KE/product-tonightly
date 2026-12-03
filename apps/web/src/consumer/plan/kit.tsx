@@ -180,7 +180,7 @@ export function SegmentedControl({ options, value, onChange, label }: { options:
 /* ---------------- notes and states ---------------- */
 
 export type NoticeTone = "warning" | "success" | "dusk" | "plain" | "error";
-const NOTICE_ICON: Record<NoticeTone, IconName> = { warning: "info", success: "check", dusk: "info", plain: "info", error: "info" };
+const NOTICE_ICON: Record<NoticeTone, IconName> = { warning: "info", success: "seal-check", dusk: "info", plain: "info", error: "info" };
 
 export function Notice({ tone = "plain", children }: { tone?: NoticeTone; children: ReactNode }) {
   return (

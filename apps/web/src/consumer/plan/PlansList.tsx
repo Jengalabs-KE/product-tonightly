@@ -56,7 +56,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
         </span>
         <span className="plw-tags">
           {closes ? <Tag kind="neutral" icon="hourglass-medium">{closes}</Tag> : null}
-          <Tag kind={p.status === "cancelled" || p.status === "expired" ? "neutral" : "new"} icon={p.status === "locked" || p.status === "booked" ? "check" : undefined}>{STATUS_TEXT[p.status]}</Tag>
+          <Tag kind={p.status === "cancelled" || p.status === "expired" ? "neutral" : "new"} icon={p.status === "locked" || p.status === "booked" ? "calendar-check" : undefined}>{STATUS_TEXT[p.status]}</Tag>
         </span>
         <span className="c-muted"><Icon name="caret-right" size={16} /></span>
       </Link>

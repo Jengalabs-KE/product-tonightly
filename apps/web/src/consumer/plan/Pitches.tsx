@@ -221,7 +221,7 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched, initial }: { pla
                   <span className="t-label plw-block">{p.name}</span>
                   <span className="t-footnote c-muted">{joinMeta([kindLabel(p.category, p.subcategory), money(p.pricePerHeadMinor, p.currency)])}</span>
                 </span>
-                {pitched.has(p.id) ? <Tag icon="check">Already pitched</Tag> : <ActionButton kind="tinted" size="sm" onClick={() => void pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</ActionButton>}
+                {pitched.has(p.id) ? <Tag>Already pitched</Tag> : <ActionButton kind="tinted" size="sm" onClick={() => void pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</ActionButton>}
               </div>
             ))}
           </GroupedList>

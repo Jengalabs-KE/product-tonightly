@@ -116,7 +116,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const waIsMain = canBook && !!wa;
 
   return (
-    <div className="plw-stack">
+    <div className="plw-sections">
       <section className="plw-itson" aria-labelledby="itson-h">
         <div className="plw-itson-head">
           <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>

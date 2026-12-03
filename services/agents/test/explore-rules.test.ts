@@ -143,6 +143,49 @@ describe('things to do', () => {
   });
 });
 
+describe('"kesho kutwa" is the day after tomorrow', () => {
+  it('is the date two days on, with no daytime part, in a rules parse', () => {
+    const r = ask('sherehe kesho kutwa');
+    expect(r.window).toBe('day');
+    expect(r.date).toBe('2026-12-05');
+    expect(r.dayParts).toBeUndefined();
+    expect(ask('sherehe keshokutwa').date).toBe('2026-12-05');
+  });
+
+  it('keeps a real part of day: "kesho kutwa jioni"', () => {
+    const r = ask('sherehe kesho kutwa jioni');
+    expect(r.date).toBe('2026-12-05');
+    expect(r.dayParts).toEqual(['evening']);
+  });
+
+  it('"kesho" alone is still tomorrow', () => {
+    const r = ask('sherehe kesho');
+    expect(r.window).toBe('tomorrow');
+    expect(r.date).toBeUndefined();
+  });
+
+  it('bare "kutwa" adds no part of the day', () => {
+    expect(ruleParse('sherehe kutwa').when?.partOfDay).toBeUndefined();
+    expect(ruleParse('sherehe mchana kutwa').when?.partOfDay).toBe('day');
+  });
+
+  it('is fixed on a model parse that read it as tomorrow, and adds no daytime part', () => {
+    const model = { ...ruleParse('sherehe kesho'), when: { kind: 'tomorrow' as const } };
+    const q = withExploreWords(model, 'sherehe kesho kutwa');
+    expect(q.when?.partOfDay).toBeUndefined();
+    const r = toExploreRequest(q, NOW, NAIROBI, { city: 'Nairobi' });
+    expect(r.window).toBe('day');
+    expect(r.date).toBe('2026-12-05');
+    expect(r.dayParts).toBeUndefined();
+  });
+
+  it('leaves a model parse that already has the right date alone', () => {
+    const model = { ...ruleParse('sherehe'), when: { kind: 'date' as const, date: '2026-12-05' } };
+    const q = withExploreWords(model, 'sherehe kesho kutwa');
+    expect(q.when).toEqual({ kind: 'date', date: '2026-12-05' });
+  });
+});
+
 describe('the Explore words are added to a parse that lacks them', () => {
   // A model's parse knows the day and the part of day, not the newer fields.
   const text = 'something to do Saturday afternoon with kids, outdoors, under 1,500';

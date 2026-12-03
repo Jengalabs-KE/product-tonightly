@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ICON_NAMES, PHOSPHOR } from "@tonightly/ui-web";
 import { TABS } from "@tonightly/ui-web/v2";
 import { ASK_TILLY, BOTTOM_TABS, NAV_ITEMS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
 
@@ -140,6 +141,86 @@ describe("the Ask Tilly item", () => {
     expect(topBarCurrent("/me")).toBe("me");
     expect(topBarCurrent("/asking")).toBeNull();
     expect(topBarCurrent("/nowhere")).toBeNull();
+  });
+});
+
+/** Every consumer source file that ships to users: no tests, no browser specs. Paths are from this folder. */
+function consumerSources(folder = ".."): string[] {
+  return readdirSync(file(folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) return ["test", "e2e", "node_modules"].includes(entry.name) ? [] : consumerSources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+/** What a file takes from the newer kit and keeps in the page: type-only imports cost nothing and are left out. */
+function v2ValueImports(src: string): string[] {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const names: string[] = [];
+  for (const m of code.matchAll(/import\s+(type\s+)?([^;]*?)\s+from\s+["']@tonightly\/ui-web\/v2["']/g)) {
+    if (m[1]) continue;
+    const clause = m[2]!;
+    const braces = /\{([\s\S]*)\}/.exec(clause)?.[1];
+    const outside = clause.replace(/\{[\s\S]*\}/, "").split(",").map((s) => s.trim()).filter(Boolean);
+    names.push(...outside.map((s) => (s.startsWith("*") ? "*" : "default")));
+    for (const part of (braces ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+      if (!part.startsWith("type ")) names.push(part.split(/\s+as\s+/)[0]!);
+    }
+  }
+  if (/import\(\s*["']@tonightly\/ui-web\/v2["']\s*\)|require\(\s*["']@tonightly\/ui-web\/v2["']\s*\)|export\s+\*\s+from\s+["']@tonightly\/ui-web\/v2["']/.test(code)) names.push("*");
+  for (const m of code.matchAll(/export\s+\{([^}]*)\}\s+from\s+["']@tonightly\/ui-web\/v2["']/g)) {
+    names.push(...m[1]!.split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("type ")).map((s) => s.split(/\s+as\s+/)[0]!));
+  }
+  return names;
+}
+
+describe("the shell does not ship the newer kit's icon map", () => {
+  const HEAVY = ["Icon", "ICONS", "*", "default"];
+
+  it("reads imports the way the check needs", () => {
+    expect(v2ValueImports('import { Icon as KitIcon } from "@tonightly/ui-web/v2";')).toEqual(["Icon"]);
+    expect(v2ValueImports('import { TABS, type IconName, type TabKey } from "@tonightly/ui-web/v2";')).toEqual(["TABS"]);
+    expect(v2ValueImports('import type { IconName } from "@tonightly/ui-web/v2";')).toEqual([]);
+    expect(v2ValueImports('import * as kit from "@tonightly/ui-web/v2";')).toEqual(["*"]);
+    expect(v2ValueImports('import {\n  TABS,\n  Icon,\n} from "@tonightly/ui-web/v2";')).toEqual(["TABS", "Icon"]);
+    expect(v2ValueImports('const kit = await import("@tonightly/ui-web/v2");')).toEqual(["*"]);
+    expect(v2ValueImports('export { Icon } from "@tonightly/ui-web/v2";')).toEqual(["Icon"]);
+    expect(v2ValueImports('// import { Icon } from "@tonightly/ui-web/v2";\nimport { Icon } from "@tonightly/ui-web";')).toEqual([]);
+  });
+  it("finds the consumer's files, Nav.tsx among them, and no test", () => {
+    const sources = consumerSources();
+    expect(sources).toContain("../components/Nav.tsx");
+    expect(sources).toContain("../lib/nav.ts");
+    expect(sources.filter((p) => /\/(test|e2e)\/|\.(test|spec)\./.test(p))).toEqual([]);
+  });
+  it("has no consumer file that imports Icon, the icon map or the whole kit from the newer kit", () => {
+    const offenders = consumerSources().flatMap((path) => {
+      const taken = v2ValueImports(read(path)).filter((name) => HEAVY.includes(name));
+      return taken.length ? [`${path}: ${taken.join(", ")}`] : [];
+    });
+    expect(offenders).toEqual([]);
+  });
+  it("draws the nav with the kit the shell already loads", () => {
+    const src = read("../components/Nav.tsx");
+    expect(src).not.toContain("@tonightly/ui-web/v2");
+    expect(src).toMatch(/import \{[^}]*\bIcon\b[^}]*\} from "@tonightly\/ui-web";/);
+    expect(src).not.toContain("KitIcon");
+  });
+  it("has every nav and Ask Tilly icon in that kit", () => {
+    const icons = [...NAV_ITEMS, ASK_TILLY].map((i) => i.icon);
+    expect(icons).toEqual(["house", "compass", "users-three", "user-circle", "sparkle"]);
+    for (const icon of icons) {
+      expect(ICON_NAMES, icon).toContain(icon);
+      expect(Object.hasOwn(PHOSPHOR, icon), icon).toBe(true);
+    }
+  });
+  it("fills the Ask Tilly icon always, and a tab's icon only when it is the current tab", () => {
+    const src = read("../components/Nav.tsx");
+    expect(src).toContain('<Icon name={ASK_TILLY.icon} size={18} weight="fill" />');
+    expect(src).toContain('<Icon name={item.icon} weight={on ? "fill" : "regular"} size={26} />');
+    expect(src).toContain("const on = item.key === active;");
+    // The older kit's Icon has no `fill` prop: one left behind would draw an outline with no error on screen.
+    expect(src).not.toMatch(/<Icon\b[^>]*\sfill[\s=/>]/);
   });
 });
 

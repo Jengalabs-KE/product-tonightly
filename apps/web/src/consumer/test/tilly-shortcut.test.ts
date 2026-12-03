@@ -4,10 +4,14 @@ import { bindTillyShortcut, isTillyShortcut, TILLY_OPEN_EVENT, type ShortcutKeyE
 /** A fake keydown event on Node's own Event, with the key fields a browser adds. */
 function keydown(fields: Partial<ShortcutKeyEvent> = {}): Event & ShortcutKeyEvent {
   const event = new Event("keydown", { cancelable: true, bubbles: true });
-  const { target, ...rest } = { key: "/", ...fields };
+  const { target, composedPath, ...rest } = { key: "/", ...fields };
   Object.assign(event, rest);
   // Node sets `target` to what dispatched the event; a focused element is faked by shadowing it.
   if (target !== undefined) Object.defineProperty(event, "target", { value: target });
+  // Node's own composed path holds only the dispatcher. In a page it starts at the focused element,
+  // or at the field inside a web component when a test gives one.
+  const path = composedPath ?? (target !== undefined ? () => [target] : undefined);
+  if (path) Object.defineProperty(event, "composedPath", { value: path });
   return event as Event & ShortcutKeyEvent;
 }
 
@@ -55,6 +59,43 @@ describe("/ while typing", () => {
     expect(isTillyShortcut({ key: "/", target: attr("") })).toBe(false);
     expect(isTillyShortcut({ key: "/", target: attr("false") })).toBe(true);
     expect(isTillyShortcut({ key: "/", target: attr(null) })).toBe(true);
+  });
+});
+
+describe("/ in a field inside a web component", () => {
+  // On window the browser names the component as the target; the composed path starts at the field itself.
+  const host = el("X-SEARCH");
+  const path = (...els: unknown[]) => () => els;
+
+  it("does nothing when the composed path starts at an input", () => {
+    expect(isTillyShortcut({ key: "/", target: host })).toBe(true);
+    expect(isTillyShortcut({ key: "/", target: host, composedPath: path(el("INPUT"), host, el("BODY")) })).toBe(false);
+  });
+  it("does nothing for a textarea, a select or an editable element there", () => {
+    expect(isTillyShortcut({ key: "/", target: host, composedPath: path(el("TEXTAREA"), host) })).toBe(false);
+    expect(isTillyShortcut({ key: "/", target: host, composedPath: path(el("SELECT"), host) })).toBe(false);
+    expect(isTillyShortcut({ key: "/", target: host, composedPath: path(el("DIV", { isContentEditable: true }), host) })).toBe(false);
+  });
+  it("still counts when the composed path starts at a button or the page", () => {
+    expect(isTillyShortcut({ key: "/", target: host, composedPath: path(el("BUTTON"), host) })).toBe(true);
+    expect(isTillyShortcut({ key: "/", target: el("BODY"), composedPath: path(el("BODY")) })).toBe(true);
+  });
+  it("trusts the composed path over the target", () => {
+    expect(isTillyShortcut({ key: "/", target: el("INPUT"), composedPath: path(el("A"), el("BODY")) })).toBe(true);
+  });
+  it("falls back to the target when there is no composed path, or it is empty", () => {
+    expect(isTillyShortcut({ key: "/", target: el("INPUT") })).toBe(false);
+    expect(isTillyShortcut({ key: "/", target: el("INPUT"), composedPath: path() })).toBe(false);
+    expect(isTillyShortcut({ key: "/", target: el("A"), composedPath: path() })).toBe(true);
+  });
+  it("leaves the key alone when bound: nothing opens and the / is typed", () => {
+    const target = new EventTarget();
+    const onOpen = vi.fn();
+    bindTillyShortcut(target, onOpen);
+    const event = keydown({ target: host, composedPath: path(el("INPUT"), host) });
+    target.dispatchEvent(event);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
   });
 });
 

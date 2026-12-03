@@ -36,6 +36,15 @@ What merging the branch into today's `main` does (`git merge-tree --write-tree H
 - Everything else merges clean; the two new `_e2e` files and `e2e-seed.ts` are new to `main`.
 A wrong pick (taking `main`'s side on the guest files) silently drops all four fixes and both new tests.
 
+## Run so far (main copy at f3e7a3e4; `main` moved from b9018383 during the check, only mobile and docs files, none of the six)
+
+- `TEST_DB_NAME=tonightly_pguest_chk3 bash apps/api/scripts/test-db.sh`: `Built tonightly_pguest_chk3 from 48 migrations.`
+- G2 pgTAP: `g2_group_loop_test.sql ....... ok`, `g2_holds_approvals_test.sql .. ok`, `Files=2, Tests=220`, `Result: PASS`.
+- `vitest run test/guests --reporter=verbose`: all 9 committed tests pass, including the five new ones
+  ("(fixz)" x2, "(r-c2 #2)", "(r-c2 #3)", "(r-c2 #4)").
+- Probe tests I wrote in the copy only (never committed), on the same database: 5 of 5 pass after one fix to my
+  own probe (it first used an older-flow plan, which refuses an early lock with `quorum_not_met`).
+
 ## Items (verdicts pending the run)
 
 - r2-1: pending.

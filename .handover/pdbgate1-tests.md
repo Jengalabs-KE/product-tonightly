@@ -24,6 +24,10 @@ Folder: ~/Work/state/wt/pdbgate1-tests-a1, branch oracle/pdbgate1-tests-a1 (repo
 | oracle/g2schema-mac | 6bb9afc3 | (not run) | skipped: merged | - |
 | oracle/merge-pladmin-mac | d3df9f89 | test-db.sh (database build) | 48 migrations applied | - |
 | oracle/merge-pladmin-mac | d3df9f89 | apps/admin `vitest run --project db` (ADMIN_TEST_DB_URL=pdbgate1_t3) | 99 / 0 / 0 (4 files, includes rights.test.ts) | - |
+| oracle/pex24 | 090c7e8a | test-db.sh (database build) | 49 migrations applied | - |
+| oracle/pex24 | 090c7e8a | `supabase test db --db-url <pdbgate1_t4a> supabase/tests/pex_dayparts_test.sql` | 102 / 0 / 0 | - |
+| oracle/pex24 | 090c7e8a | apps/admin `vitest run --project db` | 99 / 0 / 0 (4 files) | - |
+| oracle/pex24 | 090c7e8a | notify `vitest --config vitest.db.config.ts` (all test/db) | 70 / 0 / 0 (5 files) | - |
 
 ## Notes
 

@@ -1,6 +1,8 @@
 # Hand-over: tonightly-explore, part plan
 
-Status: finished
+Status: blocked
+
+**Blocked on one step only: the push.** The plan is written and committed on `oracle/tonightly-explore-plan-mac` in this worktree (first commit 86c429d, plus this note). `git push -u origin oracle/tonightly-explore-plan-mac` was refused twice by the session's permission check (reason given: sensitive information leakage). I did not try another way round it. To finish, a person runs that one command from this worktree. Nothing else is owed.
 
 ## What I did
 

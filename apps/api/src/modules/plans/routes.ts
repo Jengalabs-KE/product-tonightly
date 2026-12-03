@@ -10,7 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
-import { changeHeadCount, guardCutoff } from "./booking-side";
+import { changeHeadCount, guardCutoff, tableLostFromRoute } from "./booking-side";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -259,6 +259,20 @@ export const planHandlers: Handlers = {
                 where plan_id = ${row.id} and join_approved and user_id <> ${user.userId}`;
     });
     return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  // A table is lost (plan/12 T25) -----------------------------------------------------------------
+
+  tableLostByVenue: handler("tableLostByVenue", async ({ deps, user, params }) => {
+    const lost = await deps.db.service(user.userId, async (tx) =>
+      tableLostFromRoute(tx, await lockPlanRow(tx, params.planId, true), user.userId, "venue_cancelled"));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), walkInPlaceIds: lost.walkInPlaceIds };
+  }),
+
+  tableLostAtDoor: handler("tableLostAtDoor", async ({ deps, user, params }) => {
+    const lost = await deps.db.service(user.userId, async (tx) =>
+      tableLostFromRoute(tx, await lockPlanRow(tx, params.planId, true), user.userId, "door_problem"));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), walkInPlaceIds: lost.walkInPlaceIds };
   }),
 
   // Share link ------------------------------------------------------------------------------------

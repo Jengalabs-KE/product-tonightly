@@ -10,6 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { changeHeadCount, guardCutoff, tableLostFromRoute } from "./booking-side";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -172,6 +173,12 @@ export const planHandlers: Handlers = {
         await repickLoop(tx, row.id, user.userId, body.repick.pitchId);
         return;
       }
+      // After the lock only the head count may change, by the organiser or co-organiser (plan/12 1.4).
+      if (body.headCount !== undefined && !isOpen(row.status) && Object.keys(body).length === 1) {
+        await requireMember(tx, row.id, user.userId);
+        await changeHeadCount(tx, row, user.userId, body.headCount);
+        return;
+      }
       await requireOrganiser(tx, row, user.userId);
       requireOpen(row);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
@@ -186,6 +193,7 @@ export const planHandlers: Handlers = {
         if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
         const start = body.proposedWindow?.start ?? row.aStart?.toISOString() ?? row.wStart?.toISOString();
         if (start && Date.parse(body.deadline) > Date.parse(start)) throw bad("The deadline must be before the time starts.");
+        await guardCutoff(tx, row, Date.parse(body.deadline));
       }
       let settings = row.settings;
       if (body.settings?.openVoting === true && row.settings.open_voting !== true) {
@@ -251,6 +259,20 @@ export const planHandlers: Handlers = {
                 where plan_id = ${row.id} and join_approved and user_id <> ${user.userId}`;
     });
     return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  // A table is lost (plan/12 T25) -----------------------------------------------------------------
+
+  tableLostByVenue: handler("tableLostByVenue", async ({ deps, user, params }) => {
+    const lost = await deps.db.service(user.userId, async (tx) =>
+      tableLostFromRoute(tx, await lockPlanRow(tx, params.planId, true), user.userId, "venue_cancelled"));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), walkInPlaceIds: lost.walkInPlaceIds };
+  }),
+
+  tableLostAtDoor: handler("tableLostAtDoor", async ({ deps, user, params }) => {
+    const lost = await deps.db.service(user.userId, async (tx) =>
+      tableLostFromRoute(tx, await lockPlanRow(tx, params.planId, true), user.userId, "door_problem"));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), walkInPlaceIds: lost.walkInPlaceIds };
   }),
 
   // Share link ------------------------------------------------------------------------------------

@@ -143,21 +143,11 @@
           "at": 60,
           "organiser": "size_note",
           "partySize": 7
-        },
-        {
-          "at": 66,
-          "venue": {
-            "text": "Sawa, watu saba ni sawa.",
-            "expect": {
-              "answer": "YES",
-              "confidence": 0.92
-            }
-          }
         }
       ],
       "outcome": "confirmed",
       "expectConfirmed": {
-        "partySize": 7
+        "partySize": 6
       }
     },
     {
@@ -187,6 +177,11 @@
         {
           "at": 60,
           "organiser": "size_note",
+          "partySize": 8
+        },
+        {
+          "at": 61,
+          "organiser": "change",
           "partySize": 8
         },
         {
@@ -228,7 +223,26 @@
           }
         }
       ],
-      "outcome": "declined"
+      "outcome": "declined",
+      "hold": {
+        "tags": [
+          "holds",
+          "hold_declined"
+        ],
+        "script": [
+          {
+            "at": 4,
+            "venue": {
+              "text": "Sorry, we cannot hold tables tonight.",
+              "expect": {
+                "answer": "NO",
+                "confidence": 0.95
+              }
+            }
+          }
+        ],
+        "outcome": "declined"
+      }
     },
     {
       "id": "fv-06",
@@ -629,7 +643,44 @@
           }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "hold": {
+        "tags": [
+          "holds",
+          "hold_confirmed",
+          "lock_needs_tap"
+        ],
+        "script": [
+          {
+            "at": 6,
+            "venue": {
+              "text": "Yes we can hold it.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.93
+              }
+            }
+          },
+          {
+            "at": 90,
+            "organiser": "lock",
+            "peopleIn": 3,
+            "organiserActive": false
+          },
+          {
+            "at": 95,
+            "organiser": "lock",
+            "peopleIn": 3,
+            "organiserActive": false,
+            "tapped": true
+          },
+          {
+            "at": 96,
+            "organiser": "delivered"
+          }
+        ],
+        "outcome": "confirmed"
+      }
     },
     {
       "id": "fv-17",
@@ -685,7 +736,41 @@
           }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "hold": {
+        "tags": [
+          "holds",
+          "hold_confirmed",
+          "still_on"
+        ],
+        "script": [
+          {
+            "at": 10,
+            "venue": {
+              "text": "Yes, we can hold 6 for you until 3:20.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.95
+              }
+            }
+          },
+          {
+            "at": 120,
+            "organiser": "lock",
+            "peopleIn": 4,
+            "organiserActive": true
+          },
+          {
+            "at": 121,
+            "organiser": "delivered"
+          },
+          {
+            "at": 300,
+            "organiser": "still_on"
+          }
+        ],
+        "outcome": "confirmed"
+      }
     },
     {
       "id": "fv-19",
@@ -715,7 +800,26 @@
           }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "hold": {
+        "tags": [
+          "holds",
+          "released_k7"
+        ],
+        "script": [
+          {
+            "at": 5,
+            "venue": {
+              "text": "Sure, we will hold it until 3:20pm.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.95
+              }
+            }
+          }
+        ],
+        "outcome": "released"
+      }
     },
     {
       "id": "fv-20",
@@ -788,7 +892,30 @@
           "organiser": "withdraw"
         }
       ],
-      "outcome": "withdrawn"
+      "outcome": "withdrawn",
+      "hold": {
+        "tags": [
+          "holds",
+          "released_withdraw"
+        ],
+        "script": [
+          {
+            "at": 8,
+            "venue": {
+              "text": "Yes, holding a table for 6.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.95
+              }
+            }
+          },
+          {
+            "at": 60,
+            "organiser": "withdraw"
+          }
+        ],
+        "outcome": "released"
+      }
     },
     {
       "id": "fv-24",
@@ -950,7 +1077,49 @@
           }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "hold": {
+        "tags": [
+          "holds",
+          "deposit",
+          "hold_confirmed"
+        ],
+        "script": [
+          {
+            "at": 5,
+            "venue": {
+              "text": "Ok we hold it. Confirm by 3:20 please.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.95
+              }
+            }
+          },
+          {
+            "at": 15,
+            "venue": {
+              "text": "For 6 we need KES 2,000 deposit to till 004127 to keep it.",
+              "expect": {
+                "answer": "DEPOSIT",
+                "confidence": 0.93,
+                "deposit": {
+                  "amountMinor": 200000,
+                  "currency": "KES"
+                }
+              }
+            }
+          },
+          {
+            "at": 30,
+            "organiser": "deposit_paid"
+          },
+          {
+            "at": 201,
+            "organiser": "delivered"
+          }
+        ],
+        "outcome": "confirmed"
+      }
     },
     {
       "id": "fv-28",
@@ -1093,7 +1262,42 @@
           }
         }
       ],
-      "outcome": "confirmed"
+      "outcome": "confirmed",
+      "hold": {
+        "tags": [
+          "holds",
+          "hold_confirmed",
+          "released_k14"
+        ],
+        "script": [
+          {
+            "at": 4,
+            "venue": {
+              "text": "Held for you until 3:20.",
+              "expect": {
+                "answer": "YES",
+                "confidence": 0.94
+              }
+            }
+          },
+          {
+            "at": 100,
+            "organiser": "lock",
+            "peopleIn": 2,
+            "organiserActive": true
+          },
+          {
+            "at": 101,
+            "organiser": "delivered"
+          },
+          {
+            "at": 360,
+            "organiser": "still_on_lapsed",
+            "peopleIn": 1
+          }
+        ],
+        "outcome": "released"
+      }
     },
     {
       "id": "fv-33",
@@ -1354,5 +1558,9 @@
       ],
       "outcome": "declined"
     }
-  ]
+  ],
+  "holdRequest": {
+    "confirmByLocal": "2026-12-04T15:20",
+    "about": "The same venues asked to hold a table (plan/12 2.3) instead of booking it: sent at 12:00, confirm by 15:20 (K7), table at 20:00."
+  }
 }

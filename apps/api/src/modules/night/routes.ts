@@ -16,8 +16,8 @@ import { requireMember } from "../plans/read";
 const DECIDED = ["locked", "booking", "booked", "happened"];
 
 /**
- * `forUpdate` is for the taps that can end the night: the Plan row must be locked before the
- * `plan_night` insert (which takes a share lock on it), or two taps at once deadlock.
+ * `forUpdate` is for the taps that can end the night. It locks the Plan row first, as every other
+ * writer does, so the status read here still holds when the tap is written.
  */
 async function decidedPlan(tx: Tx, planId: string, userId: string, forUpdate = false) {
   await requireMember(tx, planId, userId);

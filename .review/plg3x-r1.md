@@ -32,7 +32,8 @@ What is right (checked, no finding): K7 is K1 plus 20 minutes (shape D: K4 plus 
 
 Test runs (the change's own database tests could not run here, so the line below says fail, not pass):
 - `apps/api/test/contract/plans-booking-side.test.ts`: NOT RUN. It needs the Supabase Postgres stack. This container has no Docker daemon (`docker ps`: cannot reach `/var/run/docker.sock`) and no PostGIS. Read closely instead; findings 1 to 4 and 6 come from that read.
-- `pnpm --filter @tonightly/contracts typecheck` and `pnpm --filter @tonightly/api typecheck`: see the hand-over.
+- `pnpm --filter @tonightly/contracts typecheck`: pass (`tsc --noEmit`, no errors, exit 0).
+- `pnpm --filter @tonightly/api typecheck`: pass (`tsc --noEmit`, no errors, exit 0), after building `@tonightly/huddle-engine` and `@tonightly/geo`.
 
 Tests: fail
 Verdict: fix needed

@@ -51,7 +51,7 @@ async function pastPlan(opts: { end?: "happened" | "cancelled"; shape?: "pick_pl
   return { org, friends, crew, places, plan, winner, over: () => end(plan.id, opts.end ?? "happened") };
 }
 
-const end = (planId: string, status: "happened" | "cancelled") =>
+const end = (planId: string, status: "happened" | "cancelled" | "expired") =>
   env.admin.sql`update public.plans set status = ${status} where id = ${planId}`;
 
 interface PlanDb { repeatOf: string | null; crewId: string | null; shape: string; mode: string; status: string; occasion: string }
@@ -169,6 +169,64 @@ describe("T15: repeat a Plan", () => {
     await expect(env.deps.db.service(stranger.userId, (tx) => buildRepeatDraft(tx, plan.id, stranger.userId))).rejects.toMatchObject({ status: 404 });
     await env.admin.sql`update public.plans set status = 'locked' where id = ${plan.id}`;
     await expect(env.deps.db.service(org.userId, (tx) => buildRepeatDraft(tx, plan.id, org.userId))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("the route GET /plans/:planId/repeat: a member gets the draft, a stranger gets 404, a live Plan is refused", async () => {
+    const { org, friends, crew, places, plan, over } = await pastPlan();
+    // Still on (locked): refused.
+    await expectApiError(org.client.call("repeatDraft", { params: { planId: plan.id } }), 409, "conflict");
+    await over();
+    for (const who of [org, friends[0]!]) {
+      const draft = await who.client.call("repeatDraft", { params: { planId: plan.id } });
+      expect(draft).toMatchObject({
+        repeatOfPlanId: plan.id, crewId: crew.id, occasion: "dinner", mode: "simple", shape: "pick_place", lastWinnerPlaceId: places[0],
+      });
+      expect([...draft.suggestedOptions].sort()).toEqual([places[1]!, places[2]!].sort());
+    }
+    const stranger = await signIn(env);
+    await expectApiError(stranger.client.call("repeatDraft", { params: { planId: plan.id } }), 404);
+    await expectApiError(org.client.call("repeatDraft", { params: { planId: "00000000-0000-4000-8000-000000000000" } }), 404);
+  });
+
+  it("a second repeat of the same Plan while the first is live is refused with 409 and the live Plan's id", async () => {
+    const { org, friends, plan, over } = await pastPlan();
+    await over();
+    const body = { ...tomorrowEvening(), repeatOfPlanId: plan.id };
+    const first = await org.client.call("createPlan", { body });
+    await expectApiError(friends[0]!.client.call("createPlan", { body }), 409, "conflict");
+    // The refusal carries the live Plan's id so the app can open it (also on the draft route).
+    const refused = await env.deps.db.service(friends[0]!.userId, (tx) => buildRepeatDraft(tx, plan.id, friends[0]!.userId)).catch((e) => e);
+    expect(refused).toMatchObject({ status: 409, code: "conflict", issues: [{ path: "livePlanId", message: first.plan.id }] });
+    await expectApiError(friends[0]!.client.call("repeatDraft", { params: { planId: plan.id } }), 409, "conflict");
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plans where repeat_of_plan_id = ${plan.id}`;
+    expect(n!.n).toBe(1);
+  });
+
+  it("two members repeating the same Plan at the same time: one wins, the other gets 409, one live Plan", async () => {
+    const { org, friends, plan, over } = await pastPlan();
+    await over();
+    const body = { ...tomorrowEvening(), repeatOfPlanId: plan.id };
+    const results = await Promise.allSettled([org.client.call("createPlan", { body }), friends[0]!.client.call("createPlan", { body })]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(ok).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+    expect(refused[0]!.reason).toMatchObject({ status: 409, code: "conflict" });
+    const rows = await env.admin.sql<{ id: string }[]>`select id from public.plans where repeat_of_plan_id = ${plan.id}`;
+    expect(rows).toHaveLength(1);
+  });
+
+  it("once the earlier repeat is over (happened, cancelled or expired), the Plan can be repeated again", async () => {
+    const { org, friends, plan, over } = await pastPlan();
+    await over();
+    for (const status of ["happened", "cancelled", "expired"] as const) {
+      const next = await org.client.call("createPlan", { body: { ...tomorrowEvening(), repeatOfPlanId: plan.id } });
+      // While it is on, a repeat is refused.
+      await expectApiError(friends[0]!.client.call("createPlan", { body: { ...tomorrowEvening(), repeatOfPlanId: plan.id } }), 409, "conflict");
+      await end(next.plan.id, status);
+    }
+    const again = await friends[0]!.client.call("createPlan", { body: { ...tomorrowEvening(), repeatOfPlanId: plan.id } });
+    expect((await planRow(again.plan.id)).repeatOf).toBe(plan.id);
   });
 
   it("shape D keeps its one place: the host's choice is not dropped", async () => {

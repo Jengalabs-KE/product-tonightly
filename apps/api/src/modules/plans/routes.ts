@@ -13,7 +13,7 @@ import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } 
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
-import { applyPreset, applyRepeat } from "./repeat";
+import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 
 const MAX_WINDOW_HOURS = 18;
 const OCCASION_WORDS: Record<string, string> = {
@@ -156,6 +156,9 @@ export const planHandlers: Handlers = {
   }),
 
   getPlan: handler("getPlan", ({ deps, user, params }) => readPlanView(deps, params.planId, user.userId)),
+
+  repeatDraft: handler("repeatDraft", ({ deps, user, params }) =>
+    deps.db.service(user.userId, (tx) => buildRepeatDraft(tx, params.planId, user.userId))),
 
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {

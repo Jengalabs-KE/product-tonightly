@@ -113,17 +113,35 @@ interface SourcePlan {
   decidedPitchId: string | null;
 }
 
-/** The Plan to repeat, if the caller is in it and it is over. A stranger sees "no such Plan". */
-async function loadSource(tx: Tx, planId: string, by: string): Promise<SourcePlan> {
+/**
+ * The Plan to repeat, if the caller is in it and it is over. A stranger sees "no such Plan".
+ *
+ * With `lock` (a create) the source row is locked until the transaction ends, so two members who
+ * repeat the same Plan at once are taken one after the other: the second one sees the first one's
+ * new Plan and is refused. Without it (the read-only draft) nothing is locked.
+ *
+ * A live repeat of the same Plan (`repeat_of_plan_id` set, status not over) refuses with 409; the
+ * live Plan's id is in `issues` (path `livePlanId`) so the app can open it.
+ */
+async function loadSource(tx: Tx, planId: string, by: string, lock: boolean): Promise<SourcePlan> {
   const [p] = await tx<SourcePlan[]>`
     select p.id, p.kind, p.status, p.title, p.occasion, p.crew_id, p.city_id, p.area_id, p.mode, p.shape,
            p.head_count, p.decided_pitch_id
       from public.plans p
      where p.id = ${planId}
-       and exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${by} and m.join_approved)`;
+       and exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${by} and m.join_approved)
+     ${lock ? tx`for update of p` : tx``}`;
   if (!p || p.kind !== "plan") throw notFound("No such Plan.");
   if (!(PAST_STATUSES as readonly string[]).includes(p.status))
     throw new ApiError(409, "conflict", "This Plan is still on. You can repeat it once it is over, or start your own from it.");
+  // A separate statement, after the lock: it sees every repeat committed by a call that held the lock before us.
+  const [live] = await tx<{ id: string }[]>`
+    select id from public.plans
+     where repeat_of_plan_id = ${p.id} and status <> all(${PAST_STATUSES as unknown as string[]})
+     order by created_at limit 1`;
+  if (live)
+    throw new ApiError(409, "conflict", "This Plan has already been repeated and that one is still on. Open it instead.", undefined,
+      [{ path: "livePlanId", message: live.id }]);
   return p;
 }
 
@@ -149,8 +167,8 @@ async function keptCrew(tx: Tx, crewId: string | null, by: string): Promise<stri
  * invite today are listed (a block or a lost link is respected). With a Crew kept, the Crew is the
  * people, so no separate list.
  */
-export async function buildRepeatDraft(tx: Tx, planId: string, by: string): Promise<RepeatDraft> {
-  const source = await loadSource(tx, planId, by);
+export async function buildRepeatDraft(tx: Tx, planId: string, by: string, opts: { lock?: boolean } = {}): Promise<RepeatDraft> {
+  const source = await loadSource(tx, planId, by, opts.lock ?? false);
   const crewId = await keptCrew(tx, source.crewId, by);
   const lastWinnerPlaceId = await lastWinnerPlace(tx, source);
 
@@ -204,7 +222,7 @@ export async function applyRepeat(
   body: CreateBody,
 ): Promise<{ body: CreateBody; repeatOfPlanId: string | null }> {
   if (!body.repeatOfPlanId) return { body, repeatOfPlanId: null };
-  const draft = await buildRepeatDraft(tx, body.repeatOfPlanId, by);
+  const draft = await buildRepeatDraft(tx, body.repeatOfPlanId, by, { lock: true });
   const shape = body.shape ?? draft.shape;
   const merged: CreateBody = {
     ...body,

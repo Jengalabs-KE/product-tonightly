@@ -130,6 +130,64 @@ class Validate(unittest.TestCase):
         self.assertEqual(oc.cmd_validate(oc.OPS), 0)
 
 
+def feed(**kw):
+    r = {c: "" for c in oc.EVENT_FEEDS.columns}
+    r.update(source_name="Made-up hall", kind="venue", site_url="https://hall.example.org",
+             feed_url="https://hall.example.org/events.ics", feed_type="ical",
+             found_on_url="https://hall.example.org/events", robots_status="allowed", checked_on="2027-01-10",
+             switch="off", notes="events")
+    r.update(kw)
+    return r
+
+
+class EventFeeds(unittest.TestCase):
+    def errs(self, *rows):
+        return oc.check_rows("f.csv", oc.EVENT_FEEDS, oc.EVENT_FEEDS.columns, list(rows))
+
+    def test_good_row_passes_off_and_on(self):
+        self.assertEqual(self.errs(feed()), [])
+        self.assertEqual(self.errs(feed(switch="on")), [])
+
+    def test_feed_type_needs_a_feed_url(self):
+        for kind in ("ical", "rss", "schema_org"):
+            errs = self.errs(feed(feed_type=kind, feed_url=""))
+            self.assertTrue(any("feed_url is required" in e for e in errs), kind)
+
+    def test_none_must_not_carry_a_feed_url(self):
+        self.assertTrue(any("must be empty" in e for e in self.errs(feed(feed_type="none"))))
+        self.assertEqual(self.errs(feed(feed_type="none", feed_url="")), [])
+
+    def test_on_without_feed_url_is_refused(self):
+        errs = self.errs(feed(feed_type="none", feed_url="", switch="on"))
+        self.assertTrue(any("'on' without a feed_url" in e for e in errs))
+
+    def test_repeated_feed_url_is_refused(self):
+        errs = self.errs(feed(), feed(source_name="Made-up annexe", site_url="https://annexe.example.org"))
+        self.assertTrue(any("feed_url repeats row 2" in e for e in errs))
+        errs = self.errs(feed(), feed(site_url="https://annexe.example.org",
+                                      feed_url="https://www.hall.example.org/events.ics/"))
+        self.assertTrue(any("feed_url repeats row 2" in e for e in errs))
+
+    def test_same_site_with_and_without_www_is_refused(self):
+        errs = self.errs(feed(), feed(site_url="https://www.hall.example.org/",
+                                      feed_url="https://hall.example.org/news.xml", feed_type="rss"))
+        self.assertTrue(any("same site as row 2" in e for e in errs))
+
+    def test_two_different_sites_pass(self):
+        other = feed(source_name="Made-up mall", kind="mall", site_url="https://mall.example.org",
+                     feed_url="https://mall.example.org/feed/", feed_type="rss")
+        self.assertEqual(self.errs(feed(), other), [])
+
+    def test_not_allowed_and_on_is_refused(self):
+        for status in ("disallowed", "unreadable"):
+            errs = self.errs(feed(robots_status=status, switch="on"))
+            self.assertTrue(any("switch must be 'off'" in e for e in errs), status)
+
+    def test_not_allowed_and_off_passes(self):
+        for status in ("disallowed", "unreadable"):
+            self.assertEqual(self.errs(feed(robots_status=status)), [], status)
+
+
 class Due(unittest.TestCase):
     def test_window_opens_eight_weeks_before(self):
         rows = [{"id": "ev-1", "name": "Made-up fair", "date_2027": "2027-03-20", "confidence": "pattern-from-2026"},

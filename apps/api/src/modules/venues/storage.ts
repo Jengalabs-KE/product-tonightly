@@ -88,6 +88,6 @@ export class MemoryVenueFiles implements VenueFileStore {
 
 /** The store from the API's settings (SUPABASE_URL and the service key), or null if not set up. */
 export function venueFilesFromConfig(deps: Deps): VenueFileStore | null {
-  const { url, serviceKey } = deps.config.storage;
+  const { url, serviceKey } = deps.config.storage ?? {};
   return url && serviceKey ? new SupabaseVenueFiles(url.replace(/\/$/, ""), serviceKey) : null;
 }

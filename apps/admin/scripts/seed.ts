@@ -268,12 +268,14 @@ async function seed(c: pg.Client) {
   for (const t of takedowns) {
     await q(
       c,
-      `insert into public.takedown_requests (id, channel, requester_verified, scope, targets, legal_notice, received_at, due_at, subject, details, link, request_type, relation, contact_type)
-       values ($1, $2, $3, 'item', $4, $5, $6, $6, $7, $8, $9, $10, $11, 'email')
+      `insert into public.takedown_requests (id, channel, requester_verified, scope, targets, legal_notice, received_at, due_at, subject, details, link, request_type, relation, contact_type, place_id, requested_by, venue_kind)
+       values ($1, $2, $3, 'item', $4, $5, $6, $6, $7, $8, $9, $10, $11, 'email', $12, $13, $14)
        on conflict (id) do nothing`,
       [id(`takedown:${t.k}`), t.channel, t.verified, JSON.stringify(t.k === "venue" ? [{ table: "events", id: live[0]!.id }] : []), t.legal,
         at(t.hours), t.subject, t.details, t.k === "email" ? "https://promoter.example.test/page" : null,
-        t.k === "email" ? "stop_reading" : t.k === "late" ? "correct" : "remove_listing", t.k === "legal" ? "other" : "venue"],
+        t.k === "email" ? "stop_reading" : t.k === "late" ? "correct" : "remove_listing", t.k === "legal" ? "other" : "venue",
+        // A request from the venue page names its place, who asked and what kind (b44v_01's check).
+        t.k === "venue" ? venues[2]!.id : null, t.k === "venue" ? person(PEOPLE[0]!).id : null, t.k === "venue" ? "remove_event" : null],
     );
   }
 

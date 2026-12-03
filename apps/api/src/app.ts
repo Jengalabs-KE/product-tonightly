@@ -25,6 +25,7 @@ import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system
 import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
+import { mountVenues, venueRoutes, type VenueMount, type VenueOptions } from "./modules/venues";
 import { voteHandlers } from "./modules/votes/routes";
 
 /**
@@ -68,6 +69,7 @@ export const extraRouteTables = {
   ask: askRoutes, // B28, mounted by mountAsk
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
+  venues: venueRoutes, // B44v venue routes, mounted by mountVenues
 } as const;
 
 /**
@@ -80,6 +82,10 @@ export const PENDING_MODULES: Record<string, string> = {
 
 export interface AppOptions {
   corsOrigins?: string[];
+  /** B44v's file store and menu reader. Tests pass fakes. Default: Storage from the API's settings, no reader. */
+  venues?: VenueOptions;
+  /** Hands back the venue mount, so a test can wait for menu readings still running. */
+  onVenueMount?: (m: VenueMount) => void;
 }
 
 export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
@@ -104,6 +110,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
+  const venues = mountVenues(app, deps, opts.venues); // B44v venue routes (extraRouteTables.venues)
+  opts.onVenueMount?.(venues);
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

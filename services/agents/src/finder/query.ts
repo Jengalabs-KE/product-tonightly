@@ -140,8 +140,15 @@ export function exploreWhen(when: When | undefined, now: Date, tz: CityTime): { 
       return night.length && !day.length ? { window: 'tonight', dayParts: some(night, 3) } : { window: 'today', dayParts: some(day, 2) };
     case 'tomorrow':
       return { window: 'tomorrow', dayParts: some(parts, 5) };
-    case 'weekday':
-      return { window: 'day', date: nextWeekdayDate(WEEKDAYS.indexOf(when.weekday ?? 'saturday'), now, tz), dayParts: some(parts, 5) };
+    case 'weekday': {
+      const spec = { window: 'day' as const, date: nextWeekdayDate(WEEKDAYS.indexOf(when.weekday ?? 'saturday'), now, tz), dayParts: some(parts, 5) };
+      // "Thursday morning" asked on Thursday afternoon is next Thursday's.
+      if (spec.dayParts && exploreWindow(spec, now, tz).end.getTime() <= now.getTime()) {
+        const [y, m, d] = spec.date.split('-').map(Number);
+        spec.date = new Date(Date.UTC(y!, m! - 1, d! + 7)).toISOString().slice(0, 10);
+      }
+      return spec;
+    }
     case 'date':
       return { window: 'day', date: when.date ?? cityDateOf(now, tz), dayParts: some(parts, 5) };
     case 'this_weekend':

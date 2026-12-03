@@ -52,7 +52,7 @@ export const DEFAULT_TAGS: TagWord[] = [
   { tag: 'afrobeats', words: ['afrobeats', 'afrobeat'], category: 'nightlife', intent: 'event' },
   { tag: 'amapiano', words: ['amapiano', 'piano'], category: 'nightlife', intent: 'event' },
   { tag: 'jazz', words: ['jazz'], category: 'events', intent: 'event' },
-  { tag: 'live_music', words: ['live music', 'live band', 'gig', 'gigs', 'bendi', 'mziki live', 'mziki wa live'], category: 'events', intent: 'event' },
+  { tag: 'live_music', words: ['live music', 'live band', 'gig', 'gigs', 'bendi', 'mziki live', 'mziki wa live', 'muziki live', 'muziki wa live'], category: 'events', intent: 'event' },
   { tag: 'comedy', words: ['comedy', 'stand up', 'standup', 'vichekesho', 'komedi'], category: 'events', intent: 'event' },
   { tag: 'open_mic', words: ['open mic', 'poetry'], category: 'events', intent: 'event' },
   { tag: 'salsa', words: ['salsa'], category: 'events', intent: 'event' },
@@ -189,6 +189,7 @@ export const AREA_ALIASES: Record<string, string> = {
   westis: 'Westlands',
   kili: 'Kilimani',
   town: 'CBD',
+  tao: 'CBD',
   mjini: 'CBD',
   'city centre': 'CBD',
   'city center': 'CBD',
@@ -201,7 +202,7 @@ function areaFromText(lower: string, vocab: RuleVocabulary): string | undefined 
   for (const [alias, name] of Object.entries(AREA_ALIASES)) {
     if (!hasWord(lower, alias) || !vocab.areas.includes(name)) continue;
     // "out of town", "outside (of) town" and "nje ya town" mean a trip away, not the city centre.
-    if ((alias === 'town' || alias === 'mjini') && /\b(?:out\s+of|outside(?:\s+of)?|away\s+from|nje\s+ya)\s+(?:the\s+)?(?:town|mjini|mji)\b/.test(lower)) continue;
+    if ((alias === 'town' || alias === 'tao' || alias === 'mjini') && /\b(?:out\s+of|outside(?:\s+of)?|away\s+from|nje\s+ya)\s+(?:the\s+)?(?:town|tao|mjini|mji)\b/.test(lower)) continue;
     return name;
   }
   return undefined;
@@ -311,9 +312,11 @@ const DATE_IDEA = /\b(date (?:ideas?|nights?|spots?|places?|plans?)|first date|s
 const NEAR_ME = /\b(near me|around me|nearby|close to me|close by|near here|around here|karibu na mimi|karibu nami|karibu na hapa|hapa karibu|hapa tu|mtaani)\b/i;
 
 /** "Something to do": things to do and places, no kind named. */
-const SOMETHING_TO_DO = /\b(something (?:fun )?to do|things? to do|stuff to do|activit(?:y|ies)|cha kufanya|kitu ya kufanya|kitu cha kufanya|vitu vya kufanya|mambo ya kufanya|form (?:ni )?gani|form ya|plan gani|shughuli)\b/i;
-/** "What's on": everything, events included. */
-const WHATS_ON = /\b(what'?s on|what is on|what'?s happening|what is happening|happening|nini kinaendelea|kuna nini|nini iko|ni nini iko)\b/i;
+const SOMETHING_TO_DO = /\b(something (?:fun )?to do|things? to do|stuff to do|activit(?:y|ies)|cha kufanya|kitu ya kufanya|kitu cha kufanya|vitu vya kufanya|mambo ya kufanya|(?:ya|za|cha|vya) kudo|shughuli|(?:take|taking|entertain|kupeleka|nipeleke|tupeleke) (?:the |my |our )?(?:kids|children|little ones|watoto|watoi))\b/i;
+/** "What's on" and "form ni gani": everything, events included. */
+const WHATS_ON = /\b(what'?s on|what is on|what'?s happening|what is happening|what'?s going on|what is going on|anything (?:on|happening|going on)|happening|nini kinaendelea|kuna nini|nini iko|ni nini iko|form (?:ni )?gani|form ya|plan (?:ni )?gani)\b/i;
+
+const EVENTS_WORD = /\b(events?|matukio|tukio)\b/i;
 
 export interface ThingWord {
   kind: ThingKind;
@@ -401,6 +404,8 @@ export function exploreWordsFromText(text: string): ExploreWords {
     kinds.add('place');
   }
   if (!things.length && WHATS_ON.test(lower)) for (const k of EXPLORE_KINDS) kinds.add(k);
+  // "Events tomorrow night" names a kind and nothing else: that is enough to search on.
+  if (!kinds.size && EVENTS_WORD.test(lower)) kinds.add('event');
   const filters: AskFilters = {};
   if (kidsFromText(text)) filters.kids = true;
   const setting = settingFromText(text);

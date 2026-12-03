@@ -15,11 +15,25 @@
  *   leaves 2 hours (8.1 row 4). In the pilot the desk hours of plan/12 K24 also apply (K6).
  * - Attempt 1, 2 or 3 for the Plan; attempt 4 goes to the human desk (8.1 row 5).
  * - No pause switch covers the agent, the venue or the city (8.1 row 6).
+ * - A hold only: its confirm-by time (K7) falls inside the sending window (8.1 row 4, `checkHoldConfirmBy`).
  * - One active attempt per Plan, and one hold per Plan (plan/03 8 scope; GD-5; plan/12 2.3 and 2.6 rule 5).
  *   The single exception: a replacement request beside a table that is already confirmed (plan/12 2.5).
  */
 
-export type ApprovalAction = 'booking_send' | 'booking_change' | 'booking_cancel' | 'counter_accept' | 'payment_start' | 'venue_message';
+/**
+ * `hold_send`, `hold_confirm` and `hold_release` are the hold's approvals (plan/12 2.4): the hold message goes under
+ * a single tap; the confirm and the release go later under standing approvals made by that same tap.
+ */
+export type ApprovalAction =
+  | 'booking_send'
+  | 'booking_change'
+  | 'booking_cancel'
+  | 'counter_accept'
+  | 'payment_start'
+  | 'venue_message'
+  | 'hold_send'
+  | 'hold_confirm'
+  | 'hold_release';
 
 export type DetailValue = string | number | boolean | null;
 export type ApprovalDetails = Record<string, DetailValue>;
@@ -191,6 +205,8 @@ export interface PlanAttempt {
 export type VenueFailure = 'no_opt_in' | 'venue_opted_out' | 'venue_paused';
 export type PauseFailure = 'agent_paused' | 'venue_paused_by_ops' | 'city_paused';
 export type PlanFailure = 'attempt_limit' | 'another_attempt_active' | 'another_hold_active';
+/** 8.1 row 4: a hold is offered only when its confirm-by time (K7) is inside the sending window (K6). */
+export type HoldFailure = 'hold_not_offered';
 
 /** 8.1 row 2. */
 export function checkVenueOptIn(v: VenueOptIn): CheckResult<VenueFailure> {
@@ -226,6 +242,7 @@ const DONE_STATES = new Set([
   'venue_opted_out',
   'completed',
   'no_show',
+  'released',
   'send_failed',
 ]);
 
@@ -264,7 +281,7 @@ export interface SendContext {
 
 export type Fallback = 'self_whatsapp' | 'call_self' | 'walk_in' | 'desk';
 
-export type PreSendFailure = ApprovalFailure | VenueFailure | PauseFailure | PlanFailure | 'too_close' | 'closed_now';
+export type PreSendFailure = ApprovalFailure | VenueFailure | PauseFailure | PlanFailure | HoldFailure | 'too_close' | 'closed_now';
 
 export type PreSendResult =
   | { ok: true; sendAt: 'now' }
@@ -289,6 +306,7 @@ export const FALLBACKS: Record<PreSendFailure, Fallback[]> = {
   attempt_limit: ['desk'],
   another_attempt_active: [],
   another_hold_active: [],
+  hold_not_offered: ['self_whatsapp', 'call_self'],
   too_close: ['call_self', 'walk_in'],
   closed_now: ['call_self'],
 };
@@ -310,21 +328,47 @@ export function checkBeforeSend(input: {
   ctx: SendContext;
   now: Date;
   cfg?: BookingRulesConfig;
+  /** A hold (plan/12 2.3): `confirmBy` is K7. Left out, the attempt is a request. */
+  hold?: { confirmBy: Date };
 }): PreSendResult {
+  const cfg = input.cfg ?? PLAN03_RULES;
   const a = checkApproval(input.approval, input.want, input.now);
   if (!a.ok) return fail(a.reason);
-  const rest = checkContext(input.bookingId, input.ctx);
+  const rest = checkContext(input.bookingId, input.ctx, input.hold ? 'hold' : 'request');
   if (!rest.ok) return rest;
-  const t = checkTiming(input.now, input.slot, input.ctx.venue.openNow, input.utcOffsetMinutes, input.cfg ?? PLAN03_RULES);
+  const t = checkTiming(input.now, input.slot, input.ctx.venue.openNow, input.utcOffsetMinutes, cfg);
   if (!t.ok) return fail(t.reason);
+  if (input.hold) {
+    const sendAt = t.sendAt === 'queued' ? new Date(t.at) : input.now;
+    const h = checkHoldConfirmBy(input.hold.confirmBy, input.slot, sendAt, input.utcOffsetMinutes, cfg);
+    if (!h.ok) return fail(h.reason);
+  }
   return t;
 }
 
+/**
+ * 8.1 row 4 (plan/12 K7 and 2.3 "Offered"): a hold is offered only when K7 falls inside K6. K7 must be after the
+ * hold message goes out, inside 09:00 to 21:00 local (in the pilot also inside desk hours), and not inside 2 hours
+ * of the table. The other half of the row (no other plan of the same crew holds a table that night) needs the
+ * crew's plans: the caller checks it; `checkOnePerPlan` covers this Plan.
+ */
+export function checkHoldConfirmBy(confirmBy: Date, slot: Date, sendAt: Date, utcOffsetMinutes: number, cfg: BookingRulesConfig = PLAN03_RULES): CheckResult<HoldFailure> {
+  const k7 = confirmBy.getTime();
+  if (!Number.isFinite(k7)) return { ok: false, reason: 'hold_not_offered' };
+  if (k7 <= sendAt.getTime()) return { ok: false, reason: 'hold_not_offered' };
+  if (k7 > slot.getTime() - MIN_LEAD_MS) return { ok: false, reason: 'hold_not_offered' };
+  const p = localParts(confirmBy, utcOffsetMinutes);
+  // The same window test as `checkTiming`: from the opening hour, before the closing hour.
+  if (p.hour < cfg.sendFromHour || p.hour >= cfg.sendToHour) return { ok: false, reason: 'hold_not_offered' };
+  if (cfg.sendOnlyInDeskHours && !inDeskHours(confirmBy, utcOffsetMinutes, cfg.deskHours)) return { ok: false, reason: 'hold_not_offered' };
+  return { ok: true };
+}
+
 /** The 8.1 checks that are not the approval and not the clock. Re-run before a queued send goes out. */
-export function checkContext(bookingId: string, ctx: SendContext): { ok: true } | { ok: false; reason: PreSendFailure; fallback: Fallback[] } {
+export function checkContext(bookingId: string, ctx: SendContext, kind: 'request' | 'hold' = 'request'): { ok: true } | { ok: false; reason: PreSendFailure; fallback: Fallback[] } {
   const at = checkAttempt(ctx.attempt);
   if (!at.ok) return { ok: false, reason: at.reason, fallback: FALLBACKS[at.reason] };
-  const one = checkOnePerPlan(bookingId, 'request', ctx.others);
+  const one = checkOnePerPlan(bookingId, kind, ctx.others);
   if (!one.ok) return { ok: false, reason: one.reason, fallback: FALLBACKS[one.reason] };
   const p = checkPauses(ctx.pauses);
   if (!p.ok) return { ok: false, reason: p.reason, fallback: FALLBACKS[p.reason] };

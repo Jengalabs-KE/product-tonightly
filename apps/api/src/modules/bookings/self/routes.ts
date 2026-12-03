@@ -20,6 +20,7 @@ import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, notFound } from "../../../lib/errors";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
+import { markHappened } from "../../plans/happened";
 import { memberPlan, organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
 import type { Booking, LimitReason, SelfRoute } from "./contract";
@@ -163,7 +164,7 @@ async function scheduleSelfChecks(tx: Tx, b: BookingRow): Promise<void> {
              values ('booking_selfcheck', ${b.id}, ${new Date(second)}, ${b.stateVersion})`;
 }
 
-async function stopSelfChecks(tx: Tx, bookingId: string, result: string): Promise<void> {
+export async function stopSelfChecks(tx: Tx, bookingId: string, result: string): Promise<void> {
   await tx`update public.job_timers set fired_at = now(), result = ${result}, updated_at = now()
             where target_id = ${bookingId} and kind = 'booking_selfcheck' and fired_at is null`;
 }
@@ -355,8 +356,8 @@ export const selfBookingHandlers: SelfHandlers = {
           ? { state: "completed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot, arrivedAt: "now", checkedInBy: user.userId }
           : { state: "completed", arrivedAt: "now", checkedInBy: user.userId },
         "checked_in");
-      // T11: a check-in moves the plan to happened.
-      if (!CLOSED.includes(plan.status)) await setPlanStatus(tx, plan, "happened");
+      // T11: a check-in ends the night.
+      await markHappened(tx, { planId: plan.id, userId: user.userId, evidence: "booking" });
       return { booking: bookingOut(row) };
     });
   }),

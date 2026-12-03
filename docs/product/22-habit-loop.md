@@ -59,11 +59,11 @@ Then: [what this spec changes](#what-this-spec-changes-or-found), [questions for
 
 ### Every trigger from outside
 
-"Type" is the name in `services/notify/src/catalogue.ts`. All alerts are in the settings group "ideas". "Consent" is what must be granted before it is sent; C-NOT v2 means the notification consent in a wording that covers ideas (repo #12; `alertWordings` is `c-not-2` [B]).
+"Type" is the name in `services/notify/src/catalogue.ts`. All alerts are in the settings group "ideas". "Consent" is what must be granted before it is sent; C-NOT v2 means the notification consent in a wording that covers ideas (repo #12). The code asks for it as `c-not-2` (`alertWordings` [B]), **but the wording does not exist yet**: `docs/legal/07-consent-wording.md` has only C-NOT v1, which promises plan updates only. **So no alert in this table can reach anyone until C-NOT v2 is written, reviewed and live** (part 3, "Prerequisites, in order"). "C-PER" is the personalisation consent; a missing answer must read as **no** (prerequisite 2).
 
 | Type | Who gets it | When | Only if | Consent | Channel | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| `thursday_plan` | The organiser of an active crew (2 or more members; made or planned in the last 60 days) | Thursday 16:00 | The crew has no plan Friday to Sunday; the crew is not muted; one a week | C-NOT v2 | Push. WhatsApp instead for people with C-MKT and WhatsApp, once Meta approves the template (repo #14; held in `pbp134`) | [B]. Ideas from the Explore request in `pbp94`; trending in `pbp102` |
+| `thursday_plan` | The organiser of an active crew (2 or more members; made or planned in the last 60 days) | Thursday 16:00 | The crew has no plan Friday to Sunday; the crew is not muted; one a week | C-NOT v2. **Taste-ranked ideas also need C-PER**: the three ideas come from `ranking.feed(..., 'this_weekend')`, which ranks by learned taste. **Without C-PER the ideas must be popular picks** (target behaviour) | Push. WhatsApp instead for people with C-MKT and WhatsApp, once Meta approves the template (repo #14; held in `pbp134`) | [B] in the code, but **cannot reach anyone until C-NOT v2 exists** (prerequisite 1). "Popular picks without C-PER" is **not built**: the feed reads only the `taste_profiles.personalisation` column, which defaults to yes (prerequisite 2). Ideas from the Explore request in `pbp94`; trending in `pbp102` |
 | `favourite_place_event` | Anyone who saved the place; or who went there 2 or more times in 90 days | Daily run, 11:00 | A new verified event there; one per place per day | C-NOT v2; visits also need C-PER | Push | [B] |
 | `opening_soon` | Anyone who saved a place that opens tomorrow | Daily run, 11:00 | The place opens tomorrow | C-NOT v2 | Push | [B] |
 | `new_near_you` | People whose taste fits a new place in their area | Daily run, 11:00 | Opened in the last 7 days; 2 a week at most | C-NOT v2 and C-PER | Push | [B] |
@@ -74,7 +74,7 @@ Then: [what this spec changes](#what-this-spec-changes-or-found), [questions for
 | `group_memory` | A crew member | Later | A good night a year ago | C-NOT v2 | Push | Catalogued, not produced. Not in this spec's beta |
 | `win_back` | Someone with no app open in 21 days | Later | One strong idea | C-NOT v2 | Push | Catalogued, not produced. Its stop rule is in part 3 |
 
-**Plan messages are triggers too, but not alerts.** `plan_invite` ("You're invited") comes from a friend's action, not from us. Plan messages follow the 3-a-day cap and quiet hours, never the alert budget [B]. `review_nudge` ("How was it?") is a plan message, sent once per plan at 10:00 the morning after [B].
+**Plan messages are triggers too, but not alerts.** `plan_invite` ("You're invited") comes from a friend's action, not from us. Plan messages follow the 3-a-day cap and quiet hours. **They are not alerts, but they do count against the alerts' caps as built** (part 3, "The budget"): a plan message sent that day or in the last 7 days can block an alert [B]. `review_nudge` ("How was it?") is a plan message, sent once per plan at 10:00 the morning after [B].
 
 **What never pushes.** The Sunday recap (in the app only, plan decision 33). `take_counted` [N name], "your Take helped", goes to Activity only (part 5 says why). Stamps, challenges, ranks and reactions (the play spec: "never push").
 
@@ -117,14 +117,41 @@ City time (Nairobi). These are the only slots in which we start anything. Plan m
 
 ## 3. Alert rules
 
+### Prerequisites, in order
+
+Nothing in this spec reaches a person, and no alert or experiment goes to the beta, until both are done.
+
+**1. C-NOT v2 (first).** The notification consent in a wording that names ideas and new places. **It does not exist:** `docs/legal/07-consent-wording.md` has only C-NOT v1 (register: current version 1). Without a `c-not-2` record, policy step 3 suppresses every alert, so `thursday_plan` [B] **cannot reach anyone** until this is live.
+
+| Part | Decision |
+| --- | --- |
+| Owner | **B37** (`STATUS.md`: "C-NOT v2 that names ideas and new places … recorded as `c-not-2`; until then no alert goes out"), or a new `pbp` row if B37 is closed. One owner; Nilay names it |
+| Review | The advocate reviews the wording (repo #12, #21) before it goes live |
+| Record of processing | **P17** (`docs/legal/08-record-of-processing.md`) gives the purpose as "Plan updates". It must change to "Plan updates, and ideas and alerts we start" for C-NOT v2, with the ideas types named, and the retention and recipients checked again |
+| Re-ask rule, person said yes to v1 | Rule 9 of doc 07: a material change needs a new ask. They keep plan updates and get no alert until they answer v2. **Real choice, not decided here** (question 6): ask once, as a card in the app, never as a push |
+| Re-ask rule, person said no to v1 (or "Not now") | **Conflict, not decided here.** The never list says "a consent is asked once; after that only from settings"; rule 9 says a new wording is a new ask. v2 is a different promise from v1, so a v1 no may not cover it. Options in question 6; the advocate decides whether a v1 no is a v2 no |
+
+**2. A missing personalisation answer reads as no.** Today a person never asked about C-PER is treated as a yes. It must read as **no in all four places**, as one change with one owner and one test each:
+
+| Place | Built today | Needed |
+| --- | --- | --- |
+| `produceFavouritePlaceEvents` (`producers.ts`, visits path) and `producers/saved-place.ts` | `coalesce((select tp.personalisation ...), true)`, and a missing consent row reads as granted | Missing reads as no |
+| `new_near_you` producer (`producers.ts`) | Same reading of a missing consent row | Missing reads as no |
+| `taste_profiles.personalisation` column | `boolean not null default true` (`supabase/migrations/20261130100100_b08_02_reference_and_people.sql`) | Default false; a row is true only when C-PER is granted. Onboarding (`..._b25_04_taste_embeddings_rights.sql`) writes the taste row without reading the C-PER answer, so it must stop doing so or read it |
+| `ranking.feed` | Gates on the `taste_profiles.personalisation` column only, never on the consent | Reads the corrected column; without it the three Thursday ideas are popular picks, not taste-ranked |
+
+**Owner: B08 and B37 together** (`STATUS.md`: "'never asked' counts as yes for personalisation (B08's default; for B37 and B08)"), as one named row. **It is a gate:** no alert type and no experiment goes to the beta until the four places are fixed and tested (a person with no C-PER answer gets no learned-signal alert and popular-picks ideas). Until then the two `coalesce` calls alone are not enough.
+
 ### The budget
 
 | Rule | Value | State |
 | --- | --- | --- |
 | Quiet hours | 23:00 to 09:00 city time, plus the person's own. Only tonight's plan may break them, from 3 hours before it starts | [B] |
-| Alerts we start, all types together | **1 a day.** **5 a week today** (repo #11, Nilay: "Keep"). Plan decision 31 recommends **3 a week for the first 8 weeks** of the beta, raised only while turn-off stays under 2% | [B]; the weekly number is read from settings in `pbp99` |
+| Alerts we start, all types together: **the rule as built** | An alert goes only if **no push or WhatsApp message of any kind** went out to that person that local day, **and** all messages of any kind (alerts and plan messages) in the last 7 days are **under 5**. An alert also uses one of the 3-a-day plan-message slots (`today_capped` counts plan and alert together). Read from `services/notify/src/policy.ts` step 6 and `facts.ts` `countSent` | [B] |
+| What that means for the numbers | "1 a day" and "5 a week" are caps on **all** messages, not only on alerts. Real cases: an organiser goes out with the crew on Wednesday, and the 10:00 "How was it?" on Thursday makes the 16:00 weekend alert fail with `limit`. A person with a live plan (vote nudges, "It's on", reminders) can reach 5 messages in a week and get no alert at all | [B]. Whether this is wanted: question 5 for Nilay |
+| The numbers | **1 a day.** **5 a week today** (repo #11, Nilay: "Keep"). Plan decision 31 recommends **3 a week for the first 8 weeks** of the beta, raised only while turn-off stays under 2%. Question 2 says what the count includes | [B]; the weekly number is read from settings in `pbp99` |
 | Per type | `thursday_plan` 1 in 6 days; `favourite_place_event` 1 a day (and 1 per place per day); `new_near_you` 2 a week; `win_back` 1 in 21 days; `watch_match` 1 per watch, ever; `taste_match` 1 a week; `saved_trending` 1 per item per window and 2 a week | First four [B]; the rest [R] |
-| Plan messages | 3 a day, unless the plan is today; never paused, never part of the alert budget | [B] |
+| Plan messages | 3 a day, unless the plan is today; never paused. Their own cap counts alerts too, and the alert caps above count plan messages. A plan message does not wait for an alert; an alert **can** be blocked by a plan message | [B]; never paused: `pbp99` |
 | A message too late to be useful | Dropped, not sent late. Each type has a stale time; quiet hours that outlast it drop it | [B] |
 | WhatsApp | Thursday ideas only, for people who chose it, after Meta approves the template | [B] switch off; `pbp134` held |
 | In-app rows (Activity, cards) | Not counted in any cap. Never a badge on the app icon for ideas | Badge rule: a `pbp98` test; `take_counted` [R] |
@@ -135,7 +162,8 @@ City time (Nairobi). These are the only slots in which we start anything. Plan m
 
 | Kind of alert | Needs | Why |
 | --- | --- | --- |
-| Any alert | The notification consent in a wording that names ideas (C-NOT v2) | Repo #12. C-NOT v1 promises plan updates only [B] |
+| Any alert | The notification consent in a wording that names ideas (C-NOT v2) | Repo #12. C-NOT v1 promises plan updates only, and policy step 3 suppresses every alert without `c-not-2`. **C-NOT v2 does not exist yet** (prerequisite 1) |
+| Thursday ideas, taste-ranked | C-NOT v2 **and** C-PER | The ideas are ranked by learned taste. Without C-PER they are popular picks (target; not built, prerequisite 2) |
 | Built from the person's own explicit choice (a save, a watch, a crew) | C-NOT v2 only | The choice is theirs; like a follow, it is not a learned signal (doc `20`, consent map) |
 | Built from what we learned (visits, taste, affinity) | C-NOT v2 **and** C-PER | Kenya Data Protection Act 2019: personal results only with the personalisation consent |
 | Offers | C-NOT v2 **and** C-MKT | Repo #16 |
@@ -173,8 +201,8 @@ Every alert type can be switched off on its own. Only sign-in codes, the home-sa
 With 1 alert a day, two alerts due the same day cannot both go. Today the first one drained wins and the rest are suppressed with reason `limit` [B]. That lets a weak alert (a new place nearby) block a strong one (the thing you asked us to watch for). The rule instead:
 
 1. **The daily run picks one alert per person, by this order:** `watch_match` (they asked for it), `favourite_place_event`, `saved_trending`, `opening_soon`, `taste_match`, `new_near_you`, `deal_alert`, `group_memory`, `win_back`. The others are not queued that day. If still fresh tomorrow and allowed by their own caps, they may go then.
-2. **The Thursday slot.** On Thursday, the 11:00 run queues nothing for a person who will be offered the weekend alert at 16:00: the organiser of an active crew with no weekend plan, who has `thursday_plan` on and that crew not muted. In X4's arms the slot moves with the arm (Wednesday for the Wednesday arm).
-3. A plan message never waits for an alert, and an alert never pushes a plan message out.
+2. **The Thursday slot.** On Thursday, the 11:00 run queues nothing for a person who will be offered the weekend alert at 16:00: the organiser of an active crew with no weekend plan, who has `thursday_plan` on and that crew not muted. In X4's arms the slot moves with the arm (Wednesday for the Wednesday arm). **As built, the slot can still be lost:** if any push or WhatsApp message already went out to that person that day (a plan message included), or they are at 5 messages in 7 days, the 16:00 alert fails with `limit` and is not sent. Nothing is held for later, and no other alert is picked in its place that day.
+3. **A plan message never waits for an alert. As built, an alert can wait for a plan message:** one plan message that day blocks it. **Change for `pbp99`:** an alert is blocked only by other alerts for the day and week caps; plan messages count only against their own 3-a-day cap and the shared slot. **Test:** a person with 4 plan messages in 7 days and no alert still gets the Thursday alert; the same person with 1 alert already that day does not. This waits for Nilay's answer to question 5; until then the built rule above stands.
 
 No row owns this yet. `pbp99` owns `services/notify/src/policy.ts` and is the nearest; its brief should take it, or a new row after it (question 4 for Nilay).
 
@@ -194,7 +222,7 @@ Each line has the test or review that keeps it out. `pbp12` is the banned-word c
 | Asking again for a refused consent | A consent is asked once. After a no, only the person can turn it on, from settings | **No test row yet** (finding 11); review `pbp120` |
 | Hiding the way out | "Turn off all ideas" in one tap; "Mute this kind" on the alert; delete account within 3 taps of Me | Screen tests in `pbp98`; J6 (`pbp112`) |
 | Alerts at night | 23:00 to 09:00; only tonight's plan may break it | Policy tests [B]; every journey test asserts it again (`pbp106`) |
-| Too many alerts | 1 a day; 5 (or 3) a week; per-type caps; quietening | `pbp99` tests |
+| Too many alerts | 1 a day; 5 (or 3) a week; per-type caps; quietening. As built the day and week counts include plan messages (question 5) | `pbp99` tests |
 | Red badges for ideas | The app icon badge counts only plans the person is in | `pbp98` test |
 | Reading contacts | Not built, not planned. Friends come from crews and invite links | Review `pbp120` |
 | Acting before consent | Personal alerts and reasons only with C-PER; location only with C-LOC | J8; `pbp100` test |
@@ -575,7 +603,9 @@ Each item is new against the plan. The review (`pbp14`) should check each.
 | 7 | Alert names differ between the catalogue and the tracking plan | Measures per type cannot be joined | `pbp96` |
 | 8 | X4's Wednesday arm needs the weekend window to start on Wednesday | The built window is Thursday only | `pbp105` |
 | 9 | Decision #43 and the never list disagree on streaks and countdowns | See part 4 | Question 1 for Nilay |
-| 10 | **A person never asked about personalisation is treated as a yes.** The alert producers read a missing C-PER answer, and a missing `taste_profiles` row, as granted (`coalesce(..., true)` in `services/notify/src/producers.ts` and `producers/saved-place.ts`). So `new_near_you` and the visits path of `favourite_place_event` can reach someone who was never asked | Part 3 needs C-PER **granted** for any alert built from learned signals; a missing answer must read as no | `pbp14` to rate it; `pbp99` or `pbp100` fixes it with a test |
+| 10 | **A person never asked about personalisation is treated as a yes.** The alert producers read a missing C-PER answer, and a missing `taste_profiles` row, as granted (`coalesce(..., true)` in `services/notify/src/producers.ts` and `producers/saved-place.ts`). So `new_near_you` and the visits path of `favourite_place_event` can reach someone who was never asked | Part 3 needs C-PER **granted** for any alert built from learned signals; a missing answer must read as no. The two producers are only half of it: the `taste_profiles.personalisation` column defaults to yes and `ranking.feed` reads that column only, so the Thursday ideas are taste-ranked for people never asked | One owner, B08 and B37 (prerequisite 2 in part 3), as a gate before the beta; `pbp14` to rate it |
+| 10a | **C-NOT v2 does not exist, and no alert can reach anyone until it does.** Only C-NOT v1 is written (plan updates only). P17 in the record of processing still says "Plan updates" | Policy step 3 suppresses every alert without `c-not-2`; the rule for people who answered v1 is open | B37 (or a new `pbp` row) writes it; the advocate reviews it (repo #12, #21); questions 6 for Nilay and 6 to 8 for the advocate |
+| 10b | **The alert caps count plan messages as built.** An earlier draft said plan messages sit outside the alert caps; the code says otherwise | An alert is blocked by any message that day, or 5 messages in 7 days | `pbp99` if Nilay answers question 5 "alerts only"; rule 3 of "Which alert wins" |
 | 11 | **Two never-list checks have no test row.** "A refused consent is not asked again" and "every alert type has a switch" were tests in the addendum's honest-design row; the plan's `pbp12` kept only the banned words. **One case exists today:** `deal_alert` is queued by the saved-place run but marked `later`, so `settingsTypes()` leaves it off the settings screen and it has no switch of its own [B] | Without a test, a later change can bring either back unnoticed; the deal case needs a fix (show it in settings, or stop queuing it) | `pbp14` to rate it; suggest `pbp98` takes the switch test and the consent test |
 | 12 | Docs `13` and `18` say other things: `18` sends Thursday ideas "for each active crew" (built: the organiser only); `13` says every alert type changes behind an A/B test (this spec: one at a time per screen, with a hold-out) | The docs are older than the build | `pbp121` brings them in line |
 
@@ -584,9 +614,12 @@ Each item is new against the plan. The review (`pbp14`) should check each.
 | # | Question | Options | Recommended |
 | --- | --- | --- | --- |
 | 1 | **Streaks and countdowns** (part 4). Decision #43 asks for crew streaks, a drop streak, a Thursday streak reminder and a drop countdown; the plan's never list bans streaks and countdowns | (a) As the table in part 4: keep the weekly crew streak in the app as "weeks out together"; drop the drop streak; merge the reminder into the weekend alert; "Opens at 5pm" with no timer. (b) Keep all of #43 as written; narrow the never list to "no loss words". (c) Drop all streaks | **(a)** |
-| 2 | **Weekly cap** (plan decision 31 against repo #11) | 5 a week, as you kept on 30 Nov / 3 a week for the first 8 weeks | 3 for the first 8 weeks (plan decision 31) |
+| 2 | **Weekly cap** (plan decision 31 against repo #11). **The count as built includes plan messages and every other push or WhatsApp message, not only alerts** | 5 a week, as you kept on 30 Nov / 3 a week for the first 8 weeks. Either number is over all messages today, so 3 would switch alerts off for most active planners unless question 5 changes the count | 3 for the first 8 weeks, **only together with question 5 (a)** |
 | 3 | **A switch to leave experiments** (finding 5) | Add "Try new versions of screens" in Settings → Privacy, on by default, words checked by the advocate / run no experiments until there is an analytics consent / run them with no way out | **The switch**, before X1 starts |
 | 4 | **Who builds "which alert wins"** (part 3) | Fold it into `pbp99` / a new row after `pbp99` | **Fold into `pbp99`**: it already owns `policy.ts` and the caps |
+
+| 5 | **What do the day and week caps count?** As built they count every push and WhatsApp message, plan messages included (part 3, "The budget") | (a) Alerts only: plan messages never block an alert (a `pbp99` change, rule 3 of "Which alert wins", with its test). (b) Keep as built: a plan message can block an alert | **(a)**, in `pbp99`, before the beta |
+| 6 | **How is C-NOT v2 asked of people who answered v1?** Rule 9 of doc 07 says a changed wording needs a new ask; the never list says a consent is asked once | (a) A v1 yes: one card in the app. A v1 no: never asked, only from settings. (b) Both: one card in the app, once, for the new wording. (c) Both: asked again only at a natural moment, such as creating a crew | **(a)** for a yes. For a no, put it to the advocate (question 7) before choosing |
 
 Already proposed in the plan and assumed here as recommended, until Nilay says otherwise: decision 32 (Thursday push on by default), 33 (recap in the app only), 34 (taste match built off, push only), 35 (watches now), 37 (experiments one at a time, 2 weeks, 400 an arm), 38 (targets as first guesses, **draft**), 39 (quietening).
 
@@ -599,6 +632,9 @@ Repo #21: the advocate reviews `docs/legal/` by mid-January. For this spec:
 3. Experiments under legitimate interest: is an opt-out switch enough, and what must the privacy notice say about them?
 4. The automatic pause reads whether alerts were opened. Is that covered by the notification consent?
 5. A watch keeps a parsed request for 30 days. Does the privacy notice need a line for it?
+6. C-NOT v2 wording: does the P17 purpose change ("Plan updates" to plan updates plus ideas and alerts we start) need anything more than the new wording, such as a new retention period or a recipients check?
+7. Is a person who said no to C-NOT v1 (a promise of plan updates only) treated as having said no to v2, or is v2 a new ask? Rule 9 of doc 07 and "a consent is asked once" point different ways.
+8. A person never asked about C-PER reads as no everywhere (prerequisite 2). Is that enough, or must the Thursday ideas also say they are popular picks?
 
 ## The rows that build it
 

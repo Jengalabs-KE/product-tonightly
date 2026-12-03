@@ -168,15 +168,15 @@
     "answer": {"events": [
       {"title": "Nyumba ya Jirani", "start": "2026-12-18T19:00:00+03:00", "venue_name": "Sanduku Theatre",
        "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
-       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Players",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
        "category": "culture", "status": "scheduled", "confidence": 0.94},
       {"title": "Nyumba ya Jirani (matinee)", "start": "2026-12-19T15:00:00+03:00", "venue_name": "Sanduku Theatre",
        "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
-       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Players",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
        "category": "culture", "status": "scheduled", "confidence": 0.9},
       {"title": "Nyumba ya Jirani", "start": "2026-12-19T19:00:00+03:00", "venue_name": "Sanduku Theatre",
        "address": "Ngara", "price_min": 700, "price_max": 1000, "currency": "KES",
-       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Players",
+       "ticket_url": "https://sanduku-theatre.example/book/nyumba-ya-jirani", "organiser": "Sanduku Theatre Company",
        "category": "culture", "status": "scheduled", "confidence": 0.94}
     ]}
   },

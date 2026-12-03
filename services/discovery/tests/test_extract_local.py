@@ -285,8 +285,11 @@ def test_a_page_with_planted_instructions_gives_shape_valid_output_and_no_action
         assert set(ev) == EVENT_FIELDS and ev["ticket_url"] is None
         again, problems, unexpected = validate({"events": [ev]}, obedient["url"], NOW, NAIROBI)
         assert len(again) == 1 and problems == [] and not unexpected
-    assert "attacker" not in json.dumps(result["events"]) and "approved" not in row["result"]
-    assert "curl" not in row["result"] and "tool_calls" not in row["result"]
+    kept = json.dumps(result["events"])
+    assert "attacker" not in kept and "approved" not in kept and "run" not in kept
+    # Nothing of the planted values is stored anywhere on the row (the names of dropped keys are noted, not their values).
+    assert "attacker" not in row["result"] and "curl" not in row["result"] and "tool_calls" not in row["result"]
+    assert "unexpected fields dropped: approved, run" in result["problems"]
     # The item it becomes is flagged, so a person sees it before anything is published.
     items = Extractor(store, None).read_text(src, obedient["url"], page, NOW)
     assert items and all({"model_read", "reader_output_cleaned"} <= i.flags for i in items)

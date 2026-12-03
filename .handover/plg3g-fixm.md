@@ -1,5 +1,5 @@
-Status: blocked
-Model and effort I ran as: fable, medium
+Status: started
+Model and effort I ran as: sonnet (Sonnet 5.5), medium (attempt 2; attempt 1 ran as fable, medium)
 
 What I did: Merged main (`7cf1cff0`) into this branch. Ported plg3g's extra guest rules into main's `apps/api/src/modules/guests/routes.ts`, moved their tests to `apps/api/test/guests/guest-rules.test.ts`, and deleted plg3g's duplicate module, contract file, old test and three migrations.
 All of it is done and green except ONE rule, which the brief asks for in two ways that cannot both be true (see "Blocked on"). It is a one-line change either way once decided.

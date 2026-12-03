@@ -52,7 +52,7 @@ export const DARK_SUFFIX = "-dark";
 export const SCREENS = [
   { id: "today", file: "01-today", route: "/tonight", ready: "tonight", content: ["live-plan", "tonight-events", "tonight-right-now"] },
   { id: "explore", file: "02-explore", route: "/explore", ready: "explore", content: ["row-events_tonight", "row-new_this_week"] },
-  { id: "place", file: "03-place", route: "/place/{place:Ndizi Grill}", ready: "place", content: ["overview-tab", "book"], scrollTo: { text: "Ndizi Grill", top: 2 }, skipDevices: ["ios-ipad13"] },
+  { id: "place", file: "03-place", route: "/place/{place:Ndizi Grill}", ready: "place", content: ["overview-tab", "book"], scrollTo: { text: "Ndizi Grill", top: 6 }, skipDevices: ["ios-ipad13"] },
   { id: "event", file: "04-event", route: "/event/{event:Rooftop house sessions}", ready: "event", content: ["event-about", "get-tickets"] },
   { id: "plan", file: "05-plan-vote", route: "/plan/{plan}/vote", ready: "plan-vote", content: ["vote-card-*", "voters"] },
   {

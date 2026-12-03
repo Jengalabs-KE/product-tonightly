@@ -19,5 +19,12 @@ Scope: the fix diff only, `git diff 30852911..1116ea73` (packages/ranking/src/ex
 
 Round 1 minors and lows 3 to 19 were outside this round (read only the fix diff); the fix hand-over says they were left as they were.
 
-Tests: pending
+Test runs (each wrapped in `timeout 900`):
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: exit 0.
+- `pnpm --filter @tonightly/ranking exec vitest run test/explore.test.ts`: `Test Files  1 passed (1)` / `Tests  80 passed (80)`.
+- `pnpm --filter @tonightly/ranking typecheck`: `tsc --noEmit`, no errors (after `pnpm --filter @tonightly/geo --filter @tonightly/fixtures build`; without those builds it fails on the missing workspace packages, not on this diff).
+- `eslint src/explore.ts test/explore.test.ts`: no errors.
+- Not run: the database tests of the package (no database here; this diff touches no SQL).
+
+Tests: pass
 Verdict: minors only

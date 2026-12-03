@@ -212,7 +212,7 @@ Then:
 
 **One request shape, one reply shape.** The Explore screen, the Today feeds that show a window, the web and Tilly's `find_things` all send the same request and get the same reply. So "tonight" on Explore and "tonight" from Tilly always give the same list.
 
-The route is `POST /explore` (new, part 7). Tilly calls the same code through `find_things`, not through HTTP.
+The route is `GET /explore` (new, part 7). Tilly calls the same code through `find_things`, not through HTTP.
 
 ### The request
 

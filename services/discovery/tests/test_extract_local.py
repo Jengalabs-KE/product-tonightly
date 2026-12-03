@@ -13,7 +13,6 @@ import socket
 import threading
 import time as _time
 from datetime import datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -706,7 +705,7 @@ def test_an_answer_that_is_not_json_or_has_the_wrong_shape_publishes_nothing_and
     endpoint.answers[data_of(good[2])] = good[3]["answer"]
     store = Store()
     ex = zero_money_extractor(store, reader(endpoint), allowance())
-    for i, k in enumerate(texts):
+    for k in texts:
         ex.read_text(src, f"https://a.example/{k}", texts[k], NOW)
     ex.read_text(src, good[1], good[2], NOW)  # queued last: it is still read
     out = ex.flush(NOW, NAIROBI)

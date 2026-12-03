@@ -86,6 +86,7 @@ Other commands:
 | `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
+| `discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json` | Seed finder: reads robots.txt and one page of each listed site once; proposes feeds, schema.org events, event sitemaps and social handles (text only). Writes a proposal file only: every row is `switch: off`, nothing is enabled. No key, no database. Social and Google hosts are never asked |
 
 `--source` takes an adapter name (`luma`, `ical`, `rss`, `jsonld`, `vendor`, `poster`, `submissions`), a source id (`luma:nairobi`) or `all`.
 

@@ -8,6 +8,7 @@
     discovery queue
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
+    discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json   # proposals only, enables nothing
 
 With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
 real discovery store, and the live writer updates listings and the console's queue after each one.
@@ -39,6 +40,7 @@ from .store import Store
 
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
 DEFAULT_OPTOUT = CONFIG_DIR / "optout.json"
+DEFAULT_PROPOSAL = PACKAGE_ROOT / "var" / "seed-proposals.json"
 
 
 def _now(args, tz) -> datetime:
@@ -361,6 +363,47 @@ def cmd_pii_scan(args) -> int:
     return 0 if rep.clean else 1
 
 
+def cmd_seed_probe(args) -> int:
+    """Seed finder: read robots.txt and one page of each known website once, write a proposal file.
+
+    It writes the proposal file and nothing else: no source is enabled, no source list or database is changed.
+    It needs no key and no database."""
+    from .seedprobe import Seed, load_sites, probe_sites, write_proposal
+
+    try:
+        seeds = load_sites(args.sites_file or [])
+    except OSError as e:
+        print(f"Seed finder: cannot read the site list ({e}).", file=sys.stderr)
+        return 2
+    seeds += [Seed(url=s if "://" in s else f"https://{s}") for s in args.site or []]
+    if not seeds:
+        print("Seed finder: no sites. Name a list with --sites-file (for example ops/sources/event-feeds.csv) or a site with --site.",
+              file=sys.stderr)
+        return 2
+    if args.fixtures:
+        fetcher = PoliteFetcher(transport=fixture_transport(Path(args.fixtures).resolve()), optout=OptOutList.load(args.optout),
+                                min_interval=0.0, sleep=lambda s: None)
+    else:
+        fetcher = PoliteFetcher(transport=urllib_transport, optout=OptOutList.load(args.optout or DEFAULT_OPTOUT),
+                                min_interval=max(args.min_interval, 5.0))
+    now = datetime.fromisoformat(args.now) if args.now else datetime.now().astimezone()
+    report = probe_sites(seeds, fetcher, now)
+    out = write_proposal(report, Path(args.out))
+    c = report.counts()
+    if args.json:
+        print(json.dumps(c, indent=2))
+        return 0
+    print(f"Seed finder: {c['sites']} sites, {c['probed']} read, {c['skipped']} skipped "
+          f"({c['refused_social']} social hosts refused, {c['refused_google']} Google hosts refused, "
+          f"{c['robots_unreadable']} robots.txt unreadable).")
+    print(f"Proposed: {c['feeds']} feeds, {c['event_blocks']} event blocks, {c['event_sitemaps']} event sitemaps, "
+          f"{c['social_handles']} social handles (text only); {c['refused_links']} links to refused hosts dropped.")
+    for line in report.lines():
+        print(f"  {line}")
+    print(f"Proposal file: {out} ({c['rows']} rows, all switched off). Nothing was enabled.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="discovery", description="Plansy discovery pipeline")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -460,6 +503,19 @@ def build_parser() -> argparse.ArgumentParser:
     pii = sub.add_parser("pii-scan", help="prove no personal data is stored (exit 1 if any is found)")
     common(pii, fixtures=False)
     pii.set_defaults(func=cmd_pii_scan)
+
+    sp = sub.add_parser("seed-probe", help="find feeds, schema.org events, event sitemaps and social handles on known websites; writes proposals only")
+    sp.add_argument("--sites-file", action="append",
+                    help="the sites to look at: a CSV with a site_url, website or url column (ops/sources/event-feeds.csv), "
+                         "or one address per line (repeatable); never changed")
+    sp.add_argument("--site", action="append", help="one more website (repeatable)")
+    sp.add_argument("--out", default=str(DEFAULT_PROPOSAL), help="the proposal file to write")
+    sp.add_argument("--fixtures", help="run offline against saved pages in this folder (web/index.json)")
+    sp.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
+    sp.add_argument("--min-interval", type=float, default=5.0, help="seconds between requests to one host (never under 5)")
+    sp.add_argument("--now", help="pretend it is this time (ISO 8601)")
+    sp.add_argument("--json", action="store_true", help="print the counts as JSON")
+    sp.set_defaults(func=cmd_seed_probe)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

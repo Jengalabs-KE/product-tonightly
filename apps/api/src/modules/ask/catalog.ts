@@ -13,6 +13,7 @@
  */
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
+import { rankingDb } from "../places/discovery";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -168,10 +169,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     private readonly deps: Deps,
     opts: { embedder?: EmbeddingProvider; clock?: { now(): Date } } = {},
   ) {
-    this.ranking = createRanking({
-      db: { query: async (text, values) => ({ rows: await deps.db.service(null, (tx) => tx.unsafe(text, (values ?? []) as never[])) as never[] }) },
-      embedder: opts.embedder,
-    });
+    // rankingDb rewrites `$n::jsonb` for postgres.js; without it the SQL gets a JSON string and reads none of the request.
+    this.ranking = createRanking({ db: rankingDb(deps), embedder: opts.embedder });
     this.now = () => opts.clock?.now() ?? new Date();
   }
 

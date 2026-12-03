@@ -621,6 +621,95 @@ describe("hard limits", () => {
   });
 });
 
+describe("the same row sent twice (copies are joined before any rule)", () => {
+  const weekend: ExploreRequest = { window: "weekend", limit: 40 };
+  const both = <T,>(a: T, b: T) => [[a, b], [b, a]] as [T, T][];
+
+  it("a cancelled or ended copy removes the row, in both orders", () => {
+    for (const status of ["cancelled", "ended"]) {
+      for (const pair of both(place("a", 0.9, { status }), place("a", 0.2))) {
+        const out = explore([...pair, place("b", 0.5, { category: "drinks" })], weekend, SAT_1200);
+        expect(ids(out.cards)).toEqual(["b"]);
+        expect(out.leftOut).toEqual({});
+      }
+      for (const pair of both(place("a", 0.2, { status }), place("a", 0.9))) {
+        const out = explore(pair, weekend, SAT_1200);
+        expect(out.cards).toEqual([]);
+        expect(out.leftOut).toEqual({});
+      }
+    }
+  });
+
+  it("a copy that hit a limit removes the row and it is counted once, in both orders, also with equal scores", () => {
+    for (const score of [[0.9, 0.2], [0.2, 0.9], [0.5, 0.5]] as const) {
+      for (const pair of both(place("a", score[0], { limitsHit: ["allergy"] }), place("a", score[1]))) {
+        const out = explore(pair, weekend, SAT_1200);
+        expect(out.cards).toEqual([]);
+        expect(out.leftOut).toEqual({ allergy: 1 });
+      }
+    }
+  });
+
+  it("limits from different copies are joined", () => {
+    const out = explore([place("a", 0.9, { limitsHit: ["diet"] }), place("a", 0.8, { limitsHit: ["allergy"] })], weekend, SAT_1200);
+    expect(out.leftOut).toEqual({ allergy: 1 });
+  });
+
+  it("the highest price and age limit of the copies are checked, in both orders", () => {
+    const request: ExploreRequest = { window: "weekend", filters: { pricePerHeadMax: 3000, minAge: 18 } };
+    for (const pair of both(place("p", 0.9, { pricePerHead: 100 }), place("p", 0.2, { pricePerHead: 5000 }))) {
+      const out = explore(pair, request, SAT_1200);
+      expect(out.cards).toEqual([]);
+      expect(out.leftOut).toEqual({ budget: 1 });
+    }
+    for (const pair of both(place("q", 0.9, { ageLimit: 16 }), place("q", 0.2, { ageLimit: 21 }))) {
+      const out = explore(pair, request, SAT_1200);
+      expect(out.cards).toEqual([]);
+      expect(out.leftOut).toEqual({ age: 1 });
+    }
+  });
+
+  it("clean copies still show once", () => {
+    for (const pair of both(place("a", 0.9), place("a", 0.2))) {
+      expect(ids(explore(pair, weekend, SAT_1200).cards)).toEqual(["a"]);
+    }
+  });
+});
+
+describe("mix rule: a reorder that keeps the rule is found", () => {
+  const weekend: ExploreRequest = { window: "weekend", limit: 40 };
+  const bars = (n: number, from = 0) => Array.from({ length: n }, (_, i) => place(`bar${from + i}`, 0.5 - (from + i) / 1000, { category: "drinks" }));
+  const rests = (n: number) => Array.from({ length: n }, (_, i) => place(`rest${i}`, 0.9 - i / 1000, { category: "food" }));
+
+  it("two restaurants above six bars: no run over 3, top card first, nothing lost", () => {
+    const out = explore([...rests(2), ...bars(6)], weekend, SAT_1200);
+    expect(exploreMixBreaks(out.cards)).toEqual([]);
+    expect(out.cards[0]?.id).toBe("rest0");
+    expect(out.cards).toHaveLength(8);
+    expect(new Set(ids(out.cards)).size).toBe(8);
+  });
+
+  it("five restaurants above 15 bars, limit 20: no run over 3, top card first", () => {
+    const out = explore([...rests(5), ...bars(15)], { window: "weekend", limit: 20 }, SAT_1200);
+    expect(exploreMixBreaks(out.cards)).toEqual([]);
+    expect(out.cards[0]?.id).toBe("rest0");
+    expect(out.cards).toHaveLength(20);
+  });
+
+  it("with a limit smaller than the list the cut is the front of a list that keeps the rule", () => {
+    const out = explore([...rests(5), ...bars(15)], { window: "weekend", limit: 10 }, SAT_1200);
+    expect(out.cards).toHaveLength(10);
+    expect(exploreMixBreaks(out.cards)).toEqual([]);
+    expect(out.cards[0]?.id).toBe("rest0");
+  });
+
+  it("where no order can keep the rule, behaviour is as before and no card is lost", () => {
+    const out = explore([place("grill", 0.99, { category: "food" }), ...bars(8)], weekend, SAT_1200);
+    expect(ids(out.cards)).toEqual(["grill", ...bars(8).map((b) => b.id)].slice(0, 9));
+    expect(out.cards).toHaveLength(9);
+  });
+});
+
 describe("tonight events first", () => {
   it("every fitting event comes before any place or thing to do, even with the lowest score", () => {
     const out = explore(
@@ -721,15 +810,14 @@ describe("mix rule", () => {
     expect(exploreMixBreaks(out.cards)).toEqual([]);
   });
 
-  it("when one category is left, score order stands and no card is lost", () => {
+  it("when the cards left cannot be ordered to keep the rule, score order stands and no card is lost", () => {
     const rows = [
       place("grill", 0.99, { category: "food" }),
-      place("cafe", 0.98, { category: "food" }),
-      ...Array.from({ length: 6 }, (_, i) => place(`bar${i}`, 0.9 - i / 100, { category: "drinks" })),
+      ...Array.from({ length: 8 }, (_, i) => place(`bar${i}`, 0.9 - i / 100, { category: "drinks" })),
     ];
     const out = explore(rows, weekend, SAT_1200);
-    expect(ids(out.cards)).toEqual(["grill", "cafe", "bar0", "bar1", "bar2", "bar3", "bar4", "bar5"]);
-    expect(exploreMixBreaks(out.cards)).toEqual(["card 5: 4 of category drinks in a row", "card 6: 5 of category drinks in a row", "card 7: 6 of category drinks in a row"]);
+    expect(ids(out.cards)).toEqual(["grill", "bar0", "bar1", "bar2", "bar3", "bar4", "bar5", "bar6", "bar7"]);
+    expect(exploreMixBreaks(out.cards)).toHaveLength(5);
   });
 
   it("no more than half of a screen from one area when another is left", () => {
@@ -794,9 +882,9 @@ describe("mix rule", () => {
           : place(x.id, x.score, { category: x.category, areaId: x.area }));
 
   /**
-   * The rule, slot by slot, checked from the outside: a card breaks a rule only when every card
-   * still left in its group would break one there (the category rule first), and among the cards
-   * that break the least the best score goes first, ties on id.
+   * The rule, slot by slot, checked from the outside: a card is open when it breaks no category
+   * rule and the cards left can still keep it; among open cards (all cards when none is open) the
+   * ones that break the area rule least go first, the best score first, ties on id.
    */
   function checkSlots(groups: ExploreCandidate[][], cards: ExploreCard[], screen: number): void {
     const half = Math.floor(screen / 2);
@@ -811,11 +899,23 @@ describe("mix rule", () => {
         if (i % screen === 0) areas = new Map();
         const breaks = (c: ExploreCandidate) =>
           (c.category && c.category === last && run >= 3 ? 2 : 0) + (c.areaId && (areas.get(c.areaId) ?? 0) >= half ? 1 : 0);
-        const least = Math.min(...left.map(breaks));
-        const expected = left.find((c) => breaks(c) === least)!;
+        // Open: breaks no category rule, and what is left after it can still keep the rule
+        // (each category fits between the other cards, given the run so far).
+        const isOpen = (c: ExploreCandidate) => {
+          if (c.category && c.category === last && run >= 3) return false;
+          const nextRun = c.category ? (c.category === last ? run + 1 : 1) : 0;
+          const rest = left.filter((x) => x !== c);
+          return [...new Set(rest.map((x) => x.category).filter(Boolean))].every((k) => {
+            const n = rest.filter((x) => x.category === k).length;
+            const room = k === c.category ? Math.max(0, 3 - nextRun) : 3;
+            return n <= room + 3 * (rest.length - n);
+          });
+        };
+        const pool = left.some(isOpen) ? left.filter(isOpen) : left;
+        const least = Math.min(...pool.map(breaks));
+        const expected = pool.find((c) => breaks(c) === least)!;
         const card = cards[i]!;
         expect(card.id).toBe(expected.id);
-        if (breaks(expected) >= 2) expect(new Set(left.map((c) => c.category)).size).toBe(1);
         left.splice(left.indexOf(expected), 1);
         run = expected.category && expected.category === last ? run + 1 : expected.category ? 1 : 0;
         last = expected.category ?? undefined;
@@ -859,8 +959,8 @@ describe("mix rule", () => {
     );
   });
 
-  it("property: bars above grills, no run is longer than 3 when there are grills enough to break the bars", () => {
-    // Every bar scores above every grill, so a grill is spent only when a run of bars needs breaking.
+  it("property: bars above grills, no run is longer than 3 whenever any order can keep it", () => {
+    // Every bar scores above every grill.
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 12 }), fc.integer({ min: 0, max: 12 }), (bars, grills) => {
         const rows = [
@@ -869,11 +969,9 @@ describe("mix rule", () => {
         ];
         const out = explore(rows, { window: "weekend", limit: 40 }, SAT_1200);
         expect(out.cards).toHaveLength(rows.length);
-        // Bars need a break after every 3. The grills left once the bars are out come last, in a row.
-        const breaksNeeded = Math.max(0, Math.ceil(bars / 3) - 1);
-        const grillsLeft = grills - Math.min(grills, breaksNeeded);
         const clean = exploreMixBreaks(out.cards).length === 0;
-        expect(clean).toBe(grills >= breaksNeeded && grillsLeft <= 3);
+        // A list with no run over 3 exists when each side fits between the other.
+        expect(clean).toBe(bars <= 3 * (grills + 1) && grills <= 3 * (bars + 1));
       }),
       { numRuns: 300 },
     );

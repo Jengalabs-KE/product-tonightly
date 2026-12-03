@@ -687,7 +687,45 @@ function fitsWindow(c: ExploreCandidate, fit: Fit): boolean {
   return true;
 }
 
-const LIMIT_ORDER = ["allergy", "diet", "faith", "age", "budget"];
+/**
+ * The same `kind:id` sent more than once becomes one row, before any rule, and fails closed: gone
+ * when any copy is cancelled or ended (the row is then dropped and not counted), the limits any
+ * copy hit, the highest price and age limit, and free only when every copy is free. The copy with
+ * the best score (rows come sorted) stands for the rest. Order of first appearance is kept.
+ */
+function joinCopies(sorted: readonly ExploreCandidate[], now: number, s: ExploreTimeSettings): ExploreCandidate[] {
+  const groups = new Map<string, ExploreCandidate[]>();
+  for (const c of sorted) {
+    const key = `${c.kind}:${c.id}`;
+    const g = groups.get(key);
+    if (g) g.push(c);
+    else groups.set(key, [c]);
+  }
+  const out: ExploreCandidate[] = [];
+  for (const copies of groups.values()) {
+    if (copies.some((c) => isGone(c, now, s))) continue;
+    const first = copies[0]!;
+    if (copies.length === 1) {
+      out.push(first);
+      continue;
+    }
+    const hits = new Set<string>();
+    let price: number | undefined;
+    let age: number | undefined;
+    for (const c of copies) {
+      for (const k of Array.isArray(c.limitsHit) ? c.limitsHit : []) if (typeof k === "string" && k !== "") hits.add(k);
+      if (typeof c.pricePerHead === "number" && !Number.isNaN(c.pricePerHead)) price = Math.max(price ?? -Infinity, c.pricePerHead);
+      if (typeof c.ageLimit === "number" && !Number.isNaN(c.ageLimit)) age = Math.max(age ?? -Infinity, c.ageLimit);
+    }
+    const joined: ExploreCandidate = { ...first, limitsHit: [...hits].sort(), free: copies.every((c) => c.free === true) };
+    if (price !== undefined) joined.pricePerHead = price;
+    if (age !== undefined) joined.ageLimit = age;
+    out.push(joined);
+  }
+  return out;
+}
+
+const LIMIT_ORDER =["allergy", "diet", "faith", "age", "budget"];
 
 /** The key of the first hard limit a row breaks, or undefined. A hard limit removes; it never lowers a score. */
 function hardLimit(c: ExploreCandidate, request: ExploreRequest): string | undefined {
@@ -715,20 +753,70 @@ function normalScreen(screen: number | undefined): number {
 }
 
 /**
+ * Can the cards left (`taking` is the one about to go out, not yet taken off `counts`) be put in
+ * some order with no more than 3 of one category in a row? `run` is the run of `last` once the
+ * taken card is out. A category with n cards fits when n is at most the room before the first
+ * other card (3, less the run when it is the last category out) plus 3 after each other card.
+ * Cards with no category count as other cards: they break a run.
+ */
+function restCanKeepRule(
+  counts: Map<string, number>,
+  total: number,
+  taking: string | undefined,
+  run: number,
+  last: string | undefined,
+): boolean {
+  for (const [k, n0] of counts) {
+    const n = k === taking ? n0 - 1 : n0;
+    if (n <= 0) continue;
+    const first = k === last ? Math.max(0, MAX_RUN - run) : MAX_RUN;
+    if (n > first + MAX_RUN * (total - n)) return false;
+  }
+  return true;
+}
+
+/**
  * The mix rule over one group, in place after what is already out: at most 3 of one category in a
- * row, and no more than half of a screen from one area. Each slot takes the best card that breaks
- * no rule there. When every card left would break one, the category rule is kept before the area
- * rule, and when what is left is all one category, score order stands. It only reorders.
+ * row, and no more than half of a screen from one area. Each slot takes the best-scored card that
+ * keeps the category rule and still leaves cards that can keep it (a count check), so a plain
+ * reorder is found when one exists. Among those the area rule is applied as before. When no order
+ * can keep the category rule, the old way stands: the category rule is kept before the area rule
+ * where it can be, and when what is left is all one category, score order stands. It only reorders.
  */
 function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: number, state: MixState): void {
   const half = Math.floor(screen / 2);
   const left = [...group];
+  // Cards left per category, so a slot can tell whether the rest can still keep the category rule.
+  const counts = new Map<string, number>();
+  for (const c of left) {
+    const k = label(c.category);
+    if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
   while (left.length > 0) {
     if (out.length % screen === 0) state.areas = new Map();
+    // A card is open when taking it breaks no category rule and the cards left can still be placed
+    // with none broken. When no card is open, every card is (the old behaviour).
+    const openByCategory = new Map<string, boolean>();
+    const isOpen = (c: ExploreCandidate): boolean => {
+      const k = label(c.category);
+      const cacheKey = k ?? "";
+      const known = openByCategory.get(cacheKey);
+      if (known !== undefined) return known;
+      let ok: boolean;
+      if (k !== undefined && k === state.category && state.run >= MAX_RUN) ok = false;
+      else {
+        const run = k === undefined ? 0 : k === state.category ? state.run + 1 : 1;
+        ok = restCanKeepRule(counts, left.length - 1, k, run, k);
+      }
+      openByCategory.set(cacheKey, ok);
+      return ok;
+    };
+    const anyOpen = left.some(isOpen);
     let pick = 0;
     let best = 4;
     for (let i = 0; i < left.length && best > 0; i++) {
       const c = left[i]!;
+      if (anyOpen && !isOpen(c)) continue;
       const category = label(c.category);
       const area = label(c.areaId);
       const breaks = (category !== undefined && category === state.category && state.run >= MAX_RUN ? 2 : 0)
@@ -741,6 +829,7 @@ function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: num
     const c = left.splice(pick, 1)[0]!;
     const category = label(c.category);
     const area = label(c.areaId);
+    if (category !== undefined) counts.set(category, (counts.get(category) ?? 1) - 1);
     state.run = category !== undefined && category === state.category ? state.run + 1 : category !== undefined ? 1 : 0;
     state.category = category;
     if (area !== undefined) state.areas.set(area, (state.areas.get(area) ?? 0) + 1);
@@ -841,15 +930,8 @@ export function applyExploreRules(
   };
 
   const counts = new Map<string, number>();
-  const seen = new Set<string>();
   const kept: ExploreCandidate[] = [];
-  for (const c of [...candidates].sort(byScore)) {
-    if (!kinds.has(c.kind)) continue;
-    // The same row sent twice shows once: the higher score stands.
-    const key = `${c.kind}:${c.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (isGone(c, now, s)) continue;
+  for (const c of joinCopies([...candidates].filter((x) => kinds.has(x.kind)).sort(byScore), now, s)) {
     const why = fitsWindow(c, fit) ? hardLimit(c, request) : "hours";
     if (why !== undefined) {
       counts.set(why, (counts.get(why) ?? 0) + 1);

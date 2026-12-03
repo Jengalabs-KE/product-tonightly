@@ -300,6 +300,9 @@ The machine stays pure. What only the Plan knows arrives on the event; G4 (`book
   moving on with a deposit marked paid is refused, as for a request.
 - **A reply on a held table** moves it only on a clear no (button or 0.90: `declined`, re-plan) or STOP. A deposit
   ask is stored and shown ("Deposit paid" is T75). Anything else that is not a plain yes goes to the desk.
+- **STOP after a deposit was paid** (on a held table, or in `deposit_info`) ends `venue_opted_out` like any STOP,
+  and also tells the organiser to ask the venue for the money back and hands the booking to the desk, as every
+  other ending with a deposit paid does. With no deposit paid there is no such notice and no desk hand-over.
 - **K14** (T77 to T79): the caller sends `still_on` for any "Still on" tap and `still_on_lapsed` when the check
   went unanswered. The table is released (`released`, the cancel wording under `hold_release`, re-plan) only when
   it was confirmed from a hold with no fresh tap, fewer than 2 people are in, it is inside 2 hours of the table and

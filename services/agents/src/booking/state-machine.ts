@@ -1859,6 +1859,9 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
     }
     s.cancel('all');
     s.notify('venue_opted_out', ['call_yourself', 'replan'], quote);
+    // The booking ends here. If the organiser already paid the venue a deposit, they and the desk are told, as for
+    // every other ending (a held table or a deposit ask; a no-op when nothing was paid).
+    s.depositPaidNotice();
     return result(s, b, 'venue_opted_out');
   }
 

@@ -2466,3 +2466,40 @@ describe('r3 finding 4: the confirmed tracker uses the words of plan/03 8.2, for
     for (const s of BOOKING_STATES) if (s !== 'confirmed') expect(trackerText(bookingIn(s)), s).toBe(TRACKER_TEXT[s]);
   });
 });
+
+describe('r3 finding 5: STOP after the organiser paid a deposit gives the deposit notice and the desk hand-over', () => {
+  const DEPOSIT = { deposit: { amountMinor: 200_000, currency: 'KES' } };
+  const depositNotice = { type: 'notify_organiser', notice: 'deposit_paid_directly', options: ['call_yourself'] };
+  const stop = (b: Booking) => next(b, reply('STOP', { confidence: 1 }), at(sent(), 20));
+  const heldWithAsk = () => ok(next(bookingIn('held'), reply('DEPOSIT', DEPOSIT), at(sent(), 10)));
+
+  it('held with "Deposit paid" set: venue_opted_out, the notice, the desk; nothing sent and no timer left', () => {
+    const paid = ok(next(heldWithAsk(), { type: 'deposit_paid' }, at(sent(), 12)));
+    const r = stop(paid);
+    expect(r.booking.state).toBe('venue_opted_out');
+    expect(r.actions).toContainEqual(depositNotice);
+    expect(r.actions).toContainEqual({ type: 'hand_to_desk', reason: 'the booking ended after the organiser paid a deposit to the venue' });
+    expect(has(r, 'record_opt_out')).toBe(true);
+    expect(sends(r)).toEqual([]);
+    expect(r.booking.timers).toEqual([]);
+  });
+
+  it('deposit_info with "I\'ve paid" tapped: the same', () => {
+    const paid = ok(next(bookingIn('deposit_info'), { type: 'deposit_paid' }, at(sent(), 10)));
+    const r = stop(paid);
+    expect(r.booking.state).toBe('venue_opted_out');
+    expect(r.actions).toContainEqual(depositNotice);
+    expect(has(r, 'hand_to_desk')).toBe(true);
+    expect(sends(r)).toEqual([]);
+  });
+
+  it('with a deposit asked but not paid, or none asked, STOP gives no deposit notice and no desk hand-over', () => {
+    for (const b of [heldWithAsk(), bookingIn('held'), bookingIn('deposit_info'), bookingIn('sent')]) {
+      const r = stop(b);
+      expect(r.booking.state).toBe('venue_opted_out');
+      expect(r.actions).not.toContainEqual(depositNotice);
+      expect(has(r, 'hand_to_desk')).toBe(false);
+      expect(r.actions).toContainEqual(expect.objectContaining({ type: 'notify_organiser', notice: 'venue_opted_out' }));
+    }
+  });
+});

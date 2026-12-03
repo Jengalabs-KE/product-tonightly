@@ -98,6 +98,8 @@ export function holdOffer(i: { plan: Pick<Plan, "loop" | "status" | "agreedWindo
   if (confirmBy <= now) return { ok: false, why: "past" };
   const k7 = nairobiParts(confirmBy);
   if (k7.minutes < 9 * 60 || k7.minutes > 21 * 60) return { ok: false, why: "too_late" };
+  // K6: not inside 2 hours of the table time. K7 must sit inside K6.
+  if (table - confirmBy < 2 * HOUR) return { ok: false, why: "too_late" };
   const t = nairobiParts(table);
   const deskDay = t.weekday === 0 || t.weekday >= 4;
   if (!deskDay || t.minutes < 10 * 60 || t.minutes > 21 * 60) return { ok: false, why: "outside_hours" };

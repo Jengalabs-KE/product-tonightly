@@ -9,7 +9,7 @@ Built on G3's loop routes (`createPlan` with `preset`, `updatePlan` with `mode`,
 | New plan, 4 steps (What and when, Options, Share, then Book on the plan), at most 6 taps; "Let Tilly pick"; "More options" one tap away on steps 1 and 2 | `screens/NewPlan.tsx`, `logic/simple.ts`. The open vote's set-up moved to `screens/OpenPlanForm.tsx` (it sends `mode: "open"`). |
 | Plan home: who's waiting on whom, what changed, the head count line, "what happens if no one picks", a friend's one-tap pick, Just pick, open the vote, the plan card | `screens/LoopSection.tsx`, `ui/cards.tsx` |
 | One card for each row of plan/12 section 4 that reaches the phone (rows not on this part are in `NOT_ON_THIS_PART`, with the reason) | `logic/cards.ts` |
-| Hold sheet (31a): K7 and the confirm, release, extend and cancel messages word for word | `ui/cards.tsx` (`HoldSheet`), `logic/copy.ts` (`holdMessages`), `logic/loop.ts` (`holdOffer`) |
+| Hold sheet (31a): K7 and drafts of the confirm, release, extend and cancel messages (worded as plan/12 2.2; the code is a test-mode stand-in until the live port gives the booking's own code) | `ui/cards.tsx` (`HoldSheet`), `logic/copy.ts` (`holdMessages`), `logic/loop.ts` (`holdOffer`) |
 | Booking status in plain words ("Held until 3:20pm", "Table lost") | `logic/copy.ts` (`bookingWords`), `screens/Booking.tsx` (`DeskStatus`), `screens/Result.tsx` |
 | "Did you go?", the Take nudge, Same again | cards on Plan home; Same again opens Simple mode a week on (`?again=<planId>`) |
 | Booking facts from the desk | `data/deskBooking.ts`, `data/deskPort.tsx`: G4's self-booking routes are not mounted or exported yet, so a stand-in plays them in dev and test builds; a release build hides the buttons that need them. |

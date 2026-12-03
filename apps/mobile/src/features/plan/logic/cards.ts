@@ -158,7 +158,8 @@ export function cardsFor(i: CardInput): CardState[] {
 
   // After the lock ---------------------------------------------------------------------------------------------
   if (["locked", "booking", "booked"].includes(status)) {
-    if (table !== null && table - now <= 2 * HOUR && table > now && (!b || !["confirmed", "completed"].includes(b.state))) {
+    // K13: walk-ins only from `locked` or `booking`. A `booked` plan has a table, whatever this phone's record says.
+    if (table !== null && status !== "booked" && table - now <= 2 * HOUR && table > now && (!b || !["confirmed", "completed"].includes(b.state))) {
       add({ rows: [21], kind: "walk_ins", tone: "dusk", title: "Walk-in places", line: i.walkIns?.length ? `No table yet, and the time is close. Places that take walk-ins: ${i.walkIns.join(", ")}.` : "No table yet, and the time is close. You can still go and ask at the door.", actions: ["walk_ins"] });
     }
     if (i.me.state === "invited" && !i.iOrganise) {

@@ -112,6 +112,27 @@ describe("Trending now on the database", () => {
     });
   });
 
+  it("one account alone cannot put a place on the list; three different people can (finding 7)", async () => {
+    await inTx(db, async () => {
+      const { city, place, people } = await world();
+      const own = await place("Test Own Venue Bar");
+      const liked = await place("Test Liked Bar");
+      // One account: a save and a link tap a day for six days. Enough counts and two signals.
+      await save(people[0]!, own, 1);
+      for (let d = 0; d < 6; d++) await tap(people[0]!, own, 2 + 24 * d);
+      // Three people: a save and a tap each.
+      for (const p of people.slice(1, 4)) {
+        await save(p, liked, 1);
+        await tap(p, liked, 2);
+      }
+      await runTrendingHourly(db, H);
+      const list = (await db.query<{ id: string }>("select id from ranking.trending_lists where city_id = $1 order by rank", [city])).rows;
+      expect(list.map((r) => r.id)).toEqual([liked]);
+      const queue = (await db.query<{ item_id: string }>("select item_id from ranking.trending_entries where city_id = $1", [city])).rows;
+      expect(queue.map((q) => q.item_id)).toEqual([liked]);
+    });
+  });
+
   it("a published item that climbs moves up the feed on the next run, without a second queue entry", async () => {
     await inTx(db, async () => {
       const { city, place, people } = await world();

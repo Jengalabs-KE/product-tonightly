@@ -121,6 +121,21 @@ describe("scoreTrending: cold start and real counts only", () => {
     expect(scoreTrending([obs("p", "buzz_mention", 500, 1)], { now: NOW })).toEqual([]);
   });
 
+  it("one account alone cannot push an item onto the list, however often it acts (finding 7)", () => {
+    // Seven days of link taps and a save: enough counts and two signals, but one person.
+    const own = [obs("mine", "link_out", 7, 1), obs("mine", "save", 1, 1), obs("ours", "link_out", 7, 1), obs("ours", "save", 1, 1)];
+    const people = new Map([["place:mine", 1], ["place:ours", 3]]);
+    const lists = scoreTrending(own, { now: NOW, people });
+    expect(lists[0]!.items.map((i) => i.id)).toEqual(["ours"]);
+    // An item the database gave no people count for does not trend either.
+    expect(scoreTrending(own, { now: NOW, people: new Map() })).toEqual([]);
+    // The least number of people is a setting.
+    expect(scoreTrending(own, { now: NOW, people, minPeople: 1 })[0]!.items).toHaveLength(2);
+    expect(scoreTrending(own, { now: NOW, people, minPeople: 4 })).toEqual([]);
+    // Without people counts (older inputs) the count rules alone decide, as before.
+    expect(scoreTrending(own, { now: NOW })[0]!.items).toHaveLength(2);
+  });
+
   it("ignores zero, negative and non-numeric counts", () => {
     const bad = [obs("p", "save", 0, 1), obs("p", "take", -9, 1), { ...obs("p", "save", 1, 1), count: Number.NaN }];
     expect(scoreTrending(bad, { now: NOW })).toEqual([]);

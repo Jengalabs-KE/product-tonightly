@@ -6,15 +6,18 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
-import { Badge, Button, EmptyState, HuddleVote, Illustration, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, Text, TextField, type Vote } from "@tonightly/ui-web";
+import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
-import { Card } from "./PlanSections";
+import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
 import { isOpen, type Plan } from "./words";
 
 type VoteValue = StoredVote;
+type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
+type SearchMsg = { tone: "success" | "warning" | "error"; text: string };
+export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hits?: PlaceHit[]; msg?: SearchMsg };
 
 function pitchMeta(p: Pitch): string {
   const t = p.target;
@@ -26,13 +29,17 @@ function tally(totals: PlanData["totals"], pitchId: string): string | null {
   return tallyText(totals?.pitches.find((x) => x.pitchId === pitchId));
 }
 
-export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: () => void; patch: (fn: (d: PlanData) => PlanData) => void }) {
+/** `initial` starts the view in a given state (tests and the screenshot script); pages never pass it. */
+export function Pitches({ data, onChange, patch, initial }: { data: PlanData; onChange: () => void; patch: (fn: (d: PlanData) => PlanData) => void; initial?: PitchesInitial }) {
   const { api } = useSession();
   const { plan, pitches, votes, totals } = data;
-  const [mode, setMode] = useState<"list" | "swipe">("list");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [mode, setMode] = useState<"list" | "swipe">(initial?.mode ?? "list");
+  const [searchOpen, setSearchOpen] = useState(initial?.searchOpen ?? false);
   const [error, setError] = useState<string | null>(null);
   const open = isOpen(plan.status) && plan.myState !== "out";
+  // One filled button on the page. With pitches in, an organiser's is "Lock it now" (LockPanel);
+  // with none, the empty state's own "Pitch a spot" is. Otherwise it is this one.
+  const pitchIsMain = pitches.length > 0 && plan.myRole !== "organiser";
 
   const vote = async (pitchId: string, value: VoteValue) => {
     setError(null);
@@ -76,11 +83,11 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
 
   return (
     <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
-      <div className="c-stack">
+      <div className="plw-stack">
         {open ? (
-          <div className="c-row-between">
+          <div className="plw-between">
             <PitchCounter used={plan.pitchAllowance.used} total={plan.pitchAllowance.limit} />
-            <Button size="sm" icon="plus" onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</Button>
+            <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</ActionButton>
           </div>
         ) : null}
         {pitches.length > 1 && open ? (
@@ -89,17 +96,17 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
         {error ? <Notice tone="error">{error}</Notice> : null}
 
         {!pitches.length ? (
-          <EmptyState kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
+          <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
         ) : mode === "swipe" && open ? (
           top ? (
-            <div className="c-swipe-wrap c-stack">
+            <div className="plw-swipe">
               <SwipeCard
                 key={top.id}
                 name={top.target?.name ?? "A pitch"}
                 meta={pitchMeta(top)}
                 art={artFor(top.target?.category ?? "food")}
                 artVariant={artVariant(top.placeId ?? top.eventId ?? top.id)}
-                badge={top.byTilly ? <Badge tone="glow" icon="sparkle">Tilly&apos;s pick</Badge> : undefined}
+                badge={top.byTilly ? <Tag kind="tilly" icon="sparkle">Tilly&apos;s pick</Tag> : undefined}
                 reasons={[
                   ...(top.reason ? [{ icon: "check-circle" as const, text: top.reason }] : []),
                   ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
@@ -107,45 +114,50 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
                 onVote={(v: Vote) => void vote(top.id, v)}
               />
               <RoundVoteButtons placeName={top.target?.name ?? "this pitch"} onVote={(v) => void vote(top.id, v)} />
-              <Text variant="caption" color="muted" as="p" className="c-center">{unvoted.length} left to vote on</Text>
+              <Text variant="footnote" color="muted" as="p">{unvoted.length} left to vote on</Text>
             </div>
           ) : (
             <Notice tone="success">You&apos;ve voted on every pitch. Switch to List to change a vote.</Notice>
           )
         ) : (
-          <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          <ul className="plw-pitches">
             {pitches.map((p) => (
               <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={tally(totals, p.id)} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
             ))}
           </ul>
         )}
       </div>
-      <PitchSearch plan={plan} pitched={new Set(pitches.map((p) => p.placeId ?? ""))} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} />
+      <PitchSearch plan={plan} pitched={new Set(pitches.map((p) => p.placeId ?? ""))} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} initial={initial} />
     </Card>
   );
 }
 
+const TRUST_WORD = { verified: "Verified", found: "Found", unconfirmed: "Unconfirmed" } as const;
+
 function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pitch; value: VoteValue | null; tally: string | null; open: boolean; onVote: (v: VoteValue) => void; onWithdraw: () => void }) {
   const name = pitch.target?.name ?? "No longer listed";
   const href = pitch.placeId ? placeHref({ id: pitch.placeId, name }) : pitch.eventId ? eventHref({ id: pitch.eventId, title: name }) : null;
+  const label = pitch.target?.label;
   return (
     <li className="c-pitch">
-      <Illustration kind={artFor(pitch.target?.category ?? "food")} variant={artVariant(pitch.placeId ?? pitch.eventId ?? pitch.id)} />
-      <div style={{ minWidth: 0 }}>
-        <div className="c-wrap-row" style={{ gap: 6 }}>
-          {pitch.byTilly ? <Badge tone="glow" icon="sparkle">Tilly&apos;s pick</Badge> : null}
-          {pitch.mine ? <Badge tone="dusk">Your pitch</Badge> : null}
-          {pitch.target?.label ? <Badge tone={pitch.target.label === "verified" ? "success" : pitch.target.label === "unconfirmed" ? "warning" : "dusk"}>{pitch.target.label === "verified" ? "Verified" : pitch.target.label === "found" ? "Found" : "Unconfirmed"}</Badge> : null}
-        </div>
-        <Text variant="title-3" as="h3" style={{ marginTop: 4 }}>{href ? <Link href={href} className="c-title-link">{name}</Link> : name}</Text>
-        <Text variant="caption" color="muted" as="p">{pitchMeta(pitch)}</Text>
-        {pitch.note ? <Text variant="caption" as="p" style={{ marginTop: 2 }}>“{pitch.note}”</Text> : null}
-        {pitch.flags.map((f) => <Text key={f} variant="caption" color="warning" as="p">{f}</Text>)}
-        {tally ? <p className="c-tally" style={{ margin: "4px 0 0" }}>{tally}</p> : null}
-        {pitch.mine && open ? <button type="button" className="c-link-btn" style={{ minHeight: 32, padding: 0 }} onClick={onWithdraw}>Take my pitch back</button> : null}
+      <Thumb category={pitch.target?.category ?? "food"} />
+      <div className="plw-grow">
+        {pitch.byTilly || pitch.mine || label ? (
+          <div className="plw-row">
+            {pitch.byTilly ? <Tag kind="tilly" icon="sparkle">Tilly&apos;s pick</Tag> : null}
+            {pitch.mine ? <Tag kind="new">Your pitch</Tag> : null}
+            {label ? <Tag icon={label === "verified" ? "seal-check" : undefined}>{TRUST_WORD[label]}</Tag> : null}
+          </div>
+        ) : null}
+        <Heading level={3} variant="headline">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
+        <Text variant="footnote" color="muted" as="p">{pitchMeta(pitch)}</Text>
+        {pitch.note ? <Text variant="footnote" as="p">“{pitch.note}”</Text> : null}
+        {pitch.flags.map((f) => <p key={f} className="t-footnote plw-warn">{f}</p>)}
+        {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
+        {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
       </div>
       {open ? (
-        <div className="c-pitch-vote c-stack" style={{ gap: 6 }}>
+        <div className="plw-pitch-vote">
           <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
         </div>
       ) : null}
@@ -153,14 +165,12 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
   );
 }
 
-type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
-
-function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; pitched: Set<string>; open: boolean; onClose: () => void; onPitched: () => void }) {
+function PitchSearch({ plan, pitched, open, onClose, onPitched, initial }: { plan: Plan; pitched: Set<string>; open: boolean; onClose: () => void; onPitched: () => void; initial?: PitchesInitial }) {
   const { api } = useSession();
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<PlaceHit[] | null>(null);
+  const [hits, setHits] = useState<PlaceHit[] | null>(initial?.hits ?? null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<SearchMsg | null>(initial?.msg ?? null);
   const [note, setNote] = useState("");
 
   const search = async () => {
@@ -193,27 +203,29 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; 
   };
   const list = useMemo(() => hits ?? [], [hits]);
   return (
-    <Sheet open={open} title="Pitch a spot" onClose={onClose}>
-      <form className="c-searchrow" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+    <Sheet open={open} title="Pitch a spot" onClose={onClose} detent="large" grouped>
+      <form className="plw-formrow" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <TextField label="Search places" hideLabel icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
-        <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy === "search"}>Search</Button>
+        <ActionButton type="submit" loading={busy === "search"}>Search</ActionButton>
       </form>
-      <div style={{ marginTop: "0.75rem" }}>
-        <TextField label="Add a note (optional)" placeholder="Great for groups, live band on Fridays" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-      </div>
-      {msg ? <div style={{ marginTop: "0.75rem" }}><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
-      <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: "0.75rem 0 0", gap: "0.5rem", maxHeight: "45vh", overflowY: "auto" }}>
-        {hits && !list.length ? <li><Text variant="body" color="muted">Nothing by that name. Try another spelling.</Text></li> : null}
-        {list.map((p) => (
-          <li key={p.id} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
-            <span style={{ minWidth: 0 }}>
-              <Text variant="label" as="span" style={{ display: "block" }}>{p.name}</Text>
-              <Text variant="caption" color="muted" as="span">{joinMeta([kindLabel(p.category, p.subcategory), money(p.pricePerHeadMinor, p.currency)])}</Text>
-            </span>
-            {pitched.has(p.id) ? <Badge tone="success" icon="check">Already pitched</Badge> : <Button size="xs" onClick={() => pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</Button>}
-          </li>
-        ))}
-      </ul>
+      <TextField label="Add a note (optional)" placeholder="Great for groups, live band on Fridays" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+      {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
+      {hits && !list.length ? <Text variant="body" color="muted" as="p">Nothing by that name. Try another spelling.</Text> : null}
+      {list.length ? (
+        <div className="plw-hits">
+          <GroupedList inset={16}>
+            {list.map((p) => (
+              <div key={p.id} className="li plw-wrap">
+                <span className="grow">
+                  <span className="t-label plw-block">{p.name}</span>
+                  <span className="t-footnote c-muted">{joinMeta([kindLabel(p.category, p.subcategory), money(p.pricePerHeadMinor, p.currency)])}</span>
+                </span>
+                {pitched.has(p.id) ? <Tag>Already pitched</Tag> : <ActionButton kind="tinted" size="sm" onClick={() => void pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</ActionButton>}
+              </div>
+            ))}
+          </GroupedList>
+        </div>
+      ) : null}
     </Sheet>
   );
 }

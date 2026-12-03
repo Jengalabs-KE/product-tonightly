@@ -132,6 +132,8 @@ Pay per use since 2026, about $0.005 per post read [3P]. Little going-out value 
 | TikTok | Allows profile and video pages for general crawlers; blocks named AI crawlers [V] | We do not crawl it in the main plan; TikTok's terms forbid automated collection [U] |
 | Google | Allows `/maps/place/` paths for general crawlers [V] | Google's Maps terms forbid scraping regardless; not in the main plan |
 
+**Terms pages, read logged out on 2 Dec 2026 (plb26b).** Only Mookh's terms could be read in full (v1.0, 20 Feb 2026): no clause on robots or scraping; section 13 limits use to "personal, non-commercial purposes" and bars copying without written consent, which Nilay's terms check should weigh. Ticketsasa (`/terms` 404), Quicket (404 on .co.ke, 403 on .co.za), Eventbrite (help pages redirect to a sign-in) and Meetup (403) could not be read. Hustlesasa's merchant terms have no robots clause. The code keeps this list in `services/discovery/src/discovery/sites.py`: Ticketsasa, Mookh and Quicket have parsers, all switched off; Hustlesasa, Eventbrite, Meetup, Facebook, Instagram, TikTok and Google Maps have none, and the config check and the fetcher refuse any source or link that points at them.
+
 ## 7. Google ratings: the cheapest lawful way, and how it compares with the vendor
 
 What Google allows [V] ([policies](https://developers.google.com/maps/documentation/places/web-service/policies)): store **place IDs** forever; store coordinates up to 30 days; do not copy and keep names, addresses or reviews; show Google attribution; fetch fresh details when needed.

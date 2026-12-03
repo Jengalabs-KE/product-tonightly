@@ -1,76 +1,120 @@
-/* Plansy prototype v2: Android (Material 3) versions of Tonight, Place and the Huddle.
-   Same structure as iOS, platform controls: large top app bar, search bar, navigation bar with a pill
-   indicator, Material Symbols Rounded, Roboto Flex. 412 x 892. */
+/* Plansy prototype v2: Android (Material 3) versions of Today, Place and the Huddle.
+   Own platform, not a reskin: top app bar, search bar, navigation bar with a pill indicator,
+   Material Symbols Rounded, assist and suggestion chips (no iOS tags), tonal buttons. Night-first in dark,
+   like iOS. Type comes from the kit classes; the .droid frame switches them to Roboto Flex. 412 x 892.
+   Haptics: Android constants from MOTION-AND-PLAY.md (CONFIRM, CLOCK_TICK, GESTURE_THRESHOLD_ACTIVATE). */
 function droid(id, meta, fn) { SCREENS.push({ id, kind: 'droid', group: 'android', ...meta, fn }); }
 const asbar = (onPhoto = false) => `<div class="sbar ${onPhoto ? 'on-photo' : ''}"><span>6:42</span><span class="ic">${MS('signal_cellular_alt', true)}${MS('wifi', true)}${MS('battery_full', true)}</span></div>`;
-const RF = (size, lh, w = 400) => `font:${w} ${size}px/${lh}px 'Roboto Flex',Roboto,sans-serif;letter-spacing:0`;
 function m3nav(on) {
   const map = { home: 'tonight-android', explore: 'explore', plan: 'plans', activity: 'activity', me: 'me', crews: 'plans' };
-  return `<nav class="m3-nav">${ACTIVE_TABS.tabs.map(t => `<div class="it ${on === t.key ? 'on' : ''}" data-go="${map[t.key]}"><span class="ind">${t.avatar ? `<img src="${faceURL('Amani', 24)}" style="width:24px;height:24px;border-radius:12px;object-fit:cover" alt="">` : MS(t.ms, on === t.key)}</span>${t.label}</div>`).join('')}</nav>`;
+  return `<nav class="m3-nav">${ACTIVE_TABS.tabs.map(t => `<div class="it ${on === t.key ? 'on' : ''}" data-go="${map[t.key]}"><span class="ind">${t.avatar ? `<img class="g2-m3-av sm" src="${faceURL('Amani', 24)}" alt="">` : MS(t.ms, on === t.key)}</span>${t.label}</div>`).join('')}</nav>`;
 }
+/* M3 assist chip (filters, facts) and suggestion chip (Tilly's pick, in the tonal Jacaranda) */
+const m3chip = (icon, t, { tone = '', go = '' } = {}) => `<span class="g2-m3-chip ${tone}"${go ? ` data-go="${go}"` : ''}>${icon ? MS(icon, true) : ''}${t}</span>`;
+const m3Me = () => `<div class="m3-ib" data-go="me"><img class="g2-m3-av" src="${faceURL('Amani', 32)}" alt="Me"></div>`;
 
-droid('tonight-android', { name: 'Android: Tonight (home)', audit: [1, 3] }, () => `
+/* the live plan card: 3+ lines on a photo, so the strong scrim, and the subject lifted away from the text */
+const m3PlanCopy = () => `
+    <div class="fn g2-sub2">${FRIDAY.crewName} · ${FRIDAY.dayShort} ${FRIDAY.time}</div>
+    <div class="t1">${FRIDAY.title}</div>
+    <div class="sb g2-sub2">${FRIDAY.placeName} leads 3 to 1</div>
+    <div class="row gap-3 mt-3">${avStack(FRIDAY.stages.picks.in, 28, { ring: 'transparent' })}<span class="sb semi">${crewCounts('picks')} · closes ${FRIDAY.picksClose}</span></div>
+    <button class="m3-btn mt-4" style="width:100%" data-go="plan-home">Pick your spot</button>`;
+const m3Shelf = () => `${shelfHead('Tonight near you', 'See all', 'explore')}
+  <div class="hs">${[
+    { p: 'sundowner', name: 'Afro House Sundowner', meta: 'Live now · Lantern House', sub: '<div class="fn t-2">KSh 1,500 · 18+</div>' },
+    { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · 7:30pm', sub: '<div class="fn t-2">Free entry</div>' },
+    { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · Kilimani', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')}</div>` },
+  ].map(c => pcard({ ...c, w: 164, go: 'place-android' })).join('')}</div>`;
+
+/* light: M3 large top app bar over the content. dark: night-first, the plan is a full-bleed poster and the bars recede.
+   Pull to refresh: GESTURE_THRESHOLD_ACTIVATE at the threshold. Tab change: CLOCK_TICK. */
+droid('tonight-android', { name: 'Android: Today (home)', audit: [1, 3] }, theme => {
+  if (theme === 'dark') return `
+${asbar(true)}
+<div class="m3-top"><span class="grow"></span>${m3Me()}</div>
+<div class="main">
+  ${ph('saffron', { w: 412, h: 640, cls: '', style: 'height:620px', scrim: 'strong', top: true, pos: 'center 25%', inner: `
+    <div class="g2-m3-poster-top"><div class="lt">${homeTitle()}</div><div class="sb g2-sub2 row gap-1">${MS('near_me')}Westlands${MS('arrow_drop_down')}</div>
+      <div class="m3-search g2-m3-search-photo mt-4" data-go="ask">${MS('search')}<span class="grow">Ask Plansy</span>${MS('mic')}</div></div>
+    <div class="ov" data-go="plan-home">${m3PlanCopy()}</div>` })}
+  <div class="mt-6">${m3Shelf()}</div>
+</div>
+${m3nav('home')}`;
+  return `
 ${asbar()}
-<div class="m3-top"><span class="grow"></span><div class="m3-ib">${MS('notifications')}</div><div class="m3-ib" data-go="me"><img src="${faceURL('Amani', 32)}" style="width:32px;height:32px;border-radius:16px;object-fit:cover" alt=""></div></div>
-<div class="main" style="padding-bottom:120px">
+<div class="m3-top"><span class="grow"></span>${m3Me()}</div>
+<div class="main">
   <div class="m3-large">${homeTitle()}</div>
-  <div style="padding:2px 16px 0;${RF(14, 20)};color:var(--text-2)" class="row gap4">${MS('near_me')}Westlands${MS('arrow_drop_down')}</div>
-  <div style="padding:16px 16px 0"><div class="m3-search">${MS('search')}<span class="grow">Ask Plansy</span>${MS('mic')}</div></div>
-  <div style="padding:20px 16px 0" data-go="plan-home">${ph('saffron', { w: 380, h: 400, cls: 'r-xl', style: 'height:400px', scrim: true, inner: `<div class="ov" style="bottom:16px">
-    <div style="${RF(14, 20)};color:var(--on-photo-2)">Amani's crew · Friday 8:00pm</div>
-    <div style="${RF(28, 36, 500)}">Friday dinner</div>
-    <div style="${RF(14, 20)};color:var(--on-photo-2)">Saffron Yard is leading</div>
-    <div class="row" style="margin-top:12px;gap:10px">${avStack(CREW, 28, { out: ['Brian'], ring: 'transparent' })}<span style="${RF(14, 20, 500)}">4 in · picks close 6pm</span></div>
-    <div style="${RF(12, 16)};color:var(--on-photo-2);margin-top:8px" class="row gap4">${MS('timer', true)}Closes in 2h 18m · Saffron Yard 3, Lantern House 1</div>
-    <button class="m3-btn" style="width:100%;margin-top:16px" data-go="plan-home">Pick your spot</button></div>` })}</div>
-  <div class="shelf-h" style="margin-top:28px"><span style="${RF(22, 28)}">Tonight near you</span><span class="pt" style="${RF(14, 20, 500)}">See all</span></div>
-  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live'), sub: `<div class="fn t-2">KSh 1,500 · 9 min · 18+</div>${freshLine('Mookh', '2h ago', { icon: 'ticket' })}` }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free', sub: `<div class="fn t-2">Free · Achieng going</div>${freshLine('The venue', 'today', { icon: 'seal-check' })}` }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')} · KSh 2k · 18+</div>${freshLine('Hours by venue', '3d ago', { icon: 'seal-check' })}` }].map(c => pcard({ ...c, w: 160, go: 'place-android' })).join('')}</div>
+  <div class="g2-m3-loc sb t-2">${MS('near_me')}Westlands${MS('arrow_drop_down')}</div>
+  <div class="pad mt-4"><div class="m3-search" data-go="ask">${MS('search')}<span class="grow">Ask Plansy</span>${MS('mic')}</div></div>
+  <div class="pad mt-5" data-go="plan-home">${ph('saffron', { w: 380, h: 400, cls: 'r-xl', style: 'height:392px', scrim: 'strong', pos: 'center 25%', inner: `<div class="ov">${m3PlanCopy()}</div>` })}</div>
+  <div class="mt-2">${m3Shelf()}</div>
+</div>
+${m3nav('home')}`;
+});
+
+/* loading: skeleton after 300ms; content fades in with a 40ms stagger. No haptics. */
+droid('tonight-android-loading', { name: 'Android: Today, loading', audit: [1] }, () => `
+${asbar()}
+<div class="m3-top"><span class="grow"></span>${m3Me()}</div>
+<div class="main">
+  <div class="m3-large">${homeTitle()}</div>
+  <div class="g2-m3-loc sb t-2">${MS('near_me')}Westlands${MS('arrow_drop_down')}</div>
+  <div class="pad mt-4"><div class="m3-search">${MS('search')}<span class="grow">Ask Plansy</span>${MS('mic')}</div></div>
+  <div class="pad mt-5"><span class="skel ph g2-skel-hero" style="height:392px"></span></div>
+  ${shelfHead('Tonight near you', '')}
+  ${skeleton('shelf', { n: 3, w: 164 })}
 </div>
 ${m3nav('home')}`);
 
+/* Place: the same cut as iOS. Name and seal, one meta line, one ratings line, three tonal actions,
+   facts in Details. Save: CLOCK_TICK and a snackbar with Undo. */
 droid('place-android', { name: 'Android: Place page', audit: [8] }, () => {
-  const row = (ic, t, sub, chev = true) => `<div class="row" style="padding:12px 16px;gap:16px;min-height:72px">${MS(ic, false, 't-2')}<div class="grow"><div style="${RF(16, 24)}">${t}</div><div style="${RF(14, 20)};color:var(--text-muted)">${sub}</div></div>${chev ? MS('chevron_right', false, 'mu') : ''}</div>`;
-  const chip = (ic, t, k = '') => `<span class="m3-chip" style="${k}">${MS(ic, true)}${t}</span>`;
-  const head = t => `<div style="${RF(14, 20, 500)};color:var(--primary-text);padding:20px 16px 4px">${t}</div>`;
+  const row = (ic, t, sub, go = '') => `<div class="g2-m3-row"${go ? ` data-go="${go}"` : ''}>${MS(ic)}<div class="grow"><div class="bd">${t}</div><div class="fn mu">${sub}</div></div>${go ? MS('chevron_right', false, 'mu') : ''}</div>`;
   return `
-${asbar(true)}
-<div class="m3-top" style="padding:0 8px"><div class="m3-ib on-photo" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow"></span><div class="m3-ib on-photo">${MS('share')}</div><div class="m3-ib on-photo">${MS('favorite')}</div></div>
-<div class="main" style="padding-bottom:120px">
-  ${ph('saffron', { w: 412, h: 300, cls: '', style: 'height:280px', top: true, inner: `<div class="ov" style="bottom:14px"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div><div class="tr" style="top:auto;bottom:10px">${tag('1 of 24', 'glass')}</div>` })}
-  <div style="padding:16px 16px 0">
-    <div class="row between"><div style="${RF(28, 36)}" class="row gap6">Saffron Yard <span class="ms f" style="color:var(--primary-text);font-size:22px">verified</span></div><span data-go="buzz">${buzz('90+ mentions', false)}</span></div>
-    <div style="${RF(14, 20)};color:var(--text-2);margin-top:2px">Indian grill · Westlands · KSh 2,400 a head</div>
-    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">${chip('verified', 'Claimed', 'color:var(--primary-text)')}${chip('schedule', 'Open till 11pm', 'color:var(--success)')}${chip('check_circle', 'Halal')}${chip('door_open', 'Walk-in friendly')}${chip('shield', 'Night Safe')}</div>
+${asbar(true).replace('sbar on-photo', 'sbar on-photo g2-sb-ph')}
+<div class="m3-top"><div class="g2-m3-barbg"></div><div class="m3-ib on-photo g2-m3-ib" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow t2 g2-m3-ttl">Saffron Yard</span><div class="m3-ib on-photo g2-m3-ib">${MS('more_vert')}</div></div>
+<div class="main">
+  ${ph('saffron', { w: 560, h: 300, cls: '', style: 'height:280px', top: true, pos: 'left 90%', inner: '<div class="scrim top"></div><div class="g2-m3-dotpill"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>' })}
+  <div class="pad mt-4">
+    <div class="row gap-2"><span class="t1">Saffron Yard</span>${MS('verified', true, 'pt')}</div>
+    <div class="sb t-2 mt-1"><span class="ok semi">Open till 11pm</span> · Indian grill · Westlands · KSh 2,400</div>
+    <div class="sb t-2 mt-1 row gap-1">${MS('star', true)}<b class="strong tnum">4.8</b> Plansy · <b class="strong tnum">4.5</b> Google</div>
+    <div class="row gap-2 mt-3">${m3chip('trending_up', '90+ mentions this week', { go: 'buzz' })}${m3chip('check_circle', 'Halal')}</div>
   </div>
-  <div class="m3-card" style="margin:14px 16px 0;display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0">${[['4.6', 'Friends', '4 went'], ['4.8', 'Plansy', '32 Takes'], ['4.5', 'Google', '1.2k']].map(([v, s2, c], i) => `<div style="padding:0 14px;${i ? 'border-left:1px solid var(--hair)' : ''}"><div class="row gap4" style="${RF(22, 28, 500)}">${MS('star', true, 'pt')}${v}</div><div style="${RF(12, 16)};color:var(--text-muted)"><b style="font-weight:500;color:var(--text-2)">${s2}</b> · ${c}</div></div>`).join('')}</div>
-  <div style="padding:8px 16px 0;${RF(12, 16)};color:var(--text-muted)" class="row gap4">${MS('verified', false)}Hours confirmed by the venue 3 days ago · Google rating live</div>
-  <div class="row" style="justify-content:space-between;padding:16px 16px 0">${[['event_available', 'Book', 'booking'], ['group_add', 'Suggest', 'plan-home'], ['bookmark', 'Save'], ['rate_review', 'Take', 'take'], ['directions', 'Directions']].map(([ic, t, go]) => `<div class="col" style="align-items:center;gap:6px;width:64px" ${go ? `data-go="${go}"` : ''}><span style="width:56px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text)">${MS(ic)}</span><span style="${RF(12, 16, 500)}">${t}</span></div>`).join('')}</div>
-  <div class="m3-tabs" style="margin-top:14px"><span class="on">Overview</span><span>Menu</span><span>Takes</span><span>Events</span></div>
-  <div class="row" style="margin-top:14px;gap:10px;padding:0 16px">${avStack(['Wanjiru', 'Brian', 'Kamau'], 30, { ring: 'var(--bg)' })}<span style="${RF(14, 20)};color:var(--text-2)" class="grow"><b style="font-weight:600;color:var(--text)">Wanjiru, Brian</b> and 2 friends went. "The lamb chops are unreal."</span></div>
-  ${head('Details')}
-  ${row('schedule', '<span class="ok" style="font-weight:600">Open now</span> · till 11pm', 'Fri – Sat 12 – 11pm · Sun 12 – 9pm')}
+  <div class="g2-m3-acts">${[['bookmark', 'Save'], ['share', 'Share'], ['directions', 'Directions']].map(([ic, t]) => `<div class="g2-m3-act"><span class="c">${MS(ic)}</span>${t}</div>`).join('')}</div>
+  <div class="m3-tabs mt-4"><span class="on">Overview</span><span>Menu</span><span>Takes</span><span>Events</span></div>
+  <div class="pad row gap-3 mt-4">${avStack(['Wanjiru', 'Brian', 'Kamau'], 32, { ring: 'var(--bg)' })}<span class="sb t-2 grow"><b class="strong">Wanjiru, Brian</b> and 2 friends went</span></div>
+  <div class="pad mt-3">${kitCard(`<div class="co">"The lamb chops are unreal. Ask for the window table."</div><div class="fn mu mt-2">Wanjiru · ${starRow(5, 13)} · Booked with Plansy</div>`)}</div>
+  <div class="g2-m3-head">Details</div>
+  ${row('schedule', 'Open now · till 11pm', 'Fri to Sat 12 to 11pm · Sun 12 to 9pm', 'place')}
   ${row('chat', 'Books on WhatsApp', 'Usually replies in 15 min · no deposit')}
-  ${row('warning', 'Peanuts: 18 nut-free dishes', '6 contain nuts · from the venue, 24 Nov')}
-  ${head('Safety and comfort')}
+  ${row('no_food', '18 nut-free dishes', '6 contain peanuts · from the venue, 24 Nov', 'menu')}
   ${row('shield', 'Night Safe', 'Door security · lit parking · staff code')}
-  ${row('accessible', 'Step-free entrance', 'Accessible toilet', false)}
-  ${row('local_parking', 'Parking for 20 cars', 'Free · guarded until midnight', false)}
-  ${row('flag', 'Report a problem', 'Closed, moved, wrong hours or price, safety')}
-  <div style="padding:8px 16px 0;${RF(12, 16)};color:var(--text-muted)">Facts from the venue (claimed 12 Oct), Overture Maps and OpenStreetMap. Google rating shown live.</div>
+  ${row('accessible', 'Step-free entrance', 'Accessible toilet · parking for 20 cars')}
+  ${row('flag', 'Report a problem', 'Closed, moved, wrong hours or price', 'report')}
+  <div class="pad cp mu mt-2">Facts from the venue (claimed 12 Oct), Overture Maps and OpenStreetMap.</div>
+  <div class="g2-under-nav"></div><div class="g2-under-nav"></div>
 </div>
-<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 28px;background:var(--bg);box-shadow:0 -1px 0 var(--hair);z-index:60;display:flex;gap:8px">
-  <button class="m3-btn" style="flex:1" data-go="plan-home">Pitch to Friday dinner</button>
-</div>`;
+<div class="g2-m3-dock"><button class="m3-btn tonal" style="flex:none" data-go="booking">Book</button><button class="m3-btn" data-go="plan-home">Pitch to Friday dinner</button></div>`;
 });
 
-droid('huddle-android', { name: 'Android: Full Huddle (More options)', audit: [7] }, () => `
+/* Full Huddle: In by name, Maybe and Pass as counts. Swipe past the threshold: GESTURE_THRESHOLD_ACTIVATE,
+   then the stamp (motion 3). Tilly's pick is an M3 suggestion chip in the tonal Jacaranda. */
+droid('huddle-android', { name: 'Android: Full Huddle (More options)', audit: [7] }, () => {
+  const h = FRIDAY.stages.huddle;
+  return `
 <div class="ambient"><img src="${photoURL('lantern', 200, 300)}" alt=""></div>
 ${asbar()}
-<div class="m3-top layer" style="z-index:61"><div class="m3-ib" data-go="tonight-android">${MS('arrow_back')}</div><div class="grow" style="${RF(22, 28)};padding-left:4px">Full Huddle</div><div class="m3-ib">${MS('view_list')}</div></div>
-<div class="main layer" style="padding:108px 0 0">
-  <div class="row" style="justify-content:center;gap:10px">${avStack(CREW, 24, { out: ['Brian', 'Achieng'], ring: 'var(--bg)' })}<span style="${RF(14, 20)};color:var(--text-muted)">3 of 5 voted · closes 6pm</span></div>
-  <div style="margin:16px 20px 0">${ph('lantern', { w: 372, h: 470, cls: 'r-xl', style: 'height:470px;box-shadow:var(--elev-lg)', scrim: true, inner: `<div class="tl">${tag("Tilly's pick", 'tilly')}</div><div class="ov" style="bottom:18px"><div style="${RF(28, 36, 500)}">Lantern House</div><div style="${RF(14, 20)};color:var(--on-photo-2)">Rooftop grill · Westlands · KSh 1,800</div><div style="${RF(14, 20)};margin-top:8px">Halal grill fits everyone · 9 – 22 min for all</div></div>` })}</div>
-  <div class="dots ink" style="margin-top:18px"><span></span><span class="on"></span><span></span><span></span></div>
-  <div class="m3-vote" style="margin:18px 20px 0"><div>${MS('close')}Pass</div><div class="maybe">${MS('help')}Maybe</div><div class="in" data-go="its-on">${MS('check', true)}In</div></div>
-  <div class="center" style="margin-top:12px;${RF(14, 20)};color:var(--text-muted)">Swipe right for In, left for Pass, up for Maybe. <span class="pt" style="font-weight:600">Can't make it?</span></div>
-</div>`);
+<div class="m3-top layer"><div class="m3-ib" data-go="tonight-android">${MS('arrow_back')}</div><div class="grow t2">Full Huddle</div><div class="m3-ib" data-go="vote-list">${MS('view_list')}</div></div>
+<div class="main layer">
+  <div class="g2-under-nav"></div><div class="g2-under-nav"></div>
+  <div class="row gap-3 g2-center">${avStack(['Amani', 'Wanjiru', 'Kamau', 'Achieng'], 24, { ring: 'var(--bg)' })}<span class="sb t-2 tnum">${h.voted} of ${h.of} voted · closes ${FRIDAY.picksClose}</span></div>
+  <div class="pad mt-4">${ph('lantern', { w: 380, h: 470, cls: 'r-xl', style: 'height:460px', scrim: 'strong', inner: `<div class="tl">${m3chip('auto_awesome', "Tilly's pick", { tone: 'tilly' })}</div><div class="ov"><div class="t1">Lantern House</div><div class="sb g2-sub2">Rooftop grill · Westlands · KSh 1,800</div><div class="sb mt-2">Halal grill fits everyone · 9 to 22 min for all</div><div class="fn mt-3 g2-sub2">Vote to see where the crew stands.</div></div>` })}</div>
+  <div class="dots ink mt-4"><span></span><span class="on"></span><span></span></div>
+  <div class="pad m3-vote mt-4"><div>${MS('close')}Pass</div><div class="maybe">${MS('help')}Maybe</div><div class="in" data-go="its-on">${MS('check', true)}In</div></div>
+  <div class="sb mu center mt-3">Swipe right for In, left for Pass, up for Maybe.</div>
+  <div class="g2-center"><button class="m3-btn text" data-go="re-plan">Can't make it?</button></div>
+</div>`;
+});

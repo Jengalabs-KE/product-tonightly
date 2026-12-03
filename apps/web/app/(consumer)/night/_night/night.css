@@ -1,0 +1,21 @@
+/* The night page and Square up: layout only. Colours, type and buttons come from the kit. */
+.nt-page { padding-top: 1.25rem; padding-bottom: 3rem; }
+.nt-head { display: flex; flex-direction: column; gap: 0.25rem; }
+.nt-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .nt-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); } }
+.nt-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.nt-phase { display: flex; gap: 0.625rem; align-items: center; padding: 0.75rem 0.875rem; border-radius: var(--radius-md); background: var(--surface-2); }
+.nt-venue { margin: 0; overflow-wrap: anywhere; }
+.nt-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+.nt-actions > * { width: 100%; justify-content: center; }
+.nt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.nt-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: 0.625rem 0.75rem; background: var(--surface-2); border-radius: var(--radius-md); }
+.nt-row > * { min-width: 0; }
+.nt-num { font-variant-numeric: tabular-nums; }
+.nt-code { font-family: ui-monospace, Menlo, monospace; letter-spacing: 0.08em; }
+.nt-split { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .nt-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); } .nt-sticky { position: sticky; top: 1rem; } }
+.nt-item { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 5rem; align-items: end; }
+@media (max-width: 520px) { .nt-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .nt-item > :first-child { grid-column: 1 / -1; } }
+.nt-state { padding-top: 2.5rem; max-width: 30rem; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: var(--space-3); align-items: center; }
+.nt-wide { grid-column: 1 / -1; }

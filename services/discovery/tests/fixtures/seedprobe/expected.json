@@ -1,0 +1,200 @@
+{
+ "proposed": {
+  "blue-note-nbo.example": {
+   "events": [
+    "Friday Jazz",
+    "Saturday Big Band"
+   ],
+   "feeds": [
+    "https://blue-note-nbo.example/atom.xml"
+   ],
+   "handles": [],
+   "sitemaps": [
+    "https://blue-note-nbo.example/whats-on-sitemap.xml"
+   ]
+  },
+  "capital-pub.example": {
+   "events": [
+    "Match Day",
+    "Quiz Night"
+   ],
+   "feeds": [
+    "https://capital-pub.example/pub-news.xml",
+    "https://capital-pub.example/pub.ics"
+   ],
+   "handles": [
+    [
+     "facebook",
+     "capitalpubnbo"
+    ],
+    [
+     "instagram",
+     "capitalpub_nbo"
+    ],
+    [
+     "tiktok",
+     "capitalpub"
+    ],
+    [
+     "x",
+     "capitalpub"
+    ]
+   ],
+   "sitemaps": [
+    "https://capital-pub.example/gigs-sitemap.xml"
+   ]
+  },
+  "gallery-cafe.example": {
+   "events": [],
+   "feeds": [
+    "https://gallery-cafe.example/en/feed"
+   ],
+   "handles": [
+    [
+     "instagram",
+     "gallerycafe.nbo"
+    ]
+   ],
+   "sitemaps": []
+  },
+  "harbour-grill.example": {
+   "events": [],
+   "feeds": [
+    "https://harbour-grill.example/feed.rss"
+   ],
+   "handles": [
+    [
+     "facebook",
+     "harbourgrill"
+    ]
+   ],
+   "sitemaps": []
+  },
+  "kilimani-bistro.example": {
+   "events": [
+    "Wine Wednesday"
+   ],
+   "feeds": [
+    "https://kilimani-bistro.example/events.ics",
+    "https://kilimani-bistro.example/news.rss"
+   ],
+   "handles": [
+    [
+     "facebook",
+     "kilimani.bistro"
+    ],
+    [
+     "instagram",
+     "kilimanibistro"
+    ]
+   ],
+   "sitemaps": [
+    "https://kilimani-bistro.example/sitemap-events.xml"
+   ]
+  },
+  "laugh-lane.example": {
+   "events": [],
+   "feeds": [
+    "https://laugh-lane.example/shows/all-shows.ics"
+   ],
+   "handles": [
+    [
+     "instagram",
+     "laughlane_ke"
+    ],
+    [
+     "x",
+     "laughlane"
+    ]
+   ],
+   "sitemaps": [
+    "https://laugh-lane.example/events-sitemap.xml"
+   ]
+  },
+  "night-owl.example": {
+   "events": [],
+   "feeds": [],
+   "handles": [],
+   "sitemaps": []
+  },
+  "playhouse-theatre.example": {
+   "events": [],
+   "feeds": [
+    "https://playhouse-theatre.example/whats-on/?ical=1"
+   ],
+   "handles": [
+    [
+     "x",
+     "playhouse_nbo"
+    ]
+   ],
+   "sitemaps": [
+    "https://playhouse-theatre.example/events-calendar-sitemap.xml"
+   ]
+  },
+  "savanna-lounge.example": {
+   "events": [
+    "Afrobeat Night"
+   ],
+   "feeds": [],
+   "handles": [
+    [
+     "tiktok",
+     "savannalounge"
+    ]
+   ],
+   "sitemaps": []
+  },
+  "skyline-rooftop.example": {
+   "events": [
+    null
+   ],
+   "feeds": [
+    "https://skyline-rooftop.example/calendar/nights.ics"
+   ],
+   "handles": [
+    [
+     "tiktok",
+     "skylinerooftop"
+    ],
+    [
+     "x",
+     "skyline_ke"
+    ]
+   ],
+   "sitemaps": []
+  },
+  "urban-kitchen.example": {
+   "events": [],
+   "feeds": [
+    "https://cal.example-feeds.test/urban-kitchen.ics"
+   ],
+   "handles": [],
+   "sitemaps": [
+    "https://cdn.example-feeds.test/urban-kitchen/event-sitemap.xml"
+   ]
+  },
+  "wine-and-vine.example": {
+   "events": [
+    "Harvest Weekend"
+   ],
+   "feeds": [],
+   "handles": [
+    [
+     "instagram",
+     "wineandvine_ke"
+    ]
+   ],
+   "sitemaps": [
+    "https://wine-and-vine.example/agenda-sitemap.xml"
+   ]
+  }
+ },
+ "skipped": {
+  "closed-doors.example": "robots-disallows",
+  "forbidden-robots.example": "robots-unreadable",
+  "garden-grill.example": "robots-unreadable",
+  "guarded-bar.example": "blocked",
+  "html-robots.example": "robots-unreadable"
+ }
+}

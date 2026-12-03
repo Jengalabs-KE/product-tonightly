@@ -17,20 +17,32 @@ Requests wait in `discovery_extractions` and go to the provider as one batch aft
 field out or was unsure. Each answer's cost goes to `budget_days` and the source's run; at the daily
 cap nothing new is sent (plan/03 section 7). There is no model key yet: `StubProvider` answers from
 recorded readings, so the whole path is tested; the real provider plugs in behind `ModelProvider`.
+
+The reader on our own server (pex16, decision PX-D3 b): `LocalModelProvider` sends one page at a time
+to a small open model served on our own machine, in the chat-completions shape open model servers
+accept. It is off unless the city file names an endpoint (`[reader.local]`), the endpoint must be this
+machine or a host we list as our own, and it costs nothing: its pages are held by a page cap, a time
+limit and the night window (`budget.LocalReaderBudget`), never by money. Same contract as above: no
+tools, the page as marked data, and `validate()` decides what is kept. This code installs no model.
 """
 
 from __future__ import annotations
 
 import hashlib
+import http.client
+import ipaddress
 import json
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Callable, Iterable, Mapping, Protocol
 from urllib.parse import urlsplit
 
 from . import privacy, taxonomy
+from .budget import LOCAL_BATCH_PREFIX, LOCAL_MAX_PAGE_SECONDS, LOCAL_MAX_PAGES, LocalReaderBudget
+from .fetch import PostTransport, Response
 from .models import ItemKind, RawItem, stable_id
 from .pages import main_text
 from .prefilter import looks_like_event
@@ -87,8 +99,11 @@ class ExtractionResult:
     tokens_out: int = 0
     model: str = ""
     error: str | None = None
+    zero_cost: bool = False  # read on our own server: it costs nothing, whatever token counts the server reports
 
     def cost_micro_usd(self, tier: str) -> int:
+        if self.zero_cost:
+            return 0
         pin, pout = PRICES.get(tier, PRICES["S"])
         return int(round(self.tokens_in * pin + self.tokens_out * pout))  # $/M tokens x tokens = micro-dollars
 
@@ -143,15 +158,241 @@ class StubProvider:
 MODEL_KEY_ENV = "DISCOVERY_MODEL_API_KEY"  # read by name only; the value is never logged or stored
 
 
-def provider_from_env(env: Mapping[str, str], zero_spend: bool = True) -> tuple[ModelProvider | None, str]:
+def provider_from_env(env: Mapping[str, str], zero_spend: bool = True, local=None) -> tuple[ModelProvider | None, str]:
     """The batch reader to use, and why. No key: none (texts wait in the queue, nothing is sent).
     Zero spend on: none, even with a key. There is no paid provider in this code yet; adding one is a
-    founder decision (a key with a hard monthly limit, plan/10 section 13 step 6)."""
+    founder decision (a key with a hard monthly limit, plan/10 section 13 step 6).
+
+    `local` is the city file's `[reader.local]` setting (`config.LocalReaderConfig`). When it names an
+    endpoint, the answer is the reader on our own server, or none with the reason it was refused; a key
+    and the zero-spend switch play no part, because that reader costs nothing and is sent no key. With
+    no endpoint the answer is what it was before the setting existed."""
+    if local is not None and getattr(local, "endpoint", ""):
+        return local_provider(local)
     if not env.get(MODEL_KEY_ENV):
         return None, f"no model key ({MODEL_KEY_ENV} not set): texts wait, nothing is sent"
     if zero_spend:
         return None, "zero spend is on: no model is called, even with a key"
     return None, "no paid model provider is built yet: texts wait, nothing is sent"
+
+
+# ------------------------------------------------------------------ the reader on our own server
+
+# Well-known paid model hosts, by domain (subdomains included). An endpoint on one of them is refused even
+# when someone types it into own_hosts. This list is a guard against a slip, not a proof: a paid host that
+# is not on it could still be listed as "own". The reader also sends no key, so a paid host would refuse it.
+PAID_MODEL_HOSTS = (
+    "openai.com", "azure.com", "anthropic.com", "googleapis.com", "amazonaws.com", "mistral.ai", "cohere.com",
+    "cohere.ai", "groq.com", "together.ai", "together.xyz", "fireworks.ai", "openrouter.ai", "deepseek.com",
+    "perplexity.ai", "x.ai", "replicate.com", "huggingface.co", "deepinfra.com", "cerebras.ai", "nvidia.com",
+    "cloudflare.com",
+)
+LOCAL_HEADERS = {"Content-Type": "application/json", "Accept": "application/json",
+                 "User-Agent": "PlansyDiscoveryReader/1"}  # no key, no cookie, nothing secret: there is none to send
+LOCAL_MAX_ANSWER_BYTES = 1_000_000
+LOCAL_MAX_TOKENS = 2_000  # ten events in the fixed shape fit well inside this; it also bounds the server's work per page
+LOCAL_QUEUE_MIN = 50      # pages that may wait for the reader: this many, or a week of nights if that is more
+
+
+def _is_this_machine(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def check_local_endpoint(endpoint: str, own_hosts: Iterable[str] = ()) -> tuple[bool, str]:
+    """May the reader on our own server use this address? (yes or no, and why in words).
+
+    Yes only for http or https, to this machine (127.0.0.1, ::1, localhost) or to a host named exactly in
+    `own_hosts`. Never to a known paid model host, listed or not. Never with a name or password in it."""
+    try:
+        u = urlsplit(endpoint or "")
+        host = (u.hostname or "").lower().rstrip(".")
+        _ = u.port  # a port that is not a port number raises here
+        has_login = u.username is not None or u.password is not None
+    except ValueError:
+        return False, "the endpoint is not a web address"
+    if u.scheme not in ("http", "https"):
+        return False, "the endpoint must start with http:// or https://"
+    if not host:
+        return False, "the endpoint names no host (it must start with http:// or https:// and a host)"
+    if has_login:
+        return False, "the endpoint must not hold a name or a password"
+    if any(host == d or host.endswith("." + d) for d in PAID_MODEL_HOSTS):
+        return False, f"{host} is a known paid model host: it is never used, even when it is listed in own_hosts"
+    if _is_this_machine(host):
+        return True, f"{host} is this machine"
+    if host in {str(h).strip().lower().rstrip(".") for h in own_hosts}:
+        return True, f"{host} is listed in own_hosts"
+    return False, f"{host} is not this machine and is not listed in own_hosts"
+
+
+def local_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> Response:
+    """One POST to our own model server, and nothing else: no redirect is followed, no proxy from the
+    environment is used, no cookie is kept. `timeout` is a limit on the whole call by the clock, so a
+    server that answers one byte at a time is cut off too (the connect itself may take up to `timeout`
+    for each address the host name has). Not `fetch.urllib_post_transport`: that one refuses private
+    addresses, which is right for the web and wrong for our own machine."""
+    u = urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError("only http and https endpoints are called")
+    deadline = time.monotonic() + timeout
+    make = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+    conn = make(u.hostname, u.port or (443 if u.scheme == "https" else 80), timeout=timeout)
+
+    def keep_to_time() -> None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the page time limit was reached")
+        if conn.sock is not None:
+            conn.sock.settimeout(left)
+
+    try:
+        conn.request("POST", (u.path or "/") + (f"?{u.query}" if u.query else ""), body=body, headers=headers)
+        keep_to_time()
+        resp = conn.getresponse()
+        chunks: list[bytes] = []
+        size = 0
+        while size < LOCAL_MAX_ANSWER_BYTES:
+            keep_to_time()
+            chunk = resp.read1(65_536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+        return Response(url=url, status=resp.status, text=b"".join(chunks).decode("utf-8", errors="replace"),
+                        content_type=resp.getheader("Content-Type") or "", final_url=url,
+                        location=resp.getheader("Location") or "")
+    finally:
+        conn.close()
+
+
+def _json_value(text: str) -> Any:
+    """The JSON a model wrote, or None. Small models often wrap it in a code fence or a few words, so the
+    outermost {...} is tried too. Whatever comes out still goes through `validate()`."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    a, b = text.find("{"), text.rfind("}")
+    if 0 <= a < b:
+        try:
+            return json.loads(text[a:b + 1])
+        except ValueError:
+            pass
+    return None
+
+
+class LocalModelProvider:
+    """The reader on our own server: a small open model behind a chat-completions endpoint.
+
+    For each request it sends one POST: the model name, two messages (the fixed instructions, then the page
+    as marked data), temperature 0, a JSON answer asked for. There is no tools, functions or tool_choice key,
+    and no key or secret header. The answer's text is read as JSON and handed on; `validate()` decides what
+    is kept. Anything in the answer besides that text (a tool call, a link) is ignored: nothing is fetched,
+    run or followed. A time-out, a refused connection, a reply that is not 200 or an answer that is not JSON
+    is a failed result for that page, never an exception.
+
+    It marks itself `zero_cost` and `own_server`: its results cost 0 whatever token counts the server
+    reports, and it is the only kind of provider the schedule keeps under zero spend. The work is done in
+    `submit_batch`, one page after the other; `poll_batch` only hands the results back."""
+
+    name = "local"
+    zero_cost = True
+    own_server = True
+
+    def __init__(self, endpoint: str, model: str, timeout: float = 60.0, own_hosts: Iterable[str] = (),
+                 page_cap: int = 20, post: PostTransport | None = None):
+        ok, why = check_local_endpoint(endpoint, own_hosts)
+        if not ok:
+            raise ValueError(f"the local reader cannot use this endpoint: {why}")
+        self.endpoint = endpoint
+        self.model = model
+        self.timeout = float(timeout)
+        self.own_hosts = list(own_hosts)
+        self.page_cap = int(page_cap)
+        self.post = post or local_post
+        self.label = f"local:{model}"[:80]
+        self._results: dict[str, list[ExtractionResult]] = {}
+        self._n = 0
+
+    def body(self, req: ExtractionRequest) -> dict[str, Any]:
+        """The request for one page. The instructions are always the fixed ones, whatever the request holds."""
+        return {"model": self.model,
+                "messages": [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": req.data}],
+                "temperature": 0, "response_format": {"type": "json_object"}, "max_tokens": LOCAL_MAX_TOKENS,
+                "stream": False}
+
+    def read_one(self, req: ExtractionRequest) -> ExtractionResult:
+        def failed(why: str) -> ExtractionResult:
+            return ExtractionResult(req.key, False, error=f"local reader: {why}"[:200], model=self.label, zero_cost=True)
+
+        try:
+            resp = self.post(self.endpoint, dict(LOCAL_HEADERS), json.dumps(self.body(req)).encode(), self.timeout)
+        except Exception as e:  # noqa: BLE001 (a time-out or a refused connection fails this page, not the night)
+            return failed(f"no answer ({type(e).__name__})")
+        if resp.status != 200:
+            return failed(f"HTTP {resp.status}")  # a redirect lands here too: it is not followed
+        try:
+            answer = json.loads(resp.text)
+            text = answer["choices"][0]["message"]["content"]
+            usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return failed("the server's reply is not a chat completion")
+        if not isinstance(text, str):
+            return failed("the reply holds no text answer")
+        output = _json_value(text)
+        if output is None:
+            return failed("the answer is not JSON")
+
+        def tokens(key: str) -> int:
+            v = usage.get(key)
+            return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+        return ExtractionResult(req.key, True, output, tokens("prompt_tokens"), tokens("completion_tokens"), self.label,
+                                zero_cost=True)
+
+    def submit_batch(self, requests: list[ExtractionRequest]) -> str:
+        self._n += 1
+        bid = f"{LOCAL_BATCH_PREFIX}{self._n}"
+        self._results[bid] = [self.read_one(r) for r in requests]
+        return bid
+
+    def poll_batch(self, batch_id: str) -> list[ExtractionResult] | None:
+        return self._results.pop(batch_id, [])
+
+
+def is_free_own_server(provider) -> bool:
+    """True only for a reader that marks itself zero-cost and own-server, and whose endpoint passes the
+    host rule here and now. The schedule keeps such a provider under zero spend and drops every other."""
+    if provider is None or getattr(provider, "zero_cost", False) is not True \
+            or getattr(provider, "own_server", False) is not True:
+        return False
+    return check_local_endpoint(getattr(provider, "endpoint", "") or "", getattr(provider, "own_hosts", ()) or ())[0]
+
+
+def local_provider(cfg, post: PostTransport | None = None) -> tuple[LocalModelProvider | None, str]:
+    """The reader on our own server for a `[reader.local]` setting, or none and the reason in words."""
+    off = "the local reader is off: "
+    if cfg is None or not getattr(cfg, "endpoint", ""):
+        return None, off + "no [reader.local] endpoint in the city file"
+    ok, why = check_local_endpoint(cfg.endpoint, cfg.own_hosts)
+    if not ok:
+        return None, off + why
+    if not cfg.model:
+        return None, off + "no model name in [reader.local]"
+    if cfg.nightly_page_cap < 1:
+        return None, off + "the nightly page cap must be 1 or more"
+    if cfg.page_timeout_seconds <= 0:
+        return None, off + "the page time limit must be more than 0 seconds"
+    cap = min(int(cfg.nightly_page_cap), LOCAL_MAX_PAGES)
+    seconds = min(float(cfg.page_timeout_seconds), LOCAL_MAX_PAGE_SECONDS)
+    provider = LocalModelProvider(cfg.endpoint, cfg.model, timeout=seconds, own_hosts=cfg.own_hosts, page_cap=cap, post=post)
+    return provider, (f"the local reader is on: {why}; model {cfg.model}, at most {cap} pages a night, "
+                      f"{seconds:.0f} seconds a page, no money spent")
 
 
 def text_key(text: str) -> str:
@@ -254,13 +495,19 @@ class Extractor:
     """Queues texts rules could not read; turns finished readings into raw items on the next read."""
 
     def __init__(self, store, provider: ModelProvider | None, company=None, max_per_source: int = 50,
-                 max_cost_micro_usd: int | None = None, source_room: Callable[[str], int] | None = None):
+                 max_cost_micro_usd: int | None = None, source_room: Callable[[str], int] | None = None,
+                 local_budget: LocalReaderBudget | None = None):
         """`provider` None: no model key yet. Requests wait (pending) and nothing is sent.
         `max_cost_micro_usd`: the per-source nightly model budget (plan/03 section 7).
         `source_room(source_id)`: what that source may still spend (its nightly budget and monthly cap,
-        B26b-lite); a source with no room queues nothing new and has nothing sent."""
+        B26b-lite); a source with no room queues nothing new and has nothing sent.
+        `local_budget`: tonight's page allowance, used only when `provider` is the reader on our own
+        server. That reader costs nothing, so the money caps above do not hold it; this allowance does,
+        and without one it sends nothing."""
         self.max_cost = max_cost_micro_usd
         self.source_room = source_room
+        self.local_budget = local_budget
+        self.local = is_free_own_server(provider)  # zero cost, on our own server: held by pages, not money
         self.db = store.db
         self.provider = provider
         self.company = company
@@ -285,7 +532,8 @@ class Extractor:
         row = self.db.execute("select status, result from discovery_extractions where key = ?", (key,)).fetchone()
         if row is None:
             queued = self.counts.get(source.id, {}).get("queued", 0)
-            if queued >= self.max_per_source or self._over_source_budget(source.id, now):
+            held = self._local_queue_full() if self.local else self._over_source_budget(source.id, now)
+            if queued >= self.max_per_source or held:
                 self.waiting_urls.add(url)  # not read yet: the page is read again next time
                 return []
             self.db.execute(
@@ -351,6 +599,53 @@ class Extractor:
                  from discovery_extractions where source_id = ? and updated_at >= ?""", (source_id, since)).fetchone()
         return int(row[0]) + int(row[1]) * ESTIMATE_MICRO_USD["S"] >= self.max_cost
 
+    def _local_queue_full(self) -> bool:
+        """The reader on our own server is slow and capped, so its queue is bounded too: a week of nights
+        (or `LOCAL_QUEUE_MIN` pages). A page that does not fit is not queued; it is read again next time."""
+        limit = max(LOCAL_QUEUE_MIN, 7 * int(getattr(self.provider, "page_cap", 0) or 0))
+        waiting = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
+        return int(waiting) >= limit
+
+    def _flush_local(self, now: datetime, tz, out: dict) -> dict:
+        """The reader on our own server: one page at a time, oldest first. Before each page the allowance is
+        asked (page cap, night window, time left); when it says no, the rest stay pending. No money check
+        is made and no cost is written: this reader costs nothing. Each page is marked as sent, and saved,
+        before it goes, so the night's count survives a crash and a second tick."""
+        mark = LOCAL_BATCH_PREFIX + "%"
+        # A page marked as sent whose answer was never kept (the tick stopped mid-page): failed, not sent
+        # again now. `updated_at` is left alone, so it still counts against the night it was sent in.
+        self.db.execute(
+            """update discovery_extractions set status = 'failed', error = 'the tick stopped before an answer was kept',
+                      input = null where status = 'submitted' and batch_id like ?""", (mark,))
+        pending = self.db.execute(
+            "select key, source_id, url, input from discovery_extractions where status = 'pending' order by created_at"
+        ).fetchall()
+        budget = self.local_budget
+        why = None
+        for r in pending:
+            why = "no page allowance was set for the reader: nothing is sent" if budget is None else budget.refusal()
+            if why:
+                break
+            req = ExtractionRequest(r["key"], "S", r["source_id"], r["url"], r["input"] or "")
+            self.db.execute("update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ? where key = ?",
+                            (LOCAL_BATCH_PREFIX + req.key[:16], now.isoformat(), req.key))
+            self.db.commit()
+            budget.count()
+            out["submitted"] += 1
+            try:
+                results = self.provider.poll_batch(self.provider.submit_batch([req])) or []
+            except Exception as e:  # noqa: BLE001 (the provider should never raise; if it does, the page fails, the night goes on)
+                results = [ExtractionResult(req.key, False, error=f"local reader: {type(e).__name__}", zero_cost=True)]
+            mine = [res for res in results if res.key == req.key][:1] or [
+                ExtractionResult(req.key, False, error="local reader: no answer", zero_cost=True)]
+            self._take_one(mine[0], now, tz, out, {})
+            self.db.commit()
+        left = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
+        if left and why:
+            out["waiting_local"] = int(left)
+            out["local_stopped"] = why
+        return out
+
     def flush(self, now: datetime, tz) -> dict[str, int]:
         """Send what is waiting as one batch (if today's budget allows) and collect finished batches."""
         out = {"submitted": 0, "done": 0, "second_pass": 0, "no_reading": 0, "held_by_budget": 0, "waiting_for_key": 0,
@@ -366,6 +661,8 @@ class Extractor:
             out["waiting_for_key"] = self.db.execute(
                 "select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
             return out
+        if self.local:
+            return self._flush_local(now, tz, out)
         pending = self.db.execute(
             "select key, tier, source_id, url, input from discovery_extractions where status = 'pending' order by created_at"
         ).fetchall()
@@ -426,21 +723,26 @@ class Extractor:
         if results is None:
             return batch_cost  # still running; the next tick looks again
         for res in results:
-            try:
-                with self.db.savepoint("answer"):
-                    self._take(res, now, tz, out, batch_cost)
-            except Exception as e:  # noqa: BLE001
-                out.setdefault("bad_answers", []).append(f"{res.key[:12]}: {type(e).__name__}")
-                self.db.execute(
-                    """update discovery_extractions set status = 'failed', error = ?, input = null, updated_at = ?
-                        where key = ?""", (f"bad answer: {type(e).__name__}", now.isoformat(), res.key))
+            self._take_one(res, now, tz, out, batch_cost)
         return batch_cost
+
+    def _take_one(self, res: ExtractionResult, now: datetime, tz, out: dict, batch_cost: dict[str, int]) -> None:
+        """One answer on its own: if taking it fails, that row is marked failed and nothing else is lost."""
+        try:
+            with self.db.savepoint("answer"):
+                self._take(res, now, tz, out, batch_cost)
+        except Exception as e:  # noqa: BLE001
+            out.setdefault("bad_answers", []).append(f"{res.key[:12]}: {type(e).__name__}")
+            self.db.execute(
+                """update discovery_extractions set status = 'failed', error = ?, input = null, updated_at = ?
+                    where key = ?""", (f"bad answer: {type(e).__name__}", now.isoformat(), res.key))
 
     def _take(self, res: ExtractionResult, now: datetime, tz, out: dict, batch_cost: dict[str, int]) -> None:
         row = self.db.execute("select tier, source_id, url from discovery_extractions where key = ?", (res.key,)).fetchone()
         if row is None:
             return
-        cost = res.cost_micro_usd(row["tier"])
+        # The reader on our own server costs nothing, whatever token counts its server reports.
+        cost = 0 if self.local else res.cost_micro_usd(row["tier"])
         if self.company is not None and cost:
             if self.db.is_pg:
                 from .budget import record_spend
@@ -456,7 +758,9 @@ class Extractor:
             out["no_reading"] += 1
             return
         events, problems, unexpected = validate(res.output, row["url"], now, tz)
-        if row["tier"] == "S" and needs_second_pass(events, unexpected):
+        # Tier L is a bigger paid model. The reader on our own server is one model: asking it again gives
+        # the same answer, so an unsure reading is kept and flagged for the person who checks it.
+        if row["tier"] == "S" and needs_second_pass(events, unexpected) and not self.local:
             self.db.execute(
                 """update discovery_extractions set tier = 'L', status = 'pending', batch_id = null,
                           cost_micro_usd = cost_micro_usd + ?, updated_at = ? where key = ?""",

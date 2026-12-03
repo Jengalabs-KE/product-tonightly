@@ -16,6 +16,11 @@ reached stops for the rest of the run.
 
 Spend is written to `budget_days` (service `discovery_extraction`) in the same transaction as the
 run's `discovery_runs` row, so a crash cannot hide spend from the breaker.
+
+The reader on our own server (pex16, decision PX-D3 b) costs no money, so none of the money caps
+hold it. It has its own caps, in pages and seconds (`LocalReaderBudget`): a page cap per night, a
+time limit per page, the night window, and a share of each tick. A model on our server slows the
+server that also runs other work, so the caps are about load, not cost.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from typing import Callable
 
 from .fetch import Fetcher, FetchError, Response
 
@@ -188,3 +194,68 @@ def record_spend(db, budget: CompanyBudget, micro_usd: int) -> str:
 
 def today(now: datetime) -> date:
     return now.date()
+
+
+# ------------------------------------------------------------------ the reader on our own server: pages, not money
+
+LOCAL_BATCH_PREFIX = "local-"    # the batch_id of every discovery_extractions row sent to the reader on our own server
+LOCAL_MAX_PAGES = 500            # no setting may ask for more pages a night than this
+LOCAL_MAX_PAGE_SECONDS = 300.0   # or for more time per page than this
+LOCAL_TICK_SECONDS = 600.0       # the reader's share of one tick (ticks come every 15 minutes), so re-checks,
+#                                  the writer and the alerts that follow it in the tick are not kept waiting
+
+
+@dataclass
+class LocalReaderBudget:
+    """What the reader on our own server may still do: pages and seconds, never money.
+
+    `window` is tonight's window (start, end), or None outside it: then nothing is sent. `sent` is how
+    many pages went to the reader this night already, read from the rows (`local_pages_sent`), so each
+    tick carries on from the last one. A page is started only when it can finish (`page_seconds`) before
+    the window closes and inside this tick's share of time."""
+
+    max_pages: int
+    page_seconds: float
+    window: tuple[datetime, datetime] | None
+    clock: Callable[[], datetime]
+    sent: int = 0
+    tick_seconds: float = LOCAL_TICK_SECONDS
+    began: datetime | None = None  # when this tick's first page was looked at
+
+    def refusal(self) -> str | None:
+        """Why the next page may not be sent now; None when it may."""
+        if self.window is None:
+            return "outside the night window: the reader on our own server sends nothing"
+        if self.sent >= self.max_pages:
+            return f"nightly page cap of {self.max_pages} reached: the rest wait for the next night"
+        now = self.clock()
+        start, end = self.window
+        if now < start or now + timedelta(seconds=self.page_seconds) > end:
+            return "the night window is closed, or closes before a page could finish: the rest wait for the next night"
+        if self.began is None:
+            self.began = now
+        if (now - self.began).total_seconds() + self.page_seconds > self.tick_seconds:
+            return f"the reader's {self.tick_seconds / 60:.0f} minutes of this tick are used: the rest wait for the next tick"
+        return None
+
+    def count(self) -> None:
+        self.sent += 1
+
+
+def local_pages_sent(db, since: datetime) -> int:
+    """Pages sent to the reader on our own server since `since` (the night window's start), answered or not.
+    Counted from the rows the queue keeps: a row is marked with the `local-` batch id, and saved, before
+    its page is sent, so a second tick, or a tick after a crash, does not start from zero."""
+    row = db.execute("select count(*) from discovery_extractions where batch_id like ? and updated_at >= ?",
+                     (LOCAL_BATCH_PREFIX + "%", since.isoformat())).fetchone()
+    return int(row[0] or 0)
+
+
+def local_reader_budget(db, provider, window: tuple[datetime, datetime] | None,
+                        clock: Callable[[], datetime]) -> LocalReaderBudget:
+    """Tonight's allowance for the reader `provider` (its `page_cap` and `timeout`, under the hard ceilings),
+    with the pages this night has already used."""
+    cap = max(0, min(int(getattr(provider, "page_cap", 0) or 0), LOCAL_MAX_PAGES))
+    seconds = max(0.0, min(float(getattr(provider, "timeout", 0) or 0), LOCAL_MAX_PAGE_SECONDS))
+    sent = local_pages_sent(db, window[0].astimezone(clock().tzinfo)) if window else 0
+    return LocalReaderBudget(max_pages=cap, page_seconds=seconds, window=window, clock=clock, sent=sent)

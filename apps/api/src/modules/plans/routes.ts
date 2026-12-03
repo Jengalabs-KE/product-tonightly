@@ -10,7 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
-import { guardCutoff } from "./booking-side";
+import { changeHeadCount, guardCutoff } from "./booking-side";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -171,6 +171,12 @@ export const planHandlers: Handlers = {
       if (body.repick) {
         await requireMember(tx, row.id, user.userId);
         await repickLoop(tx, row.id, user.userId, body.repick.pitchId);
+        return;
+      }
+      // After the lock only the head count may change, by the organiser or co-organiser (plan/12 1.4).
+      if (body.headCount !== undefined && !isOpen(row.status) && Object.keys(body).length === 1) {
+        await requireMember(tx, row.id, user.userId);
+        await changeHeadCount(tx, row, user.userId, body.headCount);
         return;
       }
       await requireOrganiser(tx, row, user.userId);

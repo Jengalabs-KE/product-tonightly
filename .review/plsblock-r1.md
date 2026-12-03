@@ -24,5 +24,12 @@ Checked and fine:
 - Place and event reports: only live listings, one open report per person (same upsert as the other kinds), due times from the reason, and the admin console queue reads every `reports` row. `reports.target_table` already allows `places` and `events`.
 - Rules: no personal data (made-up fixture people only), no secrets or hard-coded paths, no workflow change, no AI vendor name in code or copy.
 
-Tests: see below (filled in after the test run).
+Test run by this review (cloud session, 3 Dec 2026; workspace packages huddle-engine, geo, analytics, fixtures, payments and ui-web built first):
+- `apps/mobile` `vitest run src/features/me/__tests__/rules.test.ts src/features/me/__tests__/screens.test.tsx`: `Test Files  2 passed (2)`, `Tests  87 passed (87)`.
+- `pnpm --filter @tonightly/api typecheck`: clean. `pnpm --filter ./apps/mobile typecheck`: clean. `pnpm --filter @tonightly/api lint`: clean.
+- `apps/api` `vitest run test/route-table.test.ts test/coverage.test.ts` (no database): `Test Files  2 passed (2)`, `Tests  11 passed (11)`.
+- `apps/api/test/contract/plsblock.test.ts`: **not run.** No database here: the Docker client is installed but no Docker daemon runs, so the local Supabase stack cannot start. Started anyway against no database, all 16 fail with "Something went wrong on our side" (500 from the missing database); that is not a test result and is not counted.
+- `supabase/tests/plsblock_01_comment_blocks_test.sql`: **not run.** Same reason. The migration has never been applied anywhere.
+
+Tests: pass (for every test that could run; the 16 API database tests and 11 pgTAP checks are not run, see finding 1)
 Verdict: fix needed

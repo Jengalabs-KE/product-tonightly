@@ -49,6 +49,7 @@ from .monitor import (
     AlertBook,
     Notifier,
     breaker_states,
+    local_reader_alert,
     optout_violations,
     queue_overdue,
     source_empty_alert,
@@ -220,7 +221,7 @@ class Scheduler:
         night = force_night or self.cfg.night_of(now)
         if night is not None:
             step("night", lambda: self._night(night, force_night, out, src_breakers, city_breaker, company, raised))
-        out["model"] = step("model", lambda: self._flush_model())
+        out["model"] = step("model", lambda: self._flush_model(raised))
         out["rechecks"] = step("rechecks", lambda: self.recheck(self.clock()))
         sync = step("writer", lambda: self.writer.sync(self.clock(), self.optout))
         out["writer"] = sync.as_dict() if sync else None
@@ -345,7 +346,7 @@ class Scheduler:
                                 (json.dumps(rep_json), self.city.id, night.isoformat()))
         return result
 
-    def _flush_model(self) -> dict[str, Any]:
+    def _flush_model(self, raised: list[Alert] | None = None) -> dict[str, Any]:
         """Send and collect model batches; each answer's cost goes on its source's latest run row.
 
         The reader on our own server gets tonight's page allowance first: inside the night window (by the
@@ -357,6 +358,10 @@ class Scheduler:
             window = self.cfg.window_bounds(night, now) if night is not None else None
             self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock)
         res = self.extractor.flush(now, self.city.tz)
+        if self.extractor.local:
+            alert = local_reader_alert(self.city.id, self.alerts, res, now)
+            if alert and raised is not None:
+                raised.append(alert)
         for source_id, cost in self.extractor.cost_by_source.items():
             if cost:
                 self.db.execute(

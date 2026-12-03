@@ -5,8 +5,15 @@
 // the v2 variables that .p2 defines. When the v2 kit gains a part, delete its stand-in here.
 import Link from "next/link";
 import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
-import { EMPTY_COPY, ERROR_COPY, Text as OldText, type EmptyKind, type ErrorKind } from "@tonightly/ui-web";
-import { EmptyState as KitEmptyState, Icon, Sheet as KitSheet, ThemeProvider, tokens, type IconName, type SheetProps } from "@tonightly/ui-web/v2";
+import { EMPTY_COPY, ERROR_COPY, Icon as OldIcon, Text as OldText, type EmptyKind, type ErrorKind, type IconName } from "@tonightly/ui-web";
+import { EmptyState as KitEmptyState, Sheet as KitSheet, ThemeProvider, tokens, type SheetProps } from "@tonightly/ui-web/v2";
+
+export type { IconName };
+/** The plan's icon. It draws with the shell's icon set and keeps the `p2-icon` class that plan.css
+ *  and v2.css use to colour and space icons. `fill` draws the filled weight. */
+export function Icon({ name, size = 20, fill }: { name: IconName; size?: number; fill?: boolean }) {
+  return <OldIcon name={name} size={size} weight={fill ? "fill" : "regular"} className="p2-icon" />;
+}
 
 // Parts with real behaviour inside (drag, arrow keys, a ticking clock): kept from the old kit and
 // restyled in plan.css until the v2 kit has its own.

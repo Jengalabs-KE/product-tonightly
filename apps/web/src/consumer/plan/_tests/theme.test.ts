@@ -22,8 +22,8 @@ const ruleFor = (theme: "light" | "dark") => {
 const decl = (rule: string, name: string) => new RegExp(`(?:^|[;\\s])${name}:\\s*([^;]+);`).exec(rule)?.[1]?.trim();
 
 describe("theme follows the page", () => {
-  it("the kit has twenty colour roles in each theme, and they differ", () => {
-    expect(roles).toHaveLength(20);
+  it("the kit has thirty-five colour roles in each theme, and they differ", () => {
+    expect(roles).toHaveLength(35);
     expect(Object.keys(tokens.theme.dark)).toEqual(roles);
     expect(tokens.theme.dark.bg).not.toBe(tokens.theme.light.bg);
   });

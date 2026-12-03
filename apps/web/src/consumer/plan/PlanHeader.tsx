@@ -2,9 +2,9 @@
 // The plan's header: the poster (who, what, when, the deadline), the steps, and your own answer.
 // "Can't make it" is always visible (design principle 5).
 import { useState } from "react";
-import { AvatarStack, Icon, Tag, Text } from "@tonightly/ui-web/v2";
+import { AvatarStack, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
-import { Chip, Countdown, Heading } from "./kit";
+import { Chip, Countdown, Heading, Icon } from "./kit";
 import { isOpen, occasionLabel, planTitle, STATUS_TEXT, windowText, type Plan } from "./words";
 
 const STEPS = ["Time", "Suggest", "Vote", "Decided", "Booked"] as const;

@@ -265,7 +265,7 @@ def test_an_activity_is_joined_to_its_place_and_kept_with_none_otherwise(db_conn
     places = sample()
     osm.load_osm(db_conn, [p for p in places if p.osm_id == "node/5004"], NAIROBI, VERSION)  # the loader's link
     load_places(db_conn, [PlaceRow(  # a place the place loader has not joined to the map record
-        "fixture-act-1", "Fixture Lanes", 36.7911, -1.2905, "family", "bowling_alley", None, None, "KE",
+        "fixture-act-1", "Fixture Lanes", "family", "bowling_alley", 36.7911, -1.2905, None, None, "KE",
         None, None, 0.9, "open", "CDLA-Permissive-2.0", "Overture Maps Foundation", {})], "fixture")
 
     report = load(db_conn, places)

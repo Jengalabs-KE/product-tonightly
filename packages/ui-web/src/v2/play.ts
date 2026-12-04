@@ -225,7 +225,7 @@ export type MotionSpec = {
 export const MOTIONS: readonly MotionSpec[] = [
   { id: "reaction-burst", title: "Reaction burst", fires: "Tap a reaction", duration: 240, easing: "bounce", pop: true, component: "ReactionBar", haptic: "light", reduced: { fadeMs: 150, text: "Icon fills, count fades. No particles." } },
   { id: "everyone-in", title: "Everyone's in.", fires: "The last person says In", duration: 240, easing: "bounce", pop: true, component: "Celebration", haptic: "success", reduced: { fadeMs: 150, text: "Tick and title fade in. No confetti." } },
-  { id: "vote-swipe", title: "Vote swipe and stamp", fires: "In, Maybe or Pass in the full Huddle", duration: 240, easing: "bounce", pop: true, component: "Huddle (v1 kit)", haptic: "medium", reduced: { fadeMs: 150, text: "Stamp fades in; cards cross-fade." } },
+  { id: "vote-swipe", title: "Vote swipe and stamp", fires: "In, Maybe or Pass in the full Huddle", duration: 240, easing: "bounce", pop: true, component: "Huddle (v1 kit)", haptic: "selection", reduced: { fadeMs: 150, text: "Stamp fades in; cards cross-fade." } },
   { id: "stamp-earned", title: "Stamp earned", fires: "A Stamp unlocks (shown on next open)", duration: 240, easing: "bounce", pop: true, component: "StampEarned", haptic: "success", reduced: { fadeMs: 150, text: "Fade in at full size." } },
   { id: "streak-grow", title: "Streak flame grows", fires: "The week counts", duration: 240, easing: "bounce", pop: true, component: "StreakCard", haptic: "rigid", reduced: { fadeMs: 150, text: "Number fades. Flame still." } },
   { id: "count-tick", title: "Live count tick", fires: "A count changes while you look", duration: 180, easing: "enter", pop: false, component: "FriendsOutCard", haptic: null, reduced: { fadeMs: 150, text: "Fade." } },
@@ -250,3 +250,30 @@ export function motionPlan(id: string, reduced: boolean): { duration: number; ea
   const m = motion(id);
   return reduced ? { duration: m.reduced.fadeMs, easing: "standard", fadeOnly: true } : { duration: m.duration, easing: m.easing, fadeOnly: false };
 }
+
+/**
+ * How a motion moves (rule 10), so both kits play the same shape:
+ * a reaction goes 1 to 1.2 to 1, a vote 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade (on mount),
+ * the streak flame grows 0.92 to 1, a number or count rolls (rises 6 px and fades, 180 ms), the rest rise 8 px.
+ */
+export type PopShape =
+  | { kind: "pop"; peak: number }
+  | { kind: "land"; from: number }
+  | { kind: "grow"; from: number }
+  | { kind: "roll" }
+  | { kind: "rise" };
+
+export function popShape(id: string): PopShape {
+  switch (id) {
+    case "reaction-burst": return { kind: "pop", peak: 1.2 };
+    case "everyone-in":
+    case "vote-swipe": return { kind: "pop", peak: 1.12 };
+    case "stamp-earned": return { kind: "land", from: 1.12 };
+    case "streak-grow": return { kind: "grow", from: 0.92 };
+    case "count-tick": return { kind: "roll" };
+    default: return { kind: "rise" };
+  }
+}
+
+/** A Stamp is shown on the next app open, so it plays when it mounts. Everything else plays when its trigger changes. */
+export const playsOnMount = (id: string): boolean => id === "stamp-earned";

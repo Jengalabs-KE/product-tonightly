@@ -248,16 +248,21 @@
 @media (prefers-reduced-motion: no-preference) {
   .p2 .pl-bounce { animation: pl-pop var(--pl-dur) var(--motion-easing-bounce) both; }
   .p2 .pl-rise { animation: pl-rise var(--pl-dur) var(--motion-easing-enter) both; }
+  .p2 .pl-roll { animation: pl-roll var(--pl-dur) var(--motion-easing-enter) both; }
+  .p2 .pl-grow { animation: pl-grow var(--pl-dur) var(--motion-easing-pop) both; }
+  .p2 .pl-land { animation: pl-land var(--pl-dur) var(--motion-easing-pop) both; }
   /* A Stamp lands once: 1.12 to 1 with a fade, 240 ms on the pop curve. No fall, no particles. */
   .p2 .pl-stamp-stage.land { animation: pl-land var(--pl-dur) var(--motion-easing-pop) both; }
   .p2 .pl-ring .arc { transition: stroke-dashoffset var(--motion-duration-move) var(--motion-easing-standard); }
 }
 .p2 .pl-fade { animation: pl-fade var(--pl-dur) var(--motion-easing-standard) both; }
 @media (prefers-reduced-motion: reduce) {
-  .p2 .pl-bounce, .p2 .pl-rise { animation: pl-fade 150ms var(--motion-easing-standard) both; }
+  .p2 .pl-bounce, .p2 .pl-rise, .p2 .pl-roll, .p2 .pl-grow, .p2 .pl-land { animation: pl-fade 150ms var(--motion-easing-standard) both; }
   .p2 .pl-confetti { display: none; }
 }
-@keyframes pl-pop { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes pl-pop { 0% { transform: scale(1); } 50% { transform: scale(var(--pl-peak, 1.2)); } 100% { transform: scale(1); } }
+@keyframes pl-roll { from { opacity: 0; transform: translateY(6px); } }
+@keyframes pl-grow { from { transform: scale(0.92); } }
 @keyframes pl-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes pl-fade { from { opacity: 0; } }
 @keyframes pl-land { from { transform: scale(1.12); opacity: 0; } to { transform: none; opacity: 1; } }

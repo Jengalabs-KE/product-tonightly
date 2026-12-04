@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
-  CrewBoard, DropCard, HapticsProvider, LEVELS, MOTIONS, NewFromFriendsPill, PLAY_COPY, ReactionBar, SAMPLE_BOARD, SAMPLE_DROP_WRAPPED, SAMPLE_REACTIONS,
+  CrewBoard, DropCard, HapticsProvider, LEVELS, MOTIONS, playsOnMount, popShape, NewFromFriendsPill, PLAY_COPY, Pop, ReactionBar, SAMPLE_BOARD, SAMPLE_DROP_WRAPPED, SAMPLE_REACTIONS,
   SAMPLE_STAMP, StampEarned, StreakCard, SAMPLE_STREAK, ThemeProvider, XP_RULES, countdownText, levelName, levelProgress, motionPlan, reactionLine, sortBoard,
   themeColors, tokens,
 } from "../src/v2";
@@ -185,5 +188,38 @@ describe("play: rules from MOTION-AND-PLAY.md", () => {
     expect([1, 3, 7, 9, 12, 40].map(levelName)).toEqual(["Newcomer", "Explorer", "Regular", "Insider", "Local legend", "Local legend"]);
     expect(levelProgress({ xp: 1240, nextAt: 1500 })).toBeCloseTo(0.827, 2);
     expect(levelProgress({ xp: 10, nextAt: 0 })).toBe(0);
+  });
+});
+
+describe("play: rule 10 motions, one test per moment", () => {
+  it("a reaction goes 1 to 1.2 to 1, a vote 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade", () => {
+    expect(popShape("reaction-burst")).toEqual({ kind: "pop", peak: 1.2 });
+    expect(popShape("vote-swipe")).toEqual({ kind: "pop", peak: 1.12 });
+    expect(popShape("stamp-earned")).toEqual({ kind: "land", from: 1.12 });
+  });
+  it("the streak number rolls and the flame grows 0.92 to 1; counts roll", () => {
+    expect(popShape("streak-grow")).toEqual({ kind: "grow", from: 0.92 });
+    expect(popShape("count-tick")).toEqual({ kind: "roll" });
+  });
+  it("only the Stamp plays on mount (it is shown on the next app open)", () => {
+    expect(MOTIONS.filter((m) => playsOnMount(m.id)).map((m) => m.id)).toEqual(["stamp-earned"]);
+  });
+  it("the vote swipe plays the selection haptic", () => {
+    expect(MOTIONS.find((m) => m.id === "vote-swipe")!.haptic).toBe("selection");
+  });
+});
+
+describe("play: rule 10 motions on screen (native)", () => {
+  it("the Stamp is already landing when it mounts: 1.12 and transparent", () => {
+    // Server render: no effects run, so this is the first frame the user sees.
+    const html = renderToString(<ThemeProvider theme="light"><Pop motionId="stamp-earned" trigger="a">x</Pop></ThemeProvider>);
+    expect(html).toMatch(/scale\(1\.12/);
+    expect(html).toMatch(/opacity:\s?0/);
+    // A reaction pops without a fade: opacity stays 1 on its first frame.
+    expect(renderToString(<ThemeProvider theme="light"><Pop motionId="reaction-burst" trigger={0}>x</Pop></ThemeProvider>)).toMatch(/opacity:\s?1/);
+  });
+  it("a reaction count rolls when it changes", () => {
+    const src = readFileSync(resolve(__dirname, "../src/v2/playParts.tsx"), "utf8");
+    expect(src).toMatch(/<Pop motionId="count-tick"[^>]*shape=\{\{ kind: "roll" \}\}[^>]*trigger=\{r\.count\}|<Pop motionId="count-tick" trigger=\{r\.count\}/);
   });
 });

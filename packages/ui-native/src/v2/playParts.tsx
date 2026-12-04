@@ -12,8 +12,8 @@ import { AvatarStack, Avatar, Button, Icon, Photo, Skeleton, Tag, Text, type Ico
 import { EmptyState, GroupedList } from "./structure";
 import type { Person } from "./feed";
 import {
-  PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motion, motionPlan, reactionLine, sortBoard,
-  type BoardRow, type Challenge, type CrewStreak, type Drop, type Easing, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
+  PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motionPlan, playsOnMount, popShape, reactionLine, sortBoard,
+  type BoardRow, type Challenge, type PopShape, type CrewStreak, type Drop, type Easing, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
   type StampEarnedData, type StampKind, type StreakWeek, LEVELS,
 } from "./play";
 
@@ -63,30 +63,40 @@ const EASE: Record<Easing, (t: number) => number> = {
 };
 
 /**
- * Plays one of the 14 motions on its child when `trigger` changes (not on the first render, so lists and
- * shots show the settled state). Pop motions scale from 0.6 with the token "pop" spring; the rest rise gently.
+ * Plays one of the 14 motions on its child (rule 10). It plays when `trigger` changes, and a Stamp also on mount
+ * (it is shown on the next app open). The shape comes from `popShape`: a reaction goes 1 to 1.2 to 1, a vote
+ * 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade, the flame grows 0.92 to 1, a count rolls, the rest rise.
  * Reduce Motion: a fade of the spec's length, no movement.
  */
-export function Pop({ motionId, trigger, reduceMotion, style, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; style?: ViewStyle; children: ReactNode }) {
+export function Pop({ motionId, trigger, reduceMotion, style, shape: shapeProp, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; style?: ViewStyle; shape?: PopShape; children: ReactNode }) {
   const reduced = useReducedMotion(reduceMotion);
-  const v = useRef(new Animated.Value(1)).current;
+  const shape = shapeProp ?? popShape(motionId);
+  const onMount = playsOnMount(motionId);
+  const v = useRef(new Animated.Value(onMount ? 0 : 1)).current;
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) {
+      first.current = false;
+      if (!onMount) return undefined;
+    }
     const plan = motionPlan(motionId, reduced);
     v.setValue(0);
-    const spec = motion(motionId);
-    const anim = !plan.fadeOnly && spec.pop
+    const springy = !plan.fadeOnly && (shape.kind === "pop" || shape.kind === "land" || shape.kind === "grow");
+    const anim = springy
       ? Animated.spring(v, { toValue: 1, ...tokens.motion.spring.pop, useNativeDriver: true })
-      : Animated.timing(v, { toValue: 1, duration: plan.duration, easing: EASE[plan.easing], useNativeDriver: true });
+      : Animated.timing(v, { toValue: 1, duration: shape.kind === "roll" && !plan.fadeOnly ? 180 : plan.duration, easing: EASE[plan.easing], useNativeDriver: true });
     anim.start();
     return () => anim.stop();
-  }, [trigger, motionId, reduced, v]);
-  const fade = reduced || !motion(motionId).pop;
-  const transform = reduced ? [] : fade
-    ? [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }]
-    : [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }];
-  return <Animated.View style={[style, { opacity: fade ? v : 1, transform }]}>{children}</Animated.View>;
+  }, [trigger, motionId, reduced, v]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lerp = (out: number[], inp: number[] = [0, 1]) => v.interpolate({ inputRange: inp, outputRange: out });
+  let opacity: Animated.AnimatedInterpolation<number> | Animated.Value | number = 1;
+  let transform: ViewStyle["transform"] = [];
+  if (reduced) opacity = v;
+  else if (shape.kind === "pop") transform = [{ scale: lerp([1, shape.peak, 1], [0, 0.5, 1]) }];
+  else if (shape.kind === "grow") transform = [{ scale: lerp([shape.from, 1]) }];
+  else if (shape.kind === "land") { opacity = v; transform = [{ scale: lerp([shape.from, 1]) }]; }
+  else { opacity = v; transform = [{ translateY: lerp([shape.kind === "roll" ? 6 : 8, 0]) }]; }
+  return <Animated.View style={[style, { opacity, transform }]}>{children}</Animated.View>;
 }
 
 /* ---------------- small parts ---------------- */
@@ -219,14 +229,14 @@ export function StreakCard({ streak, loading, reduceMotion, onPlan }: StreakCard
         <View>
           <Text variant="footnote" color="text-muted">{streak.crew} · {paused ? "paused" : "streak"}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
-            <Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}>
+            <Pop motionId="streak-grow" shape={{ kind: "roll" }} trigger={streak.count} reduceMotion={reduceMotion}>
               <Text variant="display" style={{ fontSize: 56, lineHeight: 56 }}>{streak.count}</Text>
             </Pop>
             <Text variant="title-3" heading={false}>{streak.unit}{"\n"}in a row</Text>
           </View>
         </View>
         <View style={{ width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center", backgroundColor: paused ? c.fill : `${FLAME}2E` }}>
-          <Flame size={64} muted={paused} />
+          <Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}><Flame size={64} muted={paused} /></Pop>
         </View>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
@@ -644,7 +654,7 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
               <Icon name={def.icon} size={size === "sm" ? 16 : 18} fill={on} color={fg} />
             </Pop>
             <Text variant={size === "sm" ? "footnote" : "body"} weight={600} color="inherit" style={{ color: fg }}>{def.label}</Text>
-            {r.count > 0 ? <Text variant={size === "sm" ? "footnote" : "body"} weight={700} color="inherit" style={{ color: on ? c["primary-text"] : c.text, fontVariant: ["tabular-nums"] }}>{r.count}</Text> : null}
+            {r.count > 0 ? <Pop motionId="count-tick" trigger={r.count} reduceMotion={reduceMotion}><Text variant={size === "sm" ? "footnote" : "body"} weight={700} color="inherit" style={{ color: on ? c["primary-text"] : c.text, fontVariant: ["tabular-nums"] }}>{r.count}</Text></Pop> : null}
           </Pressable>
         );
       })}

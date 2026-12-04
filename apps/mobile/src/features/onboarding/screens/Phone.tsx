@@ -77,15 +77,9 @@ export function PhoneScreen() {
         />
         <Notice tone="plain" icon="info">We use your number to sign you in and so friends can add you. We never show it on your profile.</Notice>
         {/* Told at the moment we collect the number (Kenya Data Protection Act s.29). Not a consent. */}
-<<<<<<< HEAD
         <View style={{ gap: space[1] }} testID="privacy-line">
-          <Text variant="caption" color="text-2">Tonightly is for people 18 and over.</Text>
-          <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}
-=======
-        <View style={{ gap: 2 }} testID="privacy-line">
           <Text variant="caption" color="text-2">Plansy is for people 18 and over.</Text>
-          <Pressable role="link" hitSlop={8} style={{ minHeight: 32, justifyContent: "center", alignSelf: "flex-start" }}
->>>>>>> origin/main
+          <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}
             onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => undefined)}>
             <Text variant="caption" color="primary" weight={700}>How we use your number and data (Privacy notice)</Text>
           </Pressable>

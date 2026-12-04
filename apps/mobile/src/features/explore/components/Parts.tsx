@@ -8,7 +8,7 @@ import { brandWords } from "../hub/words";
 import { ItemTile, TILE_WIDTH, type CardProps } from "./ItemCard";
 
 /** Section title with an optional "See all" (the kit's section header; spacing comes from the tokens). */
-export function SectionHead({ title, action, onAction, sub }: { title: string; action?: string; onAction?: () => void; sub?: string }) {
+export function SectionHead({ title, action, onAction, sub }: { title: string; action?: string; onAction?: () => void; sub?: string; /** Accepted from older callers; the kit's header draws no icon. */ icon?: string }) {
   return <SectionHeader title={title} subtitle={sub} seeAllLabel={action} onSeeAll={action ? onAction : undefined} />;
 }
 
@@ -85,9 +85,6 @@ export function Empty({ title, body, action, onAction, kind = "no-results" }: { 
   return <EmptyCopy kind={kind} title={title} body={body} action={action} onAction={onAction} />;
 }
 
-<<<<<<< HEAD
-export function Gap({ h = space[3] }: { h?: number }): ReactNode {
-=======
 /** Friends' picks when you follow nobody yet: a way forward, never an error. */
 export function FollowCrew({ onAction }: { onAction?: () => void }) {
   return (
@@ -106,10 +103,13 @@ export function FollowCrew({ onAction }: { onAction?: () => void }) {
  * the section title, so the section never just vanishes.
  */
 export function RowEmpty({ text, testID }: { text: string; testID?: string }) {
-  return <Text variant="body" color="text-2" testID={testID} style={{ marginBottom: 4 }}>{text}</Text>;
+  return (
+    <View testID={testID} style={{ marginBottom: space[1], paddingHorizontal: space.gutter }}>
+      <Text variant="body" color="text-2">{text}</Text>
+    </View>
+  );
 }
 
-export function Gap({ h = 12 }: { h?: number }): ReactNode {
->>>>>>> origin/main
+export function Gap({ h = space[3] }: { h?: number }): ReactNode {
   return <View style={{ height: h }} />;
 }

@@ -264,6 +264,8 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
 "id=seen bg=rgb(23,24,28)
   role=button name="Back" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-caret-left-regular
+  role=button name="Find friends" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-plus-regular
   role=button name="People you follow" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(243,244,246) "Seen"
@@ -311,6 +313,8 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
 "id=seen bg=rgb(245,246,248)
   role=button name="Back" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-caret-left-regular
+  role=button name="Find friends" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-plus-regular
   role=button name="People you follow" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(23,24,28) "Seen"

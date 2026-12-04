@@ -143,18 +143,14 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
       </View>
       {meta.asksLocation && loc.shouldAsk ? <View style={{ paddingHorizontal: space.gutter }}><LocationAsk /></View> : null}
       {meta.usesLocation ? <PickAreaHint /> : null}
-<<<<<<< HEAD
       {saves.error ? <View style={{ paddingHorizontal: space.gutter }}><Notice tone="error" icon="warning-circle">{saves.error}</Notice></View> : null}
-=======
-      {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
-      {first.refreshError ? <Notice tone="error" icon="warning-circle">{"Couldn't refresh. This is the list we had."}</Notice> : null}
+      {first.refreshError ? <View style={{ paddingHorizontal: space.gutter }}><Notice tone="error" icon="warning-circle">{"Couldn't refresh. This is the list we had."}</Notice></View> : null}
       {noFollows ? (
         <>
           <FollowCrew onAction={() => router.push(nav.people("following") as never)} />
-          {items.length ? <Text variant="body" color="text-2">Meanwhile, here's what trusted locals say.</Text> : null}
+          {items.length ? <Text variant="body" color="text-2" style={{ paddingHorizontal: space.gutter }}>Meanwhile, here's what trusted locals say.</Text> : null}
         </>
       ) : null}
->>>>>>> origin/main
     </View>
   );
 

@@ -136,7 +136,7 @@ describe("each screen renders in light and dark", () => {
     { name: "Event", hub: true, element: () => <EventScreen />, params: () => ({ eventId: "__first_event__" }), ready: () => screen.findByText("Get tickets") },
     { name: "Ask (empty)", element: () => <AskScreen />, ready: () => screen.findByTestId("quota-line") },
     { name: "Ask (answer)", element: () => <AskScreen />, params: () => ({ q: "Rooftop for 6 on Friday, halal, under 2k" }), ready: () => screen.findByTestId("turn-done") },
-    { name: "Not found", element: () => <NotFoundScreen />, ready: async () => screen.getByText("Go to Tonight") },
+    { name: "Not found", element: () => <NotFoundScreen />, ready: async () => screen.getByText("Go to Today") },
     { name: "Stub", element: () => <StubScreen title="Plans" owner="made-up owner" body="Coming soon" />, ready: async () => screen.getByText("Plans") },
   ];
 

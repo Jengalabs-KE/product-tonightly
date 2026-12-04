@@ -151,13 +151,9 @@ function Browse() {
   const router = useRouter();
   const pull = usePullRefresh();
   return (
-<<<<<<< HEAD
-    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse">
-=======
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse" refreshControl={pull}>
->>>>>>> origin/main
+    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
-      <TrendingNow />
+      <View style={{ paddingHorizontal: space.gutter }}><TrendingNow /></View>
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
   );
@@ -201,28 +197,23 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const nothing = data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0);
   if (nothing && meta.quietWhenEmpty) return null;
   const rowId = testID ?? `row-${link.feed}`;
+  const seeAll = () => router.push(feedHref(link) as never);
   return (
-<<<<<<< HEAD
-    <View testID={testID ?? `row-${link.feed}`}>
-=======
     <View testID={rowId}>
-      <SectionHead title={meta.title} icon={meta.icon} action="See all" onAction={() => router.push(feedHref(link) as never)} />
->>>>>>> origin/main
       {data.status === "error" && !data.data ? (
         <>
-          <SectionHead title={meta.title} />
+          <SectionHead title={meta.title} action="See all" onAction={seeAll} />
           <LoadError error={data.error} onRetry={data.reload} />
         </>
       ) : !data.data ? (
-<<<<<<< HEAD
-        <Shelf title={meta.title} loading skeleton={{ width: tileWidth(link.feed), height: tileWidth(link.feed) }} />
-=======
-        <Loading label={`Loading ${meta.title}`} height={link.feed === "collections" ? 200 : 300} />
+        <Shelf title={meta.title} loading skeleton={{ width: tileWidth(link.feed), height: tileWidth(link.feed) }} onSeeAll={seeAll} />
       ) : nothing ? (
-        <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
->>>>>>> origin/main
+        <>
+          <SectionHead title={meta.title} action="See all" onAction={seeAll} />
+          <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
+        </>
       ) : (
-        <Shelf title={meta.title} layout="stack" onSeeAll={() => router.push(feedHref(link) as never)}>
+        <Shelf title={meta.title} layout="stack" onSeeAll={seeAll}>
           <Carousel items={data.data.items} render={render} width={tileWidth(link.feed)} label={meta.title} />
         </Shelf>
       )}

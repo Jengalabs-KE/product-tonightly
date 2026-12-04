@@ -10,17 +10,12 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-<<<<<<< HEAD
 import { useTheme } from "@tonightly/ui-native/v2";
-=======
-import { ThemeProvider, useTheme } from "@tonightly/ui-native";
-import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
->>>>>>> origin/main
 import { useFonts } from "expo-font";
 import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppTheme } from "./AppTheme";
@@ -41,19 +36,6 @@ import { ShellProvider, useSession, useShell } from "./Shell";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
-/**
- * Both kits' themes, side by side, each following the phone's light or dark setting: screens still
- * on the old kit read the old theme, and v2 parts (the tab bar, the Tilly bar) read the v2 theme.
- * The v2 theme gets no display font here: Figtree is not loaded yet, and no shell part uses a display style.
- */
-export function ShellThemes({ children }: { children: ReactNode }) {
-  return (
-    <ThemeProvider theme="system">
-      <KitV2ThemeProvider theme="system">{children}</KitV2ThemeProvider>
-    </ThemeProvider>
-  );
-}
-
 /** The app's root: fonts, themes, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {
   const [loaded, error] = useFonts({
@@ -69,21 +51,13 @@ export function RootLayout() {
   if (!loaded && !error) return null;
   return (
     <SafeAreaProvider>
-<<<<<<< HEAD
       <AppTheme theme="system">
-=======
-      <ShellThemes>
->>>>>>> origin/main
         <ShellProvider onReady={() => SplashScreen.hideAsync().catch(() => undefined)}>
           <ErrorBoundary>
             <AppStack />
           </ErrorBoundary>
         </ShellProvider>
-<<<<<<< HEAD
       </AppTheme>
-=======
-      </ShellThemes>
->>>>>>> origin/main
     </SafeAreaProvider>
   );
 }

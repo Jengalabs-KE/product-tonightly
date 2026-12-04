@@ -358,148 +358,150 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
 
 exports[`each screen renders in light and dark > Explore feed (New this week): a snapshot in each theme, and the two differ > dark 1`] = `
 "id=feed-new_this_week bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
-    id=phosphor-react-native-caret-left-regular
-  role=heading ink=rgb(243,244,246) "New this week"
-  ink=rgb(211,214,220) "Places and events we found in the last 7 days"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Static Laugh Room"
-      ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-      ink=rgb(76,212,131) "Open now"
-      id=phosphor-react-native-warning-fill
-      ink=rgb(255,181,71) "Peanut allergy: not confirmed"
-    role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Ndizi Grill"
-      ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-      ink=rgb(76,212,131) "Open now"
-      bg=rgba(23,24,28,0.45)
-        ink=rgb(255,255,255) "18+"
-      id=phosphor-react-native-clock-fill
-      ink=rgb(255,181,71) "Hours not checked yet"
-    role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Dusk Cocktail Club"
-      ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-      ink=rgb(76,212,131) "Open now"
-    role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Night Heron Lounge"
-      ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-      ink=rgb(76,212,131) "Open now"
-    role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Baobab Bakery"
-      ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-    role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks"
-  bg=rgb(42,44,50)
-    role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Hornbill Brewhouse"
-      ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-      ink=rgb(76,212,131) "Open now"
-    role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(158,162,170) "Checked 2 days ago"
-    ink=rgb(158,162,170) "· Plansy checks""
+  id=pull-refresh
+    role=button name="Back" bg=rgba(32,34,39,0.7)
+      id=phosphor-react-native-caret-left-regular
+    role=heading ink=rgb(243,244,246) "New this week"
+    ink=rgb(211,214,220) "Places and events we found in the last 7 days"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Static Laugh Room"
+        ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+        ink=rgb(76,212,131) "Open now"
+        id=phosphor-react-native-warning-fill
+        ink=rgb(255,181,71) "Peanut allergy: not confirmed"
+      role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Ndizi Grill"
+        ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+        ink=rgb(76,212,131) "Open now"
+        bg=rgba(23,24,28,0.45)
+          ink=rgb(255,255,255) "18+"
+        id=phosphor-react-native-clock-fill
+        ink=rgb(255,181,71) "Hours not checked yet"
+      role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Dusk Cocktail Club"
+        ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+        ink=rgb(76,212,131) "Open now"
+      role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Night Heron Lounge"
+        ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+        ink=rgb(76,212,131) "Open now"
+      role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Baobab Bakery"
+        ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+      role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(42,44,50)
+      role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Hornbill Brewhouse"
+        ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+        ink=rgb(76,212,131) "Open now"
+      role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks""
 `;
 
 exports[`each screen renders in light and dark > Explore feed (New this week): a snapshot in each theme, and the two differ > light 1`] = `
 "id=feed-new_this_week bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
-    id=phosphor-react-native-caret-left-regular
-  role=heading ink=rgb(23,24,28) "New this week"
-  ink=rgb(71,74,81) "Places and events we found in the last 7 days"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Static Laugh Room"
-      ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-      ink=rgb(26,127,70) "Open now"
-      id=phosphor-react-native-warning-fill
-      ink=rgb(168,87,0) "Peanut allergy: not confirmed"
-    role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Ndizi Grill"
-      ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-      ink=rgb(26,127,70) "Open now"
-      bg=rgba(23,24,28,0.45)
-        ink=rgb(255,255,255) "18+"
-      id=phosphor-react-native-clock-fill
-      ink=rgb(168,87,0) "Hours not checked yet"
-    role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Dusk Cocktail Club"
-      ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-      ink=rgb(26,127,70) "Open now"
-    role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Night Heron Lounge"
-      ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-      ink=rgb(26,127,70) "Open now"
-    role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Baobab Bakery"
-      ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-    role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks"
-  bg=rgb(255,255,255)
-    role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Hornbill Brewhouse"
-      ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-      ink=rgb(26,127,70) "Open now"
-    role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-heart-regular
-    ink=rgb(103,106,114) "Checked 2 days ago"
-    ink=rgb(103,106,114) "· Plansy checks""
+  id=pull-refresh
+    role=button name="Back" bg=rgba(255,255,255,0.72)
+      id=phosphor-react-native-caret-left-regular
+    role=heading ink=rgb(23,24,28) "New this week"
+    ink=rgb(71,74,81) "Places and events we found in the last 7 days"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Static Laugh Room"
+        ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+        ink=rgb(26,127,70) "Open now"
+        id=phosphor-react-native-warning-fill
+        ink=rgb(168,87,0) "Peanut allergy: not confirmed"
+      role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Ndizi Grill"
+        ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+        ink=rgb(26,127,70) "Open now"
+        bg=rgba(23,24,28,0.45)
+          ink=rgb(255,255,255) "18+"
+        id=phosphor-react-native-clock-fill
+        ink=rgb(168,87,0) "Hours not checked yet"
+      role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Dusk Cocktail Club"
+        ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+        ink=rgb(26,127,70) "Open now"
+      role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Night Heron Lounge"
+        ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+        ink=rgb(26,127,70) "Open now"
+      role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Baobab Bakery"
+        ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+      role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Hornbill Brewhouse"
+        ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+        ink=rgb(26,127,70) "Open now"
+      role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks""
 `;
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -555,82 +557,83 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
       ink=rgb(243,244,246) "List"
     role=tab name="Map" bg=rgba(0,0,0,0)
       ink=rgb(211,214,220) "Map"
-  id=explore-browse
-    role=button
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-timer-fill
-        ink=rgb(147,178,255) "Right now: walk in within the hour"
-    ink=rgb(158,162,170) "Uses your location or the area you pick."
-    id=row-events_tonight
-      role=region name="Events tonight"
-        role=heading ink=rgb(243,244,246) "Events tonight"
-        role=progressbar name="Loading Events tonight"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-new_this_week
-      role=region name="New this week"
-        role=heading ink=rgb(243,244,246) "New this week"
-        role=progressbar name="Loading New this week"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-this_weekend
-      role=region name="This weekend"
-        role=heading ink=rgb(243,244,246) "This weekend"
-        role=progressbar name="Loading This weekend"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-collections
-      role=region name="Collections"
-        role=heading ink=rgb(243,244,246) "Collections"
-        role=progressbar name="Loading Collections"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-opening_soon
-      role=region name="Opening soon"
-        role=heading ink=rgb(243,244,246) "Opening soon"
-        role=progressbar name="Loading Opening soon"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-business_this_month
-      role=region name="Business this month"
-        role=heading ink=rgb(243,244,246) "Business this month"
-        role=progressbar name="Loading Business this month"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-    id=row-deals
-      role=region name="Deals and offers"
-        role=heading ink=rgb(243,244,246) "Deals and offers"
-        role=progressbar name="Loading Deals and offers"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)"
+  id=pull-refresh
+    id=explore-browse
+      role=button
+        bg=rgb(29,39,71)
+          id=phosphor-react-native-timer-fill
+          ink=rgb(147,178,255) "Right now: walk in within the hour"
+      ink=rgb(158,162,170) "Uses your location or the area you pick."
+      id=row-events_tonight
+        role=region name="Events tonight"
+          role=heading ink=rgb(243,244,246) "Events tonight"
+          role=progressbar name="Loading Events tonight"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-new_this_week
+        role=region name="New this week"
+          role=heading ink=rgb(243,244,246) "New this week"
+          role=progressbar name="Loading New this week"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-this_weekend
+        role=region name="This weekend"
+          role=heading ink=rgb(243,244,246) "This weekend"
+          role=progressbar name="Loading This weekend"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-collections
+        role=region name="Collections"
+          role=heading ink=rgb(243,244,246) "Collections"
+          role=progressbar name="Loading Collections"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-opening_soon
+        role=region name="Opening soon"
+          role=heading ink=rgb(243,244,246) "Opening soon"
+          role=progressbar name="Loading Opening soon"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-business_this_month
+        role=region name="Business this month"
+          role=heading ink=rgb(243,244,246) "Business this month"
+          role=progressbar name="Loading Business this month"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+      id=row-deals
+        role=region name="Deals and offers"
+          role=heading ink=rgb(243,244,246) "Deals and offers"
+          role=progressbar name="Loading Deals and offers"
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)
+            bg=rgba(243,244,246,0.06)"
 `;
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > light 1`] = `
@@ -686,98 +689,99 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
       ink=rgb(23,24,28) "List"
     role=tab name="Map" bg=rgba(0,0,0,0)
       ink=rgb(71,74,81) "Map"
-  id=explore-browse
-    role=button
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-timer-fill
-        ink=rgb(27,70,209) "Right now: walk in within the hour"
-    ink=rgb(103,106,114) "Uses your location or the area you pick."
-    id=row-events_tonight
-      role=region name="Events tonight"
-        role=heading ink=rgb(23,24,28) "Events tonight"
-        role=progressbar name="Loading Events tonight"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-new_this_week
-      role=region name="New this week"
-        role=heading ink=rgb(23,24,28) "New this week"
-        role=progressbar name="Loading New this week"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-this_weekend
-      role=region name="This weekend"
-        role=heading ink=rgb(23,24,28) "This weekend"
-        role=progressbar name="Loading This weekend"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-collections
-      role=region name="Collections"
-        role=heading ink=rgb(23,24,28) "Collections"
-        role=progressbar name="Loading Collections"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-opening_soon
-      role=region name="Opening soon"
-        role=heading ink=rgb(23,24,28) "Opening soon"
-        role=progressbar name="Loading Opening soon"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-business_this_month
-      role=region name="Business this month"
-        role=heading ink=rgb(23,24,28) "Business this month"
-        role=progressbar name="Loading Business this month"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-    id=row-deals
-      role=region name="Deals and offers"
-        role=heading ink=rgb(23,24,28) "Deals and offers"
-        role=progressbar name="Loading Deals and offers"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)"
+  id=pull-refresh
+    id=explore-browse
+      role=button
+        bg=rgb(223,232,255)
+          id=phosphor-react-native-timer-fill
+          ink=rgb(27,70,209) "Right now: walk in within the hour"
+      ink=rgb(103,106,114) "Uses your location or the area you pick."
+      id=row-events_tonight
+        role=region name="Events tonight"
+          role=heading ink=rgb(23,24,28) "Events tonight"
+          role=progressbar name="Loading Events tonight"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-new_this_week
+        role=region name="New this week"
+          role=heading ink=rgb(23,24,28) "New this week"
+          role=progressbar name="Loading New this week"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-this_weekend
+        role=region name="This weekend"
+          role=heading ink=rgb(23,24,28) "This weekend"
+          role=progressbar name="Loading This weekend"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-collections
+        role=region name="Collections"
+          role=heading ink=rgb(23,24,28) "Collections"
+          role=progressbar name="Loading Collections"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-opening_soon
+        role=region name="Opening soon"
+          role=heading ink=rgb(23,24,28) "Opening soon"
+          role=progressbar name="Loading Opening soon"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-business_this_month
+        role=region name="Business this month"
+          role=heading ink=rgb(23,24,28) "Business this month"
+          role=progressbar name="Loading Business this month"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+      id=row-deals
+        role=region name="Deals and offers"
+          role=heading ink=rgb(23,24,28) "Deals and offers"
+          role=progressbar name="Loading Deals and offers"
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)
+            bg=rgba(23,24,28,0.06)"
 `;
 
 exports[`each screen renders in light and dark > Not found: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=not-found bg=rgb(23,24,28)
   role=heading ink=rgb(243,244,246) "We couldn't find that page"
   ink=rgb(158,162,170) "The link may be old, or the plan may have ended."
-  role=button name="Go to Tonight" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Go to Tonight""
+  role=button name="Go to Today" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Go to Today""
 `;
 
 exports[`each screen renders in light and dark > Not found: a snapshot in each theme, and the two differ > light 1`] = `
 "id=not-found bg=rgb(245,246,248)
   role=heading ink=rgb(23,24,28) "We couldn't find that page"
   ink=rgb(103,106,114) "The link may be old, or the plan may have ended."
-  role=button name="Go to Tonight" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Go to Tonight""
+  role=button name="Go to Today" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Go to Today""
 `;
 
 exports[`each screen renders in light and dark > Place: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -966,77 +970,78 @@ exports[`each screen renders in light and dark > Stub: a snapshot in each theme,
 
 exports[`each screen renders in light and dark > Tonight: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=tonight bg=rgb(23,24,28)
-  role=heading ink=rgb(243,244,246) "Today"
-  role=button id=where-chip name="Showing places for Nairobi. Change"
-    id=phosphor-react-native-navigation-arrow-regular
-    ink=rgb(243,244,246) "Nairobi"
-    id=phosphor-react-native-caret-down-regular
-  bg=rgba(243,244,246,0.06)
-    role=button name="Ask Plansy"
-      id=phosphor-react-native-magnifying-glass-regular
-      ink=rgb(158,162,170) "Ask Plansy"
-    role=button name="Ask by voice"
-      id=phosphor-react-native-microphone-regular
-  name="Ask Plansy"
-    role=button
-      bg=rgb(46,34,64)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(213,133,245) "Dinner for 6 in Kilimani"
-    role=button
-      bg=rgb(46,34,64)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(213,133,245) "Live music under KSh 1,500"
-    role=button
-      bg=rgb(46,34,64)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(213,133,245) "Walk in within the hour"
-    role=button
-      bg=rgb(46,34,64)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(213,133,245) "Sunday brunch with kids"
-  id=live-plan
-    bg=rgb(42,44,50)
-      role=button name="Friday dinner. Date to agree. 5 in this plan · Closes in 3h"
-        ink=rgb(158,162,170) "Date to agree"
-        role=heading ink=rgb(243,244,246) "Friday dinner"
-        ink=rgb(158,162,170) "Huddle open"
-        role=img
-        ink=rgb(243,244,246) "5 in this plan · Closes in 3h"
-      role=button name="Vote" bg=rgb(147,178,255)
-        ink=rgb(23,24,28) "Vote"
-  id=tonight-events
-    role=region name="Events tonight"
-      role=heading ink=rgb(243,244,246) "Events tonight"
-      role=progressbar name="Loading Events tonight"
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-  id=tonight-right-now
-    role=heading ink=rgb(243,244,246) "Right now"
-    role=link name="See all: Right now"
-      ink=rgb(147,178,255) "See all"
-    role=progressbar name="Loading Right now"
+  id=pull-refresh
+    role=heading ink=rgb(243,244,246) "Today"
+    role=button id=where-chip name="Showing places for Nairobi. Change"
+      id=phosphor-react-native-navigation-arrow-regular
+      ink=rgb(243,244,246) "Nairobi"
+      id=phosphor-react-native-caret-down-regular
+    bg=rgba(243,244,246,0.06)
+      role=button name="Ask Tilly: rooftop for 6 on Friday…"
+        id=phosphor-react-native-magnifying-glass-regular
+        ink=rgb(158,162,170) "Ask Tilly: rooftop for 6 on Friday…"
+      role=button name="Ask by voice"
+        id=phosphor-react-native-microphone-regular
+    name="Ask Plansy"
+      role=button
+        bg=rgb(46,34,64)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(213,133,245) "Dinner for 6 in Kilimani"
+      role=button
+        bg=rgb(46,34,64)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(213,133,245) "Live music under KSh 1,500"
+      role=button
+        bg=rgb(46,34,64)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(213,133,245) "Walk in within the hour"
+      role=button
+        bg=rgb(46,34,64)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(213,133,245) "Sunday brunch with kids"
+    id=live-plan
+      bg=rgb(42,44,50)
+        role=button name="Friday dinner. Date to agree. 5 in this plan · Closes in 3h"
+          ink=rgb(158,162,170) "Date to agree"
+          role=heading ink=rgb(243,244,246) "Friday dinner"
+          ink=rgb(158,162,170) "Huddle open"
+          role=img
+          ink=rgb(243,244,246) "5 in this plan · Closes in 3h"
+        role=button name="Vote" bg=rgb(147,178,255)
+          ink=rgb(23,24,28) "Vote"
+    id=tonight-events
+      role=region name="Events tonight"
+        role=heading ink=rgb(243,244,246) "Events tonight"
+        role=progressbar name="Loading Events tonight"
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+    id=tonight-right-now
+      role=heading ink=rgb(243,244,246) "Right now"
+      role=link name="See all: Right now"
+        ink=rgb(147,178,255) "See all"
+      role=progressbar name="Loading Right now"
+        role=progressbar
+    id=tonight-new
+      role=region name="New this week"
+        role=heading ink=rgb(243,244,246) "New this week"
+        role=progressbar name="Loading New this week"
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+          bg=rgba(243,244,246,0.06)
+    role=tablist name="Your feed" bg=rgba(243,244,246,0.06)
+      role=tab name="For you" bg=rgb(32,34,39)
+        ink=rgb(243,244,246) "For you"
+      role=tab name="Seen" bg=rgba(0,0,0,0)
+        ink=rgb(211,214,220) "Seen"
+    role=progressbar name="Loading For you"
       role=progressbar
-  id=tonight-new
-    role=region name="New this week"
-      role=heading ink=rgb(243,244,246) "New this week"
-      role=progressbar name="Loading New this week"
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-        bg=rgba(243,244,246,0.06)
-  role=tablist name="Your feed" bg=rgba(243,244,246,0.06)
-    role=tab name="For you" bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "For you"
-    role=tab name="Seen" bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Seen"
-  role=progressbar name="Loading For you"
-    role=progressbar
   bg=rgba(0,0,0,0)
     role=button name="Activity" bg=rgba(32,34,39,0.7)
       id=phosphor-react-native-bell-regular"
@@ -1044,77 +1049,78 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
 
 exports[`each screen renders in light and dark > Tonight: a snapshot in each theme, and the two differ > light 1`] = `
 "id=tonight bg=rgb(245,246,248)
-  role=heading ink=rgb(23,24,28) "Today"
-  role=button id=where-chip name="Showing places for Nairobi. Change"
-    id=phosphor-react-native-navigation-arrow-regular
-    ink=rgb(23,24,28) "Nairobi"
-    id=phosphor-react-native-caret-down-regular
-  bg=rgba(23,24,28,0.06)
-    role=button name="Ask Plansy"
-      id=phosphor-react-native-magnifying-glass-regular
-      ink=rgb(103,106,114) "Ask Plansy"
-    role=button name="Ask by voice"
-      id=phosphor-react-native-microphone-regular
-  name="Ask Plansy"
-    role=button
-      bg=rgb(245,234,252)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(130,48,189) "Dinner for 6 in Kilimani"
-    role=button
-      bg=rgb(245,234,252)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(130,48,189) "Live music under KSh 1,500"
-    role=button
-      bg=rgb(245,234,252)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(130,48,189) "Walk in within the hour"
-    role=button
-      bg=rgb(245,234,252)
-        id=phosphor-react-native-sparkle-regular
-        ink=rgb(130,48,189) "Sunday brunch with kids"
-  id=live-plan
-    bg=rgb(236,237,241)
-      role=button name="Friday dinner. Date to agree. 5 in this plan · Closes in 3h"
-        ink=rgb(103,106,114) "Date to agree"
-        role=heading ink=rgb(23,24,28) "Friday dinner"
-        ink=rgb(103,106,114) "Huddle open"
-        role=img
-        ink=rgb(23,24,28) "5 in this plan · Closes in 3h"
-      role=button name="Vote" bg=rgb(36,87,245)
-        ink=rgb(255,255,255) "Vote"
-  id=tonight-events
-    role=region name="Events tonight"
-      role=heading ink=rgb(23,24,28) "Events tonight"
-      role=progressbar name="Loading Events tonight"
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-  id=tonight-right-now
-    role=heading ink=rgb(23,24,28) "Right now"
-    role=link name="See all: Right now"
-      ink=rgb(27,70,209) "See all"
-    role=progressbar name="Loading Right now"
+  id=pull-refresh
+    role=heading ink=rgb(23,24,28) "Today"
+    role=button id=where-chip name="Showing places for Nairobi. Change"
+      id=phosphor-react-native-navigation-arrow-regular
+      ink=rgb(23,24,28) "Nairobi"
+      id=phosphor-react-native-caret-down-regular
+    bg=rgba(23,24,28,0.06)
+      role=button name="Ask Tilly: rooftop for 6 on Friday…"
+        id=phosphor-react-native-magnifying-glass-regular
+        ink=rgb(103,106,114) "Ask Tilly: rooftop for 6 on Friday…"
+      role=button name="Ask by voice"
+        id=phosphor-react-native-microphone-regular
+    name="Ask Plansy"
+      role=button
+        bg=rgb(245,234,252)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(130,48,189) "Dinner for 6 in Kilimani"
+      role=button
+        bg=rgb(245,234,252)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(130,48,189) "Live music under KSh 1,500"
+      role=button
+        bg=rgb(245,234,252)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(130,48,189) "Walk in within the hour"
+      role=button
+        bg=rgb(245,234,252)
+          id=phosphor-react-native-sparkle-regular
+          ink=rgb(130,48,189) "Sunday brunch with kids"
+    id=live-plan
+      bg=rgb(236,237,241)
+        role=button name="Friday dinner. Date to agree. 5 in this plan · Closes in 3h"
+          ink=rgb(103,106,114) "Date to agree"
+          role=heading ink=rgb(23,24,28) "Friday dinner"
+          ink=rgb(103,106,114) "Huddle open"
+          role=img
+          ink=rgb(23,24,28) "5 in this plan · Closes in 3h"
+        role=button name="Vote" bg=rgb(36,87,245)
+          ink=rgb(255,255,255) "Vote"
+    id=tonight-events
+      role=region name="Events tonight"
+        role=heading ink=rgb(23,24,28) "Events tonight"
+        role=progressbar name="Loading Events tonight"
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+    id=tonight-right-now
+      role=heading ink=rgb(23,24,28) "Right now"
+      role=link name="See all: Right now"
+        ink=rgb(27,70,209) "See all"
+      role=progressbar name="Loading Right now"
+        role=progressbar
+    id=tonight-new
+      role=region name="New this week"
+        role=heading ink=rgb(23,24,28) "New this week"
+        role=progressbar name="Loading New this week"
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+          bg=rgba(23,24,28,0.06)
+    role=tablist name="Your feed" bg=rgba(23,24,28,0.06)
+      role=tab name="For you" bg=rgb(255,255,255)
+        ink=rgb(23,24,28) "For you"
+      role=tab name="Seen" bg=rgba(0,0,0,0)
+        ink=rgb(71,74,81) "Seen"
+    role=progressbar name="Loading For you"
       role=progressbar
-  id=tonight-new
-    role=region name="New this week"
-      role=heading ink=rgb(23,24,28) "New this week"
-      role=progressbar name="Loading New this week"
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-        bg=rgba(23,24,28,0.06)
-  role=tablist name="Your feed" bg=rgba(23,24,28,0.06)
-    role=tab name="For you" bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "For you"
-    role=tab name="Seen" bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Seen"
-  role=progressbar name="Loading For you"
-    role=progressbar
   bg=rgba(0,0,0,0)
     role=button name="Activity" bg=rgba(255,255,255,0.72)
       id=phosphor-react-native-bell-regular"

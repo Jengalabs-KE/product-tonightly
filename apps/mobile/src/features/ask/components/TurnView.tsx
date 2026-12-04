@@ -40,9 +40,9 @@ function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) 
 function Thinking() {
   const c = useTheme().colors;
   return (
-    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginLeft: 42 }} role="status" aria-live="polite" testID="thinking">
+    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginLeft: INDENT }} role="status" aria-live="polite" testID="thinking">
       <ActivityIndicator size="small" color={c.primary} />
-      <Text variant="caption" weight={700} color="text-2">Tilly is thinking…</Text>
+      <Text variant="footnote" weight={600} color="text-2">Tilly is thinking…</Text>
     </View>
   );
 }
@@ -112,12 +112,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {(a?.kind === "options" || a?.kind === "no_results") && a.notes.length ? a.notes.map((n) => <Notice key={n} tone="plain" icon="info">{n}</Notice>) : null}
       {a?.kind === "options" && a.followUp ? <Notice tone="info" icon="timer">{a.followUp.notice}</Notice> : null}
 
-<<<<<<< HEAD
+      {a?.kind === "no_results" && shown.length ? <View style={{ marginLeft: indent }} testID="closest-label"><Text variant="footnote" weight={600} color="text-muted">Closest we have</Text></View> : null}
       {shown.length ? <View style={{ gap: space[3], marginLeft: indent }}>{shown.map(card)}</View> : null}
-=======
-      {a?.kind === "no_results" && shown.length ? <Text variant="caption" weight={700} color="muted" style={{ marginLeft: results ? 0 : 42 }} testID="closest-label">Closest we have</Text> : null}
-      {shown.length ? <View style={{ gap: 12, marginLeft: results ? 0 : 42 }}>{shown.map(card)}</View> : null}
->>>>>>> origin/main
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: INDENT }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}
@@ -157,19 +153,11 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {turn.status === "stopped" ? <Text variant="footnote" color="text-muted" style={{ marginLeft: INDENT }}>Stopped. Tilly is on your newer question.</Text> : null}
 
       {turn.status === "failed" ? (
-<<<<<<< HEAD
-        <View style={{ gap: space[3] }}>
-          <Notice tone="warning" icon={/connection/.test(turn.error ?? "") ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
+        <View style={{ gap: space[3] }} testID={`state-${turn.failure === "offline" ? "offline" : turn.failure === "slow" || turn.failure === "cut" ? "slow" : "error"}`}>
+          <Notice tone="warning" icon={turn.failure === "offline" ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             <Button kind="tinted" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
             <Button kind="tinted" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>
-=======
-        <View style={{ gap: 10 }} testID={`state-${turn.failure === "offline" ? "offline" : turn.failure === "slow" || turn.failure === "cut" ? "slow" : "error"}`}>
-          <Notice tone="warning" icon={turn.failure === "offline" ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
-            <Button variant="secondary" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>
->>>>>>> origin/main
           </View>
         </View>
       ) : null}

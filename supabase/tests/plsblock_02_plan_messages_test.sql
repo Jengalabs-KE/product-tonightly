@@ -9,8 +9,9 @@ insert into public.plan_messages (plan_id, author_id, author_kind, kind, body) v
   (pg_temp.id('plan'), pg_temp.uid('bob'), 'user', 'text', 'Test message from Bob'),
   (pg_temp.id('plan'), pg_temp.uid('dave'), 'user', 'text', 'Test message from Dave'),
   (pg_temp.id('plan'), null, 'system', 'locked', 'Test system line');
-select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where plan_id = %L', pg_temp.id('plan'))), 4::bigint,
-          'before a block, a member sees all four messages');
+-- The shared fixture already holds one message from Bob in plan P, so count only this test's rows.
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where plan_id = %L and body like %L', pg_temp.id('plan'), 'Test %')), 5::bigint,
+          'before a block, a member sees all five messages (four here plus the fixture''s)');
 
 -- Dave blocks Bob. Both are still members of Alice's plan.
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('dave'), pg_temp.uid('bob'));
@@ -20,14 +21,14 @@ select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where a
           'the blocked person no longer sees the blocker''s message');
 select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('dave'))), 1::bigint,
           'each still sees their own message');
-select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('bob'))), 1::bigint,
-          '...both of them');
+select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('bob'))), 2::bigint,
+          '...both of them (Bob has the fixture''s message and this test''s)');
 select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where kind = %L', 'locked')), 1::bigint,
           'a system message (no author) stays for the blocker');
 select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where kind = %L', 'locked')), 1::bigint,
           '...and for the blocked person');
-select is(pg_temp.rows('alice', format('select 1 from public.plan_messages where plan_id = %L', pg_temp.id('plan'))), 4::bigint,
-          'a third member (the organiser) still sees all four');
+select is(pg_temp.rows('alice', format('select 1 from public.plan_messages where plan_id = %L', pg_temp.id('plan'))), 5::bigint,
+          'a third member (the organiser) still sees all five');
 select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('alice'))), 1::bigint,
           'the blocker still sees the third member''s message');
 

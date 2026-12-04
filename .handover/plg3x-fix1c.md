@@ -19,6 +19,7 @@ Self-check against the brief:
 - Other three contract files pass; typecheck clean.
 
 Known limits:
+- The pre-push trailer check prints 75 commits. They are main's own commits that the required merge brought in; every commit I made (first-parent: 17ec216, 258b625, d33cf6c, e3df757, and this hand-over's follow-up) carries the Part-Token line.
 - The test-file change in the third K8 test goes beyond the one line the check named. With the places moved, a lone organiser who has voted gets an `everyone_voted` lock prompt, so "zero prompts" no longer held; it only held before because nothing passed. The test now asserts no `cutoff` prompt, which is what it is about. Please look at this.
 - The before-fix failures could not be shown on my database (see above).
 - The database is a stand-in; the check before acceptance on the real stack is still open.

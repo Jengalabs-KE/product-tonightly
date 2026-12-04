@@ -32,6 +32,8 @@ export type SuggestTrigger = 'picks' | 'more_ideas' | 'replan';
 
 export const SUGGEST_CAPS = { picks: 1, more_ideas: 2 } as const;
 export const MAX_PICKS = 3;
+/** At most this many picks from one area, so the group sees a real choice. */
+export const PER_AREA_MAX = 2;
 
 /** A candidate as the engine scored it for this group. Group-level facts only. */
 export interface RankedCandidate {
@@ -196,7 +198,7 @@ export function pickReason(c: RankedCandidate, groupSize: number): string {
 }
 
 /** Up to 3 eligible, unpitched, unpromoted candidates, best first, at most 2 per area. */
-export function choosePicks(cands: RankedCandidate[], already: Set<string>, groupSize: number, max = MAX_PICKS): Pick[] {
+export function choosePicks(cands: RankedCandidate[], already: Set<string>, groupSize: number, max = MAX_PICKS, perAreaMax = PER_AREA_MAX): Pick[] {
   const out: Pick[] = [];
   const perArea = new Map<string, number>();
   const sorted = [...cands].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
@@ -204,7 +206,7 @@ export function choosePicks(cands: RankedCandidate[], already: Set<string>, grou
     if (out.length >= max) break;
     if (!c.eligible || c.promoted || already.has(c.id)) continue;
     const area = (c.area ?? '').toLowerCase();
-    if (area && (perArea.get(area) ?? 0) >= 2) continue;
+    if (area && (perArea.get(area) ?? 0) >= perAreaMax) continue;
     perArea.set(area, (perArea.get(area) ?? 0) + 1);
     out.push({ id: c.id, kind: c.kind, reason: pickReason(c, groupSize), flags: c.publicFlags });
   }
@@ -225,15 +227,18 @@ export class SuggestAgent {
     }
     let cands: RankedCandidate[];
     let already: Set<string>;
+    let perAreaMax = PER_AREA_MAX;
     try {
-      [cands, already] = await Promise.all([this.candidates(q.planId, q.trigger), this.d.ports.pitchedIds(q.planId)]);
+      let found: { cands: RankedCandidate[]; perAreaMax: number };
+      [found, already] = await Promise.all([this.candidates(q.planId, q.trigger), this.d.ports.pitchedIds(q.planId)]);
+      ({ cands, perAreaMax } = found);
     } catch (e) {
       // With the Explore port set there is no second source: a failed request picks nothing and uses no run.
       if (!this.d.explore) throw e;
       this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.explore_failed', detail: { trigger: q.trigger } });
       return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
     }
-    const picks = choosePicks(cands, already, q.groupSize);
+    const picks = choosePicks(cands, already, q.groupSize, MAX_PICKS, perAreaMax);
     this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.ran', detail: { trigger: q.trigger, candidates: cands.length, picks: picks.length } });
     if (!picks.length) return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
     const saved = await this.d.ports.savePicks(q.planId, q.trigger, picks);
@@ -242,9 +247,15 @@ export class SuggestAgent {
     return { kind: 'picked', picks: saved, runsLeft: { picks: SUGGEST_CAPS.picks - after.picks, more_ideas: SUGGEST_CAPS.more_ideas - after.more_ideas } };
   }
 
-  /** The Explore reply's cards when the port is set; otherwise the engine's own search, as before. */
-  private async candidates(planId: string, trigger: SuggestTrigger): Promise<RankedCandidate[]> {
-    if (!this.d.explore) return this.d.ports.rankCandidates(planId, trigger);
-    return (await exploreCandidates(this.d.explore, planId)).candidates;
+  /**
+   * The Explore reply's cards when the port is set; otherwise the engine's own search, as before.
+   * A Plan that names an area has chosen it, so every card is in that area and the "at most 2 from
+   * one area" rule would cap the picks at 2: it is lifted for such a request.
+   */
+  private async candidates(planId: string, trigger: SuggestTrigger): Promise<{ cands: RankedCandidate[]; perAreaMax: number }> {
+    if (!this.d.explore) return { cands: await this.d.ports.rankCandidates(planId, trigger), perAreaMax: PER_AREA_MAX };
+    const { request, candidates } = await exploreCandidates(this.d.explore, planId);
+    const areaChosen = typeof request.where === 'object' && 'areas' in request.where;
+    return { cands: candidates, perAreaMax: areaChosen ? MAX_PICKS : PER_AREA_MAX };
   }
 }

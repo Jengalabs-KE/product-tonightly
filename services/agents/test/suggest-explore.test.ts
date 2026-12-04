@@ -194,6 +194,14 @@ describe("Tilly's picks are all in the Explore reply for the same request", () =
     expect(sp.saved).toEqual([picked]);
   });
 
+  it("gives a Plan that chose its area 3 picks from that one area, and a whole-city Plan at most 2 from each", async () => {
+    const oneArea = ['a', 'b', 'c', 'd'].map((id) => card({ kind: 'place', id, area: 'Westlands' }));
+    const inArea = await run(new SuggestAgent({ ports: suggestPorts(), explore: ports(new Canned(oneArea)) }));
+    expect((inArea as { picks: Pick[] }).picks.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    const wide = await run(new SuggestAgent({ ports: suggestPorts(), explore: ports(new Canned(oneArea), { f: facts({ area: undefined }) }) }));
+    expect((wide as { picks: Pick[] }).picks.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+
   it('never picks what the engine knows but the reply did not hold', async () => {
     const search = new Canned(cards);
     const rank: ExplorePicksPort['rank'] = async (p, cs) => [

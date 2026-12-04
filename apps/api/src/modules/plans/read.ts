@@ -5,6 +5,7 @@ import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow } from "./engine";
+import { requestOut } from "./from-request";
 import { loopView } from "./loop";
 
 type PlanT = z.infer<typeof Plan>;
@@ -113,6 +114,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),
         loop: isLoop(r) ? await loopView(tx, planId, userId) : null,
+        request: requestOut(r.settings),
       },
     };
   });

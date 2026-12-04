@@ -346,6 +346,127 @@ class Scanning(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class FixRoundOne(unittest.TestCase):
+    """Review round 1 (pbp12-r1), findings 1 to 4. Every string is made up or a copy of a line on main."""
+
+    def scan_src(self, name: str, body: str) -> cl.Report:
+        root = tree({name: body})
+        try:
+            return cl.scan([root], WORDS, root=root)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def levels(self, name: str, body: str) -> dict[int, set[str]]:
+        out: dict[int, set[str]] = {}
+        for f in self.scan_src(name, body).hits:
+            out.setdefault(f.line, set()).add(f.word.level)
+        return out
+
+    # finding 1: entities and a lone semicolon in JSX text
+    def test_entities_and_semicolons_in_jsx_text_are_read(self):
+        bad = [
+            "<p>Don&apos;t miss the party</p>",
+            "<p>You&apos;ll regret staying in</p>",
+            "<p>A can&rsquo;t miss night</p>",
+            "<p>Don&#39;t break your streak</p>",
+            "<p>Last chance &mdash; book now</p>",
+            "<p>Hurry; tables go quickly</p>",
+        ]
+        for jsx in bad:
+            body = f"export const A = () => (\n  {jsx}\n);\n"
+            lv = self.levels("apps/web/src/A.tsx", body)
+            self.assertIn("ban", lv.get(2, set()), f"not caught: {jsx}")
+
+    def test_entities_that_hide_nothing_stay_clean(self):
+        body = "export const A = () => (\n  <p>Fish &amp; chips &mdash; open late</p>\n);\n"
+        self.assertEqual(self.levels("apps/web/src/A.tsx", body), {})
+
+    def test_code_with_real_semicolons_is_not_copy(self):
+        src = (
+            'function f() { run(); }\n'
+            'const x = 1;\n'
+            'const B = () => <p>Hello there</p>;\n'
+            'if (a) { go(); }\n'
+            'export const C = 1;\n'
+        )
+        texts = [t for _l, t in cl.copy_strings(src, ".tsx")]
+        self.assertIn("Hello there", texts)
+        self.assertFalse(any(";" in t or "const" in t or "export" in t for t in texts), texts)
+
+    # finding 2: a countdown that a formatter fills
+    def test_template_slot_countdowns_are_held(self):
+        files = {
+            "card.ts": 'export const a = (m) => ({ text: `Starts in ${minutesText(m)}` });\n'
+                       'export const b = (s) => ({ text: `Leave now. Starts in ${minutesText(s)}.`, leaveNow: true });\n'
+                       'export const c = (i) => ({ text: `Leave in about ${minutesText(i)}, at ${clock(i)}, to be there` });\n',
+            "deadline.ts": 'export const d = (n) => (n > 0 ? `Closes in ${formatCountdown(n)}` : null);\n',
+            "Header.tsx": 'export const H = () => <Countdown to={t} prefix="Votes close in" />;\n',
+            "Countdown.tsx": 'export function Countdown({ to, prefix = "Closes in" }) { return null; }\n',
+        }
+        want = {"card.ts": {1, 2, 3}, "deadline.ts": {1}, "Header.tsx": {1}, "Countdown.tsx": {1}}
+        for name, body in files.items():
+            lv = self.levels(f"apps/web/src/{name}", body)
+            self.assertEqual(set(lv), want[name], name)
+            for line, levels in lv.items():
+                self.assertEqual(levels, {"held"}, f"{name}:{line} must be held, not banned")
+
+    def test_countdown_forms_in_plain_text(self):
+        for s in ["Starts in 5 min", "Closes in 3h 12m", "Votes close in", "Kicks off in 20 minutes", "Leave in about 0"]:
+            hits = cl.lint_text(s, WORDS)
+            self.assertTrue(hits and all(h.word.level == "held" for h in hits), s)
+        for s in ["Starts at 8pm", "Polls close at 9pm.", "Opens tomorrow", "Leave now to make your 8pm."]:
+            self.assertEqual(cl.lint_text(s, WORDS), [], s)
+
+    # finding 3: the drop streak
+    def test_drop_streak_lines_are_held_and_strict_fails(self):
+        body = (
+            "export const A = ({ drop }) => <Text>{drop.when}{drop.streak ? ` · you've opened ${drop.streak} in a row` : \"\"}</Text>;\n"
+            "export function DropStreak({ days }) {\n"
+            "  return <span aria-label={`Drop opened ${days} days in a row`}><b>{days}</b></span>;\n"
+            "}\n"
+        )
+        root = tree({"packages/ui-web/src/v2/playParts.tsx": body})
+        try:
+            report = cl.scan([root], WORDS, root=root)
+            self.assertEqual({f.line for f in report.hits}, {1, 3})
+            self.assertEqual(report.banned(), [])
+            code, out = run("scan", str(root), "--root", str(root))
+            self.assertEqual(code, 0, out)
+            code, out = run("scan", str(root), "--root", str(root), "--strict")
+            self.assertEqual(code, 1, out)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_in_a_row_forms(self):
+        for s in ["you've opened 0 in a row", "Drop opened 4 days in a row", "7 days running"]:
+            hits = cl.lint_text(s, WORDS)
+            self.assertTrue(hits and all(h.word.level == "held" for h in hits), s)
+        self.assertEqual(cl.lint_text("Running late? Tell the crew.", WORDS), [])
+
+    # finding 4: Swahili scarcity and countdown in other word orders
+    def test_swahili_scarcity_and_countdown_orders(self):
+        bad = [
+            "Tiketi chache zimebaki",
+            "Tiketi 3 tu zimebaki",
+            "Nafasi zimebaki 2 tu",
+            "Zimesalia tiketi 3 tu",
+            "Dakika 10 zimebaki",
+            "Saa 2 zimebaki",
+            "Haraka! Tiketi zinaisha",
+        ]
+        for s in bad:
+            hits = cl.lint_text(s, WORDS)
+            self.assertTrue([h for h in hits if h.word.level == "ban"], f"not caught: {s!r}")
+
+    def test_swahili_clean_strings_stay_clean(self):
+        for s in ["Tiketi zimenunuliwa", "Mpango una watu 3", "Saa 2 usiku tunaonana", "Dakika 10 kutoka hapa", "Nafasi ipo"]:
+            self.assertEqual(cl.lint_text(s, WORDS), [], s)
+
+    def test_one_phrase_is_reported_once(self):
+        hits = cl.lint_text("Nafasi chache zimebaki", WORDS)
+        self.assertEqual(len([h for h in hits if h.word.level == "ban"]), 1, hits)
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

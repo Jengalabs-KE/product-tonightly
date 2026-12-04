@@ -171,7 +171,7 @@ describe("list rules: through the API (needs the database)", () => {
   const castIn = (who: Who, planId: string, pitchId: string) =>
     who.client.call("castVote", { params: { planId, pitchId }, body: { value: "in" } });
 
-  it("a 7th place withdraws a concierge pick that has no In", async () => {
+  it("a 7th place replaces a concierge pick that has no In", async () => {
     const { org, friends, plan, spare } = await openPlan({ own: 3 });
     const [f] = friends;
     const picks = [await conciergePick(plan.id, spare[0]!), await conciergePick(plan.id, spare[1]!), await conciergePick(plan.id, spare[2]!)];
@@ -183,9 +183,11 @@ describe("list rules: through the API (needs the database)", () => {
     expect(left).toHaveLength(6);
     expect(left).toContain(added.pitch.id);
     expect(left).toContain(picks[0]!); // the one with an In stays
-    const gone = (await Promise.all(picks.map(async (p) => ((await statusOf(p)) === "withdrawn" ? p : null)))).filter(Boolean);
+    const gone = (await Promise.all(picks.map(async (p) => ((await statusOf(p)) === "replaced" ? p : null)))).filter(Boolean);
     expect(gone).toHaveLength(1); // exactly one concierge pick went
     expect(picks.slice(1)).toContain(gone[0]);
+    // The API names the swapped card so the app can drop it (and it is "replaced", not "taken back").
+    expect(added.replacedPitchId).toBe(gone[0]);
     // The organiser's own places are untouched.
     const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
     expect(pitches).toHaveLength(6);
@@ -199,7 +201,8 @@ describe("list rules: through the API (needs the database)", () => {
     const before = await active(plan.id);
     const ownOldest = before[0]!; // the organiser's first place (created first)
     const added = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: spare[3]! } });
-    expect(await statusOf(ownOldest)).toBe("withdrawn");
+    expect(await statusOf(ownOldest)).toBe("replaced");
+    expect(added.replacedPitchId).toBe(ownOldest);
     for (const p of picks) expect(await statusOf(p)).toBe("active");
     const left = await active(plan.id);
     expect(left).toHaveLength(6);
@@ -217,6 +220,14 @@ describe("list rules: through the API (needs the database)", () => {
     const err = await expectApiError(f!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: spare[3]! } }), 409, "pool_full");
     expect(err.message).toMatch(/organiser/i); // the suggester is told to ask the organiser
     expect(await active(plan.id)).toEqual(before);
+    for (const p of picks) expect(await statusOf(p)).toBe("active");
+  });
+
+  it("a place added with room on the list replaces nothing", async () => {
+    const { org, plan, spare } = await openPlan({ own: 3 });
+    const added = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: spare[0]! } });
+    expect(added.replacedPitchId).toBeNull();
+    expect(await active(plan.id)).toHaveLength(4);
   });
 
   it("a duplicate place on a full list withdraws nothing", async () => {
@@ -273,6 +284,44 @@ describe("list rules: through the API (needs the database)", () => {
     // Asked once: a second pass does not ask again.
     await env.deps.db.service(org.userId, (tx) => askLimitChecks(tx, plan.id));
     expect(await asks(plan.id)).toHaveLength(1);
+  });
+
+  it("through getPlan only the organiser gets the count: not the co-organiser, not a friend, and no name or amount", async () => {
+    const { org, friends, plan } = await openPlan({ own: 6, friends: 3 });
+    const [capped, co, friend] = friends;
+    await env.admin.sql`update public.plans set co_organiser_id = ${co!.userId} where id = ${plan.id}`;
+    await capped!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 150000, currency: "KES" } });
+
+    const asOrganiser = (await org.client.call("getPlan", { params: { planId: plan.id } })).plan;
+    expect(asOrganiser.loop?.limitHiding).toEqual({ places: 4, of: 6, line: "One limit is hiding 4 places" });
+    const text = JSON.stringify(asOrganiser.loop?.limitHiding);
+    expect(text).not.toContain(capped!.userId);
+    expect(text).not.toContain("150000");
+    for (const who of [co!, friend!, capped!]) {
+      const seen = (await who.client.call("getPlan", { params: { planId: plan.id } })).plan;
+      expect(seen.loop?.limitHiding ?? null).toBeNull();
+    }
+  });
+
+  it("a cap set on an already full list through putNeeds writes exactly one ask, to that person, once", async () => {
+    const { friends, plan } = await sixPlacePlan();
+    const [capped, other] = friends;
+    expect(await asks(plan.id)).toHaveLength(0);
+    await capped!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 150000, currency: "KES" } });
+    const rows = await asks(plan.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.userId).toBe(capped!.userId);
+    expect(rows[0]!.payload).toEqual({ planId: plan.id, hidden: 4, of: 6 });
+    // Saying the same cap again, or another person's needs, writes no second ask.
+    await capped!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 150000, currency: "KES" } });
+    await other!.client.call("putNeeds", { params: { planId: plan.id }, body: { notTonight: [] } });
+    expect(await asks(plan.id)).toHaveLength(1);
+  });
+
+  it("a cap set through putNeeds that hides half or less writes no ask", async () => {
+    const { friends, plan } = await sixPlacePlan();
+    await friends[0]!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 160000, currency: "KES" } }); // 3 stay, 3 go
+    expect(await asks(plan.id)).toHaveLength(0);
   });
 
   it("adding a place asks the person whose cap now hides most of the list", async () => {

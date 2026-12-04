@@ -431,8 +431,6 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
-    // TODO(plg3l follow-up): the Plan contract (`PlanLoop` in packages/contracts/src/plans.ts) names no
-    // `limitHiding` field yet, so the API drops it.
     limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
   };

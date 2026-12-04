@@ -96,11 +96,13 @@ describe("a guest's We're here", () => {
     const out = await joinedGuest();
     await out.g.client.call("answerGuestPlan", { params: out.params, body: { state: "out" } });
     await out.decide();
+    await tableAt(out.plan.id, "1 hour"); // inside the window: only the "not in" rule can refuse
     await expectApiError(out.g.client.call("hereGuestPlan", { params: out.params }), 409, "conflict");
 
     const held = await joinedGuest();
     await env.admin.sql`update public.plan_guests set join_approved = false where plan_id = ${held.plan.id}`;
     await held.decide();
+    await tableAt(held.plan.id, "1 hour"); // inside the window: only the "not approved" rule can refuse
     await expectApiError(held.g.client.call("hereGuestPlan", { params: held.params }), 409, "conflict");
 
     const d = await joinedGuest();

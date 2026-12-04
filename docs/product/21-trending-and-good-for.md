@@ -158,7 +158,7 @@ From the end of that evening (05:00 the next city day) for 7 days (decision 24; 
 | `trend.rising` | "Up {n} places since yesterday" | The item rose 3 or more places on the same window's list since the run 24 hours before | No |
 | `goodfor.tag` | "Good for {tag}" ("Good for big groups") | The tag's level is Fact, Checked or Strong and it is shown (part 7) | No |
 | `goodfor.may_suit` | "May suit {tag}" | The level is Likely. Only in "People also say" on the item's page and in Tilly's wording. **Never** a card reason, a pill or a filter match unless "Include likely" is on | No |
-| `goodfor.venue_says` | "The venue says: {fact}" | A claimed venue's own fact, in our words. Only on the item's page. Never a chip, a card reason or a filter match | No |
+| `goodfor.venue_says` | "The venue says: {fact}" | A claimed venue's own fact, in our words, including its own hours or price a head when no independent source agrees (part 6, family 4 rule). Only on the item's page. Never a chip, a card reason or a filter match | No |
 
 Every new code is non-personal. The only personal reasons on any trending or good-for screen are doc `20`'s friends codes, under doc `20`'s rules.
 
@@ -189,6 +189,8 @@ These are not card reasons. They are the lines of the evidence sheet (`pbp50`, `
 | `gfe.licensed` | "{count} reviews from {partner}" | 9 |
 | `gfe.against` | "{count} Takes disagree" | 1 and 2, against |
 
+A `gfe.fact` line is written only for a value from a source that is not the venue (part 6, family 4 rule). A venue's own value never gets a `gfe.fact` line; it shows as "The venue says" on the page.
+
 The sheet footer: "Counted from Takes, plans and public facts. Venues cannot pay for this." Then one button: **Not right**. A family line shows only when its count reaches its floor in part 6.
 
 ## 5. The 10 tags and their tag map
@@ -204,12 +206,13 @@ Decision 20 names ten tags. **No tag touches faith, health, sex, ethnicity, poli
 | `birthdays` | Birthdays | `birthdays` | **Yes** (group `company`) | `birthdays` | `plans.occasion = 'birthday'` | none | Venue at half weight | none | |
 | `work_drinks` | Work drinks | `work-drinks` | **Yes** (group `company`) | `work-drinks`; `after-work` at half weight | `plans.occasion = 'team_outing'` | none | Venue at half weight | none | |
 | `families` | Families | `kid-friendly` | No | `kid-friendly`, `with-family` | none | A play area in open map data (`leisure=playground`) | `kids = yes` (`pex24`) and no age limit of 18 or more: Fact | "Good with kids" yes: Fact | An age limit of 18 or more; a club or adult venue; doc `20`'s age hard limit always wins |
-| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A sourced price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places | Only when the category is food or drink (a food market, a food festival) **and** a sourced food or drink price a head is at or under the line: Fact. Free entry is not food: it never makes Cheap eats, and shows as doc `20`'s `price.free` | Only when it is a food or drink thing (a food market) **and** a sourced food or drink price a head is at or under the line: Fact. A free forest walk or museum day is never Cheap eats | A price with no source; free entry on its own; a ticket or entry price standing in for a food price |
+| `cheap_eats` | Cheap eats | `cheap-eats` | **Yes** (group `price`) | `cheap-eats`; `budget` | none | A price a head at or under the city line (`goodfor.cheap_line`, KES 1,000 in Nairobi, decision 25), for food and drink places, **from a source that is not the venue** (part 6, family 4 rule). A price the venue entered alone is "The venue says" | Only when the category is food or drink (a food market, a food festival) **and** a sourced food or drink price a head is at or under the line: Fact. Free entry is not food: it never makes Cheap eats, and shows as doc `20`'s `price.free` | Only when it is a food or drink thing (a food market) **and** a sourced food or drink price a head is at or under the line: Fact. A free forest walk or museum day is never Cheap eats | A price with no source; free entry on its own; a ticket or entry price standing in for a food price |
 | `live_music` | Live music | `live-music` | No | `live-music` | none | 3 or more live-music events at the place in 8 weeks, from our own `events` | Category or subcategory live music: Fact | none | |
-| `late_night` | Late night | `late-night` | No | `late-night` | none | Sourced hours open at 00:30 on a Friday or Saturday, checked within 30 days | Starts at 22:00 or later, or ends after 00:30: Fact | Has doc `20`'s late day part: Fact | Hours older than 30 days (they become plain evidence, part 7) |
+| `late_night` | Late night | `late-night` | No | `late-night` | none | Hours open at 00:30 on a Friday or Saturday, **from a source that is not the venue** (part 6, family 4 rule), checked within 30 days. Hours the venue entered alone are "The venue says" | Starts at 22:00 or later, or ends after 00:30: Fact | Has doc `20`'s late day part: Fact | Hours older than 30 days (they become plain evidence, part 7) |
 | `quiet_talk` | Quiet talk | `quiet-talk` | **Yes** (group `vibe`) | `quiet-talk` | none | none | Venue at half weight | none | A club; an event in the live-music category |
 | `outdoor` | Outdoor | `outdoor` | No | `outdoor`; `rooftop` at half weight | none | Outdoor seating, a garden or a beer garden in open map data, or a park category | `setting` outdoor or both (`pex24`): Fact | Indoor or outdoor field is outdoor or both: Fact | |
 
+- **Every "Hard fact" and "Fact" cell above follows the family 4 rule of part 6.** A stored value counts only when its winning source is not the venue itself. This covers hours, price, group size, play area, outdoor seating and any other stored field in the table, for places, events and things to do alike.
 - **The map lives in data.** `good_for_tags` holds the ten keys, labels, slugs and order. The Take tags, their weights, the occasions, the size, the price line and the event rules live in `app_config` `goodfor`, per city where needed. A change needs no release.
 - **The Take chip row** ("What was it good for?", `pbp58`) shows the ten labels and writes their slugs into `takes.tags`, as the tag picker does today. One tap; can be skipped.
 - **Words in text** (family 2) come from the word list of `pbp07` (`ops/goodfor/lexicon.csv`): phrases for and against each tag, in English, Swahili and Sheng, with the negation words.
@@ -224,12 +227,23 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 | 1 | Take picks | The tag picked on a live Take, or a tap on "What was it good for?" | A person | 1.0; 1.2 for a verified Take (`v2`, `v3`) | none | 365 days | 1 | Yes | Yes |
 | 2 | Take text | Our own Take text marked "for" or "against" by the rules reader (`pbp44`), later by the night model on our own server (`pbp45`, decision 10) | A person (a Take counts once: a pick on the same Take wins) | 0.7 rules; 0.6 model | 6 | 365 days | 3 | Yes | Rules: after `pbp44`. Model: held (decision 10, `pbp131`) |
 | 3 | What groups did | Part 5's occasions and group sizes, from Plans and confirmed bookings that picked the item | A crew (a keyed fingerprint of the Plan's crew, or the organiser alone) | 0.8 | 6 | 180 days | 3 crews | Yes | Yes |
-| 4 | Hard facts | Part 5's facts, each from a stored field with its source | none (a fact) | Sets the level to Fact | n/a | Until the fact changes; hours older than 30 days stop being a Fact | 1 | Only when it counts as a plain voice (aged hours, part 7) | Yes |
-| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu") | The venue | **0.** Shown only: it adds nothing to `for`, is not a voice and does not count toward "2 families" or "5 voices" | n/a | none | 1 | **No** | Yes. Shown as "The venue says" on the item's page, never a chip, never in any level. A venue cannot lift its own tag |
+| 4 | Hard facts | Part 5's facts, each from a stored field whose **winning source is not the venue itself** (see "The family 4 rule" below) | none (a fact) | Sets the level to Fact | n/a | Until the fact changes; hours older than 30 days stop being a Fact | 1 | Only when it counts as a plain voice (aged hours, part 7) | Yes |
+| 5 | The venue says | A claimed venue's own facts ("groups up to 20", "kids' menu"), **and any stored field a chip reads whose winning source is the venue** (its hours, its price a head), until family 4 or 6 agrees | The venue | **0.** Shown only: it adds nothing to `for`, is not a voice and does not count toward "2 families" or "5 voices" | n/a | none | 1 | **No** | Yes. Shown as "The venue says" on the item's page, never a chip, never in any level. A venue cannot lift its own tag |
 | 6 | Our team checked | A person confirmed it from the venue's own public page, with the link and date (`pbp16`, held on decision 4) | none (a check) | Sets the level to Checked | n/a | 180 days, then it needs a re-check | 1 | n/a | Yes, once `pbp16` runs |
 | 7 | Public social posts | Posts by **other** business accounts naming the place, through the official API only, read for occasion words. Stored as tag, link and date; **never the caption** | An account | 0.5 | 1.5 | 90 days | 3 accounts | Yes | **Off.** After Meta approval (decision 7) **and** the legal read of Meta's section 12 (`pbp05`, question 1). Built on made-up posts (`pbp47`) |
 | 8 | Press and city guides | "Best date spots" lists on sites cleared in plan section 2. Tag, link and date; never the words | An outlet | 0.8 | 2.4 | 365 days | 1 | Yes | Only cleared sites |
 | 9 | Other review text | Text we hold a licence or written permission for | A reviewer of that partner | 0.5 | 3 | 365 days | 3 | Yes | **Off.** Held: `pbp135` |
+
+**The family 4 rule (a venue never lifts its own chip).** A claimed venue's own answer wins the stored field (`20261130101700_b08_18_review_field_provenance.sql`, and the console, A3). So a field's winning value alone proves nothing. For each field a chip reads, `ranking.goodfor_own_refresh()` reads the field's provenance (`place_field_values`: field, value, source) and sorts every value by source:
+- **Venue source** (the claimed venue or its staff, through the console, or a feed the venue itself pushes): shown as family 5, "The venue says". Never a Fact, never a voice, never counted.
+- **Independent source** (open map data, a vendor, a partner feed not run by the venue, our own events from a seller, a team check): counts for family 4.
+- **Source not recorded** for that field (provenance has no row, or the source cannot be named): treated as **not independent**. The field is shown on the item's page as plain information, adds nothing, and makes no Fact until a source is recorded or a team check (family 6) holds. An unknown source never counts as independent.
+
+**When the venue and another source give the same value:** the independent row counts, on its own value and date. The venue's agreeing row adds nothing and the line cites the independent source. Taking the independent source down (a purge) drops the Fact at once, though the venue's value is still on the page.
+
+**When they differ:** no Fact. The winning value (the venue's) shows as "The venue says" and the independent value is kept. The chip waits until the two agree or a team check holds.
+
+**A venue's own events** (`events` entered or edited by a claimed venue) follow the same rule: their start time and price are venue-sourced unless a seller feed or a team check backs them.
 
 **Trust.** A voice from an account with trust under 0.3 does not count. Between 0.3 and 0.5 it counts at half. (Same floor as Trending and doc `19`.)
 
@@ -244,6 +258,14 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 
 **For one item and one tag.**
 1. Collect the evidence rows for and against. Each voice counts once per item and tag, in its strongest family. **Family 5 (the venue's own facts) is left out of every step below:** it has weight 0, is not a voice and is not a counting family, so a claimed venue cannot move its own level. (Check: 7 Take picks and 2 crews give for 7 + 1.6 = 8.6, confidence 8.6 ÷ 11.6 = 0.74, **Likely**, with or without the venue's fact. 4 picks give 4 ÷ 7 = 0.57, **Hidden**, with or without it. Required test, `pbp46`: both cases, and "venue-only is never a chip".)
+
+**Required tests, `pbp46` (a venue never lifts its own chip):**
+1. **Venue hours alone.** A claimed venue sets its Friday hours to 01:00 and no other source has hours: Late night is **Hidden**; the page shows "The venue says: open till 01:00 on Fridays". No chip, no filter match.
+2. **Venue price alone.** A venue enters KES 900 a head and no other source has a price: Cheap eats is **Hidden**; "The venue says" shows it.
+3. **Source not recorded.** Hours with no provenance row never make a Fact.
+4. **Independent source agrees.** Open map data (or a team check) says open till 01:00 Fridays, checked within 30 days: Late night is a **Fact**, whether or not the venue says the same.
+5. **They differ.** Venue says 01:00, open map data says 22:00 (or the reverse): no Fact.
+6. **Purge.** The independent source is purged: the Fact goes in the same run, and the venue's value stays only as "The venue says".
 2. Weight each row: family weight × trust × age (half-life of part 6).
 3. Cap each family at its cap.
 4. `confidence = for ÷ (for + against + 3)`. The 3 keeps one lone voice from looking certain (plan section 4b).
@@ -251,7 +273,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 
 | Level | Rule | Where it shows |
 | --- | --- | --- |
-| Fact | A hard fact from family 4 holds | A chip on the card and the page; matches filters. The sheet names the fact |
+| Fact | A hard fact from family 4 holds, from a source that is not the venue (part 6, family 4 rule) | A chip on the card and the page; matches filters. The sheet names the fact |
 | Checked | A team check from family 6 holds | As Fact. The sheet names the check and its date |
 | Strong | Confidence 0.75 or more, 5 or more voices, 2 or more families that count (part 6), and under a quarter against (against ÷ (for + against) < 0.25) | A chip; matches filters; Tilly says "good for" |
 | Likely | Confidence 0.60 or more and 3 or more voices | The item's page only, under "People also say". Tilly says "may suit". Matches a filter only with "Include likely" |
@@ -259,7 +281,7 @@ Nine families, as plan section 4b. "Voice" is one person, crew, account or outle
 
 **One family alone.** Take picks are people saying it in so many words. So family 1 alone may reach Strong when it has 8 or more voices and confidence 0.75 or more. With weight 1.0 that needs 9 picks and none against; 8 verified picks (weight 1.2) reach 0.76. Any other family alone never reaches Strong, because its cap keeps confidence under 0.75 (a cap of 6 gives at most 6 ÷ 9 = 0.67).
 
-**Facts that age.** Hours checked more than 30 days ago are not a Fact. They count as one plain voice (weight 1.0) in family 4 until re-checked, and the card shows doc `20`'s flag "Hours may be out of date".
+**Facts that age.** Hours from an independent source (the family 4 rule) checked more than 30 days ago are not a Fact. They count as one plain voice (weight 1.0) in family 4 until re-checked, and the card shows doc `20`'s flag "Hours may be out of date".
 
 **A person checks** (decision 40).
 - Every new Strong chip on the 200 most-viewed places waits for the curator before it shows (`pbp51`).
@@ -376,7 +398,7 @@ The block 8 Dec 12:00 to 13:50 is used by this doc. Other `pbp` rows with a migr
 | `pbp36` | `20261208122000_pbp_03_friend_counts.sql` | `ranking.friend_counts()` |
 | `pbp41` | `20261208123000_pbp_04_good_for.sql` | The good-for schema: tags, evidence, levels, reports, samples, settings, rules, purge, admin functions |
 | `pbp42` | `20261208124000_pbp_05_good_for_own.sql` | Evidence from our own data (families 1, 3, 4) |
-| `pbp46` | `20261208125000_pbp_06_good_for_levels.sql` | Confidence and levels; the nightly and one-item refresh |
+| `pbp46` | `20261208125000_pbp_06_good_for_levels.sql` | Confidence and levels; the nightly and one-item refresh. Required tests: part 7 (venue-only is never a chip) and the six "venue never lifts its own chip" cases |
 | `pbp48` | `20261208130000_pbp_07_good_for_events.sql` | Good-for on events |
 | `pbp49` | `20261208131000_pbp_08_good_for_filter.sql` | `ranking.explore()` and search take good-for and trending |
 | `pbp52` | `20261208132000_pbp_09_good_for_reports.sql` | Hiding on reports, reject holds, family switch-off |
@@ -512,12 +534,13 @@ All people and venues are made up. Venue names in quotes. Dates are December 202
 - Card chip: "Good for big groups". Sheet: "9 Takes say so" · "4 groups of 8 or more went" · "1 Take disagrees". Footer and **Not right**.
 
 **G2. Fact, then out of date: "Mvua Rooftop", Late night.**
-- Family 4: hours from OpenStreetMap say open till 03:00 on Fridays and Saturdays, checked 21 Nov. **Fact.** Family 1: 3 Takes also picked it.
+- Family 4: hours from OpenStreetMap (not the venue) say open till 03:00 on Fridays and Saturdays, checked 21 Nov. **Fact.** Family 1: 3 Takes also picked it. If the claimed venue also sets 03:00, nothing changes: the OpenStreetMap row counts and the venue's agreeing row adds nothing.
+- **Venue alone:** "Kito Grill" has no outside hours. Its claimed venue sets Friday hours to 01:00. Late night stays **Hidden**; the page says "The venue says: open till 01:00 on Fridays". Likewise a venue-entered KES 900 a head never makes Cheap eats. When open map data later gives 01:00 (or a team check holds), Late night becomes a Fact; if the map says 22:00, there is no Fact.
 - Sheet: "Open till 03:00 on Fridays (OpenStreetMap, checked 21 Nov)" · "3 Takes say so".
 - On 22 Dec the hours are 31 days old. They stop being a Fact and count as one voice. For 4.0; confidence 4 ÷ 7 = 0.57: **Hidden**. The card shows doc `20`'s "Hours may be out of date". The chip comes back when the hours are re-checked.
 
 **G3. An event's own facts, and the 18+ rule.** Garden market at "Bustani", Sunday 13 Dec, 10:00, free, `setting` outdoor, `kids` yes, no age limit.
-- Facts: outdoor (Outdoor), good with kids (Families). Two chips, both **Fact**: "Good for outdoor", "Good for families". "Free entry" is not food, so there is no "Good for cheap eats" chip and the market does not match that filter; the card says "Free" (doc `20`'s `price.free`). If its category were a food market with a sourced food price of KES 400 a head, Cheap eats would be a Fact.
+- Facts (from the seller's feed, not the venue's console; fields the venue typed itself would be "The venue says" until a feed or team check agrees): outdoor (Outdoor), good with kids (Families). Two chips, both **Fact**: "Good for outdoor", "Good for families". "Free entry" is not food, so there is no "Good for cheap eats" chip and the market does not match that filter; the card says "Free" (doc `20`'s `price.free`). If its category were a food market with a sourced food price of KES 400 a head, Cheap eats would be a Fact.
 - "Bustani" itself is Strong for Date night. At half weight that is not enough for an event chip, and it is not a fact of the market.
 - The same venue's "Late Session", Saturday 12 Dec, 22:30, age limit 18: "Late night" is a Fact (starts after 22:00). **Families is never built**, even though the venue is good with kids by day.
 

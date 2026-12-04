@@ -399,6 +399,58 @@
 .p2 .pl-week .bars span.now { background: var(--primary); }
 .p2 .pl-week .bars b { font: 500 0.625rem/0.75rem var(--font-family-body); color: var(--text-muted); }
 
+/* ---------- Tilly panel (pui06) ----------
+   Desktop width: a 400 side panel in one row with the page, so it pushes the page and never covers it (no scrim).
+   Phone width: the same parts inside the kit sheet. Jacaranda is on Tilly's mark only; send is the one filled button.
+   Text sizes come from the type classes (t-*) on the elements; corners from the radius variables. */
+.p2 .tl-layout { --tl-vh: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; min-height: var(--tl-vh); }
+@supports (height: 100dvh) {
+  .p2 .tl-layout { --tl-vh: 100dvh; }
+}
+.p2 .tl-page { flex: 1 1 0; min-width: 0; }
+.p2 .tl-layout > .sheet-wrap.inline { flex: none; width: 100%; }
+.p2 .tl-panel { flex: none; width: 400px; max-width: 100%; position: sticky; top: var(--tl-top, 0px); align-self: flex-start; height: calc(var(--tl-vh, 100vh) - var(--tl-top, 0px)); display: flex; flex-direction: column; background: var(--sheet); box-shadow: -1px 0 0 var(--hair); }
+@media (prefers-reduced-motion: no-preference) {
+  .p2 .tl-panel > * { animation: tl-in var(--motion-duration-fast) var(--motion-easing-enter) both; }
+}
+@keyframes tl-in { from { opacity: 0; transform: translateX(12px); } }
+.p2 .tl-head { display: flex; align-items: center; gap: 10px; padding: 8px var(--gutter); flex: none; }
+.p2 .tl-title { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.p2 .tl-sp { width: 36px; flex: none; }
+.p2 .tl-mark { border-radius: 50%; display: inline-grid; place-items: center; flex: none; background: var(--accent); color: var(--on-accent); }
+.p2 .tl-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.p2 .tl { display: flex; flex-direction: column; flex: 1 0 auto; }
+/* In the sheet, the body fills the sheet so the composer docks at its bottom edge. */
+.p2 .sheet .body:has(> .tl) { flex: 1; display: flex; flex-direction: column; }
+.p2 .tl-top { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px var(--gutter); }
+.p2 .tl-chip { display: inline-flex; align-items: center; gap: 2px; min-width: 0; height: 36px; padding: 0 4px 0 14px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); }
+.p2 .tl-chip > .ell { min-width: 0; }
+.p2 .tl-x { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--text-2); }
+.p2 .tl-x::after { content: ""; position: absolute; inset: -8px; }
+.p2 .tl-x:hover { background: var(--fill-2); }
+.p2 .tl-tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px var(--gutter) 4px; }
+.p2 .tl-prompt { min-height: 44px; max-width: 100%; padding: 10px 16px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); text-align: left; }
+.p2 .tl-prompt:hover:not([disabled]) { background: var(--fill-2); }
+.p2 .tl-answers { flex: 1; min-height: 24px; padding: 8px var(--gutter); display: flex; flex-direction: column; gap: 12px; }
+.p2 .tl-line { display: flex; align-items: flex-start; gap: 10px; }
+.p2 .tl-line > p { flex: 1; min-width: 0; padding-top: 4px; }
+.p2 .tl-composer { position: sticky; bottom: 0; z-index: 1; margin: 0; padding: 8px var(--gutter) 12px; display: flex; flex-direction: column; gap: 6px; background: var(--sheet); }
+.p2 .tl-note { padding: 0 4px; color: var(--text-muted); }
+.p2 .tl-bar { display: flex; align-items: center; gap: 8px; }
+.p2 .tl-field { flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 50%, transparent); }
+.p2 .tl-field::placeholder { color: var(--text-muted); opacity: 1; }
+.p2 .tl-cb, .p2 .tl-send { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.p2 .tl-cb { background: var(--fill); color: var(--text); }
+.p2 .tl-cb:hover:not([disabled]) { background: var(--fill-2); }
+.p2 .tl-cb[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary-text); }
+.p2 .tl-send { background: var(--primary); color: var(--on-primary); }
+.p2 .tl-send[disabled] { background: var(--fill-2); color: var(--text-muted); cursor: default; }
+.p2 .tl-prompt[disabled], .p2 .tl-cb[disabled], .p2 .tl-field:disabled { opacity: 0.4; cursor: default; }
+/* The small close button (sheet and panel header) is drawn 36 wide; this gives it the 44 tap area the kit asks for. */
+.p2 .sheet .sheet-h .gb.sm, .p2 .tl-head .gb.sm { position: relative; }
+.p2 .sheet .sheet-h .gb.sm::after, .p2 .tl-head .gb.sm::after { content: ""; position: absolute; inset: -4px; }
+/* ---------- end Tilly panel ---------- */
+
 /* ---------- good-for chips and buzz parts (UI plan row pui04): classes .gf- and .bz- only ----------
    Chips: the kit's one selected look (KIT.md "Selected"): ink fill, light text, a tick. The button is the
    44pt tap area and holds the 34pt pill, so the scrolling row never clips it; the focus ring sits on the pill.

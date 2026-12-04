@@ -1,0 +1,41 @@
+# FIXTURE city file for the reader on our own server (pex16). Paths are relative to services/discovery/.
+# The endpoint below is this machine and is never called: every test hands the reader a fake endpoint.
+# Nothing here needs a key, an account or a model.
+
+[city]
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]   # south, west, north, east
+areas = [
+  "Westlands", "Kilimani", "Lavington", "Karen", "Upper Hill", "CBD", "Kileleshwa", "Parklands",
+  "Gigiri", "Runda", "Hurlingham", "Langata", "South B", "South C", "Kasarani", "Ngong Road",
+  "Industrial Area", "Ngara", "Limuru Road",
+]
+
+[schedule]
+window = ["00:00", "06:00"]
+server_timezone = "Africa/Nairobi"
+
+[spend]
+zero_spend = true
+
+# The reader for pages with no markup: a small open model served on our own server.
+# No table, or no endpoint: the reader is off.
+[reader.local]
+endpoint = "http://127.0.0.1:8089/v1/chat/completions"
+model = "small-open-model"
+nightly_page_cap = 25
+page_timeout_seconds = 30
+own_hosts = []
+
+[[sources]]
+id = "web:venues"
+adapter = "jsonld"
+source_type = "structured_markup"
+licence = "public-page-facts"
+risk_tier = "low-medium"
+onboarded = true
+seeds = ["https://mwangaza-rooftop.example/whats-on"]

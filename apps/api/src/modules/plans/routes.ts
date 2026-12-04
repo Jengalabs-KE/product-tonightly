@@ -10,9 +10,13 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
+import { guestAdminHandlers } from "./guests-admin";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
+import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
+import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
 const MAX_WINDOW_HOURS = 18;
 const OCCASION_WORDS: Record<string, string> = {
@@ -92,13 +96,21 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
+  // T14: start my own plan from this one (plans/fork.ts)
+  ...forkHandlers,
+  ...guestAdminHandlers,
+  ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
+
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
-      body.slots !== undefined || body.headCount !== undefined;
+      body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;
     if (loop) {
       const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, body));
       return readPlanView(deps, id, user.userId);
     }
+    // The older flow always has an occasion (the contract needs one unless a preset or a repeat fills it).
+    const occasion = body.occasion;
+    if (!occasion) throw bad("Say what the plan is for.");
     const planId = await deps.db.service(user.userId, async (tx) => {
       const now = await dbNow(tx);
       checkWindow(body.proposedWindow, now);
@@ -121,7 +133,7 @@ export const planHandlers: Handlers = {
       const [p] = await tx<{ id: string }[]>`
         insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                                   deadline, settings, link_code, keycode, status)
-        values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${body.occasion},
+        values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${occasion},
                 ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
                 tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
                 ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
@@ -132,7 +144,7 @@ export const planHandlers: Handlers = {
       // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
       const words = windowWords(new Date(body.proposedWindow.start), new Date(body.proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
-               values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[body.occasion] ?? "this"} on ${words} work for you?`})`;
+               values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[occasion] ?? "this"} on ${words} work for you?`})`;
       return p!.id;
     });
     return readPlanView(deps, planId, user.userId);
@@ -152,6 +164,9 @@ export const planHandlers: Handlers = {
   }),
 
   getPlan: handler("getPlan", ({ deps, user, params }) => readPlanView(deps, params.planId, user.userId)),
+
+  repeatDraft: handler("repeatDraft", ({ deps, user, params }) =>
+    deps.db.service(user.userId, (tx) => buildRepeatDraft(tx, params.planId, user.userId))),
 
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
@@ -173,6 +188,11 @@ export const planHandlers: Handlers = {
         return;
       }
       await requireOrganiser(tx, row, user.userId);
+      if (body.thenNote !== undefined) {
+        // R9: the "then:" line can be set or cleared after the lock too, so it is handled before the open check.
+        await setThenNote(tx, row, body.thenNote);
+        if (Object.keys(body).length === 1) return;
+      }
       requireOpen(row);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
       if (body.headCount !== undefined) {
@@ -308,6 +328,10 @@ export const planHandlers: Handlers = {
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
       if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
       const approved = row.settings.approval_needed !== true;
+      // T14: a fork of a Plan this person is in asks "Leave the first plan?" before anything changes.
+      // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
+      const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
+      if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
       await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
                values (${row.id}, ${user.userId}, 'member', 'in', ${"keycode" in body ? "keycode" : "link"}, ${approved})`;
       if (!approved && row.organiserId)
@@ -360,25 +384,8 @@ export const planHandlers: Handlers = {
         await tx`insert into public.plan_removals (plan_id, user_id, removed_by) values (${row.id}, ${params.userId}, ${user.userId})
                  on conflict (plan_id, user_id) do update set removed_by = excluded.removed_by, updated_at = now()`;
       }
-      // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
-      if (isOpen(row.status)) {
-        await tx`update public.pitches set status = 'withdrawn', updated_at = now()
-                  where plan_id = ${row.id} and pitched_by = ${params.userId} and status = 'active'`;
-      }
-      if (row.organiserId === params.userId) {
-        // The organiser left: the member who joined first takes over (docs/product/04 edge cases).
-        const [next] = await tx<{ userId: string }[]>`
-          select user_id from public.plan_members where plan_id = ${row.id} and join_approved
-           order by (state = 'out'), created_at, user_id limit 1`;
-        if (next) {
-          await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
-          await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
-        } else {
-          await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-          await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
-        }
-      }
-      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+      // Pitches, the organiser hand-over and the lock check: plans/fork.ts (also used by "Leave the first plan?").
+      await afterMemberLeaves(tx, row, params.userId);
     });
     return { ok: true as const };
   }),
@@ -514,10 +521,22 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  * A group-loop Plan (plan/12 T1). Simple mode and shape A unless asked otherwise. The options,
  * slots and head count may come with it ("use these 3"); a shape D Plan is locked at once on its
  * one place (`organiser_pick`). The cutoff is K1 unless the organiser set one.
+ *
+ * `concierge` (plg3d, only from the "Let Tilly pick" confirm tap, after its token was checked): the
+ * one place is Tilly's pitch, the plan gets the token's id, and the lock reason is `concierge_pick`
+ * with the line "Plansy's pick, confirmed by <first name>." The place is checked against everyone's
+ * limits here, at the tap, exactly as a place the organiser picked is.
  */
-async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise<string> {
+export async function createLoopPlan(tx: Tx, userId: string, input: CreateBody, concierge?: ConciergeClaim): Promise<string> {
+  // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
+  // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
+  const { body, repeatOfPlanId } = await applyRepeat(tx, userId, applyPreset(input));
+  const occasion = body.occasion;
+  if (!occasion) throw bad("Say what the plan is for.");
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
+  if (concierge && (shape !== "rsvp" || body.options?.length !== 1 || body.options[0] !== concierge.placeId))
+    throw bad("A pick from Tilly is one place on an RSVP plan.");
   const now = await dbNow(tx);
   checkWindow(body.proposedWindow, now);
   if (body.deadline) {
@@ -544,18 +563,21 @@ async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
     anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
-    insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
-                              deadline, settings, link_code, keycode, status, mode, shape, head_count)
-    values (${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${body.occasion},
+    insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
+                              deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
+    values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
             ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
             tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
-            ${mode}, ${shape}, ${body.headCount ?? null})
+            ${mode}, ${shape}, ${body.headCount ?? null}, ${repeatOfPlanId})
     returning id`;
   const planId = p!.id;
   const row = await lockPlanRow(tx, planId, true);
   await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId));
-  for (const placeId of options) await addLoopPitch(tx, planId, userId, { placeId, source: "search" });
+  for (const placeId of options) {
+    if (concierge) await addConciergePitch(tx, planId, placeId, concierge.reason);
+    else await addLoopPitch(tx, planId, userId, { placeId, source: "search" });
+  }
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;
@@ -566,7 +588,14 @@ async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise
     const at = v2.stateAtShare(shape);
     if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
     if (loop.input.options[0]?.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs.");
-    await lockLoop(tx, loop, { pitchId: place.placeId, reason: at.lockReason, why: place.why, by: userId }, place);
+    if (concierge) {
+      // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."
+      const name = loop.input.people.find((p) => p.id === userId)?.name ?? "The organiser";
+      const why = v2.conciergePickWhy(loop.input.options[0]!, name);
+      await lockLoop(tx, loop, { pitchId: place.placeId, reason: "concierge_pick", why, by: userId }, place);
+    } else {
+      await lockLoop(tx, loop, { pitchId: place.placeId, reason: at.lockReason, why: place.why, by: userId }, place);
+    }
   }
   await settleLoop(tx, planId);
   return planId;

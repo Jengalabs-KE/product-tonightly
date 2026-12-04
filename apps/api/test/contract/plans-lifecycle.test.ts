@@ -1,10 +1,14 @@
 /**
  * Contract tests: the group loop (plan/12 G3, first part) on huddle engine v2 and the G2 schema.
  * Create in Simple mode by preset, add options and slots, pick and vote, open the vote, lock
- * ("Lock on X?", "Just pick", "We decided in the chat", the K2 timer) and re-pick.
- * Every name and place here is made up.
+ * ("Lock on X?", "Just pick", "We decided in the chat", the K2 timer), re-pick, and "Let Tilly
+ * pick" (plg3d). Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLAN_NOTIFICATION_TYPES } from "@tonightly/contracts";
+import { isKnownType } from "../../../../services/notify/src/catalogue";
+import { seedTagged } from "../../src/modules/ask/test/helpers";
+import { readPick, signPick } from "../../src/modules/plans/tilly-pick";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -89,7 +93,8 @@ describe("create: Simple mode by preset", () => {
     expect(plan.loop).toMatchObject({ shape: "rsvp", lockReason: "organiser_pick", cutoff: null, lockAt: null });
     expect(plan.loop!.rsvpBy).not.toBeNull();
     const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_rsvp_by"]);
+    // K4, and K13 and K22 for a plan that is decided at share.
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
     const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
     await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
     const r = await org.client.call("getResult", { params: { planId: plan.id } });
@@ -327,6 +332,21 @@ describe("K1 then K2 timers", () => {
     const v = await org.client.call("getPlan", { params: { planId: plan.id } });
     expect(v.plan.status).toBe("locked");
     expect(v.plan.loop).toMatchObject({ lockReason: "default_pick" });
+
+    // Every notification row the API wrote for this plan (the K1 prompt, the lock) has a type notify
+    // knows (U2 guard). The worker's tick does not drain notify's queue, so the rows are still
+    // `queued` here and nothing is said about their delivery; that is notify's own database tests.
+    // A type is either in the shared list, or an older type already on main that the catalogue knows.
+    const rows = await env.admin.sql<{ type: string; state: string }[]>`
+      select type, state from public.notifications where payload->>'planId' = ${plan.id}`;
+    expect(rows.length).toBeGreaterThan(0);
+    const shared = new Set<string>(PLAN_NOTIFICATION_TYPES);
+    for (const r of rows) {
+      expect(shared.has(r.type) || isKnownType(r.type), `${r.type} is in the shared list or known to the catalogue`).toBe(true);
+    }
+    // The K1 prompt is among them, and it is in the shared list.
+    expect(rows.map((r) => r.type)).toContain("plan_lock_prompt");
+    expect(shared.has("plan_lock_prompt")).toBe(true);
   });
 });
 
@@ -358,5 +378,188 @@ describe("re-pick", () => {
     // Not while a booking is under way (bookings follow plan/12 2.5, G4).
     await env.admin.sql`update public.plans set status = 'booking' where id = ${plan.id}`;
     await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: A! } } }), 409, "plan_closed");
+  });
+});
+
+describe("Let Tilly pick (plg3d)", () => {
+  /**
+   * An organiser (declared 18+, first name Wanjiru) and a friend who follows them (so they can be
+   * invited, not declared 18+), and five made-up places in one area. Each test uses its own area, so
+   * places made by another test are never candidates (the proposal keeps to the chosen area).
+   */
+  async function pickWorld(area: string, opts: { adultsOnly?: number } = {}) {
+    const org = await signIn(env);
+    const friend = await signIn(env);
+    await friend.client.call("follow", { params: { userId: org.userId } });
+    await env.admin.sql`update public.users set first_name = 'Wanjiru', declared_18_plus = true where id = ${org.userId}`;
+    const [a] = await env.admin.sql<{ id: string }[]>`select id from public.areas where name = ${area} limit 1`;
+    const places = await seedTagged(env, { area, tag: `pick-${area.toLowerCase()}`, category: "food", n: 5 });
+    const adults = places.slice(0, opts.adultsOnly ?? 0);
+    if (adults.length) {
+      await env.admin.sql`update public.places set age_limit = 18 where id = any(${adults}::uuid[])`;
+      await env.admin.sql`select ranking.refresh_places(${places}::uuid[])`;
+    }
+    const body = { occasion: "dinner" as const, ...tomorrowEvening(), areaId: a!.id, memberIds: [friend.userId] };
+    return { org, friend, places, adults, body };
+  }
+  type World = Awaited<ReturnType<typeof pickWorld>>;
+  const plansOf = async (userId: string) =>
+    (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plans where organiser_id = ${userId}`)[0]!.n;
+  const propose = async (w: World) => {
+    const r = await w.org.client.call("tillyPick", { body: w.body });
+    if (r.kind !== "proposal") throw new Error(`expected a proposal, got ${r.kind}`);
+    return r;
+  };
+
+  it("\"Let Tilly pick\" shows one place, stores nothing, and one tap makes a locked shape D plan", async () => {
+    const w = await pickWorld("Kilimani");
+    const before = await plansOf(w.org.userId);
+    const p = await propose(w);
+    expect(w.places).toContain(p.place.id);
+    expect(p.time).toEqual(w.body.proposedWindow);
+    expect(p.why.length).toBeGreaterThan(0);
+    expect(Date.parse(p.expiresAt) - Date.now()).toBeGreaterThan(14 * 60_000);
+    expect(Date.parse(p.expiresAt) - Date.now()).toBeLessThanOrEqual(15 * 60_000);
+    // Nothing is stored until the tap: no plan, no member row, no invitation for the friend.
+    expect(await plansOf(w.org.userId)).toBe(before);
+    const [m] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_members where user_id = ${w.friend.userId}`;
+    expect(m!.n).toBe(0);
+    const [inv] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications where user_id = ${w.friend.userId} and type = 'plan_invite'`;
+    expect(inv!.n).toBe(0);
+    // The token holds what was asked, the place, and about 15 minutes.
+    const claims = readPick(env.config.jwtSecret, p.token)!;
+    expect(claims).toMatchObject({ u: w.org.userId, p: p.place.id });
+
+    const done = await w.org.client.call("confirmTillyPick", { body: { token: p.token } });
+    if (done.kind !== "created") throw new Error(`expected a plan, got ${done.kind}`);
+    const plan = done.plan;
+    expect(plan.id).toBe(claims.id);
+    expect(plan.status).toBe("locked");
+    expect(plan.loop).toMatchObject({ shape: "rsvp", mode: "simple", lockReason: "concierge_pick", cutoff: null, lockAt: null });
+    expect(plan.loop!.rsvpBy).not.toBeNull();
+    expect(plan.loop!.decidedPitchId).not.toBeNull();
+    expect(plan.members.map((x) => x.userId).sort()).toEqual([w.org.userId, w.friend.userId].sort());
+    expect(await plansOf(w.org.userId)).toBe(before + 1);
+
+    // Tilly's pitch, the one place, and the line.
+    const [pitch] = await env.admin.sql<{ id: string; placeId: string; byTilly: boolean; source: string; pitchedBy: string | null }[]>`
+      select id, place_id, by_tilly, source, pitched_by from public.pitches where plan_id = ${plan.id}`;
+    expect(pitch).toMatchObject({ placeId: p.place.id, byTilly: true, source: "tilly", pitchedBy: null });
+    expect(plan.loop!.decidedPitchId).toBe(pitch!.id);
+    const r = await w.org.client.call("getResult", { params: { planId: plan.id } });
+    expect(r.result).toMatchObject({ winningPitchId: pitch!.id, lockReason: "concierge_pick" });
+    expect(r.result.why).toMatchObject({ code: "concierge_pick", line: "Plansy's pick, confirmed by Wanjiru." });
+    const [stored] = await env.admin.sql<{ lockReason: string }[]>`select lock_reason from public.plan_results where plan_id = ${plan.id}`;
+    expect(stored!.lockReason).toBe("concierge_pick");
+    const chat = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${plan.id} and kind = 'locked'`;
+    expect(chat.map((c) => c.body)).toEqual(["Plansy's pick, confirmed by Wanjiru."]);
+    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption).
+    const timers = await env.admin.sql<{ kind: string; due: Date }[]>`select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null`;
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    const table = Date.parse(p.time.start);
+    const due = (k: string) => timers.find((t) => t.kind === k)!.due.getTime();
+    expect(due("walkin_offer")).toBe(table - 2 * 3600_000); // K13: 2 hours before the table (the table is a day away)
+    expect(due("plan_expire")).toBe(table + 48 * 3600_000);
+    // It is a plan like any other shape D plan: the vote is closed, a friend still joins by the link.
+    await expectApiError(vote(w.org, plan.id, pitch!.id, "in"), 409, "plan_closed");
+    const late = await signIn(env);
+    expect((await late.client.call("joinPlan", { body: { linkCode: plan.linkCode! } })).state).toBe("in");
+  });
+
+  it("limit-breaking pick: a place that breaks anyone's limit is never offered, and is refused at the tap", async () => {
+    // Four of the five places are 18+ only and the friend has not declared 18+: only one place fits.
+    const w = await pickWorld("Lavington", { adultsOnly: 4 });
+    const fits = w.places[4]!;
+    for (let i = 0; i < 3; i++) expect((await propose(w)).place.id).toBe(fits);
+    const before = await plansOf(w.org.userId);
+    const p = await propose(w);
+    // The place changes between the proposal and the tap: it is checked again, with everyone's limits.
+    await env.admin.sql`update public.places set age_limit = 18 where id = ${fits}`;
+    await expectApiError(w.org.client.call("confirmTillyPick", { body: { token: p.token } }), 409, "conflict");
+    expect(await plansOf(w.org.userId)).toBe(before);
+    // Nothing in the places the tap refused was kept: no pitch, no invitation.
+    const [kept] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where place_id = ${fits} and by_tilly`;
+    expect(kept!.n).toBe(0);
+    // With the friend's limit out of the way (declared 18+), the same place is fine again.
+    await env.admin.sql`update public.users set declared_18_plus = true where id = ${w.friend.userId}`;
+    expect((await propose(w)).place.id).toBeDefined();
+  });
+
+  it("forged pick: a place Tilly did not propose cannot be recorded as concierge_pick", async () => {
+    const w = await pickWorld("Parklands");
+    const p = await propose(w);
+    const before = await plansOf(w.org.userId);
+    const secret = env.config.jwtSecret;
+    const claims = readPick(secret, p.token)!;
+    const other = w.places.find((id) => id !== p.place.id)!;
+    const [payload, sig] = p.token.split(".") as [string, string];
+    const reSigned = (c: typeof claims, key: string) => signPick(key, c);
+    const forged = [
+      "x".repeat(60), // not a token at all
+      `${payload}.${"0".repeat(sig.length)}`, // the right body, a made-up signature
+      reSigned({ ...claims, p: other }, "a-different-secret"), // another place, signed by someone else
+      `${reSigned({ ...claims, p: other }, secret).split(".")[0]}.${sig}`, // another place under Tilly's old signature
+      `${payload}.${sig}.extra`,
+    ];
+    for (const token of forged) await expectApiError(w.org.client.call("confirmTillyPick", { body: { token } }), 400);
+    // A real pick belongs to the person it was made for.
+    const stranger = await signIn(env);
+    await expectApiError(stranger.client.call("confirmTillyPick", { body: { token: p.token } }), 403);
+    // No other way in: a plan made by hand on a place is `organiser_pick`, and a body cannot name the reason.
+    const hand = await w.org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [other] } });
+    expect(hand.plan.loop).toMatchObject({ lockReason: "organiser_pick" });
+    await expectApiError(w.org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [other], lockReason: "concierge_pick" } as never }), 400);
+    expect(await plansOf(w.org.userId)).toBe(before + 1); // only the hand-made plan
+    const [any] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plans where organiser_id = ${w.org.userId} and lock_reason = 'concierge_pick'`;
+    expect(any!.n).toBe(0);
+    // The real token still works, once.
+    expect((await w.org.client.call("confirmTillyPick", { body: { token: p.token } })).kind).toBe("created");
+  });
+
+  it("nothing to pick: a plain message and no plan", async () => {
+    // Every place is 18+ only and nobody here has declared 18+ except the organiser: the friend rules them all out.
+    const w = await pickWorld("Gigiri", { adultsOnly: 5 });
+    const before = await plansOf(w.org.userId);
+    const r = await w.org.client.call("tillyPick", { body: w.body });
+    expect(r.kind).toBe("nothing");
+    if (r.kind === "nothing") expect(r.message).toMatch(/^Nothing fits everyone/);
+    expect(await plansOf(w.org.userId)).toBe(before);
+    // A request that could not become a plan fails the way creating it would.
+    await expectApiError(w.org.client.call("tillyPick", { body: { ...w.body, proposedWindow: { start: "2020-01-01T10:00:00.000Z", end: "2020-01-01T12:00:00.000Z" } } }), 400);
+    await expectApiError(w.org.client.call("tillyPick", { body: { ...w.body, settings: { tillyPicks: false } } }), 400);
+    const g = await signIn(env, { guest: "Halima" });
+    await expectApiError(g.client.call("tillyPick", { body: w.body }), 403, "guest_not_allowed");
+    expect(await plansOf(w.org.userId)).toBe(before);
+  });
+
+  it("an expired or used token gets a fresh pick and never a lock", async () => {
+    const w = await pickWorld("Kileleshwa");
+    const secret = env.config.jwtSecret;
+    const before = await plansOf(w.org.userId);
+
+    // Expired: the claims are Tilly's own, signed, but past their time.
+    const p = await propose(w);
+    const old = signPick(secret, { ...readPick(secret, p.token)!, exp: Date.now() - 1000 });
+    const again = await w.org.client.call("confirmTillyPick", { body: { token: old } });
+    if (again.kind !== "proposal") throw new Error(`expected a fresh pick, got ${again.kind}`);
+    expect(again.token).not.toBe(old);
+    expect(await plansOf(w.org.userId)).toBe(before);
+
+    // The fresh pick works, once. Using it again gets another fresh pick, and the plan count stays.
+    const made = await w.org.client.call("confirmTillyPick", { body: { token: again.token } });
+    expect(made.kind).toBe("created");
+    expect(await plansOf(w.org.userId)).toBe(before + 1);
+    const reused = await w.org.client.call("confirmTillyPick", { body: { token: again.token } });
+    expect(reused.kind).toBe("proposal");
+    expect(await plansOf(w.org.userId)).toBe(before + 1);
+
+    // Two taps at once make one plan; the other tap gets a fresh pick.
+    const q = await propose(w);
+    const both = await Promise.all([
+      w.org.client.call("confirmTillyPick", { body: { token: q.token } }),
+      w.org.client.call("confirmTillyPick", { body: { token: q.token } }),
+    ]);
+    expect(both.map((b) => b.kind).sort()).toEqual(["created", "proposal"]);
+    expect(await plansOf(w.org.userId)).toBe(before + 2);
   });
 });

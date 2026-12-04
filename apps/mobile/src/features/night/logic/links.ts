@@ -4,9 +4,15 @@
  * the store or the website). Nothing here sends anything by itself: every link opens another app
  * with the details filled in, and the person taps send there.
  *
- * Ride apps (docs/product/03 C16, E5): Uber publishes a universal link that takes a drop-off point.
- * Bolt and Little publish no drop-off link we can rely on, so they open the app (or its store page)
- * and the card shows the address to paste. Check every link on a real phone (Mac device check).
+ * Ride apps (docs/product/03 C16, E5): Uber publishes a universal link that takes a drop-off point
+ * (developer.uber.com/docs/deep-linking). Bolt and Little publish no drop-off link: checked 2 Dec 2026,
+ * neither company documents a public link or app scheme that takes a destination (Bolt's and Little's
+ * store pages and sites show none; the parameter names seen in forums are not published by them).
+ * We use only public formats, so their buttons keep the app maker's home page (which opens the app or
+ * its store page) and the card shows the venue's address to paste, with `fillsDropOff: false`. Do not
+ * add made-up parameters: an unknown one is ignored at best and can open the wrong screen. If either
+ * company publishes a format, add it in `rideLinks` below and flip `fillsDropOff` for that app.
+ * Check every link on a real phone (Mac device check).
  */
 import { DEFAULT_TZ, isoAt } from "../../plan/logic/time";
 import { cardTimes, type CardVenue, type NightCard } from "./card";

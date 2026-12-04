@@ -45,7 +45,8 @@ function app(o: { kv?: Kv; user?: string | null } = {}) {
       </ThemeProvider>
     </SafeAreaProvider>
   );
-  return { kv, session, wrap };
+  // Tests that look inside the store pass a memory one (or a wrapper of it that keeps `data`).
+  return { kv: kv as ReturnType<typeof memoryKv>, session, wrap };
 }
 
 /** A screen with a text box and a send button that goes through the gate. */

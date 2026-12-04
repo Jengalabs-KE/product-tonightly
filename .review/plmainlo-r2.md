@@ -38,5 +38,14 @@ Reviewed: only what changed since round 1. The resolution `git diff 1ad1d85c..53
 | 2 [low] lost space `const jar =(await` at line 272 | No | The line was in HEAD's 25-`v` cookie case, which was dropped. `grep -n "=(" apps/api/test/contract/linkouts.test.ts` finds nothing. |
 | 3 [minor] `linkouts-db.test.ts` "4 people on one IP count 4" proves nothing about `v` | No, on main's code | Its `tap` (line 28) sends only `x-forwarded-for`. On main a refused `v` makes the tap a signed-out person keyed on day, network and user agent, so 4 refused taps would count 1. Count 4 now proves the tokens are accepted. The round 1 reasoning held only under the old cookie rules. |
 
-Tests: pending
-Verdict: pending
+## What this review ran (on 538a0b2f plus report commits, 4 Dec 2026, after the date the old test began to fail)
+
+- `timeout 900 pnpm install --frozen-lockfile --config.strict-dep-builds=false`: "Done in 9.9s". esbuild and sharp builds await approval, as before. `git status --short` empty afterwards.
+- `timeout 900 pnpm --filter @tonightly/geo build` and `timeout 900 pnpm --filter @tonightly/huddle-engine build`: `tsc -p tsconfig.build.json`, no errors.
+- `timeout 900 env TEST_DB_REUSE=1 pnpm --filter @tonightly/api exec vitest run test/contract/linkouts.test.ts`: "Test Files 1 passed (1) / Tests 32 passed (32)".
+- `timeout 900 pnpm --filter @tonightly/api typecheck`: `tsc --noEmit`, no output, exit 0.
+- `timeout 900 pnpm --filter @tonightly/api lint`: `eslint .`, no output, exit 0.
+- DB test not run (`test/contract/linkouts-db.test.ts`): no database here; the batched server database gate covers it.
+
+Tests: pass
+Verdict: minors only

@@ -4,10 +4,11 @@
  * ("Lock on X?", "Just pick", "We decided in the chat", the K2 timer), re-pick, and "Let Tilly
  * pick" (plg3d). Every name and place here is made up.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedTagged } from "../../src/modules/ask/test/helpers";
 import { readPick, signPick } from "../../src/modules/plans/tilly-pick";
-import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { expectApiError, nairobi, seedPlaces,signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -365,26 +366,56 @@ describe("re-pick", () => {
 });
 
 describe("Let Tilly pick (plg3d)", () => {
+  // The places that were live before these tests must still be live after them, pass or fail.
+  let liveBefore: string[] = [];
+  beforeAll(async () => {
+    liveBefore = (await env.admin.sql<{ id: string }[]>`select id from public.places where listing_status = 'live'`).map((r) => r.id);
+  });
+  afterAll(async () => {
+    const [still] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.places where id = any(${liveBefore}::uuid[]) and listing_status = 'live'`;
+    expect(still!.n).toBe(liveBefore.length);
+  });
+
+  /** A made-up area no other test uses. Its tiny shape is far from every seeded place. */
+  async function ownArea() {
+    const id = randomUUID().slice(0, 8);
+    const name = `Madeup ${id}`;
+    const [a] = await env.admin.sql<{ id: string }[]>`
+      insert into public.areas (city_id, slug, name, polygon)
+      values (${await nairobi(env)}, ${`madeup-${id}`}, ${name},
+              extensions.st_multi(extensions.st_makeenvelope(36.6, -1.45, 36.601, -1.449, 4326))::extensions.geography)
+      returning id`;
+    return { id: a!.id, name };
+  }
+
   /**
    * An organiser (declared 18+, first name Wanjiru) and a friend who follows them (so they can be
-   * invited, not declared 18+), and five made-up places in one area. They are the only live places:
-   * every place left by another test or file (some are inside these areas) is hidden first, so none
-   * is a candidate and none can crowd these five out of the search's first page.
+   * invited, not declared 18+), and five made-up places in an area of their own. A decoy in another
+   * area is a better fit (it books faster), so a pick that leaves the chosen area picks it. The
+   * organiser likes a tag only these six carry, which keeps them in the search's first page among
+   * other files' places, even when the search ignores the area.
    */
-  async function pickWorld(area: string, opts: { adultsOnly?: number } = {}) {
+  async function pickWorld(label: string, opts: { adultsOnly?: number } = {}) {
     const org = await signIn(env);
     const friend = await signIn(env);
     await friend.client.call("follow", { params: { userId: org.userId } });
     await env.admin.sql`update public.users set first_name = 'Wanjiru', declared_18_plus = true where id = ${org.userId}`;
-    const [a] = await env.admin.sql<{ id: string }[]>`select id from public.areas where name = ${area} limit 1`;
-    await env.admin.sql`update public.places set listing_status = 'hidden' where listing_status = 'live'`;
-    const places = await seedTagged(env, { area, tag: `pick-${area.toLowerCase()}`, category: "food", n: 5 });
+    const tag = `pick-${label.toLowerCase()}-${randomUUID().slice(0, 8)}`;
+    await env.admin.sql`
+      insert into public.taste_profiles (user_id, top_tags, personalisation) values (${org.userId}, ${[tag]}, true)
+      on conflict (user_id) do update set top_tags = excluded.top_tags, personalisation = true`;
+    const a = await ownArea();
+    const places = await seedTagged(env, { area: a.name, tag, category: "food", n: 5 });
+    const [decoy] = await seedTagged(env, { area: (await ownArea()).name, tag, category: "food", n: 1 });
+    await env.admin.sql`update public.places set booking_method = 'whatsapp' where id = ${decoy!}`;
+    await env.admin.sql`select ranking.refresh_places(${[decoy!]}::uuid[])`;
     const adults = places.slice(0, opts.adultsOnly ?? 0);
     if (adults.length) {
       await env.admin.sql`update public.places set age_limit = 18 where id = any(${adults}::uuid[])`;
       await env.admin.sql`select ranking.refresh_places(${places}::uuid[])`;
     }
-    const body = { occasion: "dinner" as const, ...tomorrowEvening(), areaId: a!.id, memberIds: [friend.userId] };
+    const body = { occasion: "dinner" as const, ...tomorrowEvening(), areaId: a.id, memberIds: [friend.userId] };
     return { org, friend, places, adults, body };
   }
   type World = Awaited<ReturnType<typeof pickWorld>>;

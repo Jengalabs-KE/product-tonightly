@@ -1,9 +1,24 @@
-Status: blocked
+Status: finished
 Model and effort I ran as: claude-sonnet-5-5, medium
-What I did: resolved the three conflicts in loop.ts (commit 06bc0dfe); typecheck and lint pass; ran plans-list and the whole apps/api vitest.
-Blocked because 2 tests in plans-list.test.ts are red from a fault in the test itself, and the brief says plans-list must be green but also not to change code for such failures.
-Files changed: apps/api/src/modules/plans/loop.ts, .handover/plg3l-resolve1.md
+What I did: resolved the three conflicts in loop.ts (commit 06bc0dfe); fixed the faulty fixture in plans-list.test.ts as the orchestrator asked (test only, no app code).
+typecheck, lint and plans-list (19 of 19) pass after the fix.
+Files changed: apps/api/src/modules/plans/loop.ts, apps/api/test/contract/plans-list.test.ts, .handover/plg3l-resolve1.md
 Wiring files touched: none
+File list: apps/api/test/**/plans-list.test.ts added by the orchestrator's instruction.
+
+Final results, after the test fix:
+- `pnpm --filter @tonightly/api typecheck`: pass (exit 0)
+- `pnpm --filter @tonightly/api lint`: pass (exit 0)
+- `vitest run test/contract/plans-list.test.ts`: `Test Files  1 passed (1)`, `Tests  19 passed (19)`
+- The whole suite was not rerun after the fix (the orchestrator asked for plans-list only). Its last run, below, was red only on the 2 tests now fixed, and plans-lifecycle passed.
+- Self-check: every "Done when" line is now met. "Only the organiser gets limitHiding" and the 9 database tests are proven by the 19 of 19 run; the whole-suite run is the one below.
+
+What is left or risky:
+- The contract (`PlanLoop`, packages/contracts/src/plans.ts) names no `limitHiding` field, so the API drops it.
+- In `loopView` the one parameter is the required `callerId`.
+- A fresh worktree needs `pnpm install --frozen-lockfile` and a package build; nothing from either is committed.
+
+## Earlier record, before the test fix
 
 Tests run and result (test database tonightly_plg3l_test, built from 59 migrations):
 - `pnpm --filter @tonightly/api typecheck`: pass (after installing dependencies and building the workspace packages)

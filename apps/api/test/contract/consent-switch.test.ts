@@ -309,6 +309,71 @@ describe("the very next request (GET /feeds/for_you)", () => {
   });
 });
 
+describe("For You uses no personal signal unless the answer is yes", () => {
+  /** For You straight from the ranking function: kind, id, score and the reason shown on each card. */
+  async function raw(viewer: string | null) {
+    const req = env.admin.sql.json({ at: AT, city: citySlug, limit: 300 });
+    return env.admin.sql<{ kind: string; id: string; score: number; reason: Record<string, unknown> }[]>`
+      select kind, id, score, reason from ranking.feed(${viewer}::uuid, 'for_you', ${req}::jsonb)`;
+  }
+  const order = (rs: Awaited<ReturnType<typeof raw>>) => rs.map((r) => [r.kind, r.id, r.score]);
+  const friendsCount = (rs: Awaited<ReturnType<typeof raw>>) => rs.filter((r) => r.reason && "bubble_people" in r.reason).length;
+
+  /** A person with an own save, visit and Take, a friend they follow with a shared visit, a Take and a public list. */
+  async function busyPerson() {
+    const me = await person();
+    const friend = await person();
+    const today = new Date().toISOString().slice(0, 10);
+    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${me.userId}, ${friend.userId})`;
+    await env.admin.sql`insert into public.saves (user_id, place_id) values (${me.userId}, ${food[0]!})`;
+    await env.admin.sql`insert into public.visits (user_id, place_id, visit_date, evidence) values (${me.userId}, ${wellness[1]!}, ${today}::date, 'self')`;
+    await env.admin.sql`insert into public.takes (author_id, place_id, overall, body, status) values (${me.userId}, ${wellness[2]!}, 4, 'Own Take', 'live')`;
+    await env.admin.sql`insert into public.visits (user_id, place_id, visit_date, evidence, shared) values (${friend.userId}, ${wellness[0]!}, ${today}::date, 'self', true)`;
+    await env.admin.sql`insert into public.takes (author_id, place_id, overall, body, status) values (${friend.userId}, ${food[2]!}, 5, 'Friend Take', 'live')`;
+    const [list] = await env.admin.sql<{ id: string }[]>`
+      insert into public.collections (owner_id, title, is_public) values (${friend.userId}, 'Friend list', true) returning id`;
+    for (const [i, pid] of [...food, ...wellness].entries()) {
+      await env.admin.sql`insert into public.collection_items (collection_id, place_id, note, position) values (${list!.id}, ${pid}, 'A note', ${i})`;
+    }
+    return { me, friend };
+  }
+
+  it("never answered, and a no: the same ids and scores as signed out, and no friends count on any card", async () => {
+    const { me, friend } = await busyPerson();
+    const signedOut = await raw(null);
+    expect(friendsCount(signedOut)).toBe(0);
+    // Never answered: no consent row at all.
+    const never = await raw(me.userId);
+    expect(order(never)).toEqual(order(signedOut));
+    expect(friendsCount(never)).toBe(0);
+    // With a profile asking for yes but no answer on file: still no.
+    await profile(me.userId, true);
+    expect(order(await raw(me.userId))).toEqual(order(signedOut));
+    // An explicit no, and the same through the API route.
+    await answer(me, false);
+    const no = await raw(me.userId);
+    expect(order(no)).toEqual(order(signedOut));
+    expect(friendsCount(no)).toBe(0);
+    expect(await forYou(me)).toEqual(await forYou(caller(env)));
+    // A friend who has also said no gets nothing different either.
+    await answer(friend, false);
+    expect(order(await raw(friend.userId))).toEqual(order(signedOut));
+  });
+
+  it("a yes keeps own and friends' signals, an empty taste profile included; a later no takes them away", async () => {
+    const { me } = await busyPerson();
+    const signedOut = await raw(null);
+    await answer(me, true); // no taste profile at all: a yes with an empty profile
+    const yes = await raw(me.userId);
+    expect(order(yes)).not.toEqual(order(signedOut));
+    expect(friendsCount(yes)).toBeGreaterThan(0);
+    await answer(me, false);
+    const no = await raw(me.userId);
+    expect(order(no)).toEqual(order(signedOut));
+    expect(friendsCount(no)).toBe(0);
+  });
+});
+
 describe("location off gives no distance from you", () => {
   type Card = { from?: unknown; distance_km?: unknown; travel_min?: unknown };
   const where = (c: Card) => [c.from, c.distance_km, c.travel_min];

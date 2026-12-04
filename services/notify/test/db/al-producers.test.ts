@@ -30,6 +30,8 @@ const ideas: IdeasSource = {
 const run = <T>(fn: (tx: Parameters<Parameters<ReturnType<typeof service>["service"]>[1]>[0], env: ProducerEnv) => Promise<T>, env: Omit<ProducerEnv, "cfg">) =>
   service().service(null, (tx) => fn(tx, { cfg, ideas, ...env }));
 const nudge = (now: Date, who: Person) => run(produceThursdayNudge, { now, onlyUserId: who.id });
+const personalisation = (p: Person, granted: boolean) =>
+  owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.id}, 'personalisation', ${granted}, 'C-1', 'settings')`;
 const saved = (now: Date, who: Person) => run(produceSavedPlaceAlerts, { now, onlyUserId: who.id });
 const types = async (p: Person) => (await rows(p.id)).map((r) => r.type);
 
@@ -170,6 +172,8 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
   it("a visited, unsaved place with a new event: one alert with via visits, through the job; a single visit gives nothing", async () => {
     const often = await person("Amani");
     const once = await person("Otieno");
+    await personalisation(often, true);
+    await personalisation(once, true);
     const venue = await place("Hornbill Taproom");
     const visit = (p: Person, d: string) => owner()`insert into public.visits (user_id, place_id, visit_date, evidence) values (${p.id}, ${venue}, ${d}::date, 'self')`;
     await visit(often, "2027-01-10");
@@ -181,6 +185,27 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
     const r = await rows(often.id);
     expect(r.map((x) => [x.type, x.payload.via, x.dedupeKey])).toEqual([["favourite_place_event", "visits", `saved_place:${venue}:2027-02-04`]]);
     expect(await rows(once.id)).toEqual([]);
+  });
+
+  it("often visited needs a recorded yes: no answer (with or without a profile) gives nothing, a later no stops it, a save still alerts", async () => {
+    const noAnswer = await person("Amani");
+    const noProfile = await person("Otieno");
+    const later = await person("Wanjiru");
+    const saver = await person("Kevin");
+    await owner()`insert into public.taste_profiles (user_id, category_weights, personalisation) values (${noAnswer.id}, '{}', true)`;
+    await personalisation(later, true);
+    await personalisation(later, false);
+    const venue = await place("Hornbill Taproom");
+    for (const p of [noAnswer, noProfile, later, saver]) {
+      await owner()`insert into public.visits (user_id, place_id, visit_date, evidence) values (${p.id}, ${venue}, '2027-01-10'::date, 'self'), (${p.id}, ${venue}, '2027-01-20'::date, 'self')`;
+    }
+    await save(saver, venue);
+    await event(venue, at("08:00"), at("21:00", "2027-02-06"));
+    for (const p of [noAnswer, noProfile, later, saver]) await saved(ALERTS, p);
+    expect(await rows(noAnswer.id)).toEqual([]);
+    expect(await rows(noProfile.id)).toEqual([]);
+    expect(await rows(later.id)).toEqual([]);
+    expect((await rows(saver.id)).map((x) => x.payload.via)).toEqual(["saves"]);
   });
 
   it("the next day the place may alert again, with something not yet sent", async () => {

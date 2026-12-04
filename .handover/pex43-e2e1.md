@@ -6,6 +6,11 @@ What I did so far: checked needs; made `.e2e-wt` at 94cac5ea; `pnpm install --fr
   by other sessions' long database test runs (slot 1 since 14:20, slot 2 since 15:11). Nothing of mine is running a server.
   16:54: still queued. Both slot holders are still working (their CPU time keeps rising), so I keep waiting.
   17:46: still queued behind the same two runs (slot 1 for 3.5 hours, slot 2 for 2.5 hours); both still use CPU.
+  18:36: web dependencies built. Database `tonightly_web_test_pex43e2e` built: 315 places, 150 events. Two live, open
+  karaoke venues are seeded (Night Heron Karaoke Lounge, Afterglow Sing Room). Dev web app started on 5181.
+  The API and worker would not start: the API's own workspace packages (`@tonightly/huddle-engine` and others) were
+  not built, because the brief's step builds only the web app's dependencies. 18:42: queued
+  `pnpm turbo run build --filter=@tonightly/api^...` on the gate.
 Files changed: .handover/pex43-e2e1.md
 Tests run and result: none yet
 Self-check against the brief: not yet

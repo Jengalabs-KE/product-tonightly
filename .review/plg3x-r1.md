@@ -3,7 +3,7 @@ Findings: 11
 Blockers: 0
 Majors: 2
 
-Part: plg3x (G3 plan lifecycle: the plan side of booking). Diff reviewed: `git diff origin/main...origin/oracle/plg3x` (branch tip 4c1767e, main 78d1ac2). Judged against plan/12 (T22, T25, K1, K2, K6, K7, K8, 1.4) and the hand-overs `.handover/plg3x-build.md`, `.handover/plg3x-fix1.md` and `plg3x-rev1.md`. The earlier report (findings 1 to 11, written for 166ca15d) is in git history. This review is in progress; it is updated as it goes.
+Part: plg3x (G3 plan lifecycle: the plan side of booking). Diff reviewed: `git diff origin/main...origin/oracle/plg3x` (branch tip 4c1767e, main 78d1ac2). Judged against plan/12 (T22, T25, K1, K2, K6, K7, K8, 1.4) and the hand-overs `.handover/plg3x-build.md`, `.handover/plg3x-fix1.md` and `plg3x-rev1.md`. The earlier report (findings 1 to 11, written for 166ca15d) is in git history. Reviewer: a fresh session that did not write this code (opus, effort high).
 
 ## Old majors
 
@@ -50,7 +50,14 @@ K7 is K1 plus 20 minutes (shape D: K4 plus 20) through `v2.k7HoldConfirmBy`; one
 
 ## Tests
 
-Being run; this section is updated before the round ends.
+Run in this session (after `pnpm install --frozen-lockfile` and building `@tonightly/huddle-engine`, `@tonightly/geo`, `@tonightly/contracts`):
+- `pnpm --filter @tonightly/contracts --filter @tonightly/api typecheck`: pass (`tsc --noEmit`, no errors).
+- `pnpm --filter @tonightly/contracts --filter @tonightly/api lint`: pass (`eslint .`, no findings).
+- `apps/api`: `TEST_DB_REUSE=1 npx vitest run test/route-table.test.ts test/coverage.test.ts`: pass, `Test Files 2 passed (2)`, `Tests 11 passed (11)`.
+- Engine check for finding 1 (scratch script against the built `huddle-engine`, not committed): cutoff with hold 5:30pm, engine cutoff 6:00pm; `lockStep` returns `{"action":"none"}` at 5:30pm, 5:45pm and 5:50pm.
+- `apps/api`: `test/contract/plans-booking-side.test.ts`: NOT RUN. Tried with `TEST_DB_REUSE=1` and `TEST_DATABASE_URL` pointed at a local port: `connect ECONNREFUSED`, 23 of 23 failed at setup. This container has no Docker daemon (`docker ps`: no `/var/run/docker.sock`) and no PostGIS or pgvector package (`apt-cache policy postgresql-16-postgis-3` finds nothing); building them from source as fix1 did would pass the 15-minute limit. `plans-lifecycle.test.ts` and `bookings-self.test.ts`: NOT RUN, same reason.
+
+Not run is not counted as passed. fix1's 62 of 62 stands as the builder's evidence, but this round cannot end on it, and the two majors need code changes anyway.
 
 Tests: fail
 Verdict: fix needed

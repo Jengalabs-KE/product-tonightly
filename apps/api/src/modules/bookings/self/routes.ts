@@ -32,7 +32,7 @@ const isFinal = (s: string) => (FINAL_STATES as readonly string[]).includes(s);
 
 const DB_ROUTE: Record<SelfRoute, string> = { call: "call_self", message: "self_whatsapp", walk_in: "walk_in" };
 const API_ROUTE: Record<string, Booking["route"]> = { call_self: "call", self_whatsapp: "message", walk_in: "walk_in" };
-const isSelfRoute = (dbRoute: string) => dbRoute in API_ROUTE;
+export const isSelfRoute = (dbRoute: string) => dbRoute in API_ROUTE;
 
 export interface BookingRow {
   id: string;
@@ -55,7 +55,7 @@ export interface BookingRow {
   createdAt: Date;
 }
 
-const COLUMNS = (tx: Tx) => tx`id, plan_id, place_id, route, state, code, requested_slot, confirmed_slot, confirmed_by, party_size,
+export const COLUMNS = (tx: Tx) => tx`id, plan_id, place_id, route, state, code, requested_slot, confirmed_slot, confirmed_by, party_size,
   table_name, spend_per_head_minor, awaiting_approval, approval_reasons, standing_approval_id, arrived_at, state_version, created_at`;
 
 function labelOf(b: BookingRow): Booking["label"] {

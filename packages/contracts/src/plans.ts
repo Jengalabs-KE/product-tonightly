@@ -164,6 +164,23 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
+/** POST /plans/:planId/cancel. */
+export const CancelPlanResponse = PlanResponse.extend({
+  /**
+   * Group loop: one entry per self-route booking the cancel ended (walk-ins have none). The organiser
+   * sends the text to the place themselves; Plansy sends nothing to a venue. Given once, here only.
+   */
+  toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
+/** POST /plans/:planId/reopen. */
+export const ReopenPlanResponse = PlanResponse.extend({
+  /**
+   * Group loop, re-open from a booked self-route Plan: the cancel text for the table, as cancel gives
+   * it. The organiser sends it to the place themselves; Plansy sends nothing. Given once, here only.
+   * Empty for a walk-in.
+   */
+  toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
 
 export const PlanSummary = z.object({
   id: Uuid,

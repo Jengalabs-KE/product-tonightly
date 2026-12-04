@@ -4,6 +4,7 @@ What I did so far: checked needs; made `.e2e-wt` at 94cac5ea; `pnpm install --fr
   build scripts for esbuild and sharp; binaries are present). The dependency build
   (`pnpm turbo run build --filter=@tonightly/web^...`) has been queued on the heavy gate since 14:59; both slots are held
   by other sessions' long database test runs (slot 1 since 14:20, slot 2 since 15:11). Nothing of mine is running a server.
+  16:54: still queued. Both slot holders are still working (their CPU time keeps rising), so I keep waiting.
 Files changed: .handover/pex43-e2e1.md
 Tests run and result: none yet
 Self-check against the brief: not yet

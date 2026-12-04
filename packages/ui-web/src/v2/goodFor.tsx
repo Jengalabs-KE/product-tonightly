@@ -33,7 +33,10 @@ export type GoodForChipsProps = {
   value: readonly GoodForId[];
   /** Called with the new list after a tap (the tapped id added at the end, or taken out). */
   onChange: (ids: GoodForId[]) => void;
-  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". */
+  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". The screen must pass a whole
+   * number from 2 to 20: any other number is clamped and rounded for display only (50 reads "Groups of 20")
+   * and onGroupSize is not called, so the chip would show a number the screen does not hold. A value that is
+   * not a finite number reads plain "Groups". */
   groupSize?: number | null;
   /** Called with the number when the person taps Done in the "How many of you?" sheet. */
   onGroupSize?: (n: number) => void;

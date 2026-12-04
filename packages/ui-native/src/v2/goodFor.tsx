@@ -39,7 +39,10 @@ export type GoodForChipsProps = {
   value: readonly GoodForId[];
   /** Called with the new list after a tap (the tapped id added at the end, or taken out). */
   onChange: (ids: GoodForId[]) => void;
-  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". */
+  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". The screen must pass a whole
+   * number from 2 to 20: any other number is clamped and rounded for display only (50 reads "Groups of 20")
+   * and onGroupSize is not called, so the chip would show a number the screen does not hold. A value that is
+   * not a finite number reads plain "Groups". */
   groupSize?: number | null;
   /** Called with the number when the person taps Done in the "How many of you?" sheet. */
   onGroupSize?: (n: number) => void;
@@ -95,7 +98,9 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
       </ScrollView>
       <Sheet open={open} title="How many of you?" onClose={() => setOpen(false)} inline={inline}>
         <View style={{ alignItems: "center", gap: 20, paddingHorizontal: tokens.space.gutter, paddingTop: 16 }}>
-          <View role="group" aria-label="Group size" style={{ height: 36, padding: 2, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center" }}>
+          {/* A 44-high row holds the buttons whole (so every tap point is inside its parent); the 36 pill is drawn behind them. */}
+          <View role="group" aria-label="Group size" style={{ height: HIT, flexDirection: "row", alignItems: "center" }}>
+            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: (HIT - 36) / 2, height: 36, borderRadius: tokens.radius.pill, backgroundColor: c.fill }} />
             <StepButton label="One fewer" icon="minus" off={n <= GROUP_SIZE.min} onPress={() => setN((v) => clampSize(v - 1))} />
             <View accessible aria-label={`${n} people`} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
               <Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text>
@@ -109,12 +114,12 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   );
 }
 
-/** A stepper button: it looks 32 wide inside the 36 pill, and takes taps on 44 by 44. Off at the limit. */
+/** A stepper button: 44 by 44 whole, inside the 44-high row, over the 36 pill. Off at the limit. */
 function StepButton({ label, icon, off, onPress }: { label: string; icon: IconName; off: boolean; onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable role="button" aria-label={label} aria-disabled={off} disabled={off} onPress={onPress}
-      style={{ width: HIT, height: HIT, margin: -6, alignItems: "center", justifyContent: "center" }}>
+      style={{ width: HIT, height: HIT, alignItems: "center", justifyContent: "center" }}>
       <Icon name={icon} size={16} color={off ? theme.colors["text-muted"] : theme.colors.text} />
     </Pressable>
   );

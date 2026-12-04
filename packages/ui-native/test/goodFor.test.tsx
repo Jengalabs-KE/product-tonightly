@@ -147,6 +147,21 @@ describe("one selected look", () => {
 });
 
 describe("groups stepper", () => {
+  it("the stepper buttons sit inside a 44-high row (no negative margin), with the 36 pill drawn behind them", () => {
+    render(<Host inline initialSheetOpen />);
+    fireEvent.click(chip("Groups"));
+    for (const name of ["One fewer", "One more"]) {
+      const b = chip(name);
+      expect(b.style.margin, name).toBe("");
+      expect(b.style.width, name).toBe("44px");
+      expect(b.style.height, name).toBe("44px");
+      const row = b.parentElement as HTMLElement;
+      expect(row.style.height, `${name}: its row`).toBe("44px");
+    }
+    const pill = (chip("One more").parentElement as HTMLElement).firstElementChild as HTMLElement;
+    expect(pill.style.height).toBe("36px");
+  });
+
   it("a tap on Groups opens the sheet and does not call onChange yet", () => {
     const onChange = vi.fn(), onGroupSize = vi.fn();
     render(<Host onChange={onChange} onGroupSize={onGroupSize} inline />);
@@ -290,8 +305,11 @@ describe("contrast", () => {
       const c = colors[theme];
       render(<ThemeProvider theme={theme}><GoodForChips value={[]} groupSize={2} onChange={() => undefined} initialSheetOpen inline /></ThemeProvider>);
       const stepper = screen.getByRole("group", { name: "Group size" });
-      expect(sameColour(stepper.style.backgroundColor, c.fill)).toBe(true);
-      expect(px(stepper.style.height)).toBe(36);
+      // The fill and the 36 height are on the pill drawn behind the buttons; the group itself is the 44-high row.
+      const pill = stepper.firstElementChild as HTMLElement;
+      expect(sameColour(pill.style.backgroundColor, c.fill)).toBe(true);
+      expect(px(pill.style.height)).toBe(36);
+      expect(px(stepper.style.height)).toBe(44);
       expect(sameColour((screen.getByLabelText("2 people").firstElementChild as HTMLElement).style.color, c.text)).toBe(true);
       const html = stepper.innerHTML.toLowerCase();
       // Minus is off at 2 (muted), plus is on (ink).

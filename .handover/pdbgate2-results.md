@@ -33,3 +33,6 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | oracle/pltrend | 65bdb0f5 | apps/api `vitest run test/contract/trending.test.ts test/worker/trending-job.test.ts`, fresh `pdbgate2_pltrend` | 12 / 0 / 0 | none |
 | oracle/pltrend | 65bdb0f5 | apps/admin `vitest run --project db test/db/trending.test.ts test/db/rights.test.ts` | 42 / 0 / 0 | none |
 | oracle/pltrend | 65bdb0f5 | apps/admin `vitest run --project unit test/unit/trending.test.tsx` | 16 / 0 / 0 | none |
+| oracle/pladmin | a1a0b673 (still the newest tip) | `git grep -nE "^(<<<<<<<\|>>>>>>>)" a1a0b673` | no hits | none |
+| oracle/pladmin | a1a0b673 | `test-db.sh` build (`pdbgate2_pladmin`) | built from 49 migrations, 0 failed | none |
+| oracle/pladmin | a1a0b673 | apps/admin `vitest run --project db`, `ADMIN_TEST_DB_URL` | 99 / 0 / 0 (4 files) | none |

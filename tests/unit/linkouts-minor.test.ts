@@ -2,13 +2,13 @@
  * Link-out minor findings (plmin2-fix1), checked without a database: the route table says `to` is
  * refused, and previews, prefetch and HEAD are not counted as a person.
  */
-import type { Context } from "hono";
 import { describe, expect, it } from "vitest";
 import { LinkOutQuery } from "../../apps/api/src/modules/linkouts/contract";
 import { countsAsPerson } from "../../apps/api/src/modules/linkouts";
 
+type Ctx = Parameters<typeof countsAsPerson>[0];
 const ctx = (method: string, headers: Record<string, string> = {}) =>
-  ({ req: { method, header: (n: string) => headers[n.toLowerCase()] } }) as unknown as Context;
+  ({ req: { method, header: (n: string) => headers[n.toLowerCase()] } }) as unknown as Ctx;
 
 describe("LinkOutQuery", () => {
   it("refuses a `to`, even an empty one, as the handler does", () => {
@@ -28,6 +28,16 @@ describe("countsAsPerson", () => {
     expect(countsAsPerson(ctx("GET", { "user-agent": "WhatsApp/2.23" }))).toBe(false);
     expect(countsAsPerson(ctx("GET", { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" }))).toBe(false);
     expect(countsAsPerson(ctx("GET", { "user-agent": "facebookexternalhit/1.1" }))).toBe(false);
+  });
+  it("does not count the named preview agents", () => {
+    for (const ua of ["LinkedInBot/1.0", "Pinterestbot/1.0", "Twitterbot/1.0", "TelegramBot (like TwitterBot)", "Slackbot-LinkExpanding 1.0", "Mozilla/5.0 (compatible; Discordbot/2.0)", "Mozilla/5.0 SkypeUriPreview Preview/0.5"]) {
+      expect(countsAsPerson(ctx("GET", { "user-agent": ua }))).toBe(false);
+    }
+  });
+  it("counts a person in an app's built-in browser", () => {
+    const inApp = `${browser} [LinkedInApp]/9.30`;
+    expect(countsAsPerson(ctx("GET", { "user-agent": inApp }))).toBe(true);
+    expect(countsAsPerson(ctx("GET", { "user-agent": `${browser} [Pinterest/iOS]` }))).toBe(true);
   });
   it("does not count browser prefetch", () => expect(countsAsPerson(ctx("GET", { "user-agent": browser, "sec-purpose": "prefetch" }))).toBe(false));
 });

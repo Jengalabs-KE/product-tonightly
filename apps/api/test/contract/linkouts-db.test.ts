@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LINKOUT_MAX_KEYS_PER_NETWORK } from "../../../../packages/analytics/src/linkouts";
+import { LINKOUT_MAX_KEYS_PER_NETWORK, linkoutDay } from "../../../../packages/analytics/src/linkouts";
 import { mintVisitorToken, PgLinkoutStore } from "../../src/modules/linkouts";
 import { LinkoutCounts } from "../../src/modules/linkouts/contract";
 import { nairobi, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
@@ -179,5 +179,44 @@ describe("who may read the counts", () => {
     expect((await read(`/places/${p}/linkouts`)).status).toBe(200);
     await env.admin.sql`update public.api_sessions set revoked_at = now() where user_id = ${staffId}`;
     expect((await read(`/places/${p}/linkouts`)).status).toBe(401);
+  });
+
+  it("a suspended staff account is told so (403); a deleted one is signed out (401)", async () => {
+    const [p] = await seedPlaces(env, 1);
+    const asStaff = async () => {
+      const s = await signIn(env);
+      await env.admin.sql`insert into public.staff_roles (user_id, role) values (${s.userId}, 'ops')`;
+      return { id: s.userId, headers: { authorization: `Bearer ${s.session.accessToken}` } };
+    };
+    const a = await asStaff();
+    expect((await read(`/places/${p}/linkouts`, a.headers)).status).toBe(200);
+    await env.admin.sql`update public.users set status = 'suspended' where id = ${a.id}`;
+    const suspended = await read(`/places/${p}/linkouts`, a.headers);
+    expect(suspended.status).toBe(403);
+    expect(JSON.stringify(await suspended.json())).toContain("This account is suspended.");
+    const b = await asStaff();
+    await env.admin.sql`update public.users set deleted_at = now() where id = ${b.id}`;
+    expect((await read(`/places/${p}/linkouts`, b.headers)).status).toBe(401);
+  });
+});
+
+describe("a count that cannot get its lock still redirects", () => {
+  it("lock_timeout: the tap answers 302 and the count is skipped", async () => {
+    const [p] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set website = 'https://locked.example/' where id = ${p!}`;
+    const [zone] = await env.admin.sql<{ tz: string }[]>`select coalesce(c.time_zone, 'Africa/Nairobi') as tz from public.places p left join public.cities c on c.id = p.city_id where p.id = ${p!}`;
+    const day = linkoutDay(new Date(), zone!.tz);
+    const key = `linkout|${day}|place|${p}|venue_site`;
+    const started = Date.now();
+    // Another session holds the advisory lock of this listing, target and day while the tap arrives.
+    const res = await env.admin.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      return tap(`/out/place/${p}/venue_site?v=${mintVisitorToken(env.deps, randomUUID())}`);
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://locked.example/");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(400); // it did wait for the lock, then gave up
+    const [row] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.linkout_daily where subject_id = ${p!}`;
+    expect(row!.n).toBe(0);
   });
 });

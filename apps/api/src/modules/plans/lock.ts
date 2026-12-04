@@ -129,7 +129,7 @@ export type EvaluateOutcome =
 export async function evaluatePlan(
   tx: Tx,
   planId: string,
-  opts: { trigger: "deadline" | "vote" | "organiser"; expectedVersion?: number | null; by?: string },
+  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm"; expectedVersion?: number | null; by?: string },
 ): Promise<EvaluateOutcome> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
   if (isLoop(state.row)) {

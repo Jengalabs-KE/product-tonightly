@@ -19,6 +19,7 @@ import {
   type PlanInput,
 } from "./harness/engine.js";
 import { row } from "./harness/rows.js";
+import { GO_ANYWAY_QUESTION, limitsLine, tooFewGate } from "../../apps/api/src/modules/plans/limits-line.js";
 import { IllegalStep, PlanWalk } from "./harness/walk.js";
 import { A, B, at, crew, pick, places, plan, vote } from "./harness/world.js";
 
@@ -222,10 +223,30 @@ row(19, () => {
     expect(lockStep({ ...input, now: at("17:50") })).toEqual({ action: "prompt", prompt: "cutoff" });
   });
 
-  // Finding for G1/G3: 04 says Tilly "says which shared setting to loosen". The engine's line does not.
-  it.fails("the line says which shared setting to loosen (G1 or G3 owns it)", () => {
+  // 04 says Tilly "says which shared setting to loosen". The engine's line does not; the API's
+  // `limitsLine` (G3, `apps/api/src/modules/plans/limits-line.ts`) is the organiser's line.
+  it("the engine's own line does not name a setting; the API's line does", () => {
     const d = decideSimple({ planId: "p19", organiserId: "sc-wanjiru", people: crew(), options: blocked(), votes: [] });
-    expect(d.why.line).toMatch(/loosen/i);
+    expect(d.why.line).not.toMatch(/loosen/i);
+    expect(limitsLine([["budget"], ["budget"], ["budget"]])).toMatch(/loosen the shared budget/i);
+  });
+
+  it("the line names the shared setting that rules out the most places, at most two, and no person", () => {
+    // Budget rules out all three places, the time one: the budget is named first.
+    const line = limitsLine([["budget"], ["budget"], ["budget", "hours"]]);
+    expect(line).toBe("Every place is ruled out by the shared budget and the time. Loosen the shared budget or the time, or add new places.");
+    expect(limitsLine([["hours"], ["capacity"], ["hours", "capacity"]])).toMatch(/the time and the group size|the group size and the time/);
+    expect(line).not.toMatch(/sc-|wanjiru|brian|sam|akinyi|musa/i);
+  });
+
+  it("allergy, diet, faith, age and 'not tonight' are never named: if they are all that is left, the line only says to add places", () => {
+    const line = limitsLine([["diet"], ["allergy", "age"], ["not_tonight"]]);
+    expect(line).not.toMatch(/diet|allergy|halal|faith|age|tonight|loosen/i);
+    expect(line).toMatch(/add new places/i);
+    // A private need beside a shared setting: only the setting is named.
+    expect(limitsLine([["diet", "budget"], ["allergy", "budget"]])).toBe(
+      "Every place is ruled out by the shared budget. Loosen the shared budget, or add new places.",
+    );
   });
 
   it("walk: the organiser loosens the setting, then just picks", () => {
@@ -249,14 +270,48 @@ row(20, () => {
     now,
   });
 
-  // Finding for G1 or G3: at K1 the row asks "go anyway, move, or cancel?"; the engine raises the plain cutoff prompt.
-  it.fails("at K1 with fewer than 2 in, the prompt is the too-few question, not the plain cutoff prompt (G1 or G3)", () => {
-    expect(lockStep(alone(at("17:30")))).not.toMatchObject({ prompt: "cutoff" });
+  // The engine is unchanged (G1): it raises the plain cutoff prompt at K1 and a default_pick lock at
+  // K2. The API puts `tooFewGate` (G3, limits-line.ts) in front of it, so these two are what the
+  // API does with the engine's step (decision D3, answered 4 Dec: wait for the organiser).
+  const gate = (input: PlanInput, trigger: "deadline" | "lock_confirm", asked: boolean) =>
+    tooFewGate({ headCount: headCount(input.plan, input.people), now: input.now, cutoff: cutoffOf(input.plan), trigger, asked });
+
+  it("at K1 with fewer than 2 in, the prompt is the too-few question, not the plain cutoff prompt", () => {
+    const input = alone(at("17:30"));
+    expect(lockStep(input)).toMatchObject({ action: "prompt", prompt: "cutoff" });
+    expect(gate(input, "deadline", false)).toEqual({ action: "ask", question: "Go anyway, move or cancel?" });
+    expect(GO_ANYWAY_QUESTION).toBe("Go anyway, move or cancel?");
   });
 
-  // Finding for G1 or G3: K2 must not lock for the organiser alone; it takes away their choice.
-  it.fails("at K2 with only the organiser in, the plan does not lock on its own (G1 or G3)", () => {
-    expect(lockStep(alone(at("17:45"))).action).not.toBe("lock");
+  it("at K2 with only the organiser in, the plan does not lock on its own: it waits for the organiser", () => {
+    const input = alone(at("17:45"));
+    // The engine would lock as default_pick; the API never applies that lock here.
+    expect(lockStep(input)).toMatchObject({ action: "lock", reason: "default_pick" });
+    expect(gate(input, "lock_confirm", true)).toEqual({ action: "wait" });
+    // Long after K2 it still waits.
+    expect(gate(alone(at("19:30")), "lock_confirm", true)).toEqual({ action: "wait" });
+  });
+
+  it("a K1 question that never went out is asked once at the next look, then it waits", () => {
+    expect(gate(alone(at("17:45")), "lock_confirm", false)).toEqual({ action: "ask", question: "Go anyway, move or cancel?" });
+    expect(gate(alone(at("17:50")), "lock_confirm", true)).toEqual({ action: "wait" });
+  });
+
+  it("the gate stays out of the way: before K1, with 2 in, or with a head count the organiser typed", () => {
+    expect(gate(alone(at("17:00")), "deadline", false)).toBeUndefined();
+    const two = { ...alone(at("17:45")), people: crew("five-friends", { out: ["sc-sam", "sc-akinyi", "sc-musa"] }) };
+    expect(headCount(two.plan, two.people)).toBe(2);
+    expect(gate(two, "lock_confirm", false)).toBeUndefined();
+    // Row 16: people who answer in WhatsApp are counted by hand, so the organiser alone is not "too few".
+    const typed = alone(at("17:45"));
+    const withHead = { ...typed, plan: { ...typed.plan, headCountOverride: 4 } };
+    expect(gate(withHead, "lock_confirm", false)).toBeUndefined();
+    // Shape D has no cutoff, so nothing here applies.
+    expect(tooFewGate({ headCount: 1, now: at("17:45"), cutoff: undefined, trigger: "deadline", asked: false })).toBeUndefined();
+  });
+
+  it("go anyway: the organiser's 'Just pick' after K2 locks as their own pick, not as the engine's default_pick", () => {
+    expect(justPick(alone(at("17:50")), "sc-wanjiru", A)).toMatchObject({ ok: true, placeId: A, lockReason: "organiser_pick" });
   });
 
   it("walk: go anyway, move, or cancel are all legal from open at K1", () => {

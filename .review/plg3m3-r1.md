@@ -1,36 +1,69 @@
 Round: 1
-Findings: 13
+Findings: 14
 Blockers: 0
-Majors: 3
+Majors: 0
 
-Part: plg3m3 (repeat a plan, "same as last time", presets, weekly prompt K23). Reviewed `git diff 77790df9...cdcea365` on `oracle/plg3m3` against `plan/G3-PARTS.md` section 14 (on `oracle/g3split`), `plan/12-group-loop-build-out.md` (T15, K23, row 689) and `.handover/plg3m3-build.md`.
+Part: plg3m3 (repeat a plan, "same as last time", presets, the weekly prompt K23). A fresh review session; it did not write this code. Reviewed `git diff origin/main...origin/oracle/plg3m3` (tip e35c3567, merge base 77790df9) against `plan/G3-PARTS.md` section 14 (on `oracle/g3split`), `plan/12-group-loop-build-out.md` (T15, K23, row 689), the build, fix1 and rev1 hand-overs, and the earlier report (commit 4dea3b8a, read with `git log -p -- .review/plg3m3-r1.md` before this file was overwritten).
 
-Was round 1 earned (decision 144 (6))? Partly. The hand-over has a definition of done with a test case for each edge case (11 cases), count lines for the tests that ran, a lint and typecheck line, and a self-check. But the part's own "Done when" tests (the database contract file) were never run. See finding 1.
+## Was round 1 earned (decision 144 (6))
 
-What is good: the SQL names only columns that exist on main (checked against the migrations: `plans.kind`, `plans.repeat_of_plan_id`, `crews.usual_day`, `crews.deleted_at`, `cities.time_zone`, `places.listing_status`, `pitches.status`, `plan_members.join_approved`, `job_timers.kind` 'weekly_prompt', `notifications.type`, `users.kind`). A stranger gets 404 before any status check, so no Plan's state is leaked. Guests and people the caller may not invite are kept out of the people carried across. The K23 time rule is correct across a clock change and the crew's own calendar day. There is no personal data in the fixtures, no secrets, no hard-coded paths and no workflow change.
+- "Done when" with a test per edge case: yes. The build hand-over lists 11 cases, fix1 adds 5, and all of them are in `apps/api/test/contract/plans-repeat.test.ts`.
+- The builder ran the tests and lint and pasted the output: partly. Both builders pasted counts for the tests that run without a database. Neither ran the contract file; both said NOT RUN, gave the reason and did not count it as passed.
+- Self-check with known limits: yes, in both hand-overs.
 
-1. [major] apps/api/test/contract/plans-repeat.test.ts:1 The part's "Done when" tests have never run. The builder wrote this file but did not run it (no database in that session), and this review could not run it either (Docker is installed here but its daemon is not running, and there is no Supabase stack). So nobody knows yet that a repeat keeps the crew and shape with no votes, that a live Plan is refused, or that K23 fires at 18:00 the day before and not with no usual day. I read the file closely: it tests the right things, it is not weakened, and every route and body it calls exists in the contracts. Fix: run `bash apps/api/scripts/test-db.sh`, then `pnpm --filter @tonightly/api exec vitest run test/contract/plans-repeat.test.ts` on jenga-cloud or the Mac, paste the count line into the hand-over, and fix whatever fails.
-2. [major] apps/api/src/modules/plans/repeat.ts:152 "Same as last time fills the create screen" (the goal) does not work: `buildRepeatDraft` and the `RepeatDraft` contract exist, but no route reaches them, so no app can fetch the draft. Repeating through `createPlan` with `repeatOfPlanId` works, but the screen has nothing to show first: no suggested picks, no people, no last winner. The builder said so (hand-over, "What is left" 1). The cause is the plan, not the builder: section 14's file list leaves out `packages/contracts/src/routes.ts`. Fix: a small follow-up part that adds `repeatDraft: GET /plans/:planId/repeat` (`access: "user"`, `params: PlanParams`, `response: RepeatDraft`) and its handler, with a contract test.
-3. [major] apps/api/src/modules/plans/repeat.ts:117 Nothing stops two repeats of the same Plan at the same time. K23 prompts every member of the Crew at 18:00, and plan/12 row 689 says "one tap repeats the plan". If two members both tap, the Crew gets two live Plans for the same night. Both invite everyone, and the votes split between them. `loadSource` checks only that the old Plan is over; it does not lock that row or look for a live Plan that already has the same `repeat_of_plan_id`. Fix: in `loadSource`, lock the source row (`for update`). If a live Plan with `repeat_of_plan_id = source.id` exists, refuse with 409 and that Plan's id so the app can open it. Add a test where two members repeat the same Plan.
-4. [minor] apps/api/src/modules/plans/routes.ts:525 With a preset and a repeat together, the preset's defaults beat the old Plan. `applyPreset` runs first and fills `mode: simple` and `shape: pick_place`, so `applyRepeat` then treats them as the caller's own choice. A repeat of an open-vote or "when?" Plan sent with `preset: "dinner"` quietly loses its mode and shape. The comment says "whatever the caller sent wins over both"; it is the preset that wins here, not the caller. Fix: apply the repeat first and the preset second, or have `applyPreset` fill only fields that the repeat leaves empty.
-5. [minor] apps/api/src/modules/plans/repeat.ts:223 If the caller's `options` hold only the last winner, all of them are dropped without a word, and the new Plan starts with no places. Fix: refuse with a plain 400 ("That place won last time; pick a fresh one"), or say in the response that the place was left out.
-6. [minor] apps/api/src/modules/plans/repeat.ts:167 Shape D (RSVP) cannot be repeated in one tap. The draft suggests no place for shape D (`suggestedOptions` is empty), and `applyRepeat` fills options only from what the caller sends. A repeat body without `options` therefore gets a 400 ("needs its one place"), even though the code says a shape D Plan keeps the host's place. Fix: for shape D, put the one place in `suggestedOptions`, and in `applyRepeat` use it as `options` when the caller left them out. Add a test that repeats a shape D Plan with no `options`.
-7. [minor] apps/api/src/modules/plans/repeat.ts:221 "The last winner is not the leader" holds only when the Plan is created. A member can pitch the old winner into the repeat later, and it can lead. The engine already has a penalty for this (`repeatWinner`, `lastWinnerPlaceId` in `packages/huddle-engine/src/scoring.ts`), but nothing passes it the old winner from `repeat_of_plan_id`. The builder listed this under known limits. Fix: in a follow-up part, pass the old Plan's winner as `lastWinnerPlaceId` when `loop.ts` builds the engine plan.
-8. [minor] apps/api/src/modules/plans/repeat.ts:267 The K23 notice carries `crewId`, `crewName` and `usualDay`, but not the Plan to repeat. Plan/12 row 689 says the Wednesday 6pm prompt repeats the plan in one tap, so the app has to find the Crew's last finished Plan itself. Fix: add the id of the Crew's latest Plan that is over (one each member was in) to the payload, or record that the app looks it up and name the route it uses.
-9. [minor] apps/api/src/modules/plans/repeat.ts:260 If the timer is swept late (say the worker was down for a day), `weeklyPrompt` still sends "your usual day is tomorrow", possibly on the usual day itself or after it. Fix: if now is past the start of the usual day in the crew's time zone, skip the send but still set next week's timer. Add a time test for it.
-10. [minor] apps/api/src/modules/plans/repeat.ts:257 The type id `crew_weekly_prompt` is named in `plan/G3-PARTS.md`, but plg3n1's type table does not list it yet (the builder checked on 3 Dec). Until it does, plg3n1's test that every type id the API writes is known will fail once both parts are merged. Fix: make sure plg3n1's table includes it before both parts merge.
-11. [low] packages/contracts/src/plans.ts:62 The preset ids `dinner`, `drinks` and `picked` are the builder's own names, taken from the REAPER note. Decisions are Nilay's (CLAUDE.md rule 3). Fix: ask Nilay to confirm the three presets and their ids before the apps build on them.
-12. [low] apps/api/src/modules/crews/routes.ts:131 Deleting a Crew (and line 122, when the last member leaves) leaves its weekly timer open. It does no harm, because the handler ignores a deleted Crew and sets no new timer, but an open timer stays behind until it fires. Fix: call `scheduleWeeklyPrompt(tx, crewId, null)` where a Crew is deleted.
-13. [low] apps/api/src/modules/crews/routes.ts:4 `crews/routes.ts` and `plans/repeat.ts` import each other (`canInvite`, `scheduleWeeklyPrompt`). It works today, because both are used only at call time, but it is easy to break. Fix: move `canInvite` into a small shared module.
+The missing item was the contract test run. This session ran it on the branch tip and all 16 tests pass (see Tests). Nothing is left for a builder to do on that item, so it is not counted as an open major. If the orchestrator reads decision 144 (6) strictly, it can count this one item as a major instead.
 
-Test count lines (this session, branch tip cdcea36):
-- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done. Built `@tonightly/huddle-engine`, `@tonightly/geo` and `@tonightly/contracts` with `tsc -p tsconfig.build.json`.
-- `packages/contracts`: `timeout 900 npx vitest run test/plans-repeat.test.ts`: Test Files 1 passed (1), Tests 6 passed (6).
-- `apps/api`: `TEST_DB_REUSE=1 timeout 900 npx vitest run test/plans-repeat-time.test.ts`: Test Files 1 passed (1), Tests 11 passed (11).
-- `apps/api` (extra check that the contract changes still fit the route table): `TEST_DB_REUSE=1 npx vitest run test/route-table.test.ts test/coverage.test.ts`: Test Files 2 passed (2), Tests 11 passed (11).
-- `pnpm --filter @tonightly/api --filter @tonightly/contracts typecheck`: clean (both `tsc --noEmit`, no errors).
-- `eslint` on the 4 changed source files and the 2 new API test files: clean.
-- NOT RUN: `apps/api/test/contract/plans-repeat.test.ts`. It needs the Supabase database. The Docker daemon is not running in this session, and there is no Supabase container. It is not counted as passed (finding 1).
+## Old majors
 
-Tests: pass (the 3 suites that could run: 17 tests in the two named files, 11 in the route-table checks). The database contract file was not run.
-Verdict: fix needed
+1. The contract tests had never run: **fixed** (this session). The Docker daemon started here, so I started the local Supabase stack with `scripts/db-start.sh` and built `tonightly_api_test` with `TEST_DB_FROM_TEMPLATE=1 bash apps/api/scripts/test-db.sh`. Then `timeout 900 pnpm --filter @tonightly/api exec vitest run test/contract/plans-repeat.test.ts` printed "Test Files 1 passed (1) / Tests 16 passed (16)". A second full run passed again, and a third run of the same-time test alone passed.
+2. No route for "same as last time": **fixed**. `packages/contracts/src/routes.ts:158` adds `repeatDraft` (GET /plans/:planId/repeat; access user, limit read, response RepeatDraft). The handler at `apps/api/src/modules/plans/routes.ts:160` calls `buildRepeatDraft` for the caller. These tests pass: `route-table.test.ts:34` and the contract test "the route GET /plans/:planId/repeat" (a member and a friend get the draft, a stranger and an unknown id get 404, a live Plan gets 409).
+3. Two repeats of the same Plan at once: **fixed**. These checks hold:
+   - `repeat.ts:133` takes `for update of p` only on the create path (`repeat.ts:225`, `lock: true`).
+   - `createLoopPlan` runs `applyRepeat` and the insert in one `deps.db.service` transaction (`routes.ts:528`, insert at `:557`), so the lock holds until the new row commits.
+   - `lib/db.ts` sets no isolation level, so transactions run at READ COMMITTED. After the wait, the next statement (`repeat.ts:139`) takes a fresh snapshot and sees the repeat that the other call committed.
+   - `plans.status` is `text` (`schema_v0.sql:137`). postgres.js sends the JS array as an untyped parameter, and Postgres reads it as `text[]`. The 409 cases in the contract file exercise this SQL.
+   - Tests pass: a second repeat gets 409 with `livePlanId`; two members at the same time give 1 success, 1 409 and 1 row; after the repeat ends as happened, cancelled or expired, the Plan can be repeated again.
+
+## Old minors and lows (rev1, items 4 to 13)
+
+- 4 to 9 still hold, and minor is still the right severity: findings 4 to 9 below.
+- 10 no longer holds. `crew_weekly_prompt` is now in plg3n1's list (`packages/contracts/src/notify.ts:40` and `services/notify/src/catalogue.ts:139` on `oracle/plg3n1`, dabbf950). plg3n1 also reads the Crew from `payload.crewId` (`services/notify/src/facts.ts:157`), which is what plg3m3 writes (`repeat.ts:285`).
+- 11 to 13 still hold: findings 12 to 14.
+
+## Findings
+
+1. [minor] packages/contracts/src/client.ts:69 The typed client drops `issues`: `ApiCallError` has no field for them. So an app that uses the client cannot read `livePlanId` from the 409, and cannot open the live repeat as fix1 intended. The member still finds the plan in their list if they were invited, so this is a dead end, not a wrong result. Fix: add an optional `issues` to `ApiCallError` and pass `e.issues` here. This needs a file outside this part's list.
+2. [minor] apps/api/src/modules/plans/repeat.ts:143 The 409 gives the live repeat's id to anyone who was in the old Plan, even someone not in the live repeat. Examples: they left the Crew, or the repeater left them out of a repeat with no Crew. They learn that the group went again without them, and they cannot repeat the old Plan themselves until that one ends. The same happens on the draft route. Fix: give `livePlanId` only to members of the live Plan. Others get a plain 409, or are allowed their own repeat.
+3. [minor] apps/api/src/modules/plans/routes.ts:528 Main has moved. `git merge-tree origin/main origin/oracle/plg3m3` reports a content conflict in this file. plg3d (on main) exports `createLoopPlan(tx, userId, body, concierge?)`, adds `tillyPickHandlers` and changes the same insert. Merged correctly, the two parts fit: `TillyPickBody` has no `repeatOfPlanId`, and the type of `tilly-pick.ts` still matches. Fix: merge main, keep both changes, and run the concierge check after `applyRepeat`/`applyPreset` on the resolved `shape`. The insert must keep both `id` and `repeat_of_plan_id`. The other three overlapping files merge cleanly.
+4. [minor] apps/api/src/modules/plans/routes.ts:528 (rev1 4) When a body has both a preset and a repeat, the preset's mode and shape beat the old Plan's, because the preset is applied first. Fix: apply the repeat first, or let the preset fill only what is still empty.
+5. [minor] apps/api/src/modules/plans/repeat.ts:243 (rev1 5) If the caller's `options` hold only the last winner, the code drops them without a word, and the Plan starts with no places. Fix: return a plain 400, or say in the response that the place was left out.
+6. [minor] apps/api/src/modules/plans/repeat.ts:185 (rev1 6) A shape D Plan cannot be repeated in one tap. The draft suggests no place, and a body without `options` gets 400. The contract test always sends `options`. Fix: for shape D, suggest the one place and use it when `options` is missing.
+7. [minor] apps/api/src/modules/plans/repeat.ts:240 (rev1 7) "The last winner is not the leader" holds only when the Plan is created. If a member pitches the old winner later, it can lead, because the engine's `lastWinnerPlaceId` penalty is not fed from `repeat_of_plan_id`. Fix: a follow-up part in `loop.ts`/`engine.ts`.
+8. [minor] apps/api/src/modules/plans/repeat.ts:285 (rev1 8) The K23 payload has no Plan to repeat. plg3n1's deep link is `tonightly://crew/<id>/new-plan`, and `listPlans` cannot filter by Crew. So the app must find the Crew's last finished Plan on its own. Fix: add the latest finished Plan's id to the payload, or name the route the app uses.
+9. [minor] apps/api/src/modules/plans/repeat.ts:278 (rev1 9) If the worker sweeps the timer late, the prompt still says "your usual day is tomorrow", even on the usual day or after it. Fix: if it is already the usual day or later in the Crew's zone, skip the send and still set next week's timer.
+10. [low] apps/api/src/modules/plans/repeat.ts:139 No index covers `plans.repeat_of_plan_id`, so every repeat and draft scans `plans` for live repeats while it holds the source row lock. Fix: a partial index `on plans (repeat_of_plan_id) where repeat_of_plan_id is not null` in a migration (outside this part's list).
+11. [low] packages/contracts/src/routes.ts:161 The edit dropped a space: `path: "/plans/:planId",access:`. Fix: put the space back.
+12. [low] packages/contracts/src/plans.ts:62 (rev1 11) The builder named the preset ids `dinner`, `drinks` and `picked`. Fix: Nilay confirms them before the apps build on them.
+13. [low] apps/api/src/modules/crews/routes.ts:131 (rev1 12, also line 122) Deleting a Crew leaves its weekly timer open. It is harmless, because the handler ignores a deleted Crew. Fix: call `scheduleWeeklyPrompt(tx, crewId, null)` there.
+14. [low] apps/api/src/modules/crews/routes.ts:4 (rev1 13) `crews/routes.ts` and `plans/repeat.ts` import each other. Fix: move `canInvite` to a small shared module.
+
+What is good: the goal is met and nothing extra was built. The SQL uses only columns that exist. A stranger gets 404 before any status is shown. The draft is built as the service but returns only what the member saw in the old Plan: place ids, people they may invite today, and no votes or pitchers. The K23 time rule holds across a clock change and passes its tests. There is no personal data in the fixtures, no secret, no hard-coded path and no workflow change. Nothing on `main` was touched.
+
+## Tests
+
+The setup and runs below were done in this session at the branch tip, e35c3567.
+- Setup:
+  - `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done.
+  - Built `huddle-engine` and `geo` with `tsc -p tsconfig.build.json`.
+  - Started `dockerd` and `scripts/db-start.sh` (the services the tests do not need were left out).
+  - Stopped the stack's auth, realtime and storage containers so the database could be copied, then ran `TEST_DB_FROM_TEMPLATE=1 bash apps/api/scripts/test-db.sh`: "Built tonightly_api_test as a copy of postgres".
+  - The session's environment sets `TEST_DATABASE_URL` to a port with no server, so each run set it to the local stack (127.0.0.1:54422).
+- `apps/api` `test/contract/plans-repeat.test.ts` (`TEST_DB_REUSE=1`, `timeout 900`): Test Files 1 passed (1), Tests 16 passed (16). Run twice in full, plus the same-time test alone once: all passed.
+- `apps/api` `test/plans-repeat-time.test.ts test/route-table.test.ts test/coverage.test.ts`: Test Files 3 passed (3), Tests 23 passed (23).
+- `packages/contracts` `test/plans-repeat.test.ts`: Test Files 1 passed (1), Tests 6 passed (6).
+- `pnpm --filter @tonightly/api --filter @tonightly/contracts typecheck`: both `tsc --noEmit` clean.
+- `eslint` on the 7 changed source files and 3 test files: clean.
+- Not run (not asked for): the full suite, `turbo` and GitHub Actions.
+
+Tests: pass
+Verdict: minors only

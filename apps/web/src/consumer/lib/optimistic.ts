@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * Optimistic writes and undo for the web app (FIX-SPEC pdes03): the twin of apps/mobile/src/shell/optimistic.ts,
  * with the same core and the same words. Client components only.
  *
- *   const { run, toastProps } = useOptimistic(patch, call, { key, undo });
+ *   const { run, toastProps } = useOptimistic(patch, call, { key, undo? });
  *   ...
  *   {toastProps ? <Toast {...toastProps} /> : null}     // Toast from @tonightly/ui-web/v2
  *
@@ -15,8 +15,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * - `undo`: the page changes at once, the toast offers Undo for 6 seconds (10 for calling a plan off), and the call is
  *   made only when the window closes. Undo in the window means no call. Leaving the page does not cancel it: the call
  *   is still made, once, when the window closes.
- * - `key`: a late failure of an older write never overwrites a newer one; if the newest fails, the value goes back to
- *   the last one the server confirmed.
+ * - `key` (required): every caller names which writes are to the same value. Writes with the same key are to the same
+ *   value, so a late failure of an older write never overwrites a newer one; if the newest fails, the value goes back
+ *   to the last one the server confirmed. A page with one value (a plan's RSVP) passes `() => "rsvp"`; a list passes
+ *   the item's id. Leaving it out is a type error, because two writes to the same value would look unrelated.
  * Not for payments, cancelling a confirmed booking or deleting the account.
  */
 
@@ -31,7 +33,7 @@ export const REVERT_FADE_MS = 180;
 export type Patch<A> = (arg: A) => () => void;
 export type Call<A> = (arg: A) => Promise<unknown>;
 export type OptimisticOptions<A> = {
-  key?: (arg: A) => string;
+  key: (arg: A) => string;
   undo?: { text: string | ((arg: A) => string); ms?: number };
 };
 export type ToastState = { id: number; text: string; action: string; onAction: () => void; icon: "check-circle" | "warning-circle"; kind: "undo" | "failed" };
@@ -41,9 +43,8 @@ export type Controller<A> = { run: (arg: A) => void; attach: () => void; detach:
 type Op<A = unknown> = { arg: A; revert: () => void; state: "pending" | "ok" | "failed" };
 
 /** The framework-free core: the hook wraps it, and tests drive it directly. */
-export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () => OptimisticOptions<A> | undefined, sink: Sink): Controller<A> {
+export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () => OptimisticOptions<A>, sink: Sink): Controller<A> {
   const chains = new Map<string, Op<A>[]>();
-  let runs = 0;
   let attached = true;
   let toastId = 0;
   let shown: ToastState | null = null;
@@ -56,8 +57,8 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
   const clearIf = (id: number) => {
     if (shown?.id === id) show(null);
   };
-  // No `key`: every write is its own chain, so two taps on different things never touch each other.
-  const keyOf = (arg: A) => options()?.key?.(arg) ?? `#${++runs}`;
+  // Writes with the same key are one chain; writes with different keys never touch each other.
+  const keyOf = (arg: A) => options().key(arg);
 
   function begin(arg: A): { op: Op<A>; key: string } {
     const key = keyOf(arg);
@@ -110,7 +111,7 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
   function run(arg: A) {
     const opts = options();
     const { op, key } = begin(arg);
-    if (!opts?.undo) {
+    if (!opts.undo) {
       send(arg, key, op);
       return;
     }
@@ -160,7 +161,7 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
 /** Props for the kit Toast from @tonightly/ui-web/v2. */
 export type OptimisticToastProps = { children: string; action: string; onAction: () => void; icon: ToastState["icon"]; duration: number; onDismiss: () => void };
 
-export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options?: OptimisticOptions<A>) {
+export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options: OptimisticOptions<A>) {
   const [toast, setToast] = useState<ToastState | null>(null);
   // The newest patch, call and options, read when a write runs (never while drawing).
   const latest = useRef({ patch, call, options });

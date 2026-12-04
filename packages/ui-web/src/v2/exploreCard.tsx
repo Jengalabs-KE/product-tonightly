@@ -255,13 +255,18 @@ export function ExploreCard(props: ExploreCardProps) {
     (want === "more" ? moreRef.current : undoRef.current)?.focus();
   });
   const goneRef = useRef<HTMLDivElement>(null);
+  /** True while Undo has keyboard focus; a blur from the button being removed does not count. */
+  const undoHadFocus = useRef(false);
   const toldState = notForMe.state === "told";
   useEffect(() => {
-    // The Undo button leaves when its time ends; focus that was on it moves to the "Hidden." row, not to the page top.
+    // The Undo button leaves when its time ends. Only if Undo itself had focus does it move to the "Hidden." row;
+    // it never scrolls the page. Focus anywhere else stays where it is.
     const el = goneRef.current;
-    if (toldState && el && (!document.activeElement || document.activeElement === document.body)) {
+    const hadFocus = undoHadFocus.current;
+    undoHadFocus.current = false;
+    if (toldState && el && hadFocus && (!document.activeElement || document.activeElement === document.body)) {
       el.tabIndex = -1;
-      el.focus();
+      el.focus({ preventScroll: true });
     }
   }, [toldState]);
   useEffect(() => {
@@ -293,7 +298,7 @@ export function ExploreCard(props: ExploreCardProps) {
       <div ref={goneRef} className="xc-card xc-gone" data-kind={kind} role="status">
         <Text variant="body" color="2">Hidden.</Text>
         {notForMe.state !== "told" ? (
-          <button ref={undoRef} type="button" className="xc-undo t-label" aria-label={`Undo, show ${title} again`} onClick={undo}>Undo</button>
+          <button ref={undoRef} type="button" className="xc-undo t-label" aria-label={`Undo, show ${title} again`} onClick={undo} onFocus={() => { undoHadFocus.current = true; }} onBlur={(e) => { if (e.currentTarget.isConnected) undoHadFocus.current = false; }}>Undo</button>
         ) : null}
       </div>
     );

@@ -39,8 +39,26 @@ tip was not tested here.
 ## (c) oracle/plg3k
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 54417f2e | `TEST_DB_NAME=pdbgate13_api bash apps/api/scripts/test-db.sh` | pass | 62 migrations applied (includes `20261210120000_plg3k_01_organiser_note.sql`) |
+| 54417f2e | `VENDOR_DB=tonightly_b27_pdbgate13 bash services/vendor-import/bin/test-db.sh` | pass | 62 migrations applied |
+| 54417f2e | `... services/vendor-import/bin/test-db.sh pgtap` | pass | 29 files, 3475 ok, 0 not ok, 0 errors |
+| 54417f2e | pgTAP `plg3k_organiser_note_test.sql` (new) | pass | 48 ok, 0 not ok, 0 errors |
+| 54417f2e | pgTAP `001_coverage_test.sql` (changed) | pass | 1541 ok, 0 not ok, 0 errors |
+| 54417f2e | `npx vitest run test/contract/plans-cant.test.ts` | **fail** | 1 file; 2 failed, 16 passed (18) |
 
-Notes: not run yet.
+Notes: the vitest list matches the branch diff. Both pgTAP files use `no_plan()`, so the counts above are the
+`ok` lines. The 2 vitest failures were the same on two runs (not flaky):
+1. "a guest's Can't > Remove takes the place out; Keep puts the line on the decided card" (`plans-cant.test.ts:178`):
+   `expected 'Test Place 0a2081 won. 2 of 4 said In…' to match / kept this place although 1 person said they can't\./`;
+   received "… Someone kept this place although 2 people said they can't."
+2. "a removed place is gone for everyone else > a kept place, a guest-only flag and the floor of 2 stay listed and
+   votable" (`plans-cant.test.ts:281`): `expected { …(3) } to match object { removed: false }`; got `removed: true`
+   for the organiser's Can't on place C.
+
+Branch-caused: `plans-cant.test.ts` is new on this branch, so there is no base run on main. Not on main.
+The tip has moved to 3f0d6ea2. Its fix2 (06c4a0e0, "order removals by first member Can't or the organiser's Remove")
+changes `huddle-engine/src/v2/decide.ts`, `plans/loop.ts` and this test. It changes failure 1's expected text to
+"2 people" (members plus guests). I only read that diff; I did not run the tip, so it is not proven to pass.
 
 ## (d) oracle/pbp23s
 | commit SHA | command | pass/fail | counts |

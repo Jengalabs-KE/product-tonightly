@@ -19,6 +19,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .tn-root *, .tn-root *::before, .tn-root *::after { animation: none !important; transition: none !important; }
+  /* The button spinner still appears after 300 ms, as a still ring (no spin). Three classes beat .tn-root * above. */
+  .tn-root .tn-btn .tn-spinner { animation: tn-show 0s linear 300ms forwards !important; }
 }
 .tn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

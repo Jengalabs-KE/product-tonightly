@@ -21,7 +21,7 @@ for this step. All work is committed only; the orchestrator reads the folder.
 | step | command (database) | result | counts | first failures | start (EAT) |
 |---|---|---|---|---|---|
 | 3 | `TEST_DB_NAME=<name> bash apps/api/scripts/test-db.sh` for pdbgate9_tap, pdbgate9_api, pdbgate9_ask, pdbgate9_admin | pass | 4 databases, 59 migrations each (expected 59): `Built pdbgate9_tap from 59 migrations.` `Built pdbgate9_api from 59 migrations.` `Built pdbgate9_ask from 59 migrations.` `Built pdbgate9_admin from 59 migrations.` | none | 11:21 |
-| 4 | supabase test db (pdbgate9_tap) | not run yet | | | |
+| 4 | `node_modules/.bin/supabase test db --remote=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate9_tap` | pass | `Target: custom Postgres (127.0.0.1:54422)`; `Files=27, Tests=3038`, `All tests successful.` `Result: PASS` (gate 8: 27 files, 3038) | none (one harmless NOTICE in 005: `b27_purge_touched` already exists) | 11:22 |
 | 5a | apps/api vitest run (pdbgate9_api, reuse) | not run yet | | | |
 | 5b | apps/api vitest run again (pdbgate9_api, same database) | not run yet | | | |
 | 5c | ask module vitest config (pdbgate9_ask) | not run yet | | | |

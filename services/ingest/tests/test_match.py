@@ -288,6 +288,57 @@ def test_website_is_keyed_on_its_host_only():
     assert r.counts()["matched"] == 0
 
 
+def test_pages_on_one_platform_host_share_no_contact():
+    from tonightly_ingest.match import shared_contact
+
+    pairs = [
+        ("https://x.com/venue_one", "https://x.com/venue_two"),
+        ("https://www.tiktok.com/@one", "https://vm.tiktok.com/two"),
+        ("https://www.booking.com/hotel/ke/one.html", "https://booking.com/hotel/ke/two.html"),
+        ("https://www.tripadvisor.com/Restaurant-one", "https://m.tripadvisor.com/Restaurant-two"),
+        ("https://bit.ly/one", "https://bit.ly/two"),
+        ("https://maps.app.goo.gl/one", "https://maps.app.goo.gl/two"),
+        ("https://t.me/one", "https://t.me/two"),
+    ]
+    for wa, wb in pairs:
+        assert not shared_contact(om(1, "A", website=wa), ov("o", "B", website=wb)), wa
+
+
+def test_own_domain_still_counts_as_shared_contact():
+    from tonightly_ingest.match import shared_contact
+
+    assert shared_contact(om(1, "A", website="https://www.fixturegrill.co.ke/a"),
+                          ov("o", "A", website="http://fixturegrill.co.ke/"))
+
+
+def test_wa_me_counts_only_when_the_numbers_are_the_same():
+    from tonightly_ingest.match import shared_contact
+
+    a = om(1, "A", website="https://wa.me/254711000001")
+    assert shared_contact(a, ov("o", "A", website="wa.me/254711000001"))
+    assert shared_contact(a, ov("o", "A", phone="+254 711 000 001"))
+    assert not shared_contact(a, ov("o", "A", website="https://wa.me/254722000002"))
+
+
+def test_email_in_website_field_gives_no_site_key():
+    from tonightly_ingest.match import _site_key, shared_contact
+
+    for value in ("info@gmail.com", "mailto:info@fixturegrill.co.ke", "hello@fixturegrill.co.ke"):
+        assert _site_key(value) is None, value
+    assert not shared_contact(om(1, "A", website="info@gmail.com"), ov("o", "B", website="other@gmail.com"))
+
+
+def test_platform_host_is_not_proof_for_a_lone_probe_venue():
+    """OSM Pizza Inn on wa.me and two Pizza Inns near it: review, not a merge."""
+    r = match(
+        [om(1, "Pizza Inn", category="food", website="https://wa.me/254711000001")],
+        [ov("o1", "Pizza Inn", 0.0007, category="food", website="https://wa.me/254722000002"),
+         ov("o2", "Pizza Inn", 0.0009, category="food")],
+    )
+    assert r.counts()["matched"] == 0
+    assert r.unsure and r.unsure[0].reason == "two_candidates"
+
+
 def test_numbered_branch_is_not_a_spelling_variant():
     """"Java House" and "Java House 2" are two branches: a shared unique phone does not merge them."""
     r = match(
@@ -319,7 +370,7 @@ def test_grid_finds_every_venue_within_the_radius_at_any_latitude():
 
     from tonightly_ingest.match import SEARCH_RADIUS_M, _Grid, distance_m
 
-    rng = random.Random(7)
+    rng = random.Random(7)  # noqa: S311
     for lat0 in (-1.28, 35.0, 60.0, 78.0, -64.0):
         venues = [Venue(f"v{i}", "x", 10.0 + rng.uniform(-0.05, 0.05), lat0 + rng.uniform(-0.03, 0.03), "food")
                   for i in range(1500)]

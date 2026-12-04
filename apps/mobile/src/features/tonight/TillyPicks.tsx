@@ -18,6 +18,7 @@ import { WhereSheet } from "../explore/components/LocationParts";
 import { useHubLocation } from "../explore/hub/location";
 import { useAsync, useWho } from "../explore/hub/useHub";
 import { fixturePicksPort } from "./picks/fixture";
+import { picksFixtureAllowed } from "./picks/fixtureGate";
 import { cardHref, cardKey, type PicksAudience } from "./picks/model";
 import { PicksWhy } from "./picks/PicksWhy";
 import { usePicksPortOverride, type PicksCard, type PicksPort, type PicksReply, type PicksRequest } from "./picks/port";
@@ -43,7 +44,8 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
   const router = useRouter();
   const analytics = useAnalytics();
   const override = usePicksPortOverride();
-  const port = useMemo(() => given ?? override ?? fixturePicksPort(), [given, override]);
+  // No port given: the fixture only in a dev build or with the explicit fixture flag. Otherwise no shelf.
+  const port = useMemo(() => given ?? override ?? (picksFixtureAllowed() ? fixturePicksPort() : null), [given, override]);
   const loc = useHubLocation();
   const personalisation = usePersonalisation();
   const who = useWho();
@@ -55,7 +57,9 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
   // the port is told only when the 5 seconds end. If the shelf goes away first, the choice stands.
   const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<string>>(new Set());
   const timers = useRef(new Map<string, { card: PicksCard; timer: ReturnType<typeof setTimeout> }>());
-  const tell = (card: PicksCard) => void Promise.resolve(port.notForMe?.({ kind: card.kind, id: card.id })).catch(() => undefined);
+  // Cards the port has been told about: drawn as "Hidden." with no Undo (the choice can no longer be taken back).
+  const [toldKeys, setToldKeys] = useState<ReadonlySet<string>>(new Set());
+  const tell = (card: PicksCard) => void Promise.resolve(port?.notForMe?.({ kind: card.kind, id: card.id })).catch(() => undefined);
   const tellRef = useRef(tell);
   useEffect(() => {
     tellRef.current = tell;
@@ -74,7 +78,14 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
     const key = cardKey(card);
     if (timers.current.has(key)) return;
     setHiddenKeys((s) => new Set(s).add(key));
-    timers.current.set(key, { card, timer: setTimeout(() => { timers.current.delete(key); tell(card); }, UNDO_MS) });
+    timers.current.set(key, {
+      card,
+      timer: setTimeout(() => {
+        timers.current.delete(key);
+        tell(card);
+        setToldKeys((s) => new Set(s).add(key));
+      }, UNDO_MS),
+    });
   };
   const undoHide = (card: PicksCard) => {
     const key = cardKey(card);
@@ -93,7 +104,8 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
     [loc.state],
   );
   const known = loc.state.kind !== "loading" && personalisation !== "loading";
-  const data = useAsync<PicksReply>(known ? `${who}:picks:${JSON.stringify(request)}` : null, () => port.load(request));
+  // The personalisation answer is part of the key: when it changes (a withdrawal in Settings), the reply is asked again.
+  const data = useAsync<PicksReply>(known && port ? `${who}:${personalisation}:picks:${JSON.stringify(request)}` : null, () => port!.load(request));
 
   const reply = data.data;
   // Personal lines need the person's own yes AND the reply saying it was personalised: either one off means off.
@@ -102,6 +114,7 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
   const audience: PicksAudience = { personalised, locationOn };
   const state = data.status === "error" && !reply ? "error" : !reply ? "loading" : reply.cards.length ? "ready" : "empty";
 
+  if (!port) return null;
   return (
     <>
       <TillyPicksView
@@ -121,6 +134,7 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
         onWhy={setWhyCard}
         onNotForMe={tell}
         hiddenKeys={hiddenKeys}
+        toldKeys={toldKeys}
         onUndo={undoHide}
         onPickArea={() => setAreaOpen(true)}
       />

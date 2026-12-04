@@ -31,6 +31,8 @@ export type TillyPicksViewProps = {
   /** Cards already hidden from outside the card (the Why sheet): drawn as "Hidden. Undo". */
   hiddenKeys?: ReadonlySet<string>;
   onUndo?: (card: PicksCard) => void;
+  /** Hidden cards the port has been told about: drawn as "Hidden." with no Undo. */
+  toldKeys?: ReadonlySet<string>;
   onPickArea?: () => void;
 };
 
@@ -48,7 +50,8 @@ function TillyLine({ text }: { text: string }) {
   );
 }
 
-export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], personalised = false, locationOn = false, onSeeMore, onOpen, onWhy, onNotForMe, hiddenKeys, onUndo, onPickArea }: TillyPicksViewProps) {
+export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], personalised = false, locationOn = false, onSeeMore, onOpen, onWhy, onNotForMe, hiddenKeys, onUndo, toldKeys, onPickArea }: TillyPicksViewProps) {
+  const c = useTheme().colors;
   // The shelf is hidden when it cannot load (spec 2.5): no error box on Today.
   if (state === "error") return null;
   const title = shelfTitle(shelfPhase(now), where);
@@ -74,6 +77,12 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: tokens.space[3], paddingHorizontal: PAGE }} testID="picks-shelf">
             {cards.map((card, i) => (
               <View key={cardKey(card)} style={{ width: PICK_CARD_WIDTH }}>
+                {toldKeys?.has(cardKey(card)) ? (
+                  <View testID="xc" role="status" aria-live="polite"
+                    style={{ flexDirection: "row", alignItems: "center", minHeight: tokens.space["cell-min"], paddingHorizontal: tokens.space[4], borderRadius: tokens.radius.md, backgroundColor: c.fill }}>
+                    <Text variant="body" color="text-2">Hidden.</Text>
+                  </View>
+                ) : (
                 <ExploreCard
                   {...cardProps(card, audience)}
                   onPress={onOpen && cardHref(card) ? () => onOpen(card, i) : undefined}
@@ -82,6 +91,7 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
                   onUndo={onUndo ? () => onUndo(card) : undefined}
                   hidden={hiddenKeys?.has(cardKey(card))}
                 />
+                )}
               </View>
             ))}
           </ScrollView>

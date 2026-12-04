@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeClient, sessionClient } from "@/src/shell/api";
@@ -21,8 +22,35 @@ import { RefreshProvider } from "../../explore/hub/refresh";
 import { TillyPicks, TillyPicksView, type TillyPicksViewProps } from "../TillyPicks";
 import { FIXTURE_CARDS, fixturePicksPort, type FixtureOptions } from "../picks/fixture";
 import { cardHref, metaLine } from "../picks/model";
+import { picksFixtureAllowed } from "../picks/fixtureGate";
 import { PicksPortProvider } from "../picks/port";
 import { NOT_PERSONALISED_LINE, nearText, shelfPhase, shelfTitle, tillyLineText } from "../picks/titles";
+
+// A router whose focus can be fired by the test: Today is a tab that stays mounted, so "coming back" is a focus.
+const focus = vi.hoisted(() => ({ fns: new Set<() => void | (() => void)>() }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router } = await import("@/src/shell/__tests__/setup");
+  return {
+    router,
+    useRouter: () => router,
+    useFocusEffect: (fn: () => void | (() => void)) => {
+      React.useEffect(() => {
+        focus.fns.add(fn);
+        const off = fn();
+        return () => {
+          focus.fns.delete(fn);
+          if (typeof off === "function") off();
+        };
+      }, [fn]);
+    },
+    usePathname: () => "/",
+    Redirect: ({ href }: { href: string }) => `redirect:${href}`,
+    Stack: Object.assign(() => null, { Screen: () => null }),
+    Tabs: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+const refocus = () => act(() => void [...focus.fns].forEach((fn) => fn()));
 
 /** City time is UTC+3: 17:00 in Nairobi is 14:00 UTC. */
 const nairobi = (hhmm: string, date = "2026-12-04") => new Date(`${date}T${hhmm}:00+03:00`);
@@ -509,4 +537,124 @@ describe("how it is built", () => {
     expect(FIXTURE_CARDS.every((c) => c.photo === null || c.photo.startsWith("https://images.unsplash.com/"))).toBe(true);
     expect(FIXTURE_CARDS.every((c) => c.sources.length > 0)).toBe(true);
   });
+});
+
+// ---------------------------------------------------------------- review round 1, findings 2, 3 and 4
+
+describe("no port given: the made-up picks never reach a release build (finding 2)", () => {
+  const FLAG = "EXPO_PUBLIC_PICKS_FIXTURE";
+  afterEach(() => {
+    delete process.env[FLAG];
+  });
+
+  it("a release-mode mount with no port draws no shelf and no made-up venue, rating or friend line", async () => {
+    delete process.env[FLAG];
+    const s = await shell({ personalisation: true });
+    const { container } = render(s.wrap(<TillyPicks />));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(screen.queryByTestId("tilly-picks")).toBeNull();
+    expect(screen.queryByTestId("xc")).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/Verified|Rated|ratings|friends are going|Lantern|Three for tonight/);
+  });
+
+  it("a dev build, or the explicit fixture flag, still draws the fixture", async () => {
+    expect(picksFixtureAllowed(true)).toBe(true);
+    expect(picksFixtureAllowed(false)).toBe(false);
+    process.env[FLAG] = "1";
+    expect(picksFixtureAllowed(false)).toBe(true);
+    const s = await shell({ personalisation: true });
+    render(s.wrap(<TillyPicks />));
+    await screen.findByText(/for tonight/);
+    expect(screen.getAllByTestId("xc")).toHaveLength(3);
+  });
+
+  it("with a port given, the shelf draws in release mode", async () => {
+    delete process.env[FLAG];
+    const s = await shell({ personalisation: true });
+    shelf(s);
+    await screen.findByText("Three for tonight, in Nairobi");
+    expect(screen.getAllByTestId("xc")).toHaveLength(3);
+  });
+});
+
+describe("the personalisation answer is read again (finding 3)", () => {
+  const PERSONAL = /rooftop bars you saved/;
+
+  it("yes, personal reason shows, withdrawn in Settings, refocus: the personal reason is gone and the line says so", async () => {
+    const s = await shell({ personalisation: true });
+    const port = shelf(s);
+    await screen.findByText(PERSONAL, { exact: false });
+    expect(port.requests).toHaveLength(1);
+    await s.deps.api.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "v1", surface: "ios.test" } } as never);
+    refocus();
+    await screen.findByText(NOT_PERSONALISED_LINE);
+    expect(screen.queryByText(PERSONAL, { exact: false })).toBeNull();
+    expect(screen.queryByText(/friends are going/)).toBeNull();
+    // The reply was asked for again, with the answer in the key.
+    expect(port.requests.length).toBeGreaterThan(1);
+  });
+
+  it("the same when the app comes to the front (AppState active)", async () => {
+    const handlers: Array<(s: string) => void> = [];
+    const spy = vi.spyOn(AppState, "addEventListener").mockImplementation(((_t: string, h: (s: string) => void) => {
+      handlers.push(h);
+      return { remove: () => void handlers.splice(handlers.indexOf(h), 1) };
+    }) as never);
+    try {
+      const s = await shell({ personalisation: true });
+      shelf(s);
+      await screen.findByText(PERSONAL, { exact: false });
+      await s.deps.api.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "v1", surface: "ios.test" } } as never);
+      act(() => void handlers.forEach((h) => h("active")));
+      await screen.findByText(NOT_PERSONALISED_LINE);
+      expect(screen.queryByText(PERSONAL, { exact: false })).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("turning personalisation on is picked up on refocus", async () => {
+    const s = await shell({ personalisation: undefined });
+    shelf(s);
+    await screen.findByText(NOT_PERSONALISED_LINE);
+    expect(screen.queryByText(PERSONAL, { exact: false })).toBeNull();
+    await s.deps.api.call("recordConsent", { body: { type: "personalisation", granted: true, wordingVersion: "v1", surface: "ios.test" } } as never);
+    refocus();
+    await screen.findByText(PERSONAL, { exact: false });
+    expect(screen.queryByText(NOT_PERSONALISED_LINE)).toBeNull();
+  });
+});
+
+describe("Not for me from the Why sheet (finding 4)", () => {
+  async function hideFirstFromSheet() {
+    const s = await shell({ personalisation: true });
+    const port = shelf(s);
+    await screen.findByText("Three for tonight, in Nairobi");
+    fireEvent.click(within(screen.getAllByTestId("xc")[0]!).getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Why this?" }));
+    const sheet = await screen.findByRole("dialog", { name: "Why Tilly showed this" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Not for me" }));
+    await waitFor(() => expect(within(screen.getAllByTestId("xc")[0]!).getByText("Hidden.")).toBeTruthy());
+    return port;
+  }
+
+  it("Undo inside 5 seconds restores the card and the port is not told", async () => {
+    const port = await hideFirstFromSheet();
+    expect(screen.getAllByRole("button", { name: /^Undo/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await waitFor(() => expect(screen.getByText("Rooftop grill · Westlands · KSh 1,800 a head")).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 5500));
+    expect(port.hidden).toEqual([]);
+    expect(screen.queryByText("Hidden.")).toBeNull();
+  }, 15000);
+
+  it("after 5 seconds the port is told once and no Undo shows", async () => {
+    const port = await hideFirstFromSheet();
+    await waitFor(() => expect(port.hidden).toEqual(["place:fx-lantern-house"]), { timeout: 8000 });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull());
+    expect(within(screen.getAllByTestId("xc")[0]!).getByText("Hidden.")).toBeTruthy();
+    // Nothing later tells the port a second time.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(port.hidden).toHaveLength(1);
+  }, 15000);
 });

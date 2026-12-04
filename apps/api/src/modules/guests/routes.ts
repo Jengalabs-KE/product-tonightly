@@ -12,11 +12,8 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-<<<<<<< HEAD
 import { markHappened, nightHasOpened } from "../plans/happened";
-=======
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
->>>>>>> origin/main
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");

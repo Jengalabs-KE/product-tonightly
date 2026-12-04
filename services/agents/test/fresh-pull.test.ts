@@ -434,3 +434,89 @@ describe('judgePage', () => {
     expect(judgePage(p('Tonight: this event has been cancelled.'), { links: [TICKETS] })).toMatchObject({ status: 'ended', why: 'cancelled' });
   });
 });
+
+describe('judgePage: round 1 fixes', () => {
+  const p = (markdown: string, title = 'Jazz at Dusk'): ExtractedPage => ({ url: TICKETS, title, markdown, fetchedAt: '2026-12-05T09:00:00Z', sourceType: 'ticketing' });
+
+  // major 1
+  it.each(['Sales ended.', 'Online sales closed.', 'Registration closed.', 'Last week the event ended with a jam.'])(
+    'a live event stays when the page says "%s"',
+    (line) => {
+      expect(judgePage(p(`Jazz at Dusk\n${line}`), jazz).status).toBe('still_on');
+    },
+  );
+  it('"this event has ended" still counts', () => {
+    expect(judgePage(p('Jazz at Dusk\nThis event has ended.'), jazz)).toMatchObject({ status: 'ended', why: 'over' });
+  });
+
+  // major 2 (no filler, no 3 JSON-LD events)
+  it('an adjacent cancelled listing does not take this event out', () => {
+    const md = 'Jazz at Dusk - Sat 18:00\nGospel Brunch - Sun 11:00. This event has been cancelled.';
+    expect(judgePage(p(md, "What's on in Nairobi"), jazz).status).toBe('still_on');
+    expect(judgePage(p(md.replace('\n', '. '), "What's on in Nairobi"), jazz).status).toBe('still_on');
+  });
+  it('a notice at the top about another event does not take this event out', () => {
+    const md = 'Notice: Saturday Blankets and Wine has been cancelled\nJazz at Dusk - Sat 18:00\nRooftop Beats - Sun 20:00';
+    expect(judgePage(p(md, "What's on in Nairobi"), jazz).status).toBe('still_on');
+  });
+  it('on a listing, its own cancelled block still counts', () => {
+    expect(judgePage(p('Gospel Brunch - Sun 11:00\nJazz at Dusk\nThis event has been cancelled.', "What's on"), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+    expect(judgePage(p('Jazz at Dusk - Sat 18:00. This event has been cancelled.\nGospel Brunch - Sun 11:00', "What's on"), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+
+  // major 3
+  it('a place or thing to do is never ended or sold out from page text', () => {
+    const place: StoredItem = { title: 'Blue Door Bar', links: [TICKETS] };
+    const md = 'Blue Door Bar\nOur New Year party has been cancelled. We are open as usual.\nTickets sold out.';
+    for (const kind of ['place', 'activity'] as const) {
+      expect(judgePage(p(md, 'Blue Door Bar'), place, kind).status).toBe('still_on');
+    }
+    expect(judgePage(p(md, 'Blue Door Bar'), place, 'event').status).toBe('ended');
+  });
+  it('applyFresh keeps a place even if a result says ended', () => {
+    const placeCard = card({ kind: 'place', id: 'pl_1', title: 'Blue Door Bar' });
+    const out = applyFresh(reply([placeCard]), [{ kind: 'place', id: 'pl_1', status: 'ended', why: 'cancelled', cached: false }]);
+    expect(out.reply.cards).toHaveLength(1);
+    expect(out.removed).toEqual([]);
+  });
+  it('a place page with a cancelled event on it stays in the answer (end to end)', async () => {
+    const { pull } = setup(
+      { [ROBOTS]: robots(), [TICKETS]: html(page('Blue Door Bar', '<p>Our New Year party has been cancelled. We are open as usual.</p>')) },
+      { 'place:pl_1': { title: 'Blue Door Bar', links: [TICKETS] } },
+    );
+    const r = await pull.check([{ kind: 'place', id: 'pl_1' }]);
+    expect(r[0]!.status).toBe('still_on');
+  });
+
+  // major 4
+  it.each([
+    'This event has been cancelled and all tickets will be refunded.',
+    'Sadly Jazz at Dusk has been cancelled; refunds will be sent by M-Pesa.',
+    'Jazz at Dusk was cancelled when the venue flooded.',
+  ])('a real cancellation is counted: %s', (line) => {
+    expect(judgePage(p(`Jazz at Dusk\n${line}`), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+  it.each([
+    'Refunds are given if the event is cancelled.',
+    'In case of rain, the event will be cancelled.',
+    'Should the show be cancelled, refunds follow.',
+    'Refund policy: cancelled events are refunded in 7 days.',
+  ])('a hedged line is still not counted: %s', (line) => {
+    expect(judgePage(p(`Jazz at Dusk\n${line}`), jazz).status).toBe('still_on');
+  });
+
+  // major 5
+  it('an unchanged start written with no offset, or as a date only, is not a change', () => {
+    for (const startDate of ['2026-12-05T18:00', '2026-12-05T18:00:00', '2026-12-05']) {
+      const ld = `type=MusicEvent; name=Jazz at Dusk; startDate=${startDate}`;
+      expect(judgePage(p(`${ld}\nJazz at Dusk`), jazz).status, startDate).toBe('still_on');
+    }
+  });
+  it('a real move is still a change, with or without an offset, and a different date', () => {
+    for (const startDate of ['2026-12-05T20:00', '2026-12-05T20:00:00+03:00', '2026-12-06']) {
+      const ld = `type=MusicEvent; name=Jazz at Dusk; startDate=${startDate}`;
+      const j = judgePage(p(`${ld}\nJazz at Dusk`), jazz);
+      expect(j, startDate).toMatchObject({ status: 'changed', changed: [{ field: 'start', now: startDate }] });
+    }
+  });
+});

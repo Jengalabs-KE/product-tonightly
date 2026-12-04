@@ -230,41 +230,111 @@ function ldEvents(markdown: string): LdEvent[] {
   return out;
 }
 
-const HEDGE = /\b(if|in case|should|unless|whether|when|will be|may be|might|policy|policies|terms|refunds?|free cancell?ation|cancell?ation (fee|policy|terms)|selling fast|almost|nearly|will sell|sell out|last (year|time|edition|show)|previous|past editions?)\b/i;
+/** Words that make a statement conditional or a policy. Only the part of a clause before the cancel word is checked. */
+const HEDGE = /\b(if|in case|should|unless|whether|when|will be|may be|might|policy|policies|terms|refunds?|free cancell?ation|cancell?ation (fee|policy|terms)|selling fast|almost|nearly|will sell|sell out)\b/i;
+/** Words about another time: they make the whole sentence not about tonight. */
+const OTHER_TIME = /\b(last (year|week|month|night|weekend|season|time|edition|show)|previous|past editions?)\b/i;
+/** A clause that opens a condition ("If it rains, ..."): it also covers the clauses after it. */
+const CONDITION_OPENER = /^\W*(if|in case|should|unless|whether)\b/i;
 const NEGATED = /\b(not|never|no longer|isn'?t|wasn'?t|hasn'?t|haven'?t|aren'?t|n'?t)\b[^.]{0,25}\b(cancell?ed|called off|sold[\s-]?out|postponed|ended)\b/i;
 const PARTIAL = /\b(early[\s-]?bird|tier|category|vip|general admission|phase|batch|release|table|tables|section|row|seats?)\b/i;
+/** A sentence that points back at "the event" without naming it. */
+const ANAPHORIC = /\b(this|the|that) (event|show|party|night|gig|concert|festival)\b|^\W*it\b/i;
 
 function sentences(text: string): string[] {
   return text.split(/[.!?\n]+/).map((s) => s.trim()).filter(Boolean);
 }
 
-/** A sentence that says it plainly, not one that talks about "if it is cancelled" or last year's sell-out. */
+/**
+ * A sentence that says it plainly, not one that talks about "if it is cancelled", a refund policy or last
+ * year's sell-out. The hedge looks only at the clause before the cancel word, so "has been cancelled and
+ * all tickets will be refunded" counts. Clauses split on `;`, `,` and " and ".
+ */
 function states(sentence: string, re: RegExp): boolean {
-  return re.test(sentence) && !HEDGE.test(sentence) && !NEGATED.test(sentence);
+  if (OTHER_TIME.test(sentence)) return false;
+  let conditional = false;
+  for (const clause of sentence.split(/\s*[;,]\s*|\s+and\s+/i)) {
+    const m = re.exec(clause);
+    if (m && !conditional && !HEDGE.test(clause.slice(0, m.index)) && !NEGATED.test(clause)) return true;
+    if (!m && CONDITION_OPENER.test(clause)) conditional = true;
+  }
+  return false;
 }
 
 const CANCELLED = /\b(cancell?ed|called off)\b/i;
 const POSTPONED = /\bpostponed\b/i;
 const SOLD_OUT = /\bsold[\s-]?out\b/i;
-const OVER = /\b((this|the) event|event|show|sales?|registration)\s+(has\s+)?(ended|finished|closed|is over)\b|\bthis event has (passed|already (happened|taken place|ended))\b|\bpast event\b/i;
+/** "Sales ended" and "registration closed" are not here: sales can stop while the event goes ahead. */
+const OVER = /\b(this event|the event|this show)\s+(has\s+)?(ended|finished|is over)\b|\bthis event has (passed|already (happened|taken place|ended))\b|\bpast event\b/i;
 
-/** The parts of the page that are about this item: its title, and the text around where it is named. */
-function scopeOf(page: ExtractedPage, stored: StoredItem, multiEvent: boolean): string {
-  const body = page.markdown;
-  const head = `${page.title}\n${multiEvent ? '' : body.slice(0, 600)}`;
-  if (!stored.title) return multiEvent ? page.title : `${head}\n${body}`;
+/** Whole words of `title` inside `text` (both normalised). */
+function names(text: string, titleNorm: string): boolean {
+  return !!titleNorm && ` ${norm(text)} `.includes(` ${titleNorm} `);
+}
+
+/**
+ * The sentences that are about this item. When the page is this event's own page (its title names the
+ * item and no other event is in its structured data), the whole page counts. Otherwise (a listing, a
+ * news round-up, a page that names other events) only these count: a sentence that names the stored
+ * title; the sentence right after it when that one points back ("This event has been cancelled");
+ * and the line after a line that is only the title (its own block). The page head and the neighbouring
+ * listings are ignored.
+ */
+function scopeOf(page: ExtractedPage, stored: StoredItem, whole: boolean, multiEvent: boolean): string[] {
+  const lines = page.markdown
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/^type=/.test(l) && l !== 'Structured data on the page:');
+  if (!stored.title) return multiEvent ? sentences(page.title) : [page.title, ...lines].flatMap(sentences);
+  if (whole) return [page.title, ...lines].flatMap(sentences);
   const t = norm(stored.title);
-  const lower = body.toLowerCase();
-  const parts = [head];
-  let from = 0;
-  for (let n = 0; n < 3; n++) {
-    const i = lower.indexOf(stored.title.toLowerCase(), from);
-    if (i < 0) break;
-    parts.push(body.slice(Math.max(0, i - 300), i + stored.title.length + 300));
-    from = i + stored.title.length;
-  }
-  if (parts.length === 1 && t) parts.push(multiEvent ? '' : body.slice(0, 2_000));
-  return parts.join('\n');
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    let prevNamed = false;
+    for (const s of sentences(line)) {
+      const named = names(s, t);
+      if (named || (prevNamed && ANAPHORIC.test(s))) out.push(s);
+      prevNamed = named;
+    }
+    if (norm(line) === t && lines[i + 1]) out.push(...sentences(lines[i + 1]!));
+  });
+  return out;
+}
+
+// ---------- the start time ----------
+
+interface Start {
+  /** The date as written, YYYY-MM-DD. */
+  date: string;
+  /** The instant, or undefined for a date with no time. */
+  ms?: number;
+  /** The offset as written ("Z", "+03:00"), if any. */
+  offset?: string;
+}
+
+function parseStart(raw: string, assumeOffset: string | undefined): Start | undefined {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(raw.trim());
+  if (!m) return undefined;
+  const date = m[1]!;
+  if (m[2] === undefined) return { date };
+  const offset = m[5] ? (m[5].toUpperCase() === 'Z' ? 'Z' : m[5].length === 5 ? `${m[5].slice(0, 3)}:${m[5].slice(3)}` : m[5]) : undefined;
+  const use = offset ?? assumeOffset ?? 'Z';
+  const ms = Date.parse(`${date}T${m[2]}:${m[3]}:${m[4] ?? '00'}${use}`);
+  return Number.isFinite(ms) ? { date, ms, offset } : undefined;
+}
+
+/**
+ * Has the start moved? A start with no offset is read in the offset of the stored start (the code has no
+ * city zone of its own; the stored start carries the city's offset). A date with no time is compared by
+ * date only, and a less precise value that agrees with the stored one is never a change.
+ */
+function startMoved(pageStart: string, storedStart: string): boolean {
+  const stored = parseStart(storedStart, undefined);
+  if (!stored) return false;
+  const page = parseStart(pageStart, stored.offset);
+  if (!page) return false;
+  if (page.ms === undefined || stored.ms === undefined) return page.date !== stored.date;
+  return page.ms !== stored.ms;
 }
 
 export type Judgement =
@@ -278,7 +348,7 @@ export type Judgement =
  * judged (`not_on_page`), and only plain statements count, so "refunds if the event is cancelled" is
  * not a cancellation. Order: ended, sold out, changed, still on.
  */
-export function judgePage(page: ExtractedPage, stored: StoredItem): Judgement {
+export function judgePage(page: ExtractedPage, stored: StoredItem, kind: ExploreKind = 'event'): Judgement {
   const pageNorm = norm(`${page.title} ${page.markdown}`);
   if (stored.title && !titleOnPage(stored.title, pageNorm)) return { status: 'could_not_read', skipped: 'not_on_page' };
 
@@ -291,21 +361,26 @@ export function judgePage(page: ExtractedPage, stored: StoredItem): Judgement {
       : undefined;
 
   const ld = mine?.status?.replace(/^https?:\/\/schema\.org\//, '');
-  if (ld === 'EventCancelled') return { status: 'ended', why: 'cancelled' };
-  if (ld === 'EventPostponed') return { status: 'ended', why: 'postponed' };
+  // Only an event can end or sell out from what its page says. A bar's home page may well say its
+  // New Year party is cancelled while the bar is open.
+  if (kind === 'event') {
+    if (ld === 'EventCancelled') return { status: 'ended', why: 'cancelled' };
+    if (ld === 'EventPostponed') return { status: 'ended', why: 'postponed' };
 
-  const lines = sentences(scopeOf(page, stored, multi));
-  if (lines.some((s) => states(s, CANCELLED))) return { status: 'ended', why: 'cancelled' };
-  if (lines.some((s) => states(s, POSTPONED))) return { status: 'ended', why: 'postponed' };
-  if (lines.some((s) => states(s, OVER))) return { status: 'ended', why: 'over' };
-  if (lines.some((s) => states(s, SOLD_OUT) && !PARTIAL.test(s))) return { status: 'sold_out' };
+    const titleNorm = stored.title ? norm(stored.title) : '';
+    const otherLd = events.filter((e) => e !== mine).length;
+    const whole = !!titleNorm && otherLd === 0 && names(page.title, titleNorm);
+    const lines = scopeOf(page, stored, whole, multi);
+    if (lines.some((s) => states(s, CANCELLED))) return { status: 'ended', why: 'cancelled' };
+    if (lines.some((s) => states(s, POSTPONED))) return { status: 'ended', why: 'postponed' };
+    if (lines.some((s) => states(s, OVER))) return { status: 'ended', why: 'over' };
+    if (lines.some((s) => states(s, SOLD_OUT) && !PARTIAL.test(s))) return { status: 'sold_out' };
+  }
 
   const changed: FreshChange[] = [];
   if (mine) {
-    if (mine.startDate && stored.start) {
-      const a = Date.parse(mine.startDate);
-      const b = Date.parse(stored.start);
-      if (Number.isFinite(a) && Number.isFinite(b) && a !== b) changed.push({ field: 'start', was: stored.start, now: mine.startDate });
+    if (mine.startDate && stored.start && startMoved(mine.startDate, stored.start)) {
+      changed.push({ field: 'start', was: stored.start, now: mine.startDate });
     }
     const price = /^(\d+(?:\.\d+)?)\s*(\w{3})?$/.exec(mine.price ?? '');
     if (price && (price[2] ?? 'KES').toUpperCase() === 'KES' && stored.priceMinKes !== undefined && Math.round(Number(price[1])) !== stored.priceMinKes) {
@@ -387,7 +462,7 @@ export class FreshPull {
     }
 
     const checkedAt = new Date(cached ? hit!.at : this.now()).toISOString();
-    const j = judgePage(page, stored);
+    const j = judgePage(page, stored, ref.kind);
     if (j.status === 'could_not_read') return { ...base, cached, link, status: 'could_not_read', skipped: j.skipped };
     return { ...base, cached, link, checkedAt, ...j };
   }
@@ -442,7 +517,8 @@ export function applyFresh(reply: ExploreReply, results: FreshResult[]): { reply
   const fix = (c: ExploreCard): ExploreCard | undefined => {
     const r = by.get(`${c.kind}:${c.id}`);
     if (!r) return c;
-    if (r.status === 'ended' && r.why) {
+    // Only an event can leave on page text; a place or thing to do is never removed here.
+    if (r.status === 'ended' && r.why && c.kind === 'event') {
       if (!removed.some((x) => x.kind === r.kind && x.id === r.id)) {
         removed.push({ kind: r.kind, id: r.id, why: r.why });
         const key = r.why === 'over' ? 'ended' : r.why;
@@ -454,7 +530,7 @@ export function applyFresh(reply: ExploreReply, results: FreshResult[]): { reply
     if (r.checkedAt && r.link) {
       next = { ...next, sources: next.sources.map((s) => (sameLink(s.link, r.link!) ? { ...s, checkedAt: r.checkedAt! } : s)) };
     }
-    if (r.status === 'sold_out') next = { ...next, flags: addFlag(next.flags, FRESH_FLAGS.soldOut), buzz: undefined };
+    if (r.status === 'sold_out' && c.kind === 'event') next = { ...next, flags: addFlag(next.flags, FRESH_FLAGS.soldOut), buzz: undefined };
     else if (r.status === 'changed') next = { ...next, flags: addFlag(next.flags, FRESH_FLAGS.changed), buzz: undefined };
     else if (r.status === 'not_found') next = { ...next, flags: addFlag(next.flags, FRESH_FLAGS.notFound), buzz: undefined };
     return next;

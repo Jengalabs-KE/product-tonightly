@@ -36,3 +36,9 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | oracle/pladmin | a1a0b673 (still the newest tip) | `git grep -nE "^(<<<<<<<\|>>>>>>>)" a1a0b673` | no hits | none |
 | oracle/pladmin | a1a0b673 | `test-db.sh` build (`pdbgate2_pladmin`) | built from 49 migrations, 0 failed | none |
 | oracle/pladmin | a1a0b673 | apps/admin `vitest run --project db`, `ADMIN_TEST_DB_URL` | 99 / 0 / 0 (4 files) | none |
+| oracle/plg3t (item 6) | 33c15097 merged onto 86ccbc8f | `git merge --no-ff 33c15097` on a throwaway local branch (deleted afterwards, never pushed) | merged cleanly, no conflicts | none |
+| oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | `test-db.sh` build of the merged tree (`pdbgate2_plg3t`) | built from 52 migrations, 0 failed | none |
+| oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | apps/api `vitest run` plans-lifecycle, plans-card, plans-timers, plans, plan-rules, integration/plan-flow, worker (see note 3) | **105 / 1** / 0 (7 files) | `plans-lifecycle.test.ts:440` "“Let Tilly pick” shows one place, stores nothing, and one tap makes a locked shape D plan": expected `["plan_rsvp_by"]`, received `["plan_expire","plan_rsvp_by","walkin_offer"]` |
+| oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | rerun alone: plans-lifecycle | **21 / 1** / 0 | same failure, so not a flake |
+| main (comparison) | 86ccbc8f | the same file on plain main | 22 / 0 / 0 | none |
+| oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | whole `supabase test db --remote=…/pdbgate2_plg3t` | 2873 / 0 / 0 (26 files, PASS) | none |

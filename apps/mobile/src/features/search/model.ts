@@ -65,7 +65,7 @@ export const RATINGS: ReadonlyArray<{ min: number; label: string }> = [
 export const RIGHT_NOW_TRAVEL_MIN = 30;
 export const PAGE = 20;
 
-export type Where = { lat?: number; lng?: number; city?: string };
+export type Where = { lat?: number; lng?: number; city?: string; pointFrom?: "device" | "area" };
 export type SearchQueryIn = NonNullable<RequestOf<"search">["query"]>;
 
 const csv = (xs: readonly string[]) => (xs.length ? xs.join(",") : undefined);
@@ -80,6 +80,8 @@ export function toQuery(s: SearchState, where: Where = {}, offset = 0, limit = P
     city: where.city,
     lat: hasPoint ? where.lat : undefined,
     lng: hasPoint ? where.lng : undefined,
+    // Only a picked area is marked `area`; any other point is the device's and is marked so.
+    pointFrom: hasPoint ? (where.pointFrom === "area" ? "area" : "device") : undefined,
     kinds: kinds.length === 1 ? kinds[0] : undefined,
     categories: csv(s.categories),
     tags: csv(s.tags),

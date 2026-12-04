@@ -102,8 +102,9 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const where = [venue.data?.name ?? event.venueText, venue.data?.address].filter(Boolean).join(", ");
   const getTickets = async () => {
     if (!ticket) return;
-    analytics.track("ticket_link_tapped", { affiliate: false });
-    const ok = await openOut(ticket, "ticket", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }));
+    // The event's ID rides on both events: Trending now counts a tap only for an item it can name.
+    analytics.track("ticket_link_tapped", { affiliate: false }, target);
+    const ok = await openOut(ticket, "ticket", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }, target));
     if (!ok) setNotice("That link didn't open on this phone.");
   };
   const share = async () => {

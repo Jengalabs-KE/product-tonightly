@@ -60,3 +60,102 @@ describe("checkEvent", () => {
 
   it("a screen from the list is fine", () => expect(checkEvent({ ...ok, screen: "plan/vote" }, now)).toBeNull());
 });
+
+// The group loop's pilot events (plan/12 section 10.2, marks B1 to B8).
+describe("pilot events", () => {
+  const planId = "7b1e0c52-3a4d-4f6e-8a9b-0c1d2e3f4a5b";
+  const ev = (name: string, properties: Record<string, unknown>) => ({ ...ok, name, plan_id: planId, properties });
+
+  const serverGood: [string, Record<string, unknown>][] = [
+    ["plan_shared", { mode: "simple", shape: "pick_place", create_to_share_ms: 42_000, create_to_share_taps: 6 }],
+    ["plan_shared", { mode: "open", shape: "rsvp" }],
+    ["first_friend_reply", {}],
+    ["guest_joined", { kind: "light" }],
+    ["guest_joined", { kind: "named" }],
+    ["plan_happened", {}],
+    ["plan_expired", {}],
+    ["message_sent", { capped: true }],
+    ["message_sent", { capped: false }],
+  ];
+  const clientGood: [string, Record<string, unknown>][] = [
+    ["link_opened", {}],
+    ["taps_to_in", { taps: 1 }],
+    ["organiser_taps_total", { taps: 6 }],
+  ];
+
+  it.each(serverGood)("the server may send %s %j", (name, props) => {
+    expect(checkEvent(ev(name, props), now, "server")).toBeNull();
+  });
+  it.each(serverGood)("a phone may not send %s %j", (name, props) => {
+    expect(checkEvent(ev(name, props), now, "client")).toBe("server_only");
+  });
+  it.each(clientGood)("a phone may send %s %j", (name, props) => {
+    expect(checkEvent(ev(name, props), now, "client")).toBeNull();
+    expect(checkEvent(ev(name, props), now, "server")).toBeNull();
+  });
+
+  it.each([
+    ["plan_shared", { mode: "simple" }, "missing_property"],
+    ["plan_shared", { shape: "rsvp" }, "missing_property"],
+    ["plan_shared", { mode: "Wanjiru's plan", shape: "rsvp" }, "bad_property"],
+    ["plan_shared", { mode: "simple", shape: "pick_everything" }, "bad_property"],
+    ["plan_shared", { mode: "simple", shape: "rsvp", create_to_share_ms: -1 }, "bad_property"],
+    ["plan_shared", { mode: "simple", shape: "rsvp", create_to_share_ms: 12.5 }, "bad_property"],
+    ["plan_shared", { mode: "simple", shape: "rsvp", create_to_share_taps: "six" }, "bad_property"],
+    ["plan_shared", { mode: "simple", shape: "rsvp", title: "Dinner at Amani's" }, "unknown_property"],
+    ["plan_shared", { mode: "simple", shape: "rsvp", plan_id: planId }, "unknown_property"],
+    ["first_friend_reply", { name: "Amani" }, "unknown_property"],
+    ["first_friend_reply", { friend_id: planId }, "unknown_property"],
+    ["guest_joined", {}, "missing_property"],
+    ["guest_joined", { kind: "Amani" }, "bad_property"],
+    ["guest_joined", { kind: "member" }, "bad_property"],
+    ["guest_joined", { kind: "light", phone: "+254712345678" }, "unknown_property"],
+    ["plan_happened", { place: "Nyama Choma Hut" }, "unknown_property"],
+    ["plan_expired", { reason: "no replies" }, "unknown_property"],
+    ["message_sent", {}, "missing_property"],
+    ["message_sent", { capped: "yes" }, "bad_property"],
+    ["message_sent", { capped: true, text: "Are you in tonight?" }, "unknown_property"],
+    ["message_sent", { capped: true, to: "0712345678" }, "unknown_property"],
+    ["link_opened", { source: "whatsapp" }, "unknown_property"],
+    ["taps_to_in", {}, "missing_property"],
+    ["taps_to_in", { taps: 254712345678 }, "bad_property"],
+    ["taps_to_in", { taps: 2.5 }, "bad_property"],
+    ["taps_to_in", { taps: 1, name: "Amani" }, "unknown_property"],
+    ["organiser_taps_total", {}, "missing_property"],
+    ["organiser_taps_total", { taps: -3 }, "bad_property"],
+    ["organiser_taps_total", { taps: 6, steps: 4 }, "unknown_property"],
+  ])("refuses %s %j as %s", (name, props, why) => {
+    expect(checkEvent(ev(name, props), now, "server")).toBe(why);
+  });
+
+  it("a milliseconds count over the int limit is refused whole, so the sender must cap it", () => {
+    const e = (ms: number) => ev("plan_shared", { mode: "simple", shape: "rsvp", create_to_share_ms: ms });
+    expect(checkEvent(e(999_999), now, "server")).toBeNull();
+    expect(checkEvent(e(1_000_000), now, "server")).toBeNull();
+    expect(checkEvent(e(1_000_001), now, "server")).toBe("bad_property");
+  });
+
+  it("plan_locked takes every lock reason of the group loop and still the four old words", () => {
+    const oldWords = ["all_voted", "deadline", "organiser", "extension"];
+    const newWords = ["early_agree", "default_pick", "organiser_pick", "concierge_pick", "outside", "repick_swap",
+      "repick_vote"];
+    for (const how of [...oldWords, ...newWords]) {
+      expect(checkEvent(ev("plan_locked", { how }), now, "server"), how).toBeNull();
+    }
+    for (const how of ["", "early agree", "Early_Agree", "repick", "tilly_pick", "0712345678"]) {
+      expect(checkEvent(ev("plan_locked", { how }), now, "server"), how).toBe("bad_property");
+    }
+    expect(checkEvent(ev("plan_locked", {}), now, "server")).toBe("missing_property");
+    expect(checkEvent(ev("plan_locked", { how: "early_agree", tilly_pick_won: false }), now, "server")).toBeNull();
+  });
+
+  it("the old web_guest_joined event stays", () => {
+    expect(checkEvent(ev("web_guest_joined", {}), now, "server")).toBeNull();
+  });
+
+  it("a plan ID rides on the event, and a made-up one is refused", () => {
+    const good = ev("first_friend_reply", {});
+    expect(checkEvent(good, now, "server")).toBeNull();
+    expect(checkEvent({ ...good, plan_id: "the-plan" }, now, "server")).toBe("bad_field");
+  });
+});

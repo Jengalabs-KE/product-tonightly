@@ -1,4 +1,4 @@
-import { Button, EmptyState, Notice, Text } from "@tonightly/ui-native";
+import { Button, EmptyState, Notice, Text, tokens } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { Screen } from "./Screen";
@@ -12,12 +12,14 @@ export function StubScreen({ title, owner, body, back }: { title: string; owner:
   const router = useRouter();
   return (
     <Screen testID={`stub-${owner}`}>
-      <Text variant="title-1" heading style={{ marginTop: 10 }}>{title}</Text>
-      <View style={{ marginTop: 18, gap: 14 }}>
-        <EmptyState kind="no-plans" title="Coming soon" body={body ?? "This screen is being built."} />
+      <View style={{ marginTop: tokens.space[3] }}>
+        <Text variant="title-1" heading>{title}</Text>
+      </View>
+      <View style={{ marginTop: tokens.space[5], gap: tokens.space[4] }}>
+        <EmptyState icon="hourglass-medium" title="Coming soon" body={body ?? "This screen is being built."} />
         <Notice tone="plain" icon="info">{`Built in ${owner}.`}</Notice>
         {back ? (
-          <Button variant="ghost" onPress={() => (router.canGoBack() ? router.back() : router.replace("/tonight"))}>Go back</Button>
+          <Button kind="plain" onPress={() => (router.canGoBack() ? router.back() : router.replace("/tonight"))}>Go back</Button>
         ) : null}
       </View>
     </Screen>

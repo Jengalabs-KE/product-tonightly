@@ -34,6 +34,71 @@
         "^build"
       ]
     },
+    "@tonightly/agents#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/services/*/src/**"
+      ]
+    },
+    "@tonightly/api#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/services/agents/src/guardrails/cost-map.ts",
+        "$TURBO_ROOT$/services/agents/test/cost-map.test.ts",
+        "$TURBO_ROOT$/scripts/cost-map-check.mjs"
+      ]
+    },
+    "@tonightly/notify#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/services/agents/src/guardrails/cost-map.ts",
+        "$TURBO_ROOT$/services/agents/test/cost-map.test.ts",
+        "$TURBO_ROOT$/scripts/cost-map-check.mjs"
+      ]
+    },
+    "@tonightly/payments#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/services/agents/src/guardrails/cost-map.ts",
+        "$TURBO_ROOT$/services/agents/test/cost-map.test.ts",
+        "$TURBO_ROOT$/scripts/cost-map-check.mjs"
+      ]
+    },
+    "@tonightly/trust#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/services/agents/src/guardrails/cost-map.ts",
+        "$TURBO_ROOT$/services/agents/test/cost-map.test.ts",
+        "$TURBO_ROOT$/scripts/cost-map-check.mjs"
+      ]
+    },
+    "@tonightly/whatsapp-gateway#test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/services/agents/src/guardrails/cost-map.ts",
+        "$TURBO_ROOT$/services/agents/test/cost-map.test.ts",
+        "$TURBO_ROOT$/scripts/cost-map-check.mjs"
+      ]
+    },
     "@tonightly/ingest#test": {
       "dependsOn": [
         "^build"

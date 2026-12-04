@@ -175,7 +175,8 @@ describe("a guest's Can't", () => {
     const done = await k.org.client.call("lockPlan", { params: { planId: k.plan.id } });
     expect(done.result.winningPitchId).toBe(KA);
     const line = (await k.org.client.call("getResult", { params: { planId: k.plan.id } })).result.why!.line;
-    expect(line).toMatch(/ kept this place although 1 person said they can't\./);
+    // A member and a guest both tapped: the count is members plus guests.
+    expect(line).toMatch(/ kept this place although 2 people said they can't\./);
     // The organiser's own id is on the row (G2's trigger checks `tonightly.actor`).
     const [row] = await env.admin.sql<{ by: string }[]>`
       select overridden_by as by from public.plan_cants where plan_id = ${k.plan.id} and pitch_id = ${KA} and override = 'keep' limit 1`;
@@ -204,7 +205,7 @@ describe("a guest's Can't", () => {
   });
 
   it("is refused in Simple mode, after \"out\", and on a second tap", async () => {
-    const s =await openPlan({ friends: 0, places: 3, mode: "simple" });
+    const s = await openPlan({ friends: 0, places: 3, mode: "simple" });
     const sg = await joinGuest(s.plan.linkCode!, "Chebet");
     await expectApiError(guestCant(sg, s.plan.linkCode!, s.pitch(s.places[0]!)), 409, "conflict");
 

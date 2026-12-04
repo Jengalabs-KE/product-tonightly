@@ -180,6 +180,46 @@ describe("Can't (04 step 5)", () => {
     expect(d.organiserNotes).toHaveLength(1);
   });
 
+  it("a later member Can't never puts back a place already removed, even if a guest flagged it first", () => {
+    const people2 = [...people, person("gus", { kind: "light_guest" })];
+    const d = decideOpen({
+      ...base,
+      people: people2,
+      options,
+      votes: [vote("amani", "c")],
+      cants: [
+        cant("gus", "c", "guest", at(11)),
+        cant("brian", "a", "member", at(12)),
+        cant("chebet", "b", "member", at(12, 30)),
+        cant("amani", "c", "member", at(13)),
+      ],
+      overrides: { a: "keep" },
+    });
+    expect(d.removed).toEqual([{ placeId: "b", reason: "cant" }]);
+    expect(d.ranking.map((t) => t.placeId).sort()).toEqual(["a", "c"]);
+    expect(d.organiserNotes).toHaveLength(1);
+  });
+
+  it("the organiser's Remove goes in the queue at its own time, not at an older guest flag's", () => {
+    const people2 = [...people, person("gus", { kind: "light_guest" }), person("hana", { kind: "light_guest" })];
+    const d = decideOpen({
+      ...base,
+      people: people2,
+      options,
+      votes: [vote("amani", "b")],
+      cants: [
+        cant("gus", "c", "guest", at(11)),
+        cant("brian", "a", "member", at(12)),
+        // The organiser's Remove at 13:00 on the place the guests flagged from 11:00.
+        { ...cant("hana", "c", "guest", at(11, 30)), removedAt: at(13) },
+      ],
+      overrides: { c: "remove" },
+    });
+    expect(d.removed).toEqual([{ placeId: "a", reason: "cant" }]);
+    expect(d.ranking.map((t) => t.placeId).sort()).toEqual(["b", "c"]);
+    expect(d.organiserNotes).toHaveLength(1);
+  });
+
   it("the organiser may keep a place despite a Can't, and the line says so", () => {
     const d = decideOpen({
       ...base,

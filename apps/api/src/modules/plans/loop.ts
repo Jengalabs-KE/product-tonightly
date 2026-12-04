@@ -116,10 +116,17 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
      where v.plan_id = ${planId} and p.status = 'active'`;
   const votes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
 
-  const cantRows = await tx<{ personId: string; pitchId: string; source: "member" | "guest"; override: v2.CantOverride | null; createdAt: Date }[]>`
-    select coalesce(user_id, guest_id) as person_id, pitch_id, source, override, created_at
+  const cantRows = await tx<
+    { personId: string; pitchId: string; source: "member" | "guest"; override: v2.CantOverride | null; overriddenAt: Date | null; createdAt: Date }[]
+  >`
+    select coalesce(user_id, guest_id) as person_id, pitch_id, source, override, overridden_at, created_at
       from public.plan_cants where plan_id = ${planId}`;
-  const cants: v2.Cant[] = cantRows.map((c) => ({ personId: c.personId, placeId: c.pitchId, source: c.source, at: c.createdAt.getTime() }));
+  const cants: v2.Cant[] = cantRows.map((c) => {
+    const cant: v2.Cant = { personId: c.personId, placeId: c.pitchId, source: c.source, at: c.createdAt.getTime() };
+    // The organiser's Remove has its own time in the removal queue.
+    if (c.override === "remove" && c.overriddenAt) cant.removedAt = c.overriddenAt.getTime();
+    return cant;
+  });
   const overrides: Partial<Record<string, v2.CantOverride>> = {};
   for (const c of cantRows) if (c.override) overrides[c.pitchId] = c.override;
 

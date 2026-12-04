@@ -21,7 +21,7 @@ import Link from "next/link";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: "Tonightly: what's on in Nairobi tonight" },
+  title: { absolute: "Plansy: plans with your people" },
   description: "Events tonight, places worth going and a plan your crew agrees on. Ask for anything, vote together, go.",
   alternates: { canonical: "/" },
 };

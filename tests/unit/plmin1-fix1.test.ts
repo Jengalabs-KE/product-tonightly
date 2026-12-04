@@ -43,6 +43,30 @@ describe("card head count line: a claimed name joined from the link", () => {
     expect(card.headCount.total).toBe(3);
     expect(card.headCount.line).toBe("3 going: 2 joined here, 1 added by Wanjiru");
   });
+
+  it("a claimed name stays claimed after a reset on a happened plan (token gone, joined by name chip)", async () => {
+    const { planCard } = await import("../../apps/api/src/modules/plans/card");
+    // The fake stands in for the database: it applies the card's own claimed test to a row whose
+    // token_hash was cleared by the reset but whose joined_via is still 'name_chip'.
+    const row = { kind: "named", state: "in", added_by: "org", token_hash: null, joined_via: "name_chip" };
+    const { tx, log } = fakeTx([
+      [/from public\.plan_members where plan_id = \? and user_id/, [{ state: "in", joinApproved: true }]],
+      [/from public\.plan_changes/, []],
+      [/count\(\*\) filter \(where state = 'in'\)/, [{ inCount: 1, pending: 0 }]],
+      [/from public\.plan_guests where plan_id = \? and join_approved/, (sql) => {
+        const chip = /token_hash is not null or joined_via = 'name_chip'/.test(sql);
+        return [{ kind: row.kind, state: row.state, addedBy: row.added_by, claimed: chip ? row.token_hash !== null || row.joined_via === "name_chip" : row.token_hash !== null }];
+      }],
+      [/from public\.users/, [{ id: "org", firstName: "Wanjiru" }]],
+      [/from public\.plan_members\s*where plan_id = \? and join_approved and state = 'in' and user_id/, [{ userId: "org" }]],
+      [/from public\.votes v/, []],
+    ]);
+    const card = await planCard(tx, { id: "p", status: "happened", organiserId: "org", headCount: null, lockReason: null }, "me");
+    expect(log.some((l) => /token_hash is not null or joined_via = 'name_chip'/.test(l.sql))).toBe(true);
+    expect(card.headCount.total).toBe(2);
+    expect(card.headCount.line).toContain("2 joined here");
+    expect(card.headCount.line).not.toContain("added by");
+  });
 });
 
 describe("reset of the plan link", () => {
@@ -107,7 +131,8 @@ describe("close and re-open", () => {
     vi.resetModules();
     vi.doMock(api("engine"), () => ({ isLoop: () => true, lockPlanRow: async () => row }));
     vi.doMock(api("read"), () => ({ requireOrganiser: async () => undefined }));
-    // The engine package is not built here; the two functions close.ts uses are stood in for.
+    // Build @tonightly/geo and @tonightly/huddle-engine first (pnpm --filter ... build), or the
+    // imports below fail. The two engine functions close.ts uses are stood in for.
     vi.doMock("@tonightly/huddle-engine", () => ({ v2: { cutoffOf: () => undefined, k2LockAt: (c: number) => c + 15 * 60_000 } }));
     vi.doMock(api("loop"), () => ({
       loadLoop: async () => ({ state: { now }, plan: { tableTime: table } }),
@@ -123,6 +148,7 @@ describe("close and re-open", () => {
     const { reopenLoop } = await import("../../apps/api/src/modules/plans/close");
     await reopenLoop(f.tx, row as never, "u1");
     expect(f.ran(/update public\.booking_desk_requests set status = 'dropped'/)).toBe(true);
+    expect(f.ran(/booking_desk_requests set .*handled_by/)).toBe(false);
   });
 
   it("re-open keeps the cutoff a K2 gap before the table, never after", async () => {
@@ -137,14 +163,23 @@ describe("close and re-open", () => {
   it("re-open refuses when no room is left before the table", async () => {
     const f = fakeTx([]);
     const { reopenLoop } = await import("../../apps/api/src/modules/plans/close");
-    await expect(reopenLoop(f.tx, row as never, "u1", new Date(table).toISOString().replace("18:00", "14:00"))).rejects.toThrow();
+    await expect(reopenLoop(f.tx, row as never, "u1", new Date(table).toISOString().replace("18:00", "14:00"))).rejects.toThrow(
+      /deadline must be at least a minute/,
+    );
+  });
+
+  it("re-open says the table is too soon, with or without an asked deadline", async () => {
     vi.doMock(api("loop"), () => ({
       loadLoop: async () => ({ state: { now: table - 10 * 60_000 }, plan: { tableTime: table } }),
       settleLoop: async () => undefined,
     }));
     vi.resetModules();
+    const f = fakeTx([]);
     const again = await import("../../apps/api/src/modules/plans/close");
-    await expect(again.reopenLoop(f.tx, row as never, "u1")).rejects.toThrow(/at least a minute/);
+    await expect(again.reopenLoop(f.tx, row as never, "u1")).rejects.toThrow("The table is too soon to open the vote again.");
+    await expect(again.reopenLoop(f.tx, row as never, "u1", new Date(table).toISOString())).rejects.toThrow(
+      "The table is too soon to open the vote again.",
+    );
   });
 
   it("cancel drops the plan's open desk requests", async () => {
@@ -153,5 +188,6 @@ describe("close and re-open", () => {
     const { closePlan } = await import("../../apps/api/src/modules/plans/close");
     await closePlan(f.tx, "p", "u1");
     expect(f.ran(/update public\.booking_desk_requests set status = 'dropped'/)).toBe(true);
+    expect(f.ran(/booking_desk_requests set .*handled_by/)).toBe(false);
   });
 });

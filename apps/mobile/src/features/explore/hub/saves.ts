@@ -6,7 +6,7 @@ import type { Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 
-type Target = { placeId: string } | { eventId: string };
+export type Target = { placeId: string } | { eventId: string };
 const keyOf = (t: Target) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
 
 class SaveStore {
@@ -92,6 +92,27 @@ class SaveStore {
 
 export const saveStore = new SaveStore();
 
+/**
+ * Told after a heart is turned ON (never off, never on a failure). The after-save toast and tray
+ * (features/suggest/afterSave) listen here; this file knows nothing about them.
+ * `name` is the place or event name when the screen passes one, for "More like Lantern House".
+ */
+export type SavedEvent = { target: Target; name?: string };
+const savedListeners = new Set<(e: SavedEvent) => void>();
+export function onSaved(listener: (e: SavedEvent) => void): () => void {
+  savedListeners.add(listener);
+  return () => void savedListeners.delete(listener);
+}
+function emitSaved(e: SavedEvent) {
+  savedListeners.forEach((l) => {
+    try {
+      l(e);
+    } catch {
+      // A listener's fault never breaks a save.
+    }
+  });
+}
+
 export function useSaves() {
   const api = useApi();
   const analytics = useAnalytics();
@@ -103,9 +124,11 @@ export function useSaves() {
     if (userId && !isGuest) void saveStore.load(api, userId);
     else if (session.status === "signedOut") saveStore.reset();
   }, [api, isGuest, session.status, userId]);
-  const toggle = useCallback(async (t: Target) => {
+  const toggle = useCallback(async (t: Target, name?: string) => {
+    const was = saveStore.isSaved(t);
     const now = await saveStore.toggle(api, t);
     if (now) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
+    if (now && !was) emitSaved({ target: t, name });
     return now;
   }, [analytics, api]);
   return {

@@ -31,7 +31,13 @@ Majors: 2
 
 ## Tests
 
-Not run yet; this section is updated as the checks run.
+Run in a separate checkout of `origin/oracle/plg3i` (25f7a2f), each under `timeout 900`, only the files this part changed:
+
+- `packages/contracts/test/guests.test.ts`: pass. `Test Files  1 passed (1)`, `Tests  8 passed (8)`. It expects the seven guest routes.
+- The database test files could not run here: this cloud container has no Docker daemon, and `apps/api/scripts/test-db.sh` needs the local Supabase container (`supabase_db_tonightly`) for the auth, realtime, storage and vault schemas. Not run: `apps/api/test/contract/plans-happened.test.ts`, `apps/api/test/contract/bookings-self.test.ts`, `apps/api/test/guests/guest-routes.test.ts`, `apps/api/test/contract/wiring2.test.ts`, and the scenario tests that use the edited `apps/api/test/scenarios/driver.ts` and `shipped-app.test.ts`.
+- Not run, by the brief's rule: the full suite, lint, typecheck, GitHub Actions.
+
+So none of this part's database tests has run, by the builder or by this review. `Tests: fail` below means "not shown to pass", not a seen failure: the one file that could run passed.
 
 Tests: fail
 Verdict: fix needed

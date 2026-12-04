@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ThemeProvider, type ThemeName } from "./theme";
 import { Avatar, AvatarStack, Button, Tag, Text } from "./base";
 import { CollectionTile, EventCard, FeedRow, PlaceCard, PlanCard, TakeCard, TrendingCard } from "./cards";
@@ -8,6 +8,7 @@ import { TillyLayout, TillyLine, TillyPanel, type TillyPanelProps } from "./till
 import { emptyFeed, loadingFeed, type TrendingItem } from "./feed";
 import { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PLAN } from "./sample";
 import { playStories } from "./playStories";
+import { AreaPickerSheet, DayPickerSheet, type AreaChoice, type LocationPermission, type PickerArea, type PickerDay } from "./pickers";
 
 export type StoryState = "default" | "empty" | "loading" | string;
 export type Story = { id: string; component: string; state: StoryState; render: () => ReactNode };
@@ -141,6 +142,64 @@ export const stories: Story[] = [
   ...playStories,
   // Tilly panel (row pui06)
   ...tillyStories,
+];
+
+/* Day and area pickers (row pui36). Made-up days (today is Fri 4 Dec 2026) and real Nairobi areas; no person or contact.
+ * Kept out of `stories` above on purpose: that list is snapshotted as a whole, and these have their own tests. */
+export const PICKER_DAYS: readonly PickerDay[] = [
+  { date: "2026-12-02", label: "Wed 2 Dec", past: true },
+  { date: "2026-12-03", label: "Thu 3 Dec", past: true },
+  { date: "2026-12-04", label: "Fri 4 Dec", hint: "Today" },
+  { date: "2026-12-05", label: "Sat 5 Dec", hint: "Tomorrow" },
+  { date: "2026-12-06", label: "Sun 6 Dec" },
+  { date: "2026-12-07", label: "Mon 7 Dec" },
+  { date: "2026-12-08", label: "Tue 8 Dec" },
+  { date: "2026-12-09", label: "Wed 9 Dec" },
+  { date: "2026-12-10", label: "Thu 10 Dec" },
+  { date: "2026-12-11", label: "Fri 11 Dec" },
+  { date: "2026-12-12", label: "Sat 12 Dec" },
+  { date: "2026-12-13", label: "Sun 13 Dec" },
+];
+
+export const PICKER_AREAS: readonly PickerArea[] = [
+  { id: "westlands", name: "Westlands", hint: "14 things on tonight" },
+  { id: "kilimani", name: "Kilimani", hint: "11 things on tonight" },
+  { id: "lavington", name: "Lavington", hint: "6 things on tonight" },
+  { id: "karen", name: "Karen", hint: "9 things on tonight" },
+  { id: "kileleshwa", name: "Kileleshwa" },
+  { id: "parklands", name: "Parklands" },
+  { id: "gigiri", name: "Gigiri" },
+  { id: "runda", name: "Runda" },
+  { id: "langata", name: "Lang'ata" },
+  { id: "cbd", name: "Nairobi CBD" },
+];
+
+/** A day picker that keeps its own choice, as a screen would, so a preview can be clicked. */
+function DayPicker({ value = null, refused = null, empty }: { value?: string | null; refused?: string | null; empty?: boolean }) {
+  const [day, setDay] = useState<string | null>(value);
+  return <DayPickerSheet inline open onClose={noop} days={empty ? [] : PICKER_DAYS} value={day} onPick={setDay} initialRefused={refused} />;
+}
+
+/** An area picker that keeps its own choice. `location` is the permission state the screen passes in. */
+function AreaPicker({ value = null, location = "on", query = "", few }: { value?: AreaChoice | null; location?: LocationPermission; query?: string; few?: boolean }) {
+  const [choice, setChoice] = useState<AreaChoice | null>(value);
+  return (
+    <AreaPickerSheet inline open onClose={noop} areas={few ? PICKER_AREAS.slice(0, 4) : PICKER_AREAS} value={choice} onPick={setChoice} location={location} onTurnOn={noop} city="Nairobi" initialQuery={query} />
+  );
+}
+
+export const pickerStories: Story[] = [
+  s("DayPicker", "today", () => <DayPicker value="2026-12-04" />),
+  s("DayPicker", "picked", () => <DayPicker value="2026-12-12" />),
+  s("DayPicker", "past-refused", () => <DayPicker refused="2026-12-03" />),
+  s("DayPicker", "empty", () => <DayPicker empty />),
+  s("AreaPicker", "near-me", () => <AreaPicker value={{ kind: "near" }} />),
+  s("AreaPicker", "area", () => <AreaPicker value={{ kind: "area", id: "westlands" }} />),
+  s("AreaPicker", "all-of-the-city", () => <AreaPicker value={{ kind: "city" }} />),
+  s("AreaPicker", "location-off", () => <AreaPicker location="off" value={{ kind: "area", id: "westlands" }} />),
+  s("AreaPicker", "location-ask", () => <AreaPicker location="ask" />),
+  s("AreaPicker", "search", () => <AreaPicker query="la" />),
+  s("AreaPicker", "few-areas", () => <AreaPicker few />),
 ];
 
 /** One story in one theme (snapshots, the gallery). */

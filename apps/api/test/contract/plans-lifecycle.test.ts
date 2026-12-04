@@ -436,8 +436,13 @@ describe("Let Tilly pick (plg3d)", () => {
     expect(stored!.lockReason).toBe("concierge_pick");
     const chat = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${plan.id} and kind = 'locked'`;
     expect(chat.map((c) => c.body)).toEqual(["Plansy's pick, confirmed by Wanjiru."]);
-    const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_rsvp_by"]);
+    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption).
+    const timers = await env.admin.sql<{ kind: string; due: Date }[]>`select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null`;
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    const table = Date.parse(p.time.start);
+    const due = (k: string) => timers.find((t) => t.kind === k)!.due.getTime();
+    expect(due("walkin_offer")).toBe(table - 2 * 3600_000); // K13: 2 hours before the table (the table is a day away)
+    expect(due("plan_expire")).toBe(table + 48 * 3600_000);
     // It is a plan like any other shape D plan: the vote is closed, a friend still joins by the link.
     await expectApiError(vote(w.org, plan.id, pitch!.id, "in"), 409, "plan_closed");
     const late = await signIn(env);

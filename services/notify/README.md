@@ -91,7 +91,11 @@ after the 5-minute lease (Expo has no idempotency key). A send that keeps failin
 
 `src/catalogue.ts` lists every type with its rules. Queued by B09 today: `plan_invite`,
 `plan_join_request`, `plan_join_approved`, `plan_nudge` (50% and 85% to the deadline),
-`plan_extended`, `plan_locked`, `plan_reopened`, `plan_cancelled`. Made here: `plan_reminder` (the
+`plan_extended`, `plan_locked`, `plan_reopened`, `plan_cancelled`. Queued by the night route in
+apps/api today: `night_home_safe` ("Baraka got home safe.", to each other member still in the Plan,
+on the first "I'm home safe" tap; the first name comes in the payload; dropped after 2 hours; push
+only for now, because the WhatsApp worker has no template for it yet). It is not `home_safe`, the
+reminder to the person who went home. Made here: `plan_reminder` (the
 day before at 18:00, 2 hours before, leave now 45 minutes before), `party_reminder` (the day before
 and 3 hours before), `review_nudge` (10:00 the morning after), `thursday_plan` (Thursday 16:00),
 `favourite_place_event`, `opening_soon`, `new_near_you` (11:00 daily). Ready for others to send:

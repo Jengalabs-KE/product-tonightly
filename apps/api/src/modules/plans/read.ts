@@ -112,7 +112,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         pitchAllowance: allowance,
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),
-        loop: isLoop(r) ? await loopView(tx, planId) : null,
+        loop: isLoop(r) ? await loopView(tx, planId, userId) : null,
       },
     };
   });

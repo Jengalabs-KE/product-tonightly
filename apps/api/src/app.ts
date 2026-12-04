@@ -6,6 +6,7 @@ import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
+import { buzzHandlers } from "./modules/buzz/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
@@ -13,6 +14,7 @@ import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { guestHandlers } from "./modules/guests/routes";
+import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
@@ -47,6 +49,7 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
   ...guestHandlers, // guest page v2
@@ -68,6 +71,7 @@ export const extraRouteTables = {
   ask: askRoutes, // B28, mounted by mountAsk
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
+  linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
 } as const;
 
 /**
@@ -100,6 +104,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
     }),
   );
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
+  mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)

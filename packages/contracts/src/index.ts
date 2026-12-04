@@ -4,6 +4,8 @@ export * from "./people";
 export * from "./crews";
 export * from "./plans";
 export * from "./places";
+export * from "./buzz";
+export * from "./trending";
 export * from "./discovery";
 export * from "./approvals";
 export * from "./system";

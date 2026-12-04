@@ -25,11 +25,11 @@ describe("route table", () => {
     }
   });
 
-  it("staff routes name their roles; only GET routes have a query", () => {
+  it("staff routes name their roles; only GET routes have a query (resetPlanLink's confirm is the one exception)", () => {
     for (const n of names) {
       const def = routes[n];
       if (def.access === "staff") expect("staffRoles" in def && def.staffRoles!.length > 0, n).toBe(true);
-      if ("query" in def) expect(def.method, n).toBe("GET");
+      if ("query" in def && n !== "resetPlanLink") expect(def.method, n).toBe("GET");
       if ("body" in def) expect(def.method, n).not.toBe("GET");
     }
   });
@@ -90,5 +90,19 @@ describe("client", () => {
     });
     await expect(reply(500, "oops").call("health")).rejects.toBeInstanceOf(ApiCallError);
     await expect(reply(200, { ok: "yes" }).call("health")).rejects.toThrow();
+  });
+});
+
+describe("guest link error codes", () => {
+  it("the typed client reads link_gone, guest_token_invalid and join_needs_approval as themselves", async () => {
+    for (const [status, code] of [[404, "link_gone"], [401, "guest_token_invalid"], [409, "join_needs_approval"]] as const) {
+      const fetchStub = (async () =>
+        new Response(JSON.stringify({ error: { code, message: "Plain words." } }), { status, headers: { "content-type": "application/json" } })) as typeof fetch;
+      const client = createClient({ baseUrl: "http://api.test", fetch: fetchStub });
+      const err = await client.call("getGuestPlan",{ params: { linkCode: "abc123" } }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiCallError);
+      expect((err as ApiCallError).code).toBe(code);
+      expect((err as ApiCallError).status).toBe(status);
+    }
   });
 });

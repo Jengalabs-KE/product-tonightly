@@ -1,0 +1,61 @@
+# Open items
+
+Review findings left open when their work merged (decision 144: minors do not block). One row per finding. Delete a row when it is fixed.
+
+The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.
+
+The major in pex06 check 2 was not caused by that work. Settle it before any partner email is sent. The pex06 round 2 minors have not been rechecked since the later fix.
+
+| Source | File | Finding | Severity |
+| --- | --- | --- | --- |
+| pex06 check 2, #1 | ops/messages/partner-feeds/01-ticketer.md:11 (same in 02, 03, 05, 06, 07; README.md:45; 04-ticketer.md:11) | The concierge's page reader reads partners' event pages whenever a user asks, outside "nightly, and each event up to hourly". | major |
+| pex06 check 2, #2 | services/discovery/src/discovery/freshness.py:193-197 (and :58-68, :161-164) | "Up to hourly" is not a ceiling on two edge paths. | minor |
+| pex06 check 2, #3 | services/discovery/src/discovery/adapters/jsonld.py:228 with freshness.py:148-149 and fetch.py:205-206, :220-221 | A page that lists several events is re-read once per event, so more than once an hour. | minor |
+| pex06 check 2, #4 | ops/messages/partner-feeds/01-ticketer.md:11 (fact lists in 01 to 03 and 05 to 07; README.md:45 "the facts listed") | The reader keeps more facts than the drafts list. | minor |
+| pex06 check 2, #5 | ops/messages/partner-feeds/README.md:46 | The schedule line leaves out two things the re-check does. | low |
+| pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". | low |
+| pex06 round 2, #3 | ops/messages/partner-feeds/README.md:43-45 | The README does not say what a "no" to reading, or no reply, means for the reader. | minor |
+| pex06 round 2, #4 | ops/messages/partner-feeds/01-ticketer.md:13 (line 13 of all seven; README.md:46) | The click-total promise has no owner and no built sum. | minor |
+| pex06 round 2, #5 | .handover/pex06-emails.md:2 | The copied builder hand-over gives the model's full ID, which contains the AI vendor's product name (repo rule 8, decision 146). | low |
+| pex06 round 2, #6 | ops/messages/partner-feeds/01-ticketer.md:3 | and :17-20 (same lines in all seven) Two small losses from the trim. | low |
+| pui03 round 1, #1 | packages/ui-web/src/v2/exploreCard.tsx:147 (ui-native :149) | The Undo timer calls whichever `onNotForMe` the card holds when the 5 seconds end, and the hidden state belongs to the mounted card, not to the item. | minor |
+| pui03 round 1, #2 | packages/ui-web/src/v2/exploreCard.tsx:169 (ui-native :171) | Undo at the edge of 5 seconds: `undo()` does not check that the timer has already fired. | minor |
+| pui03 round 1, #3 | packages/ui-web/src/v2/exploreCard.tsx:150 (ui-native :152) | `onNotForMe` is never called when the page or app goes away inside the 5 seconds without an unmount: a closed or reloaded tab, a full-page link-out, an app killed in the background. | minor |
+| pui03 round 1, #4 | packages/ui-web/src/v2/exploreCard.tsx:47 (ui-native :49) | A warning value the build has no words for draws no warning tag. | minor |
+| pui03 round 1, #5 | packages/ui-web/src/v2/exploreCard.tsx:58 (ui-native :60) | A reason counts as personal by three code families only (`taste.`, `friends.`, `distance.`). | minor |
+| pui03 round 1, #6 | packages/ui-web/src/v2/exploreCard.tsx:85 (ui-native :87) | The faces line trusts `personal: false`. | minor |
+| pui03 round 1, #7 | packages/ui-web/src/v2/exploreCard.tsx:87 (ui-native :89) | A rating of 0 with a count of 0 is drawn: an unrated place sent as `{ rating: 0, count: 0 }` shows "0.0 Plansy" and says "Rated 0.0 out of 5". | minor |
+| pui03 round 1, #8 | packages/ui-web/src/v2/exploreCard.tsx:293 | Web keyboard: after Not for me, focus is on Undo. | minor |
+| pui03 round 1, #9 | packages/ui-web/src/v2/exploreCard.tsx:343 | Web long press: the "fired" mark is cleared only by the click that follows, or by the next touch. | minor |
+| pui03 round 1, #10 | packages/ui-web/src/v2/exploreCard.tsx:393 (ui-native :367) | A card with a menu but no `onClick` / `onPress` does not open the menu on a long press, in either kit. | minor |
+| pui03 round 1, #11 | packages/ui-native/test/exploreCard.test.tsx:302 | The phone kit has no test for the long press: not that it opens the menu, and not that it does not also call `onPress`. | minor |
+| pui03 round 1, #12 | packages/ui-native/src/v2/exploreCard.tsx:261 | The phone kit finds a broken photo with `Image.prefetch`, a second fetch beside the one the photo itself makes. | minor |
+| pui03 round 1, #13 | packages/ui-web/src/v2/exploreCardStories.tsx:59 (same line in ui-native) | The event warning story is "Sold out" with a Get tickets button under it (see `.shots/pui03/web-event-light-1440.png`). | minor |
+| pui03 round 1, #14 | packages/ui-web/src/v2/exploreCard.tsx:388 | The card's main `button` holds block elements (`div.pho`, `div.np`, and the two `Text as="div"` lines at :365 and :366). | low |
+| pui03 round 1, #15 | packages/ui-web/src/v2/exploreCard.tsx:245 | The photo error listener is bound once per photo address. | low |
+| pui03 round 1, #16 | packages/ui-web/test/exploreCard.test.tsx:656 | The contrast test types the `--fill` (6%) and `--photo-glass` (45%) formulas by hand. | low |
+| pui04 round 1, #1 | packages/ui-web/src/v2/v2.css:417 | The brief asks for a 3:1 control edge on the stepper buttons. | minor |
+| pui04 round 1, #2 | packages/ui-web/src/v2/buzz.tsx:37 | The on-photo pill (`onPhoto`; packages/ui-native/src/v2/buzz.tsx:47) is white text on the kit's 45% glass tag. | minor |
+| pui04 round 1, #3 | packages/ui-web/src/v2/buzz.tsx:107 | The buzz sheet always opens at the medium height (55% of the screen; packages/ui-native/src/v2/buzz.tsx:122). | minor |
+| pui04 round 1, #4 | packages/ui-web/src/v2/goodFor.tsx:29 | A `groupSize` outside 2 to 20, or not a whole number, is clamped and rounded for display only (packages/ui-native/src/v2/goodFor.tsx:32). | minor |
+| pui04 round 1, #5 | packages/ui-web/src/v2/buzz.tsx:20 | The link check lets a control character from U+0080 to U+009F through (packages/ui-native/src/v2/buzz.tsx:26); the note above it says a control character inside is no link. | minor |
+| pui04 round 1, #6 | packages/ui-native/src/v2/goodFor.tsx:117 | On the phone the stepper buttons get their 44 by 44 from a negative margin, so 4 points of each button lie outside the 36-high pill that holds them. | minor |
+| pui04 round 1, #7 | packages/ui-web/test/goodFor.test.tsx:220 | No test for a `groupSize` that is not a whole number or not a number, or for `value` and `groupSize` changing while the sheet is open (I tried these by hand: Done then sends the newest list with `groups` added once, and the number the person chose). | minor |
+| pui04 round 1, #8 | packages/ui-web/src/v2/goodFor.tsx:65 | A tap on the Groups chip while the sheet is already open sets the count back to the start (same at packages/ui-native/src/v2/goodFor.tsx:65). | low |
+| pui04 round 1, #9 | packages/ui-web/src/v2/buzz.tsx:82 | Two links from the same source have the same spoken name ("Open source: City guide"; packages/ui-native/src/v2/buzz.tsx:93). | low |
+| pui04 round 1, #10 | .handover/pui04-build.md:1 | The merge commit db9943b on `oracle/pui04` names the build branch, and that branch name starts with the AI vendor's name (repo rule 8, decision 146). | low |
+| pui05 round 1, #1 | packages/ui-native/src/v2/tilly.tsx:168 | The "already reported" link is only forgotten when the user types. | minor |
+| pui05 round 1, #2 | packages/ui-native/src/v2/tilly.tsx:47 | Only the first address in the text is ever reported. | minor |
+| pui05 round 1, #3 | packages/ui-native/src/v2/tilly.tsx:170 | A paste is guessed from "the text grew by more than one letter". | minor |
+| pui05 round 1, #4 | packages/ui-native/src/v2/tilly.tsx:171 | A reported link that is edited while other text follows it is reported again on every key press, each time half-edited (5 key presses gave 5 more calls: ".../men", ".../me", ".../m", ".../ma", ".../map"). | minor |
+| pui05 round 1, #5 | packages/ui-native/src/v2/tilly.tsx:150 | The reported link is lost when the sheet closes, because the composer is removed. | minor |
+| pui05 round 1, #6 | packages/ui-native/src/v2/tilly.tsx:51 | Closing marks stay in the reported address: "]", ">", a curly closing quote, "…", "'s", and the last ")" of "(see …/Jazz_(band))". | minor |
+| pui05 round 1, #7 | packages/ui-native/src/v2/tilly.tsx:174 | Nothing stops the same text being sent twice. | minor |
+| pui05 round 1, #8 | packages/ui-native/src/v2/tilly.tsx:109 | The composer is inside the kit Sheet's scroll view. | minor |
+| pui05 round 1, #9 | packages/ui-native/src/v2/tilly.tsx:21 | The mic is 34 points, under the 36 point limit for sheets. | minor |
+| pui05 round 1, #10 | packages/ui-native/src/v2/tilly.tsx:34 | `TillyButton` and both chips are drawn in `tilly.tsx`, not built from kit parts. | low |
+| pui05 round 1, #11 | packages/ui-native/src/v2/structure.tsx:177 | Close is on the right; the UI plan puts it on the left for the Tilly sheet. | low |
+| pui05 round 1, #12 | .shots/pui05/TillySheet-typing-light.png | Against `tilly-light.png` and `tilly-dark.png`: the prompts wrap onto three lines (about 124 points of a medium sheet) where the prototype has one row that scrolls sideways; "Ask Tilly…" for "Message Tilly"; a camera for the plus; a grey field for a white field on a glass bar. | low |
+| pui05 round 1, #13 | packages/ui-native/src/v2/tilly.tsx:19 | "Kit tokens only" holds for colours, type and radius. | low |
+| pui01 round 2, #1 | packages/ui-native/src/v2/structure.tsx:135 | The search field has a fixed height of 44, so the line spills out at iOS accessibility text sizes. Use `minHeight`. Review at commit d56fb495. | minor |
+| pdes90 round 1, #1 | apps/api/test/contract/linkouts.test.ts | The group "counting once per user per target per day" has 3 failing tests (expected 6 got 7, expected 30 got 21, expected 25 got 21). They fail the same way on main (script at 85061070). The cause is not known. | not rated |

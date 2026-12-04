@@ -27,4 +27,4 @@ env:
 - tapOn: "Live music"
 - tapOn: "Brunch"
 - tapOn: "Done"
-- assertVisible: "Ask for anything"
+- assertVisible: "Ask Tilly.*"

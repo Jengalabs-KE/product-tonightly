@@ -71,6 +71,20 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(hrefs(cards[0]!)).toEqual(expect.arrayContaining(["https://example.test/test-rooftop", "https://example.test/maps/test-rooftop"]));
   });
 
+  it("every card says when it was checked, or that it was not (F-2 spec)", async () => {
+    answering(answerOf([ROOFTOP, GRILL, GIG]));
+    const cards = cardsOf(await ask("rooftop tonight"));
+    expect(cards).toHaveLength(3);
+    for (const c of cards) expect(c).toMatch(/Checked \d+ ?[a-z]+ ago|Not checked/);
+    expect(cards[0]).toContain("Checked 2h ago");
+  });
+
+  it("a card with no check time says Not checked", async () => {
+    answering(answerOf([{ ...ROOFTOP, freshness: undefined }]));
+    const [c] = cardsOf(await ask("rooftop tonight"));
+    expect(c).toContain("Not checked");
+  });
+
   it("shows trust, price, cautions and the event's time from the card's own data", async () => {
     answering(answerOf([ROOFTOP, GRILL, GIG]));
     const [rooftop, grill, gig] = cardsOf(await ask("rooftop tonight"));

@@ -76,9 +76,30 @@ suite green.
 ## (d) oracle/pui41
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| dbf780ff | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 59 migrations |
+| dbf780ff | vitest (reuse `pdbgate12_api`): `test/contract/buzz.test.ts` | **fail** | 14 tests: 13 passed, 1 failed |
+| dbf780ff | same run: `test/buzz-map.test.ts` | pass | 16 of 16 |
 
-Notes:
-Summary:
+Notes: one failure, **branch-caused** (both files are new on the branch, so there is no base run on main).
+- Test: `buzz.test.ts > a labelled place and a labelled event return buzz and a sheet > place: the detail reply
+  carries buzz, and the buzz route carries buzz and the sheet` (`test/contract/buzz.test.ts:97`).
+- First error lines:
+  ```
+  AssertionError: expected [ { family: 'press', …(3) } ] to deeply equal [ { family: 'press', …(3) } ]
+  -     "when": "5 hours ago",
+  +     "when": "",
+  ```
+- Likely cause (read, not fixed): the API's database client turns column names into camelCase
+  (`transform: { column: { from: postgres.toCamel } }`, `apps/api/src/lib/db.ts`), and the branch feeds that client to
+  the ranking package through `rankingDb`. `readBuzzSources` (`packages/ranking/src/buzz.ts:188`) reads
+  `r.observed_at`, which is then `undefined`; `String(undefined)` does not parse, so `agoText` returns "" for every
+  link on the "Why it's buzzing" sheet. The row itself is right in the database (`observed_at` 5 hours before the
+  run). The other one-word columns (family, source, url) are not affected, which is why only `when` is empty. So in
+  the app, every sheet link would show an empty time. Not timing-dependent: it will fail on every run.
+- Ran 18:27 to 18:28 EAT.
+Summary: **not safe to merge** on this gate: the buzz sheet's link times are always empty when served by the API
+(one contract test red). A fix is needed in the branch (read `observedAt` too, or alias the column), then a re-run of
+`test/contract/buzz.test.ts`.
 
 ## (e) oracle/pbp23s
 | commit SHA | command | pass/fail | counts |

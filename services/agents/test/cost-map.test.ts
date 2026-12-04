@@ -175,6 +175,19 @@ const NETWORK =
   /\bfetchImpl\b|\bawait\s+fetch\(|\breturn\s+fetch\(|(?:=>|[=(,:])\s*fetch\(|\bopts\.fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from ['"](?:node:)?(?:https?|net|dgram|tls)['"]|from ['"]undici['"]/;
 
 /**
+ * A static named import from `net` or `node:net` whose names are all address checkers (`isIP`,
+ * `isIPv4`, `isIPv6`, with or without `as` aliases). Those only parse a string and open no
+ * connection, so the import is taken out of the text before the network match. Any other form
+ * (default, namespace, `connect`, a mix, `export ... from`) is left in and still counts.
+ */
+const ADDRESS_ONLY_NET_IMPORT =
+  /\bimport\s*\{\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?(?:\s*,\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*from\s*['"](?:node:)?net['"]\s*;?/g;
+
+function makesOutboundCalls(text: string): boolean {
+  return NETWORK.test(text.replace(ADDRESS_ONLY_NET_IMPORT, ''));
+}
+
+/**
  * Other ways a paid tool is reached, as regex sources. The WhatsApp tool is the one entry point of
  * the WhatsApp service: its code sends with `sender.send(`, the sender posts through
  * `transport.request({ method: 'POST'`, and `new FetchTransport(` builds the live transport.
@@ -258,9 +271,9 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
   // Outbound network calls come only from files the map lists.
   const listed = new Set(networkFiles(map.paid));
   for (const f of files) {
-    if (NETWORK.test(f.text) && !listed.has(f.path)) problems.push(`${f.path}: makes outbound calls and is not a listed adapter in the cost map`);
+    if (makesOutboundCalls(f.text) && !listed.has(f.path)) problems.push(`${f.path}: makes outbound calls and is not a listed adapter in the cost map`);
   }
-  for (const f of listed) if (!files.some((x) => x.path === f && NETWORK.test(x.text))) problems.push(`cost map lists adapter ${f} but it makes no outbound call`);
+  for (const f of listed) if (!files.some((x) => x.path === f && makesOutboundCalls(x.text))) problems.push(`cost map lists adapter ${f} but it makes no outbound call`);
 
   return problems;
 }
@@ -506,6 +519,41 @@ describe('cost map: calls outside the agents package fail the check too', () => 
     expect(checkCostMap(extra('services/whatsapp/src/made-up.ts', 'const res = await fetch("https://example.invalid");\n'))).toContain(
       'services/whatsapp/src/made-up.ts: makes outbound calls and is not a listed adapter in the cost map',
     );
+  });
+
+  it('does not read an address-checker-only import from node:net as an outbound call', () => {
+    const path = 'apps/api/src/made-up-ip.ts';
+    const cases = [
+      'import { isIP } from "node:net";\nexport const ok = (s: string) => isIP(s) !== 0;\n',
+      "import { isIPv4 } from 'net';\n",
+      "import { isIPv6 } from 'node:net'\n",
+      'import { isIP as checkIp, isIPv6 as checkV6 } from "node:net";\n',
+      'import {\n  isIP,\n  isIPv4,\n  isIPv6,\n} from "node:net";\n',
+    ];
+    for (const text of cases) expect(checkCostMap(extra(path, text)), text).toEqual([]);
+  });
+
+  it('still reads real node:net use as an outbound call', () => {
+    const path = 'apps/api/src/made-up-net.ts';
+    const bad = `${path}: makes outbound calls and is not a listed adapter in the cost map`;
+    const cases = [
+      "import { connect } from 'node:net';\nconnect(80, 'example.invalid');\n",
+      "import { createConnection } from 'node:net';\ncreateConnection(80);\n",
+      "import { Socket } from 'node:net';\n",
+      "import net from 'node:net';\nnet.connect(80);\n",
+      "import * as net from 'node:net';\nnet.connect(80);\n",
+      "import { isIP, createConnection } from 'node:net';\n",
+      "import { isIP, connect } from 'node:net';\n",
+      "export { connect } from 'node:net';\n",
+      "import { isIP } from 'node:net';\nimport { connect } from 'node:net';\n",
+    ];
+    for (const text of cases) expect(checkCostMap(extra(path, text)), text).toContain(bad);
+  });
+
+  it('does not let an address-checker import hide a fetch in the same file', () => {
+    const path = 'apps/api/src/made-up-fetch.ts';
+    const text = 'import { isIP } from "node:net";\nexport const go = async (u: string) => { if (!isIP(u)) await fetch(u); };\n';
+    expect(checkCostMap(extra(path, text))).toContain(`${path}: makes outbound calls and is not a listed adapter in the cost map`);
   });
 
   it('fails when the submission reader is removed from the map', () => {

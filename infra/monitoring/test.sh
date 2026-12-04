@@ -102,6 +102,7 @@ mk_log() { # mk_log <folder> <days ago>:STATE ...  (oldest first)
 }
 mk_log "$T/dl1" 3:PASS 2:FAIL 1:NOTRUN;           out=$(hc_line drill "$T/dl1")
 has "$out" "FAIL  drill" && pass "healthcheck: a FAIL then a NOTRUN shows FAIL on the drill line" || fail "healthcheck: FAIL then NOTRUN" "$out"
+has "$out" "grep FAIL" && has "$out" "tail -1" && ! has "$out" "read the last line" && pass "healthcheck: the red drill line points at the FAIL line, not the last line" || fail "healthcheck: drill FAIL line text" "$out"
 mk_log "$T/dl2" 3:PASS 1:NOTRUN;                  out=$(hc_line drill "$T/dl2")
 has "$out" "WARN  drill" && has "$out" "could not start" && pass "healthcheck: a recent PASS then a NOTRUN shows WARN on the drill line" || fail "healthcheck: PASS then NOTRUN" "$out"
 mk_log "$T/dl3" 3:NOTRUN 1:PASS;                  out=$(hc_line drill "$T/dl3")
@@ -118,6 +119,12 @@ has "$out" "WARN  drill" && has "$out" "40 days ago" && pass "healthcheck: the a
 mkdir -p "$T/bk1"; echo "not a real dump" >"$T/bk1/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk1/tonightly_staging-20300101T000000Z.dump"
 out=$(hc_line backup "$T/bk1")
 has "$out" "SKIP  backup" && ! has "$out" "FAIL" && pass "healthcheck: with pg_restore not runnable (PG_PREFIX=false) the backup line is SKIP, not FAIL" || fail "healthcheck: backup with PG_PREFIX=false" "$out"
+
+# a pg_restore that runs and reports damage other than "input file" (cut off) is FAIL, not "unchecked"
+mkdir -p "$T/bk2"; echo "damaged" >"$T/bk2/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk2/tonightly_staging-20300101T000000Z.dump"
+printf '#!/usr/bin/env bash\necho "pg_restore: error: could not uncompress data: incorrect data check" >&2\nexit 1\n' >"$T/fake-pg.sh"
+out=$(PATH="$T/shim:$PATH" CURL_RC=1 STAGING_BACKUPS="$T/bk2" PG_PREFIX="bash $T/fake-pg.sh" bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +backup " || true)
+has "$out" "FAIL  backup" && pass "healthcheck: a damaged dump (not only a cut-off one) is FAIL" || fail "healthcheck: damaged dump" "$out"
 
 # --- one schema list for backup, drill and deploy.sh
 . "$HERE/schemas.sh"

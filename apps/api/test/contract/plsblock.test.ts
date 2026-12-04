@@ -364,7 +364,7 @@ describe("nobody learns they were blocked", () => {
 
 describe("every Report button has a route that stores the report for staff", () => {
   const rows = (reporter: string, table: string, id: string) =>
-    env.admin.sql<{ id: string; status: string; reason: string; category: string; source: string; note: string | null; due_by: Date | null; first_look_by: Date | null }[]>`
+    env.admin.sql<{ id: string; status: string; reason: string; category: string; source: string; note: string | null; dueBy: Date | null; firstLookBy: Date | null }[]>`
       select id, status, reason, category, source, note, due_by, first_look_by from public.reports
        where reporter_id = ${reporter} and target_table = ${table} and target_id = ${id}`;
 
@@ -387,7 +387,7 @@ describe("every Report button has a route that stores the report for staff", () 
       expect(r.status).toBe("open");
       const [row] = await rows(reporter.userId, c.table, c.id);
       expect(row).toMatchObject({ id: r.id, status: "open", reason: "spam", category: "spam", source: "user", note: "Looks like spam" });
-      expect(row!.due_by).toBeInstanceOf(Date);
+      expect(row!.dueBy).toBeInstanceOf(Date);
     }
     const after = (await mo.api.call("staffModerationQueue", { query: { limit: 200 } })).items;
     for (const c of cases) expect(after.filter((i) => i.targetId === c.id).map((i) => i.targetType)).toEqual([c.targetType]);
@@ -397,7 +397,6 @@ describe("every Report button has a route that stores the report for staff", () 
     const mo = await env.staff("moderator");
     const owner = await someone();
     const place = await env.place({ claimedBy: owner.userId });
-    await env.admin.sql`update public.places set is_claimed = true where id = ${place}`;
     await env.admin.sql`insert into public.venue_staff (place_id, user_id, role) values (${place}, ${owner.userId}, 'owner')`;
     const author = await someone();
     const reporter = await someone();
@@ -419,7 +418,7 @@ describe("every Report button has a route that stores the report for staff", () 
       expect(r.status).toBe("open");
       const [row] = await rows(reporter.userId, c.table, c.id);
       expect(row).toMatchObject({ id: r.id, status: "open", reason: "other", category: "other", source: "user", note: "listing:closed · Shut since March" });
-      expect(row!.due_by).toBeInstanceOf(Date);
+      expect(row!.dueBy).toBeInstanceOf(Date);
       // Twice from the same person is one report, not two.
       const again = (await reporter.api.call("createReport", { body: { targetType: c.targetType, targetId: c.id, reason: "other" } })).report;
       expect(again.id).toBe(r.id);
@@ -436,7 +435,11 @@ describe("every Report button has a route that stores the report for staff", () 
     const r = (await reporter.api.call("createReport", { body: { targetType: "place", targetId: place, reason: "safety" } })).report;
     const [row] = await rows(reporter.userId, "places", place);
     expect(row).toMatchObject({ id: r.id, category: "safety" });
-    expect(row!.first_look_by).toBeInstanceOf(Date);
+    // By design only harm and legal reports get a first-look time; safety is due in 24 hours.
+    expect(row!.firstLookBy).toBeNull();
+    const hours = (row!.dueBy!.getTime() - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(23);
+    expect(hours).toBeLessThanOrEqual(24.1);
     await expectError(reporter.api.call("createReport", { body: { targetType: "place", targetId: ghost, reason: "other" } }), 404);
     await expectError(reporter.api.call("createReport", { body: { targetType: "event", targetId: ghost, reason: "other" } }), 404);
     const hidden = await env.place();

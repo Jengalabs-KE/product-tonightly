@@ -1,0 +1,23 @@
+Round: 1
+Findings: 6
+Blockers: 0
+Majors: 0
+1. [minor] infra/staging/deploy.sh:150-155 (note_running_images) The "running" image is read from the `:current` tag, not from what the api and web containers run. Take a build that succeeded and then a failed `compose up --wait` (unhealthy): `:current` is the new bad image. If the operator deploys again without a rollback, `keep_previous` tags that bad image as `:previous`, and the last good rollback target is lost. Fix: read the image id of the running `api` and `web` containers (`docker inspect <container> --format '{{.Image}}'`), or move `:previous` only after `up --wait` succeeds. Add a stand-in test for "failed up, then deploy again".
+2. [minor] infra/staging/deploy.sh:113 `rm -f "$BACKUPS"/*.partial` deletes any `.partial` file, including the dump of a second deploy running at the same time. Nothing stops two deploys from running together. Fix: take a `flock` on `$BACKUPS` (or a lock file) for the whole deploy and rollback, and clear old `.partial` files only while holding it.
+3. [minor] Image proof (.handover/p2stfx-fix1.md, Known limits). Both images were proved on a scratch copy with a changed FROM line and an added proxy CA, against main 599bc093. The real `bash infra/staging/test-staging.sh --build` was not run, and main has moved since (b93662a6 when this was briefed, 56b566e0 now). The install and build lines are the ones committed, so the risk is low but not zero: any new by-path import of a workspace package breaks the images again. Fix: run `test-staging.sh --build` on the server, through the heavy gate, before this merges, and paste both image results.
+4. [low] infra/staging/deploy.sh:115-117 SIGTERM sent to deploy.sh alone (not to its process group) while a long `pg_dump` runs: bash runs the TERM trap only after `docker exec` returns, so the dump runs to its end before the `.partial` file is removed. The stand-in's pg_dump returns within a second, so the test does not show this. No `.partial` is left either way. Fix: none needed; or say "removed when the dump stops" in the comment.
+5. [low] infra/staging/deploy.sh:234 The F1 branch "pg_restore exits non-zero with no `pg_restore: error:` line" is handled (`[ -z "$errors" ]`, then the whole output is printed) but has no test. Fix: a third F1 case with `FAKE_RESTORE_RC=1` and no error lines.
+6. [low] infra/staging/deploy.sh:188 The step says "wait for their health checks". Only `api` has a health check in compose.yaml; for `worker`, `web` and `front`, `--wait` waits for "running". Fix: "wait until the API is healthy and the others are running".
+Checked and fine:
+- F1: only "cannot drop" error lines give exit 0. Any other `pg_restore: error:` line restarts the containers (`up -d --no-build`), then ends non-zero with a plain message. The `set -e` handling (`&& restore_rc=0 || restore_rc=$?`) is right.
+- F2: the runbook and env example match main. `STAGING_SEED_SIGNIN` is passed as `${STAGING_SEED_SIGNIN:-}`. Main's `config.ts` turns it on only for the exact word "on" (line 102), does nothing outside staging (runtime.ts:17-18), and refuses to start in production when it holds any non-blank value (line 72). The empty default stays off.
+- F3: the EXIT trap removes our `.partial`, and stale ones are cleared before the dump.
+- F4: a failed build never reaches `keep_previous`. A rollback with no `:previous` stops before any tag or compose call. Tagging by image id keeps the old image after `:current` moves.
+- F5: `ensure_stack` runs first in `deploy` and `init`, before any build, and stops on a database that is not `running` or a network not bound to 127.0.0.1. A dry run inspects nothing.
+- F6: `up -d --remove-orphans --wait --wait-timeout 180` on deploy and rollback. The old health wording is gone.
+- Dry run stays the default and changes nothing. No change under `.github`. No secrets, client data or hard-coded paths. Test values are made up (`db.invalid`).
+- The stand-in docker is put first on PATH, and a test checks that. It never calls the real docker (unknown calls fail).
+- Dockerfiles: `--filter "@tonightly/ranking..."` installs what `packages/ranking/src` needs (the API imports it by path, apps/api/src/modules/ask/catalog.ts:18). `!brand/v2/tokens.json` is re-included the same way as the v1 file, which already works.
+Round 1 was earned (decision 144 (6)): the definition of done has a test per finding; the targeted test output is pasted; the self-check and known limits are there.
+Tests: not run (the Mac's load was 44, over the limit of 30 the review lane set). The builder's pasted results: test-staging.sh 34 ok and 0 FAIL, shellcheck clean, dry run exits 0. The reviewer did not re-run them.
+Verdict: minors only

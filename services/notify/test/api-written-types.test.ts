@@ -92,6 +92,22 @@ describe("every type the API writes is known to notify", () => {
     }
   });
 
+  // plg3n2b: apps/api's plans/notices.ts writes these (the first reply, new places, the one reminder).
+  it("the scan finds the types the group loop's notices write, and notify knows each, with words", () => {
+    for (const t of ["plan_locked", "plan_place_changed", "plan_lock_prompt", "plan_first_reply", "plan_new_places", "plan_nudge"]) {
+      expect(written.get(t)?.has("modules/plans/notices.ts"), `${t} is written by plans/notices.ts`).toBe(true);
+      expect(isKnownType(t), t).toBe(true);
+      expect(hasTemplate(t), t).toBe(true);
+    }
+  });
+
+  it("the types the API writes for the night are known too: the reminder and K20's 'We're here' are made by notify itself", () => {
+    for (const t of ["plan_reminder", "plan_checkin"]) {
+      expect(isKnownType(t), t).toBe(true);
+      expect(hasTemplate(t), t).toBe(true);
+    }
+  });
+
   it("no type is written that notify does not know, apart from the listed gaps", () => {
     const unknown = [...written.keys()].filter((t) => !isKnownType(t) && !OPEN_GAPS.has(t)).sort();
     expect(unknown, `unknown to notify (add a catalogue row and words): ${unknown.join(", ")}`).toEqual([]);

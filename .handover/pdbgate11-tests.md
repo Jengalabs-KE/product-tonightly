@@ -74,6 +74,8 @@ Notes:
 | 40670832 | `VENDOR_DB=tonightly_b27_pdbgate11 bash services/vendor-import/bin/test-db.sh` | pass | built from 48 migrations (this branch adds none) |
 | 40670832 | `... test-db.sh pgtap` (all 23 files) | pass | 2,735 ok, 0 not ok, 0 errors |
 Notes: the pgTAP run waited 4,185 s (70 min) for a heavy-gate slot. Other sessions' long vitest runs held both slots.
+(16:30 EAT) The API build and database for (e) have been queued since about 15:10. Both slots are held by Transport OS
+vitest runs, `tosrc0-wrk-a1` since 14:20 and `ctrmain-fix1-a1` since 15:11. Both are alive and slow. Still waiting.
 
 ## Main comparison (origin/main 328eac2b)
 | commit SHA | command | pass/fail | counts |

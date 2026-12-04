@@ -17,6 +17,7 @@ export const COLUMNS = {
   events:
     "id, title, category, subcategories, description, starts_at, ends_at, time_zone, place_id, venue_text, ticket_url, price_from_minor, currency, organiser_name, performers, age_limit, dress_code, status, listing_status, label, confidence, series_id, city_id, first_seen, last_seen, last_checked",
   events_brief: "id, title, category, starts_at, status, listing_status, label, place_id, venue_text, last_checked, series_id",
+  activities_brief: "id, title, kind, area_id, place_id, listing_status, review_reason",
   venue_claims:
     "id, place_id, user_id, channel, method, status, verified_at, ended_at, terms_version, venue_name, area, claimant_name, role, contact_type, venue_link, whatsapp_bookings, created_at",
   takedown_requests:

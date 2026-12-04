@@ -1,0 +1,8 @@
+source_name,kind,site_url,feed_url,feed_type,found_on_url,robots_status,checked_on,switch,notes
+Kilimani Bistro,venue,https://kilimani-bistro.example,,none,https://kilimani-bistro.example/,allowed,2026-12-03,off,
+Group Venue One,venue,https://www.venue-group.example/venue-one,,none,https://www.venue-group.example/venue-one,allowed,2026-12-03,off,
+Group Venue Two,culture_centre,https://www.venue-group.example/venue-two,,none,https://www.venue-group.example/venue-two,allowed,2026-12-03,off,
+Kilimani Bistro again,venue,https://www.kilimani-bistro.example/,,none,https://kilimani-bistro.example/,allowed,2026-12-03,off,the same site twice
+A Social Page,organiser,https://www.instagram.com/some.organiser/,,none,,allowed,2026-12-03,off,
+A Maps Link,venue,https://maps.google.co.ke/?cid=1,,none,,allowed,2026-12-03,off,
+No Website,venue,,,none,,allowed,2026-12-03,off,

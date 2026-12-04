@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AppIcon, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 
-export const metadata: Metadata = { title: "Get the app", description: "Tonightly for iPhone and Android opens with the beta. Everything else works on the web today.", alternates: { canonical: "/get-the-app" } };
+export const metadata: Metadata = { title: "Get the app", description: "Plansy for iPhone and Android opens with the beta. Everything else works on the web today.", alternates: { canonical: "/get-the-app" } };
 
 export default function GetTheAppPage() {
   return (

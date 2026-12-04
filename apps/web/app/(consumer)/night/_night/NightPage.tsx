@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NightView as Marks } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { phaseOf, type NightCard } from "./card";
-import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type NightLoad } from "./load";
+import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import { NightView } from "./NightView";
+import { createTapGuard, type TapKey } from "./tapGuard";
 import "./night.css";
 
 type State =
@@ -38,6 +39,7 @@ export function NightPage({ planId }: { planId: string }) {
   const [safeBusy, setSafeBusy] = useState(false);
   const [tapError, setTapError] = useState<string | null>(null);
   const run = useRef(0);
+  const guard = useRef(createTapGuard());
 
   const load = useCallback(async () => {
     if (!myId) return;
@@ -96,11 +98,20 @@ export function NightPage({ planId }: { planId: string }) {
   if (state.status === "error") return <ProblemBlock offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
   if (!card || phase === null) return <EmptyBlock title="Nothing here yet" body="This plan has no night to show." />;
 
-  const tap = async (send: typeof sendHere, busy: (b: boolean) => void) => {
+  // One send at a time per button: the guard answers at once, before the page has redrawn.
+  const tap = async (key: TapKey, send: typeof sendHere, busy: (b: boolean) => void) => {
+    if (guard.current.busy(key)) return;
     busy(true);
     setTapError(null);
-    const r = await send(api, planId);
-    busy(false);
+    let r: MarkResult | null;
+    try {
+      r = await guard.current.run(key, () => send(api, planId));
+    } catch {
+      r = { ok: false, message: "That didn't work on our side. Try again in a moment." };
+    } finally {
+      busy(false);
+    }
+    if (r === null) return;
     if (r.ok) setMarks(r.view);
     else setTapError(r.message);
   };
@@ -118,9 +129,9 @@ export function NightPage({ planId }: { planId: string }) {
       marks={marks}
       marksError={marksError}
       onRetryMarks={() => void readMarks()}
-      onHere={() => void tap(sendHere, setHereBusy)}
+      onHere={() => void tap("here", sendHere, setHereBusy)}
       hereBusy={hereBusy}
-      onHomeSafe={() => void tap(sendHomeSafe, setSafeBusy)}
+      onHomeSafe={() => void tap("homeSafe", sendHomeSafe, setSafeBusy)}
       homeSafeBusy={safeBusy}
       tapError={tapError}
       savedNote={state.savedAt !== null ? savedAgo(state.savedAt, now) : null}

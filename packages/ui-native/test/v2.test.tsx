@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import {
-  HapticsProvider, LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, Sheet, TakeCard, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
+  HapticsProvider, LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, SearchField, Sheet, TakeCard, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
   tokens, themeColors, type TabKey,
 } from "../src/v2";
 import { StoryFrame, stories, storyBuzz } from "../src/v2/stories";
@@ -99,6 +100,68 @@ describe("v2 tab bar", () => {
     render(<HapticsProvider engine={() => { throw new Error("no motor"); }}><TabBar active="today" onChange={onChange} /></HapticsProvider>);
     fireEvent.click(screen.getByRole("tab", { name: "Me" }));
     expect(onChange).toHaveBeenCalledWith("me");
+  });
+});
+
+describe("v2 search field: tap sizes and one line (review pui01-r1 findings 1 and 2)", () => {
+  const px = (el: Element, prop: "height" | "minHeight" | "width" | "minWidth") => parseFloat(getComputedStyle(el)[prop]);
+  const LINE = "Ask Tilly: rooftop for 6 on Friday…";
+
+  it("the field is 44 high and its text button at least 44 high", () => {
+    const { container } = render(<SearchField placeholder={LINE} onPress={() => undefined} onMic={() => undefined} />);
+    const text = screen.getByRole("button", { name: LINE });
+    const field = text.parentElement!;
+    expect(field.parentElement).toBe(container);
+    expect(px(field, "height")).toBe(44);
+    expect(px(text, "minHeight")).toBeGreaterThanOrEqual(44);
+  });
+
+  it("the mic is a real box of at least 44 by 44, named Ask by voice, and calls onMic only", () => {
+    const onPress = vi.fn();
+    const onMic = vi.fn();
+    render(<SearchField placeholder={LINE} onPress={onPress} onMic={onMic} />);
+    const mic = screen.getByRole("button", { name: "Ask by voice" });
+    // Its own width and height, not a touch margin (a touch margin does nothing on web).
+    expect(px(mic, "width")).toBeGreaterThanOrEqual(44);
+    expect(px(mic, "height")).toBeGreaterThanOrEqual(44);
+    fireEvent.click(mic);
+    expect(onMic).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("the source gives the mic a width and height and no touch margin to lean on", () => {
+    const src = readFileSync(resolve(pkg, "src/v2/structure.tsx"), "utf8");
+    const fn = src.slice(src.indexOf("export function SearchField"), src.indexOf("/* ---------------- sheet"));
+    expect(fn).toMatch(/aria-label="Ask by voice"[^>]*style=\{\{ width: 44, height: 44,/);
+    expect(fn).not.toMatch(/hitSlop/);
+  });
+
+  it("a tap on the text calls onPress, and without onMic there is no mic button", () => {
+    const onPress = vi.fn();
+    render(<SearchField placeholder={LINE} onPress={onPress} />);
+    fireEvent.click(screen.getByRole("button", { name: LINE }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Ask by voice" })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("the line is kept to one line and can shrink, and so can the button it sits in", () => {
+    render(<SearchField placeholder={LINE} onPress={() => undefined} onMic={() => undefined} />);
+    const line = screen.getByText(LINE);
+    const style = getComputedStyle(line);
+    // One line on web: no wrap, cut with an ellipsis.
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.textOverflow).toBe("ellipsis");
+    expect(style.overflow).toBe("hidden");
+    expect(style.flexShrink).toBe("1");
+    const button = screen.getByRole("button", { name: LINE });
+    expect(getComputedStyle(button).flexShrink).toBe("1");
+    expect(px(button, "minWidth")).toBe(0);
+  });
+
+  it("keeps the default line", () => {
+    render(<SearchField />);
+    expect(screen.getByRole("button", { name: "Ask Plansy" })).toBeTruthy();
   });
 });
 

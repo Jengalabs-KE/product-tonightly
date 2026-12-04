@@ -189,7 +189,9 @@ describe("K8", () => {
     const refused = await expectApiError(p.org.client.call("updatePlan", { params: { planId }, body: { deadline: local(17, 40) } }), 409, "conflict");
     expect(refused.message).toContain("5:30pm");
     const kept = await p.org.client.call("getPlan", { params: { planId } });
-    expect(kept.plan.loop!.cutoff).toBe(local(17, 50)); // unchanged by the refusal
+    // The refusal changed nothing stored; the view shows the cutoff as K8 caps it for the live hold.
+    expect((await storedTimes(planId)).deadline).toBe(local(17, 50));
+    expect(kept.plan.loop!.cutoff).toBe(local(17, 30));
     const exact = await p.org.client.call("updatePlan", { params: { planId }, body: { deadline: local(17, 30) } });
     expect(exact.plan.loop!.cutoff).toBe(local(17, 30));
     // Earlier is always fine.
@@ -244,7 +246,8 @@ describe("K8 holds when the time moves", () => {
 
   it("setting slots keeps it", async () => {
     const p = await withHold();
-    await env.admin.sql`update public.plans set shape = 'pick_time', deadline = ${local(18)}::timestamptz where id = ${p.plan.id}`;
+    await env.admin.sql`update public.plans set shape = 'pick_time', mode = 'open', deadline = ${local(18)}::timestamptz,
+        proposed_window = tstzrange(${local(21)}::timestamptz, ${local(23)}::timestamptz, '[)') where id = ${p.plan.id}`;
     const r = await p.org.client.call("updatePlan", { params: { planId: p.plan.id }, body: { slots: [local(20), local(21)] } });
     expect(r.plan.loop!.cutoff).toBe(local(17, 30));
     const t = await storedTimes(p.plan.id);
@@ -279,7 +282,7 @@ describe("hold offer closes", () => {
     if (h < -12) h += 24;
     if (h > 14) h -= 24;
     const zone = h === 0 ? "Etc/GMT" : h > 0 ? `Etc/GMT-${h}` : `Etc/GMT+${-h}`;
-    await env.admin.sql`update public.plans set time_zone = ${zone}, rsvp_by = ${new Date(rsvpBy)},
+    await env.admin.sql`update public.plans set city_id = ${await ownCity(zone)}, rsvp_by = ${new Date(rsvpBy)},
         proposed_window = tstzrange(${new Date(now + 6 * 3600_000)}::timestamptz, ${new Date(now + 8 * 3600_000)}::timestamptz, '[)') where id = ${plan.id}`;
     return { org, plan, rsvpBy };
   }
@@ -388,12 +391,25 @@ describe("head count", () => {
   });
 });
 
+/** A new city with its own clock, so a test can place K7 at a time of day it chooses. */
+async function ownCity(zone: string): Promise<string> {
+  const [c] = await env.admin.sql<{ id: string }[]>`
+    insert into public.cities (slug, name, country, time_zone, currency)
+    values (${`test-${randomUUID().slice(0, 8)}`}, 'Test city', 'KE', ${zone}, 'KES') returning id`;
+  return c!.id;
+}
+
 /** A booked plan: a confirmed table at the first place, plus walk-in places near it. */
 async function bookedPlan() {
   const p = await lockedPlan();
   const lostPlaceId = p.places[0]!;
   const bookingId = await insertBooking(p.plan.id, lostPlaceId, { state: "confirmed", partySize: 4 });
   await setStatus(p.plan.id, "booked");
+  // The plan and its places move to a city of their own, so walk-ins left by other tests never
+  // crowd the nearest five.
+  const cityId = await ownCity("Africa/Nairobi");
+  await env.admin.sql`update public.plans set city_id = ${cityId} where id = ${p.plan.id}`;
+  await env.admin.sql`update public.places set city_id = ${cityId} where id = ${lostPlaceId}`;
   // Two walk-in places at the lost place's own spot (nearest first), one place that is not walk-in.
   const walkIns: string[] = [];
   for (let i = 0; i < 2; i++) {
@@ -480,8 +496,9 @@ describe("table lost", () => {
     // Walk-in places are offered, nearest the lost place, and never the lost place itself.
     expect(r.walkInPlaceIds).toEqual(expect.arrayContaining(p.walkIns));
     expect(r.walkInPlaceIds).not.toContain(p.lostPlaceId);
-    const methods = await env.admin.sql<{ booking_method: string }[]>`select booking_method from public.places where id = any(${r.walkInPlaceIds}::uuid[])`;
-    expect(methods.every((m) => m.booking_method === "walk_in")).toBe(true);
+    const methods = await env.admin.sql<{ bookingMethod: string }[]>`select booking_method from public.places where id = any(${r.walkInPlaceIds}::uuid[])`;
+    expect(methods).toHaveLength(r.walkInPlaceIds.length);
+    expect(methods.every((m) => m.bookingMethod === "walk_in")).toBe(true);
   });
 
   it("\"Problem at the door\" does the same, for anyone who is in", async () => {

@@ -9,6 +9,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { AskBar } from "./AskBar";
+import { TillyPicks } from "./TillyPicks";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { TrendingNow } from "../explore/components/TrendingNow";
@@ -71,6 +72,7 @@ function Tonight() {
         </ScrollView>
       </View>
       <LivePlan />
+      <TillyPicks />
       <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
       <RightNow />
       <TrendingNow compact testID="tonight-trending" />

@@ -48,4 +48,20 @@ A temporary test file (`test/zz-probe-r2.test.ts`, about 45 cases) called `judge
 
 ## Tests
 
-Pending: the brief's four commands run next.
+Run from `services/agents`, each under `timeout 900`:
+
+```
+pnpm install --filter @tonightly/agents... --frozen-lockfile
+  -> packages added; ends with "Ignored build scripts: esbuild@0.25.12, esbuild@0.28.2" (exit 1), as in round 1; the checks below ran fine after it
+pnpm exec vitest run test/fresh-pull.test.ts test/live.test.ts
+  -> Test Files  2 passed (2)   Tests  95 passed (95)   (includes the social-host spy tests)
+pnpm exec tsc --noEmit
+  -> no output (pass)
+pnpm exec eslint src/live/fresh-pull.ts test/fresh-pull.test.ts
+  -> no output (pass)
+```
+
+No database test touches this diff; none was run. The full suite and CI were not run (not asked for).
+
+Tests: pass
+Verdict: fix needed

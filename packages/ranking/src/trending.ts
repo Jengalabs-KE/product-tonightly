@@ -402,19 +402,21 @@ export function keepInGrace(input: GraceInput, graceHours: number = DEFAULT_GRAC
 
 /**
  * Whether a score jumped so far in a day that a person must look first: the score is `jumpFactor`
- * (default 10) times its score 24 hours before, or more. With no earlier score above 0 (a new item,
- * or no record) nothing is held.
+ * (default 10) times its score 24 hours before, or more. An earlier score of 0, or none, counts as a
+ * jump from nothing: a burst on an item that was quiet or off the list yesterday is held. Whether
+ * 24-hour data exists at all is the caller's question (see `holdJumps`).
  */
 export function jumpHeld(score: number, scoreDayBefore: number | null | undefined, jumpFactor: number = DEFAULT_JUMP_FACTOR): boolean {
-  if (typeof scoreDayBefore !== "number" || !Number.isFinite(scoreDayBefore) || scoreDayBefore <= 0) return false;
-  if (!Number.isFinite(score)) return false;
+  if (!Number.isFinite(score) || score <= 0) return false;
+  if (typeof scoreDayBefore !== "number" || !Number.isFinite(scoreDayBefore) || scoreDayBefore <= 0) return true;
   const factor = Number.isFinite(jumpFactor) && jumpFactor > 0 ? jumpFactor : DEFAULT_JUMP_FACTOR;
   return score >= factor * scoreDayBefore;
 }
 
 /**
  * The items on these lists that are held for a person (`kind:id`). `earlier` holds each item's score
- * 24 hours before; without it nothing is held.
+ * 24 hours before. An item missing from it, or with 0, is held as a jump from nothing. Only when
+ * `earlier` is absent altogether (no 24-hour data yet) is nothing held.
  */
 export function holdJumps(
   lists: readonly TrendingList[],

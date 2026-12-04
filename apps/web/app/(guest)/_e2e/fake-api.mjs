@@ -31,7 +31,7 @@ const cardOf = (code, plan, g) => ({
   inCount: plan.seeded + [...guests.entries()].filter(([k, v]) => k.startsWith(`${code}:`) && v.state === "in").length,
   options: plan.places.map((p) => ({
     pitchId: p.pitchId, name: p.name, meta: p.meta, photoUrl: null,
-    counts: { in: p === FIRST ? plan.seeded : 0, maybe: 0, pass: 0 }, mine: g?.pick === p.pitchId ? "in" : null, picked: g?.pick === p.pitchId && g.state !== "out",
+    counts: { in: p === FIRST ? plan.seeded : 0, maybe: 0, pass: 0 }, mine: g?.pick === p.pitchId && g.state !== "out" ? "in" : null, picked: g?.pick === p.pitchId && g.state !== "out",
   })),
   winner: plan.winner ? { pitchId: plan.winner.pitchId, name: plan.winner.name, meta: plan.winner.meta, photoUrl: null, why: null } : null,
   you: g ? { firstName: g.name, state: g.state } : null,
@@ -88,14 +88,15 @@ createServer(async (req, res) => {
   if (!g) return error(res, 401, "guest_token_invalid");
   if (!takesPeople) return error(res, 409, "plan_closed");
   if (action === "vote" && req.method === "PUT") {
-    if (!open || plan.shape === "rsvp") return error(res, 409, "plan_closed");
+    if (plan.shape === "rsvp") return error(res, 409, "conflict"); // "just say you're in"
+    if (!open) return error(res, 409, "plan_closed");
     if (!plan.places.some((p) => p.pitchId === body?.pitchId)) return error(res, 400, "bad_request");
     g.pick = body.value === "in" ? body.pitchId : null;
     if (body.value === "in") g.state = "in";
     return send(res, 200, cardOf(code, plan, g));
   }
   if (action === "answer" && req.method === "PUT") {
-    if (body?.state === "out" && open) g.pick = null; // while the vote is open, out clears the pick
+    if (body?.state === "out") g.pick = null; // out clears the pick, also after the lock
     g.state = body.state;
     return send(res, 200, cardOf(code, plan, g));
   }

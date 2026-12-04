@@ -67,8 +67,12 @@ describe("guest routes", () => {
     await expectApiError(g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitched[1]!, value: "in" } }), 409, "plan_closed");
     const card = await g.client.call("getGuestPlan", { params: { linkCode: code } });
     expect(card.winner?.pitchId).toBe(pitched[0]);
-    // This plan is not a group-loop plan: as for members (joinPlan), nobody new joins it once decided.
-    await expectApiError(caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} }), 409, "plan_closed");
+    // A group-loop plan takes a late join once decided, as for members (joinPlan).
+    expect((await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} })).card.you!.state).toBe("in");
+    // A plan that is not on the group loop is not opened by the guest routes at all (main's loadPlan).
+    await env.admin.sql`update public.plans set settings = settings - 'loop' where id = ${plan.id}`;
+    await expectApiError(g.client.call("getGuestPlan", { params: { linkCode: code } }), 404, "link_gone");
+    await expectApiError(caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} }), 404, "link_gone");
     void a;
   });
 
@@ -129,7 +133,7 @@ describe("guests on a decided plan", () => {
     expect(out.you!.state).toBe("out");
     expect(out.inCount).toBe(before - 1);
     const winner = await decidedPitch(plan.id);
-    await expectApiError(g.call("voteGuestPlan", { params, body: { pitchId: winner, value: "in" } }), 409, "plan_closed");
+    await expectApiError(g.call("voteGuestPlan", { params, body: { pitchId: winner, value: "in" } }), 409, "conflict");
     expect(await decidedPitch(plan.id)).toBe(winner);
   });
 
@@ -146,14 +150,15 @@ describe("guests on a decided plan", () => {
       expect(late.card.you!.state).toBe("in");
       expect((await as(late.token).call("renameGuest", { params, body: { firstName: "Zuri" } })).you!.firstName).toBe("Zuri");
 
-      // As for a member's "Can't make it": the vote row stays, it only stops counting while out.
+      // "Out" clears the pick, also after the lock; saying in again keeps no old pick.
       const g = as(early.token);
       expect((await g.call("answerGuestPlan", { params, body: { state: "out" } })).you!.state).toBe("out");
       const kept = await env.admin.sql`select count(*)::int as n from public.votes where plan_id = ${plan.id} and kind = 'pick'`;
-      expect(kept[0]!.n).toBe(1);
+      expect(kept[0]!.n).toBe(0);
       const back = await g.call("answerGuestPlan", { params, body: { state: "in" } });
       expect(back.you!.state).toBe("in");
-      expect(back.options[0]!.picked).toBe(true);
+      expect(back.options[0]!.picked).toBe(false);
+      expect(back.options[0]!.mine).toBeNull();
       expect((await g.call("renameGuest", { params, body: { firstName: "Amani" } })).you!.firstName).toBe("Amani");
 
       await expectApiError(g.call("voteGuestPlan", { params, body: { pitchId: second!, value: "in" } }), 409, "plan_closed");

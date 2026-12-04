@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Check the source register (ops/sources/source-register.csv).
+
+Every source named in plan section 2 has one row. The check fails when:
+- a row has no owner, or its owner cannot be resolved;
+- a row has no legal status, or a status outside the list below;
+- a row says terms were not read but its terms cell is not "[U]";
+- a row marked No or Never has switch "on";
+- freshness is not a whole number of hours, or is 0 for a source that is still fetched;
+- health check or decision is empty.
+
+Run: python3 ops/sources/register_check.py [path/to/source-register.csv]
+Exit 0 when clean, 1 when there is any problem.
+"""
+
+from __future__ import annotations
+
+import csv
+import sys
+from pathlib import Path
+
+# Decision 40 (plan section 8c), option (a): Nilay is the curator until the beta.
+# The register's owner column says "curator"; it resolves to this name.
+# To change the curator, change this one line (and nothing else in the register).
+CURATOR_OWNER = "Nilay"
+
+LEGAL_STATUSES = {"Clear", "Feed terms [U]", "Ask Nilay", "No", "Never", "Paused"}
+NO_GO_STATUSES = {"No", "Never"}
+SWITCHES = {"on", "off"}
+PLAN_REFS = {"2b", "2c", "2d", "2e", "2f", "2g", "2h"}
+REQUIRED_COLUMNS = [
+    "source_id", "source_name", "plan_ref", "how_we_read", "freshness_hours",
+    "freshness_basis", "health_check", "owner", "terms_read", "terms_as_read",
+    "legal_status", "switch", "decision_waits_for", "notes",
+]
+
+DEFAULT_PATH = Path(__file__).with_name("source-register.csv")
+
+
+def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        header = reader.fieldnames or []
+        rows = [{k: (v or "").strip() for k, v in r.items() if k is not None} for r in reader]
+    return header, rows
+
+
+def resolve_owner(owner: str) -> str:
+    return CURATOR_OWNER if owner.lower() == "curator" else owner
+
+
+def check_rows(header: list[str], rows: list[dict[str, str]]) -> list[str]:
+    errs: list[str] = []
+    missing = [c for c in REQUIRED_COLUMNS if c not in header]
+    if missing:
+        return [f"header is missing columns: {', '.join(missing)}"]
+    seen_ids: set[str] = set()
+    seen_names: set[str] = set()
+    for n, r in enumerate(rows, start=2):  # line 1 is the header
+        where = f"line {n} ({r.get('source_id') or 'no id'})"
+        sid = r["source_id"]
+        if not sid:
+            errs.append(f"{where}: no source_id")
+        elif sid in seen_ids:
+            errs.append(f"{where}: source_id repeated")
+        seen_ids.add(sid)
+        name = r["source_name"]
+        if not name:
+            errs.append(f"{where}: no source_name")
+        elif name in seen_names:
+            errs.append(f"{where}: source_name repeated")
+        seen_names.add(name)
+        if r["plan_ref"] not in PLAN_REFS:
+            errs.append(f"{where}: plan_ref {r['plan_ref']!r} is not a section 2 subsection (2b to 2h)")
+        if not r["owner"]:
+            errs.append(f"{where}: no owner")
+        elif not resolve_owner(r["owner"]).strip():
+            errs.append(f"{where}: owner 'curator' resolves to a blank name (set CURATOR_OWNER)")
+        if r["terms_read"] not in {"yes", "no"}:
+            errs.append(f"{where}: terms_read must be yes or no")
+        elif r["terms_read"] == "no" and r["terms_as_read"] != "[U]":
+            errs.append(f"{where}: terms not read, so terms_as_read must say [U]")
+        elif r["terms_read"] == "yes" and not r["terms_as_read"]:
+            errs.append(f"{where}: terms read, but terms_as_read is empty")
+        if not r["legal_status"]:
+            errs.append(f"{where}: no legal_status")
+        elif r["legal_status"] not in LEGAL_STATUSES:
+            errs.append(f"{where}: legal_status {r['legal_status']!r} is not one of {sorted(LEGAL_STATUSES)}")
+        if r["switch"] not in SWITCHES:
+            errs.append(f"{where}: switch must be on or off")
+        if r["legal_status"] in NO_GO_STATUSES and r["switch"] == "on":
+            errs.append(f"{where}: legal_status {r['legal_status']} must not have switch on")
+        fresh = r["freshness_hours"]
+        if not fresh.isdigit():
+            errs.append(f"{where}: freshness_hours must be a whole number of hours")
+        elif int(fresh) == 0 and r["legal_status"] != "Never":
+            errs.append(f"{where}: freshness_hours 0 is only for Never sources (never fetched)")
+        if not r["freshness_basis"]:
+            errs.append(f"{where}: no freshness_basis")
+        if not r["health_check"]:
+            errs.append(f"{where}: no health_check")
+        if not r["decision_waits_for"]:
+            errs.append(f"{where}: no decision_waits_for")
+    if not rows:
+        errs.append("the register has no rows")
+    return errs
+
+
+def main(argv: list[str]) -> int:
+    path = Path(argv[1]) if len(argv) > 1 else DEFAULT_PATH
+    if not path.exists():
+        print(f"{path}: missing")
+        return 1
+    header, rows = read_rows(path)
+    errs = check_rows(header, rows)
+    for e in errs:
+        print(e)
+    print(f"{'OK' if not errs else 'FIX'}: {len(rows)} sources checked, {len(errs)} problem(s)")
+    return 1 if errs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

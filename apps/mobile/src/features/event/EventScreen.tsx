@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/shell/ui";
 import { LoadError, Loading } from "../explore/components/Parts";
@@ -125,11 +126,20 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
           <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
         )}
+<<<<<<< HEAD
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
             <IconButton icon="share-fat" onPhoto label="Share" onPress={() => void share()} />
             <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
+=======
+        <View style={{ position: "absolute", top: insets.top + 6, left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" }}>
+          <IconButton icon="caret-left" variant="glass" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TillyHeaderButton context={contextFor("event", { name: event.title, id: event.id })} />
+            <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
+            <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
+>>>>>>> origin/main
               onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))} />
           </View>
         </View>

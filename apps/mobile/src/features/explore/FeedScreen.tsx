@@ -6,6 +6,11 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+<<<<<<< HEAD
+=======
+import { useTheme } from "@tonightly/ui-native";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
+>>>>>>> origin/main
 import { useAnalytics } from "@/src/shell/Shell";
 import { Button, IconButton, Notice, Text, space, useTheme, type IconName } from "@/src/shell/ui";
 import { ItemRow } from "./components/ItemCard";
@@ -134,6 +139,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         <View style={{ flex: 1 }}>
           <Text variant="title-1" heading>{title ?? meta.title}</Text>
         </View>
+        {feed === "collections" ? <TillyHeaderButton context={contextFor("collection", { name: title ?? meta.title, id: collectionId ?? occasion })} /> : null}
       </View>
       <View style={{ gap: space[2], paddingHorizontal: space.gutter }}>
         {feed === "right_now" && mode === "basic" ? (

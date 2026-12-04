@@ -70,7 +70,13 @@ export const LockReason = z.enum([
   "repick_swap",
   "repick_vote",
 ]);
-export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+export const PlanSlot = z.object({
+  id: Uuid,
+  position: z.number().int(),
+  startsAt: IsoTime,
+  /** How many people who are in said this time works (a count, never who). */
+  works: z.number().int().min(0).optional(),
+});
 /**
  * The card lines of the group loop. Counts and the organiser only: a line never names a friend
  * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
@@ -398,14 +404,25 @@ export const PutAvailabilityBody = z
   .strictObject({
     answer: AvailabilityAnswer,
     ranges: z.array(TimeRange).max(8).optional(),
+    /**
+     * Group loop, shapes B and C only: the time slots that work for you. These replace your earlier
+     * taps (an empty list clears them). Any other shape refuses them (409). Not with `cant`, which
+     * clears your taps.
+     */
+    slotIds: z.array(Uuid).max(3).optional(),
   })
   .refine((b) => b.answer !== "other_time" || (b.ranges?.length ?? 0) > 0, {
     message: "other_time needs at least one range",
+  })
+  .refine((b) => b.answer !== "cant" || b.slotIds === undefined, {
+    message: "cant takes no slotIds",
   });
 export const Availability = z.object({
   userId: Uuid,
   answer: AvailabilityAnswer,
   ranges: z.array(TimeRange),
+  /** Only on your own answer, group-loop "when?" plans: the slots you tapped. Never shown for anyone else. */
+  slotIds: z.array(Uuid).optional(),
 });
 export const TimeOption = z.object({
   range: TimeRange,
@@ -415,6 +432,8 @@ export const TimeOption = z.object({
 export const AvailabilityList = z.object({
   answers: z.array(Availability),
   options: z.array(TimeOption),
+  /** Group-loop "when?" plans: the slots you tapped (yours only). */
+  mySlotIds: z.array(Uuid).optional(),
 });
 export const AvailabilityResponse = z.object({ availability: Availability });
 export const ConfirmWindowBody = TimeRange;

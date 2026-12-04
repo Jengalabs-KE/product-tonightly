@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/shell/ui";
 import { ApiCallError } from "@tonightly/contracts";
@@ -190,11 +191,20 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
         {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
           <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Photo of ${place.name}`} />
         )}
+<<<<<<< HEAD
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
             <IconButton icon="share-fat" onPhoto label="Share" onPress={() => void share()} />
             <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${place.name}. Tap to unsave` : `Save ${place.name}`} onPress={toggleSave} />
+=======
+        <View style={{ position: "absolute", top: insets.top + 6, left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" }}>
+          <IconButton icon="caret-left" variant="glass" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TillyHeaderButton context={contextFor("place", { name: place.name, id: place.id })} />
+            <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
+            <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${place.name}. Tap to unsave` : `Save ${place.name}`} onPress={toggleSave} />
+>>>>>>> origin/main
           </View>
         </View>
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>

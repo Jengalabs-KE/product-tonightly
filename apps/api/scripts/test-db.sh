@@ -62,8 +62,18 @@ alter default privileges for role supabase_admin in schema public grant all on f
 SQL
 
 # The managed schemas, structure only, from the live project database.
+# Realtime policies are left out: they come from our migrations and call functions (schema `private`)
+# that do not exist yet. pg_dump starts every object with a "-- Name: ...; Type: ...; Schema: ..."
+# header, so a policy or its comment is skipped whole, up to the next header or the end of the dump.
+without_realtime_policies() {
+  awk '
+    /^-- Name: .*; Type: POLICY; Schema: realtime;/ || /^-- Name: POLICY .*; Type: COMMENT; Schema: realtime;/ { skip = 1; next }
+    /^-- (Name|Data for Name): / || /^-- PostgreSQL database dump complete/ || /^\\unrestrict / { skip = 0 }
+    !skip
+  '
+}
 docker exec "$CONTAINER" pg_dump -U supabase_admin -d postgres --schema-only --no-publications --no-subscriptions \
-  -n auth -n realtime -n storage | admin -d "$DB" >/dev/null 2>"$ROOT/apps/api/.test-db.log" || {
+  -n auth -n realtime -n storage | without_realtime_policies | admin -d "$DB" >/dev/null 2>"$ROOT/apps/api/.test-db.log" || {
   echo "Copying the managed schemas failed; see apps/api/.test-db.log" >&2; exit 1; }
 # vault grants that live with the extension in the project database.
 admin -d "$DB" >/dev/null <<'SQL'
@@ -80,4 +90,4 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
     exit 1
   fi
 done
-echo "Built $DB from $(ls "$ROOT"/supabase/migrations/*.sql | wc -l) migrations."
+echo "Built $DB from $(find "$ROOT"/supabase/migrations -maxdepth 1 -name '*.sql' | wc -l) migrations."

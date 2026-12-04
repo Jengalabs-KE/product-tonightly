@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { pathFromLink } from "@/src/shell/links";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
@@ -116,8 +117,13 @@ export function ActivityScreen() {
 
   if (!signedIn) {
     return (
+<<<<<<< HEAD
       <Screen testID="activity">
         <Text variant="title-1" heading style={{ marginTop: space[3] }}>Activity</Text>
+=======
+      <Screen testID="activity" tilly={contextFor("activity")}>
+        <Text variant="title-1" heading style={{ marginTop: 10 }}>Activity</Text>
+>>>>>>> origin/main
         <EmptyState kind="no-plans" title="Nothing here yet." body="Sign in to see votes, plan updates and replies to your Takes." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
@@ -142,8 +148,13 @@ export function ActivityScreen() {
   const openNotices = (notices.data?.notices ?? []).filter((n) => n.appeal.state !== "overturned");
 
   return (
+<<<<<<< HEAD
     <Screen testID="activity">
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: space[3] }}>
+=======
+    <Screen testID="activity" tilly={contextFor("activity")}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
+>>>>>>> origin/main
         <Text variant="title-1" heading style={{ flex: 1 }}>Activity</Text>
         {unread.length ? <Button variant="ghost" size="sm" onPress={() => void markAll()} testID="mark-read">Mark all read</Button> : null}
         <IconButton icon="sliders-horizontal" label="Notification settings" onPress={() => router.push(nav.settings("notifications") as never)} />

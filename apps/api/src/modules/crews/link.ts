@@ -16,9 +16,19 @@ interface LiveLink {
 
 /** The caller must own this (live) Crew. Locks the Crew row, so link changes and joins take turns. */
 async function lockCrewAsOwner(tx: Tx, crewId: string, userId: string): Promise<void> {
+  await checkOwner(tx, crewId, userId, true);
+}
+
+/** The same check without the lock, for a read: opening the link screen must not wait behind joins. */
+async function checkCrewOwner(tx: Tx, crewId: string, userId: string): Promise<void> {
+  await checkOwner(tx, crewId, userId, false);
+}
+
+async function checkOwner(tx: Tx, crewId: string, userId: string, lock: boolean): Promise<void> {
   const [r] = await tx<{ role: string }[]>`
     select m.role from public.crew_members m join public.crews c on c.id = m.crew_id
-     where m.crew_id = ${crewId} and m.user_id = ${userId} and c.deleted_at is null for update of c`;
+     where m.crew_id = ${crewId} and m.user_id = ${userId} and c.deleted_at is null
+     ${lock ? tx`for update of c` : tx``}`;
   if (!r) throw notFound("No such Crew.");
   if (r.role !== "owner") throw forbidden("Only the Crew's owner can do that.");
 }
@@ -50,7 +60,7 @@ async function makeNew(tx: Tx, crewId: string, userId: string): Promise<LiveLink
 export const crewLinkHandlers: Handlers = {
   getCrewLink: handler("getCrewLink", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
-      await lockCrewAsOwner(tx, params.crewId, user.userId);
+      await checkCrewOwner(tx, params.crewId, user.userId);
       return asResponse(await liveLink(tx, params.crewId));
     })),
 

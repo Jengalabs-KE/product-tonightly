@@ -163,6 +163,21 @@ describe("outside the cap", () => {
     expect(reason(facts("plan_checkin", plan("booked", { start: at("20:00"), date: "2027-02-05" }), heavy, { now: at("19:55") }))).toBe("send");
     expect(reason(facts("plan_repick_answer", plan("locked"), heavy))).toBe("send");
   });
+  it("the 3-a-day plan limit never holds table lost, the helper request, the re-pick answer or We're here", () => {
+    const today = { todayCapped: 3, today: 3 };
+    const counts = (c: Partial<Facts["counts"]>) => ({ today: 0, todayCapped: 0, week: 0, sameType: 0, ...c });
+    // On a plan that is not today (class "plan") the daily limit would apply, so it is what is tested.
+    for (const t of ["plan_table_lost", "plan_helper_request", "plan_repick_answer", "plan_checkin"]) {
+      for (const p of [plan("locked"), organiserPlan("locked")]) {
+        expect(reason(facts(t, p, { counted: 0 }, { counts: counts(today) })), t).toBe("send");
+      }
+    }
+    const here = plan("booked", { start: at("20:00"), date: "2027-02-05" });
+    expect(reason(facts("plan_checkin", here, { counted: 0 }, { now: at("19:55"), counts: counts(today) }))).toBe("send");
+    // Other messages are still held by it: a place change, and a venue's counter-offer.
+    expect(decide(facts("plan_place_changed", plan("locked"), { counted: 0 }, { counts: counts(today) }), cfg)).toMatchObject({ action: "suppress", reason: "limit", why: "already 3 plan messages today" });
+    expect(reason(facts("booking_counter_offer", plan("locked"), { counted: 0 }, { counts: counts(today) }))).toBe("limit");
+  });
   it("table lost is not held by quiet hours; a place change is", () => {
     const night = at("02:00", "2027-02-06");
     expect(decide(facts("plan_table_lost", organiserPlan("locked"), { counted: 0 }, { now: night }), cfg)).toMatchObject({ action: "send" });

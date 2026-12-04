@@ -37,13 +37,12 @@ describe("dry run: what a person would get this week", () => {
     expect(sent).toEqual([
       `${at("11:00", "2027-02-02").toISOString().slice(0, 16)} opening_soon Opens tomorrow`,
       `${at("18:00", "2027-02-05").toISOString().slice(0, 16)} plan_reminder Tomorrow`,
-      `${at("18:00", "2027-02-06").toISOString().slice(0, 16)} plan_reminder See you soon`,
       `${at("19:15", "2027-02-06").toISOString().slice(0, 16)} plan_reminder Time to go`,
       `${at("10:00", "2027-02-07").toISOString().slice(0, 16)} review_nudge How was it?`,
     ]);
     // Thursday ideas are skipped: Otieno already has a Saturday plan.
     expect(report.items.some((i) => i.type === "thursday_plan")).toBe(false);
-    expect(report.totals).toMatchObject({ sent: 5, byChannel: { push: 5 } });
+    expect(report.totals).toMatchObject({ sent: 4, byChannel: { push: 4 } });
     const text = formatReport(report);
     expect(text).toContain("Friday 5 Feb");
     expect(text).toContain("18:00  push     plan_reminder: Tomorrow | Saffron Yard, tomorrow at 8pm.");

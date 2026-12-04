@@ -129,6 +129,13 @@ export function classOf(f: Facts, cfg: NotifyConfig): NotifyClass {
   return f.def.canBeTonight && f.plan && isDayOf(f.plan, f.now, f.tz, cfg) ? "tonight" : "plan";
 }
 
+/**
+ * Plan messages the person needs or asked for, which the 3-a-day plan limit never holds (plan/12
+ * 1.7: table lost, the helper request, the answer to their own re-pick ask, "We're here"). A lost
+ * table is "push at once"; a held row is suppressed, so it would never reach the person later.
+ */
+const NEVER_HELD_BY_DAY: ReadonlySet<string> = new Set(["plan_table_lost", "plan_helper_request", "plan_repick_answer", "plan_checkin"]);
+
 const pushOn = (p: Pref | null) => p?.push ?? true;
 const whatsappOn = (p: Pref | null) => p?.whatsapp ?? true;
 
@@ -243,7 +250,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (def.perType && f.counts.sameType >= def.perType.max) {
     return suppress("limit", `${def.type}: ${f.counts.sameType} in ${def.perType.windowDays} days`);
   }
-  if (cls === "plan" && f.counts.todayCapped >= cfg.pushPerDay) {
+  if (cls === "plan" && !NEVER_HELD_BY_DAY.has(def.type) && f.counts.todayCapped >= cfg.pushPerDay) {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
 

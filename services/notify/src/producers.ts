@@ -43,7 +43,7 @@ const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:
 /** A planned moment `minutes` after local midnight of `date`. */
 const at = (date: string, time: string, tz: string) => zoned(date, time, tz);
 
-// Reminders: the day before, 2 hours before (3 for a party), and "leave now" -----------------------
+// Reminders: a plan gets the day-before one (made ahead) or "leave now"; a party the day before and 3 hours before
 
 interface PlanStart {
   id: string;
@@ -80,10 +80,12 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
     const dayBefore = at(addDays(localParts(p.start, p.tz).date, -1), s.dayBeforeAt, p.tz).getTime();
     if (t >= dayBefore && t < dayBefore + 3 * H && start - t > 12 * H) due.push({ when: "day_before", expiresAt: new Date(dayBefore + 4 * H), maybeToo: true });
 
-    const soon = start - (p.kind === "party" ? s.partyBeforeH : s.beforeH) * H;
-    if (t >= soon && t < soon + 45 * M && t < start) due.push({ when: "soon", expiresAt: new Date(start), maybeToo: false });
+    // Parties get two reminders (docs/product/09): the day before and 3 hours before.
+    const soon = start - s.partyBeforeH * H;
+    if (p.kind === "party" && t >= soon && t < soon + 45 * M && t < start) due.push({ when: "soon", expiresAt: new Date(start), maybeToo: false });
 
-    // Parties get two reminders (docs/product/09); "leave now" is for plans.
+    // A plan gets one reminder (plan/12 1.7): the day before for a plan made ahead, else "leave now"
+    // (queued below only for a person who got no day-before reminder for this start time).
     const leave = start - s.leaveNowMin * M;
     if (p.kind === "plan" && t >= leave && t < leave + 20 * M && t < start) due.push({ when: "leave_now", expiresAt: new Date(start), maybeToo: false });
 
@@ -97,6 +99,13 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
       for (const person of people) {
         if (env.onlyUserId && person.userId !== env.onlyUserId) continue;
         if (person.state === "maybe" && !d.maybeToo) continue;
+        if (d.when === "leave_now") {
+          const [had] = await tx<{ n: number }[]>`
+            select count(*)::int as n from public.notifications
+             where user_id = ${person.userId} and dedupe_key = ${`${type}:day_before:${p.id}:${p.start.toISOString()}`}
+               and state not in ('suppressed', 'failed')`;
+          if (had && had.n > 0) continue;
+        }
         const id = await queueNotification(tx, {
           userId: person.userId,
           type,

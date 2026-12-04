@@ -420,11 +420,12 @@ describe("rules that hold whatever the facts (property tests)", () => {
       return d.until.getTime() > f.now.getTime() && h >= 9 && h < 23;
     }), { numRuns: 1000 });
   });
-  it("a plan message never goes past 3 a day unless it is about today's Plan", () => {
+  it("a plan message never goes past 3 a day unless it is about today's Plan, or one the person needs (plan/12 1.7)", () => {
+    const needed = ["plan_table_lost", "plan_helper_request", "plan_repick_answer", "plan_checkin"];
     fc.assert(fc.property(arb, (r) => {
       const f = build(r);
       const d = decide(f, cfg);
-      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3;
+      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3 || needed.includes(f.def.type);
     }), { numRuns: 1000 });
   });
 });

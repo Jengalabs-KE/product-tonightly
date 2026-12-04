@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv";
 import { AfterSaveController, afterSaveKeys, cleanItems } from "../controller";
 import { FIXTURE_ITEMS, fixturePort } from "../fixturePort";
-import { TRAY_GAP_MS, TRAY_ITEMS, TRAY_MS, type AfterSaveItem, type MoreLikePort } from "../model";
+import { TRAY_GAP_MS, TRAY_ITEMS, TRAY_MS, TRAY_READER_MS, type AfterSaveItem, type MoreLikePort } from "../model";
 
 const place = { placeId: "11111111-1111-4111-8111-111111111111" };
 const other = { placeId: "22222222-2222-4222-8222-222222222222" };
@@ -187,6 +187,78 @@ describe("at most once in 10 minutes", () => {
     await flush();
     await c.setTrayOn(false);
     c.toastEnded();
+    expect(c.getState().tray).toBeNull();
+  });
+});
+
+describe("unsave and a late answer (pui15 fix2)", () => {
+  it("unsave after the toast ended and before the ideas arrive: no tray", async () => {
+    let release: (v: readonly AfterSaveItem[]) => void = () => undefined;
+    const { c } = await make({ on: true, port: { moreLike: () => new Promise((r) => (release = r)) } });
+    c.saved({ target: place, name: "X" });
+    c.toastEnded(); // the toast is gone, the ideas are still coming
+    expect(c.getState().toast).toBeNull();
+    c.unsaved(place);
+    release(FIXTURE_ITEMS);
+    await flush();
+    expect(c.getState().tray).toBeNull();
+  });
+  it("unsave of the open tray's target closes it; another target does not", async () => {
+    const { c } = await make({ on: true });
+    await saveAndToastEnds(c);
+    expect(c.getState().tray).not.toBeNull();
+    c.unsaved(other);
+    expect(c.getState().tray).not.toBeNull();
+    c.unsaved({ eventId: place.placeId });
+    expect(c.getState().tray).not.toBeNull();
+    c.unsaved(place);
+    expect(c.getState().tray).toBeNull();
+  });
+});
+
+describe("a screen reader turned on with the tray open (pui15 fix2)", () => {
+  it("lengthens it to what is left of 30 seconds", async () => {
+    const { c } = await make({ on: true });
+    await saveAndToastEnds(c);
+    await vi.advanceTimersByTimeAsync(5000);
+    c.setReader(true);
+    await vi.advanceTimersByTimeAsync(TRAY_MS); // past the old 8 s
+    expect(c.getState().tray).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(TRAY_READER_MS - 5000 - TRAY_MS - 1);
+    expect(c.getState().tray).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.getState().tray).toBeNull();
+    expect(c.lastClose).toBe("timeout");
+  });
+  it("turned off again, it shortens to what is left of 8 seconds", async () => {
+    const { c } = await make({ on: true });
+    c.setReader(true);
+    await saveAndToastEnds(c);
+    await vi.advanceTimersByTimeAsync(6000);
+    c.setReader(false);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(c.getState().tray).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.getState().tray).toBeNull();
+  });
+});
+
+describe("holding the tray open (pui15 fix2)", () => {
+  it("focus or the pointer pauses the 8 seconds, and letting go resumes what is left", async () => {
+    const { c } = await make({ on: true });
+    await saveAndToastEnds(c);
+    await vi.advanceTimersByTimeAsync(5000);
+    c.holdTray("focus", true);
+    c.holdTray("pointer", true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.getState().tray).not.toBeNull();
+    c.holdTray("focus", false); // the pointer still holds it
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.getState().tray).not.toBeNull();
+    c.holdTray("pointer", false);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(c.getState().tray).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
     expect(c.getState().tray).toBeNull();
   });
 });

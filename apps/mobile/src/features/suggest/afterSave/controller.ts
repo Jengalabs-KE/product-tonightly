@@ -72,6 +72,12 @@ export class AfterSaveController {
   private personalised: boolean;
   private disposed = false;
   private reader = false;
+  /** The save the current run is for, so an unsave can tell whether it matters (toast up or not). */
+  private runTarget: Target | null = null;
+  /** The tray's clock: time used so far, when the running stretch began, and what is holding it (focus, pointer). */
+  private trayUsed = 0;
+  private trayStarted: number | null = null;
+  private holds = new Set<string>();
   private port: MoreLikePort;
 
   constructor(private readonly o: ControllerOptions) {
@@ -133,6 +139,7 @@ export class AfterSaveController {
   saved(e: SavedEvent) {
     this.closeTray("replaced");
     const run = ++this.run;
+    this.runTarget = e.target;
     this.ready = null;
     this.toastOver = false;
     this.set({ toast: { target: e.target, name: e.name, seq: run } });
@@ -159,19 +166,42 @@ export class AfterSaveController {
     return t;
   }
 
-  /** The same heart was turned off: the toast about that save is gone and no tray follows. */
+  /** The same heart was turned off: its toast is gone, its tray is closed and no tray follows. */
   unsaved(t: Target) {
-    const cur = this.state.toast?.target;
+    const cur = this.runTarget;
     if (!cur || idOf(cur) !== idOf(t) || "placeId" in cur !== "placeId" in t) return;
     this.run++;
+    this.runTarget = null;
     this.ready = null;
     this.toastOver = false;
-    this.set({ toast: null });
+    this.closeTray("replaced");
+    if (this.state.toast) this.set({ toast: null });
   }
 
   /** A screen reader is on: the tray stays 30 seconds (time to reach its buttons) instead of 8. */
   setReader(on: boolean) {
+    if (this.reader === on) return;
     this.reader = on;
+    // A tray already open gets what is left of the new time.
+    if (this.state.tray) this.restartTrayTimer();
+  }
+
+  /** Something holds the tray open (keyboard focus, pointer over it): the 8 seconds stop until it lets go. */
+  holdTray(why: string, on: boolean) {
+    if (!this.state.tray) return;
+    if (on) this.holds.add(why);
+    else this.holds.delete(why);
+    this.restartTrayTimer();
+  }
+
+  private restartTrayTimer() {
+    if (this.trayTimer) clearTimeout(this.trayTimer);
+    this.trayTimer = null;
+    if (this.trayStarted !== null) this.trayUsed += Date.now() - this.trayStarted;
+    this.trayStarted = null;
+    if (!this.state.tray || this.holds.size > 0) return;
+    this.trayStarted = Date.now();
+    this.trayTimer = setTimeout(() => this.closeTray("timeout"), Math.max(0, (this.reader ? TRAY_READER_MS : TRAY_MS) - this.trayUsed));
   }
 
   /** The toast ran out of time (or was swiped away). The tray follows if it may. */
@@ -190,8 +220,11 @@ export class AfterSaveController {
     this.lastTrayAt = this.now();
     void this.o.kv.set(afterSaveKeys.lastTray(this.o.who), String(this.lastTrayAt)).catch(() => undefined);
     this.scrollBase = null;
+    this.trayUsed = 0;
+    this.trayStarted = null;
+    this.holds.clear();
     this.set({ tray: { name: r.name, items: r.items } });
-    this.trayTimer = setTimeout(() => this.closeTray("timeout"), this.reader ? TRAY_READER_MS : TRAY_MS);
+    this.restartTrayTimer();
   }
 
   /** The list moved to `y`. The tray closes once it has moved SCROLL_CLOSE_PX from where it first heard. */
@@ -204,6 +237,8 @@ export class AfterSaveController {
   closeTray(why: CloseWhy): boolean {
     if (this.trayTimer) clearTimeout(this.trayTimer);
     this.trayTimer = null;
+    this.trayStarted = null;
+    this.holds.clear();
     this.scrollBase = null;
     if (!this.state.tray) return false;
     this.lastClose = why;

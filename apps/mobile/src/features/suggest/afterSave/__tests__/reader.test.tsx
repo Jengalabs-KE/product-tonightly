@@ -1,7 +1,7 @@
 // pui15 fix1, finding 3: with a screen reader on, the tray stays 30 seconds and is announced once.
 import { ThemeProvider } from "@tonightly/ui-native/v2";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv";
 import { AfterSaveLayer } from "../AfterSaveHost";
@@ -15,7 +15,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open(o: { reader: boolean; name?: string }) {
+const realOS = Platform.OS;
+afterEach(() => {
+  Platform.OS = realOS;
+});
+
+/** `os` defaults to ios: the vitest alias makes the real value "web", which has its own cases below. */
+async function open(o: { reader: boolean; name?: string; os?: "ios" | "web" }) {
+  Platform.OS = o.os ?? "ios";
   vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(o.reader);
   const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   vi.useFakeTimers({ shouldAdvanceTime: false });
@@ -74,6 +81,71 @@ describe("screen reader off", () => {
     expect(ctl.lastClose).toBe("timeout");
     expect(tray()).toHaveLength(1); // still announced once; the words are the same
     expect(WORDS.announce("A", 1)).toBe("More like A, 1 idea");
+  });
+});
+
+describe("on web, where the reader check always says yes", () => {
+  it("closes the tray at 8 seconds, not 30", async () => {
+    const { advance, ctl } = await open({ reader: true, os: "web", name: "Lantern House" });
+    await advance(TRAY_MS - 1);
+    expect(screen.getByTestId("after-save-tray")).toBeTruthy();
+    await advance(1);
+    expect(screen.queryByTestId("after-save-tray")).toBeNull();
+    expect(ctl.lastClose).toBe("timeout");
+  });
+
+  it("pauses while the tray has focus, then resumes what is left", async () => {
+    const { advance } = await open({ reader: true, os: "web" });
+    await advance(5000);
+    const tray = screen.getByTestId("after-save-tray");
+    act(() => void fireEvent.focus(screen.getByTestId("after-save-close")));
+    await advance(60_000);
+    expect(screen.getByTestId("after-save-tray")).toBeTruthy();
+    act(() => void fireEvent.blur(screen.getByTestId("after-save-close")));
+    await advance(2999);
+    expect(tray.isConnected).toBe(true);
+    await advance(1);
+    expect(screen.queryByTestId("after-save-tray")).toBeNull();
+  });
+
+  it("pauses while the pointer is over it, then resumes", async () => {
+    const { advance } = await open({ reader: true, os: "web" });
+    await advance(5000);
+    const tray = screen.getByTestId("after-save-tray");
+    act(() => void fireEvent.pointerEnter(tray));
+    await advance(60_000);
+    expect(screen.getByTestId("after-save-tray")).toBeTruthy();
+    act(() => void fireEvent.pointerLeave(tray));
+    await advance(2999);
+    expect(screen.getByTestId("after-save-tray")).toBeTruthy();
+    await advance(1);
+    expect(screen.queryByTestId("after-save-tray")).toBeNull();
+  });
+
+  it("speaks the words in a polite live region that was there before they changed", async () => {
+    vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
+    Platform.OS = "web";
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const ctl = new AfterSaveController({ port: fixturePort(), kv: memoryKv(), who: "u1", now: () => Date.parse("2026-12-04T18:00:00Z") });
+    await ctl.load();
+    await ctl.setTrayOn(true);
+    render(
+      <ThemeProvider theme="light">
+        <AfterSaveLayer ctl={ctl} onUndo={() => undefined} />
+      </ThemeProvider>,
+    );
+    const live = screen.getByTestId("after-save-live");
+    expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(live.getAttribute("role")).toBe("status");
+    expect(live.textContent).toBe("");
+    await act(async () => {
+      ctl.saved({ target: { placeId: "p-1" }, name: "Lantern House" });
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(screen.getByTestId("after-save-live")).toBe(live); // the same element, so a reader hears the change
+    expect(live.textContent).toBe("More like Lantern House, 3 ideas");
+    act(() => void ctl.closeTray("x"));
+    expect(live.textContent).toBe("");
   });
 });
 

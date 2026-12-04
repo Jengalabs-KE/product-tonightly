@@ -115,7 +115,6 @@ describe("the kit-only scan", () => {
 
   it("the Plans tab's route file is clean too", () => {
     expect(scanSource(readFileSync(join(APP, "(tabs)", "plans.tsx"), "utf8"))).toEqual([]);
-    expect(scanSource(readFileSync(join(APP, "+html.tsx"), "utf8"))).toEqual([]);
   });
 });
 

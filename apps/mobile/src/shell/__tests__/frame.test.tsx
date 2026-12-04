@@ -157,6 +157,31 @@ describe("cold open", () => {
     expect(document.documentElement.style.backgroundColor).not.toBe("");
   });
 
+  describe("web page template (public/index.html)", () => {
+    const html = readFileSync(join(SRC, "..", "public", "index.html"), "utf8");
+    const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+    const hex = (s: string) => s.toLowerCase();
+
+    it("paints the light page colour by default and the dark one under prefers-color-scheme: dark, in <head>", () => {
+      const style = /<style id="page-colour">([\s\S]*?)<\/style>/.exec(head)?.[1] ?? "";
+      const lightRule = /html,\s*body\s*\{\s*background-color:\s*(#[0-9a-fA-F]{6});/.exec(style);
+      const darkRule = /@media \(prefers-color-scheme: dark\)\s*\{\s*html,\s*body\s*\{\s*background-color:\s*(#[0-9a-fA-F]{6});/.exec(style);
+      expect(hex(lightRule?.[1] ?? "")).toBe(hex(themeColors.light.bg));
+      expect(hex(darkRule?.[1] ?? "")).toBe(hex(themeColors.dark.bg));
+      // The light rule comes before the dark media rule, so dark wins only when asked.
+      expect(style.indexOf(lightRule![0])).toBeLessThan(style.indexOf("@media"));
+    });
+
+    it("holds both theme-color metas, viewport-fit=cover, the title placeholder and the root", () => {
+      expect(head).toContain(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${themeColors.light.bg}"`);
+      expect(head).toContain(`<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${themeColors.dark.bg}"`);
+      expect(head).toContain("viewport-fit=cover");
+      expect(head).toContain("%WEB_TITLE%");
+      expect(html).toContain('lang="%LANG_ISO_CODE%"');
+      expect(html).toContain('<div id="root"></div>');
+    });
+  });
+
   it("asks for the 180 ms cross-fade", () => {
     expect(SplashScreen.setOptions).toHaveBeenCalledWith({ duration: 180, fade: true });
   });

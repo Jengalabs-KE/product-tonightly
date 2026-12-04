@@ -26,8 +26,8 @@ let hidden = false;
 
 /**
  * Web: paints the page colour (`bg`, light or dark from the system setting) as the bundle's first act, so nothing
- * white shows while fonts and services load. The first byte's colour comes from the page template (`app/+html.tsx`,
- * used when the web build's output is "static"; see the hand-over for the "single" output).
+ * white shows while fonts and services load. The first byte's colour comes from the page template (`public/index.html`,
+ * which Expo uses for the "single" web output).
  */
 export function paintWebPage(doc: { documentElement: { style: { backgroundColor: string } }; body?: { style: { backgroundColor: string } } | null } | undefined, dark: boolean): void {
   if (!doc) return;

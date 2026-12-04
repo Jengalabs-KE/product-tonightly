@@ -131,7 +131,6 @@ class Validate(unittest.TestCase):
         self.assertEqual(oc.cmd_validate(oc.OPS), 0)
 
 
-<<<<<<< HEAD
 def activity(**kw):
     r = {c: "" for c in oc.ACTIVITIES.columns}
     r.update(title="Made-up forest walk", kind="Outdoors", place_name="Made-up Forest", area="Made-up Hill",
@@ -139,19 +138,20 @@ def activity(**kw):
              price_min_kes="0", price_max_kes="0", booking="walk_in", indoor_outdoor="outdoor",
              weather_matters="yes", good_with_kids="unknown", open_rule="daylight",
              source_url="https://example.org/walk", checked_on="2026-12-03", confidence="0.7", state="hidden")
-=======
+    r.update(kw)
+    return r
+
+
 def feed(**kw):
     r = {c: "" for c in oc.EVENT_FEEDS.columns}
     r.update(source_name="Made-up hall", kind="venue", site_url="https://hall.example.org",
              feed_url="https://hall.example.org/events.ics", feed_type="ical",
              found_on_url="https://hall.example.org/events", robots_status="allowed", checked_on="2027-01-10",
              switch="off", notes="events")
->>>>>>> origin/main
     r.update(kw)
     return r
 
 
-<<<<<<< HEAD
 class Activities(unittest.TestCase):
     def errs(self, **kw):
         return oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns, [activity(**kw)])
@@ -258,7 +258,8 @@ class Activities(unittest.TestCase):
         self.assertTrue(any("https" in e for e in self.errs(source_url="http://example.org")))
         self.assertTrue(any("confidence" in e for e in self.errs(confidence="1.5")))
         self.assertTrue(any("phone" in e for e in self.errs(own_hours="call 0712 345 678", open_rule="own_hours")))
-=======
+
+
 class EventFeeds(unittest.TestCase):
     def errs(self, *rows):
         return oc.check_rows("f.csv", oc.EVENT_FEEDS, oc.EVENT_FEEDS.columns, list(rows))
@@ -311,7 +312,6 @@ class EventFeeds(unittest.TestCase):
             rows = {r["source_name"]: r for r in csv.DictReader(fh)}
         for name in ("Business Today", "Ghafla"):
             self.assertEqual((rows[name]["robots_status"], rows[name]["switch"]), ("disallowed", "off"), name)
->>>>>>> origin/main
 
 
 class Due(unittest.TestCase):

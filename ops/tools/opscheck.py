@@ -159,7 +159,6 @@ OFFERS = Spec(
     unique="id",
 )
 
-<<<<<<< HEAD
 # Things to do (docs/product/20, part 1). Facts and links only; every row starts hidden.
 ACTIVITY_KINDS = {"Outdoors", "Wildlife", "Sights and culture", "Active and sport", "Games and fun",
                   "Classes and making", "Wellness", "Family and kids", "Shows and screens", "Views and sundowners",
@@ -193,7 +192,8 @@ ACTIVITIES = Spec(
     dates={"checked_on"},
     urls={"booking_link", "source_url"},
     unique="title",
-=======
+)
+
 EVENT_FEEDS = Spec(
     columns=["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status",
              "checked_on", "switch", "notes"],
@@ -205,7 +205,6 @@ EVENT_FEEDS = Spec(
     dates={"checked_on"},
     urls={"site_url", "feed_url", "found_on_url"},
     unique="site_url",
->>>>>>> origin/main
 )
 
 SPECS: dict[str, Spec] = {
@@ -301,9 +300,10 @@ def check_rows(name: str, spec: Spec, header: list[str], rows: list[dict[str, st
         errs += _check_accounts(name, rows)
     if spec is SOURCES:
         errs += _check_sources(name, rows)
-<<<<<<< HEAD
     if spec is ACTIVITIES:
         errs += _check_activities(name, rows)
+    if spec is EVENT_FEEDS:
+        errs += _check_event_feeds(name, rows)
     return errs
 
 
@@ -389,10 +389,6 @@ def _part_is_open(part: str, spans: list[tuple[int, int, int]]) -> bool:
             if start < hi + shift and end > lo + shift:
                 return True
     return False
-=======
-    if spec is EVENT_FEEDS:
-        errs += _check_event_feeds(name, rows)
-    return errs
 
 
 def _check_event_feeds(name: str, rows: list[dict[str, str]]) -> list[str]:
@@ -425,7 +421,6 @@ def _check_event_feeds(name: str, rows: list[dict[str, str]]) -> list[str]:
 def _bare_url(url: str) -> str:
     """An address without its scheme, a leading www. and a closing slash, in lower case: for spotting repeats."""
     return re.sub(r"^https?://(www\.)?", "", url.strip().lower()).rstrip("/")
->>>>>>> origin/main
 
 
 def _is_date(v: str) -> bool:

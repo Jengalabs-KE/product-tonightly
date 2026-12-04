@@ -1,8 +1,8 @@
 import type { EventFields, Submission } from "@tonightly/contracts";
-import { Badge, Button, Chip, ChipRow, Illustration, Notice, Sheet, Text, TextField, TillyBubble, Toggle, TrustLabel, useTheme } from "@tonightly/ui-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space, useTheme } from "@/src/ui";
 import { EAT_MS, localMidnight, whenLabel } from "../model/time";
 import { canPick, pickPoster } from "./pick";
 import { KeyboardSpace } from "../components/keyboard";
@@ -18,6 +18,9 @@ export const C_POS = {
 };
 
 type Step = { s: "choose" } | { s: "paste" } | { s: "reading" } | { s: "review"; sub: Submission } | { s: "sent"; sub: Submission; organiser: boolean };
+
+/** The thumbnail beside the details in the review step. */
+const THUMB = space[16] + space[2];
 
 const CATS: Array<[NonNullable<EventFields["category"]>, string]> = [["events", "Event"], ["nightlife", "Night out"], ["food", "Food"], ["drinks", "Drinks"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"]];
 
@@ -102,7 +105,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
 
   return (
     <Sheet open title={title} onClose={onClose}>
-      <View style={{ gap: 14, paddingBottom: 8 }} testID={`poster-${step.s}`}>
+      <View style={{ gap: space[4], padding: space.gutter }} testID={`poster-${step.s}`}>
         {error ? <Notice tone="warning" icon="warning-circle">{error}</Notice> : null}
 
         {!signedIn && step.s !== "sent" ? (
@@ -114,11 +117,11 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
           <>
             <Text variant="body" color="text-2">Got a poster, a ticket link or a forwarded invite? Tilly reads it and fills in the details for you to check. A person on our team checks every event before anyone sees it.</Text>
             {canPick ? <Button full icon="cards" onPress={() => void choose()} testID="poster-choose">Choose a poster photo</Button> : null}
-            <Button full variant="secondary" icon="link" onPress={() => setStep({ s: "paste" })} testID="poster-paste-open">Paste a link or message</Button>
+            <Button full kind="tinted" icon="link" onPress={() => setStep({ s: "paste" })} testID="poster-paste-open">Paste a link or message</Button>
           </>
         ) : step.s === "paste" ? (
           <>
-            <TextField label="Link or message" placeholder="Paste a ticket link, or the invite you were sent" value={paste} onChangeText={setPaste} multiline maxLength={2000} testID="poster-paste" autoFocus />
+            <Field label="Link or message" placeholder="Paste a ticket link, or the invite you were sent" value={paste} onChangeText={setPaste} multiline maxLength={2000} testID="poster-paste" autoFocus />
             <Button full disabled={paste.trim().length < 3} onPress={() => {
               const t = paste.trim();
               const link = /^https?:\/\/\S+$/.test(t) ? t : undefined;
@@ -127,69 +130,70 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
             <KeyboardSpace />
           </>
         ) : step.s === "reading" ? (
-          <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 12 }} role="status" aria-live="polite">
+          <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingVertical: space[3] }} role="status" aria-live="polite">
             <ActivityIndicator color={c.primary} />
             <Text variant="body" color="text-2">Tilly is reading it…</Text>
           </View>
         ) : step.s === "review" ? (
           <>
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <Illustration kind="music" style={{ width: 72, height: 72, borderRadius: 14 }} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text variant="label" heading truncate>{fields.title ?? "Untitled event"}</Text>
-                <Text variant="caption" color="muted" truncate>{[fields.startsAt ? whenLabel(fields.startsAt, now) : null, fields.venueName].filter(Boolean).join(" · ") || "Add the details below"}</Text>
-                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                  <TrustLabel kind="unconfirmed" />
-                  {fields.ageLimit ? <Badge tone="warning">{`${fields.ageLimit}+`}</Badge> : null}
-                </View>
+            <View style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
+              <Photo quiet width={THUMB} height={THUMB} radius={radius.md} />
+              <View style={{ flex: 1, gap: space[1] }}>
+                <Text variant="headline" heading lines={1}>{fields.title ?? "Untitled event"}</Text>
+                <Text variant="footnote" color="text-muted" lines={1}>{[fields.startsAt ? whenLabel(fields.startsAt, now) : null, fields.venueName].filter(Boolean).join(" · ") || "Add the details below"}</Text>
+                <TrustMark kind="unconfirmed" />
+                {fields.ageLimit ? <Text variant="footnote" color="text-2" weight={600}>{`${fields.ageLimit}+`}</Text> : null}
               </View>
             </View>
-            <Text variant="caption" color="muted">
+            <Text variant="footnote" color="text-muted">
               {step.sub.readFrom === "nothing" || step.sub.confidence === null
                 ? "Fill in the details below."
                 : `Read from your ${step.sub.readFrom === "poster" ? "poster" : step.sub.readFrom === "link" ? "link" : "message"} · ${Math.round(step.sub.confidence * 100)}% sure. Check each one.`}
             </Text>
-            <TextField label="What's on" value={f.title ?? ""} onChangeText={(v) => setF({ ...f, title: v || undefined })} maxLength={120} testID="poster-title" error={!f.title ? "Add the event's name" : undefined} />
-            <View style={{ gap: 6 }}>
-              <Text variant="caption" color="muted" weight={700}>Day</Text>
-              <ChipRow scroll label="Day">
-                {dayList.map((d) => <Chip key={d.date} size="sm" selected={date === d.date} onPress={() => setDate(d.date)}>{d.label}</Chip>)}
-              </ChipRow>
-              {date ? <Text variant="caption" color="muted">{`Picked: ${fields.startsAt ? whenLabel(fields.startsAt, now).split(" · ")[0] : dayList.find((d) => d.date === date)?.label ?? date}`}</Text> : null}
-              {!date ? <Text variant="caption" color="error" weight={600}>Pick the day</Text> : null}
+            <Field label="What's on" value={f.title ?? ""} onChangeText={(v) => setF({ ...f, title: v || undefined })} maxLength={120} testID="poster-title" error={!f.title ? "Add the event's name" : undefined} />
+            <View style={{ gap: space[2] }}>
+              <Text variant="footnote" color="text-muted" weight={600}>Day</Text>
+              {/* The sheet already has the page gutter; the scrolling row brings its own, so step out of it. */}
+              <View style={{ marginHorizontal: -space.gutter }}>
+                <ChipRow scroll label="Day">
+                  {dayList.map((d) => <Chip key={d.date} selected={date === d.date} onPress={() => setDate(d.date)}>{d.label}</Chip>)}
+                </ChipRow>
+              </View>
+              {date ? <Text variant="footnote" color="text-muted">{`Picked: ${fields.startsAt ? whenLabel(fields.startsAt, now).split(" · ")[0] : dayList.find((d) => d.date === date)?.label ?? date}`}</Text> : null}
+              {!date ? <Text variant="footnote" color="error" weight={600}>Pick the day</Text> : null}
             </View>
-            <TextField label="Starts at (24-hour, like 21:00)" value={time} onChangeText={setTime} maxLength={5} keyboardType="numbers-and-punctuation" testID="poster-time" error={time && !timeOk ? "Use 24-hour time, like 21:00" : !time ? "Add the start time" : undefined} />
-            <TextField label="Where" value={f.venueName ?? ""} onChangeText={(v) => setF({ ...f, venueName: v || undefined })} maxLength={120} testID="poster-venue" error={!f.venueName ? "Add the venue" : undefined} />
+            <Field label="Starts at (24-hour, like 21:00)" value={time} onChangeText={setTime} maxLength={5} keyboardType="numbers-and-punctuation" testID="poster-time" error={time && !timeOk ? "Use 24-hour time, like 21:00" : !time ? "Add the start time" : undefined} />
+            <Field label="Where" value={f.venueName ?? ""} onChangeText={(v) => setF({ ...f, venueName: v || undefined })} maxLength={120} testID="poster-venue" error={!f.venueName ? "Add the venue" : undefined} />
             {!f.category ? (
               <ChipRow label="Kind of event">
-                {CATS.map(([k, label]) => <Chip key={k} size="sm" selected={f.category === k} onPress={() => setF({ ...f, category: k })}>{label}</Chip>)}
+                {CATS.map(([k, label]) => <Chip key={k} selected={f.category === k} onPress={() => setF({ ...f, category: k })}>{label}</Chip>)}
               </ChipRow>
             ) : null}
-            <Toggle checked={rights} onChange={setRights} label="I made this, or it's public" description="Only send things you're allowed to share." />
+            <Switch checked={rights} onChange={setRights} label="I made this, or it's public" description="Only send things you're allowed to share." />
             {step.sub.hasPoster ? (
-              <View style={{ gap: 10 }}>
-                <Toggle checked={organiser} onChange={(v) => { setOrganiser(v); setReuse(null); }} label="I'm the organiser" />
+              <View style={{ gap: space[3] }}>
+                <Switch checked={organiser} onChange={(v) => { setOrganiser(v); setReuse(null); }} label="I'm the organiser" />
                 {organiser ? (
-                  <View style={{ padding: 14, borderRadius: 16, backgroundColor: c["surface-2"], gap: 10 }} testID="consent-poster_reuse">
+                  <Surface flat raised style={{ padding: space[4], gap: space[3] }} testID="consent-poster_reuse">
                     <Text variant="body" color="text-2">{C_POS.organiserBody}</Text>
                     {/* Equal choices; the picked one is announced as selected. */}
                     <ChipRow label="Show the poster?">
                       <Chip selected={reuse === true} onPress={() => setReuse(true)}>{C_POS.yes}</Chip>
                       <Chip selected={reuse === false} onPress={() => setReuse(false)}>{C_POS.no}</Chip>
                     </ChipRow>
-                  </View>
+                  </Surface>
                 ) : null}
               </View>
             ) : null}
             <Button full disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
-            {missing.length ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
+            {missing.length ? <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
             <KeyboardSpace />
           </>
         ) : (
           <>
             <TillyBubble>{step.organiser || !step.sub.hasPoster ? "Thanks! A person on our team checks it, and we'll tell you when it's live." : C_POS.forwarderThanks}</TillyBubble>
-            <Text variant="caption" color="muted">A person on our team checks every event before anyone sees it. You'll get a notification when they decide.</Text>
-            <Button full variant="secondary" onPress={onClose} testID="poster-done">Done</Button>
+            <Text variant="footnote" color="text-muted">A person on our team checks every event before anyone sees it. You'll get a notification when they decide.</Text>
+            <Button full kind="tinted" onPress={onClose} testID="poster-done">Done</Button>
           </>
         )}
       </View>

@@ -90,3 +90,12 @@ pnpm --filter @tonightly/mobile lint && pnpm --filter @tonightly/mobile typechec
 pnpm --filter @tonightly/mobile test                                    # B17: 82 of 154
 MOBILE_IT_DB=tonightly_b17_it pnpm --filter @tonightly/mobile test:api  # B17: 2 of 5, real API
 ```
+
+## Look (plskin-b2)
+
+Me, People, settings, Takes, Seen, Activity and onboarding draw with kit v2 (prototype v2, light and dark).
+`kit.tsx` is their one import: kit v2 and the shell's parts under the names these screens already use
+(`Button` with `variant`, `Chip`, `Toggle`, `Sheet`...). It writes no colour, type size or radius of its own.
+`ui.tsx` holds the page parts (header, grouped section, row). `__tests__/reskin.test.tsx` (and the
+onboarding one) snapshot every screen in both themes, check 44-point tap targets, and scan these folders
+for hand-written colours, type, radius and spacing.

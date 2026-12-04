@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-import { ThemeProvider } from "@tonightly/ui-native";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeClient, sessionClient } from "@/src/shell/api";
+import { AppTheme } from "@/src/shell/AppTheme";
 import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
 import { SessionStore } from "@/src/shell/session";
@@ -60,9 +60,9 @@ async function setup(o: { signedIn?: boolean } = {}) {
   const deps: ShellDeps = { api: sessionClient(session, cd), session, analytics, prefs: makePrefs(kv), kv, deviceId: cd.deviceId };
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-      <ThemeProvider theme="light" fonts="system">
+      <AppTheme theme="light" fonts="system">
         <ShellProvider deps={deps}>{ui}</ShellProvider>
-      </ThemeProvider>
+      </AppTheme>
     </SafeAreaProvider>
   );
   return { api, kv, analytics, transport, wrap };

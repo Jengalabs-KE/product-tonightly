@@ -1,9 +1,13 @@
 """Tests for ops/tools/opscheck.py. Run: python3 -m unittest discover -s ops/tools/tests -v
 All rows here are made up (repo rule 2)."""
 
+import contextlib
 import csv
 import datetime as dt
+import io
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -131,6 +135,17 @@ class Validate(unittest.TestCase):
         self.assertEqual(oc.cmd_validate(oc.OPS), 0)
 
 
+def activity(**kw):
+    r = {c: "" for c in oc.ACTIVITIES.columns}
+    r.update(title="Made-up forest walk", kind="Outdoors", place_name="Made-up Forest", area="Made-up Hill",
+             lat="-1.2500", lon="36.8000", day_parts="morning;afternoon", minutes_min="60", minutes_max="120",
+             price_min_kes="0", price_max_kes="0", booking="walk_in", indoor_outdoor="outdoor",
+             weather_matters="yes", good_with_kids="unknown", open_rule="daylight",
+             source_url="https://example.org/walk", checked_on="2026-12-03", confidence="0.7", state="hidden")
+    r.update(kw)
+    return r
+
+
 def feed(**kw):
     r = {c: "" for c in oc.EVENT_FEEDS.columns}
     r.update(source_name="Made-up hall", kind="venue", site_url="https://hall.example.org",
@@ -139,6 +154,114 @@ def feed(**kw):
              switch="off", notes="events")
     r.update(kw)
     return r
+
+
+class Activities(unittest.TestCase):
+    def errs(self, **kw):
+        return oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns, [activity(**kw)])
+
+    def test_good_row_passes(self):
+        self.assertEqual(self.errs(), [])
+        self.assertEqual(self.errs(booking="link", booking_link="https://example.org/book", open_rule="own_hours",
+                                   own_hours="mon-fri 09:00-17:00;sat 10:00-16:00",
+                                   price_min_kes="", price_max_kes="", minutes_min="", minutes_max=""), [])
+        self.assertEqual(self.errs(kind="Bars and clubs", day_parts="evening;late", open_rule="own_hours",
+                                   own_hours="thu 21:00-03:00;fri-sat 21:00-06:00"), [])
+
+    def test_point_is_required(self):
+        self.assertTrue(any("lat is empty" in e for e in self.errs(lat="")))
+        self.assertTrue(any("lon is empty" in e for e in self.errs(lon="")))
+
+    def test_daylight_place_has_no_night(self):
+        self.assertTrue(any("daylight" in e for e in self.errs(day_parts="evening;late")))
+        self.assertTrue(any("daylight" in e for e in self.errs(day_parts="morning;evening")))
+
+    def test_own_hours_pattern(self):
+        for bad in ("whenever the gate is open", "Mon-Fri 9am-5pm", "mon 09:00-25:00", "mon 17:00-09:00",
+                    "mon 09:00-09:00", "fri-mon 09:00-17:00", "mon 09:00-24:00"):
+            errs = self.errs(open_rule="own_hours", own_hours=bad, day_parts="morning")
+            self.assertTrue(any("own_hours" in e for e in errs), bad)
+
+    def test_day_part_outside_own_hours(self):
+        kw = dict(open_rule="own_hours", own_hours="mon-fri 09:00-17:00")
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="late", **kw)))
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="morning;evening", **kw)))
+        self.assertEqual(self.errs(day_parts="morning;afternoon", **kw), [])
+        # past midnight counts: a 21:00 to 04:00 night is open in the late part, not in the morning
+        night = dict(open_rule="own_hours", own_hours="fri 21:00-04:00")
+        self.assertEqual(self.errs(day_parts="evening;late", **night), [])
+        self.assertTrue(any("outside" in e for e in self.errs(day_parts="morning", **night)))
+
+    def test_no_number_in_booking_link(self):
+        self.assertTrue(any("long number" in e for e in
+                            self.errs(booking="link", booking_link="https://wa.example.org/send?phone=254712345678")))
+
+    def test_checked_on_not_in_future(self):
+        self.assertTrue(any("future" in e for e in self.errs(checked_on="2099-01-01")))
+
+    def test_duplicate_title(self):
+        rows = [activity(), activity()]
+        errs = oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns, rows)
+        self.assertTrue(any("duplicate title" in e for e in errs))
+
+    def test_point_not_a_number(self):
+        self.assertTrue(any("must be numbers" in e for e in self.errs(lat="north", lon="east")))
+
+    def test_half_set_minutes_pair(self):
+        self.assertTrue(any("both" in e for e in self.errs(minutes_min="30", minutes_max="")))
+
+    def test_http_booking_link(self):
+        self.assertTrue(any("https" in e for e in self.errs(booking="link", booking_link="http://example.org/book")))
+
+    def test_header_is_fixed(self):
+        errs = oc.check_rows("activities/nairobi.csv", oc.ACTIVITIES, oc.ACTIVITIES.columns[:-1], [])
+        self.assertTrue(any("columns must be exactly" in e for e in errs))
+
+    def test_wrong_kind(self):
+        self.assertTrue(any("kind" in e for e in self.errs(kind="nightlife")))
+        self.assertTrue(any("kind" in e for e in self.errs(kind="outdoors")))
+
+    def test_wrong_day_part(self):
+        self.assertTrue(any("day_parts" in e for e in self.errs(day_parts="morning;night")))
+
+    def test_wrong_booking(self):
+        self.assertTrue(any("booking" in e for e in self.errs(booking="whatsapp")))
+
+    def test_empty_source_url(self):
+        self.assertIn("activities/nairobi.csv:2: source_url is empty", self.errs(source_url=""))
+
+    def test_empty_checked_on(self):
+        self.assertIn("activities/nairobi.csv:2: checked_on is empty", self.errs(checked_on=""))
+
+    def test_link_with_no_link(self):
+        self.assertTrue(any("needs a booking_link" in e for e in self.errs(booking="link")))
+
+    def test_min_above_max(self):
+        for lo, hi in oc.ACTIVITY_PAIRS:
+            self.assertTrue(any("is above" in e for e in self.errs(**{lo: "9", hi: "3"})), lo)
+        self.assertTrue(any("both" in e for e in self.errs(price_min_kes="500", price_max_kes="")))
+        self.assertEqual(self.errs(group_min="10"), [])     # "groups of 10 or more" states no largest size
+
+    def test_state_other_than_hidden(self):
+        self.assertTrue(any("state" in e for e in self.errs(state="live")))
+        self.assertTrue(any("state" in e for e in self.errs(state="")))
+
+    def test_own_hours_goes_with_its_rule(self):
+        self.assertTrue(any("own_hours" in e for e in self.errs(open_rule="own_hours")))
+        self.assertTrue(any("own_hours" in e for e in self.errs(own_hours="mon-sun 09:00-17:00")))
+
+    def test_no_generic_place_and_no_far_point(self):
+        self.assertTrue(any("names no real" in e for e in self.errs(area="Various")))
+        self.assertTrue(any("names no real" in e for e in self.errs(place_name="various")))
+        self.assertTrue(any("outside" in e for e in self.errs(lat="-0.7700", lon="36.4300")))
+        self.assertTrue(any("both" in e for e in self.errs(lon="")))
+
+    def test_numbers_dates_and_links(self):
+        self.assertTrue(any("whole number" in e for e in self.errs(age_limit="12+")))
+        self.assertTrue(any("not a date" in e for e in self.errs(checked_on="3 Dec 2026")))
+        self.assertTrue(any("https" in e for e in self.errs(source_url="http://example.org")))
+        self.assertTrue(any("confidence" in e for e in self.errs(confidence="1.5")))
+        self.assertTrue(any("phone" in e for e in self.errs(own_hours="call 0712 345 678", open_rule="own_hours")))
 
 
 class EventFeeds(unittest.TestCase):
@@ -214,6 +337,97 @@ class Due(unittest.TestCase):
         f = oc.series_fields({"name": "Made-up festival", "date_2027": "2027", "organiser": "", "category": "festival-food"})
         self.assertNotIn("usual_month", f)
         self.assertEqual((f["next_window_start"], f["next_window_end"]), ("2027-01-01", "2027-12-31"))
+
+
+LISTED_FILES = ("sources/source-register.csv", "events/weekly-programmes.csv", "goodfor/lexicon.csv",
+                "goodfor/nairobi-seed.csv", "tools/copylint-words.csv")
+
+
+class SelfCheckedCsvs(unittest.TestCase):
+    """CSVs that carry their own check: named on a second list, may be missing, still read for personal data."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "ops"
+        shutil.copytree(oc.OPS, self.root, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        for rel in LISTED_FILES:  # a copy of the real tree may one day hold them; start from none
+            (self.root / rel).unlink(missing_ok=True)
+
+    def validate(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = oc.cmd_validate(self.root)
+        return code, buf.getvalue()
+
+    def put(self, rel, text="word,note\nmade-up,a made-up row\n"):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def test_the_list_names_exactly_the_five_files(self):
+        self.assertEqual(tuple(oc.SELF_CHECKED), LISTED_FILES)
+
+    def test_none_of_the_five_is_in_specs(self):
+        self.assertFalse(set(oc.SELF_CHECKED) & set(oc.SPECS))
+
+    def test_test_folder_passes_with_all_five_missing(self):
+        code, out = self.validate()
+        self.assertEqual(code, 0, out)
+
+    def test_each_listed_file_passes_when_there(self):
+        for rel in LISTED_FILES:
+            with self.subTest(rel=rel):
+                self.put(rel)
+                code, out = self.validate()
+                self.assertEqual(code, 0, out)
+                (self.root / rel).unlink()
+
+    def test_all_five_there_together_pass(self):
+        for rel in LISTED_FILES:
+            self.put(rel)
+        code, out = self.validate()
+        self.assertEqual(code, 0, out)
+
+    def test_csv_on_neither_list_still_fails(self):
+        self.put("goodfor/other.csv")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("goodfor/other.csv: unknown CSV", out)
+
+    def test_listed_name_in_the_wrong_folder_still_fails(self):
+        self.put("sources/lexicon.csv")
+        self.put("elsewhere/goodfor/lexicon.csv")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("sources/lexicon.csv: unknown CSV", out)
+        self.assertIn("elsewhere/goodfor/lexicon.csv: unknown CSV", out)
+
+    def test_listed_file_with_a_phone_number_fails(self):
+        for rel in LISTED_FILES:
+            with self.subTest(rel=rel):
+                self.put(rel, "word,note\nmade-up,call 0712 345 678\n")
+                code, out = self.validate()
+                self.assertEqual(code, 1)
+                self.assertIn(f"{rel}:2: looks like a phone number", out)
+                (self.root / rel).unlink()
+
+    def test_listed_file_with_an_email_fails(self):
+        self.put("goodfor/lexicon.csv", "word,note\nmade-up,someone@example.com\n")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("goodfor/lexicon.csv:2: looks like an email address", out)
+
+    def test_phone_in_the_header_line_fails(self):
+        self.put("tools/copylint-words.csv", "word,0712 345 678\nmade-up,x\n")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("tools/copylint-words.csv:1: looks like a phone number", out)
+
+    def test_unknown_csv_message_is_unchanged_in_kind(self):
+        self.put("sources/not-listed.csv")
+        _, out = self.validate()
+        self.assertIn("unknown CSV", out)
 
 
 class Offers(unittest.TestCase):

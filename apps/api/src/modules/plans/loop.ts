@@ -14,7 +14,7 @@
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { holdOffer, venueHeadCount } from "./booking-side";
+import { holdOffer, liveHold, venueHeadCount } from "./booking-side";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -30,6 +30,8 @@ export interface Loop {
   input: v2.PlanInput;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
+  /** K7 of this Plan's live hold, as epoch ms. Undefined with no live hold. K8 caps the cutoff by it. */
+  holdConfirmBy?: number;
 }
 
 function loopState(status: string): v2.PlanState {
@@ -156,12 +158,16 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, pitchName };
+  const held = await liveHold(tx, planId);
+  return { state, row, plan, input, pitchName, ...(held ? { holdConfirmBy: held.confirmBy.getTime() } : {}) };
 }
 
-/** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
-export function loopTimes(plan: v2.Plan): { cutoff?: number; lockAt?: number; rsvpBy?: number } {
-  const cutoff = v2.cutoffOf(plan);
+/**
+ * K1 (or the organiser's cutoff), K2 and K4 for a Plan. K8: with a live hold the cutoff is never
+ * later than K7 minus 20 minutes, whatever moved the time, so every caller passes the Loop's hold.
+ */
+export function loopTimes(plan: v2.Plan, holdConfirmBy?: number): { cutoff?: number; lockAt?: number; rsvpBy?: number } {
+  const cutoff = v2.cutoffOf(plan, holdConfirmBy);
   const out: { cutoff?: number; lockAt?: number; rsvpBy?: number } = {};
   if (cutoff !== undefined) {
     out.cutoff = cutoff;
@@ -179,7 +185,7 @@ export function loopTimes(plan: v2.Plan): { cutoff?: number; lockAt?: number; rs
  */
 export async function settleLoop(tx: Tx, planId: string): Promise<void> {
   let loop = await loadLoop(tx, planId, { forUpdate: true });
-  const t = loopTimes(loop.plan);
+  const t = loopTimes(loop.plan, loop.holdConfirmBy);
   if (loop.row.settings.custom_deadline !== true) {
     await tx`update public.plans set deadline = ${t.cutoff !== undefined ? new Date(t.cutoff) : null},
                rsvp_by = ${t.rsvpBy !== undefined ? new Date(t.rsvpBy) : null}, updated_at = now() where id = ${planId}`;
@@ -194,7 +200,7 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   const { row, state } = loop;
   await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
             where target_id = ${row.id} and kind = any(${[...LOOP_TIMERS]}::text[]) and fired_at is null`;
-  const t = loopTimes(loop.plan);
+  const t = loopTimes(loop.plan, loop.holdConfirmBy);
   const add = async (kind: (typeof LOOP_TIMERS)[number], at: number | undefined) => {
     if (at === undefined || at <= state.now) return;
     await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
@@ -402,7 +408,7 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
 /** The group-loop block of the Plan view. */
 export async function loopView(tx: Tx, planId: string) {
   const loop = await loadLoop(tx, planId);
-  const t = loopTimes(loop.plan);
+  const t = loopTimes(loop.plan, loop.holdConfirmBy);
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
   const slots = await tx<{ id: string; position: number; startsAt: Date }[]>`
     select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;

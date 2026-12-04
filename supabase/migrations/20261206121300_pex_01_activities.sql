@@ -74,7 +74,7 @@ create table public.activities (
   good_with_kids        boolean,                                                           -- null: not known
   open_rule             text check (open_rule in ('place_hours', 'own_hours', 'daylight', 'by_booking')),
   listing_status        text not null default 'hidden' check (listing_status in ('live', 'hidden', 'removed')),
-  review_reason         text check (review_reason in ('source_purged', 'domain_removed', 'takedown', 'not_found', 'stale')),
+  review_reason         text check (review_reason in ('source_purged', 'source_paused', 'domain_removed', 'takedown', 'not_found', 'stale')),
   confidence            real check (confidence between 0 and 1),
   last_checked          timestamptz,                                                       -- re-checked every 90 days
   created_at            timestamptz not null default now(),
@@ -436,7 +436,9 @@ begin
     from jsonb_populate_record(null::public.activities, doc) n
    where a.id = p;
   if hide then
-    update public.activities set listing_status = 'hidden', review_reason = coalesce(review_reason, 'source_purged')
+    update public.activities
+       set listing_status = 'hidden',
+           review_reason = coalesce(nullif(current_setting('tonightly.activity_hide_reason', true), ''), 'source_purged')
      where id = p and listing_status = 'live';
   end if;
   perform set_config('tonightly.recompute', coalesce(was, 'off'), true);
@@ -463,12 +465,25 @@ create or replace function private.activity_source_switch() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   r record;
+  stopped boolean := new.paused or new.opted_out;
+  was text := current_setting('tonightly.activity_hide_reason', true);
 begin
+  -- A stopped source's values stop being served. A card whose title, kind, area or point came only
+  -- from it is hidden and goes to a person, as a purge does (it is not left live on a city-centre point).
+  perform set_config('tonightly.activity_hide_reason', case when new.opted_out then 'source_purged' else 'source_paused' end, true);
   for r in select activity_id, array_agg(distinct field) as fields
            from public.activity_field_values where source_id = new.id group by activity_id loop
-    perform private.activity_recompute_fields(r.activity_id, r.fields, false);
+    perform private.activity_recompute_fields(r.activity_id, case when stopped then r.fields else '{}' end, stopped);
   end loop;
-  perform ranking.refresh_activities(array(select activity_id from public.activity_sources where source_id = new.id));
+  perform set_config('tonightly.activity_hide_reason', coalesce(was, ''), true);
+  if not stopped then
+    -- Back on: a card that only this pause hid is shown again (a purge or takedown never is).
+    update public.activities a set listing_status = 'live', review_reason = null
+     where a.listing_status = 'hidden' and a.review_reason = 'source_paused'
+       and a.id in (select activity_id from public.activity_field_values where source_id = new.id);
+  end if;
+  perform ranking.refresh_activities(array(select activity_id from public.activity_sources where source_id = new.id
+                                           union select activity_id from public.activity_field_values where source_id = new.id));
   return null;
 end $$;
 create trigger sources_activity_switch after update of paused, opted_out on public.sources
@@ -500,18 +515,25 @@ begin
     union select activity_id from public.activity_sources where source_id = any (p_sources) or id = any (p_links)) s;
 
   perform set_config('tonightly.admin_listing', 'on', true);   -- this is the purge itself, even for a removed row
+  perform set_config('tonightly.activity_hide_reason', p_reason, true);   -- a lost title, kind, area or point hides the card
   delete from public.activity_field_values where source_id = any (p_sources);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('activity_field_values', n);
   delete from public.activity_sources where source_id = any (p_sources) or id = any (p_links);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('activity_sources', n);
 
   for r in select key as activity_id, array(select jsonb_array_elements_text(value)) as fields from jsonb_each(lost) loop
-    perform private.activity_recompute_fields(r.activity_id::uuid, r.fields, false);
+    perform private.activity_recompute_fields(r.activity_id::uuid, r.fields, true);
   end loop;
+  perform set_config('tonightly.activity_hide_reason', '', true);
 
   update public.activities a set listing_status = 'hidden', review_reason = p_reason
    where a.id = any (hit) and a.listing_status = 'live' and not private.activity_has_source(a.id);
-  get diagnostics hidden = row_count;
+  -- A purge pauses the source first, which may already have hidden a card (reason: paused): the
+  -- purge is the reason that counts, and the card goes to a person for it.
+  update public.activities a set review_reason = p_reason
+   where a.id = any (hit) and a.listing_status = 'hidden' and a.review_reason = 'source_paused';
+  select count(*) into hidden from public.activities a
+   where a.id = any (hit) and a.listing_status = 'hidden' and a.review_reason = p_reason;
 
   perform ranking.refresh_activities(hit);
   perform set_config('tonightly.admin_listing', coalesce(was, 'off'), true);
@@ -606,7 +628,11 @@ begin
                 where private.activity_url_host(url_or_handle) = d or private.activity_url_host(url_or_handle) like '%.' || d);
   links := array(select id from public.activity_sources
                   where private.activity_url_host(url) = d or private.activity_url_host(url) like '%.' || d);
+  -- The domain is written down first, so nothing can be added to it from now on (the opt-out list
+  -- is the one B21's opt-out and the nightly check use); then the facts go; then its sources stop.
+  perform private.admin_add_optout(d, 'domain', p_request);
   rep := private.activity_drop_facts(src, links, 'domain_removed');
+  update public.sources set paused = true where id = any (src) and not paused;
   perform private.log('activity_domain_removed', 'sources', d, rep || jsonb_build_object('request', p_request));
   return rep || jsonb_build_object('domain', d);
 end $$;
@@ -646,6 +672,283 @@ begin
   raise exception 'scope must be item, source, venue or all_from_domain' using errcode = 'invalid_parameter_value';
 end $$;
 
+-- Is this host the domain or a subdomain of it? The domain may be given as a link or with www.
+-- Compared as plain text (no wildcards), in lower case.
+create or replace function private.activity_host_in_domain(h text, dom text) returns boolean
+language sql immutable set search_path = '' as $$
+  select h is not null and d <> '' and (h = d or right(h, length(d) + 1) = '.' || d)
+    from (select regexp_replace(regexp_replace(lower(btrim(dom)), '^(https?://)?(www\.)?', ''), '[/:?#].*$', '') as d) x
+$$;
+
+-- A domain that was removed stays removed: no link to it or to a subdomain may be written, by any
+-- source (error 55000), in any letter case. The list is public.source_optouts, scope 'domain'.
+create or replace function private.activity_refuse_optout_domain() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  h text;
+  hit text;
+begin
+  if new.url is null then
+    return new;
+  end if;
+  h := private.activity_url_host(new.url);
+  select o.pattern into hit
+    from public.source_optouts o
+   where o.scope = 'domain' and private.activity_host_in_domain(h, o.pattern)
+   limit 1;
+  if hit is not null then
+    raise exception 'the domain % was removed: no link to it can be added', hit using errcode = 'object_not_in_prerequisite_state';
+  end if;
+  return new;
+end $$;
+create trigger activity_sources_domain_removed before insert or update of url on public.activity_sources
+  for each row execute function private.activity_refuse_optout_domain();
+
+-- The nightly opt-out check (B08) also looks at things to do: a live one with a link that matches an
+-- opt-out pattern. Same signature and the same two checks as before.
+create or replace function private.optout_violations()
+returns table (kind text, item_id uuid, pattern text)
+language sql stable security definer set search_path = '' as $$
+  select 'event', e.id, o.pattern
+  from public.events e
+  join public.event_sources s on s.event_id = e.id
+  join public.source_optouts o on s.url ilike '%' || o.pattern || '%'
+  where e.listing_status = 'live'
+  union all
+  select 'place', p.id, o.pattern
+  from public.places p
+  join public.source_optouts o on p.website ilike '%' || o.pattern || '%'
+                               or p.instagram ilike '%' || o.pattern || '%'
+  where p.listing_status = 'live'
+  union all
+  select 'activity', a.id, o.pattern
+  from public.activities a
+  join public.activity_sources l on l.activity_id = a.id
+  join public.source_optouts o on case when o.scope = 'domain' then private.activity_host_in_domain(private.activity_url_host(l.url), o.pattern)
+                                       else l.url ilike '%' || o.pattern || '%' end
+  where a.listing_status = 'live'
+$$;
+
+-- B21's takedown tools take a thing to do as a target ({table: activities, id}): staff can hide and
+-- remove one, and a domain takedown or a domain opt-out removes the links on that domain. Targets
+-- are checked here; the decision is below.
+create or replace function private.admin_takedown_targets(p_actor uuid, p_request uuid, p_targets jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  t public.takedown_requests;
+  item jsonb;
+  clean jsonb := '[]'::jsonb;
+  hid jsonb := '[]'::jsonb;
+  hit uuid;
+begin
+  select * into t from public.takedown_requests where id = p_request for update;
+  if not found then
+    raise exception 'takedown request not found' using errcode = 'P0002';
+  end if;
+  if t.state in ('removed', 'corrected', 'rejected') then
+    raise exception 'this request is closed' using errcode = '55000';
+  end if;
+  if p_targets is null or jsonb_typeof(p_targets) <> 'array' then
+    raise exception 'targets must be a list' using errcode = '22023';
+  end if;
+  for item in select * from jsonb_array_elements(p_targets) loop
+    if jsonb_typeof(item) = 'string' then
+      clean := clean || jsonb_build_array(item);       -- a link, kept as given
+      continue;
+    end if;
+    if jsonb_typeof(item) <> 'object' or item ->> 'table' is null or item ->> 'table' not in ('places', 'events', 'activities')
+       or (item ->> 'id') !~ '^[0-9a-fA-F-]{36}$' then
+      raise exception 'each target is a link or {table: places|events|activities, id}' using errcode = '22023';
+    end if;
+    if (item ->> 'table' = 'places' and not exists (select 1 from public.places where id = (item ->> 'id')::uuid))
+       or (item ->> 'table' = 'events' and not exists (select 1 from public.events where id = (item ->> 'id')::uuid))
+       or (item ->> 'table' = 'activities' and not exists (select 1 from public.activities where id = (item ->> 'id')::uuid)) then
+      raise exception 'target % was not found', item ->> 'id' using errcode = 'P0002';
+    end if;
+    clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', lower(item ->> 'id')));
+    -- The same venue or event under every record it is merged with is covered too (things to do are not merged).
+    if item ->> 'table' <> 'activities' then
+      clean := clean || coalesce((
+        select jsonb_agg(jsonb_build_object('table', item ->> 'table', 'id', f::text))
+          from unnest(private.admin_merge_family(rtrim(item ->> 'table', 's'), (item ->> 'id')::uuid)) f
+         where not clean @> jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', f::text))), '[]'::jsonb);
+    end if;
+  end loop;
+  if t.hidden_at is not null then
+    if exists (select 1 from jsonb_array_elements(t.targets) o where jsonb_typeof(o) = 'object' and not clean @> jsonb_build_array(o)) then
+      raise exception 'a hidden listing cannot be dropped from the request; reject or correct the request to show it again'
+        using errcode = '55000';
+    end if;
+    -- Listings added now are hidden at once, like the first ones.
+    for item in select * from jsonb_array_elements(clean) loop
+      continue when jsonb_typeof(item) <> 'object' or t.targets @> jsonb_build_array(item);
+      if item ->> 'table' = 'activities' then
+        update public.activities set listing_status = 'hidden', review_reason = 'takedown'
+         where id = (item ->> 'id')::uuid and listing_status = 'live' returning id into hit;
+      else
+        execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
+                       item ->> 'table') into hit using (item ->> 'id')::uuid;
+      end if;
+      if hit is not null then
+        hid := hid || jsonb_build_array(item);
+      end if;
+      hit := null;
+    end loop;
+  end if;
+  update public.takedown_requests set targets = clean where id = p_request;
+  perform private.admin_log('takedown.targets', 'takedown_requests', p_request::text, v_role,
+                            jsonb_build_object('targets', clean, 'before', t.targets, 'hid', hid));
+  return jsonb_build_object('id', p_request, 'targets', clean);
+end $$;
+
+create or replace function private.admin_takedown_act(p_actor uuid, p_request uuid, p_action text, p_reason text default null,
+                                                      p_optout_pattern text default null, p_optout_scope text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  t public.takedown_requests;
+  item jsonb;
+  new_state text;
+  n integer := 0;
+  hit uuid;
+  hid jsonb := '[]'::jsonb;
+  shown jsonb := '[]'::jsonb;
+  reason text;
+  founders_call boolean;
+  dom text;
+begin
+  if p_action is null or p_action not in ('hide', 'remove', 'correct', 'reject', 'escalate') then
+    raise exception 'unknown action' using errcode = '22023';
+  end if;
+  select * into t from public.takedown_requests where id = p_request for update;
+  if not found then
+    raise exception 'takedown request not found' using errcode = 'P0002';
+  end if;
+  if t.state in ('removed', 'corrected', 'rejected') then
+    raise exception 'this request is closed (%)', t.state using errcode = '55000';
+  end if;
+  if p_action = 'hide' and (t.state not in ('received', 'escalated') or t.hidden_at is not null) then
+    raise exception 'this request is already %', t.state using errcode = '55000';
+  end if;
+  -- Legal notices, platform requests and whole-source requests are the founder's the same day
+  -- (plan/03 section 11.2). Others may hide them first and escalate; only the founder closes them.
+  founders_call := t.legal_notice or t.channel = 'legal' or t.scope in ('source', 'all_from_domain') or t.state = 'escalated';
+  if founders_call and v_role <> 'founder' and p_action not in ('hide', 'escalate') then
+    raise exception 'only the founder can close a legal notice, a platform or whole-source request, or an escalated request'
+      using errcode = '42501';
+  end if;
+  if p_action in ('reject', 'escalate') then
+    reason := private.admin_need_reason(p_reason);
+  elsif p_reason is not null then
+    reason := private.admin_need_reason(p_reason);
+  end if;
+  if p_action = 'reject' and p_optout_pattern is not null then
+    raise exception 'a rejected request adds no opt-out' using errcode = '22023';
+  end if;
+  if (p_optout_pattern is null) <> (p_optout_scope is null) then
+    raise exception 'give the opt-out pattern and its scope together' using errcode = '22023';
+  end if;
+
+  new_state := case p_action when 'hide' then 'hidden' when 'remove' then 'removed' when 'correct' then 'corrected'
+                             when 'reject' then 'rejected' else 'escalated' end;
+  if p_action in ('hide', 'remove')
+     and not exists (select 1 from jsonb_array_elements(t.targets) x where jsonb_typeof(x) = 'object') then
+    raise exception 'set the listings this request covers first' using errcode = '22023';
+  end if;
+  if p_action = 'hide' and t.state = 'escalated' then
+    new_state := 'escalated';
+  end if;
+  update public.takedown_requests
+     set state = new_state,
+         hidden_at = case when p_action in ('hide', 'remove') then coalesce(hidden_at, now()) else hidden_at end,
+         decided_by = case when p_action in ('remove', 'correct', 'reject') then p_actor else decided_by end,
+         decision_reason = coalesce(reason, decision_reason)
+   where id = p_request;
+
+  for item in select * from jsonb_array_elements(t.targets) loop
+    continue when jsonb_typeof(item) <> 'object';
+    if item ->> 'table' not in ('places', 'events', 'activities') then
+      raise exception 'a target must be a place, an event or a thing to do' using errcode = '22023';
+    end if;
+    if p_action = 'hide' then
+      if item ->> 'table' = 'activities' then
+        update public.activities set listing_status = 'hidden', review_reason = 'takedown'
+         where id = (item ->> 'id')::uuid and listing_status = 'live' returning id into hit;
+      else
+        execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
+                       item ->> 'table') into hit using (item ->> 'id')::uuid;
+      end if;
+      if hit is not null then
+        hid := hid || jsonb_build_array(item);
+        n := n + 1;
+      end if;
+      hit := null;
+    elsif p_action = 'remove' then
+      if item ->> 'table' = 'activities' then
+        perform private.admin_remove_activity((item ->> 'id')::uuid, 'takedown');
+      else
+        perform private.admin_remove_listing(item ->> 'table', (item ->> 'id')::uuid, 'takedown');
+      end if;
+      n := n + 1;
+    end if;
+  end loop;
+
+  if p_action in ('reject', 'correct') then
+    -- Show again what this request hid (plan/03 section 11.4: a real, open business stays listed),
+    -- unless another open request still covers it.
+    for item in
+      select distinct x from public.audit_log a, jsonb_array_elements(coalesce(a.detail -> 'hid', '[]')) x
+       where a.action in ('admin.takedown.hide', 'admin.takedown.targets') and a.target_table = 'takedown_requests'
+         and a.target_id = p_request::text
+    loop
+      continue when item ->> 'table' not in ('places', 'events', 'activities');
+      continue when private.admin_takedown_hold(item ->> 'table', (item ->> 'id')::uuid) = 'open';
+      continue when item ->> 'table' <> 'activities'
+                    and exists (select 1 from public.merges mg where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null);
+      if item ->> 'table' = 'activities' then
+        update public.activities set listing_status = 'live', review_reason = null
+         where id = (item ->> 'id')::uuid and listing_status = 'hidden' and review_reason = 'takedown' returning id into hit;
+      else
+        execute format('update public.%I set listing_status = ''live'' where id = $1 and listing_status = ''hidden'' returning id',
+                       item ->> 'table') into hit using (item ->> 'id')::uuid;
+      end if;
+      if hit is not null then
+        shown := shown || jsonb_build_array(item);
+        n := n + 1;
+      end if;
+      hit := null;
+    end loop;
+  end if;
+
+  if p_optout_pattern is not null then
+    perform private.admin_add_optout(p_optout_pattern, p_optout_scope, p_request);
+  end if;
+  -- A whole-domain request or a domain opt-out also takes the domain's links off every thing to do.
+  if p_action <> 'reject' and p_action <> 'escalate' then
+    for dom in
+      select x from (
+        select p_optout_pattern as x where p_optout_scope = 'domain'
+        union
+        select x #>> '{}' from jsonb_array_elements(t.targets) x where t.scope = 'all_from_domain' and p_action = 'remove'
+                                                                       and jsonb_typeof(x) = 'string') s
+       where x is not null
+    loop
+      dom := regexp_replace(regexp_replace(lower(btrim(dom)), '^(https?://)?(www\.)?', ''), '[/:?#].*$', '');
+      if dom ~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$' then
+        perform private.activity_remove_by_domain(dom, p_request);
+      end if;
+    end loop;
+  end if;
+  perform private.admin_log('takedown.' || p_action, 'takedown_requests', p_request::text, v_role,
+    jsonb_strip_nulls(jsonb_build_object('from', t.state, 'to', new_state, 'listings_changed', n, 'reason', reason,
+                                         'hid', case when jsonb_array_length(hid) > 0 then hid end,
+                                         'shown_again', case when jsonb_array_length(shown) > 0 then shown end,
+                                         'optout', p_optout_pattern, 'legal_notice', t.legal_notice,
+                                         'hours_since_received', round(extract(epoch from now() - t.received_at) / 3600.0, 2))));
+  return jsonb_build_object('id', p_request, 'state', new_state, 'listings_changed', n);
+end $$;
+
 -- 8. Rights and row-level security ----------------------------------------------------------------
 
 alter table public.activities             enable row level security;
@@ -666,7 +969,8 @@ revoke execute on function
   private.activity_field_columns(), private.activity_url_host(text), private.activity_has_source(uuid),
   private.activity_recompute_fields(uuid, text[], boolean), private.activity_drop_facts(uuid[], uuid[], text),
   private.admin_remove_activity(uuid, text), private.activity_remove_by_domain(text, uuid),
-  private.activity_takedown(text, text, uuid), ranking.refresh_activities(uuid[])
+  private.activity_takedown(text, text, uuid), ranking.refresh_activities(uuid[]),
+  private.activity_host_in_domain(text, text), private.activity_refuse_optout_domain()
   from public, anon, authenticated, service_role;
 -- The policy helper answers yes or no.
 grant execute on function private.activity_has_source(uuid) to anon, authenticated, service_role;

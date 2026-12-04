@@ -20,21 +20,13 @@ import type { RouteDef } from "./routes";
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
  *    that is still active; an out guest can vote In only (it brings them back);
-<<<<<<< HEAD
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out, and are not shown back as theirs; saying "in" again keeps no
- *    old pick; it clears their time-slot taps too;
+ *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
+ *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
+ *    "in" again keeps no old pick; it clears their time-slot taps too;
  *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
  *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
  *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
  *    count per slot shows only after the guest's own tap, and counts people who are in;
- *  - a decided plan is read-only (409 plan_closed), except an RSVP plan: it is locked from the
- *    moment it is shared, so join, answer and name keep working while it is locked, booking or
- *    booked. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
-=======
- *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
- *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
- *    "in" again keeps no old pick;
  *  - a plan that is locked, booking or booked (every plan the link opens is on the group loop, an
  *    RSVP plan is locked from the moment it is shared) still takes a late join, a name chip claim,
  *    in, out and a name, as for members. Votes are closed (409 plan_closed) once it is decided, and
@@ -50,7 +42,6 @@ import type { RouteDef } from "./routes";
  *    guest in, it first needs `{ confirm: true }`: without it the answer is 409 and nothing
  *    changes, and the message says how many will rejoin and what the head count goes to. On a plan
  *    that is over the light guests stay as the record of who came;
->>>>>>> origin/main
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
@@ -105,13 +96,10 @@ export const GuestCard = z.strictObject({
   you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
-<<<<<<< HEAD
   /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
   slots: z.array(GuestSlot).optional(),
-=======
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
->>>>>>> origin/main
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 

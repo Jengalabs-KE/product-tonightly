@@ -16,12 +16,9 @@ import { guestAdminHandlers } from "./guests-admin";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
-<<<<<<< HEAD
-import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
-=======
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
+import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
->>>>>>> origin/main
 
 const MAX_WINDOW_HOURS = 18;
 const OCCASION_WORDS: Record<string, string> = {
@@ -436,12 +433,8 @@ export const planHandlers: Handlers = {
         slotIds = await slotIdsOf(tx, row.id, who);
       }
       await queueLockCheck(tx, row.id);
-<<<<<<< HEAD
-      return { ...a!, slotIds };
-=======
       if (body.answer === "cant") await askKeepOrCancel(tx, row);
-      return a!;
->>>>>>> origin/main
+      return { ...a!, slotIds };
     });
     return {
       availability: {

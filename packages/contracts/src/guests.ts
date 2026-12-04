@@ -42,7 +42,8 @@ import type { RouteDef } from "./routes";
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - "We're here" (plan/12 T11): a guest who is in (and approved) on a decided plan; the plan has
  *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that
- *    is not decided, or a guest who is not in, is 409 conflict;
+ *    is not decided, a guest who is not in, or a tap before the night opens (2 hours before the table
+ *    time; see apps/api plans/night-window.ts) is 409 conflict and changes nothing;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any

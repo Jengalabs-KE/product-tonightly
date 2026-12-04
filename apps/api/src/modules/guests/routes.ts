@@ -12,7 +12,7 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { markHappened } from "../plans/happened";
+import { markHappened, nightHasOpened } from "../plans/happened";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -329,6 +329,8 @@ export const guestHandlers: Handlers = {
       if (!g) throw badToken();
       if (!DECIDED.includes(p.status) && p.status !== "happened") throw conflict("conflict", "This plan isn't decided yet.");
       if (g.state !== "in" || !g.joinApproved) throw conflict("conflict", "Only people who are in can say they're here.");
+      // Not before the night opens: a link holder must not end the plan days ahead (review plg3i-r1, finding 2).
+      if (!(await nightHasOpened(tx, p.id))) throw conflict("conflict", "It's too early to say you're here. Try again closer to the time.");
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
       return buildCard(tx, { ...p, status: "happened" }, g);
     })),

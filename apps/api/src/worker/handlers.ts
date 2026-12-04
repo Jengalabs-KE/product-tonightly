@@ -7,6 +7,7 @@ import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
+import { weatherJobHandlers } from "./weather";
 
 export type JobHandler = (deps: Deps, job: Job) => Promise<Record<string, unknown>>;
 
@@ -126,6 +127,8 @@ export const jobHandlers: Record<string, JobHandler> = {
   ...submissionJobHandlers,
   // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
   ...trendingJobHandlers,
+  // Weather for Explore (pex33): off unless WEATHER_ENABLED=on, and never without WEATHER_USER_AGENT.
+  ...weatherJobHandlers,
 };
 
 /**

@@ -402,9 +402,12 @@ describe("Let Tilly pick (plg3d)", () => {
     await friend.client.call("follow", { params: { userId: org.userId } });
     await env.admin.sql`update public.users set first_name = 'Wanjiru', declared_18_plus = true where id = ${org.userId}`;
     const tag = `pick-${label.toLowerCase()}-${randomUUID().slice(0, 8)}`;
+    // The consent record is the personalisation switch; without a yes the tag counts for nothing.
+    await env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface)
+                        values (${org.userId}, 'personalisation', true, 'v1', 'test')`;
     await env.admin.sql`
-      insert into public.taste_profiles (user_id, top_tags, personalisation) values (${org.userId}, ${[tag]}, true)
-      on conflict (user_id) do update set top_tags = excluded.top_tags, personalisation = true`;
+      insert into public.taste_profiles (user_id, top_tags) values (${org.userId}, ${[tag]})
+      on conflict (user_id) do update set top_tags = excluded.top_tags`;
     const a = await ownArea();
     const places = await seedTagged(env, { area: a.name, tag, category: "food", n: 5 });
     const [decoy] = await seedTagged(env, { area: (await ownArea()).name, tag, category: "food", n: 1 });

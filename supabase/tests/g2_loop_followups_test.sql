@@ -29,6 +29,12 @@ create or replace function pg_temp.f(name text) returns uuid language sql immuta
     when 'gilly'  then '00000000-0000-4000-8000-0000000a96c3'::uuid   -- light guest of the old plan
     when 'ivy'    then '00000000-0000-4000-8000-0000000a96c4'::uuid   -- asks plan: guest, in
     when 'jo'     then '00000000-0000-4000-8000-0000000a96c5'::uuid   -- asks plan: guest, only invited
+    when 'kit'    then '00000000-0000-4000-8000-0000000a96c6'::uuid   -- asks plan: guest, out
+    when 'lea'    then '00000000-0000-4000-8000-0000000a96c7'::uuid   -- asks plan: guest, in but not approved
+    when 'draft'  then '00000000-0000-4000-8000-0000000a9609'::uuid   -- re-pick asks, draft
+    when 'canc'   then '00000000-0000-4000-8000-0000000a960a'::uuid   -- re-pick asks, cancelled
+    when 'expd'   then '00000000-0000-4000-8000-0000000a960b'::uuid   -- re-pick asks, expired
+    when 'happ'   then '00000000-0000-4000-8000-0000000a960c'::uuid   -- re-pick asks, happened
   end
 $$;
 
@@ -40,7 +46,11 @@ insert into public.plans (id, organiser_id, title, status, plan_date) values
   (pg_temp.f('edge'),   pg_temp.uid('alice'), 'Test edge',   'happened', current_date - 30),
   (pg_temp.f('new'),    pg_temp.uid('alice'), 'Test new',    'happened', current_date - 29),
   (pg_temp.f('asks'),   pg_temp.uid('alice'), 'Test asks',   'voting', current_date + 2),
-  (pg_temp.f('booked'), pg_temp.uid('alice'), 'Test booked', 'booked', current_date + 2);
+  (pg_temp.f('booked'), pg_temp.uid('alice'), 'Test booked', 'booked', current_date + 2),
+  (pg_temp.f('draft'),  pg_temp.uid('alice'), 'Test draft',  'draft', current_date + 2),
+  (pg_temp.f('canc'),   pg_temp.uid('alice'), 'Test canc',   'cancelled', current_date + 2),
+  (pg_temp.f('expd'),   pg_temp.uid('alice'), 'Test expd',   'expired', current_date + 2),
+  (pg_temp.f('happ'),   pg_temp.uid('alice'), 'Test happ',   'happened', current_date - 1);
 update public.plans set settings = settings || '{"loop":"v2"}' where id = pg_temp.f('loop');
 insert into public.plan_members (plan_id, user_id, role, state) values
   (pg_temp.f('loop'), pg_temp.uid('bob'), 'member', 'in'),
@@ -53,7 +63,11 @@ insert into public.plan_members (plan_id, user_id, role, state) values
   (pg_temp.f('asks'), pg_temp.uid('bob'), 'member', 'in'),
   (pg_temp.f('asks'), pg_temp.uid('dave'), 'member', 'invited'),
   (pg_temp.f('asks'), pg_temp.uid('vince'), 'member', 'out'),
-  (pg_temp.f('booked'), pg_temp.uid('bob'), 'member', 'in');
+  (pg_temp.f('booked'), pg_temp.uid('bob'), 'member', 'in'),
+  (pg_temp.f('draft'), pg_temp.uid('bob'), 'member', 'in'),
+  (pg_temp.f('canc'), pg_temp.uid('bob'), 'member', 'in'),
+  (pg_temp.f('expd'), pg_temp.uid('bob'), 'member', 'in'),
+  (pg_temp.f('happ'), pg_temp.uid('bob'), 'member', 'in');
 insert into public.plan_members (plan_id, user_id, role, state, join_approved) values
   (pg_temp.f('asks'), pg_temp.uid('carol'), 'member', 'in', false);
 insert into public.pitches (id, plan_id, place_id, pitched_by) values
@@ -69,7 +83,10 @@ insert into public.plan_guests (id, plan_id, kind, first_name, token_hash, state
   (pg_temp.f('otto'), pg_temp.f('other'), 'light', 'Test Otto', private.guest_token_hash('test-token-otto-0123456789abcdef'), 'in'),
   (pg_temp.f('gilly'), pg_temp.f('old'), 'light', 'Test Gilly', private.guest_token_hash('test-token-gilly-0123456789abcdef'), 'in'),
   (pg_temp.f('ivy'), pg_temp.f('asks'), 'light', 'Test Ivy', private.guest_token_hash('test-token-ivy-0123456789abcdef'), 'in'),
-  (pg_temp.f('jo'), pg_temp.f('asks'), 'light', 'Test Jo', private.guest_token_hash('test-token-jo-0123456789abcdef'), 'invited');
+  (pg_temp.f('jo'), pg_temp.f('asks'), 'light', 'Test Jo', private.guest_token_hash('test-token-jo-0123456789abcdef'), 'invited'),
+  (pg_temp.f('kit'), pg_temp.f('asks'), 'light', 'Test Kit', private.guest_token_hash('test-token-kit-0123456789abcdef'), 'out');
+insert into public.plan_guests (id, plan_id, kind, first_name, token_hash, state, join_approved) values
+  (pg_temp.f('lea'), pg_temp.f('asks'), 'light', 'Test Lea', private.guest_token_hash('test-token-lea-0123456789abcdef'), 'in', false);
 
 -- 1. A guest suggests a place ---------------------------------------------------------------------
 select is(pg_temp.try('service', format($$insert into public.pitches (id, plan_id, place_id, pitched_by_guest) values (%L, %L, %L, %L)$$,
@@ -207,6 +224,49 @@ select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (p
   pg_temp.f('booked'), pg_temp.uid('bob'))), 'ok', 'a booked plan takes asks too');
 select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
   pg_temp.f('plain'), pg_temp.uid('dave'))), '23514', 'a plan still in the vote takes none, however it was made');
+-- Draft and over plans, and guests who are out or not approved (G2 review round 1, minors 2 and 7).
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('draft'), pg_temp.uid('bob'))), '23514', 'a plan in draft takes no ask');
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, guest_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('asks'), pg_temp.f('kit'))), '23514', 'a guest who is out cannot ask');
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, guest_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('asks'), pg_temp.f('lea'))), '23514', 'a guest the organiser has not approved cannot ask');
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('canc'), pg_temp.uid('bob'))), '23514', 'a cancelled plan takes no ask');
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('expd'), pg_temp.uid('bob'))), '23514', 'an expired plan takes no ask');
+select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
+  pg_temp.f('happ'), pg_temp.uid('bob'))), '23514', 'a plan that already happened takes no ask');
+select is((select count(*)::int from public.plan_repick_asks where plan_id in (pg_temp.f('draft'), pg_temp.f('canc'), pg_temp.f('expd'), pg_temp.f('happ'))), 0,
+  '...and none was stored');
+
+-- 5. Votes read on a group-loop plan: no one else's rows before your own vote -------------------------
+-- The loop plan has votes from alice and bob; dave is an approved member who has not voted.
+update public.plans set settings = settings || '{"open_voting":true}' where id in (pg_temp.f('loop'), pg_temp.f('plain'));
+select is(pg_temp.rows('dave', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 0::bigint,
+  'open voting on a loop plan: a member who has not voted reads no row of votes');
+select is(pg_temp.rows('carol', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 0::bigint,
+  '...a stranger reads none');
+select is(pg_temp.rows('bob', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 3::bigint,
+  '...a member who has voted reads everyone''s rows');
+select is(pg_temp.rows('dave', format('select 1 from public.votes where plan_id = %L', pg_temp.f('plain'))), 2::bigint,
+  'a plain plan with open voting: a member who has not voted still reads the rows, as before');
+select is(pg_temp.rows('carol', format('select 1 from public.votes where plan_id = %L', pg_temp.f('plain'))), 0::bigint,
+  '...a stranger reads none');
+insert into public.votes (pitch_id, user_id, value) values (pg_temp.f('LB'), pg_temp.uid('dave'), 'love');
+select is(pg_temp.rows('dave', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 4::bigint,
+  'after their own vote the member reads the others'' rows');
+select is(pg_temp.rows('dave', format('select 1 from public.votes where plan_id = %L and user_id = %L', pg_temp.f('loop'), pg_temp.uid('dave'))), 1::bigint,
+  '...and their own row is always readable');
+select is(pg_temp.rows('carol', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 0::bigint,
+  '...a stranger still reads none');
+update public.plans set settings = settings || '{"open_voting":false}' where id in (pg_temp.f('loop'), pg_temp.f('plain'));
+select is(pg_temp.rows('bob', format('select 1 from public.votes where plan_id = %L', pg_temp.f('loop'))), 1::bigint,
+  'a loop plan without open voting: a member reads only their own row');
+select is(pg_temp.rows('dave', format('select 1 from public.votes where plan_id = %L', pg_temp.f('plain'))), 0::bigint,
+  'a plain plan without open voting: a member who has not voted reads none');
+select is(pg_temp.rows('bob', format('select 1 from public.votes where plan_id = %L', pg_temp.f('plain'))), 1::bigint,
+  '...and a member who has voted reads only their own row');
 
 select * from finish();
 rollback;

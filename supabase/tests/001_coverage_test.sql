@@ -92,6 +92,8 @@ select set_eq(
         'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
         'plan_topic_member',
+        -- g2_06: the votes policy asks whether open voting is open to this reader (loop plans: after their own vote).
+        'plan_votes_open_to_me',
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
         'activity_has_source'],
   'the app roles can call only the map reads and the yes/no policy helpers');

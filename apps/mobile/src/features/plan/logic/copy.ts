@@ -21,6 +21,13 @@ export const COPY = {
   shareTitle: "Share the plan",
   shareHint: "One message. Friends tap the place that works for them.",
   bookIt: "Book it",
+  tillyCaption: "Let Tilly pick chooses one of the places you kept. You see it and confirm it before the plan is made.",
+  tillyConfirmTitle: "Tilly's pick",
+  tillyConfirmHint: "Friends will be asked to say if they're in. Nothing is made until you confirm.",
+  tillyConfirm: (place: string) => `Confirm ${place}`,
+  tillyBack: "Go back",
+  shareTitleRsvp: "Share the plan",
+  shareHintRsvp: "One message. Friends say if they're in.",
   noOptionsYet: "Looking for places near you…",
   /** The Friend's one step: each option is a button. */
   imIn: (place: string) => `I'm in, ${place} works`,

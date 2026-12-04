@@ -55,6 +55,7 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
   const [places, setPlaces] = useState<PlaceCard[] | null>(null);
   const [kept, setKept] = useState<string[]>([]);
+  const [tillyPick, setTillyPick] = useState<PlaceCard | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [shared, setShared] = useState(false);
@@ -123,17 +124,24 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
   };
 
   const useThese = () => void create(simpleBody(input, kept));
+  // "Let Tilly pick" only names a ticked place; nothing is created until the organiser confirms it.
+  const keptPlaces = (places ?? []).filter((p) => kept.includes(p.id));
   const letTillyPick = () => {
-    const first = places?.[0];
-    if (first) void create(tillyBody(input, first.id));
+    const first = keptPlaces[0];
+    if (first) setTillyPick(first);
+  };
+  const confirmTilly = () => {
+    if (tillyPick) void create(tillyBody(input, tillyPick.id));
   };
 
   const organiser = s.status === "signedIn" ? s.user.firstName ?? null : null;
-  const optionNames = (places ?? []).filter((p) => kept.includes(p.id)).map((p) => p.name);
+  const optionNames = keptPlaces.map((p) => p.name);
+  const isRsvp = plan?.loop?.shape === "rsvp";
+  const shareNames = isRsvp && tillyPick ? [tillyPick.name] : optionNames;
   const message = plan
-    ? plan.loop?.shape === "rsvp" || optionNames.length === 0
+    ? shareNames.length === 0
       ? inviteMessage({ organiser, occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode, keycode: plan.keycode })
-      : simpleShareMessage({ organiser, occasion: plan.occasion, day: plan.planDate ?? day, window: plan.proposedWindow, options: optionNames, linkCode: plan.linkCode, keycode: plan.keycode })
+      : simpleShareMessage({ organiser, occasion: plan.occasion, day: plan.planDate ?? day, window: isRsvp ? plan.agreedWindow ?? plan.proposedWindow : plan.proposedWindow, options: shareNames, linkCode: plan.linkCode, keycode: plan.keycode })
     : "";
   const shareWhatsApp = async () => {
     setShared(true);
@@ -147,10 +155,15 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
 
   const bottom = step === 1 ? (
     <Button full disabled={startsTooSoon} onPress={() => setStep(2)} testID="simple-next">Next: options</Button>
+  ) : step === 2 && tillyPick ? (
+    <View style={{ gap: 8 }}>
+      <Button full icon="sparkle" loading={busy} onPress={confirmTilly} testID="tilly-confirm">{COPY.tillyConfirm(tillyPick.name)}</Button>
+      <Button full variant="secondary" disabled={busy} onPress={() => setTillyPick(null)} testID="tilly-back">{COPY.tillyBack}</Button>
+    </View>
   ) : step === 2 ? (
     <View style={{ gap: 8 }}>
       <Button full disabled={!optionsReady(kept.length)} loading={busy} onPress={useThese} testID="use-these">{kept.length === 2 ? "Use these 2" : COPY.useThese}</Button>
-      <Button full variant="glow" icon="sparkle" disabled={!places?.length} loading={busy} onPress={letTillyPick} testID="let-tilly-pick">{COPY.letTillyPick}</Button>
+      <Button full variant="glow" icon="sparkle" disabled={keptPlaces.length === 0} loading={busy} onPress={letTillyPick} testID="let-tilly-pick">{COPY.letTillyPick}</Button>
     </View>
   ) : (
     <Button full variant={shared ? "primary" : "secondary"} onPress={() => router.replace(`/plan/${plan!.id}` as never)} testID="open-plan">{shared ? "Open the plan" : "Skip sharing for now"}</Button>
@@ -159,7 +172,7 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
   const shown = moreOccasions ? OCCASIONS : OCCASIONS.slice(0, 8);
   return (
     <Screen testID="new-plan" bottom={bottom}>
-      <PlanHeader title={COPY.simpleTitle} sub={`Step ${step} of 4: ${STEP_LABELS[step - 1]}`} onBack={step === 1 ? back : step === 2 ? () => setStep(1) : back} close={step === 1} />
+      <PlanHeader title={COPY.simpleTitle} sub={`Step ${step} of 4: ${STEP_LABELS[step - 1]}`} onBack={step === 1 ? back : step === 2 ? () => (tillyPick ? setTillyPick(null) : setStep(1)) : back} close={step === 1} />
       <View role="list" aria-label="Steps" style={{ flexDirection: "row", gap: 6, marginBottom: 8 }} testID="simple-steps">
         {STEP_LABELS.map((label, i) => (
           <View key={label} role="listitem" aria-label={`${label}${i + 1 === step ? ", now" : i + 1 < step ? ", done" : ""}`} style={{ flex: 1, gap: 4 }} testID={`step-${i + 1}`}>
@@ -215,7 +228,18 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
         </View>
       ) : null}
 
-      {step === 2 ? (
+      {step === 2 && tillyPick ? (
+        <View testID="tilly-confirm-step" style={{ gap: 10 }}>
+          <Text variant="title-3" heading>{COPY.tillyConfirmTitle}</Text>
+          <Card flat style={{ padding: 14 }}>
+            <Text variant="label" testID="tilly-pick-name">{tillyPick.name}</Text>
+            <Text variant="caption" color="muted">{tillyPick.pricePerHeadMinor ? `About KSh ${Math.round(tillyPick.pricePerHeadMinor / 100).toLocaleString("en-US")} a head` : "Price not listed"}</Text>
+          </Card>
+          <Text variant="body" color="text-2" testID="tilly-confirm-hint">{COPY.tillyConfirmHint}</Text>
+        </View>
+      ) : null}
+
+      {step === 2 && !tillyPick ? (
         <View testID="simple-step-2" style={{ gap: 10 }}>
           <Text variant="title-3" heading>Which places?</Text>
           <Text variant="body" color="text-2">Friends tap the one that works for them. The most picks wins.</Text>
@@ -236,14 +260,14 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
             );
           })}
           {places && places.length > 0 && !optionsReady(kept.length) ? <Text variant="caption" color="warning">Keep 2 or 3 places.</Text> : null}
-          <Text variant="caption" color="muted">{`"${COPY.letTillyPick}" picks the first one for you, and you tap to confirm.`}</Text>
+          <Text variant="caption" color="muted" testID="tilly-caption">{COPY.tillyCaption}</Text>
         </View>
       ) : null}
 
       {step === 3 && plan ? (
         <View testID="simple-step-3" style={{ gap: 12 }}>
-          <Text variant="title-3" heading>{COPY.shareTitle}</Text>
-          <Text variant="body" color="text-2">{COPY.shareHint}</Text>
+          <Text variant="title-3" heading>{isRsvp ? COPY.shareTitleRsvp : COPY.shareTitle}</Text>
+          <Text variant="body" color="text-2" testID="share-hint">{isRsvp ? COPY.shareHintRsvp : COPY.shareHint}</Text>
           <Card flat style={{ padding: 14 }}><Text variant="body" testID="share-message">{message}</Text></Card>
           <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()} testID="share-whatsapp">Share on WhatsApp</Button>
           <Pressable role="button" onPress={() => void shareOther()} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }} testID="share-other"><Text variant="label" color="primary">Share another way</Text></Pressable>

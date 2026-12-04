@@ -13,6 +13,7 @@ import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } 
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { guestAdminHandlers } from "./guests-admin";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
@@ -99,6 +100,7 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
+  ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {

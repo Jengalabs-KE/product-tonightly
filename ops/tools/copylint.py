@@ -187,6 +187,17 @@ def lint_text(text: str, words: list[Word]) -> list[Hit]:
     bans = [(h.start, h.start + len(h.matched)) for h in hits if h.word.level == "ban"]
     hits = [h for h in hits
             if h.word.level == "ban" or not any(a < h.start + len(h.matched) and h.start < b for a, b in bans)]
+    # One phrase, one report: a hit inside a longer hit of the same kind and level is dropped; equal spans keep the first row.
+    def span(h: Hit) -> tuple[int, int]:
+        return h.start, h.start + len(h.matched)
+
+    def inside(h: Hit, g: Hit) -> bool:
+        (a, b), (c, d) = span(h), span(g)
+        return c <= a and b <= d and ((c, d) != (a, b) or hits.index(g) < hits.index(h))
+
+    hits = [h for h in hits
+            if not any(g is not h and g.word.level == h.word.level and g.word.kind == h.word.kind and inside(h, g)
+                       for g in hits)]
     return sorted(hits, key=lambda h: (h.start, h.word.level != "ban", h.word.phrase))
 
 
@@ -379,7 +390,16 @@ def _collapse(text: str) -> str:
 
 
 _JSX_TEXT = re.compile(r"(?<=[>}])([^<>{}]+)(?=[<{])")
-_CODEISH = re.compile(r"""[;"`\\]|=>|&&|\|\||[=!]==""")  # a chunk with these is code between braces, not text
+_CODEISH = re.compile(r"""["`\\]|=>|&&|\|\||[=!]==""")  # a chunk with these is code between braces, not text
+_ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")  # its ';' is not code
+# A ';' ends a statement when a line ends or a new statement starts after it. "Hurry; tables go quickly" is text.
+_CODE_SEMI = re.compile(
+    r";\s*(?:$|\n|\}|(?:const|let|var|import|export|return|function|class|if|for|while|type|interface|await)\b)"
+    r"|^\s*;")
+
+
+def _is_code_chunk(chunk: str) -> bool:
+    return bool(_CODEISH.search(chunk)) or bool(_CODE_SEMI.search(_ENTITY.sub(" ", chunk)))
 _ATTR = re.compile(r"""\b(?:alt|title|aria-label|placeholder|content)=["']([^"']*)["']""")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -402,10 +422,10 @@ def copy_strings(src: str, ext: str) -> list[tuple[int, str]]:
             clean = "".join(blank)
             for m in _JSX_TEXT.finditer(clean):
                 chunk = m.group(1)
-                if _CODEISH.search(chunk):
+                if _is_code_chunk(chunk):
                     continue
                 lead = len(chunk) - len(chunk.lstrip())
-                found.append((1 + clean.count("\n", 0, m.start(1) + lead), chunk))
+                found.append((1 + clean.count("\n", 0, m.start(1) + lead), html.unescape(chunk)))
     out, seen = [], set()
     for line, text in found:
         text = _collapse(text)

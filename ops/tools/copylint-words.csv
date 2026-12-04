@@ -63,7 +63,13 @@ kwa muda mfupi tu,sw,scarcity,ban,word,For a short time only,Ofa kwa muda mfupi 
 "\b\d+\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\s+to\s+go\b",en,countdown,held,regex,Held for decision (habit loop 4): a count to a real moment; say it as a time like at 8pm,3 hours to go
 "\b\d{1,2}:\d{2}:\d{2}\s*(?:left|remaining|to\s+go)\b",en,countdown,ban,regex,A clock that ticks down,01:59:59 left
 "\b(?:time(?:'?s|\s+is)\s+running\s+out|running\s+out\s+of\s+time|clock\s+is\s+ticking|tick\s*tock|ticking\s+clock)\b",en,countdown,ban,regex,Pressure by clock,The clock is ticking
-"\b(?:opens|opening|starts|starting|begins|drops|closes|closing)\s+in\s+\d+\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?|d|days?)\b",en,countdown,held,regex,Held for decision (habit loop 4): a ticking count to a real moment; say it as a time like opens at 5pm,Opens in 1h 12m
+"\b(?:opens?|opening|starts?|starting|begins?|beginning|drops?|closes?|closing|kicks?[- ]?off|kick-off|leave)\s+in\s+(?:about\s+|around\s+)?\d+(?:\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?|d|days?)\b)?",en,countdown,held,regex,Held for decision (habit loop 4): a ticking count to a real moment; say it as a time like opens at 5pm. A template slot reads as 0 so Starts in ${x} is caught too,Opens in 1h 12m
+"\b(?:opens?|opening|starts?|starting|begins?|beginning|drops?|closes?|closing|kicks?[- ]?off|kick-off|leave)\s+in(?:\s+(?:about|around))?\s*[:.]?$",en,countdown,held,regex,Held for decision (habit loop 4): a label that a countdown badge finishes (Votes close in 3h); the time is added at run time,Votes close in
+"\b\d+\s+days?\s+running\b|\bin\s+a\s+row\b",en,streak,held,regex,Held for decision (habit loop 4): the drop streak and other counts of days in a row,Drop opened 4 days in a row
+"(?<!dakika )(?<!saa )(?<!sekunde )(?<!siku )\b(?:chache|\d+(?:\s+tu)?)\s+(?:zimebaki|zimesalia|imebaki|imesalia)\b",sw,scarcity,ban,regex,Few left or a number left (any word order),Tiketi 3 tu zimebaki
+"\b(?:zimebaki|zimesalia|imebaki|imesalia)\s+(?:(?!saa\b|dakika\b|sekunde\b)\w+\s+)?\d+\b",sw,scarcity,ban,regex,Left and then a number (any word order),Zimesalia tiketi 3 tu
+"\b(?:dakika|saa|sekunde)\s+\d+(?:\s+tu)?\s+(?:zimebaki|zimesalia|imebaki|imesalia)\b",sw,countdown,ban,regex,Time left (the number after the unit),Dakika 10 zimebaki
+"\b(?:tiketi|nafasi)\s+(?:zinaisha|zinakwisha)\b",sw,scarcity,ban,regex,Tickets or places are running out,Haraka! Tiketi zinaisha
 countdown,en,countdown,held,word,Held for decision (habit loop 4): the word on a screen,Countdown to the drop
 "\bzimebaki\s+(?:saa|dakika|sekunde)\b",sw,countdown,ban,regex,Time left,Zimebaki saa 2
 inaisha baada ya,sw,countdown,ban,word,Ends after,Ofa inaisha baada ya saa 1

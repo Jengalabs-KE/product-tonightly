@@ -8,7 +8,7 @@ export default function GetTheAppPage() {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem", maxWidth: 560 }}>
       <AppIcon size={72} />
-      <Text variant="title-1" as="h1">Tonightly for your phone</Text>
+      <Text variant="title-1" as="h1">Plansy for your phone</Text>
       <Text variant="body-lg" color="text-2" as="p">The app will add what the web can&apos;t do well: voice Asks, swiping through a plan, takes with photos and reminders on the night.</Text>
       <Notice tone="dusk">The iPhone and Android apps open with the beta. Everything else works here on the web today, and your plans come with you when you install.</Notice>
       <div id="takes" className="c-panel-flat">

@@ -104,6 +104,13 @@ describe("the edges of each window", () => {
     expect(windowLabel("day", tuesday1000, { date: "2026-12-05" })).toBe("Sat 5 Dec, 05:00 to 05:00");
     expect(windowLabel("today", wednesday1800)).toBe("Today's daytime is over");
   });
+
+  it("Now names the calendar day it is, also between 00:00 and 05:00", () => {
+    expect(windowLabel("now", at(6, 2))).toBe("Now, Sun 6 Dec, 02:00 to 04:00");
+    expect(windowLabel("now", at(5, 12))).toBe("Now, Sat 5 Dec, 12:00 to 14:00");
+    // Tonight at the same hour still belongs to the day before.
+    expect(windowLabel("tonight", at(6, 2))).toBe("Tonight, Sat 5 Dec, 02:00 to 05:00");
+  });
 });
 
 describe("every value comes from the one settings object", () => {

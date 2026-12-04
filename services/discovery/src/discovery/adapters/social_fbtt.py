@@ -120,11 +120,16 @@ class _SocialBase(BaseAdapter):
             ready = self._ready(venue, vid)
             if ready is None:
                 continue
+            if self._flagged(vid):
+                self.not_reachable.append(vid)
+                self._say(vid, "not reachable: Meta did not return this account on an earlier run; flagged, never read")
+                continue
             try:
                 items.extend(self._read_venue(venue, vid, ready))
             except _Stop as stop:
                 if stop.not_reachable:
                     self.not_reachable.append(vid)
+                    self._flag(vid)
                 self._say(vid, stop.reason)
                 if stop.scope == "all":
                     self._paused = stop.reason
@@ -149,6 +154,11 @@ class _SocialBase(BaseAdapter):
             self.not_reachable.append(vid)
             self._say(vid, "not reachable: only business accounts are read, and this one is not marked as "
                            "a business account (never read)")
+            return None
+        held = [k for k in venue if str(k).lower() in SECRET_OPTIONS]
+        if held:
+            self._say(vid, f"refused: venue option {held[0]!r} would keep a secret in config; "
+                           "use token_env (the name of an environment variable) instead")
             return None
         env_name = str(venue.get("token_env") or "")
         if not ENV_NAME.match(env_name):
@@ -260,6 +270,24 @@ class _SocialBase(BaseAdapter):
         kept = [_raw_to_json(cache_form(i, self.ctx.city)) for i in items]
         pages.save(PageState(url, self.source.id, None, None, tag, hashlib.sha1(raw_text.encode()).hexdigest(), kept,
                              self._pv, None, key), self.ctx.now, changed=True)
+
+    def _flag_url(self, vid: str) -> str:
+        return f"flag://{self.source.id}/{vid}/not-reachable"
+
+    def _flagged(self, vid: str) -> bool:
+        """True when an earlier run learnt that Meta does not return this account (kept in the page memory)."""
+        pages = self.ctx.pages
+        if pages is None:
+            return False
+        st = pages.get(self._flag_url(vid), state_key=self._key(vid, "not-reachable"))
+        return st is not None and st.sitemap_lastmod == "not-reachable"
+
+    def _flag(self, vid: str) -> None:
+        pages = self.ctx.pages
+        if pages is None:
+            return
+        pages.save(PageState(self._flag_url(vid), self.source.id, None, None, "not-reachable", "not-reachable", [],
+                             self._pv, None, self._key(vid, "not-reachable")), self.ctx.now, changed=True)
 
     def _key(self, vid: str, kind: str) -> str:
         return f"social:{self.source.id}:{vid}:{kind}"

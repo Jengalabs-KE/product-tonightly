@@ -94,6 +94,12 @@ def test_seed_probe_cli_needs_a_site_list_and_reads_no_fixed_file(tmp_path, caps
     assert not out.exists() and "no sites" in capsys.readouterr().err
 
 
+def test_seed_probe_cli_source_list_guard_ignores_letter_case(tmp_path, capsys):
+    target = tmp_path / "OPS" / "Sources" / "p.json"
+    assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--site", "kilimani-bistro.example", "--out", str(target)]) == 2
+    assert not target.exists() and not target.parent.exists()
+
+
 def test_seed_probe_cli_never_writes_inside_the_source_lists_and_reports_rows_left_out(tmp_path, capsys):
     target = tmp_path / "ops" / "sources" / "seed-proposals.json"
     assert main(["seed-probe", "--fixtures", str(SEED_FIXTURES), "--site", "kilimani-bistro.example", "--out", str(target)]) == 2

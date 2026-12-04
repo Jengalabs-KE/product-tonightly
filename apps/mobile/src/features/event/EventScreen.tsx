@@ -3,19 +3,20 @@
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
 import { ApiCallError, type ResponseOf } from "@tonightly/contracts";
-import { Badge, Button, Card, Freshness, IconButton, Illustration, Notice, SegmentedControl, Text, TrustLabel, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { Button, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import { LoadError, Loading } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
 import type { ViewFrom } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
 import { cityParts, DAY_SHORT, MONTH_SHORT, whenText } from "../explore/hub/time";
 import { useAsync } from "../explore/hub/useHub";
-import { artFor, artVariant, brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
+import { brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
 import { ReviewsTab } from "../place/ReviewsTab";
 import { openOut, pitchablePlans, PitchSheet, ReportSheet } from "../place/sheets";
 
@@ -36,6 +37,10 @@ const STATUS: Record<string, { text: string; tone: "error" | "warning" }> = {
   moved: { text: "Moved", tone: "warning" },
   expected: { text: "Date not confirmed", tone: "warning" },
 };
+
+/** The photo at the top of the page, and the calendar tile that overlaps it. */
+const HERO_HEIGHT = space[16] * 4;
+const DATE_TILE = space[16] + space[3];
 
 /** A ticket link we may open: http(s) only. */
 export function safeTicketUrl(u: string | null | undefined): string | null {
@@ -64,13 +69,13 @@ export function EventScreen() {
   if (data.status === "error") {
     const gone = data.error instanceof ApiCallError && data.error.status === 404;
     return (
-      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 6, paddingHorizontal: 20, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
         {gone ? <Notice tone="plain" icon="info">This event isn't listed any more. It may have ended or been taken down.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
       </View>
     );
   }
-  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 60 }}><Loading label="Loading the event" /></View>;
+  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[10] }}><Loading label="Loading the event" /></View>;
   return <EventBody event={data.data.event} from={from} />;
 }
 
@@ -116,84 +121,86 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   };
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        {lowData ? <View style={{ height: insets.top + 56 }} /> : (
-          <Illustration kind={artFor(event.category, null)} variant={artVariant(event.id)} label={`Illustration standing in for the poster of ${event.title}`} style={{ height: 280 }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
+        {/* No poster in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
+        {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
+          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
         )}
-        <View style={{ position: "absolute", top: insets.top + 6, left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" }}>
-          <IconButton icon="caret-left" variant="glass" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
-            <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
+        <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
+          <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+          <View style={{ flexDirection: "row", gap: space[2] }}>
+            <TillyHeaderButton context={contextFor("event", { name: event.title, id: event.id })} />
+            <IconButton icon="share-fat" onPhoto label="Share" onPress={() => void share()} />
+            <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
               onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))} />
           </View>
         </View>
-        <View style={{ paddingHorizontal: 20, marginTop: lowData ? 0 : -44, gap: 10 }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+        <View style={{ paddingHorizontal: space.gutter, marginTop: lowData ? 0 : -space[10], gap: space[3] }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[3] }}>
             <View accessible aria-label={`${DAY_SHORT[start.dow]} ${start.day} ${MONTH_SHORT[start.month - 1]}`}
-              style={{ width: 76, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, overflow: "hidden", alignItems: "center" }}>
-              <View style={{ alignSelf: "stretch", backgroundColor: c.accent, paddingVertical: 4, alignItems: "center" }}>
-                <Text variant="overline" color="inherit" style={{ color: c["on-accent"] }}>{DAY_SHORT[start.dow]!}</Text>
+              style={{ width: DATE_TILE, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, overflow: "hidden", alignItems: "center" }}>
+              <View style={{ alignSelf: "stretch", backgroundColor: c["accent-soft"], paddingVertical: space[1], alignItems: "center" }}>
+                <Text variant="footnote" color="accent-text" weight={600}>{DAY_SHORT[start.dow]!}</Text>
               </View>
               <Text variant="title-1" heading>{String(start.day)}</Text>
-              <Text variant="caption" color="muted" style={{ paddingBottom: 6 }}>{MONTH_SHORT[start.month - 1]!}</Text>
+              <Text variant="footnote" color="text-muted" style={{ paddingBottom: space[2] }}>{MONTH_SHORT[start.month - 1]!}</Text>
             </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 4, flex: 1 }}>
-              {event.ageLimit && event.ageLimit >= 18 ? <Badge tone="dusk">{`${event.ageLimit}+`}</Badge> : null}
-              {status ? <Badge tone={status.tone} icon="warning">{status.text}</Badge> : null}
-              {ended ? <Badge tone="promo">Ended</Badge> : null}
+            {/* One tag at most, and the status wins: a cancelled or sold-out event must say so first. */}
+            <View style={{ flex: 1, gap: space[1], paddingBottom: space[1] }}>
+              {status ? <Text variant="headline" color={status.tone === "error" ? "error" : "warning"}>{status.text}</Text> : null}
+              {ended ? <Tag>Ended</Tag> : event.ageLimit && event.ageLimit >= 18 ? <Tag>{`${event.ageLimit}+`}</Tag> : null}
             </View>
           </View>
           <Text variant="title-1" heading>{event.title}</Text>
           <Text variant="body" color="text-2">{[where || "Venue to be confirmed", whenText(event.startsAt, event.endsAt, now, event.timeZone)].join(" · ")}</Text>
-          <Card flat style={{ padding: 14, gap: 4 }}>
+          <Surface flat style={{ padding: space[4], gap: space[1] }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text variant="label">Tickets</Text>
-              <Text variant="label">{eventPrice(event.priceFromMinor, event.currency)}</Text>
+              <Text variant="headline">Tickets</Text>
+              <Text variant="headline">{eventPrice(event.priceFromMinor, event.currency)}</Text>
             </View>
-            <Text variant="caption" color="muted">{ticket ? "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee." : "No ticket link yet. Check with the organiser."}</Text>
-          </Card>
-          <View style={{ gap: 8 }}>
-            <TrustLabel kind={event.label} />
+            <Text variant="footnote" color="text-muted">{ticket ? "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee." : "No ticket link yet. Check with the organiser."}</Text>
+          </Surface>
+          <View style={{ gap: space[2] }}>
+            <TrustMark kind={event.label} />
             <Text variant="body" color="text-2">{LABEL_WORDS[event.label]}</Text>
-            <Freshness pill stale={fresh.stale}>{fresh.text}</Freshness>
-            <Text variant="caption" color="muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>
+            <ProofLine text={fresh.text} stale={fresh.stale} />
+            <Text variant="footnote" color="text-muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>
           </View>
           {notice ? <Notice tone="error" icon="warning-circle">{notice}</Notice> : null}
 
-          <View style={{ marginTop: 10 }}>
-            <SegmentedControl label="Event sections" value={tab} onChange={(v) => setTab(v as "about" | "takes")} options={[{ value: "about", label: "About" }, { value: "takes", label: "Takes" }]} />
+          <View style={{ marginTop: space[3] }}>
+            <Segmented label="Event sections" value={tab} onChange={setTab} options={[{ value: "about", label: "About" }, { value: "takes", label: "Takes" }]} />
           </View>
           {tab === "about" ? (
-            <View style={{ gap: 12, marginTop: 4 }} testID="event-about">
+            <View style={{ gap: space[3], marginTop: space[1] }} testID="event-about">
               {event.description ? <Text variant="body">{brandWords(event.description)}</Text> : null}
               {event.performers.length ? (
-                <View style={{ gap: 6 }}>
-                  <Text variant="label" heading>Line-up</Text>
+                <View style={{ gap: space[2] }}>
+                  <Text variant="headline" heading>Line-up</Text>
                   {event.performers.map((p) => <Text key={p} variant="body" color="text-2">{`• ${p}`}</Text>)}
                 </View>
               ) : null}
               {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
               {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
-              <Text variant="caption" color="muted">{`Category: ${humanise(event.category)}`}</Text>
+              <Text variant="footnote" color="text-muted">{`Category: ${humanise(event.category)}`}</Text>
               {event.placeId ? (
-                <Button variant="secondary" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
+                <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
               ) : null}
             </View>
           ) : (
-            <ReviewsTab target={{ eventId: event.id }} />
+            <ReviewsTab target={{ eventId: event.id }} where={event.title} />
           )}
-          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", minHeight: 44, justifyContent: "center" }} testID="report-problem">
-            <Text variant="label" color="primary">Report a problem</Text>
+          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
+            <Text variant="headline" color="primary-text">Report a problem</Text>
           </Pressable>
         </View>
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
+      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {/* Nothing to plan around an event that is off, moved or over. */}
         {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
-          <Button variant="ghost" icon="pitch" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
+          <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
         ) : (
-          <Button variant="ghost" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+          <Button kind="plain" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
         )}
         <View style={{ flex: 1 }}>
           <Button full icon="ticket" disabled={!ticket || event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">

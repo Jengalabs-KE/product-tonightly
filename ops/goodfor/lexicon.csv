@@ -1,0 +1,489 @@
+tag,polarity,lang,phrase
+date_night,for,en,great for a date
+date_night,for,en,perfect date spot
+date_night,for,en,romantic
+date_night,for,en,romantic dinner
+date_night,for,en,candlelit tables
+date_night,for,en,cosy and intimate
+date_night,for,en,intimate setting
+date_night,for,en,took my partner here
+date_night,for,en,anniversary dinner
+date_night,for,en,date night
+date_night,for,en,first date
+date_night,for,en,lovely for couples
+date_night,for,en,couples love it
+date_night,for,en,table for two
+date_night,for,en,sunset views for two
+date_night,for,en,good for a proposal
+date_night,for,en,romantic atmosphere
+date_night,for,en,dim lighting and soft music
+date_night,for,sw,mahali pazuri pa wapenzi
+date_night,for,sw,penzi na utulivu
+date_night,for,sw,chakula cha jioni cha wapenzi
+date_night,for,sw,tulikuja na mpenzi wangu
+date_night,for,sw,inafaa kwa wawili
+date_night,for,sw,mazingira ya kimapenzi
+date_night,for,sh,spot poa ya date
+date_night,for,sh,tulileta mrembo hapa
+date_night,for,sh,vibe ya kimahaba
+date_night,for,sh,date ilienda sawa
+date_night,against,en,too loud for a date
+date_night,against,en,not romantic
+date_night,against,en,not for couples
+date_night,against,en,too crowded for two
+date_night,against,en,no privacy
+date_night,against,en,bright lights and noise
+date_night,against,en,rowdy crowd
+date_night,against,en,felt like a canteen
+date_night,against,sw,haifai kwa wapenzi
+date_night,against,sw,kelele nyingi sana
+date_night,against,sw,hakuna faragha
+date_night,against,sh,haifai date
+date_night,against,sh,kelele sana ya date
+date_night,against,sh,imejaa watu wengi
+big_groups,for,en,great for big groups
+big_groups,for,en,perfect for groups
+big_groups,for,en,plenty of space for our group
+big_groups,for,en,large tables
+big_groups,for,en,long table for all of us
+big_groups,for,en,seats a large party
+big_groups,for,en,took a group of ten
+big_groups,for,en,group of twelve fit easily
+big_groups,for,en,easy to book for a crowd
+big_groups,for,en,group bookings welcome
+big_groups,for,en,sharing platters for the table
+big_groups,for,en,roomy
+big_groups,for,en,private room for groups
+big_groups,for,en,handled our big party well
+big_groups,for,en,good for large parties
+big_groups,for,en,bring the whole crew
+big_groups,for,en,spacious
+big_groups,for,en,takes groups of up to twenty
+big_groups,for,sw,inafaa kwa kundi kubwa
+big_groups,for,sw,nafasi ya kutosha kwa kikundi
+big_groups,for,sw,meza ndefu kwa wengi
+big_groups,for,sw,tulikuwa kundi la watu kumi
+big_groups,for,sw,wanapokea vikundi vikubwa
+big_groups,for,sw,inatosha watu wengi
+big_groups,for,sh,inatosha squad nzima
+big_groups,for,sh,tulikuja kama kikosi
+big_groups,for,sh,space ya crew kubwa
+big_groups,for,sh,meza ya mabeshte wote
+big_groups,for,sh,tulikuwa wengi na tulikaa poa
+big_groups,against,en,too small for a group
+big_groups,against,en,not for large parties
+big_groups,against,en,cramped
+big_groups,against,en,no space for groups
+big_groups,against,en,could not seat our group
+big_groups,against,en,tables of four at most
+big_groups,against,en,no group bookings
+big_groups,against,en,tiny place
+big_groups,against,sw,hakuna nafasi ya kundi
+big_groups,against,sw,ni ndogo sana kwa wengi
+big_groups,against,sw,hawapokei vikundi
+big_groups,against,sh,haitoshi squad
+big_groups,against,sh,imebana sana
+big_groups,against,sh,hakuna space ya wengi
+birthdays,for,en,great for birthdays
+birthdays,for,en,perfect for a birthday
+birthdays,for,en,celebrated my birthday here
+birthdays,for,en,birthday party
+birthdays,for,en,birthday cake brought out
+birthdays,for,en,staff sang happy birthday
+birthdays,for,en,lovely for celebrations
+birthdays,for,en,great for a celebration
+birthdays,for,en,birthday dinner
+birthdays,for,en,birthday surprise
+birthdays,for,en,they decorated the table
+birthdays,for,en,free dessert on your birthday
+birthdays,for,en,milestone birthday
+birthdays,for,en,birthday package
+birthdays,for,en,party atmosphere
+birthdays,for,en,balloons and decorations
+birthdays,for,en,we booked for a birthday
+birthdays,for,en,festive vibe
+birthdays,for,sw,sherehe ya kuzaliwa
+birthdays,for,sw,tulisherehekea siku ya kuzaliwa
+birthdays,for,sw,mahali pazuri pa sherehe
+birthdays,for,sw,keki ya siku ya kuzaliwa
+birthdays,for,sw,wafanyakazi waliimba wimbo wa kuzaliwa
+birthdays,for,sw,inafaa kwa sherehe
+birthdays,for,sh,bathdee ilienda poa
+birthdays,for,sh,tulisherehekea bathi hapa
+birthdays,for,sh,spot ya bathdee
+birthdays,for,sh,tuliweka party ya bathdee
+birthdays,against,en,not for celebrations
+birthdays,against,en,no place for a party
+birthdays,against,en,would not let us bring a cake
+birthdays,against,en,spoiled our birthday
+birthdays,against,en,too formal for a party
+birthdays,against,en,no decorations allowed
+birthdays,against,en,ignored our birthday booking
+birthdays,against,en,dull atmosphere
+birthdays,against,sw,haifai kwa sherehe
+birthdays,against,sw,hawakuruhusu keki
+birthdays,against,sw,sherehe iliharibika
+birthdays,against,sh,haifai bathdee
+birthdays,against,sh,hawataki party
+birthdays,against,sh,mood ni boring
+work_drinks,for,en,great for after work drinks
+work_drinks,for,en,perfect for work drinks
+work_drinks,for,en,after work crowd
+work_drinks,for,en,team outing
+work_drinks,for,en,team lunch
+work_drinks,for,en,colleagues come here
+work_drinks,for,en,office happy hour
+work_drinks,for,en,happy hour deals
+work_drinks,for,en,close to the offices
+work_drinks,for,en,quick drink after work
+work_drinks,for,en,good for client drinks
+work_drinks,for,en,business lunch
+work_drinks,for,en,we brought the whole team
+work_drinks,for,en,end of month team night
+work_drinks,for,en,easy to unwind after work
+work_drinks,for,en,work friendly
+work_drinks,for,en,casual enough for coworkers
+work_drinks,for,en,quiet enough to talk shop
+work_drinks,for,sw,kunywa baada ya kazi
+work_drinks,for,sw,wafanyakazi wenzangu huja hapa
+work_drinks,for,sw,safari ya timu
+work_drinks,for,sw,inafaa kwa wafanyakazi
+work_drinks,for,sw,chakula cha mchana cha ofisi
+work_drinks,for,sw,tulikuja baada ya kazi
+work_drinks,for,sh,after work ni poa hapa
+work_drinks,for,sh,tulileta ofisi nzima
+work_drinks,for,sh,wazito wa ofisi wanakuja
+work_drinks,for,sh,tunakunywa baada ya job
+work_drinks,for,sh,happy hour ya wafanyi
+work_drinks,against,en,too far from offices
+work_drinks,against,en,not for a work crowd
+work_drinks,against,en,too loud to talk shop
+work_drinks,against,en,slow service at lunch
+work_drinks,against,en,closes too early for after work
+work_drinks,against,en,no quick lunch
+work_drinks,against,en,not professional
+work_drinks,against,en,not suitable for clients
+work_drinks,against,sw,mbali na ofisi
+work_drinks,against,sw,huduma ni polepole
+work_drinks,against,sw,haifai kwa wateja
+work_drinks,against,sh,mbali na job
+work_drinks,against,sh,kelele sana kuongea biashara
+work_drinks,against,sh,haifai wafanyi
+families,for,en,great for families
+families,for,en,family friendly
+families,for,en,kid friendly
+families,for,en,kids menu
+families,for,en,play area for children
+families,for,en,high chairs available
+families,for,en,brought the kids
+families,for,en,my children loved it
+families,for,en,good for toddlers
+families,for,en,safe for kids
+families,for,en,family lunch
+families,for,en,sunday family outing
+families,for,en,playground
+families,for,en,space for prams
+families,for,en,kids eat free
+families,for,en,relaxed for parents
+families,for,en,child friendly staff
+families,for,en,baby changing room
+families,for,sw,inafaa kwa familia
+families,for,sw,mahali pa watoto
+families,for,sw,menyu ya watoto
+families,for,sw,uwanja wa kuchezea watoto
+families,for,sw,tulikuja na watoto
+families,for,sw,chakula cha familia
+families,for,sh,fiti kwa familia
+families,for,sh,watoto wanapenda
+families,for,sh,tulileta watoi
+families,for,sh,kuna playground ya watoi
+families,for,sh,family outing ni poa
+families,against,en,not for kids
+families,against,en,no children allowed
+families,against,en,adults only
+families,against,en,too loud for children
+families,against,en,no high chairs
+families,against,en,not child friendly
+families,against,en,smoky and unsafe for kids
+families,against,sw,haifai kwa watoto
+families,against,sw,watoto hawaruhusiwi
+families,against,sw,hakuna menyu ya watoto
+families,against,sh,si ya watoi
+families,against,sh,watoi hawaruhusiwi
+families,against,sh,hakuna kiti ya mtoto
+cheap_eats,for,en,great value
+cheap_eats,for,en,cheap eats
+cheap_eats,for,en,very affordable
+cheap_eats,for,en,budget friendly
+cheap_eats,for,en,wallet friendly
+cheap_eats,for,en,good portions for the price
+cheap_eats,for,en,cheap and filling
+cheap_eats,for,en,pocket friendly
+cheap_eats,for,en,student friendly prices
+cheap_eats,for,en,lunch for under five hundred
+cheap_eats,for,en,reasonably priced
+cheap_eats,for,en,bang for your buck
+cheap_eats,for,en,generous servings
+cheap_eats,for,en,low prices
+cheap_eats,for,en,combo deals
+cheap_eats,for,en,lunch special
+cheap_eats,for,en,did not break the bank
+cheap_eats,for,en,cheapest in town
+cheap_eats,for,sw,bei nafuu
+cheap_eats,for,sw,chakula cha bei rahisi
+cheap_eats,for,sw,inafaa mfuko
+cheap_eats,for,sw,sehemu kubwa kwa bei ndogo
+cheap_eats,for,sw,bei ya kawaida
+cheap_eats,for,sw,thamani nzuri ya pesa
+cheap_eats,for,sh,bei poa
+cheap_eats,for,sh,mfuko inaruhusu
+cheap_eats,for,sh,chakula ya mia mbili
+cheap_eats,for,sh,fiti kwa wakora wa budget
+cheap_eats,for,sh,bei iko chini
+cheap_eats,against,en,overpriced
+cheap_eats,against,en,very expensive
+cheap_eats,against,en,tiny portions for the price
+cheap_eats,against,en,not cheap
+cheap_eats,against,en,pricey
+cheap_eats,against,en,cost a fortune
+cheap_eats,against,en,hidden charges
+cheap_eats,against,en,not good value
+cheap_eats,against,sw,bei ghali
+cheap_eats,against,sw,si nafuu
+cheap_eats,against,sw,bei juu sana
+cheap_eats,against,sh,bei imepanda
+cheap_eats,against,sh,ni ghali sana
+cheap_eats,against,sh,mfuko haitoshi
+live_music,for,en,great live music
+live_music,for,en,live band
+live_music,for,en,live music every weekend
+live_music,for,en,live music nights
+live_music,for,en,amazing band
+live_music,for,en,great singer on stage
+live_music,for,en,jazz night
+live_music,for,en,acoustic sessions
+live_music,for,en,open mic night
+live_music,for,en,saw a great gig
+live_music,for,en,great performers
+live_music,for,en,live entertainment
+live_music,for,en,band plays on friday
+live_music,for,en,rooftop sessions with a live act
+live_music,for,en,lovely live set
+live_music,for,sw,muziki wa moja kwa moja
+live_music,for,sw,bendi nzuri
+live_music,for,sw,wanamuziki wazuri
+live_music,for,sw,usiku wa muziki
+live_music,for,sw,burudani ya moja kwa moja
+live_music,for,sw,mwimbaji bora
+live_music,for,sh,live band ni moto
+live_music,for,sh,mziki live kila weekend
+live_music,for,sh,wasanii wanafanya vitu
+live_music,for,sh,gig ilikuwa ya kiwango
+live_music,for,en,great band on stage
+live_music,for,en,the singer performed live
+live_music,for,en,live acts every night
+live_music,for,en,a brilliant live act
+live_music,for,sw,bendi inapiga moja kwa moja
+live_music,for,sw,mwimbaji anaimba jukwaani
+live_music,for,sh,bendi inapiga live
+live_music,for,sh,msanii anaimba live jukwaani
+live_music,against,en,no live music
+live_music,against,en,band was awful
+live_music,against,en,sound system was bad
+live_music,against,en,just recorded music
+live_music,against,en,music too quiet
+live_music,against,en,no entertainment
+live_music,against,en,performers cancelled
+quiet_talk,against,en,band drowned out the chat
+live_music,against,sw,hakuna muziki wa moja kwa moja
+live_music,against,sw,bendi ilikuwa mbaya
+live_music,against,sw,hakuna burudani
+live_music,against,sh,hakuna live band
+live_music,against,sh,mziki ni mbaya
+live_music,against,sh,sound ni mbovu
+late_night,for,en,open late
+late_night,for,en,open till late
+late_night,for,en,open past midnight
+late_night,for,en,open till dawn
+late_night,for,en,late night food
+late_night,for,en,kitchen open late
+late_night,for,en,late night spot
+late_night,for,en,open all night
+late_night,for,en,stays open until the morning
+late_night,for,en,great after midnight
+late_night,for,en,still busy at two in the morning
+late_night,for,en,late night drinks
+late_night,for,en,last orders are late
+late_night,for,en,open until four
+late_night,for,en,twenty four hours
+late_night,for,en,night owls welcome
+late_night,for,en,come after the club
+late_night,for,en,weekend all nighter
+late_night,for,sw,wazi usiku kucha
+late_night,for,sw,wazi hadi usiku wa manane
+late_night,for,sw,chakula usiku
+late_night,for,sw,hufunguliwa hadi asubuhi
+late_night,for,sw,mahali pa usiku
+late_night,for,sw,inafunguka kuchelewa
+late_night,for,sh,wazi mpaka asubuhi
+late_night,for,sh,usiku mzima
+late_night,for,sh,tulikesha hapa
+late_night,for,sh,spot ya usiku wa manane
+late_night,for,sh,wazi hadi alfajiri
+late_night,against,en,closes early
+late_night,against,en,closed by nine
+late_night,against,en,kitchen shuts early
+late_night,against,en,last orders at ten
+late_night,against,en,not open late
+late_night,against,en,empty after ten
+late_night,against,en,shut before midnight
+late_night,against,en,no late service
+late_night,against,sw,hufungwa mapema
+late_night,against,sw,haifunguki usiku
+late_night,against,sw,jiko linafungwa mapema
+late_night,against,sh,wanafunga mapema
+late_night,against,sh,imefungwa saa tatu
+late_night,against,sh,hakuna kitu usiku
+quiet_talk,for,en,quiet enough to talk
+quiet_talk,for,en,great for conversation
+quiet_talk,for,en,calm atmosphere
+quiet_talk,for,en,peaceful
+quiet_talk,for,en,relaxed and quiet
+quiet_talk,for,en,soft music
+quiet_talk,for,en,good for catching up
+quiet_talk,for,en,easy to hear each other
+quiet_talk,for,en,low volume music
+quiet_talk,for,en,laid back
+quiet_talk,for,en,serene
+quiet_talk,for,en,tranquil
+quiet_talk,for,en,hushed
+quiet_talk,for,en,a quiet corner
+quiet_talk,for,en,good for a chat
+quiet_talk,for,en,unwind in peace
+quiet_talk,for,en,coffee and a long conversation
+quiet_talk,for,en,library vibe
+quiet_talk,for,sw,utulivu mwingi
+quiet_talk,for,sw,mahali pa kuzungumza
+quiet_talk,for,sw,kimya na amani
+quiet_talk,for,sw,muziki wa chini
+quiet_talk,for,sw,inafaa kwa mazungumzo
+quiet_talk,for,sw,hakuna kelele
+quiet_talk,for,sh,tulia na ongea
+quiet_talk,for,sh,mahali pa chill
+quiet_talk,for,sh,hakuna noise
+quiet_talk,for,sh,mziki ni poa si juu
+quiet_talk,for,sh,tunaongea bila kupiga kelele
+quiet_talk,against,en,too loud to talk
+quiet_talk,against,en,could not hear each other
+quiet_talk,against,en,deafening music
+quiet_talk,against,en,very noisy
+quiet_talk,against,en,loud and rowdy
+quiet_talk,against,en,shouting to be heard
+quiet_talk,against,en,not a place for conversation
+quiet_talk,against,en,overcrowded and noisy
+quiet_talk,against,sw,kelele nyingi
+quiet_talk,against,sw,hatukusikizana
+quiet_talk,against,sw,muziki wa juu sana
+quiet_talk,against,sh,kelele ni nyingi
+quiet_talk,against,sh,hatusikii kitu
+quiet_talk,against,sh,mziki iko juu
+outdoor,for,en,lovely outdoor seating
+outdoor,for,en,great garden
+outdoor,for,en,beautiful terrace
+outdoor,for,en,rooftop views
+outdoor,for,en,eat outside
+outdoor,for,en,beer garden
+outdoor,for,en,al fresco
+outdoor,for,en,open air
+outdoor,for,en,patio
+outdoor,for,en,sit under the trees
+outdoor,for,en,outdoor bar
+outdoor,for,en,courtyard seating
+outdoor,for,en,fresh air and sunshine
+outdoor,for,en,on the lawn
+outdoor,for,en,poolside
+outdoor,for,en,tables on the veranda
+outdoor,for,en,heaters for cool evenings
+outdoor,for,en,view of the park
+outdoor,for,sw,viti nje
+outdoor,for,sw,bustani nzuri
+outdoor,for,sw,hewa safi nje
+outdoor,for,sw,paa la juu
+outdoor,for,sw,kukaa chini ya miti
+outdoor,for,sw,baraza nzuri
+outdoor,for,sh,tulikaa nje
+outdoor,for,sh,rooftop ni noma
+outdoor,for,sh,garden ya kupiga story
+outdoor,for,sh,tunakaa kwa hewa safi
+outdoor,for,sh,nje ni poa
+outdoor,against,en,no outdoor seating
+outdoor,against,en,indoors only
+outdoor,against,en,no garden
+outdoor,against,en,terrace closed
+outdoor,against,en,rooftop closed
+outdoor,against,en,nowhere to sit outside
+outdoor,against,en,cold and no cover outside
+outdoor,against,en,windowless
+outdoor,against,sw,hakuna viti nje
+outdoor,against,sw,ndani tu
+outdoor,against,sw,hakuna bustani
+outdoor,against,sh,hakuna nje
+outdoor,against,sh,ni ndani tu
+outdoor,against,sh,hakuna rooftop
+all,negation,en,not
+all,negation,en,no
+all,negation,en,never
+all,negation,en,isn't
+all,negation,en,wasn't
+all,negation,en,don't
+all,negation,en,didn't
+all,negation,en,without
+all,negation,en,hardly
+all,negation,en,far from
+all,negation,en,anything but
+all,negation,en,nothing like
+all,negation,en,lacks
+all,negation,en,not at all
+all,negation,en,no longer
+all,negation,sw,si
+all,negation,sw,hapana
+all,negation,sw,hakuna
+all,negation,sw,hakuna kabisa
+all,negation,sw,sio
+all,negation,sw,hakuna tena
+all,negation,sw,bila
+all,negation,sw,haiko
+all,negation,sw,haikuwa
+all,negation,sw,hapana kabisa
+all,negation,sw,kamwe
+all,negation,sw,haifai
+all,negation,sw,haina
+all,negation,sw,hawana
+all,negation,sh,si
+all,negation,sh,hakuna
+all,negation,sh,hapana
+all,negation,sh,haiko
+all,negation,sh,hata kidogo
+all,negation,sh,bila
+all,intensifier,en,too
+all,intensifier,en,way too
+all,intensifier,en,very
+all,intensifier,en,so
+all,intensifier,en,really
+all,intensifier,en,extremely
+all,intensifier,en,a bit
+all,intensifier,en,quite
+all,intensifier,en,overly
+all,intensifier,en,super
+all,intensifier,sw,sana
+all,intensifier,sw,mno
+all,intensifier,sw,kupita kiasi
+all,intensifier,sw,kidogo
+all,intensifier,sw,kabisa
+all,intensifier,sw,tu
+all,intensifier,sh,sana
+all,intensifier,sh,mbaya
+all,intensifier,sh,kinoma
+all,intensifier,sh,kidogo
+all,intensifier,sh,noma
+all,intensifier,sh,kabisa

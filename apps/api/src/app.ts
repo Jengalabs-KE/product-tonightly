@@ -6,6 +6,7 @@ import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
+import { buzzHandlers } from "./modules/buzz/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
@@ -48,6 +49,7 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
   ...guestHandlers, // guest page v2

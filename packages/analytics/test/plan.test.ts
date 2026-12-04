@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EVENT_NAMES, TRACKING_PLAN, type EventSpec } from "../src/plan.js";
-import { SQL_BEGIN, SQL_END, trackingPlanSql } from "../src/sql.js";
+import { MIGRATION_PENDING, SQL_BEGIN, SQL_END, trackingPlanSql } from "../src/sql.js";
 
 const migrations = join(__dirname, "../../../supabase/migrations");
 
@@ -44,7 +44,7 @@ describe("tracking plan", () => {
     }
   });
 
-  it("the newest migration that sets the plan holds exactly this plan", () => {
+  const newestPlanBlock = (): string => {
     const files = readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()
       .filter((f) => readFileSync(join(migrations, f), "utf8").includes(SQL_BEGIN));
     expect(files.length).toBeGreaterThan(0);
@@ -52,7 +52,54 @@ describe("tracking plan", () => {
     const start = sql.indexOf(SQL_BEGIN);
     const end = sql.indexOf(SQL_END);
     expect(start).toBeGreaterThan(-1);
-    expect(sql.slice(start, end + SQL_END.length)).toBe(trackingPlanSql());
+    return sql.slice(start, end + SQL_END.length);
+  };
+
+  it("the newest migration that sets the plan holds exactly this plan, unless a migration is still to be written", () => {
+    if (MIGRATION_PENDING) return; // the next test holds the line while it is pending
+    expect(newestPlanBlock()).toBe(trackingPlanSql());
+  });
+
+  it("MIGRATION_PENDING is true only while the newest migration lacks part of the plan", () => {
+    // Fails when a migration already holds the whole plan but the flag was left on.
+    expect(MIGRATION_PENDING && newestPlanBlock() === trackingPlanSql()).toBe(false);
+  });
+
+  it("the plan only adds to what the newest migration holds: no event, property or word is removed or narrowed", () => {
+    const block = newestPlanBlock();
+    const json = block.slice(block.indexOf("$json$") + 6, block.indexOf("}$json$") + 1);
+    const deployed = JSON.parse(json) as Record<string, { area: string; from: string; props: Record<string, unknown>; required: string[] }>;
+    expect(Object.keys(deployed).length).toBeGreaterThan(70);
+    for (const [name, d] of Object.entries(deployed)) {
+      const now = TRACKING_PLAN[name as keyof typeof TRACKING_PLAN] as EventSpec | undefined;
+      expect(now, `${name} was removed`).toBeDefined();
+      expect(now!.from, `${name}.from`).toBe(d.from);
+      expect(now!.area, `${name}.area`).toBe(d.area);
+      for (const [k, kind] of Object.entries(d.props)) {
+        const nowKind = now!.props[k];
+        expect(nowKind, `${name}.${k} was removed`).toBeDefined();
+        if (Array.isArray(kind)) {
+          expect(Array.isArray(nowKind), `${name}.${k} kind`).toBe(true);
+          for (const w of kind) expect(nowKind as readonly string[], `${name}.${k} lost "${w}"`).toContain(w);
+        } else expect(nowKind, `${name}.${k}`).toBe(kind);
+      }
+      // A property that was optional may become required only by a new migration, never silently.
+      for (const r of now!.required ?? []) expect(d.required, `${name}.${r} became required`).toContain(r);
+    }
+  });
+});
+
+describe("trending feed name (pbp32)", () => {
+  it("is a valid feed on the three events that carry a feed", () => {
+    for (const n of ["feed_viewed", "card_impression", "card_tapped"]) {
+      expect((TRACKING_PLAN as Record<string, EventSpec>)[n]!.props.feed, n).toContain("trending");
+    }
+  });
+
+  it("the newest plan migration accepts it as a feed name", () => {
+    const files = readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()
+      .filter((f) => readFileSync(join(migrations, f), "utf8").includes(SQL_BEGIN));
+    expect(readFileSync(join(migrations, files[files.length - 1]!), "utf8")).toContain('"search","explore","trending"]');
   });
 });
 

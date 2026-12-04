@@ -6,8 +6,10 @@ import { buildCss, buildTs } from "./lib.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => JSON.parse(readFileSync(resolve(here, "../../..", p), "utf8"));
 
-// Brand v1 (the current apps still read this).
-const v1 = read("brand/tokens.json");
+// Brand v1 (the current apps still read this), bridged to v2 colours and motion
+// (design fix spec 4 Dec, decision 3): v1 names, type and spacing; Cobalt colours.
+const v2src = read("brand/v2/tokens.json");
+const v1 = { ...read("brand/tokens.json"), color: v2src.color, theme: v2src.theme, motion: v2src.motion };
 writeFileSync(resolve(here, "../src/generated.ts"), buildTs(v1));
 writeFileSync(resolve(here, "../src/tokens.css"), buildCss(v1));
 

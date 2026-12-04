@@ -1,9 +1,31 @@
-import { ErrorState } from "@tonightly/ui-native";
+import { ErrorState, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { router } from "expo-router";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { View } from "react-native";
 
 type Props = { children: ReactNode; onError?: (error: Error, info: ErrorInfo) => void; fallback?: (reset: () => void) => ReactNode };
+
+/** The error screen's words (FIX-SPEC pdes03). */
+export const ERROR_SCREEN = {
+  title: "Something went wrong on this screen.",
+  body: "Your plans and votes are safe.",
+  actions: ["Try again", "Go to Today"],
+} as const;
+
+/** The kit's error state on the page colour: Try again (tinted) and Go to Today (plain). */
+export function ErrorScreen({ onTryAgain, onToday }: { onTryAgain: () => void; onToday: () => void }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.bg, paddingHorizontal: tokens.space.gutter }} testID="error-boundary">
+      <ErrorState
+        title={ERROR_SCREEN.title}
+        body={ERROR_SCREEN.body}
+        actions={[...ERROR_SCREEN.actions]}
+        onAction={(i) => (i === 1 ? onToday() : onTryAgain())}
+      />
+    </View>
+  );
+}
 
 /**
  * Catches a screen that crashed while drawing and offers "Try again", instead of a blank app.
@@ -27,16 +49,13 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     if (this.props.fallback) return this.props.fallback(this.reset);
     return (
-      <View style={{ flex: 1, justifyContent: "center" }} testID="error-boundary">
-        <ErrorState
-          kind="broke"
-          actions={["Try again", "Go to Today"]}
-          onAction={(i) => {
-            if (i === 1) router.replace("/tonight");
-            this.reset();
-          }}
-        />
-      </View>
+      <ErrorScreen
+        onTryAgain={this.reset}
+        onToday={() => {
+          router.replace("/tonight");
+          this.reset();
+        }}
+      />
     );
   }
 }

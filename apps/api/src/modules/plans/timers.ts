@@ -130,7 +130,9 @@ async function sendOnce(tx: Tx, userId: string, type: string, planId: string): P
 
 /**
  * K4 (shape D): "N are in. Give the place the final number?" A prompt to the organiser and nothing
- * else: no state change. Once per plan. The words are the notify service's (plg3n1).
+ * else: no state change. Once per plan, whoever the organiser is: the key is `<type>:<planId>` and
+ * the index is per user, so a plan handed to a new organiser (`fork.ts`) can prompt that person
+ * once more. Plan-wide once is a founder choice, if wanted. The words are the notify service's (plg3n1).
  */
 export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string, unknown>> {
   const row = await planForTimer(tx, planId);
@@ -143,7 +145,11 @@ export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string,
 
 /**
  * K13: walk-in places, 2 hours before the table (or at the lock, if later). Only from `locked` or
- * `booking`; an open plan, a confirmed table or a closed plan gets nothing. Once per plan.
+ * `booking`; an open plan, a confirmed table or a closed plan gets nothing. Once per plan for each
+ * organiser (the dedupe index is per user); making it plan-wide is a founder choice. Known and
+ * left (needs `bookings/self/routes.ts`): the booking log says cause `'user'` for K22, and no
+ * walk-in offer follows when `booked` falls back to `locked` after the K13 time. Rows sent
+ * before the key existed have no `dedupe_key` (no migration here).
  */
 export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string, unknown>> {
   const row = await planForTimer(tx, planId);
@@ -183,7 +189,8 @@ export async function expirePlan(tx: Tx, planId: string): Promise<Record<string,
   }
   const unanswered = await tx<BookingRow[]>`
     select * from public.bookings
-     where plan_id = ${planId} and state = 'handed_off' and arrived_at is null
+     where plan_id = ${planId} and arrived_at is null
+       and (state = 'handed_off' or (awaiting_approval is not null and state in ('draft', 'counter_offered')))
        and route in ('call_self', 'self_whatsapp', 'walk_in')
      for update`;
   for (const b of unanswered) {

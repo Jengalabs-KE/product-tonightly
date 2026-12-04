@@ -152,7 +152,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   // News to the rest of the Plan that one of them got home (queued by apps/api's night route on the
   // first "I'm home safe" tap). Not `home_safe` above, which reminds the person who went home.
   // Short-lived: it is no use the next morning.
-  T({ type: "night_home_safe", label: "A friend got home safe", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 120 }),
+  T({ type: "night_home_safe", label: "A friend got home safe", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 120 }),
 
   // Alerts and ideas (made here, docs/product/18) ------------------------------------------------
   // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review

@@ -50,7 +50,15 @@ Can a bad run be read as a pass? Not from vitest's output. Only by not running a
 
 ## Tests run (reviewer, all wrapped in `timeout 900`)
 
-TESTS_PENDING
+- `pnpm install --frozen-lockfile`: all 1192 packages added, then exit 1 with ERR_PNPM_IGNORED_BUILDS (esbuild, sharp), as known. Tests ran without them.
+- `services/agents`: `npx vitest run test/cost-map.test.ts test/cost-map-check-script.test.ts`: pass. `Test Files  2 passed (2)`, `Tests  61 passed (61)`.
+- `node scripts/cost-map-check.mjs`: exit 0, `Tests  54 passed (54)`.
+- `FORCE_COLOR=1 node scripts/cost-map-check.mjs`: exit 0, coloured `Tests 54 passed (54)` (see above).
+- Repo root `npx vitest run test/cost-map.test.ts` (the five wiring tests plus the agents check): pass. `Test Files  6 passed (6)`, `Tests  59 passed (59)`.
+- `services/agents`: `npx tsc --noEmit`: exit 0, no output.
+- `services/agents`: `npx eslint test/cost-map-check-script.test.ts`: exit 0, no output.
+- Database tests: not run, none apply to this diff.
+- Probes: scratch copies and symlinks under the session scratch folder only; nothing in the repo was changed for them.
 
 ## Repo rules
 

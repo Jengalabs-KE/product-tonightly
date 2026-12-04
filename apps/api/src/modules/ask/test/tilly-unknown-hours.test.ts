@@ -32,17 +32,28 @@ async function newArea(): Promise<{ id: string; name: string }> {
   return a!;
 }
 
+/** A point about 20 km north of where the other places are, so it ranks below them. */
+const FAR_LAT = -1.088;
+
 /** A live place; `hours` null means they are unknown. */
-async function place(areaId: string, hours: string | null): Promise<string> {
+async function place(areaId: string, hours: string | null, lat = -1.268): Promise<string> {
   const week = hours === null ? null : env.admin.sql.json(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [hours]])));
   const [p] = await env.admin.sql<{ id: string }[]>`
     insert into public.places (name, category, location, city_id, area_id, listing_status, price_per_head_minor, currency, hours, booking_method, confidence, last_verified)
     values (${`Made-up spot ${randomUUID().slice(0, 6)}`}, 'food',
-            extensions.st_setsrid(extensions.st_makepoint(36.81, -1.268), 4326)::extensions.geography,
+            extensions.st_setsrid(extensions.st_makepoint(36.81, ${lat}::float8), 4326)::extensions.geography,
             ${await nairobi(env)}, ${areaId}, 'live', 150000, 'KES', ${week}, 'walk_in', 0.9, now())
     returning id`;
   await env.admin.sql`select ranking.refresh_places(${[p!.id]}::uuid[])`;
   return p!.id;
+}
+
+/** 31 closed places near the centre, which rank first, and one open place ranked below them all. */
+async function openBehindClosed() {
+  const area = await newArea();
+  for (let i = 0; i < 31; i++) await place(area.id, CLOSED);
+  const open = await place(area.id, OPEN, FAR_LAT);
+  return { area, open };
 }
 
 async function planIn(areaId: string) {
@@ -80,6 +91,13 @@ describe("Let Tilly pick and opening hours", () => {
     await place(area.id, CLOSED);
     expect((await propose(area.id)).r.kind).toBe("nothing");
   });
+
+  it("offers an open place ranked below 31 closed ones", async () => {
+    const { area, open } = await openBehindClosed();
+    const { r } = await propose(area.id);
+    if (r.kind !== "proposal") throw new Error(`expected a proposal, got ${r.kind}`);
+    expect(r.place.id).toBe(open);
+  });
 });
 
 describe("Tilly picks for a Plan and opening hours", () => {
@@ -105,6 +123,14 @@ describe("Tilly picks for a Plan and opening hours", () => {
     }
   });
 
+  it("has an open place ranked below 31 closed ones as an eligible candidate", async () => {
+    const { area, open } = await openBehindClosed();
+    const { m, planId } = await planIn(area.id);
+    const cands = await suggestPorts(env.deps, new DbCatalog(env.deps), m.userId).rankCandidates(planId, "picks");
+    expect(cands.find((c) => c.id === open)).toMatchObject({ eligible: true, area: area.name });
+    expect(new Set(cands.map((c) => c.id)).size).toBe(cands.length);
+  });
+
   it("still widens the search when the Plan's area holds only closed places", async () => {
     const area = await newArea();
     const other = await newArea();
@@ -128,6 +154,7 @@ describe("Tilly picks from the wider search", () => {
     expect(cands.map((c) => c.id)).toEqual(expect.arrayContaining(mine));
     const wider = cands.filter((c) => !mine.includes(c.id));
     expect(wider.length).toBeGreaterThan(0);
+    expect(new Set(cands.map((c) => c.id)).size).toBe(cands.length);
 
     // Every candidate says what its own record says.
     const records = await env.admin.sql<{ id: string; area: string | null; price: string | null; category: string }[]>`

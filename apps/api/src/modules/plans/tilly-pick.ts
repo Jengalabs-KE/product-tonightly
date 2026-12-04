@@ -29,6 +29,7 @@ import { ApiError, bad, forbidden } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { choosePicks, type RankedCandidate } from "../ask/agents";
 import { askRuntime } from "../ask/runtime";
+import { searchOpenFirst } from "../ask/suggest";
 import { flagsOf, loadPlanState } from "./engine";
 import { readPlanView } from "./read";
 
@@ -130,16 +131,17 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
   const rt = await askRuntime(deps);
   const city = await citySlugFor(deps, userId, req.cityId);
 
-  // No `openAt`: the search drops places with unknown hours. The engine checks the window below,
-  // failing closed places and flagging unknown ones.
-  const found = await rt.catalog.rankingSearch(userId, {
-    city,
-    kinds: ["place"],
-    filters: { areaIds: req.areaId ? [req.areaId] : undefined },
-    limit: 30,
-  });
-  const display = new Map(found.results.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
-  const ids = found.results.map((r) => r.id);
+  // Searched with and without `openAt` (the window's start): known-open places however far down
+  // they rank, and places with unknown hours. The engine checks the whole window below, failing
+  // closed places and flagging unknown ones.
+  const found = await searchOpenFirst(
+    rt.catalog,
+    userId,
+    { city, kinds: ["place"], filters: { areaIds: req.areaId ? [req.areaId] : undefined }, limit: 30 },
+    new Date(req.proposedWindow.start),
+  );
+  const display = new Map(found.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
+  const ids = found.map((r) => r.id);
   if (!ids.length) return { kind: "nothing", message: NOTHING };
 
   let picked: { id: string; name: string; reason: string; area?: string; category?: string; priceFromKes?: number } | null = null;

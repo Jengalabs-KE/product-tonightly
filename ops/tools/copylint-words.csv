@@ -1,0 +1,101 @@
+phrase,lang,kind,level,match,note,example
+streak,en,streak,held,word,Held for decision (habit loop 4): crew streak kit parts are on main; reported not failed,Your crew streak is 3 weeks
+streaks,en,streak,held,word,Held for decision (habit loop 4),Crew streaks
+mfululizo,sw,streak,held,word,Streak or in a row; held for decision (habit loop 4),Wiki 3 mfululizo
+"\bkeep\b[^.!?]{0,30}\bstreak\b",en,streak,ban,regex,Streak guilt,Keep your streak alive
+"\b(?:don'?t|do not)\s+(?:break|lose|ruin)\s+(?:your\s+|the\s+|this\s+)?(?:streak|run|chain|record|progress)\b|\b(?:don'?t|do not)\s+break\s+it\b",en,streak,ban,regex,Warns of a loss for not coming back,Don't break your streak
+"\b(?:broke|lost|ruined|killed)\s+(?:your|the)\s+(?:\w+\s+)?streak\b",en,streak,ban,regex,Streak shaming,You broke your streak
+"\bstreak\b[^.!?]{0,20}\b(?:at risk|in danger|ending|about to end|will end|lost|broken|reset|expires?)\b",en,streak,ban,regex,Streak loss warning,Your streak is at risk
+usivunje,sw,streak,ban,word,Do not break it (the streak),Usivunje mfululizo wako
+"\bmfululizo[^.!?]{0,25}hatarini\b",sw,streak,ban,regex,Streak is in danger,Mfululizo wako uko hatarini
+umevunja mfululizo,sw,streak,ban,word,You broke the streak,Umevunja mfululizo wako
+utapoteza mfululizo,sw,streak,ban,word,You will lose the streak,Utapoteza mfululizo wako
+"\bdaily\s+goals?\b",en,daily_goal,ban,regex,Daily goals train daily opens,Hit your daily goal
+"\bdaily\s+streaks?\b",en,daily_goal,ban,regex,Daily streak,Your daily streak
+"\b(?:open|visit|check|use|log\s*in\s+to|come\s+back\s+to)\s+(?:the\s+|our\s+|this\s+)?(?:app|plansy|site|page|us)\b[^.!?]{0,20}\b(?:every\s+day|each\s+day|daily|everyday)\b",en,daily_goal,ban,regex,Asks for a daily visit (opening hours like open daily are fine),Open the app every day
+"\b(?:come|check)\s+back\s+(?:every\s+day|each\s+day|daily)\b|\b(?:come|check)\s+back\s+tomorrow\s+(?:for|to|and)\b",en,daily_goal,ban,regex,Asks for a return (saying a limit resets is fine),Come back tomorrow for more
+lengo la kila siku,sw,daily_goal,ban,word,Daily goal,Fikia lengo la kila siku
+lengo la siku,sw,daily_goal,ban,word,Daily goal,Lengo la siku ni moja
+"\b(?:fungua|ingia|tembelea)\s+(?:programu|app|tovuti|ukurasa)\b[^.!?]{0,20}\bkila\s+siku\b",sw,daily_goal,ban,regex,Asks for a daily visit (opening hours are fine),Fungua programu kila siku
+"\brudi\s+kesho\s+(?:kwa|ili|na)\b",sw,daily_goal,ban,regex,Come back tomorrow for more (saying a limit resets is fine),Rudi kesho kwa zaidi
+last chance,en,urgency,ban,word,Invented urgency,Last chance to book
+final chance,en,urgency,ban,word,Invented urgency,Final chance for tickets
+final call,en,urgency,ban,word,Invented urgency (a bar's real last call is a fact on its page; waive with a reason),Final call for the party
+"\b(?:don'?t|do\s+not|dont)\s+miss\b",en,urgency,ban,regex,Don't miss pressure,Don't miss the party
+"\b(?:can'?t|cannot|can\s+not)\s+(?:be\s+)?miss(?:ed)?\b",en,urgency,ban,regex,Can't miss pressure,A can't miss night
+hurry,en,urgency,ban,word,Pressure,Hurry and book
+act now,en,urgency,ban,word,Pressure,Act now
+"\b(?:book|buy|get|grab|reserve)\b[^.!?]{0,15}\b(?:now|today)\b[^.!?]{0,10}\bbefore\b",en,urgency,ban,regex,Pressure to act before something goes,Book now before they go
+"\bbefore\s+it'?s\s+too\s+late\b",en,urgency,ban,regex,Pressure,Go before it's too late
+now or never,en,urgency,ban,word,Pressure,It is now or never
+"\bonce[- ]in[- ]a[- ]lifetime\b",en,urgency,ban,regex,Hype,A once in a lifetime night
+"\byou(?:'ll| will)\s+regret\b",en,urgency,ban,regex,Guilt pressure,You'll regret staying in
+"\b(?:final|last)\s+(?:few\s+)?(?:hours|minutes|seconds)\b",en,urgency,ban,regex,Invented urgency,Final hours to book
+nafasi ya mwisho,sw,urgency,ban,word,Last chance,Nafasi ya mwisho
+fursa ya mwisho,sw,urgency,ban,word,Last opportunity,Fursa ya mwisho kupata tiketi
+usikose,sw,urgency,ban,word,Don't miss,Usikose tukio hili
+usipitwe,sw,urgency,ban,word,Don't be left out,Usipitwe na burudani
+usiache ipite,sw,urgency,ban,word,Don't let it pass,Usiache ipite
+fanya haraka,sw,urgency,ban,word,Hurry,Fanya haraka
+harakisha,sw,urgency,ban,word,Hurry,Harakisha sasa
+kabla haijachelewa,sw,urgency,ban,word,Before it's too late,Weka nafasi kabla haijachelewa
+sasa au kamwe,sw,urgency,ban,word,Now or never,Ni sasa au kamwe
+utajuta,sw,urgency,ban,word,You will regret,Utajuta usipokuja
+"\bselling\s+out\b|\bsell(?:ing|s)\s+(?:fast|quickly)\b|\bsells\s+out\s+(?:fast|quickly|soon)\b",en,scarcity,ban,regex,Fake scarcity unless the seller's own page said so (waive with the source),Selling fast
+"\b(?:going|goes|filling\s+up|fills\s+up|booking\s+up|booked\s+up)\s+(?:fast|quickly|quick)\b",en,scarcity,ban,regex,Fake scarcity,Tables going fast
+"\b(?:only\s+)?(?:a\s+)?few\s+(?:\w+\s+)?(?:left|remaining|remain)\b",en,scarcity,ban,regex,Fake scarcity,Few tables left
+"\bonly\s+(?:\d+|one|two|three|four|five|a\s+handful(?:\s+of)?)\s+(?:\w+\s+)?(?:left|remaining|remain)\b",en,scarcity,ban,regex,Fake scarcity,Only 2 left
+"\balmost\s+(?:gone|sold\s+out|full)\b",en,scarcity,ban,regex,Fake scarcity,Almost gone
+"\blast\s+(?:few|\d+)\s+(?:\w+\s+)?(?:spots?|tables?|tickets?|seats?|places?|rooms?)\b",en,scarcity,ban,regex,Fake scarcity,Last few tickets
+"\b(?:won'?t|will\s+not|wont)\s+last\b",en,scarcity,ban,regex,Fake scarcity,These won't last
+"\bwhile\s+(?:stocks?|supplies|it)\s+lasts?\b",en,scarcity,ban,regex,Fake scarcity,Offer while stocks last
+"\blimited[- ](?:time|spots?|places|availability|seats?|tickets?)\b",en,scarcity,ban,regex,Fake scarcity unless the seller said so (waive with the source),Limited time offer
+"\b(?:spots?|tickets?|tables?|seats?|places?)\s+(?:are\s+)?(?:running\s+out|disappearing)\b",en,scarcity,ban,regex,Fake scarcity,Tickets are running out
+"\b(?:zimebaki|zimebakia|imebaki|zilizobaki)\s+(?:chache|kidogo)\b",sw,scarcity,ban,regex,Few left,Zimebaki chache
+"\bni\s+chache\s+(?:zimebaki|zilizobaki)\b",sw,scarcity,ban,regex,Only a few are left,Ni chache zimebaki
+"\b(?:inauzwa|zinauzwa|zinaisha|inaisha|inaondoka|zinaondoka)\s+haraka\b",sw,scarcity,ban,regex,Selling fast,Inauzwa haraka
+"\bkaribu\s+(?:kuisha|kujaa)\b",sw,scarcity,ban,regex,Almost finished or full,Tiketi karibu kuisha
+"\bnafasi\s+(?:ni\s+)?chache\s+(?:zimebaki|tu|zilizobaki)\b",sw,scarcity,ban,regex,Few places left,Nafasi chache zimebaki
+kwa muda mfupi tu,sw,scarcity,ban,word,For a short time only,Ofa kwa muda mfupi tu
+"\b(?:ends|ending|finish(?:es)?|disappears|gone)\s+in\s+(?:\d+|an?\s+(?:hour|minute|few))",en,countdown,ban,regex,A timer to a moment we made up,Offer ends in 3 hours
+"^(?!.*\b(?:code|otp|pin|password|link|session|token)\b).*\b(?:expires|expiring|expire)\s+in\s+(?:\d+|an?\s+(?:hour|minute|few))",en,countdown,ban,regex,A timer to a moment we made up (a sign-in code or link that really expires is fine),Offer expires in 3 hours
+"\b\d+\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\s+(?:left|remaining)\b",en,countdown,ban,regex,A ticking count,Only 5 minutes left
+"\b\d+\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\s+to\s+go\b",en,countdown,held,regex,Held for decision (habit loop 4): a count to a real moment; say it as a time like at 8pm,3 hours to go
+"\b\d{1,2}:\d{2}:\d{2}\s*(?:left|remaining|to\s+go)\b",en,countdown,ban,regex,A clock that ticks down,01:59:59 left
+"\b(?:time(?:'?s|\s+is)\s+running\s+out|running\s+out\s+of\s+time|clock\s+is\s+ticking|tick\s*tock|ticking\s+clock)\b",en,countdown,ban,regex,Pressure by clock,The clock is ticking
+"\b(?:opens|opening|starts|starting|begins|drops|closes|closing)\s+in\s+\d+\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?|d|days?)\b",en,countdown,held,regex,Held for decision (habit loop 4): a ticking count to a real moment; say it as a time like opens at 5pm,Opens in 1h 12m
+countdown,en,countdown,held,word,Held for decision (habit loop 4): the word on a screen,Countdown to the drop
+"\bzimebaki\s+(?:saa|dakika|sekunde)\b",sw,countdown,ban,regex,Time left,Zimebaki saa 2
+inaisha baada ya,sw,countdown,ban,word,Ends after,Ofa inaisha baada ya saa 1
+"\bmuda\s+(?:unakwisha|unaisha|unakimbia)\b",sw,countdown,ban,regex,Time is running out,Muda unakwisha
+"\b(?:inafunguliwa|inaanza|itaanza|inafunga|itafunguliwa|inafungwa)\s+baada\s+ya\s+\w+",sw,countdown,held,regex,Held for decision (habit loop 4): a count to a real moment,Inaanza baada ya saa 1
+"\bmiss(?:ed|ing|es)?\s+out\b",en,shame,ban,regex,Shames or scares a person for not going,You missed out
+"\bno\s+thanks?,?\s+i\s+(?:like|love|prefer|hate|don'?t\s+like)\b",en,shame,ban,regex,Decline button that shames,No thanks I like boring weekends
+"\bboring\s+(?:weekends?|nights?|evenings?|life|person|people|friends?|crew)\b",en,shame,ban,regex,Calls the person's choice boring,Another boring weekend
+loser,en,shame,ban,word,Name calling,Don't be a loser
+pathetic,en,shame,ban,word,Name calling,A pathetic turnout
+fomo,en,shame,ban,word,Plays on fear of missing out,Beat the FOMO
+"\blast\s+place\b",en,shame,ban,regex,Ranks someone last,You're in last place
+"\b(?:is|are|you'?re|you\s+are)\s+(?:in\s+)?last\s*[.!?]*$",en,shame,ban,regex,Ranks someone last,Brian is last
+"\b(?:dropped|fell|slipped)\s+(?:down\s+)?(?:a\s+|\d+\s+)?(?:rank|ranks|place|places|spot|spots)\b",en,shame,ban,regex,A loss of rank,You dropped a rank
+"\b(?:falling|fallen|getting\s+left|left)\s+behind\b",en,shame,ban,regex,Falling behind friends,You're falling behind
+"\b(?:everyone|everybody)\s+(?:else\s+)?(?:is|are)\s+going\b",en,shame,ban,regex,Social pressure,Everyone else is going
+"\byou'?re\s+the\s+only\s+one\b",en,shame,ban,regex,Social pressure,You're the only one not going
+"\b(?:let|letting)\s+(?:your\s+)?(?:friends?|crew|everyone|them)\s+down\b",en,shame,ban,regex,Guilt,Don't let your friends down
+"\bdon'?t\s+(?:get|be)\s+left\s+(?:out|behind)\b",en,shame,ban,regex,Fear of being left out,Don't be left out
+we miss you,en,shame,ban,word,Win-back guilt,We miss you
+"\bit'?s\s+been\s+\d+\s+(?:days?|weeks?|months?)\b",en,shame,ban,regex,Counts the days a person was away,It's been 21 days since you went out
+umepitwa,sw,shame,ban,word,You were left out or missed it,Umepitwa
+utapitwa,sw,shame,ban,word,You will be left out,Utapitwa na wote
+umekosa nafasi,sw,shame,ban,word,You missed out,Umekosa nafasi
+mvivu,sw,shame,ban,word,Lazy,Wewe ni mvivu
+mzembe,sw,shame,ban,word,Careless or lazy,Wewe ni mzembe
+"\b(?:wikendi|usiku|jioni)\s+(?:ya|za|wa)\s+kuchosha\b",sw,shame,ban,regex,A boring weekend or night,Wikendi ya kuchosha
+aibu kwako,sw,shame,ban,word,Shame on you,Aibu kwako
+una aibu,sw,shame,ban,word,You are ashamed,Una aibu kubwa
+tunakukumbuka,sw,shame,ban,word,We miss you (win-back guilt),Tunakukumbuka sana
+umeachwa nyuma,sw,shame,ban,word,You were left behind,Umeachwa nyuma
+unabaki nyuma,sw,shame,ban,word,You are falling behind,Unabaki nyuma
+"\b(?:umewaangusha|umemwangusha|utawaangusha)\b",sw,shame,ban,regex,You let them down,Umewaangusha marafiki
+"\bni\s+wa\s+mwisho\s*[.!?]*$",sw,shame,ban,regex,Ranks someone last,Brian ni wa mwisho
+kila mtu anaenda isipokuwa wewe,sw,shame,ban,word,Everyone is going except you,Kila mtu anaenda isipokuwa wewe

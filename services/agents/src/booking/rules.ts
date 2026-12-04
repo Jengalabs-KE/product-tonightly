@@ -119,11 +119,7 @@ export interface BookingRulesConfig {
   sendFromHour: number;
   sendToHour: number;
   deskHours: DeskHours;
-<<<<<<< HEAD
-  /** Pilot (plan/12 K6): the agent sends only inside desk hours too, and "open now" does not widen it. */
-=======
   /** Pilot (plan/12 K6 and K24): the agent sends only inside desk hours too. */
->>>>>>> origin/main
   sendOnlyInDeskHours: boolean;
 }
 
@@ -156,22 +152,6 @@ export type TimingResult =
   | { ok: false; reason: 'too_close' | 'closed_now' };
 
 /**
-<<<<<<< HEAD
- * 8.1 rows 3 and 4. Under 2 hours to go: no WhatsApp route (call yourself, walk in).
- * Venue closed and outside 09:00 to 21:00: queue for the next 09:00 if that still leaves 2 hours;
- * otherwise call yourself.
- */
-export function checkTiming(now: Date, slot: Date, venueOpenNow: boolean, utcOffsetMinutes: number, cfg: BookingRulesConfig = PLAN03_RULES): TimingResult {
-  const latest = slot.getTime() - MIN_LEAD_MS;
-  if (now.getTime() > latest) return { ok: false, reason: 'too_close' };
-  const p = localParts(now, utcOffsetMinutes);
-  const inWindow = p.hour >= cfg.sendFromHour && p.hour < cfg.sendToHour;
-  if (cfg.sendOnlyInDeskHours) {
-    if (inWindow && inDeskHours(now, utcOffsetMinutes, cfg.deskHours)) return { ok: true, sendAt: 'now' };
-  } else if (venueOpenNow || inWindow) {
-    return { ok: true, sendAt: 'now' };
-  }
-=======
  * K6 (plan/12 section 1, plan/03 8.1 row 3): the agent may message a venue only between 09:00 and 21:00 local, not
  * inside 2 hours of the table time, and in the pilot only inside desk hours (K24). "Open now" does not widen it.
  * Used for the first request and for every later message the organiser taps (cancel, change, running late).
@@ -193,7 +173,6 @@ export function checkTiming(now: Date, slot: Date, utcOffsetMinutes: number, cfg
   if (now.getTime() > latest) return { ok: false, reason: 'too_close' };
   if (inSendingWindow(now, slot, utcOffsetMinutes, cfg)) return { ok: true, sendAt: 'now' };
   const p = localParts(now, utcOffsetMinutes);
->>>>>>> origin/main
   // Next opening of the window: today if before it opens, else tomorrow. Pilot: the next desk day's opening.
   const openHour = cfg.sendOnlyInDeskHours ? Math.max(cfg.sendFromHour, cfg.deskHours.fromHour) : cfg.sendFromHour;
   let at: Date | null = null;
@@ -364,11 +343,7 @@ export function checkBeforeSend(input: {
   if (!a.ok) return fail(a.reason);
   const rest = checkContext(input.bookingId, input.ctx, input.hold ? 'hold' : 'request');
   if (!rest.ok) return rest;
-<<<<<<< HEAD
-  const t = checkTiming(input.now, input.slot, input.ctx.venue.openNow, input.utcOffsetMinutes, cfg);
-=======
   const t = checkTiming(input.now, input.slot, input.utcOffsetMinutes, cfg);
->>>>>>> origin/main
   if (!t.ok) return fail(t.reason);
   if (input.hold) {
     const sendAt = t.sendAt === 'queued' ? new Date(t.at) : input.now;

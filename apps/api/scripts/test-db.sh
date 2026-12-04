@@ -90,4 +90,4 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
     exit 1
   fi
 done
-echo "Built $DB from $(ls "$ROOT"/supabase/migrations/*.sql | wc -l) migrations."
+echo "Built $DB from $(find "$ROOT"/supabase/migrations -maxdepth 1 -name '*.sql' | wc -l) migrations."

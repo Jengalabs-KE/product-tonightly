@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { CONTEXT_DEFAULTS, applyContext } from "../../../../../packages/ranking/src/context";
 import {
   MET_CREDIT,
+  MET_FORECAST_URL,
   parseForecast,
   runWeatherJob,
   weatherSettings,
@@ -134,7 +136,7 @@ describe("one call a city an hour", () => {
     expect(t.calls).toHaveLength(1);
     expect(t.calls[0]!.headers["User-Agent"]).toBe(AGENT);
     expect(t.calls[0]!.headers["If-Modified-Since"]).toBeUndefined();
-    expect(t.calls[0]!.url).toBe("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-1.2921&lon=36.8219");
+    expect(t.calls[0]!.url).toBe("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=-1.2921&lon=36.8219");
     expect(t.mem.saved[0]!.credit).toBe(MET_CREDIT);
     expect(MET_CREDIT).toContain("https://api.met.no/doc/License");
     expect(t.mem.hours.get("city-nairobi")).toHaveLength(6);
@@ -279,6 +281,57 @@ describe("failures", () => {
     const t = setup({ answers: () => reply(200, {}, { properties: { timeseries: [] } }) });
     expect(await t.run()).toEqual({ calls: 1, cities: { nairobi: "failed:bad_body" } });
     expect(t.mem.saved).toHaveLength(0);
+  });
+});
+
+/**
+ * A MADE-UP body in the shape of MET Norway's `complete` answer: `next_1_hours.details` holds
+ * `probability_of_precipitation` next to `precipitation_amount`. It is not a recorded answer;
+ * a real one waits until the terms are accepted.
+ */
+function completeBody(chance: number, mm: number): unknown {
+  return {
+    properties: {
+      timeseries: Array.from({ length: 3 }, (_, i) => ({
+        time: new Date(T0 + i * 60 * MIN).toISOString().replace(".000", ""),
+        data: {
+          instant: { details: { air_temperature: 22, wind_speed: 2 } },
+          next_1_hours: { summary: { symbol_code: "rain" }, details: { precipitation_amount: mm, probability_of_precipitation: chance } },
+        },
+      })),
+    },
+  };
+}
+
+describe("the complete endpoint and the rain chance", () => {
+  it("asks for the `complete` forecast, never `compact`", async () => {
+    const t = setup();
+    await t.run();
+    expect(MET_FORECAST_URL).toMatch(/\/locationforecast\/2\.0\/complete$/);
+    expect(t.calls[0]!.url.startsWith(`${MET_FORECAST_URL}?`)).toBe(true);
+    expect(t.calls[0]!.url).not.toContain("compact");
+  });
+
+  it("a complete-shaped body gives a stored rain chance, and 80% with 0.6 mm lowers an outdoor item", async () => {
+    const t = setup({ answers: () => reply(200, { Expires: new Date(T0 + 30 * MIN).toUTCString() }, completeBody(80, 0.6)) });
+    await t.run();
+    const stored = t.mem.hours.get("city-nairobi")!;
+    expect(stored[0]!.forecast.rainChancePct).toBe(80);
+    expect(stored[0]!.forecast.rainMm).toBe(0.6);
+    expect(stored[0]!.forecast.fetchedAt.getTime()).toBe(T0);
+
+    const settings = { ...CONTEXT_DEFAULTS, enabled: true };
+    const at = new Date(T0 + 10 * MIN);
+    const out = applyContext([{ setting: "outdoor" as const, score: 1 }, { setting: "indoor" as const, score: 1 }], {
+      forecasts: stored.map((h) => h.forecast),
+      daylightOn: () => null,
+      timeZone: NAIROBI.timeZone,
+      atOf: () => at,
+      settings,
+      now: new Date(T0 + 30 * MIN),
+    });
+    expect(out[0]!.score).toBeCloseTo(0.7);
+    expect(out[1]!.score).toBe(1);
   });
 });
 

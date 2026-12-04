@@ -24,7 +24,10 @@ const NAIROBI = { lat: -1.29, lng: 36.82 };
 const nairobi = (hhmm: string) => new Date(`2026-12-05T${hhmm}:00+03:00`);
 const ON: ContextSettings = { ...CONTEXT_DEFAULTS, enabled: true };
 
-const hourAt = (hhmm: string, rest: Partial<HourForecast> = {}): HourForecast => ({ hour: nairobi(hhmm), ...rest });
+/** The clock the tests ask the ranking with: 14:30, and forecasts fetched an hour before it. */
+const NOW = nairobi("14:30");
+const HOUR_MS = 3_600_000;
+const hourAt = (hhmm: string, rest: Partial<HourForecast> = {}): HourForecast => ({ hour: nairobi(hhmm), fetchedAt: new Date(NOW.getTime() - HOUR_MS), ...rest });
 const DAYLIGHT = sunTimes("2026-12-05", NAIROBI, ZONE);
 
 describe("contextFactor", () => {
@@ -44,7 +47,7 @@ describe("contextFactor", () => {
   ];
   for (const r of rows) {
     it(r.name, () => {
-      const f = contextFactor(r.item, r.forecast, DAYLIGHT, nairobi(r.at), ON);
+      const f = contextFactor(r.item, r.forecast, DAYLIGHT, nairobi(r.at), ON, NOW);
       if (r.lower) {
         expect(f).toBe(CONTEXT_DEFAULTS.rainFactor);
         expect(f).toBeLessThan(1);
@@ -54,7 +57,7 @@ describe("contextFactor", () => {
 
   it("the switch is off by default: rain changes nothing", () => {
     expect(CONTEXT_DEFAULTS.enabled).toBe(false);
-    expect(contextFactor(park, hourAt("15:00", { rainChancePct: 100 }), DAYLIGHT, nairobi("15:00"))).toBe(1);
+    expect(contextFactor(park, hourAt("15:00", { rainChancePct: 100 }), DAYLIGHT, nairobi("15:00"), undefined, NOW)).toBe(1);
     expect(contextFactor({ ...park, daytimeOnly: true }, null, DAYLIGHT, nairobi("21:00"))).toBe(1);
   });
 
@@ -94,15 +97,61 @@ describe("contextFactor", () => {
 
   it("rain and dark together multiply, and never go under the floor", () => {
     const item = { setting: "outdoor" as const, daytimeOnly: true };
-    const both = contextFactor(item, hourAt("21:00", { rainChancePct: 90 }), DAYLIGHT, nairobi("21:10"), ON);
+    const both = contextFactor(item, hourAt("21:00", { rainChancePct: 90 }), DAYLIGHT, nairobi("21:10"), ON, NOW);
     expect(both).toBeCloseTo(0.35);
-    const harsh = contextFactor(item, hourAt("21:00", { rainChancePct: 90 }), DAYLIGHT, nairobi("21:10"), { ...ON, rainFactor: 0.2, afterDarkFactor: 0.2 });
+    const harsh = contextFactor(item, hourAt("21:00", { rainChancePct: 90 }), DAYLIGHT, nairobi("21:10"), { ...ON, rainFactor: 0.2, afterDarkFactor: 0.2 }, NOW);
     expect(harsh).toBe(ON.minFactor);
     expect(harsh).toBeGreaterThan(0);
   });
 
   it("an invalid time changes nothing", () => {
-    expect(contextFactor(park, hourAt("15:00", { rainChancePct: 90 }), DAYLIGHT, new Date(NaN), ON)).toBe(1);
+    expect(contextFactor(park, hourAt("15:00", { rainChancePct: 90 }), DAYLIGHT, new Date(NaN), ON, NOW)).toBe(1);
+  });
+});
+
+describe("forecast age", () => {
+  const park = { setting: "outdoor" as const };
+  const at = nairobi("15:20");
+  const aged = (hours: number): HourForecast => ({ hour: nairobi("15:00"), rainChancePct: 80, fetchedAt: new Date(NOW.getTime() - hours * HOUR_MS) });
+
+  it("the default maximum age is 6 hours", () => {
+    expect(CONTEXT_DEFAULTS.maxAgeHours).toBe(6);
+    expect(parseContextSettings({}).maxAgeHours).toBe(6);
+    expect(parseContextSettings({ max_age_hours: 2 }).maxAgeHours).toBe(2);
+    for (const bad of [0, -1, "6", null, Number.NaN]) expect(parseContextSettings({ max_age_hours: bad }).maxAgeHours).toBe(6);
+  });
+  it("a forecast 7 hours old changes nothing", () => {
+    expect(contextFactor(park, aged(7), DAYLIGHT, at, ON, NOW)).toBe(1);
+  });
+  it("a forecast under 6 hours old still lowers", () => {
+    expect(contextFactor(park, aged(5.9), DAYLIGHT, at, ON, NOW)).toBe(ON.rainFactor);
+    expect(contextFactor(park, aged(6), DAYLIGHT, at, ON, NOW)).toBe(ON.rainFactor);
+  });
+  it("an unreadable or missing fetchedAt, or no clock, counts as no forecast", () => {
+    expect(contextFactor(park, { ...aged(1), fetchedAt: new Date(NaN) }, DAYLIGHT, at, ON, NOW)).toBe(1);
+    expect(contextFactor(park, { ...aged(1), fetchedAt: undefined as unknown as Date }, DAYLIGHT, at, ON, NOW)).toBe(1);
+    expect(contextFactor(park, aged(1), DAYLIGHT, at, ON)).toBe(1);
+    expect(contextFactor(park, aged(1), DAYLIGHT, at, ON, new Date(NaN))).toBe(1);
+  });
+  it("a forecast stamped in the future is not trusted older, and is used", () => {
+    expect(contextFactor(park, aged(-0.5), DAYLIGHT, at, ON, NOW)).toBe(ON.rainFactor);
+  });
+  it("a looser maximum age keeps an older forecast", () => {
+    expect(contextFactor(park, aged(7), DAYLIGHT, at, { ...ON, maxAgeHours: 8 }, NOW)).toBe(ON.rainFactor);
+  });
+  it("the after-dark rule does not depend on the forecast's age", () => {
+    const view = { setting: "outdoor" as const, daytimeOnly: true };
+    expect(contextFactor(view, aged(30), DAYLIGHT, nairobi("21:00"), ON, NOW)).toBe(ON.afterDarkFactor);
+    expect(contextFactor(view, null, DAYLIGHT, nairobi("21:00"), ON, undefined)).toBe(ON.afterDarkFactor);
+  });
+  it("applyContext: a stale forecast changes no score; a 304 that moves fetchedAt keeps it fresh", () => {
+    const rows = [{ setting: "outdoor" as const, score: 0.8 }];
+    const base = { daylightOn: (d: string) => sunTimes(d, NAIROBI, ZONE), timeZone: ZONE, atOf: () => at, settings: ON, now: NOW };
+    expect(applyContext(rows, { ...base, forecasts: [aged(7)] })[0]!.score).toBe(0.8);
+    // The job's 304 moves fetched_at to "now": the same hours are fresh again.
+    const touched = { ...aged(7), fetchedAt: NOW };
+    expect(applyContext(rows, { ...base, forecasts: [touched] })[0]!.score).toBeCloseTo(0.8 * 0.7);
+    expect(applyContext(rows, { ...base, forecasts: [aged(2)] })[0]!.score).toBeCloseTo(0.8 * 0.7);
   });
 });
 
@@ -125,6 +174,7 @@ describe("applyContext", () => {
     timeZone: ZONE,
     atOf: (c: Row) => c.at,
     settings,
+    now: NOW,
   });
 
   it("lowers by the factor and keeps every row, in the same order", () => {

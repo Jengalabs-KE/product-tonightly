@@ -98,6 +98,7 @@ export {
   contextFactor,
   forecastForHour,
   isAfterDark,
+  isFresh,
   isRain,
   parseContextSettings,
   scaleScore,

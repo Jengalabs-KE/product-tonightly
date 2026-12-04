@@ -16,7 +16,7 @@ Tests run:
 - `dockerd` started by hand; network `supabase_network_tonightly` created with the 127.0.0.1 bind.
 - `pnpm db:start`, `pnpm db:reset`: pass.
 - `pnpm exec supabase test db supabase/tests/g2_loop_followups_test.sql supabase/tests/g2_review_fixes_test.sql supabase/tests/g2_group_loop_test.sql`: `Files=3, Tests=207, Result: PASS`.
-- No GitHub Actions run. The local Supabase stack is still running in this cloud session (my own processes; nothing else touched).
+- No GitHub Actions run. The Docker daemon I started for the tests was later stopped at its time limit, so the local Supabase stack is no longer running (nothing else touched).
 
 Next: a fix round for finding 1 (and the minors, if the orchestrator wants them), then review round 2.
 

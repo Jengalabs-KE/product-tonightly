@@ -14,8 +14,18 @@
  *   started by the plan manager and count as "More ideas".
  * - Up to 3 picks per run, never a place already pitched, at most 2 from one area so the group
  *   sees a real choice.
+ * - **One request (plan row pbp64).** With the Explore port set, the candidates are the cards of
+ *   the Plan's own Explore request (`planExploreRequest`, answered by `find_things` with the
+ *   group's merged hard limits). The engine then scores only those cards, and a pick must be one of
+ *   them: nothing the Explore reply did not hold, nothing it marks ended, and never its `empty`
+ *   "closest things". The limits go to `find_things` beside the request, never inside it, and no
+ *   count of what they left out comes back out of this file.
  */
 import type { AuditLog } from '../audit/log.js';
+import { ExploreRequestSchema, cityDateOf, dayPartsBetween, type ExploreCard, type ExploreReply, type ExploreRequest } from '../finder/explore.js';
+import type { ThingsSearch } from '../tools/interfaces.js';
+import type { HardLimits } from '../types.js';
+import type { CityTime } from '../util/clock.js';
 import { formatKes } from '../util/text.js';
 
 export type SuggestTrigger = 'picks' | 'more_ideas' | 'replan';
@@ -65,6 +75,100 @@ export interface SuggestPorts {
   savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<Pick[]>;
 }
 
+// ---------- one request: Explore and Tilly's picks (pbp64) ----------
+
+/**
+ * What the Plan itself says, with nothing private in it: where, when, how many, and the Plan's own
+ * budget a head if it has one. Every member's own limits travel separately (`ExplorePicksPort.groupLimits`).
+ */
+export interface PlanRequestFacts {
+  planId: string;
+  /** City slug ("nairobi"). */
+  city: string;
+  tz: CityTime;
+  /** The agreed window, else the suggested one. */
+  window: { start: Date; end: Date };
+  /** The Plan's area as a request slug ("upper_hill"), when it has one. */
+  area?: string;
+  groupSize: number;
+  /** The Plan's own budget a head (from its request), not any member's private cap. */
+  pricePerHeadMax?: number;
+}
+
+/**
+ * The Plan as an Explore request: its date and day parts in city time, its area, group size and
+ * budget, `for` the Plan. There is no free text and no member in it, and it is the same request the
+ * Explore screen sends for this Plan, so the same cards come back.
+ */
+export function planExploreRequest(f: PlanRequestFacts): ExploreRequest {
+  const parts = dayPartsBetween(f.window.start, f.window.end, f.tz);
+  return ExploreRequestSchema.parse({
+    city: f.city,
+    window: 'day',
+    date: cityDateOf(f.window.start, f.tz),
+    ...(parts.length ? { dayParts: parts } : {}),
+    where: f.area ? { areas: [f.area] } : 'city',
+    filters: { groupSize: Math.max(1, f.groupSize), ...(f.pricePerHeadMax !== undefined ? { pricePerHeadMax: f.pricePerHeadMax } : {}) },
+    for: { plan: f.planId },
+    source: 'plan',
+    limit: 40,
+  });
+}
+
+/** A card that is over: cancelled, postponed, moved, sold out, ended or closed. Never pitched. */
+const ENDED = /\b(cancel+ed|postponed|moved|sold[ _-]?out|ended|finished|(permanently|temporarily) closed|closed (for good|down))\b/i;
+export function isEnded(card: { flags: string[] }): boolean {
+  return card.flags.some((f) => ENDED.test(f));
+}
+
+/** The cards a Plan may pick from: the reply's own cards, with a source, not ended. */
+export function pickableCards(reply: { cards: ExploreCard[] }): ExploreCard[] {
+  return reply.cards.filter((c) => c.sources.length > 0 && !isEnded(c));
+}
+
+/**
+ * An Explore reply as a Plan's screen may show it: the cards, with no count of what was left out
+ * (in a small group a count would hint at one member's diet or age), no personal reason and no
+ * "closest things".
+ */
+export function planSafeReply(reply: ExploreReply): ExploreReply {
+  return { ...reply, personalised: false, leftOut: {}, empty: undefined, cards: reply.cards.map((c) => ({ ...c, reasons: [] })) };
+}
+
+/** How Tilly reaches the Explore request for a Plan. The API wires it to the database. */
+export interface ExplorePicksPort {
+  /** `find_things`: the one Explore request in, the Explore reply out. */
+  things: ThingsSearch;
+  /** The Plan's own facts (group level only). */
+  planFacts(planId: string): Promise<PlanRequestFacts>;
+  /**
+   * Everyone's hard limits as one set (diet, allergies, no alcohol, age, budget cap), made on the
+   * server from every member who is in. They go to `find_things` beside the request so it drops what
+   * breaks them before it counts to the limit. They are never written into the request or an answer.
+   */
+  groupLimits(planId: string): Promise<HardLimits>;
+  /**
+   * The engine's score of exactly these cards for this group and the Plan's window (the whole
+   * group's limits are checked here too). A card it cannot score is left out of the answer.
+   */
+  rank(planId: string, cards: ExploreCard[]): Promise<RankedCandidate[]>;
+}
+
+/** The Explore request for a Plan, its reply, and the engine's candidates from that reply alone. */
+export async function exploreCandidates(
+  port: ExplorePicksPort,
+  planId: string,
+): Promise<{ request: ExploreRequest; reply: ExploreReply; candidates: RankedCandidate[] }> {
+  const [facts, limits] = await Promise.all([port.planFacts(planId), port.groupLimits(planId)]);
+  const request = planExploreRequest(facts);
+  const reply = await port.things.findThings(request, { limits });
+  const cards = pickableCards(reply);
+  const inReply = new Set(cards.map((c) => `${c.kind}:${c.id}`));
+  // Whatever the port returns, only what the Explore reply held can be picked.
+  const candidates = (await port.rank(planId, cards)).filter((c) => inReply.has(`${c.kind}:${c.id}`));
+  return { request, reply, candidates };
+}
+
 export type SuggestResult =
   | { kind: 'picked'; picks: Pick[]; runsLeft: { picks: number; more_ideas: number } }
   | { kind: 'nothing_fits'; message: string }
@@ -108,7 +212,8 @@ export function choosePicks(cands: RankedCandidate[], already: Set<string>, grou
 }
 
 export class SuggestAgent {
-  constructor(private readonly d: { ports: SuggestPorts; audit?: AuditLog }) {}
+  /** `explore`: when set, the candidates come from the Plan's Explore request (see the head of this file). */
+  constructor(private readonly d: { ports: SuggestPorts; audit?: AuditLog; explore?: ExplorePicksPort }) {}
 
   async run(q: { planId: string; trigger: SuggestTrigger; groupSize: number; tillyPicksOn: boolean; byUserId?: string }): Promise<SuggestResult> {
     if (!q.tillyPicksOn) return { kind: 'off', message: SUGGEST_COPY.off };
@@ -118,7 +223,16 @@ export class SuggestAgent {
       this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.capped', detail: { trigger: q.trigger } });
       return { kind: 'capped', message: SUGGEST_COPY.capped };
     }
-    const [cands, already] = await Promise.all([this.d.ports.rankCandidates(q.planId, q.trigger), this.d.ports.pitchedIds(q.planId)]);
+    let cands: RankedCandidate[];
+    let already: Set<string>;
+    try {
+      [cands, already] = await Promise.all([this.candidates(q.planId, q.trigger), this.d.ports.pitchedIds(q.planId)]);
+    } catch (e) {
+      // With the Explore port set there is no second source: a failed request picks nothing and uses no run.
+      if (!this.d.explore) throw e;
+      this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.explore_failed', detail: { trigger: q.trigger } });
+      return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
+    }
     const picks = choosePicks(cands, already, q.groupSize);
     this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.ran', detail: { trigger: q.trigger, candidates: cands.length, picks: picks.length } });
     if (!picks.length) return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
@@ -126,5 +240,11 @@ export class SuggestAgent {
     if (!saved.length) return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
     const after = { ...used, [bucket]: used[bucket] + 1 };
     return { kind: 'picked', picks: saved, runsLeft: { picks: SUGGEST_CAPS.picks - after.picks, more_ideas: SUGGEST_CAPS.more_ideas - after.more_ideas } };
+  }
+
+  /** The Explore reply's cards when the port is set; otherwise the engine's own search, as before. */
+  private async candidates(planId: string, trigger: SuggestTrigger): Promise<RankedCandidate[]> {
+    if (!this.d.explore) return this.d.ports.rankCandidates(planId, trigger);
+    return (await exploreCandidates(this.d.explore, planId)).candidates;
   }
 }

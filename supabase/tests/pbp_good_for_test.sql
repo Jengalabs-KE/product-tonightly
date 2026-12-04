@@ -787,7 +787,7 @@ select pg_temp.lv(pg_temp.g('41'), 'cheap_eats', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('41'), 'quiet_talk', 'strong', 'shown');
 insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at) values
   ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u1'), pg_temp.g('52'), 'https://press.example/best-of-nairobi', now() - interval '2 days'),
-  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u2'), pg_temp.g('52'), 'https://www.Press.example/Best-Of-Nairobi/?utm=x#top', now() - interval '2 days'),
+  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u2'), pg_temp.g('52'), 'https://www.Press.example/Best-Of-Nairobi/?utm_source=x#top', now() - interval '2 days'),
   ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u3'), pg_temp.g('56'), 'https://press.example/other-page', now() - interval '2 days'),
   ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u4'), pg_temp.g('56'), 'https://press.example/best-of-nairobi-2', now() - interval '2 days');
 select isnt(private.admin_add_optout('https://press.example/best-of-nairobi/', 'url', null), null, 'fix1: the URL is opted out');
@@ -834,9 +834,9 @@ select is(pg_temp.wlink('61', 'w7', 'https://press2.example:443/best'), '55000',
 select is(pg_temp.wlink('61', 'w8', 'http://PRESS2.example:80/best/'), '55000', 'fix2: a new :80 link to that page is refused (55000)');
 select is(pg_temp.wlink('61', 'w9', 'https://press2.example/best3'), 'ok', 'fix2: another page is accepted');
 -- A pattern typed with a port matches the link without it.
-select pg_temp.addev('61', 'big_groups', 'w10', 'https://press3.example/page');
+select pg_temp.addev('61', 'work_drinks', 'w10', 'https://press3.example/page');
 select isnt(private.admin_add_optout('https://press3.example:443/page', 'url', null), null, 'fix2: a URL typed with :443 is opted out');
-select is(pg_temp.glink('61', 'big_groups'), 0::bigint, 'fix2: the link without the port is gone');
+select is(pg_temp.glink('61', 'work_drinks'), 0::bigint, 'fix2: the link without the port is gone');
 
 -- (2) The query is part of the page; tracking parameters and the fragment are not.
 select pg_temp.lv(pg_temp.g('62'), 'cheap_eats', 'strong', 'shown');

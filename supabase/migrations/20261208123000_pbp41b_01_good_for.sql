@@ -189,7 +189,7 @@ create table public.good_for_evidence (
   voice_fp    text check (voice_fp ~ '^[0-9a-f]{32,128}$'),
   take_id     uuid references public.takes (id) on delete cascade,
   source_id   uuid references public.sources (id) on delete cascade,
-  link        text check (link ~ '^https?://[^\s/@?#]+([/?#][^\s]*)?$' and char_length(link) <= 500),
+  link        text check (link ~ '^https?://[A-Za-z0-9.-]+[A-Za-z0-9](:[0-9]+)?([/?#][^\s\\]*)?$' and char_length(link) <= 500),
   fact        text check (fact is null or ranking.goodfor_fact_ok(fact)),
   observed_at timestamptz not null,
   expires_at  timestamptz,
@@ -706,10 +706,17 @@ language sql immutable set search_path = '' as $$
     from (select regexp_replace(regexp_replace(lower(btrim(dom)), '^(https?://)?(www\.)?', ''), '[/:?#].*$', '') as d) x
 $$;
 
--- One page, compared as plain text: no scheme, no www., no query, no fragment, no closing slash, lower case.
+-- One page, compared as plain text: lower case; no scheme (optional), no www., no :80 or :443, no fragment, no closing
+-- slash. The query stays, as it names the page (?p=1 is not ?p=2), but without tracking parameters (utm_*, fbclid, gclid)
+-- and with the other parameters sorted, so their order does not matter.
 create or replace function ranking.goodfor_url_key(u text) returns text
 language sql immutable set search_path = '' as $$
-  select regexp_replace(regexp_replace(regexp_replace(lower(btrim(u)), '^https?://(www\.)?', ''), '[?#].*$', ''), '/+$', '')
+  select regexp_replace(regexp_replace(regexp_replace(s.path, '^(https?://)?(www\.)?', ''), '^([^/:]+):(80|443)(/|$)', '\1\3'), '/+$', '')
+         || coalesce('?' || nullif((select string_agg(p, '&' order by p)
+                                      from unnest(string_to_array(s.q, '&')) p
+                                     where p <> '' and p !~ '^(utm_[^=]*|fbclid|gclid)(=|$)'), ''), '')
+    from (select split_part(split_part(lower(btrim(u)), '#', 1), '?', 1) as path,
+                 nullif(substring(split_part(lower(btrim(u)), '#', 1) from '\?(.*)$'), '') as q) s
 $$;
 
 -- Does this link fall under a domain or URL opt-out? Returns the pattern, or null.

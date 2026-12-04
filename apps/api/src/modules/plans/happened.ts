@@ -13,7 +13,8 @@
  * none of them uses the others' exports at load time: keep them inside functions.
  */
 import type { Tx } from "../../lib/db";
-import { changeBooking, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
+import { changeBooking, FINAL_STATES, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
+import { nightIsOpen } from "./night-window";
 import { LOOP_TIMER_KINDS } from "./timers";
 
 export interface Night {
@@ -32,6 +33,28 @@ export async function markHappened(tx: Tx, { planId, userId, evidence }: Night):
   if (ENDS_FROM.includes(plan.status)) await endNight(tx, planId);
   else if (plan.status !== "happened") return;
   if (userId) await recordVisit(tx, planId, userId, evidence);
+}
+
+/**
+ * Has this Plan's night opened (2 hours before the table time)? Call it under the Plan row lock.
+ * A live booking's slot is the table time, else the plan's windows, else the start of the plan date
+ * in the city's time zone (see night-window.ts). A Plan that already happened counts as open.
+ */
+export async function nightHasOpened(tx: Tx, planId: string): Promise<boolean> {
+  const [r] = await tx<{ status: string; confirmedSlot: Date | null; requestedSlot: Date | null; agreedFrom: Date | null;
+    proposedFrom: Date | null; planDate: string | null; timeZone: string | null }[]>`
+    select p.status, b.confirmed_slot as "confirmedSlot", b.requested_slot as "requestedSlot",
+           lower(p.agreed_window) as "agreedFrom", lower(p.proposed_window) as "proposedFrom",
+           p.plan_date::text as "planDate", c.time_zone as "timeZone"
+      from public.plans p
+      left join public.cities c on c.id = p.city_id
+      left join lateral (select bk.confirmed_slot, bk.requested_slot from public.bookings bk
+                          where bk.plan_id = p.id and (bk.state = 'confirmed' or bk.state not in ${tx(FINAL_STATES as unknown as string[])})
+                          order by bk.updated_at desc limit 1) b on true
+     where p.id = ${planId}`;
+  if (!r || r.status === "happened") return true;
+  return nightIsOpen({ ...r, confirmedSlot: r.confirmedSlot && new Date(r.confirmedSlot), requestedSlot: r.requestedSlot && new Date(r.requestedSlot),
+    agreedFrom: r.agreedFrom && new Date(r.agreedFrom), proposedFrom: r.proposedFrom && new Date(r.proposedFrom) }, new Date());
 }
 
 async function endNight(tx: Tx, planId: string): Promise<void> {

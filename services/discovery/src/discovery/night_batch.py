@@ -13,8 +13,9 @@ What it does, in plain words:
   - Load: before EVERY page the 1-minute load average per CPU is read. Above the limit, or when it cannot
     be read, nothing is sent: the worker waits and looks again, inside the window.
   - One page at a time: each `flush` is allowed one page, and the file lock (`var/tick-<city>.lock`,
-    the tick's own) is held for that page only. Between pages the lock is free, so a tick can take it. When
-    a tick holds it, the worker waits.
+    the tick's own) is held for that page only. A page never starts if it could still run at the next tick
+    time (:00, :15, :30, :45) or in the minute after it, so the lock is free whenever a tick comes (the tick
+    tries once and gives up). When a tick holds the lock anyway, the worker waits.
   - Address: this machine only (127.0.0.1, ::1, `localhost`), even when the city file lists another host in
     `own_hosts`. Anything else sends nothing and says why. With no endpoint set it does nothing at all.
   - Money: none. This worker has no paid path: it never builds a money budget, and it sends only through a
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from .budget import LocalReaderBudget, local_reader_budget
+from .budget import LOCAL_MAX_PAGE_SECONDS, LocalReaderBudget, local_reader_budget
 from .config import PACKAGE_ROOT, CityConfig, load_city
 from .extract import LOCAL_NO_ANSWERS_IN_A_ROW, Extractor, check_local_endpoint, is_free_own_server, local_provider
 from .fetch import PostTransport
@@ -48,7 +49,9 @@ NIGHT_END = time(6, 0)
 DEFAULT_MAX_LOAD_PER_CPU = 0.7   # 1-minute load average per CPU: above this the worker sends nothing and waits
 DEFAULT_WAIT_SECONDS = 60.0      # how long to wait before looking again (high load, a held lock, a hiccup)
 DEFAULT_REST_SECONDS = 30.0      # a pause after each page, with the lock free, so a tick (which tries once) can take it
-ERRORS_IN_A_ROW = 3              # this many failed steps in a row end the worker's night
+TICK_EVERY_MINUTES = 15          # the tick's cron slots: :00, :15, :30, :45 (cli.py); the worker keeps the lock free at them
+TICK_MARGIN_SECONDS = 60.0       # after a slot the worker waits this long, so the tick has taken the lock first
+ERRORS_IN_A_ROW = 3             # this many failed steps in a row end the worker's night
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
 
 
@@ -142,13 +145,15 @@ class NightBatchBudget(LocalReaderBudget):
 @dataclass
 class Step:
     """What one `step()` did. `kind` is `sent` when a page went out; otherwise why nothing did:
-    off, address, outside (outside the window, or no time left to finish a page), empty, cap, load, lock, error."""
+    off, address, outside (outside the window, or no time left to finish a page), empty, cap, load, lock, tick
+    (a page would still run when the next tick comes: left for the tick), error."""
 
     kind: str
     why: str = ""
     answered: int = 0
     no_answer: int = 0
     load: float | None = None
+    wait: float | None = None   # for `tick`: seconds until a page may start
 
 
 @dataclass
@@ -158,6 +163,7 @@ class NightSummary:
     no_answer: int = 0
     waits_for_load: int = 0
     waits_for_lock: int = 0
+    waits_for_tick: int = 0   # times a page was held back so the tick's lock slot stayed free
     stopped: str = ""
     steps: list[str] = field(default_factory=list)
 
@@ -203,6 +209,20 @@ class NightBatch:
     def waiting(self) -> int:
         return int(self.store.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0])
 
+    def tick_wait(self, now: datetime) -> float:
+        """Seconds to wait so the tick (cron, at :00, :15, :30 and :45) finds the lock free; 0 when a page may
+        start now. A page may not start where it could still run at the next slot (its worst case is the reader's
+        page time limit), nor in the minute after a slot, when the tick is taking the lock."""
+        page = max(0.0, min(float(getattr(self.provider, "timeout", 0) or 0), LOCAL_MAX_PAGE_SECONDS))
+        slot = now.replace(minute=now.minute - now.minute % TICK_EVERY_MINUTES, second=0, microsecond=0)
+        after = slot + timedelta(seconds=TICK_MARGIN_SECONDS)
+        if now < after:
+            return (after - now).total_seconds()
+        next_slot = slot + timedelta(minutes=TICK_EVERY_MINUTES)
+        if now + timedelta(seconds=page) > next_slot:
+            return (next_slot + timedelta(seconds=TICK_MARGIN_SECONDS) - now).total_seconds()
+        return 0.0
+
     def _window(self, now: datetime) -> tuple[datetime, datetime] | None:
         night = self.sched.night_of(now)
         return self.sched.window_bounds(night, now) if night is not None else None
@@ -220,6 +240,13 @@ class NightBatch:
             return Step("outside", "outside 22:00-06:00: nothing is sent")
         if self.waiting() == 0:
             return Step("empty", "no page is waiting")
+        now = self._now()
+        wait = self.tick_wait(now)
+        if wait > 0:
+            window = self._window(now)
+            if window is not None and now + timedelta(seconds=wait) >= window[1]:
+                return Step("outside", "no page can start before 06:00: the rest wait for the next night")
+            return Step("tick", "a tick is due: the lock is left free for it", wait=wait)
         with tick_lock(self.lock_path) as got:
             if not got:
                 return Step("lock", "a tick (or another worker) holds the lock: waiting for it to be free")
@@ -265,6 +292,10 @@ class NightBatch:
                     summary.stopped = f"the model server gave no answer {no_answer_run} times in a row: stopped for tonight"
                     break
                 self.sleep(self.rest_seconds)
+                continue
+            if r.kind == "tick":
+                summary.waits_for_tick += 1
+                self.sleep(r.wait or self.wait_seconds)
                 continue
             if r.kind in ("load", "lock", "error"):
                 if r.kind == "error":

@@ -3,7 +3,7 @@
 Check: 3
 Fixed: 1
 Still open: 0
-Tests: pending
+Tests: pass
 
 Reviewer: plg3n1-chkk-a1, a fresh session (did not write this code). Opus 5.5, effort high.
 Scope: `git diff b79b486d 2def682c -- apps services` on `oracle/plg3n1` (5 files, 13 lines changed; the sixth file in
@@ -50,8 +50,9 @@ No blocker, no major.
   `plan_closed`, `plan_over` (`git grep -o '"plan_[a-z_]*"' -- apps/api/src/modules/whatsapp`). Not this type.
 - Mobile and web: no reference to either id.
 - The API-written-types scan (`services/notify/test/api-written-types.test.ts`) reads the direct insert at
-  `timers.ts:156-157`, so it now sees `plan_walkin_offer`, which is known; before fixk it would have flagged
-  `plan_walk_in` (confirmed in the test run below).
+  `timers.ts:156-157` (its `insert into public.notifications[^`]*` pattern takes the whole tagged template), so it
+  now sees `plan_walkin_offer`, which is known, and passes (run below). With the old literal it would have reported
+  `plan_walk_in` as unknown; I did not edit the code to prove that.
 - `git grep -n plan_walk_in` outside hand-overs finds only `services/notify/test/config-catalogue.test.ts:101` and
   `services/notify/test/templates.test.ts:114`, both asserting the old id stays unknown and has no words.
 
@@ -91,4 +92,31 @@ Comment `catalogue.ts:122`: "In-app only, so it takes no cap slot."
 
 ## Test results
 
-(pending; filled in below as each run finishes)
+All on `jenga-cloud`, at `2def682c` plus this report, through the heavy-test gate. Set-up: `pnpm install
+--frozen-lockfile` (the known harmless ERR_PNPM_IGNORED_BUILDS note at the end), `pnpm --filter "@tonightly/api^..."
+build` (geo and huddle-engine built), and a private database `TEST_DB_NAME=plg3n1_chkk bash
+apps/api/scripts/test-db.sh` ("Built plg3n1_chkk from 58 migrations."). About 2 minutes of test time in all.
+
+1. API WhatsApp offline tests, all four files (`notify-templates`, `huddle-parity`, `people`, `people-sql`):
+   `pnpm --filter @tonightly/api exec vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts`
+   - First run without `PEOPLE_TEST_PG_URL`: `Test Files  3 passed | 1 skipped (4)`, `Tests  20 passed | 9 skipped (29)`
+     (`people-sql` skips itself without that variable).
+   - Again with `PEOPLE_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54422/postgres` (the test makes and drops
+     its own database): `Test Files  4 passed (4)`, `Tests  29 passed (29)`. Includes `notify-templates.test.ts`
+     "each type with whatsapp 'never' that the worker has no template for stays on 'never'" and "none of the
+     group-loop ids the table adds goes to WhatsApp before it has a template".
+2. API contract tests on the private database:
+   `env TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/plg3n1_chkk TEST_DB_REUSE=1 pnpm --filter
+   @tonightly/api exec vitest run test/contract/plans-timers.test.ts test/contract/plans-lifecycle.test.ts`
+   - `Test Files  2 passed (2)`, `Tests  40 passed (40)`, 36 s. The K13 block of `plans-timers` (open plan not
+     offered, one offer and a second timer finds it sent, fires from `booking` and not from `booked`, `happened` or
+     `cancelled`, a lock after the 2-hour mark, a table moved later) passes with the new id. The known "Let Tilly
+     pick" order fault in `plans-lifecycle` was not seen (fresh database).
+3. `pnpm --filter @tonightly/notify test`: `Test Files  11 passed (11)`, `Tests  220 passed (220)`. All 11 files in
+   `services/notify/test/` ran, including `phone-link.test.ts` (which could not load in the cloud part: 219 there)
+   and `api-written-types.test.ts`.
+4. `pnpm turbo run typecheck lint --filter=@tonightly/api --filter=@tonightly/notify`: `Tasks:    7 successful, 7
+   total` (api and notify typecheck and lint, plus three dependency builds from cache).
+
+Not run: the notify database tests (`test:db`, including `test/db/plan-cap.test.ts:148`, which checks the walk-in
+row is stored suppressed with channel `in_app`). The brief did not list them and fixk did not touch them.

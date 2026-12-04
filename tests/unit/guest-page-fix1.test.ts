@@ -34,9 +34,9 @@ describe("plmn06 fix1: guest page", () => {
     expect(r.ok).toBe(true);
   });
 
-  it("finding 5: the 'when?' shapes ask only 'are you coming?'; pick_place keeps its choices", () => {
+  it("finding 5: rsvp and pick_time ask only 'are you coming?'; pick_place and pick_both keep their place choices", () => {
     expect(asksComingOnly({ shape: "pick_time" })).toBe(true);
-    expect(asksComingOnly({ shape: "pick_both" })).toBe(true);
+    expect(asksComingOnly({ shape: "pick_both" })).toBe(false);
     expect(asksComingOnly({ shape: "rsvp" })).toBe(true);
     expect(asksComingOnly({ shape: "pick_place" })).toBe(false);
   });

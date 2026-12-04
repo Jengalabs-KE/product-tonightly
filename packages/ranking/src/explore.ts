@@ -82,6 +82,10 @@ export function withExploreDefaults(request: ExploreRequest): ExploreRequest & {
   source: ExploreSource;
 } {
   const source = request.source ?? "explore";
+  if (Array.isArray(request.kinds)) {
+    const unknown = request.kinds.find((k) => !(EXPLORE_KINDS as readonly string[]).includes(k));
+    if (unknown !== undefined) throw new RangeError(`explore: unknown kind ${String(unknown)}`);
+  }
   const asked = EXPLORE_KINDS.filter((k) => request.kinds?.includes(k));
   const fallback = source === "tilly" ? EXPLORE_LIMITS.tilly : EXPLORE_LIMITS.default;
   const limit = typeof request.limit === "number" && request.limit >= 1
@@ -264,7 +268,14 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
  * The city's wall clock at an instant, as milliseconds on a UTC scale: 17:00 on 5 Dec in the city
  * comes back as `Date.UTC(2026, 11, 5, 17)`. Throws a RangeError for an unknown time zone.
  */
+function needZone(timeZone: unknown): asserts timeZone is string {
+  if (typeof timeZone !== "string" || timeZone === "") {
+    throw new RangeError("explore: the city needs a time zone name, never the machine's own");
+  }
+}
+
 function wallOf(ms: number, timeZone: string): number {
+  needZone(timeZone);
   let f = formatters.get(timeZone);
   if (!f) {
     f = new Intl.DateTimeFormat("en-US", {
@@ -360,6 +371,7 @@ function clockLabel(minute: number): string {
 /** An instant in the city's own time with its offset: `2026-12-05T17:00:00+03:00`. */
 export function cityIso(instant: Date, timeZone: string): string {
   const ms = instant.getTime();
+  needZone(timeZone);
   if (Number.isNaN(ms)) throw new RangeError("cityIso: not a valid instant");
   const wall = wallOf(ms, timeZone);
   const offset = Math.round((wall - Math.floor(ms / 1000) * 1000) / MIN);
@@ -432,6 +444,7 @@ export function dayPartsBetween(
   minOverlapMinutes: number,
   settings: ExploreTimeSettings = EXPLORE_TIME_DEFAULTS,
 ): DayPart[] {
+  needZone(city.timeZone);
   return partsOf(start.getTime(), end.getTime(), city.timeZone, minOverlapMinutes * MIN, settings);
 }
 
@@ -488,6 +501,7 @@ export function resolveExploreWindow(
 ): ExploreWindow {
   const s = settings;
   const tz = city.timeZone;
+  needZone(tz);
   const now = instant.getTime();
   if (Number.isNaN(now)) throw new RangeError("explore: the instant is not a valid date");
   const name = request.window ?? "now";
@@ -589,6 +603,10 @@ export function resolveExploreWindow(
 }
 
 function askedParts(request: ExploreRequest): Set<DayPart> | null {
+  if (Array.isArray(request.dayParts)) {
+    const unknown = request.dayParts.find((p) => !(DAY_PARTS as readonly string[]).includes(p));
+    if (unknown !== undefined) throw new RangeError(`explore: unknown day part ${String(unknown)}`);
+  }
   const asked = DAY_PARTS.filter((p) => request.dayParts?.includes(p));
   return asked.length > 0 ? new Set(asked) : null;
 }
@@ -600,8 +618,32 @@ function askedParts(request: ExploreRequest): Set<DayPart> | null {
 /** A string must say its own offset (`Z` or `+03:00`), so the machine's zone is never used. */
 function toMs(value: unknown): number {
   if (value instanceof Date) return value.getTime();
-  if (typeof value === "string" && /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value) && value.length > 10) return Date.parse(value);
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/i.test(value)) {
+    return Date.parse(value);
+  }
   return NaN;
+}
+
+/** A number from a number or from numeric text (the `pg` driver sends bigint and numeric as text). */
+function num(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "bigint") return Number(value);
+  if (typeof value === "string" && /^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(value)) return Number(value);
+  return undefined;
+}
+
+const present = (value: unknown): boolean => value !== null && value !== undefined;
+
+/** The limit keys a row carries. Any non-empty value is a hit; a value that is not a text counts as `other`. */
+function hitsOf(raw: unknown): string[] {
+  if (!present(raw) || raw === false || raw === "" || raw === 0) return [];
+  const out: string[] = [];
+  for (const k of Array.isArray(raw) ? raw : [raw]) {
+    if (typeof k === "string") {
+      if (k !== "") out.push(k);
+    } else if (present(k) && k !== false && k !== 0) out.push("other");
+  }
+  return out;
 }
 
 function scoreOf(c: ExploreCandidate): number {
@@ -628,7 +670,9 @@ function label(value: string | null | undefined): string | undefined {
 /** Cancelled and ended never show: not in the cards and not in the counts. */
 function isGone(c: ExploreCandidate, now: number, s: ExploreTimeSettings): boolean {
   const status = typeof c.status === "string" ? c.status.trim().toLowerCase() : "";
-  if (status === "cancelled" || status === "canceled" || status === "ended") return true;
+  // `postponed` and `moved` events and `closed_temporarily` places are for the SQL half to decide
+  // (it must not send a postponed event with its old start time).
+  if (status === "cancelled" || status === "canceled" || status === "ended" || status === "closed_permanently") return true;
   if (c.kind !== "event") return false;
   const start = toMs(c.startsAt);
   if (Number.isNaN(start)) return false;
@@ -647,6 +691,24 @@ interface Fit {
   settings: ExploreTimeSettings;
 }
 
+/**
+ * A short row across the 17:00 or 05:00 edge of a window can fall under the minimum on both sides
+ * (an event 16:40 to 17:20 has 20 minutes in Today and 20 in Tonight). Then the window that holds
+ * the larger share gets it; on a tie the earlier window. Only a real edge counts, not the instant
+ * the window was asked at.
+ */
+function edgeShareWins(from: number, to: number, start: number, end: number, share: number, fit: Fit): boolean {
+  if (fit.now) return false;
+  const s = fit.settings;
+  const isEdge = (ms: number) => {
+    const m = localOf(ms, fit.timeZone).minute;
+    return m === s.daytimeEndMinute || m === s.cityDayStartMinute;
+  };
+  if (to > end && isEdge(end)) return share >= to - end;
+  if (from < start && isEdge(start)) return share > start - from;
+  return false;
+}
+
 function timesFit(times: [number, number][], minMs: number, fit: Fit): boolean {
   for (const [from, to] of times) {
     for (const [start, end] of fit.spans) {
@@ -656,7 +718,7 @@ function timesFit(times: [number, number][], minMs: number, fit: Fit): boolean {
       // Now: open or on at any point of the look-ahead. Other windows: the minimum, or all of the
       // row's own time or all of the window when that is shorter.
       const need = fit.now ? 1 : Math.max(1, Math.min(minMs, to - from, end - start));
-      if (hi - lo < need) continue;
+      if (hi - lo < need && !edgeShareWins(from, to, start, end, hi - lo, fit)) continue;
       if (!fit.asked) return true;
       if (partsOf(lo, hi, fit.timeZone, minMs, fit.settings).some((p) => fit.asked!.has(p))) return true;
     }
@@ -666,6 +728,8 @@ function timesFit(times: [number, number][], minMs: number, fit: Fit): boolean {
 
 function fitsWindow(c: ExploreCandidate, fit: Fit): boolean {
   const s = fit.settings;
+  // Day parts were asked and the window has none of them left: nothing fits, known hours or not.
+  if (fit.asked && fit.parts.size === 0) return false;
   if (c.kind === "event") {
     const start = toMs(c.startsAt);
     if (Number.isNaN(start)) return false;
@@ -712,14 +776,23 @@ function joinCopies(sorted: readonly ExploreCandidate[], now: number, s: Explore
     const hits = new Set<string>();
     let price: number | undefined;
     let age: number | undefined;
+    // A value that is there but cannot be read stays unreadable (NaN) in the joined row.
+    let badPrice = false;
+    let badAge = false;
     for (const c of copies) {
-      for (const k of Array.isArray(c.limitsHit) ? c.limitsHit : []) if (typeof k === "string" && k !== "") hits.add(k);
-      if (typeof c.pricePerHead === "number" && !Number.isNaN(c.pricePerHead)) price = Math.max(price ?? -Infinity, c.pricePerHead);
-      if (typeof c.ageLimit === "number" && !Number.isNaN(c.ageLimit)) age = Math.max(age ?? -Infinity, c.ageLimit);
+      for (const k of hitsOf(c.limitsHit)) hits.add(k);
+      const p = num(c.pricePerHead);
+      if (p !== undefined) price = Math.max(price ?? -Infinity, p);
+      else if (present(c.pricePerHead)) badPrice = true;
+      const a = num(c.ageLimit);
+      if (a !== undefined) age = Math.max(age ?? -Infinity, a);
+      else if (present(c.ageLimit)) badAge = true;
     }
     const joined: ExploreCandidate = { ...first, limitsHit: [...hits].sort(), free: copies.every((c) => c.free === true) };
     if (price !== undefined) joined.pricePerHead = price;
     if (age !== undefined) joined.ageLimit = age;
+    if (badPrice) joined.pricePerHead = Number.NaN;
+    if (badAge) joined.ageLimit = Number.NaN;
     out.push(joined);
   }
   return out;
@@ -730,12 +803,17 @@ const LIMIT_ORDER =["allergy", "diet", "faith", "age", "budget"];
 /** The key of the first hard limit a row breaks, or undefined. A hard limit removes; it never lowers a score. */
 function hardLimit(c: ExploreCandidate, request: ExploreRequest): string | undefined {
   const f = request.filters ?? {};
-  const price = typeof c.pricePerHead === "number" && !Number.isNaN(c.pricePerHead) ? c.pricePerHead : undefined;
-  const isFree = c.free === true || price === 0;
+  const price = num(c.pricePerHead);
+  // A price that is there but cannot be read is a hit when a price limit is set.
+  const priceBad = present(c.pricePerHead) && price === undefined;
+  // A known price wins over the `free` flag when they disagree.
+  const isFree = price !== undefined ? price === 0 : !priceBad && c.free === true;
   if (f.free === true && !isFree) return "budget";
-  if (typeof f.pricePerHeadMax === "number" && !isFree && price !== undefined && price > f.pricePerHeadMax) return "budget";
-  if (typeof f.minAge === "number" && typeof c.ageLimit === "number" && c.ageLimit > 0 && f.minAge < c.ageLimit) return "age";
-  const hit = (Array.isArray(c.limitsHit) ? c.limitsHit : []).filter((k): k is string => typeof k === "string" && k !== "");
+  if (typeof f.pricePerHeadMax === "number" && (priceBad || (!isFree && price !== undefined && price > f.pricePerHeadMax))) return "budget";
+  const age = num(c.ageLimit);
+  const ageBad = present(c.ageLimit) && age === undefined;
+  if (typeof f.minAge === "number" && (ageBad || (age !== undefined && age > 0 && f.minAge < age))) return "age";
+  const hit = hitsOf(c.limitsHit);
   if (hit.length === 0) return undefined;
   return LIMIT_ORDER.find((k) => hit.includes(k)) ?? [...hit].sort()[0];
 }
@@ -743,7 +821,6 @@ function hardLimit(c: ExploreCandidate, request: ExploreRequest): string | undef
 interface MixState {
   category: string | undefined;
   run: number;
-  areas: Map<string, number>;
 }
 
 const MAX_RUN = 3;
@@ -793,7 +870,10 @@ function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: num
     if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1);
   }
   while (left.length > 0) {
-    if (out.length % screen === 0) state.areas = new Map();
+    // The area share is counted over the last `screen - 1` cards (a sliding screen), so the next
+    // card makes at most `half` of any `screen` cards in a row.
+    const recent = out.slice(Math.max(0, out.length - (screen - 1)));
+    const inRecent = (area: string) => recent.filter((x) => label(x.areaId) === area).length;
     // A card is open when taking it breaks no category rule and the cards left can still be placed
     // with none broken. When no card is open, every card is (the old behaviour).
     const openByCategory = new Map<string, boolean>();
@@ -820,7 +900,7 @@ function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: num
       const category = label(c.category);
       const area = label(c.areaId);
       const breaks = (category !== undefined && category === state.category && state.run >= MAX_RUN ? 2 : 0)
-        + (area !== undefined && (state.areas.get(area) ?? 0) >= half ? 1 : 0);
+        + (area !== undefined && inRecent(area) >= half ? 1 : 0);
       if (breaks < best) {
         best = breaks;
         pick = i;
@@ -828,11 +908,9 @@ function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: num
     }
     const c = left.splice(pick, 1)[0]!;
     const category = label(c.category);
-    const area = label(c.areaId);
     if (category !== undefined) counts.set(category, (counts.get(category) ?? 1) - 1);
     state.run = category !== undefined && category === state.category ? state.run + 1 : category !== undefined ? 1 : 0;
     state.category = category;
-    if (area !== undefined) state.areas.set(area, (state.areas.get(area) ?? 0) + 1);
     out.push(c);
   }
 }
@@ -847,25 +925,49 @@ export function exploreMixBreaks(
   const out: string[] = [];
   let run = 0;
   let last: string | undefined;
-  let areas = new Map<string, number>();
   cards.forEach((c, i) => {
-    if (i % size === 0) areas = new Map();
     const category = label(c.category);
     const area = label(c.areaId);
     run = category !== undefined && category === last ? run + 1 : category !== undefined ? 1 : 0;
     last = category;
     if (run > MAX_RUN) out.push(`card ${i}: ${run} of category ${category} in a row`);
     if (area !== undefined) {
-      const n = (areas.get(area) ?? 0) + 1;
-      areas.set(area, n);
+      // Any `size` cards in a row (a sliding screen), not fixed pages.
+      let n = 0;
+      for (let j = Math.max(0, i - size + 1); j <= i; j++) if (label(cards[j]!.areaId) === area) n++;
       if (n > half) out.push(`card ${i}: ${n} of ${size} on the screen from area ${area}`);
     }
   });
   return out;
 }
 
+const HIDDEN_DISPLAY_KEYS = new Set(["score", "parts", "weight", "cost"]);
+
+/** A copy of `display` with no `score`, `parts`, `weight` or `cost` key at any depth. */
+function cleanDisplay(value: unknown, depth = 0): unknown {
+  if (depth > 8) return value;
+  if (Array.isArray(value)) return value.map((v) => cleanDisplay(v, depth + 1));
+  if (value !== null && typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (!HIDDEN_DISPLAY_KEYS.has(k.toLowerCase())) Object.defineProperty(out, k, { value: cleanDisplay(v, depth + 1), enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  }
+  return value;
+}
+
+const LEFT_OUT_KEYS = new Set(["hours", "budget", "age", "allergy", "diet", "faith"]);
+
 function toCard(c: ExploreCandidate): ExploreCard {
-  const card: ExploreCard = { kind: c.kind, id: c.id, flags: [...(c.flags ?? [])], display: { ...(c.display ?? {}) } };
+  const card: ExploreCard = {
+    kind: c.kind,
+    id: c.id,
+    flags: (Array.isArray(c.flags) ? c.flags : []).filter((f): f is string => typeof f === "string"),
+    display: (cleanDisplay(c.display ?? {}) ?? {}) as Record<string, unknown>,
+  };
   const category = label(c.category);
   const area = label(c.areaId);
   const status = label(c.status);
@@ -895,6 +997,11 @@ function toCard(c: ExploreCandidate): ExploreCard {
  * (f) the mix rule inside each group, which only reorders;
  * (g) cut to `limit` last. Tonight's events are never cut: with more fitting events than `limit`,
  *     the result is the events only, all of them, in order.
+ *
+ * Paging: the count check in (g) looks at the whole group before the cut, so a page can hold
+ * lower-scored cards ahead of higher ones (5 restaurants over 15 bars: `r0, b00, b01, b02, r1, ...`).
+ * The next page must therefore continue the mixed order, never restart from a score: a cursor that
+ * pages by score would skip cards or repeat them.
  *
  * The time is read from `window.at`, never from a clock. A window with no spans (`dayOver`) gives
  * no cards and no counts. The categories, where, group size, kids, setting and bookable filters and
@@ -934,7 +1041,9 @@ export function applyExploreRules(
   for (const c of joinCopies([...candidates].filter((x) => kinds.has(x.kind)).sort(byScore), now, s)) {
     const why = fitsWindow(c, fit) ? hardLimit(c, request) : "hours";
     if (why !== undefined) {
-      counts.set(why, (counts.get(why) ?? 0) + 1);
+      // A fixed list of keys leaves: an unknown limit key (a member's name, say) is `other`.
+      const key = LEFT_OUT_KEYS.has(why) ? why : "other";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
       continue;
     }
     kept.push(c);
@@ -944,7 +1053,7 @@ export function applyExploreRules(
     ? EXPLORE_KINDS_TONIGHT.map((k) => kept.filter((c) => c.kind === k))
     : [kept];
   const ordered: ExploreCandidate[] = [];
-  const state: MixState = { category: undefined, run: 0, areas: new Map() };
+  const state: MixState = { category: undefined, run: 0 };
   for (const group of groups) mixInto(ordered, group, screen, state);
 
   const events = window.name === "tonight" ? (groups[0]?.length ?? 0) : 0;

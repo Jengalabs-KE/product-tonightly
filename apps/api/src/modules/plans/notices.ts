@@ -17,6 +17,7 @@
 import type { v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import type { Loop } from "./loop";
+import { enqueue } from "../../worker/queue";
 import { tableTimeOf } from "./timers";
 
 /** The Plan's lock prompts the organiser can be shown. `cutoff` is the timer's own (K1). */
@@ -173,7 +174,9 @@ export async function raiseLockPrompt(
   prompt: PromptKind,
   pitchId: string | null,
 ): Promise<boolean> {
-  if (await sent(tx, planId, "plan_lock_prompt", tx`and payload ->> 'prompt' = ${prompt}`)) return false;
+  // T3 is one prompt: `early_agree` and `everyone_voted` share one check. The K1 `cutoff` prompt is its own.
+  const same = prompt === "cutoff" ? ["cutoff"] : ["early_agree", "everyone_voted"];
+  if (await sent(tx, planId, "plan_lock_prompt", tx`and payload ->> 'prompt' = any(${same}::text[])`)) return false;
   await tx`insert into public.notifications (user_id, type, payload)
            values (${organiserId}, 'plan_lock_prompt', ${tx.json({ planId, prompt, pitchId })})`;
   return true;
@@ -199,7 +202,16 @@ async function groupNewPlaces(tx: Tx, loop: Loop): Promise<number> {
   const fresh = newPlaces(loop.input, covered);
   if (fresh.length === 0) return 0;
   const last = Math.max(0, ...before.map((b) => b.createdAt.getTime()));
-  if (last > 0 && loop.state.now - last < NEW_PLACES_WINDOW_MS) return 0;
+  if (last > 0 && loop.state.now - last < NEW_PLACES_WINDOW_MS) {
+    // Held by the window: check again when it ends, with no vote needed. This job has its own key, so
+    // it never swallows (or is swallowed by) a vote's immediate check.
+    await enqueue(tx, "plan.check_lock", { planId }, {
+      dedupeKey: `plan.check_lock:new_places:${planId}`,
+      priority: 1,
+      runAt: new Date(last + NEW_PLACES_WINDOW_MS + 1000),
+    });
+    return 0;
+  }
   const to = newPlaceRecipients(loop.input, fresh);
   for (const userId of to) {
     await tx`insert into public.notifications (user_id, type, payload)
@@ -213,13 +225,19 @@ async function groupNewPlaces(tx: Tx, loop: Loop): Promise<number> {
 /**
  * After a vote, a pick or a new place (the `plan.check_lock` job): tell the organiser about the first
  * reply, tell voters about new places, and raise the lock prompt when K5 is met or the vote is
- * complete. Never locks. `step` is the engine's `lockStep` for the Plan as it stands.
+ * complete. Routes queue the job after a vote, a pick or `createPitch`; places held by the 30-minute
+ * window are sent by a delayed job when it ends. Never locks. `step` is the engine's `lockStep` for the Plan as it stands.
  */
 export async function afterVote(tx: Tx, loop: Loop, step: v2.LockStep): Promise<{ prompted: boolean }> {
   const organiserId = loop.row.organiserId;
   if (organiserId && hasFriendReply(loop.input)) await tellFirstReply(tx, loop.row.id, organiserId);
   await groupNewPlaces(tx, loop);
-  const prompt = votePrompt(step);
+  // Simple mode waits for the head count. With none set the head count is "everyone who is in", so
+  // while a friend is still invited (has not answered) it is not known yet: "everyone voted" and
+  // "more than half" would count only the few who tapped. Whether K5 may fire earlier is the founder's call.
+  const waitsForHeadCount =
+    loop.row.mode === "simple" && loop.row.headCount == null && loop.state.members.some((m) => m.state === "invited");
+  const prompt = waitsForHeadCount ? null : votePrompt(step);
   if (!prompt || !organiserId) return { prompted: false };
   const pitchId = step.action === "prompt" ? (step.placeId ?? null) : null;
   return { prompted: await raiseLockPrompt(tx, loop.row.id, organiserId, prompt, pitchId) };

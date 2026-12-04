@@ -254,11 +254,7 @@ describe("only active pitches", () => {
 });
 
 describe("decided plans", () => {
-<<<<<<< HEAD
   it("a locked dinner plan still reads (with the winner), takes join, answer and name, and refuses a vote", async () => {
-=======
-  it("a locked dinner plan still reads (with the winner) and refuses vote, answer out and name", async () => {
->>>>>>> origin/main
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code, "Ndege");
     await vote(g.who, code, pitchIds[0]!, "in");
@@ -267,15 +263,12 @@ describe("decided plans", () => {
     expect(c.status).toBe("locked");
     expect(c.winner).toMatchObject({ pitchId: pitchIds[0] });
     const base = `/guest/plans/${code}`;
-<<<<<<< HEAD
     // Votes stay closed (the decided place does not change).
-=======
->>>>>>> origin/main
     await expectRaw(await g.who.raw("PUT", `${base}/vote`, { pitchId: pitchIds[1], value: "in" }), 409, "plan_closed");
     expect(await guestVotes(plan.id)).toBe(1);
     // A late join, out (clears the pick) and a name are taken, as for members.
     const late = await caller(env).raw("POST", `${base}/join`, { firstName: "Late" });
-    expect(late.status).toBe(200);
+    expect(late.status).toBe(201);
     const out = await g.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } });
     expect(out.you!.state).toBe("out");
     expect(out.options.every((o) => o.mine === null && !o.picked)).toBe(true);

@@ -31,7 +31,12 @@ import type { RouteDef } from "./routes";
  *    that nobody has claimed (none on an approval-needed plan). A claim gives a token and puts the
  *    visitor in, never out. A claimed name cannot be claimed again until the organiser undoes it;
  *  - the organiser alone adds, ticks, undoes, approves and removes guests and resets the link.
- *    A reset gives the plan a new link code, refuses light guests' old tokens and frees claims;
+ *    A reset gives the plan a new link code, refuses old tokens and frees claims. On a plan that
+ *    is not over it deletes the light guests (their picks go with them), so friends rejoin by
+ *    the new link and nobody is counted twice. On a locked, booking or booked plan with a light
+ *    guest in, it first needs `{ confirm: true }`: without it the answer is 409 and nothing
+ *    changes, and the message says how many will rejoin and what the head count goes to. On a plan
+ *    that is over the light guests stay as the record of who came;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
@@ -108,6 +113,13 @@ export const PlanGuest = z.strictObject({
 export type PlanGuest = z.infer<typeof PlanGuest>;
 export const PlanGuestList = z.strictObject({ guests: z.array(PlanGuest) });
 export const PlanLinkResult = z.strictObject({ linkCode: z.string() });
+/**
+ * The reset's optional body. No body means `{}`. On a decided plan with light guests who are in,
+ * a reset without `confirm: true` is refused (409 conflict) and changes nothing. The route table
+ * has no body schema for it, because a call with no body must keep working; the handler reads
+ * the body and checks it with this schema.
+ */
+export const ResetPlanLinkBody = z.strictObject({ confirm: z.boolean().optional() });
 
 const r = <const T extends RouteDef>(def: T): T => def;
 
@@ -142,5 +154,5 @@ export const guestAdminRoutes = {
   removeGuest: r({ method: "DELETE", path: "/plans/:planId/guests/:guestId", access: "user", limit: "write",
     params: PlanGuestParams, response: PlanGuestList, status: 200, summary: "Remove a guest and their votes (organiser)." }),
   resetPlanLink: r({ method: "POST", path: "/plans/:planId/link/reset", access: "user", limit: "write", params: PlanGuestsParams,
-    response: PlanLinkResult, status: 200, summary: "A new plan link; the old one stops working (organiser)." }),
+    response: PlanLinkResult, status: 200, summary: "A new plan link; the old one stops working (organiser). Optional body { confirm: true }, needed on a decided plan with guests in." }),
 } as const;

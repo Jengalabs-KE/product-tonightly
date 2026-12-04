@@ -125,7 +125,19 @@ describe("remove, reset and approve", () => {
     expect(second.card.options.every((o) => o.mine === null && !o.picked)).toBe(true);
   });
 
-  it("a reset sets earlier light guests to invited with nothing counted; rejoining does not count twice", async () => {
+  const reset = (org: Awaited<ReturnType<typeof newPlan>>["org"], planId: string, body?: object) =>
+    org.raw("POST", `/plans/${planId}/link/reset`, body);
+  const lockIt = (planId: string, pitchId: string, status = "locked") =>
+    env.admin.sql`update public.plans set status = ${status}, decided_pitch_id = ${pitchId} where id = ${planId}`;
+  const guestRows = async (planId: string) => {
+    const [r] = await env.admin.sql<{ n: number; invited: number; v: number }[]>`
+      select count(*)::int as n, count(*) filter (where state = 'invited')::int as invited,
+             (select count(*) from public.votes where plan_id = ${planId} and guest_id is not null)::int as v
+        from public.plan_guests where plan_id = ${planId} and kind = 'light'`;
+    return r!;
+  };
+
+  it("a reset deletes earlier light guests; rejoining does not count twice", async () => {
     const { org, plan, code, pitchIds } = await newPlan();
     const a = await join(code, "Amani");
     await a.who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitchIds[0]!, value: "in" } });
@@ -137,16 +149,80 @@ describe("remove, reset and approve", () => {
     };
     const before = await tally(code, a.who);
     const { linkCode } = await org.client.call("resetPlanLink", { params: { planId: plan.id } });
-    const rows = await env.admin.sql<{ state: string; v: number }[]>`
-      select g.state, (select count(*) from public.votes where guest_id = g.id)::int as v
-        from public.plan_guests g where g.plan_id = ${plan.id}`;
-    expect(rows).toEqual([{ state: "invited", v: 0 }, { state: "invited", v: 0 }]);
+    // No invited rows and no votes are left behind.
+    expect(await guestRows(plan.id)).toEqual({ n: 0, invited: 0, v: 0 });
     // The same two friends rejoin by the new link and vote the same way.
     const a2 = await join(linkCode, "Amani");
     await a2.who.client.call("voteGuestPlan", { params: { linkCode }, body: { pitchId: pitchIds[0]!, value: "in" } });
     const b2 = await join(linkCode, "Bahati");
     await b2.who.client.call("voteGuestPlan", { params: { linkCode }, body: { pitchId: pitchIds[1]!, value: "in" } });
     expect(await tally(linkCode, a2.who)).toEqual(before);
+  });
+
+  it("reset of a decided plan needs a confirm", async () => {
+    const { org, plan, code, pitchIds } = await newPlan();
+    const tokens: string[] = [];
+    for (const n of ["Amani", "Bahati", "Chebet"]) tokens.push((await join(code, n)).token);
+    await lockIt(plan.id, pitchIds[0]!);
+    const before = (await card(caller(env), code)).inCount;
+    for (const body of [undefined, {}, { confirm: false }]) {
+      const res = await reset(org, plan.id, body);
+      expect(res.status).toBe(409);
+      const err = (await res.json()) as { code: string; message: string };
+      expect(err.code).toBe("conflict");
+      expect(err.message).toContain("3 guests will need to rejoin");
+      expect(err.message).toContain(`head count goes to ${before - 3}`);
+    }
+    // Nothing changed: same link, same head count, same rows, tokens still work.
+    expect((await card(caller(env), code)).inCount).toBe(before);
+    expect((await guestRows(plan.id)).n).toBe(3);
+    for (const t of tokens) expect((await caller(env, { headers: { "x-guest-token": t } }).raw("GET", `/guest/plans/${code}`)).status).toBe(200);
+    // Confirmed: new link, old tokens refused, rows gone, head count as the 409 said.
+    const res = await reset(org, plan.id, { confirm: true });
+    expect(res.status).toBe(200);
+    const { linkCode } = (await res.json()) as { linkCode: string };
+    expect(linkCode).not.toBe(code);
+    for (const t of tokens) expect((await caller(env, { headers: { "x-guest-token": t } }).raw("GET", `/guest/plans/${linkCode}`)).status).toBe(401);
+    expect((await guestRows(plan.id)).n).toBe(0);
+    expect((await card(caller(env), linkCode)).inCount).toBe(before - 3);
+  });
+
+  it("a reset needs no confirm with no light guest in, or on an open plan", async () => {
+    const decided = await newPlan();
+    const a = await join(decided.code, "Amani");
+    await a.who.client.call("answerGuestPlan", { params: { linkCode: decided.code }, body: { state: "out" } });
+    await lockIt(decided.plan.id, decided.pitchIds[0]!);
+    expect((await reset(decided.org, decided.plan.id)).status).toBe(200);
+    const open = await newPlan();
+    await join(open.code, "Bahati");
+    expect((await reset(open.org, open.plan.id)).status).toBe(200);
+    expect((await guestRows(open.plan.id)).n).toBe(0);
+  });
+
+  it("20 friends rejoin after a reset", async () => {
+    const { org, plan, code } = await newPlan();
+    await env.admin.sql`update public.plans set max_members = 40 where id = ${plan.id}`;
+    const names = Array.from({ length: 20 }, (_, i) => `Friend${i}`);
+    for (const n of names) await join(code, n);
+    const before = (await card(caller(env), code)).inCount;
+    const { linkCode } = await org.client.call("resetPlanLink", { params: { planId: plan.id } });
+    for (const n of names) await join(linkCode, n);
+    expect((await card(caller(env), linkCode)).inCount).toBe(before);
+    expect((await guestRows(plan.id)).n).toBe(20);
+  });
+
+  it("a reset of a happened plan leaves light guests and their picks", async () => {
+    const { org, plan, code, pitchIds } = await newPlan();
+    const a = await join(code, "Amani");
+    await a.who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitchIds[0]!, value: "in" } });
+    await lockIt(plan.id, pitchIds[0]!, "happened");
+    expect((await reset(org, plan.id)).status).toBe(200);
+    expect(await guestRows(plan.id)).toEqual({ n: 1, invited: 0, v: 1 });
+  });
+
+  it("the reset route rejects unknown keys in the body", async () => {
+    const { org, plan } = await newPlan();
+    expect((await reset(org, plan.id, { confirm: true, extra: 1 })).status).toBe(400);
   });
 
   it("a claimed name's pick counts in the decision, as it does in the card totals", async () => {

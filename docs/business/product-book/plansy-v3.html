@@ -267,21 +267,26 @@ td:first-child{color:var(--ink);font-weight:600}
   <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>10</span></div>
 </section>
 
-<section class="page">
-  <div class="center">
-    <div class="eb">How quickly a crew decides</div>
-    <div class="h2">Seconds to start. One tap to answer.</div>
-  </div>
-  <div class="row" style="gap:18px;margin-top:36px">
-    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">3</div><div class="h3" style="margin-top:10px">taps for an existing crew</div><p class="sm">Crews → Plan → Send link. "Same as last time" fills what, when and the options.</p></div>
-    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">4</div><div class="h3" style="margin-top:10px">steps for a new plan</div><p class="sm">What and when · options or "Let Tilly pick" · share one message · book.</p></div>
-    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">1</div><div class="h3" style="margin-top:10px">tap for each friend</div><p class="sm">"I'm in, B works" from the link. The only other button: "Can't make it".</p></div>
-    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">0</div><div class="h3" style="margin-top:10px">installs needed</div><p class="sm">The vote page opens in any browser and loads in under 300 KB.</p></div>
-    <div class="tile col center" style="padding:28px 18px;background:#000"><div class="big grad-t2" style="font-size:60px">36m</div><div class="h3" style="margin-top:10px;color:#f5f5f7">question to table</div><p class="sm">Our demo target for a Friday: 5:02pm idea, 5:38pm venue confirms [A].</p></div>
-  </div>
-  <p class="sm c" style="margin-top:26px">Tap and step counts are from the group-decision spec (docs/product/04, Simple mode, decision 36). Timings are targets, to be measured in the paper pilot from 11 Dec.</p>
-  <div class="ft"><img src="img/plansy-wordmark.svg"><span>11</span></div>
-</section>
+<section class="page ">
+  <div class="row" style="gap:34px;align-items:center;height:100%">
+    <div style="width:500px">
+      <div class="eb">How quickly a crew decides</div>
+      <div class="h2 s" style="font-size:40px">Seconds to start. One tap to answer.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px">
+        <div class="tile" style="padding:14px 16px"><div class="big grad-t" style="font-size:38px">3</div><div class="h3" style="font-size:15px;margin-top:4px">taps for an existing crew</div><p class="sm">Crews → Plan → Send link. "Same again" fills what, when and the options.</p></div>
+        <div class="tile" style="padding:14px 16px"><div class="big grad-t" style="font-size:38px">4</div><div class="h3" style="font-size:15px;margin-top:4px">steps for a new plan</div><p class="sm">What and when · options or "Let Tilly pick" · share · book.</p></div>
+        <div class="tile" style="padding:14px 16px"><div class="big grad-t" style="font-size:38px">1</div><div class="h3" style="font-size:15px;margin-top:4px">tap for each friend</div><p class="sm">"I'm in" from the link. The only other button: "Can't make it".</p></div>
+        <div class="tile" style="padding:14px 16px"><div class="big grad-t" style="font-size:38px">0</div><div class="h3" style="font-size:15px;margin-top:4px">installs needed</div><p class="sm">The vote page opens in any browser, under 300 KB.</p></div>
+      </div>
+      <div class="tile" style="padding:12px 16px;margin-top:12px;background:#1d1d1f;display:flex;gap:14px;align-items:center"><div class="big grad-t2" style="font-size:34px">36m</div><p class="sm" style="color:#a1a1a6"><b style="color:#f5f5f7">Question to table.</b> Our demo target for a Friday: 5:02pm idea, 5:38pm venue confirms [A].</p></div>
+      <p class="sm" style="margin-top:10px">Counts from docs/product/04 (Simple mode, decision 36). Timings are targets for the paper pilot from 11 Dec.</p>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/s/plan-share.jpg"><figcaption><b>Share</b>One message to the group</figcaption></figure>
+      <figure class="ph z3"><img src="img/s/guest.jpg"><figcaption><b>Friend taps</b>"I'm in", no app</figcaption></figure>
+      <figure class="ph z3"><img src="img/s/its-on.jpg"><figcaption><b>Decided</b>"It's on."</figcaption></figure>
+    </div>
+  </div><div class="ft"><img src="img/plansy-wordmark.svg"><span>11</span></div></section>
 
 <section class="page ">
   <div class="row" style="gap:36px;align-items:center;height:100%">
@@ -385,25 +390,22 @@ td:first-child{color:var(--ink);font-weight:600}
   </div><div class="ft"><img src="img/plansy-wordmark.svg"><span>14</span></div></section>
 
 <section class="page soft">
-  <div class="eb">One link, every phone</div>
-  <div class="h2 s">Has the app? It opens there. Doesn't? It opens on the web.</div>
-  <div style="display:flex;align-items:center;gap:14px;margin-top:30px;justify-content:center">
-    <div class="node" style="width:200px;padding:18px;background:#e9fbef">Tap the plan or crew link<small>in WhatsApp, SMS, Instagram, anywhere</small></div>
-    <span class="arr" style="font-size:26px">›</span>
-    <div class="node" style="width:170px;padding:18px">Plansy installed?<small>the phone checks the link</small></div>
-    <span class="arr" style="font-size:26px">›</span>
-    <div style="display:flex;flex-direction:column;gap:14px">
-      <div class="node" style="width:330px;text-align:left;padding:16px 18px;background:#eef3ff"><b>Yes → the app opens on that plan</b><small>iOS Universal Links and Android App Links. No paid deep-link service.</small></div>
-      <div class="node" style="width:330px;text-align:left;padding:16px 18px"><b>No → a light web page</b><small>Under 300 KB, one tap "I'm in", a first name. Then "Get updates on WhatsApp" or "Get the app".</small></div>
+  <div class="row" style="gap:34px;align-items:center;height:100%">
+    <div style="width:520px">
+      <div class="eb">One link, every phone</div>
+      <div class="h2 s" style="font-size:40px">Has the app? It opens there. No app? It opens on the web.</div>
+      <div style="display:flex;flex-direction:column;gap:9px;margin-top:20px">
+        <div class="node" style="text-align:left;padding:11px 16px;background:#e9fbef"><b>1 · Tap the plan or crew link</b><small>in WhatsApp, SMS, Instagram, anywhere</small></div>
+        <div class="node" style="text-align:left;padding:11px 16px;background:#eef3ff"><b>2a · Plansy installed → the app opens on that plan</b><small>iOS Universal Links and Android App Links. No paid deep-link service.</small></div>
+        <div class="node" style="text-align:left;padding:11px 16px"><b>2b · No app → a light web page</b><small>Under 300 KB. One tap "I'm in" and a first name. Then "Get updates on WhatsApp" or "Get the app".</small></div>
+        <div class="node" style="text-align:left;padding:11px 16px"><b>3 · Install later</b><small>Sign in with the same phone number and your plans follow you.</small></div>
+      </div>
+      <p class="sm" style="margin-top:14px"><b style="color:var(--ink)">Status:</b> designed (WhatsApp agent design, 30 Nov), build wave 21 Dec–10 Jan. Needs the plansy.app domain (decision 25) and the Apple developer account. To prove: links tapped inside WhatsApp on 2 iPhones and 2 Androids. A stranger with a forwarded link sees the place, time and a count, never names.</p>
     </div>
-    <span class="arr" style="font-size:26px">›</span>
-    <div class="node" style="width:190px;padding:18px">Install later<small>sign in with the same phone number and your plans follow you</small></div>
-  </div>
-  <div class="row" style="gap:16px;margin-top:34px">
-    <div class="tile col"><div class="h3" style="font-size:16px">Status</div><p class="sm">Designed (WhatsApp agent design, 30 Nov). Build wave 21 Dec–10 Jan, about half a day.</p></div>
-    <div class="tile col"><div class="h3" style="font-size:16px">Needs first</div><p class="sm">The plansy.app domain (decision 25) and the Apple developer account.</p></div>
-    <div class="tile col"><div class="h3" style="font-size:16px">To prove</div><p class="sm">Links tapped inside WhatsApp, on 2 iPhones and 2 Androids, before we promise it.</p></div>
-    <div class="tile col"><div class="h3" style="font-size:16px">Privacy</div><p class="sm">A stranger with a forwarded link sees the place, time and a count, never names.</p></div>
+    <div class="row" style="gap:22px">
+      <figure class="ph z4"><img src="img/s/plan-home.jpg"><figcaption><b>Has the app</b>Opens on the plan</figcaption></figure>
+      <figure class="ph z4"><img src="img/s/guest.jpg"><figcaption><b>No app</b>Opens in the browser</figcaption></figure>
+    </div>
   </div><div class="ft"><img src="img/plansy-wordmark.svg"><span>15</span></div></section>
 
 <section class="page">
@@ -475,28 +477,24 @@ td:first-child{color:var(--ink);font-weight:600}
 </section>
 
 <section class="page soft">
-  <div class="eb">The clock</div>
-  <div class="h2 s">A plan made at 4pm for an 8pm table.</div>
-  <div class="sub" style="font-size:18px">Every timer has a fixed rule, so nobody has to chase. From the worked example in plan/12, timers K1 to K24.</div>
-  <div class="tl" style="height:250px;margin:44px 40px 0">
-    <div class="bar"></div>
-    <div class="pt" style="left:0%"><div class="tm">4:00</div><div class="dt"></div><div class="lb"><b>Shared</b>Link goes into the group</div></div>
-    <div class="pt" style="left:12.5%"><div class="tm">5:00</div><div class="dt"></div><div class="lb"><b>Suggestions close</b>30 min before cutoff</div></div>
-    <div class="pt" style="left:25%"><div class="tm">5:30</div><div class="dt" style="border-color:var(--jac)"></div><div class="lb"><b>Cutoff</b>"Lock on Saffron Yard?"</div></div>
-    <div class="pt" style="left:37.5%"><div class="tm">5:45</div><div class="dt"></div><div class="lb"><b>Auto-lock</b>on the leader if the organiser is quiet</div></div>
-    <div class="pt" style="left:50%"><div class="tm">6:00</div><div class="dt"></div><div class="lb"><b>Booking window</b>last new request to a venue (2h rule)</div></div>
-    <div class="pt" style="left:65%"><div class="tm">7:15</div><div class="dt"></div><div class="lb"><b>Leave now</b>45 min before, with traffic</div></div>
-    <div class="pt" style="left:80%"><div class="tm">8:00</div><div class="dt" style="border-color:var(--green)"></div><div class="lb"><b>We're here</b>check-in on the reminder</div></div>
-    <div class="pt" style="left:100%"><div class="tm">10:00</div><div class="dt"></div><div class="lb"><b>Next morning</b>"How was it?" Take nudge</div></div>
-  </div>
-  <div class="row" style="gap:16px;margin-top:-30px">
-    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Same-day cutoff:</b> 2h30 before the time, or 2h after creating, whichever is earlier; never under 20 min.</p></div>
-    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Early agreement:</b> 2+ In on the leader, nobody passed, most of the group in: "Lock now?"</p></div>
-    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Hold a table:</b> ask the venue to hold until 5:50 while the vote runs.</p></div>
-    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Booked a day ahead:</b> cutoff is 12:00 on the day.</p></div>
-  </div>
-  <div class="ft"><img src="img/plansy-wordmark.svg"><span>19</span></div>
-</section>
+  <div class="row" style="gap:34px;align-items:center;height:100%">
+    <div style="flex:1;min-width:0">
+      <div class="eb">The clock</div>
+      <div class="h2 s" style="font-size:38px">A plan made at 4pm for an 8pm table.</div>
+      <p class="sm" style="margin-top:8px">Every timer has a fixed rule, so nobody has to chase. Worked example from plan/12, timers K1 to K24.</p>
+      <div style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">4:00</div><div style="font-size:13.5px"><b>Shared</b> <span style="color:var(--ink3)">· Link goes into the group</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">5:00</div><div style="font-size:13.5px"><b>Suggestions close</b> <span style="color:var(--ink3)">· 30 min before cutoff</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">5:30</div><div style="font-size:13.5px"><b>Cutoff</b> <span style="color:var(--ink3)">· "Lock on Saffron Yard?"</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">5:45</div><div style="font-size:13.5px"><b>Auto-lock</b> <span style="color:var(--ink3)">· on the leader if the organiser is quiet</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">6:00</div><div style="font-size:13.5px"><b>Booking window</b> <span style="color:var(--ink3)">· last new request to a venue (2h rule)</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">7:15</div><div style="font-size:13.5px"><b>Leave now</b> <span style="color:var(--ink3)">· 45 min before, with traffic</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">8:00</div><div style="font-size:13.5px"><b>We're here</b> <span style="color:var(--ink3)">· check-in on the reminder</span></div></div><div style="display:flex;gap:14px;align-items:center;padding:5px 0;border-bottom:1px solid #e5e5ea"><div style="width:52px;font:700 16px Inter Tight;color:var(--blue)">10:00</div><div style="font-size:13.5px"><b>Next morning</b> <span style="color:var(--ink3)">· "How was it?" Take nudge</span></div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+        <div class="tile" style="padding:8px 12px"><p class="sm" style="font-size:11.5px"><b style="color:var(--ink)">Same-day cutoff:</b> 2h30 before, or 2h after creating, whichever is earlier; never under 20 min.</p></div>
+        <div class="tile" style="padding:8px 12px"><p class="sm" style="font-size:11.5px"><b style="color:var(--ink)">Early agreement:</b> 2+ In on the leader, nobody passed, most of the group in: "Lock now?"</p></div>
+        <div class="tile" style="padding:8px 12px"><p class="sm" style="font-size:11.5px"><b style="color:var(--ink)">Hold a table:</b> ask the venue to hold until 5:50 while the vote runs.</p></div>
+        <div class="tile" style="padding:8px 12px"><p class="sm" style="font-size:11.5px"><b style="color:var(--ink)">Booked a day ahead:</b> cutoff is 12:00 on the day.</p></div>
+      </div>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z4"><img src="img/s/plan-home.jpg"><figcaption><b>Picks close 6pm</b>The countdown on the plan</figcaption></figure>
+      <figure class="ph z4"><img src="img/s/vote-list.jpg"><figcaption><b>Lock now?</b>Or wait for the cutoff</figcaption></figure>
+    </div>
+  </div><div class="ft"><img src="img/plansy-wordmark.svg"><span>19</span></div></section>
 
 <section class="page">
   <div class="row" style="gap:36px;align-items:center;height:100%">

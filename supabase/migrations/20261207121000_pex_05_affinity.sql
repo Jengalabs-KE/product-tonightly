@@ -11,8 +11,9 @@
 --   * Positions and distances are not stored. Friends are not learned.
 
 -- Settings ---------------------------------------------------------------------------------------
--- Matching on the sensitive list is by whole words, with a plain plural: "church" matches the
--- subcategory "church_cathedral" and the word "churches". `never_tags` are words that are never
+-- Matching on the sensitive list is by whole words, with simple endings both ways (see
+-- ranking.is_sensitive): "church" matches the subcategory "church_cathedral" and the word "churches",
+-- and "ministries" matches "ministry". `never_tags` are words that are never
 -- learned as a taste tag, though the item they sit on may teach other things. A word list cannot
 -- catch everything, so a tag is also learned only from the shared vocabulary or the categories.
 insert into public.app_config (scope, key, value, is_public, note) values
@@ -23,11 +24,11 @@ insert into public.app_config (scope, key, value, is_public, note) values
    'pex32. Learned affinity. OFF until the advocate has checked the consent words (decision D7).'),
   ('global', 'ranking.sensitive',
    '{"terms":{
-      "faith":["halal","kosher","jain","hindu vegetarian","no pork","pork free","church","chapel","cathedral","parish","mosque","masjid","temple","mandir","gurdwara","synagogue","shrine","monastery","convent","place of worship","worship","religious","religion","faith","gospel","christian","catholic","anglican","adventist","pentecostal","baptist","presbyterian","methodist","muslim","islamic","islam","hindu","sikh","jewish","buddhist","bahai","ministries","crusade","prayer","bible","fellowship","pastor","sunday service","quran","koran","iftar","ramadan","eid","diwali","kanisa","msikiti","ibada","injili","jesus","christ","kristo","yesu","mungu","holy","mass","basilica","kingdom hall","jehovah","allah","imam","sheikh","madrasa","jumuah","jumma","taraweeh","puja","pooja","satsang","kirtan","bhajan","aarti","navratri","ashram","guru nanak","vaisakhi","hanukkah","shabbat","sabbath","ismaili","bohra","jamatkhana","jamat khana","bishop","askofu","apostle","evangelist","evangelical","evangelism","revival","sermon","baptism","devotional","praise","sifa","maombi","kesha"],
-      "health":["clinic","hospital","medical","health centre","health center","pharmacy","doctor","dentist","therapy","therapist","counselling","counseling","mental health","psychologist","psychiatrist","psychiatry","psychotherapy","physiotherapy","dialysis","hospice","family planning","abortion","rehab","rehabilitation","recovery","sobriety","sober","addiction","alcohol free","no alcohol","hiv","cancer","diabetic","diabetes","gluten free","dairy free","lactose free","nut free","sugar free","low sugar","fertility","maternity","pregnancy","disability","kliniki","hospitali","chemist","vct","dispensary","zahanati","nursing home","antenatal","postnatal","ukimwi","arv","tb","hpv","depression","anxiety","autism","disabled","optician"],
-      "sex":["lgbt","lgbtq","lgbtqi","lgbtqia","gay","lesbian","queer","bisexual","transgender","pride","drag","adult","adult entertainment","gentlemens club","gentlemen s club","strip club","stripper","sex","sexual","swinger","fetish","erotic","burlesque","intersex","nonbinary","non binary","trans","bdsm","kink","lgbtiq","pansexual","asexual"],
-      "ethnic":["ethnic","tribal","tribe","clan","diaspora","community association","community group","cultural association","welfare association","kikuyu","gikuyu","agikuyu","luo","luhya","luyha","abaluhya","kalenjin","kamba","akamba","kisii","abagusii","gusii","meru","ameru","embu","maasai","masai","somali","taita","taveta","mijikenda","giriama","digo","pokomo","turkana","samburu","borana","boran","rendille","gabra","orma","oromo","kuria","teso","iteso","pokot","nandi","kipsigis","tugen","marakwet","keiyo","ogiek","sengwer","el molo","nubian","gujarati","punjabi","goan","samaj"],
-      "politics":["politics","political","election","electoral","political rally","campaign rally","manifesto","protest","activism","activist","siasa","maandamano","odm","orange democratic movement","uda","united democratic alliance","jubilee","wiper","wdm","anc","ford kenya","kanu","narc","dap k","pnu","dcp","safina","roots party","azimio","kenya kwanza","democratic party","political party","linda mwananchi","finance bill","saba saba","occupy parliament","aspirant"]
+      "faith":["halal","kosher","jain","hindu vegetarian","no pork","pork free","church","chapel","cathedral","parish","mosque","masjid","temple","mandir","gurdwara","synagogue","shrine","monastery","convent","place of worship","worship","religious","religion","faith","gospel","christian","catholic","anglican","adventist","pentecostal","baptist","presbyterian","methodist","muslim","islamic","islam","hindu","sikh","jewish","buddhist","bahai","ministries","crusade","prayer","bible","fellowship","pastor","sunday service","quran","koran","iftar","ramadan","eid","diwali","kanisa","msikiti","ibada","injili","jesus","christ","kristo","yesu","mungu","holy","mass","basilica","kingdom hall","jehovah","allah","imam","sheikh","madrasa","jumuah","jumma","taraweeh","puja","pooja","satsang","kirtan","bhajan","aarti","navratri","ashram","guru nanak","vaisakhi","hanukkah","shabbat","sabbath","ismaili","bohra","jamatkhana","jamat khana","bishop","askofu","apostle","evangelist","evangelical","evangelism","revival","sermon","baptism","devotional","praise","sifa","maombi","kesha","ministry","worshipper","worshipping","idd","idd ul fitr","ramadhan","maulidi","maulid","qaswida","holi","prophet","prophetic"],
+      "health":["clinic","hospital","medical","health centre","health center","pharmacy","doctor","dentist","therapy","therapist","counselling","counseling","mental health","psychologist","psychiatrist","psychiatry","psychotherapy","physiotherapy","dialysis","hospice","family planning","abortion","rehab","rehabilitation","recovery","sobriety","sober","addiction","alcohol free","no alcohol","hiv","cancer","diabetic","diabetes","gluten free","dairy free","lactose free","nut free","sugar free","low sugar","fertility","maternity","pregnancy","disability","kliniki","hospitali","chemist","vct","dispensary","zahanati","nursing home","antenatal","postnatal","ukimwi","arv","tb","hpv","depression","anxiety","autism","disabled","optician","adhd","sickle cell"],
+      "sex":["lgbt","lgbtq","lgbtqi","lgbtqia","gay","lesbian","queer","bisexual","transgender","pride","drag","adult","adult entertainment","gentlemens club","gentlemen s club","strip club","stripper","sex","sexual","swinger","fetish","erotic","burlesque","intersex","nonbinary","non binary","trans","bdsm","kink","lgbtiq","pansexual","asexual","kuchu","sapphic","msm"],
+      "ethnic":["ethnic","tribal","tribe","clan","diaspora","community association","community group","cultural association","welfare association","kikuyu","gikuyu","agikuyu","luo","luhya","luyha","abaluhya","kalenjin","kamba","akamba","kisii","abagusii","gusii","meru","ameru","embu","maasai","masai","somali","taita","taveta","mijikenda","giriama","digo","pokomo","turkana","samburu","borana","boran","rendille","gabra","orma","oromo","kuria","teso","iteso","pokot","nandi","kipsigis","tugen","marakwet","keiyo","ogiek","sengwer","el molo","nubian","gujarati","punjabi","goan","samaj","luyia","abaluyia","bukusu","maragoli","dholuo","kikamba","ekegusii","gema","wakamba","wakikuyu","waluo","waluhya","wameru","wamaasai"],
+      "politics":["politics","political","election","electoral","political rally","campaign rally","manifesto","protest","activism","activist","siasa","maandamano","odm","orange democratic movement","uda","united democratic alliance","jubilee","wiper","wdm","anc","ford kenya","kanu","narc","dap k","pnu","dcp","safina","roots party","azimio","kenya kwanza","democratic party","political party","linda mwananchi","finance bill","saba saba","occupy parliament","aspirant","bunge","rejectfinancebill","gen z"]
     },
     "never_tags":["vegetarian","vegan","pescatarian","wheelchair access"]}', false,
    'pex32. Affinity never learns these and personal reasons never name them. The advocate checks the first list with the consent words.')
@@ -193,10 +194,35 @@ language sql stable security definer set search_path = '' as $$
     select ranking.norm(t.term) as term
       from jsonb_each(coalesce(private.config_value('ranking.sensitive') -> 'terms', '{}'::jsonb)) g,
            jsonb_array_elements_text(g.value) t(term)
+  ),
+  -- Every spelling that counts for a term. Only the last word of a phrase changes.
+  forms as (
+    select f.form
+      from terms
+     cross join lateral (select length(regexp_replace(terms.term, '^.* ', '')) as last_len) l
+     cross join lateral (
+       -- The word given is longer than the term. er, ers and ing only on terms of four letters or more.
+       select terms.term || x.suffix as form
+         from unnest(array['', 's', 'es', 'er', 'ers', 'ing']) x(suffix)
+        where x.suffix in ('', 's', 'es') or l.last_len >= 4
+       union all
+       select regexp_replace(terms.term, 'y$', 'ies') where terms.term ~ 'y$'
+       union all
+       select regexp_replace(terms.term, 'ies$', 'y') where terms.term ~ 'ies$'
+       union all
+       -- The word given is shorter than the term. A short stem is not cut: it is often another word
+       -- ("swinger" is not "swing", "queer" is not "que").
+       select left(terms.term, -length(y.suffix))
+         from (values ('s', 5), ('es', 5), ('er', 6), ('ers', 6), ('ing', 6)) y(suffix, shortest)
+        where right(terms.term, length(y.suffix)) = y.suffix and l.last_len - length(y.suffix) >= y.shortest
+     ) f
+     where terms.term <> ''
+  ),
+  given as materialized (
+    select ' ' || ranking.norm(w) || ' ' as text from unnest(words) w
   )
   select not exists (select 1 from terms where term <> '')
-      or exists (select 1 from unnest(words) w, terms
-                  where terms.term <> '' and (' ' || ranking.norm(w) || ' ') ~ (' ' || terms.term || '(s|es)? '))
+      or exists (select 1 from given, forms where strpos(given.text, ' ' || forms.form || ' ') > 0)
 $$;
 
 create or replace function ranking.never_tag(word text) returns boolean

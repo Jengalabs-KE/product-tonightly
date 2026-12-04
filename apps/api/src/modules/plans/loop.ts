@@ -31,6 +31,34 @@ export interface Loop {
   input: v2.PlanInput;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
+  /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
+  repickCloseAt: number | null;
+}
+
+/** States of a decided plan that is still going. */
+const DECIDED_LIVE = ["locked", "booking", "booked"];
+
+/**
+ * K16 for a plan: 90 minutes before the table, 3 hours before when a table is confirmed, never after
+ * a deposit is marked paid (then it is `now`). Null on shape D, which takes no asks. A "Deposit paid"
+ * counts only on a booking that still stands, the same test as the database's own guard
+ * (`private.g2_plan_deposit_paid`).
+ */
+export async function repickCloseAtFor(tx: Tx, row: PlanRow, now: number): Promise<number | null> {
+  if (row.shape === "rsvp") return null;
+  const b = await bookingFacts(tx, row.id);
+  return v2.k16RepickCloseAt(tableTime(row), { tableConfirmed: b.confirmed, ...(b.depositPaid ? { depositPaidAt: now } : {}) });
+}
+
+/** Whether a table is confirmed, and whether the organiser marked a deposit paid on a booking that stands. */
+export async function bookingFacts(tx: Tx, planId: string): Promise<{ confirmed: boolean; depositPaid: boolean }> {
+  const [b] = await tx<{ confirmed: boolean; depositPaid: boolean }[]>`
+    select exists (select 1 from public.bookings where plan_id = ${planId} and state = 'confirmed') as confirmed,
+           exists (select 1 from public.bookings b
+                    where b.plan_id = ${planId} and b.deposit_paid
+                      and b.state not in ('declined', 'no_reply', 'expired', 'send_failed', 'withdrawn',
+                        'cancelled_by_user', 'cancelled_by_venue', 'venue_opted_out', 'released')) as deposit_paid`;
+  return b!;
 }
 
 function loopState(status: string): v2.PlanState {
@@ -128,6 +156,12 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   const answerRows = await tx<{ personId: string; slotId: string }[]>`
     select coalesce(user_id, guest_id) as person_id, slot_id from public.plan_slot_answers where plan_id = ${planId} and works`;
 
+  // "Asks turned off" is `plans.repick_asks_on`; K16 as stored is `repick_close_at`; the lock time is
+  // the newest plan_results row (PlanRow has neither column, and engine.ts is not this part's).
+  const [lockInfo] = await tx<{ asksOn: boolean; closeAt: Date | null; lockedAt: Date | null }[]>`
+    select p.repick_asks_on as asks_on, p.repick_close_at as close_at,
+           (select max(r.created_at) from public.plan_results r where r.plan_id = p.id) as locked_at
+      from public.plans p where p.id = ${planId}`;
   const plan: v2.Plan = {
     id: row.id,
     mode: row.mode,
@@ -138,7 +172,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),
-    repickAsksOn: true,
+    repickAsksOn: lockInfo?.asksOn !== false,
     suggestAnotherOn: row.settings.suggest_another === true,
   };
   if (row.coOrganiserId) plan.coOrganiserId = row.coOrganiserId;
@@ -146,6 +180,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   if (row.headCount != null) plan.headCountOverride = row.headCount;
   if (row.lockReason) plan.lockReason = row.lockReason as v2.LockReason;
   if (row.decidedPitchId) plan.lockedPlaceId = row.decidedPitchId;
+  if (DECIDED_LIVE.includes(row.status) && lockInfo?.lockedAt) plan.lockedAt = lockInfo.lockedAt.getTime();
 
   const input: v2.PlanInput = {
     plan,
@@ -158,7 +193,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, pitchName };
+  return { state, row, plan, input, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null };
 }
 
 /** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
@@ -247,7 +282,10 @@ export async function lockLoop(
                    ${tx.json({ pitches: counts } as never)}, ${pick.why.code === "coin_flip" ? "coin_flip" : null},
                    ${LOOP_ENGINE_VERSION}, ${LOOP_WEIGHTS_VERSION})`;
   const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
+  // K16 is set here, at every lock (also a swap): no asks after it (plan/12 1.6).
+  const closeAt = await repickCloseAtFor(tx, row, loop.state.now);
   await tx`update public.plans set status = 'locked', decided_pitch_id = ${pick.pitchId}, lock_reason = ${pick.reason},
+             repick_close_at = ${closeAt === null ? null : new Date(closeAt)},
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
   await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
             where target_id = ${row.id} and kind = any(${["plan_deadline", "plan_nudge", "plan_lock_confirm"]}::text[]) and fired_at is null`;
@@ -333,8 +371,18 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
   const s = v2.swapWhy(target);
   const why = { ...s.why, line: `Changed to ${option.name}. ${s.why.line}`.replace(/\s+$/, "") };
   await lockLoop(tx, loop, { pitchId: target, reason: s.lockReason, why, by }, place);
-  await tx`update public.plan_repick_asks set status = 'swapped', closed_at = now(), updated_at = now()
-            where plan_id = ${planId} and status = 'open'`;
+  // The open asks are answered by the swap. A member who asked is told, outside the message cap
+  // (plan/12 1.7); a guest who asked sees it on their page.
+  const closed = await tx<{ id: string; userId: string | null }[]>`
+    update public.plan_repick_asks set status = 'swapped', closed_at = now(), updated_at = now()
+     where plan_id = ${planId} and status = 'open' returning id, user_id`;
+  for (const a of closed) {
+    if (!a.userId) continue;
+    await tx`insert into public.notifications (user_id, type, payload)
+             values (${a.userId}, 'plan_repick_answer', ${tx.json({ planId, askId: a.id, answer: "swapped" })})`;
+  }
+  await tx`update public.job_timers set fired_at = now(), result = 'closed', updated_at = now()
+            where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null`;
 }
 
 /**

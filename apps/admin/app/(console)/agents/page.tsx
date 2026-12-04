@@ -83,7 +83,7 @@ export default async function Agents() {
                     <td className="small">{p.until ? formatTime(p.until as string) : "until lifted"}</td>
                     <td>
                       <ActionForm action="pause.lift" fixed={{ pauseId: p.id }} submit="Lift" variant="plain" inline>
-                        <div className="field">
+                        <div className="admin-field">
                           <input name="reason" placeholder="Why (required)" aria-label="Why lift" required minLength={3} />
                         </div>
                       </ActionForm>
@@ -97,7 +97,7 @@ export default async function Agents() {
         <div className="panel">
           <h3>Pause</h3>
           <ActionForm action="pause.set" submit="Pause" variant="danger" testId="pause-set">
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="p-scope">What</label>
               <select id="p-scope" name="scope" defaultValue="agent">
                 <option value="agent">One agent</option>
@@ -106,7 +106,7 @@ export default async function Agents() {
                 <option value="all">Everything</option>
               </select>
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="p-target">Which (agent name, venue place ID or city slug; empty for everything)</label>
               <input id="p-target" name="target" list="agents-list" />
               <datalist id="agents-list">
@@ -116,11 +116,11 @@ export default async function Agents() {
                 <option value="nairobi" />
               </datalist>
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="p-reason">Why</label>
               <input id="p-reason" name="reason" required minLength={3} />
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="p-until">Until (Nairobi time, optional)</label>
               <input id="p-until" name="until" type="datetime-local" data-type="datetime" />
             </div>

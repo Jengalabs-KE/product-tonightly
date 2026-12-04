@@ -63,21 +63,21 @@ export default async function Bookings() {
               ) : null}
               <div className="row">
                 <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "confirm", expectedVersion: b.state_version }} submit="Confirm" inline>
-                  <div className="field">
+                  <div className="admin-field">
                     <input name="slot" type="datetime-local" data-type="datetime" aria-label="Confirmed time (Nairobi)" required />
                   </div>
-                  <div className="field">
+                  <div className="admin-field">
                     <input name="note" placeholder="What the venue said (required)" aria-label="What the venue said" required minLength={3} />
                   </div>
                 </ActionForm>
                 <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "decline", expectedVersion: b.state_version }} submit="Venue said no" variant="danger" inline>
-                  <div className="field">
+                  <div className="admin-field">
                     <input name="note" placeholder="What they said (required)" aria-label="Why declined" required minLength={3} />
                   </div>
                 </ActionForm>
                 {b.state !== "needs_info" ? (
                   <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "needs_info", expectedVersion: b.state_version }} submit="Ask the organiser" variant="plain" inline>
-                    <div className="field">
+                    <div className="admin-field">
                       <input name="note" placeholder="The question for the organiser (required)" aria-label="Question for the organiser" required minLength={3} />
                     </div>
                   </ActionForm>

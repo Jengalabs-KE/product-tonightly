@@ -46,11 +46,11 @@ export default async function Staff() {
       <div className="panel" style={{ maxWidth: 520 }}>
         <p className="small muted">The person must already have a Plansy account (they sign in once with their work email). Paste their account ID.</p>
         <ActionForm action="staff.set" fixed={{ grant: true }} submit="Give the role">
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-user">Account ID</label>
             <input id="s-user" name="userId" required pattern="[0-9a-fA-F-]{36}" />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-role">Role</label>
             <select id="s-role" name="role" defaultValue="curator">
               {STAFF_ROLES.map((r) => (

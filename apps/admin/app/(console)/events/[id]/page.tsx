@@ -101,14 +101,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <h3>Status</h3>
             <p className="small muted">Cancelled: hidden from feeds, page kept 7 days. Sold out: shown with the time we checked.</p>
             <ActionForm action="event.edit" fixed={{ eventId: id }} submit="Set status" inline>
-              <div className="field">
+              <div className="admin-field">
                 <select name="changes.status" aria-label="Status" defaultValue={String(e.status)}>
                   {["scheduled", "sold_out", "cancelled", "postponed", "moved", "expected"].map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <input name="reason" placeholder="How we know" aria-label="How we know" />
               </div>
             </ActionForm>
@@ -116,35 +116,35 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Correct details</h3>
             <ActionForm action="event.edit" fixed={{ eventId: id }} submit="Save corrections">
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-title">Title</label>
                 <input id="e-title" name="changes.title" placeholder={String(e.title)} />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-start">Starts (Nairobi time)</label>
                 <input id="e-start" name="changes.starts_at" type="datetime-local" data-type="datetime" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-end">Ends (Nairobi time)</label>
                 <input id="e-end" name="changes.ends_at" type="datetime-local" data-type="datetime" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-venue">Venue text</label>
                 <input id="e-venue" name="changes.venue_text" placeholder={show(e.venue_text)} />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-place">Venue place ID</label>
                 <input id="e-place" name="changes.place_id" placeholder={show(e.place_id)} pattern="[0-9a-fA-F-]{36}" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-price">Price from (KSh)</label>
                 <input id="e-price" name="changes.price_from_minor" data-type="minor" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-ticket">Ticket link</label>
                 <input id="e-ticket" name="changes.ticket_url" type="url" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-label">Label</label>
                 <select id="e-label" name="changes.label" defaultValue="">
                   <option value="">Keep ({String(e.label)})</option>
@@ -153,7 +153,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   <option value="unconfirmed">Unconfirmed</option>
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-series">Series</label>
                 <select id="e-series" name="changes.series_id" defaultValue="">
                   <option value="">Keep</option>
@@ -164,7 +164,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   ))}
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="e-reason">Why (optional)</label>
                 <input id="e-reason" name="reason" />
               </div>
@@ -173,11 +173,11 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Merge a duplicate into this event</h3>
             <ActionForm action="merge.create" fixed={{ kind: "event", keptId: id }} submit="Merge into this one" confirm="Merge the other event into this one? It will be hidden.">
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="em-id">ID of the duplicate</label>
                 <input id="em-id" name="mergedId" required pattern="[0-9a-fA-F-]{36}" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="em-reason">Why</label>
                 <input id="em-reason" name="reason" required minLength={3} />
               </div>
@@ -186,14 +186,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Listing</h3>
             <ActionForm action="listing.status" fixed={{ table: "events", id }} submit="Change listing" inline>
-              <div className="field">
+              <div className="admin-field">
                 <select name="status" aria-label="Listing" defaultValue={e.listing_status === "live" ? "hidden" : "live"}>
                   <option value="live">Live</option>
                   <option value="hidden">Hidden</option>
                   <option value="removed">Removed</option>
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
               </div>
             </ActionForm>

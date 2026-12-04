@@ -41,10 +41,10 @@ export default async function Series() {
                 </td>
                 <td>
                   <ActionForm action="series.save" fixed={{ seriesId: s.id }} submit="Save" variant="plain" inline>
-                    <div className="field">
+                    <div className="admin-field">
                       <input type="date" name="fields.next_window_start" aria-label="Window starts" />
                     </div>
-                    <div className="field">
+                    <div className="admin-field">
                       <input type="date" name="fields.next_window_end" aria-label="Window ends" />
                     </div>
                   </ActionForm>
@@ -57,27 +57,27 @@ export default async function Series() {
       <h2>Add a series</h2>
       <div className="panel" style={{ maxWidth: 560 }}>
         <ActionForm action="series.save" fixed={{ seriesId: null }} submit="Add series">
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-title">Title</label>
             <input id="s-title" name="fields.title" required />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-org">Organiser (business name)</label>
             <input id="s-org" name="fields.organiser_name" />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-month">Usual month (1–12)</label>
             <input id="s-month" name="fields.usual_month" data-type="number" />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-rule">Recurrence rule</label>
             <input id="s-rule" name="fields.recurrence_rule" placeholder="FREQ=YEARLY;BYMONTH=9" />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-ws">Next window starts</label>
             <input id="s-ws" name="fields.next_window_start" type="date" />
           </div>
-          <div className="field">
+          <div className="admin-field">
             <label htmlFor="s-we">Next window ends</label>
             <input id="s-we" name="fields.next_window_end" type="date" />
           </div>

@@ -48,19 +48,19 @@ export default async function Sources() {
                 {isFounder ? (
                   <td>
                     <ActionForm action="switch.set" fixed={{ scope }} submit="Set" variant="plain" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <select name="key" aria-label="Switch" defaultValue="vendor_review_text">
                           <option value="vendor_review_text">Review text</option>
                           <option value="vendor_sources">Vendor sources</option>
                         </select>
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <select name="on" data-type="bool" aria-label="On or off" defaultValue="false">
                           <option value="false">Off</option>
                           <option value="true">On</option>
                         </select>
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
                       </div>
                     </ActionForm>
@@ -120,7 +120,7 @@ export default async function Sources() {
                     <span className="muted small">our own checks</span>
                   ) : (
                     <ActionForm action="source.update" fixed={{ sourceId: s.id }} submit="Apply" variant="plain" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <select name="changes" aria-label="Change" defaultValue="" data-type="json" required>
                           <option value="" disabled>
                             Choose…
@@ -135,7 +135,7 @@ export default async function Sources() {
                           ))}
                         </select>
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
                       </div>
                     </ActionForm>
@@ -156,7 +156,7 @@ export default async function Sources() {
               cannot be undone; the source stays paused.
             </p>
             <ActionForm action="source.purge" submit="Purge this source" variant="danger" confirm="Purge every row from this source? This cannot be undone." testId="purge">
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="pg-src">Source</label>
                 <select id="pg-src" name="sourceId" required defaultValue="">
                   <option value="" disabled>
@@ -171,11 +171,11 @@ export default async function Sources() {
                     ))}
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="pg-req">Takedown request ID (if one asked for this)</label>
                 <input id="pg-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="pg-reason">Why</label>
                 <input id="pg-reason" name="reason" required minLength={3} />
               </div>
@@ -207,11 +207,11 @@ export default async function Sources() {
           <h3>Add an opt-out</h3>
           <p className="small muted">Every adapter checks this list before a fetch and again before a publish. Opt-outs are kept for ever.</p>
           <ActionForm action="optout.add" submit="Add">
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="o-pat">Domain, handle, venue or link</label>
               <input id="o-pat" name="pattern" required minLength={3} />
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="o-scope">Scope</label>
               <select id="o-scope" name="scope" defaultValue="domain">
                 <option value="domain">Domain</option>
@@ -220,11 +220,11 @@ export default async function Sources() {
                 <option value="url">One link</option>
               </select>
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="o-req">Takedown request ID (optional)</label>
               <input id="o-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
             </div>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="o-reason">Why</label>
               <input id="o-reason" name="reason" required minLength={3} />
             </div>

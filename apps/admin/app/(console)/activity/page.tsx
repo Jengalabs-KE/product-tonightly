@@ -23,15 +23,15 @@ export default async function Activity({ searchParams }: { searchParams: Promise
         Every staff action, role change, purge and sweep, newest first. Append-only and hash-chained: nobody can edit or delete a row.
       </p>
       <form className="inline-form" style={{ margin: "12px 0" }}>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="action">Action starts with</label>
           <input id="action" name="action" defaultValue={sp.action ?? ""} placeholder="admin.queue" />
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="actor">Staff ID</label>
           <input id="actor" name="actor" defaultValue={sp.actor ?? ""} />
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="target">Target ID</label>
           <input id="target" name="target" defaultValue={sp.target ?? ""} />
         </div>

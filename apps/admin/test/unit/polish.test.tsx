@@ -239,11 +239,11 @@ describe("empty tables and lists", () => {
 
   it("queue: 'Mine' and its checkbox are one control, built so the label cannot be squeezed to nothing", () => {
     const html = read("app/(console)/queue/page.tsx");
-    expect(html).toContain('className="field check"');
+    expect(html).toContain('className="admin-field check"');
     expect(html).not.toMatch(/minWidth: 0, flex: 0/);
     const css = read("app/globals.css");
-    expect(css).toMatch(/\.inline-form \.field\.check \{[^}]*flex: none/);
-    expect(css).toMatch(/\.inline-form \.field\.check label \{[^}]*white-space: nowrap/);
+    expect(css).toMatch(/\.inline-form \.admin-field\.check \{[^}]*flex: none/);
+    expect(css).toMatch(/\.inline-form \.admin-field\.check label \{[^}]*white-space: nowrap/);
   });
 
   it("places: with no filter it lists the recent places; with no result after a search it says to try again", async () => {

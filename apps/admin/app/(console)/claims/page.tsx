@@ -63,13 +63,13 @@ export default async function Claims() {
                     <div className="stack">
                       <ActionForm action="claim.decide" fixed={{ claimId: c.id, decision: "verify" }} submit="Verify" inline>
                         {!place ? (
-                          <div className="field">
+                          <div className="admin-field">
                             <input name="placeId" placeholder="Place ID this claim is for" aria-label="Place ID" required pattern="[0-9a-fA-F-]{36}" />
                           </div>
                         ) : null}
                       </ActionForm>
                       <ActionForm action="claim.decide" fixed={{ claimId: c.id, decision: "reject" }} submit="Reject" variant="danger" inline>
-                        <div className="field">
+                        <div className="admin-field">
                           <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
                         </div>
                       </ActionForm>

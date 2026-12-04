@@ -90,7 +90,7 @@ export default async function CollectionPage({
             <strong>This collection is live in the app.</strong>
             <p className="muted small">Taking it down hides it from the feed at once. Say why; the reason goes in the activity log.</p>
             <CollectionForm action="collection.unpublish" fixed={{ collectionId: row.id }} submit="Unpublish" variant="danger" inline testId="unpublish">
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="unpublish-reason">Reason</label>
                 <input id="unpublish-reason" name="reason" required minLength={3} maxLength={500} placeholder="Why it comes down" />
               </div>
@@ -184,7 +184,7 @@ export default async function CollectionPage({
                   <td>{problems.length === 0 ? <span className="badge ok">ok</span> : <span className="badge bad" title={problems.join("; ")}>{problems[0]}</span>}</td>
                   <td>
                     <CollectionForm action="collection.remove" fixed={{ collectionId: row.id, placeId: m.id }} submit="Remove" variant="danger" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" required minLength={3} maxLength={500} placeholder="Why it leaves" aria-label={`Reason to remove ${m.name}`} />
                       </div>
                     </CollectionForm>
@@ -202,7 +202,7 @@ export default async function CollectionPage({
       ) : (
         <>
           <form className="inline-form" style={{ margin: "8px 0" }}>
-            <div className="field">
+            <div className="admin-field">
               <label htmlFor="q">Search by name</label>
               <input id="q" name="q" defaultValue={q} placeholder="Leave empty for the most recently checked" />
             </div>

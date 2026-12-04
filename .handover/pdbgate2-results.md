@@ -22,3 +22,14 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | oracle/pguest | e4687b4f | `pnpm --filter @tonightly/web build` | built | none |
 | oracle/pguest | e4687b4f | playwright `real-api.playwright.config.ts`, `GUEST_REAL_DB_URL` on `pdbgate2_pguest`, ports 5183/5184 | 20 / 0 / 0 (phone-390 and desktop-1440) | none |
 | oracle/pguest | e4687b4f | playwright `playwright.config.ts` (mock, no database), port 5186, `--trace off` | 22 / 0 / 0 | none |
+| oracle/pltrend | 65bdb0f5 | plain `test-db.sh` build of the branch (`pdbgate2_pltrend`) | built from 52 migrations, 0 failed | none |
+| oracle/pltrend | 65bdb0f5 + main 5f50a40d | main-only build (`pdbgate2_pltrend_after`), then the three pltrend files with `psql -v ON_ERROR_STOP=1`, in order | 52 main migrations, then 3 of 3 applied (log below) | none |
+| oracle/pltrend | 65bdb0f5 + main 5f50a40d | `test-db.sh` on a merged folder, name order (`pdbgate2_pltrend_merged`) | built from 55 migrations, 0 failed | none |
+| oracle/pltrend | 65bdb0f5 | whole `supabase test db --remote=…/pdbgate2_pltrend` | **2687 / 1** / 0 (24 files) | `015_b09_api_test.sql` test 24 "five recurring jobs are scheduled": have 6, want 5 (known minor) |
+| oracle/pltrend | 65bdb0f5 | rerun alone: `… supabase/tests/015_b09_api_test.sql` | **34 / 1** / 0 | same failure, so not a flake. This file passes on main b31b48f3 (item 0), where there are 5 jobs |
+| oracle/pltrend | 65bdb0f5 | `packages/ranking/scripts/run-sql-tests.sh` on `tonightly_b25_pdbgate2` (see note 2) | 213 / 0 / 0 (9 files, includes pltrend_001..003 and b25_001) | none |
+| oracle/pltrend | 65bdb0f5 | ranking `vitest run test/trending.test.ts` | 27 / 0 / 0 | none |
+| oracle/pltrend | 65bdb0f5 | ranking `vitest run --config vitest.db.config.ts test/db/trending.test.ts`, `RANKING_DB_URL` | 5 / 0 / 0 | none |
+| oracle/pltrend | 65bdb0f5 | apps/api `vitest run test/contract/trending.test.ts test/worker/trending-job.test.ts`, fresh `pdbgate2_pltrend` | 12 / 0 / 0 | none |
+| oracle/pltrend | 65bdb0f5 | apps/admin `vitest run --project db test/db/trending.test.ts test/db/rights.test.ts` | 42 / 0 / 0 | none |
+| oracle/pltrend | 65bdb0f5 | apps/admin `vitest run --project unit test/unit/trending.test.tsx` | 16 / 0 / 0 | none |

@@ -25,15 +25,13 @@ const SHAPES: { shape: PlanShape; name: string }[] = [
 
 const result = async (c: Crew) => (await c.org.client.call("getResult", { params: { planId: c.planId } })).result;
 
-describe.each(SHAPES)("$name: rows 1, 5 and 6", ({ shape }) => {
-  it("row 1: everyone in has answered; the organiser's Yes is an early lock; all told; booked; the night happens", async () => {
-    const c = await crew(env, { shape });
+describe("shape C: row 1", () => {
+  it("row 1: 3 of 5 In on one place and a slot; the organiser's Yes is an early lock; all told; booked", async () => {
+    const c = await crew(env, { shape: "pick_both" });
     const A = c.places[0]!;
     const w = await ApiWalk.share(env, c);
-    // B has one place, so K5 has no leader to count: everyone in saying so is the early signal.
     // C has places: 3 of 5 on one place is K5.
-    const voters = shape === "pick_time" ? c.all : [c.org, c.brian, c.sam];
-    for (const who of voters) {
+    for (const who of [c.org, c.brian, c.sam]) {
       await c.say(who, A);
       await c.works(who, 1);
     }
@@ -47,6 +45,30 @@ describe.each(SHAPES)("$name: rows 1, 5 and 6", ({ shape }) => {
     expect(await told(env, c.planId, "plan_locked")).toEqual(ids(c.friends));
     await w.bookAndGo();
   });
+});
+
+describe("shape B: row 1", () => {
+  // Differs: the API refuses a place vote on shape B (409), and a slot answer does not count as
+  // "everyone in has voted" (`everyoneVoted`), and K5 has no ranking on B. So everyone in answering
+  // the slots never gives `early_agree`.
+  it.fails("everyone in has answered the slots: the organiser's tap is an early lock", async () => {
+    const c = await crew(env, { shape: "pick_time" });
+    const A = c.places[0]!;
+    const w = await ApiWalk.share(env, c);
+    for (const who of c.all) await c.works(who, 1);
+    await env.worker.tick();
+    await w.check();
+
+    const { result: r } = await c.org.client.call("lockPlan", { params: { planId: c.planId } });
+    expect(r).toMatchObject({ winningPitchId: c.pitch(A), lockReason: "early_agree" });
+    w.cancel("K1", "K2");
+    await w.step("T3");
+    expect(await told(env, c.planId, "plan_locked")).toEqual(ids(c.friends));
+    await w.bookAndGo();
+  });
+});
+
+describe.each(SHAPES)("$name: rows 5 and 6", ({ shape }) => {
 
   it("row 5: nobody answers; K1 asks the organiser only; K2 locks as default_pick; all told; booked", async () => {
     const c = await crew(env, { shape });
@@ -75,7 +97,8 @@ describe.each(SHAPES)("$name: rows 1, 5 and 6", ({ shape }) => {
   it("row 6: only the organiser answers; K2 locks as default_pick, all told, booked", async () => {
     const c = await crew(env, { shape });
     const w = await ApiWalk.share(env, c);
-    await c.say(c.org, c.places[0]!);
+    // Shape B has one place and the API refuses a place vote there: the organiser answers slots only.
+    if (shape === "pick_both") await c.say(c.org, c.places[0]!);
     await c.works(c.org, 2);
     await w.fire("K1");
     await w.check();

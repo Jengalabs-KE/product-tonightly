@@ -88,6 +88,12 @@ class SaveStore {
     }
     return this.saved.has(k);
   }
+
+  /** Takes a save away only if it is still there. Never saves. Returns whether it is still saved. */
+  async unsave(api: Client, t: Target): Promise<boolean> {
+    if (!this.saved.has(keyOf(t))) return false;
+    return this.toggle(api, t);
+  }
 }
 
 export const saveStore = new SaveStore();
@@ -113,6 +119,27 @@ function emitSaved(e: SavedEvent) {
   });
 }
 
+/** Told after a heart is turned OFF by the person, so a toast about that save can close. */
+const unsavedListeners = new Set<(t: Target) => void>();
+export function onUnsaved(listener: (t: Target) => void): () => void {
+  unsavedListeners.add(listener);
+  return () => void unsavedListeners.delete(listener);
+}
+function emitUnsaved(t: Target) {
+  unsavedListeners.forEach((l) => {
+    try {
+      l(t);
+    } catch {
+      // A listener's fault never breaks an unsave.
+    }
+  });
+}
+
+/** The name a feed item goes by, for "More like <name>". Other kinds have none. */
+export function saveNameOf(item: { kind: string; name?: string; title?: string }): string | undefined {
+  return item.kind === "place" ? item.name : item.kind === "event" ? item.title : undefined;
+}
+
 export function useSaves() {
   const api = useApi();
   const analytics = useAnalytics();
@@ -124,11 +151,14 @@ export function useSaves() {
     if (userId && !isGuest) void saveStore.load(api, userId);
     else if (session.status === "signedOut") saveStore.reset();
   }, [api, isGuest, session.status, userId]);
-  const toggle = useCallback(async (t: Target, name?: string) => {
+  /** `quiet: true` is for a heart that means something else (the "Notify me" bell): no save toast or tray. */
+  const toggle = useCallback(async (t: Target, name?: string, opts?: { quiet?: boolean }) => {
     const was = saveStore.isSaved(t);
     const now = await saveStore.toggle(api, t);
     if (now) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
+    if (opts?.quiet) return now;
     if (now && !was) emitSaved({ target: t, name });
+    if (!now && was) emitUnsaved(t);
     return now;
   }, [analytics, api]);
   return {

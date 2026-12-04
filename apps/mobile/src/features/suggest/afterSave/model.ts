@@ -9,6 +9,8 @@ import type { Target } from "@/src/features/explore/hub/saves";
 export const TRAY_ITEMS = 3;
 /** The tray closes by itself after this long. */
 export const TRAY_MS = 8000;
+/** With a screen reader on, the tray stays this long (the kit's toast does the same, pui29). */
+export const TRAY_READER_MS = 30000;
 /** The tray shows at most once in this long (10 minutes). */
 export const TRAY_GAP_MS = 10 * 60 * 1000;
 /** Scrolling this far (in points) from where the tray opened closes it. */
@@ -18,6 +20,8 @@ export const SCROLL_CLOSE_PX = 24;
 export const WORDS = {
   saved: "Saved to Want to go",
   undo: "Undo",
+  /** What a screen reader says when the tray opens. */
+  announce: (name: string | undefined, n: number) => `${WORDS.title(name)}, ${n} ${n === 1 ? "idea" : "ideas"}`,
   title: (name?: string) => (name && name.trim() ? `More like ${name.trim()}` : "More like this"),
   close: "Close",
   off: "Don't show after saves",

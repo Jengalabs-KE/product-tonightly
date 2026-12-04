@@ -28,6 +28,7 @@ const missing = MISSING_RELEASE_SETTINGS.filter((k) => PLATFORM !== "web" || k !
 if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
   console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
 }
+import { AfterSaveHost } from "@/src/features/suggest/afterSave";
 import { hasRoute } from "./api";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
@@ -79,6 +80,7 @@ function AppStack() {
   const theme = useTheme();
   const offline = useOffline();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   useScreenTracking();
   useNotificationRouting();
   useEffect(() => {
@@ -95,6 +97,11 @@ function AppStack() {
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
         </Stack>
+        {/* The one after-save toast and tray, above every screen, pushed place and event pages too. */}
+        <AfterSaveHost
+          bottomOffset={Math.max(insets.bottom, 25) + 64 + 12}
+          onOpenItem={(i) => router.push((i.kind === "event" ? `/event/${i.id}` : `/place/${i.id}`) as never)}
+        />
       </SafeAreaInsetsContext.Provider>
     </View>
   );

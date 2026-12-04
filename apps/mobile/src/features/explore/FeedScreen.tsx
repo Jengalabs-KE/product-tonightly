@@ -20,7 +20,8 @@ import { useLowData } from "./hub/lowData";
 import { openItem, trackFeed } from "./hub/nav";
 import { usePullRefresh, useRefresh } from "./hub/refresh";
 import type { FeedName } from "./hub/routes";
-import { useSaves } from "./hub/saves";
+import { saveNameOf, useSaves } from "./hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
 
 /**
@@ -108,13 +109,13 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
           testID={`feed-item-${index}`}
           onPress={() => openItem(router, analytics, item, feed, index)}
           saved={target ? saves.isSaved(target) : undefined}
-          onSave={target && !notify ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined}
+          onSave={target && !notify ? () => (saves.canSave ? void saves.toggle(target, saveNameOf(item)) : router.push("/welcome")) : undefined}
           extra={
             <>
               {item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet. Call ahead if it matters.</Text> : null}
               {notify && target ? (
                 <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
-                  <Button size="xs" variant={saves.isSaved(target) ? "secondary" : "primary"} icon="bell" onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}>
+                  <Button size="xs" variant={saves.isSaved(target) ? "secondary" : "primary"} icon="bell" onPress={() => (saves.canSave ? void saves.toggle(target, undefined, { quiet: true }) : router.push("/welcome"))}>
                     {saves.isSaved(target) ? "We'll tell you when it opens" : "Notify me"}
                   </Button>
                 </View>
@@ -177,6 +178,8 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         extraData={saves.version}
         ListHeaderComponent={header}
         refreshControl={pull}
+        onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
         ListEmptyComponent={empty}
         ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}

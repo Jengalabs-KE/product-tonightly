@@ -13,6 +13,7 @@ import { LoadError, Loading } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
 import type { ViewFrom } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, DAY_SHORT, MONTH_SHORT, whenText } from "../explore/hub/time";
 import { useAsync } from "../explore/hub/useHub";
 import { artFor, artVariant, brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
@@ -116,7 +117,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   };
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: 24 }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {lowData ? <View style={{ height: insets.top + 56 }} /> : (
           <Illustration kind={artFor(event.category, null)} variant={artVariant(event.id)} label={`Illustration standing in for the poster of ${event.title}`} style={{ height: 280 }} />
         )}
@@ -125,7 +126,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           <View style={{ flexDirection: "row", gap: 8 }}>
             <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
             <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
-              onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))} />
+              onPress={() => (saves.canSave ? void saves.toggle(target, event.title) : router.push("/welcome"))} />
           </View>
         </View>
         <View style={{ paddingHorizontal: 20, marginTop: lowData ? 0 : -44, gap: 10 }}>

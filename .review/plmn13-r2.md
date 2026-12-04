@@ -11,8 +11,8 @@ Majors: 0
 2. [minor] services/ingest/tonightly_ingest/match.py:233-234 The move from substring to suffix matching refuses less than before. Google's country domains of the form `google.com.XX` were refused by the old substring check and now give a key. Probe: `https://maps.google.com.au/x`, `https://www.google.com.gh/maps/x` and `https://www.google.com.ng/maps/x` give `None` at 1ee0122d. On this branch they give `maps.google.com.au` and `google.com.gh`, and the "Pizza Inn" probe on `google.com.gh` merges (`matched=1`). `google.co.ke` was never refused. Fix: refuse any host whose name before the country part is `google` (for example `(^|\.)google\.(com?\.)?[a-z]{2}$`), and do the same for the platforms with country domains (`tripadvisor`, `yelp`, `booking`). Add a test with `google.com.gh` and `google.co.ke`.
 3. [low] services/ingest/tonightly_ingest/match.py:202-213 Hosting platforms are refused with all their subdomains, but there the subdomain is the venue's own site: `joesbar.business.site`, `joesbar.wixsite.com`, `joesbar.wordpress.com` and `*.blogspot.com` all give no key. A true twin loses its proof and goes to review. That is the safe side. Fix: for hosting suffixes, refuse only the bare platform host and keep `<name>.<platform>` as the key.
 4. [low] services/ingest/tonightly_ingest/match.py:244-247 Some WhatsApp links give no phone key: `https://api.whatsapp.com/send?phone=254711000001` (the common "click to chat" form), `wa.me/%2B254711000001`, `wa.me:443/254711000001` and `wa.me./254711000001`. They give no site key either, so the result is lost proof, never a false merge. Fix: take the host with `_host`, accept `api.whatsapp.com/send` with a `phone=` value, and unquote the path before reading the digits. Add tests.
-Tests: pending (running next)
-Verdict: minors only (if the tests pass)
+Tests: pass
+Verdict: minors only
 
 ## Round 1's major: fixed
 
@@ -48,10 +48,12 @@ Also claimed fixed:
 
 ## Tests
 
-Run in `services/ingest` with a fresh virtual environment from `requirements-dev.txt`, each wrapped in `timeout 900`:
+Run in `services/ingest` with a fresh virtual environment from `requirements-dev.txt` (pytest 9.2.0), each wrapped in
+`timeout 900`, on 2cad954:
 
-- `python3 -m pytest tests/test_match.py tests/test_city.py tests/test_osm.py tests/test_osm_cli.py tests/test_load.py -q`: RESULT_PYTEST
-- `ruff check tonightly_ingest tests`: RESULT_RUFF
+- `python3 -m pytest tests/test_match.py tests/test_city.py tests/test_osm.py tests/test_osm_cli.py tests/test_load.py -q`:
+  `79 passed, 1 skipped in 1.22s`. The skip needs a database.
+- `ruff check tonightly_ingest tests`: `All checks passed!`
 - Not run: `tests/test_osm_load.py`. There is no database here, so it waits for the batched server database gate.
 
 The probe script was throw-away and is not committed. It covered site keys for 40 values, `wa.me` keys for 13 values,

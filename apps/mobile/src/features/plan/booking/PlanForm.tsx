@@ -1,0 +1,142 @@
+/**
+ * The booking form as a full screen (screen 31): exact details, the route, and the one tap (plan/03 8.1).
+ * Moved out of `screens/Booking.tsx` as it was; the state and the taps are in `useBookingForm.ts`, which
+ * the booking sheet (`Sheet.tsx`) shares. Calm and exact: numbers first, every detail before the tap.
+ */
+import { Badge, Button, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
+import { View } from "react-native";
+import { Screen } from "@/src/shell/Screen";
+import { useSession } from "@/src/shell/Shell";
+import { callScript, selfRequest, tillyRequest } from "../logic/invite";
+import { dayText, windowText } from "../logic/time";
+import type { Pitch, Place } from "../logic/types";
+import { type UsePlan, type PlanBundle } from "../data/usePlan";
+import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, useBack } from "../ui/parts";
+import { useBookingForm } from "./useBookingForm";
+
+/** The booking form: exact details, the route, and the one tap (plan/03 8.1). */
+export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d: PlanBundle; pitch: Pitch; place: Place | null; self: boolean; onSent: () => void; sub: string }) {
+  const s = useSession();
+  const c = useTheme().colors;
+  const back = useBack(`/plan/${d.plan.id}/result`);
+  const plan = d.plan;
+  const day = plan.planDate ?? "";
+  const window = plan.agreedWindow ?? plan.proposedWindow;
+  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+  const me = s.status === "signedIn" ? s.user : null;
+  const iOrganise = plan.myRole === "organiser";
+  const venue = pitch.target?.name ?? place?.name ?? "the venue";
+  const f = useBookingForm({
+    place, venue, day, window, planId: plan.id, pitchId: pitch.id, decision: d.result?.lockedAt ?? null,
+    size0: Math.max(1, going.length), name0: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
+  });
+  const { details, route, why, size, time, name, notes, times, busy, err, opened, ready, phoneOnly } = f;
+  const clock = formatClock;
+
+  if (!f.routeKnown) {
+    return (
+      <Screen testID="plan-booking">
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Text variant="body" color="muted">Checking how {venue} takes bookings…</Text>
+      </Screen>
+    );
+  }
+
+  if (!iOrganise) {
+    return (
+      <Screen testID="plan-booking">
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Notice tone="plain">The organiser books the table. You'll see it here as soon as it's sent.</Notice>
+        <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      </Screen>
+    );
+  }
+
+  const bottom = route === "whatsapp" ? (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <Button variant="ghost" onPress={back}>Not now</Button>
+      <Button style={{ flex: 1 }} icon="whatsapp-logo" disabled={!ready} loading={busy} onPress={() => void f.send()} testID="send-request">Send request</Button>
+    </View>
+  ) : route === "self_whatsapp" || route === "call_self" ? (
+    opened ? (
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button variant="secondary" style={{ flex: 1 }} loading={busy} onPress={() => void f.own("no")} testID="they-said-no">They said no</Button>
+        <Button style={{ flex: 1 }} loading={busy} onPress={() => void f.own("yes")} testID="they-said-yes">They said yes</Button>
+      </View>
+    ) : route === "self_whatsapp" ? (
+      <Button full variant="whatsapp" icon="whatsapp-logo" disabled={!ready} onPress={() => void f.openWhatsApp()} testID="message-venue">Message them on WhatsApp</Button>
+    ) : (
+      <Button full icon="device-mobile" disabled={!ready} onPress={() => void f.call()} testID="call-venue">Call them</Button>
+    )
+  ) : undefined;
+
+  const tillyLine = route === "whatsapp"
+    ? `Before I book: ${size} ${size === 1 ? "person" : "people"}, ${dayText(day)} at ${clock(time)}, ${venue}. I'll send them this on WhatsApp:`
+    : route === "self_whatsapp"
+      ? why === "self" ? `Here's a message for ${venue}, ready for your WhatsApp:`
+        : why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Send this from yours:"
+        : `${venue} hasn't joined Plansy yet, so I can't message them. Send this from your WhatsApp. It's written for you:`
+      : route === "call_self"
+        ? why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Call them. Here's what to say:" : `${venue} books by phone. Here's what to say:`
+        : `We don't have a number for ${venue}. Try the runner-up, or walk in.`;
+
+  return (
+    <Screen testID="plan-booking" bottom={bottom}>
+      <PlanHeader title="Booking" sub={sub} onBack={back} />
+      {f.testMode ? <View style={{ marginBottom: 10 }}><Badge tone="warning" icon="info">Test mode: nothing is sent</Badge></View> : null}
+      <TillyBubble tint showName={false}>{tillyLine}</TillyBubble>
+
+      {route === "whatsapp" || route === "self_whatsapp" ? (
+        <Card style={{ marginTop: 14, overflow: "hidden" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: c["surface-2"] }}>
+            <Text variant="caption" weight={700}>{route === "whatsapp" ? `To ${venue} (their WhatsApp)` : `From you to ${venue}`}</Text>
+          </View>
+          <View style={{ padding: 14 }}>
+            <View style={{ backgroundColor: c["success-soft"], borderRadius: 16, borderTopLeftRadius: 6, padding: 12 }}>
+              <Text variant="body" testID="request-text">{route === "whatsapp" ? tillyRequest(details) : selfRequest(details)}</Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
+      {route === "call_self" ? (
+        <View testID="call-script"><Card flat style={{ marginTop: 14, padding: 16, gap: 8 }}>
+          <Text variant="label">{place?.phone ?? ""}</Text>
+          {callScript(details).map((l, i) => (
+            <Text key={i} variant="body">{`${i + 1}. ${l}`}</Text>
+          ))}
+        </Card></View>
+      ) : null}
+
+      <SectionLabel>The details</SectionLabel>
+      <Text variant="label">Time</Text>
+      <View style={{ marginTop: 8 }}>
+        <ChipRow scroll label="Time">
+          {times.map((t) => <Chip key={t} size="sm" selected={t === time} onPress={() => f.setTime(t)}>{clock(t)}</Chip>)}
+        </ChipRow>
+      </View>
+      {window ? <Text variant="caption" color="muted" style={{ marginTop: 4 }}>{`Inside your window, ${windowText(window, day)}.`}</Text> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, minHeight: 48 }}>
+        <Text variant="label" style={{ flex: 1 }}>Party size</Text>
+        <Stepper value={size} min={1} max={40} onChange={f.setSize} noun="person" testID="party-size" />
+      </View>
+      <View style={{ marginTop: 8, gap: 10 }}>
+        <TextField label="Name on the booking" value={name} onChangeText={f.setName} maxLength={40} testID="booking-name" error={name.trim() ? undefined : "Add a name for the table."} />
+        <TextField label="Notes for the venue (optional)" value={notes} onChangeText={f.setNotes} maxLength={140} placeholder="Birthday, a high chair, a quiet table" />
+      </View>
+      <Card flat style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 4 }}>
+        {[
+          ["Party size", `${size} ${size === 1 ? "person" : "people"}`],
+          ["Time", `${clock(time)}${window ? ` (window ${windowText(window, day)})` : ""}`],
+          ["Deposit", route === "whatsapp" ? "None asked. If they ask for one, I check with you first." : "Ask them when you book"],
+          ["Name on booking", details.name || "Not set"],
+        ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
+      </Card>
+      <View style={{ marginTop: 12 }}>
+        <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
+      </View>
+      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>{phoneOnly ? "When they answer, tap how it went. Plansy can't show it to your crew yet, so tell them in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
+      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+    </Screen>
+  );
+}

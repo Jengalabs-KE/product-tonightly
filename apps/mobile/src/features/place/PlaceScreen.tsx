@@ -28,7 +28,9 @@ import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
 import { ReviewsTab } from "./ReviewsTab";
-import { BookSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
+import { BookingSheetHost, openBookingSheet } from "../plan/booking";
+import { placeReasons } from "../plan/booking/logic";
+import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
@@ -121,7 +123,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   // Each "See safe dishes" tap opens the menu filtered, even when the Menu tab is already open.
   const [safeOnly, setSafeOnly] = useState(0);
   const notTrading = place.status === "closed_temporarily" || place.status === "closed_permanently" || place.status === "opening_soon";
-  const [sheet, setSheet] = useState<"book" | "pitch" | "report" | null>(null);
+  const [sheet, setSheet] = useState<"pitch" | "report" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
   const signedIn = session.status === "signedIn";
@@ -178,6 +180,12 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
     setSheet(null);
     router.push(`/plans?placeId=${place.id}` as never);
   };
+
+  // Book opens the booking sheet filled in with this page's facts: the same two a card would show.
+  const book = () => openBookingSheet({
+    from: "place", venue: place.name, placeId: place.id, place, category: place.category, onPlan: planThis,
+    reasons: placeReasons(place, hours?.open ? hours.text.replace(/^Open now · until /, "Open till ") : null),
+  });
 
   const menuData = menu.status === "ready" ? menu.data?.menu ?? null : null;
   const summary = menuData && mine.loaded && allergies.length ? allergySummary(menuData.items, allergies) : null;
@@ -267,10 +275,10 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <View style={{ flex: 1 }}><Button kind="tinted" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
         {notTrading ? null : (
-          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={() => setSheet("book")} testID="book">Book</Button></View>
+          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={book} testID="book">Book</Button></View>
         )}
       </View>
-      <BookSheet open={sheet === "book"} onClose={() => setSheet(null)} place={place} onPlan={planThis} />
+      <BookingSheetHost />
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "place", id: place.id }} name={place.name} />
     </View>

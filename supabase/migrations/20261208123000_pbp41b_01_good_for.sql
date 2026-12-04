@@ -64,7 +64,8 @@ declare
   v_slug text;
 begin
   select t.slug into v_slug from public.tags t where t.id = new.tag_id;
-  if ranking.is_sensitive(regexp_split_to_array(lower(new.key || ' ' || new.label || ' ' || coalesce(v_slug, '')), '[^a-z0-9]+')) then
+  if ranking.is_sensitive(regexp_split_to_array(lower(new.key || ' ' || new.label || ' ' || coalesce(v_slug, '')), '[^a-z0-9]+'))
+     or ranking.never_tag(coalesce(v_slug, '')) or ranking.never_tag(replace(new.key, '_', ' ')) or ranking.never_tag(new.label) then
     raise exception 'good-for tag % touches the sensitive list', new.key using errcode = '23514';
   end if;
   return new;
@@ -189,7 +190,7 @@ create table public.good_for_evidence (
   take_id     uuid references public.takes (id) on delete cascade,
   source_id   uuid references public.sources (id) on delete cascade,
   link        text check (link ~ '^https?://[^\s/@?#]+([/?#][^\s]*)?$' and char_length(link) <= 500),
-  fact        text check (ranking.goodfor_fact_ok(fact)),
+  fact        text check (fact is null or ranking.goodfor_fact_ok(fact)),
   observed_at timestamptz not null,
   expires_at  timestamptz,
   created_at  timestamptz not null default now(),

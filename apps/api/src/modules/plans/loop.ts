@@ -16,11 +16,8 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
-<<<<<<< HEAD
 import { organiserLimitLine } from "./list";
-=======
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
->>>>>>> origin/main
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
@@ -411,16 +408,12 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
   }
 }
 
-<<<<<<< HEAD
 /**
- * The group-loop block of the Plan view. `viewerId` is who is looking: only the organiser gets the
- * count of places one limit is hiding ("One limit is hiding 5 places"), and never who or how much.
+ * The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller).
+ * Only the organiser gets the count of places one limit is hiding ("One limit is hiding 5
+ * places"), and never who or how much.
  */
-export async function loopView(tx: Tx, planId: string, viewerId?: string) {
-=======
-/** The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller). */
 export async function loopView(tx: Tx, planId: string, callerId: string) {
->>>>>>> origin/main
   const loop = await loadLoop(tx, planId);
   const t = loopTimes(loop.plan);
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
@@ -438,12 +431,9 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
-<<<<<<< HEAD
     // TODO(plg3l follow-up): the Plan contract (`PlanLoop` in packages/contracts/src/plans.ts) names no
-    // `limitHiding` field yet, so the API drops it, and `readPlanView` does not pass the viewer yet.
-    limitHiding: viewerId !== undefined && viewerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
-=======
+    // `limitHiding` field yet, so the API drops it.
+    limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
->>>>>>> origin/main
   };
 }

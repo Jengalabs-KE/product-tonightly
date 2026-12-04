@@ -142,8 +142,9 @@ describe("list rules: through the API (needs the database)", () => {
   type Who = Awaited<ReturnType<typeof signIn>>;
 
   /** An organiser and friends in an open-vote Plan. `own` places are the organiser's. */
-  async function openPlan(opts: { friends?: number; own?: number; priceMinor?: number } = {}) {
-    const places = await seedPlaces(env, 12, { priceMinor: opts.priceMinor ?? 150000 });
+  async function openPlan(opts: { friends?: number; own?: number } = {}) {
+    // No fixed price: seeded places start at 150,000 minor units and rise by 10,000 each.
+    const places = await seedPlaces(env, 12);
     const org = await signIn(env);
     const { plan } = await org.client.call("createPlan", {
       body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode: "open", options: places.slice(0, opts.own ?? 3) },
@@ -237,7 +238,7 @@ describe("list rules: through the API (needs the database)", () => {
 
   // 150,000 to 200,000 minor units: a cap of 150,000 allows up to 165,000, so 2 of 6 places stay.
   async function sixPlacePlan() {
-    const base = await openPlan({ own: 6, friends: 2, priceMinor: 150000 });
+    const base = await openPlan({ own: 6, friends: 2 });
     return base;
   }
   const loopLine = async (planId: string, viewerId: string) => {
@@ -275,7 +276,7 @@ describe("list rules: through the API (needs the database)", () => {
   });
 
   it("adding a place asks the person whose cap now hides most of the list", async () => {
-    const { org, friends, plan, spare } = await openPlan({ own: 2, friends: 1, priceMinor: 150000 });
+    const { org, friends, plan, spare } = await openPlan({ own: 2, friends: 1 });
     const [capped] = friends;
     await capped!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 150000, currency: "KES" } });
     // Own places are 150,000 and 160,000 (both fit). Spare places cost 170,000 and up.

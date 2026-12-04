@@ -28,7 +28,7 @@ for this step. All work is committed only; the orchestrator reads the folder.
 | 6 | in apps/admin: `ADMIN_TEST_DB_URL=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate9_admin npx vitest run --project db` | pass | `Test Files 5 passed (5)`, `Tests 110 passed (110)`, 0 failed, 0 skipped, 6.29 s (gate 8: 5 files, 110) | none | 11:30:21 |
 | 7 | in services/notify: `NOTIFY_DB_NAME=tonightly_b24_pdbgate9 NOTIFY_DB_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b24_pdbgate9 pnpm test:db` | pass | `Built tonightly_b24_pdbgate9 from 59 migrations.`; `Test Files 6 passed (6)`, `Tests 86 passed (86)`, 0 failed, 0 skipped, 38.30 s (gate 8: 6 files, 86) | none | 11:30:37 |
 | 8 | `RANKING_DB_NAME=tonightly_b25_pdbgate9 bash packages/ranking/scripts/db-create.sh --fresh`, then in packages/ranking `RANKING_DB_NAME=tonightly_b25_pdbgate9 RANKING_DB_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b25_pdbgate9 pnpm test:db` | pass | db-create applied all 59 migrations (`database tonightly_b25_pdbgate9 is up to date`); `Test Files 7 passed (7)`, `Tests 119 passed (119)`, 0 failed, 0 skipped, 64.38 s; the 7 files are all of test/db, affinity.test.ts included (gate 8: 7 files, 119) | none | 11:31:35 |
-| 9 | services/agents vitest run | not run yet | | | |
+| 9 | in services/agents: `npx vitest run` (default vitest.config.ts; no live or bake-off config, no paid call) | pass | `Test Files 23 passed (23)`, `Tests 1708 passed (1708)`, 0 failed, 0 skipped, 5.03 s (gate 8: 23 files, 1708) | none | 11:32:50 |
 
 ## Founder said
 

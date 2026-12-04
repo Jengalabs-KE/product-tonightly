@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plansy: the complete product book</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+@page { size: 1280px 720px; margin: 0; }
+:root{
+  --ink:#1d1d1f; --ink2:#424245; --ink3:#6e6e73; --ink4:#86868b; --line:#d2d2d7; --soft:#f5f5f7;
+  --blue:#2457F5; --blue2:#3D6BFF; --blue-l:#93B2FF; --jac:#9B3CD9; --green:#1f9d55; --orange:#c2620a; --red:#d70015;
+  --wa:#25D366; --wa-bg:#EFE7DE;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#888}
+body{font-family:"SF Pro Text",Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-feature-settings:"cv11","ss01"}
+.page{width:1280px;height:720px;position:relative;overflow:hidden;background:#fff;break-after:page;page-break-after:always;padding:60px 72px}
+.page:last-child{break-after:auto}
+.soft{background:var(--soft)}
+.black{background:#000;color:#f5f5f7}
+.h,.h1,.h2,.h3,.big{font-family:"SF Pro Display","Inter Tight",Inter,sans-serif}
+.h1{font-size:76px;font-weight:700;letter-spacing:-0.035em;line-height:1.02}
+.h2{font-size:48px;font-weight:700;letter-spacing:-0.03em;line-height:1.06}
+.h2.s{font-size:40px}
+.h3{font-size:21px;font-weight:600;letter-spacing:-0.015em;line-height:1.2;margin-bottom:6px}
+.eb{font-size:15px;font-weight:600;color:var(--blue);margin-bottom:10px;letter-spacing:-0.005em}
+.black .eb{color:var(--blue-l)}
+.sub{font-size:21px;line-height:1.38;color:var(--ink3);font-weight:500;letter-spacing:-0.012em;margin-top:14px}
+.black .sub{color:#a1a1a6}
+p{font-size:15px;line-height:1.5;color:var(--ink2);letter-spacing:-0.005em}
+.black p{color:#a1a1a6}
+.sm{font-size:12.5px;line-height:1.45;color:var(--ink3)}
+.black .sm{color:#86868b}
+.c{text-align:center}
+.center{display:flex;flex-direction:column;align-items:center;text-align:center}
+.row{display:flex;gap:28px}
+.col{flex:1;min-width:0}
+.tile{background:var(--soft);border-radius:22px;padding:22px 24px}
+.soft .tile{background:#fff}
+.black .tile{background:#1d1d1f}
+.black .tile p{color:#a1a1a6}
+.big{font-size:44px;font-weight:700;letter-spacing:-0.035em;line-height:1}
+.grad-t{background:linear-gradient(90deg,#2457F5,#9B3CD9);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grad-t2{background:linear-gradient(90deg,#93B2FF,#d59bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ft{position:absolute;left:72px;right:72px;bottom:24px;display:flex;justify-content:space-between;font-size:11px;color:var(--ink4)}
+.ft img{height:15px;opacity:.9}
+/* phone shots (frame already in image) */
+.ph{display:flex;flex-direction:column;align-items:center;flex:none}
+.ph img{display:block;height:440px;border-radius:13.6%/6.65%;box-shadow:0 18px 34px rgba(0,0,0,.16),0 2px 5px rgba(0,0,0,.1)}
+.row>div:not(.col){flex-shrink:0}
+.phimg{border-radius:13.6%/6.65%}
+.ph.z5 img{height:500px}.ph.z4 img{height:400px}.ph.z3 img{height:360px}.ph.z2 img{height:300px}.ph.z1 img{height:250px}
+.ph figcaption{margin-top:12px;text-align:center;font-size:13px;color:var(--ink3);line-height:1.35;max-width:220px}
+.ph figcaption b{display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:1px}
+.black .ph figcaption{color:#86868b}.black .ph figcaption b{color:#f5f5f7}
+.desk img{display:block;width:100%;border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.06)}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:4px 11px;border-radius:999px;background:#e8eefe;color:var(--blue);margin:0 6px 6px 0;white-space:nowrap}
+.pill.j{background:#f3e9fb;color:var(--jac)}.pill.g{background:#e3f5ea;color:#13803f}.pill.o{background:#fdf0e1;color:#a5520a}.pill.k{background:#ececf0;color:#55555b}.pill.r{background:#fde8ea;color:#b0001a}
+.black .pill{background:#1d1d1f;color:#d1d1d6}
+.tag{position:absolute;top:4px;right:8px;background:var(--jac);color:#fff;font:600 10px Inter;padding:3px 8px;border-radius:999px;z-index:2}
+.num{width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font:600 14px "Inter Tight";display:inline-flex;align-items:center;justify-content:center;flex:none}
+.li{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.li p{margin-top:3px}
+.li b{font-weight:600;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--ink3);font-size:11.5px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:5px 10px;border-bottom:1px solid #e8e8ed;color:var(--ink2);vertical-align:top;line-height:1.4}
+td:first-child{color:var(--ink);font-weight:600}
+.node{border-radius:16px;padding:12px 14px;font-size:13px;font-weight:600;background:#fff;text-align:center;line-height:1.3;box-shadow:0 1px 0 rgba(0,0,0,.04),0 6px 18px rgba(0,0,0,.06)}
+.node small{display:block;font-weight:400;color:var(--ink3);font-size:11px;margin-top:3px}
+.arr{color:var(--ink4);font-size:18px}
+/* whatsapp */
+.wa{background:var(--wa-bg);border-radius:26px;padding:16px 14px;font-size:13px;position:relative;overflow:hidden}
+.wa .hd{display:flex;align-items:center;gap:10px;margin:-16px -14px 10px;padding:12px 14px;background:#f6f6f6;border-bottom:1px solid #e2e2e2}
+.wa .av{width:30px;height:30px;border-radius:50%;background:#c7d3e8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#335}
+.bub{background:#fff;border-radius:12px;padding:7px 10px 5px;margin:6px 0;max-width:82%;box-shadow:0 1px .5px rgba(0,0,0,.13);line-height:1.38;color:#111;position:relative}
+.bub .w{font-size:11.5px;font-weight:600;margin-bottom:1px}
+.bub.me{background:#D9FDD3;margin-left:auto}
+.bub .t{font-size:10px;color:#8a8a8a;text-align:right;margin-top:1px}
+.card-link{background:#f4f4f4;border-radius:8px;overflow:hidden;margin:2px 0 6px}
+.card-link .im{height:46px;background-size:cover;background-position:center}
+.card-link .tx{padding:6px 8px;font-size:11.5px}
+.card-link .tx b{display:block;font-size:12.5px}
+.tl{position:relative}
+.tl .bar{position:absolute;left:0;right:0;top:50px;height:4px;border-radius:2px;background:linear-gradient(90deg,#2457F5,#9B3CD9)}
+.tl .pt{position:absolute;top:0;width:150px;margin-left:-75px;text-align:center}
+.tl .pt .tm{font:700 18px "Inter Tight";letter-spacing:-0.02em;color:var(--ink);height:26px}
+.tl .pt .dt{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--blue);margin:15px auto 10px}
+.tl .pt .lb{font-size:12px;color:var(--ink3);line-height:1.35}
+.tl .pt .lb b{color:var(--ink);display:block;font-size:12.5px}
+.tl .pt.dn{top:auto}
+.part{display:flex;flex-direction:column;justify-content:center;height:100%}
+.part .no{font:700 120px "Inter Tight";letter-spacing:-0.05em;line-height:1}
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="page black" style="padding:0">
+  <div style="position:absolute;inset:0;background:radial-gradient(900px 520px at 78% 40%,rgba(36,87,245,.45),transparent 65%),radial-gradient(700px 400px at 95% 100%,rgba(155,60,217,.35),transparent 60%)"></div>
+  <div style="position:absolute;left:80px;top:84px;width:440px">
+    <img src="img/plansy-wordmark-mono-white.svg" style="height:50px;margin-bottom:54px">
+    <div class="eb">The complete product book · December 2026</div>
+    <div class="h1" style="color:#f5f5f7;font-size:66px">Everyone's in.</div>
+    <div class="sub" style="font-size:23px">The group app for going out. Find what's on, decide together in one WhatsApp link, and let Tilly book it and run the night.</div>
+    <p class="sm" style="margin-top:120px">Jenga Labs · Nairobi first, built for everywhere · iPhone, Android, web, WhatsApp</p>
+  </div>
+  <div style="position:absolute;right:20px;top:70px;display:flex;align-items:flex-end;gap:0">
+    <img src="img/j/whatsapp.jpg" class="phimg" style="height:470px;transform:translateX(40px) rotate(-6deg);box-shadow:0 24px 44px rgba(0,0,0,.35)">
+    <img src="img/j/tonight.jpg" class="phimg" style="height:560px;position:relative;z-index:2;box-shadow:0 24px 44px rgba(0,0,0,.35)">
+    <img src="img/j/its-on.jpg" class="phimg" style="height:470px;transform:translateX(-40px) rotate(6deg);box-shadow:0 24px 44px rgba(0,0,0,.35)">
+  </div>
+</section>
+
+<!-- ============ CONTENTS ============ -->
+<section class="page">
+  <div class="eb">Contents</div>
+  <div class="h2">Everything about Plansy, in one place.</div>
+  <div class="row" style="margin-top:40px;gap:20px">
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">01</div><div class="h3" style="margin-top:14px">The idea</div><p class="sm">The space, the problem, why now, the loop, who it's for.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 3–8</p></div>
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">02</div><div class="h3" style="margin-top:14px">The app</div><p class="sm">Every tab and feature: onboarding, needs, Today, Explore, places, Tilly.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 9–16</p></div>
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">03</div><div class="h3" style="margin-top:14px">Plans &amp; WhatsApp</div><p class="sm">How fast a crew decides: new or existing group, the link, the vote, the clock, booking.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 17–26</p></div>
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">04</div><div class="h3" style="margin-top:14px">The night &amp; after</div><p class="sm">Running the night, the bill, Takes, play, parties, privacy, every device.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 27–33</p></div>
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">05</div><div class="h3" style="margin-top:14px">The engine</div><p class="sm">Crawlers, sources, ops console, AI cost, tech stack.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 34–41</p></div>
+    <div class="tile col"><div class="big grad-t" style="font-size:34px">06</div><div class="h3" style="margin-top:14px">The plan</div><p class="sm">Venues, money, roadmap, what's built.</p><p class="sm" style="margin-top:10px;color:var(--ink4)">Pages 42–45</p></div>
+  </div>
+  <div class="tile" style="margin-top:22px;background:#eef3ff">
+    <p style="color:var(--ink)"><b>About the screens.</b> Phone, web and console screens are from <b>Prototype v2</b>, the design Nilay approved on 2 Dec 2026; the app is being re-skinned to it now. Screens with a purple <span class="pill j" style="margin:0 2px;background:var(--jac);color:#fff">LIVE BUILD</span> tag are captured from the working app in the repo today. People, venues and bookings in screens are made up; photos are free-licence stand-ins. Numbers carry the business plan's marks: [A] assumed, [C] calculated, [S] sourced, [E] our estimate.</p>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>2</span></div>
+</section>
+
+<!-- ============ PART 1 ============ -->
+<section class="page black">
+  <div class="part">
+    <div class="no grad-t2">01</div>
+    <div class="h1" style="margin-top:10px">The idea.</div>
+    <div class="sub" style="max-width:720px">Every city's "tonight", always fresh, decided by friends together.</div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>3</span></div>
+</section>
+
+<section class="page black" style="padding:0">
+  <div style="position:absolute;inset:0;background:url(img/nairobi.jpg) center/cover"></div>
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.75) 50%,rgba(0,0,0,.15) 100%)"></div>
+  <div style="position:relative;padding:64px 72px;width:780px">
+    <div class="eb">The space</div>
+    <div class="h2" style="color:#f5f5f7">Going out is a group sport.<br>The tools are built for one.</div>
+    <div class="sub" style="font-size:19px">Restaurants, bars, gigs, parties, brunches, openings, staycations and business events. In Nairobi, what's on lives on Instagram flyers, promoter WhatsApp groups and a few ticket sites. Booking is a WhatsApp message. Paying is M-Pesa. Nothing joins it up for a group of friends.</div>
+    <div class="row" style="gap:16px;margin-top:40px">
+      <div class="tile col" style="background:rgba(29,29,31,.85)"><div class="big grad-t2" style="font-size:40px">560k</div><p class="sm" style="margin-top:8px">young adults in Nairobi who go out to paid venues at least monthly [A]</p></div>
+      <div class="tile col" style="background:rgba(29,29,31,.85)"><div class="big grad-t2" style="font-size:40px;white-space:nowrap">KES 40B</div><p class="sm" style="margin-top:8px">a year going-out spend by that group, about $310M [A/C]</p></div>
+      <div class="tile col" style="background:rgba(29,29,31,.85)"><div class="big grad-t2" style="font-size:40px">5 apps</div><p class="sm" style="margin-top:8px">for one night out: Instagram, WhatsApp, Maps, a ticket site, M-Pesa</p></div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>4</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:56px">
+    <div style="flex:1.15">
+      <div class="eb">The problem</div>
+      <div class="h2">Friday, 5pm.<br>"What are we doing tonight?"</div>
+      <div class="sub" style="font-size:19px">Twenty messages later nobody has decided, half the options are out of date, and the loudest friend picks anyway.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px">
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">What's on is scattered</div><p class="sm">Flyers, stories, promoter groups. Much of it stale.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">Groups can't decide</div><p class="sm">Long threads, no vote, no deadline, no fairness.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">Booking is manual</div><p class="sm">Call or WhatsApp the venue, wait, chase.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">Needs get missed</div><p class="sm">Halal, vegan, allergies, budgets. Nobody checks.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">The night is chaos</div><p class="sm">Directions, lateness, then a string of M-Pesa messages.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:16px">Reviews you can't trust</div><p class="sm">Global stars, old, not from people you know.</p></div>
+      </div>
+    </div>
+    <div style="flex:.8">
+      <div class="wa" style="height:590px">
+        <div class="hd"><div class="av">🍻</div><div><b style="font-size:14px">Friday crew</b><div style="font-size:11px;color:#777">Wanjiru, Brian, Kamau, Achieng, You</div></div></div>
+        <div class="bub"><div class="w" style="color:#c2185b">Wanjiru</div>what are we doing tonight??<div class="t">17:02</div></div>
+        <div class="bub"><div class="w" style="color:#1565c0">Brian</div>idk anywhere in westlands<div class="t">17:06</div></div>
+        <div class="bub"><div class="w" style="color:#2e7d32">Kamau</div>saw a flyer for a rooftop thing, can't find it now 😅<div class="t">17:11</div></div>
+        <div class="bub"><div class="w" style="color:#6a1b9a">Achieng</div>needs to be halal pls. and not too pricey<div class="t">17:15</div></div>
+        <div class="bub me">I'll call that place… not picking up<div class="t">17:31</div></div>
+        <div class="bub"><div class="w" style="color:#1565c0">Brian</div>ok so are we going or not<div class="t">18:04</div></div>
+        <div class="bub"><div class="w" style="color:#c2185b">Wanjiru</div>lol I'll just stay in<div class="t">18:40</div></div>
+        <div style="position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(transparent,var(--wa-bg) 60%)"></div>
+        <div style="position:absolute;bottom:22px;left:0;right:0;text-align:center;font:700 16px 'Inter Tight';color:var(--red)">23 messages · 1h 38m · nobody went out</div>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>5</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">Why now</div>
+  <div class="h2" style="max-width:900px">Two things changed. Together they open the door.</div>
+  <div class="row" style="margin-top:40px;gap:22px">
+    <div class="tile col" style="padding:30px"><div class="big grad-t">$1–4</div><div class="h3" style="margin-top:16px">AI reads the city cheaply</div><p>Agents can now read a flyer, an event page or a ticket listing and turn it into a clean, dated listing for about $1–4 per 1,000 events [S]. One small team can keep a whole city's "tonight" fresh.</p></div>
+    <div class="tile col" style="padding:30px"><div class="big grad-t">WhatsApp</div><div class="h3" style="margin-top:16px">The big assistants can't book here</div><p>Google, ChatGPT and Perplexity book through reservation systems that barely exist in Nairobi. Here venues book by WhatsApp and everyone pays by M-Pesa.</p></div>
+    <div class="tile col" style="padding:30px"><div class="big grad-t">Local wins</div><div class="h3" style="margin-top:16px">So the winner is the freshest local hub</div><p>Not the smartest AI: the hub that is freshest, built for groups, and works through WhatsApp and M-Pesa the way people already go out.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>6</span></div>
+</section>
+
+<section class="page">
+  <div class="center">
+    <div class="eb">How Plansy solves it</div>
+    <div class="h2">Find it. Decide it. Do it. Share it.</div>
+    <div class="sub" style="max-width:880px;font-size:19px">One loop that turns "what are we doing tonight?" into a booked table, a smooth night and a review your friends trust, which feeds the next plan.</div>
+  </div>
+  <div class="row" style="gap:18px;margin-top:34px;justify-content:center">
+    <div class="tile col center" style="padding:20px 16px 18px"><img src="img/j/explore.jpg" class="phimg" style="height:250px;box-shadow:0 24px 44px rgba(0,0,0,.35)"><span class="pill" style="margin-top:14px">FIND</span><div class="h3" style="font-size:18px">An always-fresh hub</div><p class="sm">Every place and event, with its source and a "checked" date. Search, map, feeds, Ask Tilly.</p></div>
+    <div class="tile col center" style="padding:20px 16px 18px"><img src="img/j/plan-home.jpg" class="phimg" style="height:250px;box-shadow:0 24px 44px rgba(0,0,0,.35)"><span class="pill j" style="margin-top:14px">DECIDE</span><div class="h3" style="font-size:18px">One link to the crew</div><p class="sm">Friends tap once in their browser. Diets, allergies and budgets are hard limits.</p></div>
+    <div class="tile col center" style="padding:20px 16px 18px"><img src="img/j/booked.jpg" class="phimg" style="height:250px;box-shadow:0 24px 44px rgba(0,0,0,.35)"><span class="pill g" style="margin-top:14px">DO</span><div class="h3" style="font-size:18px">Tilly books &amp; runs it</div><p class="sm">Asks the venue on WhatsApp, confirms, reminds, splits the bill, checks you got home.</p></div>
+    <div class="tile col center" style="padding:20px 16px 18px"><img src="img/j/seen.jpg" class="phimg" style="height:250px;box-shadow:0 24px 44px rgba(0,0,0,.35)"><span class="pill o" style="margin-top:14px">SHARE</span><div class="h3" style="font-size:18px">Takes &amp; Seen</div><p class="sm">A one-tap or voice-note review next morning, shown to friends. Money never buys a rating.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>7</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">Who it's for</div>
+  <div class="h2">Built for the crew, not the individual.</div>
+  <div class="sub" style="font-size:19px;max-width:900px">Young professionals and students who go out in groups. Venues and organisers are the supply side, and they pay nothing (founder decision #37).</div>
+  <div class="row" style="gap:18px;margin-top:34px">
+    <div class="tile col"><img src="img/amani.jpg" style="width:60px;height:60px;border-radius:50%;object-fit:cover;margin-bottom:14px"><div class="h3">The organiser</div><p class="sm">Always the one who sorts it. Wants a plan out in a minute and a table confirmed without calling.</p></div>
+    <div class="tile col"><img src="img/wanjiru.jpg" style="width:60px;height:60px;border-radius:50%;object-fit:cover;margin-bottom:14px"><div class="h3">The friend</div><p class="sm">Will come if it's easy. One tap from a WhatsApp link, no app, no sign-up.</p></div>
+    <div class="tile col"><img src="img/achieng.jpg" style="width:60px;height:60px;border-radius:50%;object-fit:cover;margin-bottom:14px"><div class="h3">The one with needs</div><p class="sm">Halal, vegan, an allergy or a tight budget. Needs it respected quietly, every time.</p></div>
+    <div class="tile col"><img src="img/kamau.jpg" style="width:60px;height:60px;border-radius:50%;object-fit:cover;margin-bottom:14px"><div class="h3">The explorer</div><p class="sm">Wants what's new and trending tonight, and what friends actually liked.</p></div>
+    <div class="tile col" style="background:#1d1d1f"><div style="width:60px;height:60px;border-radius:50%;background:#2c2c2e;display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:14px">🏠</div><div class="h3" style="color:#f5f5f7">Venues &amp; organisers</div><p class="sm" style="color:#a1a1a6">Bookings by WhatsApp, a page they can claim with a code, events and posters. Free.</p></div>
+  </div>
+  <p class="sm" style="margin-top:18px">Personas are made up; portraits are stand-ins.</p>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>8</span></div>
+</section>
+
+<!-- ============ PART 2 THE APP ============ -->
+<section class="page black">
+  <div class="part">
+    <div class="no grad-t2">02</div>
+    <div class="h1" style="margin-top:10px">The app.</div>
+    <div class="sub" style="max-width:440px">Five tabs, one job each. Calm, native, few steps. iPhone, Android and the web.</div>
+  </div>
+  <div style="position:absolute;right:60px;top:110px;display:flex;gap:16px">
+    <img src="img/j/tonight.jpg" class="phimg" style="height:500px">
+    <img src="img/j/explore.jpg" class="phimg" style="height:500px;margin-top:60px">
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>9</span></div>
+</section>
+
+<section class="page">
+  <div class="center"><div class="eb">Five tabs</div><div class="h2 s">Today · Explore · Plans · Activity · Me</div></div>
+  <div class="row" style="gap:22px;justify-content:center;margin-top:30px">
+    <figure class="ph z3"><img src="img/j/tonight.jpg"><figcaption><b>Today</b>Your live plan, tonight near you, trending, friends' Takes, the 5pm drop</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/explore.jpg"><figcaption><b>Explore</b>Search, chips, filters, the map, Right Now, collections</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/plans.jpg"><figcaption><b>Plans</b>Your plans and crews, join with a code</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/activity.jpg"><figcaption><b>Activity</b>Votes, bookings, reminders, who owes, every held message</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/me.jpg"><figcaption><b>Me</b>Seen, saved, Takes, Stamps, privacy</figcaption></figure>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>10</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div style="width:330px">
+      <div class="eb">Getting started</div>
+      <div class="h2 s">In by phone. Personal in three taps.</div>
+      <p style="margin-top:16px">Browse without an account. Sign in with a phone number and a one-time code (Apple and Google under "More ways"). Then a three-tap start: who you are, what you love, where you go.</p>
+      <div style="margin-top:18px"><span class="pill">Guest browsing</span><span class="pill">Phone + code</span><span class="pill">Persona</span><span class="pill">Taste tiles</span><span class="pill">Low-data mode</span></div>
+    </div>
+    <div class="row" style="gap:18px">
+      <figure class="ph z3"><img src="img/j/welcome.jpg"><figcaption><b>Welcome</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/phone.jpg"><figcaption><b>Your number</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/persona.jpg"><figcaption><b>Your nights out</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/taste.jpg"><figcaption><b>What you love</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>11</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div class="row" style="gap:18px">
+      <figure class="ph z3"><img src="img/j/allergies.jpg"><figcaption><b>Allergies</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/diet.jpg"><figcaption><b>Diet &amp; faith</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/private-needs.jpg"><figcaption><b>Private needs</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/perm-location.jpg"><figcaption><b>Location, at first use</b></figcaption></figure>
+    </div>
+    <div style="width:330px">
+      <div class="eb">Needs that fit everyone</div>
+      <div class="h2 s">Respected quietly. Every plan.</div>
+      <p style="margin-top:16px">Allergies, diet and faith (halal, vegan, Jain, no pork, no alcohol…) are hard limits: a place that breaks one is never offered and can't win. A private budget cap filters without anyone seeing whose it is.</p>
+      <p style="margin-top:12px">Unknown allergen data is flagged "not confirmed", never hidden. Location and contacts are asked at first use, each on its own screen, as Kenya's Data Protection Act requires.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>12</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div style="width:310px">
+      <div class="eb">Today</div>
+      <div class="h2 s">A feed that's alive every time you open it.</div>
+      <p style="margin-top:16px">Under your live plan: tonight near you, trending in Nairobi with real buzz labels, this weekend, friends' Takes, new this week, and collections.</p>
+      <p style="margin-top:12px"><b>Tonight's drop:</b> at 5pm a wrapped card opens to one surprise pick and why Tilly chose it. <b>Buzz:</b> "why it's buzzing", with where the talk comes from.</p>
+    </div>
+    <div class="row" style="gap:18px">
+      <figure class="ph z2"><img src="img/j/tonight.jpg"><figcaption><b>Today</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/tonight-feed1.jpg"><figcaption><b>Trending</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/tonight-feed2.jpg"><figcaption><b>Weekend &amp; friends</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/drop.jpg"><figcaption><b>Tonight's drop</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/buzz.jpg"><figcaption><b>Why it's buzzing</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>13</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div class="row" style="gap:18px">
+      <figure class="ph z2"><img src="img/j/explore.jpg"><figcaption><b>Explore &amp; map</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/search.jpg"><figcaption><b>Search</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/filters.jpg"><figcaption><b>Filters</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/right-now.jpg"><figcaption><b>Right Now</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/weekend.jpg"><figcaption><b>This weekend</b></figcaption></figure>
+    </div>
+    <div style="width:300px">
+      <div class="eb">Explore</div>
+      <div class="h2 s">Find it fast.</div>
+      <p style="margin-top:16px">One search bar with one-tap chips (Open now, Under KES 2k, Live music). Filters for distance, price per head, diet, allergens, group size and bookable. A map with the same filters.</p>
+      <p style="margin-top:12px"><b>Right Now:</b> places open now that you can walk into within the hour. <b>This weekend:</b> everything on, day by day.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>14</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div style="width:300px">
+      <div class="eb">Places &amp; events</div>
+      <div class="h2 s">Everything you need to say yes.</div>
+      <p style="margin-top:16px">Photos, price per head, open now, travel time, and which friends went. Ratings by source, never blended: Friends, Plansy, and an outside rating, each labelled.</p>
+      <p style="margin-top:12px">Menus with "my allergies" flags. A freshness line on everything ("Checked 2 days ago"). One tap to pitch it to a plan, book, or get directions.</p>
+    </div>
+    <div class="row" style="gap:18px">
+      <figure class="ph z2"><img src="img/j/place.jpg"><figcaption><b>Place page</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/menu.jpg"><figcaption><b>Menu &amp; allergens</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/reviews.jpg"><figcaption><b>Ratings by source</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/event.jpg"><figcaption><b>Event</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/collection.jpg"><figcaption><b>Collection</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>15</span></div>
+</section>
+
+<section class="page black">
+  <div class="row" style="gap:40px;align-items:center;height:100%">
+    <div style="width:350px">
+      <div class="eb">Tilly, the AI concierge</div>
+      <div class="h2 s" style="color:#f5f5f7">Ask for anything. Get checked answers.</div>
+      <p style="margin-top:16px">"Rooftop for 6 on Friday, halal, under 2k." Tilly searches our hub first, then the live web, and answers with real cards: price, diet flags, "checked 5 days ago", and a "Plan this" button. Type, talk, or paste a poster or link.</p>
+      <p style="margin-top:12px">Tilly never names a place from memory and never guesses a fact. It runs on low-cost open-source models, so it stays free (decision #33). Free: 5 live web searches a day in the beta.</p>
+    </div>
+    <div class="row" style="gap:18px">
+      <figure class="ph z3"><img src="img/j/ask.jpg"><figcaption><b>Ask</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/tilly.jpg"><figcaption><b>Chat with Tilly</b></figcaption></figure>
+      <figure class="ph z3" style="position:relative"><span class="tag">LIVE BUILD</span><img src="img/real-03-ask-results.png" style="border-radius:26px;background:#fff;border:6px solid #1d1d1f;box-sizing:content-box;height:388px"><figcaption><b>Ask results</b>Working app</figcaption></figure>
+      <figure class="ph z3" style="position:relative"><span class="tag">LIVE BUILD</span><img src="img/real-12-voice-answer.png" style="border-radius:26px;background:#fff;border:6px solid #1d1d1f;box-sizing:content-box;height:388px"><figcaption><b>Ask by voice</b>Working app</figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>16</span></div>
+</section>
+
+<!-- ============ PART 3 PLANS & WHATSAPP ============ -->
+<section class="page black">
+  <div class="part" style="width:620px">
+    <div class="no grad-t2">03</div>
+    <div class="h1" style="margin-top:10px">Plans &amp; WhatsApp.</div>
+    <div class="sub">From "what are we doing tonight?" to a confirmed table, without leaving the crew's own WhatsApp group.</div>
+  </div>
+  <div style="position:absolute;right:70px;top:84px"><img src="img/j/whatsapp.jpg" class="phimg" style="height:560px;box-shadow:0 24px 44px rgba(0,0,0,.35)"></div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>17</span></div>
+</section>
+
+<section class="page">
+  <div class="center">
+    <div class="eb">How quickly a crew decides</div>
+    <div class="h2">Seconds to start. One tap to answer.</div>
+  </div>
+  <div class="row" style="gap:18px;margin-top:36px">
+    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">3</div><div class="h3" style="margin-top:10px">taps for an existing crew</div><p class="sm">Crews → "+ Plan" → Share. "Same as last time" fills what, when and the options.</p></div>
+    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">4</div><div class="h3" style="margin-top:10px">steps for a new plan</div><p class="sm">What and when · options or "Let Tilly pick" · share one message · book.</p></div>
+    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">1</div><div class="h3" style="margin-top:10px">tap for each friend</div><p class="sm">"I'm in, B works" from the link. The only other button: "Can't make it".</p></div>
+    <div class="tile col center" style="padding:28px 18px"><div class="big grad-t" style="font-size:60px">0</div><div class="h3" style="margin-top:10px">installs needed</div><p class="sm">The vote page opens in any browser and loads in under 300 KB.</p></div>
+    <div class="tile col center" style="padding:28px 18px;background:#000"><div class="big grad-t2" style="font-size:60px">36m</div><div class="h3" style="margin-top:10px;color:#f5f5f7">question to table</div><p class="sm">Our demo target for a Friday: 5:02pm idea, 5:38pm venue confirms [A].</p></div>
+  </div>
+  <p class="sm c" style="margin-top:26px">Tap and step counts are from the group-decision spec (docs/product/04, Simple mode, decision 36). Timings are targets, to be measured in the paper pilot from 11 Dec.</p>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>18</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">Two ways to start</div>
+  <div class="h2 s">An existing crew, or a brand-new group.</div>
+  <div class="row" style="gap:26px;margin-top:26px">
+    <div class="tile col" style="padding:22px 24px">
+      <div class="row" style="gap:20px;align-items:flex-start">
+        <div style="flex:1">
+          <span class="pill j">EXISTING CREW · ~3 TAPS</span>
+          <div class="h3" style="margin-top:8px">Your Friday crew, again</div>
+          <div class="li"><span class="num">1</span><p><b>Plans → Crews → + Plan.</b> The crew is already there with its favourites and "try next" memory.</p></div>
+          <div class="li"><span class="num">2</span><p><b>"Same as last time"</b> fills what, when and three fresh options (last winner is not the leader).</p></div>
+          <div class="li"><span class="num">3</span><p><b>Share.</b> Or use the crew's own stable link, already pinned in the group.</p></div>
+          <p class="sm">Even faster: "Repeat this plan", or the weekly prompt at 18:00 the day before the crew's usual day.</p>
+        </div>
+        <figure class="ph z3"><img src="img/j/crews.jpg"></figure>
+      </div>
+    </div>
+    <div class="tile col" style="padding:22px 24px">
+      <div class="row" style="gap:20px;align-items:flex-start">
+        <div style="flex:1">
+          <span class="pill">NEW GROUP · 4 STEPS</span>
+          <div class="h3" style="margin-top:8px">Anyone, any occasion</div>
+          <div class="li"><span class="num">1</span><p><b>What and when.</b> Dinner, drinks, brunch, night out, birthday… and a day and time.</p></div>
+          <div class="li"><span class="num">2</span><p><b>Options.</b> Keep Tilly's 3 that fit everyone, pick 2–3, paste a Maps or Instagram link, or "Let Tilly pick".</p></div>
+          <div class="li"><span class="num">3</span><p><b>Invite.</b> WhatsApp link, recent people, or a 6-letter code.</p></div>
+          <div class="li"><span class="num">4</span><p><b>Book</b> once it's decided.</p></div>
+        </div>
+        <figure class="ph z3"><img src="img/j/new-plan.jpg"></figure>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>19</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">The WhatsApp flow, step by step</div>
+  <div class="h2 s">It all happens in the chat you already use.</div>
+  <div class="row" style="gap:20px;margin-top:22px;align-items:flex-start">
+    <div style="width:290px">
+      <div class="wa" style="height:490px;padding-top:16px">
+        <div class="hd"><div class="av">🍻</div><div><b style="font-size:14px">Friday crew</b><div style="font-size:11px;color:#777">Wanjiru, Brian, Kamau, Achieng, You</div></div></div>
+        <div class="bub me" style="max-width:92%"><div class="card-link"><div class="im" style="background-image:url(img/saffron.jpg)"></div><div class="tx"><b>Dinner, Friday 8pm</b>plansy.app/fri-dinner</div></div>Amani started a plan: Dinner, Fri 8pm. A, B or C? Tap to say you're in 👆<div class="t">17:04 ✓✓</div></div>
+        <div class="bub"><div class="w" style="color:#c2185b">Wanjiru</div>done ✅ B for me<div class="t">17:06</div></div>
+        <div class="bub"><div class="w" style="color:#1565c0">Brian</div>in!<div class="t">17:09</div></div>
+        <div class="bub me" style="max-width:92%"><div class="card-link"><div class="im" style="background-image:url(img/lantern.jpg)"></div><div class="tx"><b>It's on · Saffron Yard</b>Fri 8pm · table for 5 · booked</div></div>We're going 🎉 Reminder comes Thursday 6pm.<div class="t">17:38 ✓✓</div></div>
+      </div>
+    </div>
+    <div style="flex:1">
+      <div class="li"><span class="num">1</span><div><b style="font-size:15px">The organiser shares one message</b><p class="sm">From the app or from Tilly on WhatsApp: a rich link card goes into the crew's own group. "Picks close at 6pm."</p></div></div>
+      <div class="li"><span class="num">2</span><div><b style="font-size:15px">Friends tap the link</b><p class="sm">A light page opens in the browser: the options, the time, "Wanjiru + 3". One tap: "I'm in, B works". A first name, no code, no install.</p></div></div>
+      <div class="li"><span class="num">3</span><div><b style="font-size:15px">Votes land live</b><p class="sm">The organiser watches the Huddle fill. Late friends just tap "I'm in" on the leader.</p></div></div>
+      <div class="li"><span class="num">4</span><div><b style="font-size:15px">Picks close, "It's on"</b><p class="sm">Most picks wins at the cutoff. The organiser posts the "It's on" card back to the group in one tap, or the app sends it to friends who opted in.</p></div></div>
+      <div class="li"><span class="num">5</span><div><b style="font-size:15px">Optional: updates on WhatsApp</b><p class="sm">After "I'm in", "Get updates on WhatsApp" opens a chat with the Plansy number. The friend starts it, so it's their opt-in.</p></div></div>
+    </div>
+    <figure class="ph z4"><img src="img/j/guest.jpg"><figcaption><b>The link, in the browser</b></figcaption></figure>
+    <figure class="ph z4"><img src="img/j/guest-done.jpg"><figcaption><b>You're in</b></figcaption></figure>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>20</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:44px;align-items:center;height:100%">
+    <figure class="ph z5"><img src="img/j/whatsapp.jpg"><figcaption><b>Tilly in a 1:1 WhatsApp chat</b>Prototype v2</figcaption></figure>
+    <div style="flex:1">
+      <div class="eb">Plan from WhatsApp itself</div>
+      <div class="h2 s">One message to Tilly starts the whole plan.</div>
+      <p style="margin-top:14px">The organiser can skip the app: message Plansy's verified number "dinner friday 8pm, 5 of us, westlands". Tilly replies with the plan link card and a <b>Forward to group</b> button. Later it sends the reminder with Directions and Running late.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px">
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:15px">✋ Tilly is not in your group</div><p class="sm">Meta doesn't let a business number join a group people made, and people don't want a bot reading their chat. So Tilly helps the organiser from the side; the friends' chat stays theirs.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:15px">🔒 A narrow service</div><p class="sm">Plans, votes, bookings and posters only. Every reply is fixed copy or an approved template. "Reply STOP to end". Free in the beta, with caps.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:15px">📨 Forward to Tilly</div><p class="sm">Forward an event poster or a link and Tilly reads it into a listing or a plan option.</p></div>
+        <div class="tile" style="padding:16px 18px"><div class="h3" style="font-size:15px">👥 Plan groups (later)</div><p class="sm">A Plansy-made group for one plan, each friend joins by their own yes, closes 48h after. Tested by hand in March first.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>21</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div style="width:350px">
+      <div class="eb">How the decision is made</div>
+      <div class="h2 s">Simple by default. A full vote when you want it.</div>
+      <table style="margin-top:18px">
+        <tr><th></th><th>Simple mode</th><th>The Huddle</th></tr>
+        <tr><td>Options</td><td>2 or 3</td><td>Up to 6</td></tr>
+        <tr><td>Friend</td><td>1 tap pick</td><td>In / Maybe / Pass, or swipe</td></tr>
+        <tr><td>Extras</td><td>None</td><td>Suggest a place, Can't, time slots</td></tr>
+        <tr><td>Winner</td><td colspan="2">Most picks at the cutoff. Tie: the organiser's pick, then the best fit for everyone.</td></tr>
+      </table>
+      <p class="sm" style="margin-top:12px">Places that break anyone's limit never appear. "Just pick" lets the organiser decide at any time; the card always shows the vote. "We decided in the chat" locks it too.</p>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/plan-options.jpg"><figcaption><b>Options</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/huddle.jpg"><figcaption><b>The Huddle</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/vote-list.jpg"><figcaption><b>Vote list</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/deciding.jpg"><figcaption><b>Deciding…</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>22</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">The clock</div>
+  <div class="h2 s">A plan made at 4pm for an 8pm table.</div>
+  <div class="sub" style="font-size:18px">Every timer has a fixed rule, so nobody has to chase. From the worked example in plan/12, timers K1 to K24.</div>
+  <div class="tl" style="height:250px;margin:44px 40px 0">
+    <div class="bar"></div>
+    <div class="pt" style="left:0%"><div class="tm">4:00</div><div class="dt"></div><div class="lb"><b>Shared</b>Link goes into the group</div></div>
+    <div class="pt" style="left:12.5%"><div class="tm">5:00</div><div class="dt"></div><div class="lb"><b>Suggestions close</b>30 min before cutoff</div></div>
+    <div class="pt" style="left:25%"><div class="tm">5:30</div><div class="dt" style="border-color:var(--jac)"></div><div class="lb"><b>Cutoff</b>"Lock on Saffron Yard?"</div></div>
+    <div class="pt" style="left:37.5%"><div class="tm">5:45</div><div class="dt"></div><div class="lb"><b>Auto-lock</b>on the leader if the organiser is quiet</div></div>
+    <div class="pt" style="left:50%"><div class="tm">6:00</div><div class="dt"></div><div class="lb"><b>Booking window</b>last new request to a venue (2h rule)</div></div>
+    <div class="pt" style="left:65%"><div class="tm">7:15</div><div class="dt"></div><div class="lb"><b>Leave now</b>45 min before, with traffic</div></div>
+    <div class="pt" style="left:80%"><div class="tm">8:00</div><div class="dt" style="border-color:var(--green)"></div><div class="lb"><b>We're here</b>check-in on the reminder</div></div>
+    <div class="pt" style="left:100%"><div class="tm">10:00</div><div class="dt"></div><div class="lb"><b>Next morning</b>"How was it?" Take nudge</div></div>
+  </div>
+  <div class="row" style="gap:16px;margin-top:-30px">
+    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Same-day cutoff:</b> 2h30 before the time, or 2h after creating, whichever is earlier; never under 20 min.</p></div>
+    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Early agreement:</b> 2+ In on the leader, nobody passed, most of the group in: "Lock now?"</p></div>
+    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Hold a table:</b> ask the venue to hold until 5:50 while the vote runs.</p></div>
+    <div class="tile col" style="padding:14px 18px"><p class="sm"><b style="color:var(--ink)">Booked a day ahead:</b> cutoff is 12:00 on the day.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>23</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/its-on.jpg"><figcaption><b>It's on</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/booking.jpg"><figcaption><b>Check &amp; send</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/booking-tracker.jpg"><figcaption><b>Tracker</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/booked.jpg"><figcaption><b>Booked</b></figcaption></figure>
+    </div>
+    <div style="width:340px">
+      <div class="eb">Booking</div>
+      <div class="h2 s">Tilly books the table on WhatsApp.</div>
+      <p style="margin-top:14px">Most Nairobi venues book by WhatsApp. After the organiser's tap on a sheet showing the exact message, Tilly asks the venue: "Hello, this is Plansy's booking assistant (an AI), booking for our customer Amani…"</p>
+      <table style="margin-top:14px">
+        <tr><td>Tilly books</td><td>Sent, seen, confirmed, with a tracker. Chased at 20 min on peak nights, "no reply" at 45 min, then the next place in one tap.</td></tr>
+        <tr><td>Message yourself</td><td>Opens your WhatsApp with the request written.</td></tr>
+        <tr><td>Call</td><td>One tap, the script on screen.</td></tr>
+        <tr><td>Walk in</td><td>Walk-in places that fit the group.</td></tr>
+      </table>
+      <p class="sm" style="margin-top:10px">Replies are read by rules first; a "confirmed" is never taken from a weak read. Nothing is charged.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>24</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div style="width:360px">
+      <div class="eb">When things change</div>
+      <div class="h2 s">Plans change. The plan keeps up.</div>
+      <table style="margin-top:16px">
+        <tr><td>Venue says no</td><td>Another time at the same place, or the next place, one tap.</td></tr>
+        <tr><td>Can't make it</td><td>Always available. Picks and votes come off.</td></tr>
+        <tr><td>Ask for another place</td><td>Twice per plan; organiser keeps, swaps, or runs a 20-min quick re-pick.</td></tr>
+        <tr><td>Organiser goes quiet</td><td>A friend is asked "Can you help book?" and becomes co-organiser.</td></tr>
+        <tr><td>Time doesn't suit</td><td>"A different time" and the organiser can move it, with the venue asked first.</td></tr>
+        <tr><td>Same crew every week</td><td>"Repeat this plan": fresh picks, same crew.</td></tr>
+      </table>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/availability.jpg"><figcaption><b>Can you make it?</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/re-plan.jpg"><figcaption><b>Change of plan</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/plan-chat.jpg"><figcaption><b>Plan chat</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/invite.jpg"><figcaption><b>Invite more</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>25</span></div>
+</section>
+
+<section class="page">
+  <div class="center"><div class="eb">Crews</div><div class="h2 s">The people you go out with, remembered.</div><div class="sub" style="font-size:18px;max-width:880px">A crew keeps its favourites, the places it wants to try next, a monthly board, and one stable link. Plan with them again in seconds.</div></div>
+  <div class="row" style="gap:22px;justify-content:center;margin-top:28px">
+    <figure class="ph z3"><img src="img/j/crews.jpg"><figcaption><b>Crew page</b>Favourites, "try next"</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/crew-board.jpg"><figcaption><b>Crew board</b>This month's leaders</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/code.jpg"><figcaption><b>Join with a code</b>6 letters</figcaption></figure>
+    <figure class="ph z3"><img src="img/j/huddle-android.jpg"><figcaption><b>On Android</b>Swipe In / Maybe / Pass</figcaption></figure>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>26</span></div>
+</section>
+
+<!-- ============ PART 4 NIGHT & AFTER ============ -->
+<section class="page black">
+  <div class="part">
+    <div class="no grad-t2">04</div>
+    <div class="h1" style="margin-top:10px">The night &amp; after.</div>
+    <div class="sub" style="max-width:440px">The night runs itself. The next morning, friends tell friends.</div>
+  </div>
+  <div style="position:absolute;right:60px;top:110px;display:flex;gap:16px">
+    <img src="img/j/night.jpg" class="phimg" style="height:500px">
+    <img src="img/j/take.jpg" class="phimg" style="height:500px;margin-top:60px">
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>27</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div style="width:320px">
+      <div class="eb">On the night</div>
+      <div class="h2 s">Everything for tonight, on one card.</div>
+      <p style="margin-top:14px">The day-before reminder, "leave now" 45 minutes before with traffic, directions, "we're here", running late in one tap, share my plan with a trusted contact, a ride link, and a "home safe?" check. The plan card works offline.</p>
+      <p style="margin-top:12px"><b>Square up:</b> split evenly, by item or custom, with "I paid" ticks. M-Pesa STK Push comes later through a licensed partner. Plansy never holds money.</p>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/night.jpg"><figcaption><b>Tonight's plan</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/running-late.jpg"><figcaption><b>Running late</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/home-safe.jpg"><figcaption><b>Home safe?</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/square-up.jpg"><figcaption><b>Square up</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>28</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/take.jpg"><figcaption><b>Your Take</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/take-voice.jpg"><figcaption><b>By voice note</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/reactions.jpg"><figcaption><b>Reactions</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/seen.jpg"><figcaption><b>Seen</b></figcaption></figure>
+    </div>
+    <div style="width:330px">
+      <div class="eb">Takes &amp; Seen</div>
+      <div class="h2 s">Reviews from people you know.</div>
+      <p style="margin-top:14px">Next morning, "How was it?" One screen: stars, four criteria for the type of place (Food, Service, Vibe, Value), tags, or a 60-second voice note in English, Swahili or Sheng that Tilly tidies into text.</p>
+      <p style="margin-top:12px"><b>Seen</b> shows where friends actually went. Verified visits, trust-weighted, one Take per place per 30 days, venues reply once. No paid reviews, ever.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>29</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div style="width:320px">
+      <div class="eb">Play</div>
+      <div class="h2 s">Rewarding to come back to.</div>
+      <p style="margin-top:14px">Crew streaks, Stamps for places you've been, monthly challenges, levels and a crew leaderboard, with smooth motion and haptics on every key moment (decision #43).</p>
+      <p style="margin-top:12px"><b>Guardrails:</b> buzz and counts only from real data, no fake scarcity, no money mechanics, at most 1 alert a day and 5 a week, quiet hours 23:00–09:00.</p>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/streak.jpg"><figcaption><b>Streak</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/stamp-earned.jpg"><figcaption><b>Stamp earned</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/challenges.jpg"><figcaption><b>Challenges</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/level.jpg"><figcaption><b>Level</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>30</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div class="row" style="gap:16px">
+      <figure class="ph z3"><img src="img/j/party-new.jpg"><figcaption><b>Host a party</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/party-host.jpg"><figcaption><b>Host view</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/party-guest.jpg"><figcaption><b>Guest RSVP</b></figcaption></figure>
+      <figure class="ph z3"><img src="img/j/submit-event.jpg"><figcaption><b>Send us an event</b></figcaption></figure>
+    </div>
+    <div style="width:320px">
+      <div class="eb">Parties &amp; events</div>
+      <div class="h2 s">Your own party, and the city's.</div>
+      <p style="margin-top:14px">A private party page with an invite link: guests RSVP without the app, the address stays hidden until they do, and 18+ events ask for an age.</p>
+      <p style="margin-top:12px">Anyone can send in an event: a poster photo, a ticket link or a forwarded invite. Tilly reads it into the details; a person on our team checks it before it's listed.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>31</span></div>
+</section>
+
+<section class="page">
+  <div class="row" style="gap:36px;align-items:center;height:100%">
+    <div style="width:310px">
+      <div class="eb">Me &amp; privacy</div>
+      <div class="h2 s">Your profile. Your rules.</div>
+      <p style="margin-top:14px">Saved places and lists, your Takes and Stamps, and who can see your visits, plans and Takes. Per-type notification switches. Report a problem on any place.</p>
+      <p style="margin-top:12px">Download, correct or delete your data at any time. Small plans say plainly they're not anonymous. Nobody sees anyone else's private needs.</p>
+    </div>
+    <div class="row" style="gap:16px">
+      <figure class="ph z2"><img src="img/j/profile.jpg"><figcaption><b>Profile</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/saves.jpg"><figcaption><b>Saved</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/privacy.jpg"><figcaption><b>Privacy</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/notif-settings.jpg"><figcaption><b>Notifications</b></figcaption></figure>
+      <figure class="ph z2"><img src="img/j/report.jpg"><figcaption><b>Report a problem</b></figcaption></figure>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>32</span></div>
+</section>
+
+<section class="page soft">
+  <div class="center"><div class="eb">Every device</div><div class="h2 s">iPhone, Android, the web, and WhatsApp.</div></div>
+  <div class="row" style="gap:30px;align-items:flex-end;margin-top:30px;justify-content:center">
+    <figure class="ph z3"><img src="img/j/tonight-android.jpg"><figcaption><b>Android</b>Material, same flows</figcaption></figure>
+    <div class="desk" style="width:560px"><img src="img/j/web-home.jpg"><p class="sm c" style="margin-top:12px"><b style="color:var(--ink)">The web app</b> · full app, plus place and event pages search engines can read</p></div>
+    <figure class="ph z3"><img src="img/j/place-android.jpg"><figcaption><b>Place on Android</b></figcaption></figure>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>33</span></div>
+</section>
+
+<!-- ============ PART 5 ENGINE ============ -->
+<section class="page black">
+  <div class="part">
+    <div class="no grad-t2">05</div>
+    <div class="h1" style="margin-top:10px">The engine.</div>
+    <div class="sub" style="max-width:760px">Crawlers that keep the city fresh every night, a team that checks what they find, and AI that costs almost nothing.</div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>34</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">The data engine</div>
+  <div class="h2 s">How the city stays fresh, every night.</div>
+  <div class="sub" style="font-size:18px;max-width:1000px">The discovery pipeline reads places and events from public sources, turns each into one clean record, merges duplicates, scores how sure we are, and decides: publish, send to a person, or reject.</div>
+  <div class="soft" style="border-radius:24px;padding:26px 24px;margin-top:26px">
+    <div style="display:flex;align-items:center;gap:8px;justify-content:center">
+      <div class="node" style="width:148px;background:#eef3ff">Sources<small>open data, feeds, ticket sites, official APIs, what people send</small></div><span class="arr">›</span>
+      <div class="node" style="width:140px">Polite reader<small>robots.txt, one request per host, no login, no cookies</small></div><span class="arr">›</span>
+      <div class="node" style="width:136px">Change check<small>sitemap date, ETag, text hash. Unchanged stops here</small></div><span class="arr">›</span>
+      <div class="node" style="width:128px">Rules first<small>iCal, schema.org, per-site parsers</small></div><span class="arr">›</span>
+      <div class="node" style="width:136px">AI only if needed<small>pre-filter, then a small open model at night</small></div><span class="arr">›</span>
+      <div class="node" style="width:136px">Match &amp; score<small>merge duplicates, confidence, source reliability</small></div>
+    </div>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:18px">
+      <div class="node" style="width:220px;background:#e3f5ea">Publish<small>live with its source and "checked" date</small></div>
+      <div class="node" style="width:220px;background:#fdf0e1">Human queue<small>ops console: approve, edit, merge, reject</small></div>
+      <div class="node" style="width:220px;background:#fde8ea">Reject<small>and learn the source's reliability</small></div>
+    </div>
+  </div>
+  <div class="row" style="gap:14px;margin-top:22px">
+    <div class="tile col" style="padding:14px 18px"><div class="h3" style="font-size:15px">Re-checks</div><p class="sm">Soonest events first: cancelled, sold out, moved, closed. Top 300 places weekly.</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="h3" style="font-size:15px">Takedowns in 24h</div><p class="sm">By domain, URL, venue or organiser. A kill switch purges a whole source.</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="h3" style="font-size:15px">No personal data</div><p class="sm">A scan proves nothing personal is stored. The crawler can't read users or plans.</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="h3" style="font-size:15px">Zero spend</div><p class="sm">Every money cap is zero by default; a priced call is refused in code.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>35</span></div>
+</section>
+
+<section class="page black">
+  <div class="eb">Crawlers &amp; schedule</div>
+  <div class="h2 s" style="color:#f5f5f7">A day in the life of the crawler.</div>
+  <div class="sub" style="font-size:18px">It runs on our own server. Feeds answer "not changed" most of the time. Open data is free. That's why it costs nothing today.</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:34px">
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">00:00–06:00</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">The night crawl</div><p class="sm">Each due source once: at most 300 fetches and 45 minutes.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">06:00</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Night report</div><p class="sm">Found, published, queued, errors, cost.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">07:00–22:00</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Day pass, every 3h</div><p class="sm">Feeds only. An unchanged feed costs one small request.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">22:00–06:00</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Night model</div><p class="sm">A small open model on our server reads pages with no markup.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">Every 15 min</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Heartbeat</div><p class="sm">Due re-checks, the live writer, monitoring, alerts.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">Hourly</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Buzz &amp; trending</div><p class="sm">Real popularity, weather, trending.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">90%</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Coverage target</div><p class="sm">Of the city's events in the app, and of listings checked on time.</p></div>
+    <div class="tile"><div class="big grad-t2" style="font-size:28px">$0</div><div class="h3" style="font-size:15px;margin-top:10px;color:#f5f5f7">Running cost today</div><p class="sm">Our own server, rules and markup first, free open data.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark-mono-white.svg"><span>36</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">Every source, and its status</div>
+  <div class="h2 s">What we read, how, and what we never touch.</div>
+  <div class="row" style="gap:26px;margin-top:18px">
+    <div style="flex:1.65">
+      <table>
+        <tr><th>Source</th><th>What we take</th><th>How</th><th>Status</th></tr>
+        <tr><td>Overture Maps</td><td>57,837 Nairobi places</td><td>Open-licence download</td><td><span class="pill g">On</span></td></tr>
+        <tr><td>OpenStreetMap</td><td>Places, hours, matched to Overture</td><td>Open data, every 8 days</td><td><span class="pill g">On</span></td></tr>
+        <tr><td>Luma Nairobi</td><td>Events</td><td>Public feed</td><td><span class="pill g">On</span><span class="pill o">terms check</span></td></tr>
+        <tr><td>iCal, RSS, schema.org</td><td>Venue and organiser events</td><td>Feed and markup readers</td><td><span class="pill g">Built</span></td></tr>
+        <tr><td>Ticketsasa, Mookh, Quicket</td><td>Ticketed events, prices</td><td>Per-site readers</td><td><span class="pill k">Built, off</span></td></tr>
+        <tr><td>Instagram, Facebook, TikTok</td><td>Named business accounts' posts</td><td>Official APIs only</td><td><span class="pill k">Built, off</span><span class="pill o">Meta review</span></td></tr>
+        <tr><td>Submissions &amp; posters</td><td>Forms, links, flyers</td><td>App and WhatsApp; a person checks</td><td><span class="pill g">On</span></td></tr>
+        <tr><td>Venue claims &amp; Takes</td><td>Owner facts, our reviews</td><td>Our own product</td><td><span class="pill g">On</span></td></tr>
+        <tr><td>Data vendor (Apify-type)</td><td>Google Maps places and reviews</td><td>Files the founder buys</td><td><span class="pill k">Built, off</span><span class="pill o">10 Jan test</span></td></tr>
+      </table>
+      <p class="sm" style="margin-top:10px">About 100 Nairobi sites and accounts are named in the build plan: 68 feed seeds, about 71 things to do, 16 business-event sources, 49 recurring events.</p>
+    </div>
+    <div style="flex:1">
+      <div class="tile" style="background:#fff4f5;margin-bottom:14px"><div class="h3" style="font-size:16px;color:var(--red)">Never read, refused in code</div><p class="sm">Facebook, Instagram and TikTok pages, X, Google Maps, Eventbrite, Meetup, Hustlesasa. A test tries each one and must be refused.</p></div>
+      <div class="tile"><div class="h3" style="font-size:16px">Crawler rules</div><p class="sm" style="line-height:1.85">✓ Obeys robots.txt (RFC 9309)<br>✓ Honest user agent and rate<br>✓ Logged out only, stops at any wall<br>✓ Stores facts and links, credits sources<br>✗ Never gets round bot checks or CAPTCHAs<br>✗ Never scrapes Google reviews</p></div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>37</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">The ops console</div>
+  <div class="h2 s">A small team checks what the crawlers find.</div>
+  <div class="row" style="gap:24px;margin-top:22px">
+    <div class="col"><div class="desk"><img src="img/j/admin-queue.jpg"></div><p class="sm" style="margin-top:12px"><b style="color:var(--ink)">Verification queue.</b> The source beside what was extracted, a confidence per field, one-key approve, edit, merge or reject. Each decision trains the source's reliability.</p></div>
+    <div class="col"><div class="desk"><img src="img/j/admin-desk.jpg"></div><p class="sm" style="margin-top:12px"><b style="color:var(--ink)">Bookings desk.</b> In the pilot, people stand in for the booking agent Thursday to Sunday, 10:00–21:00, and type venue replies in.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>38</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">Signals people can trust</div>
+  <div class="h2 s">Trending, "good for", and ratings by source.</div>
+  <div class="row" style="gap:18px;margin-top:26px">
+    <div class="tile col"><div class="h3">Buzz &amp; trending</div><p class="sm">Real popularity from lawful signals: views, saves, plans, "selling fast", ticket and poster sightings. Hourly. Never fake scarcity.</p></div>
+    <div class="tile col"><div class="h3">Good for</div><p class="sm">Ten tags (date night, big group, live music, work drinks…), each with evidence a person can open. Rules write the reasons, not a model.</p></div>
+    <div class="tile col"><div class="h3">Ratings by source</div><p class="sm">Friends' Takes, plus one outside rating, labelled and never blended. Or "See on Google Maps / TripAdvisor" links.</p></div>
+    <div class="tile col"><div class="h3">Trust score</div><p class="sm">Takes weighted by account age, verified visits, helpful marks and report history. 5 a day, 1 per place per 30 days.</p></div>
+  </div>
+  <div class="row" style="gap:24px;margin-top:22px">
+    <div class="col"><div class="desk"><img src="img/j/admin-sources.jpg" style="height:250px;object-fit:cover;object-position:top"></div><p class="sm" style="margin-top:10px"><b style="color:var(--ink)">Sources &amp; switches:</b> every source with its health, caps and a pause or purge switch.</p></div>
+    <div class="col"><div class="desk"><img src="img/j/admin-takedowns.jpg" style="height:250px;object-fit:cover;object-position:top"></div><p class="sm" style="margin-top:10px"><b style="color:var(--ink)">Takedowns:</b> any venue, promoter or creator can ask; done within 24 hours.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>39</span></div>
+</section>
+
+<section class="page soft">
+  <div class="row" style="gap:40px">
+    <div style="flex:1.05">
+      <div class="eb">How the AI stays cheap</div>
+      <div class="h2 s">Each request climbs only as far as it must.</div>
+      <p style="margin-top:12px">Open-source models by default (decision #33). Rules and stored data answer most questions for $0. A big model is never in the hot path.</p>
+      <div style="display:flex;flex-direction:column;gap:9px;margin-top:20px">
+        <div class="tile" style="padding:12px 18px;display:flex;justify-content:space-between"><span><b>a · Rules &amp; stored data</b> <span class="sm">no model</span></span><b style="color:var(--green)">$0</b></div>
+        <div class="tile" style="padding:12px 18px;display:flex;justify-content:space-between;margin-right:40px"><span><b>b · Cached, worked out at night</b></span><b style="color:var(--green)">$0</b></div>
+        <div class="tile" style="padding:12px 18px;display:flex;justify-content:space-between;margin-right:80px"><span><b>c · Small open model, own server</b></span><b style="color:var(--green)">$0</b></div>
+        <div class="tile" style="padding:12px 18px;display:flex;justify-content:space-between;margin-right:120px"><span><b>d · Cheapest hosted open model</b></span><b style="color:var(--blue)">¢</b></div>
+        <div class="tile" style="padding:12px 18px;margin-right:160px;background:#fff4f5"><b style="color:var(--red)">Never · a big model in the hot path</b></div>
+      </div>
+    </div>
+    <div style="flex:1">
+      <div class="h3" style="margin-top:40px">AI and crawling cost a month, by monthly users</div>
+      <p class="sm">Build plan estimates, 3 Dec 2026 [C][E]</p>
+      <svg viewBox="0 0 520 330" width="100%" style="margin-top:10px" role="img" aria-label="$3 at 1,000 users, $47 at 10,000, $350 at 100,000">
+        <g font-family="Inter" font-size="12" fill="#86868b">
+          <line x1="40" y1="270" x2="510" y2="270" stroke="#d2d2d7"/><line x1="40" y1="180" x2="510" y2="180" stroke="#e8e8ed"/><line x1="40" y1="90" x2="510" y2="90" stroke="#e8e8ed"/>
+          <text x="32" y="274" text-anchor="end">$0</text><text x="32" y="184" text-anchor="end">$150</text><text x="32" y="94" text-anchor="end">$300</text>
+        </g>
+        <rect x="95" y="266" width="80" height="4" rx="2" fill="#2457F5"/>
+        <path d="M235 270 V246 a4 4 0 0 1 4 -4 H311 a4 4 0 0 1 4 4 V270Z" fill="#2457F5"/>
+        <path d="M375 270 V64 a4 4 0 0 1 4 -4 H451 a4 4 0 0 1 4 4 V270Z" fill="#2457F5"/>
+        <g font-family="Inter Tight" font-weight="700" font-size="22" fill="#1d1d1f" text-anchor="middle"><text x="135" y="254">$3</text><text x="275" y="232">$47</text><text x="415" y="50">$350</text></g>
+        <g font-family="Inter" font-size="13" fill="#424245" text-anchor="middle"><text x="135" y="294">1,000 users</text><text x="275" y="294">10,000 users</text><text x="415" y="294">100,000 users</text></g>
+      </svg>
+      <p class="sm">Tilly stays free to users: under half a US cent per active user a month at 100,000 users.</p>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>40</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">Under the hood</div>
+  <div class="h2 s">One codebase. Five apps. Nine services.</div>
+  <div class="row" style="gap:18px;margin-top:24px;align-items:stretch">
+    <div style="width:250px;display:flex;flex-direction:column;gap:9px">
+      <div class="sm" style="font-weight:600">People use</div>
+      <div class="node" style="text-align:left">Mobile app<small>Expo + React Native · iOS and Android</small></div>
+      <div class="node" style="text-align:left">Web app &amp; guest page<small>Next.js · consumer, vote link, venue pages</small></div>
+      <div class="node" style="text-align:left">Ops console<small>Next.js · queue, moderation, desk, costs</small></div>
+      <div class="node" style="text-align:left">Website<small>Astro · marketing, venues, takedowns</small></div>
+      <div class="node" style="text-align:left;background:#e9fbef">WhatsApp<small>Meta Cloud API · plans, votes, bookings</small></div>
+    </div>
+    <div style="display:flex;align-items:center" class="arr">⇄</div>
+    <div style="width:250px;display:flex;flex-direction:column;gap:12px;justify-content:center">
+      <div class="node" style="background:var(--blue);color:#fff;padding:22px">API<small style="color:#dce6ff">TypeScript · Hono · holds the group engine and agent rules, so each rule lives in one place</small></div>
+      <div class="node" style="background:#1d1d1f;color:#fff;padding:22px">Postgres (Supabase)<small style="color:#a1a1a6">PostGIS, pgvector, full text, Auth, Storage, Realtime · row-level security</small></div>
+    </div>
+    <div style="display:flex;align-items:center" class="arr">⇄</div>
+    <div style="flex:1">
+      <div class="sm" style="font-weight:600;margin-bottom:9px">Services</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+        <div class="node" style="text-align:left">discovery<small>nightly crawl, score, queue</small></div>
+        <div class="node" style="text-align:left">ingest<small>Overture and OSM places</small></div>
+        <div class="node" style="text-align:left">agents<small>Tilly: finder, booking, plan, review</small></div>
+        <div class="node" style="text-align:left">whatsapp<small>gateway and templates</small></div>
+        <div class="node" style="text-align:left">notify<small>push, WhatsApp, caps, quiet hours</small></div>
+        <div class="node" style="text-align:left">payments<small>Square up, M-Pesa sandbox</small></div>
+        <div class="node" style="text-align:left">trust<small>Take weights, trust score</small></div>
+        <div class="node" style="text-align:left">warehouse<small>history, Monday numbers</small></div>
+        <div class="node" style="text-align:left">vendor-import<small>bought data, kill switch (off)</small></div>
+        <div class="node" style="text-align:left;background:#f3e9fb">ui-web · ui-native<small>shared design kits</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="gap:14px;margin-top:22px">
+    <div class="tile col" style="padding:14px 18px"><div class="big grad-t" style="font-size:28px">780+</div><p class="sm">commits on main</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="big grad-t" style="font-size:28px">57,837</div><p class="sm">Nairobi places loaded</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="big grad-t" style="font-size:28px">One record</div><p class="sm">one plan and one Tilly across app, web link and WhatsApp</p></div>
+    <div class="tile col" style="padding:14px 18px"><div class="big grad-t" style="font-size:28px">Append-only</div><p class="sm">database migrations, tested with pgTAP</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>41</span></div>
+</section>
+
+<!-- ============ PART 6 PLAN ============ -->
+<section class="page soft">
+  <div class="eb">The venue side</div>
+  <div class="h2 s">Venues pay nothing. They just say yes.</div>
+  <div class="sub" style="font-size:18px;max-width:1040px">A venue claims its page by replying with a code from its listed WhatsApp number. Then it fixes its facts and menu, opts in to bookings from Plansy, sees requests and replies to Takes. No venue fees, tiers or deposits (decision #37).</div>
+  <div class="row" style="gap:22px;margin-top:24px">
+    <div class="col"><div class="desk"><img src="img/j/venue-claim.jpg"></div><p class="sm c" style="margin-top:10px"><b style="color:var(--ink)">Claim your page</b> · by a code from the venue's own WhatsApp number</p></div>
+    <div class="col"><div class="desk"><img src="img/j/venue-bookings.jpg"></div><p class="sm c" style="margin-top:10px"><b style="color:var(--ink)">Booking requests</b> · accept, decline or offer another time</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>42</span></div>
+</section>
+
+<section class="page">
+  <div class="eb">The business</div>
+  <div class="h2 s">Free for people. Earns when they go out.</div>
+  <div class="row" style="gap:24px;margin-top:24px">
+    <div class="col">
+      <div class="tile" style="margin-bottom:14px"><div class="h3" style="font-size:17px">How Plansy makes money</div>
+        <p class="sm" style="line-height:1.9"><b style="color:var(--ink)">Link-outs &amp; affiliates:</b> hotels about 4%, experiences about 8%, tickets about 2.5%, rides<br><b style="color:var(--ink)">Plus</b> (KES 299 a month), <b style="color:var(--ink)">Plus Group</b> and Plan passes, from 2028<br><b style="color:var(--ink)">Promoted placements</b> from V2, always labelled "Promoted"<br><b style="color:var(--ink)">Event and corporate</b> outings listings</p>
+        <p class="sm" style="margin-top:6px">Money never buys a rating or a place in the organic list. Rates reported, none signed yet [A].</p></div>
+      <div class="tile"><div class="h3" style="font-size:17px">What's hard to copy</div><p class="sm">A year of verified, dated listings · our users' reviews and friend links · crews that plan together · venues that answer our WhatsApp bookings · a team checking tonight's feed every day. The app itself can be copied in weeks; we say so plainly.</p></div>
+    </div>
+    <div class="col">
+      <div class="tile" style="height:100%">
+        <div class="h3" style="font-size:17px">The steady plan (base case)</div>
+        <p class="sm">Income from users only, re-run 30 Nov 2026 [C]. Not a forecast: what has to be true.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:22px">
+          <div><div class="big grad-t" style="font-size:40px">30k</div><p class="sm">monthly users, Dec 2027</p></div>
+          <div><div class="big grad-t" style="font-size:40px">400k</div><p class="sm">monthly users, Dec 2029, 4 cities</p></div>
+          <div><div class="big grad-t" style="font-size:40px">KES 123M</div><p class="sm">2029 revenue, about $953k</p></div>
+          <div><div class="big grad-t" style="font-size:40px">Aug 2029</div><p class="sm">profitable every month from</p></div>
+        </div>
+        <p class="sm" style="margin-top:22px;padding-top:14px;border-top:1px solid var(--line)"><b style="color:var(--ink)">Fun-project case:</b> founder plus one verifier, Nairobi only: KES 1.5M (about $11.6k) needed, profitable from Jun 2028. <b style="color:var(--ink)">Breakout case:</b> funded team, 10 cities, KES 593M revenue in 2029.</p>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>43</span></div>
+</section>
+
+<section class="page soft">
+  <div class="eb">Roadmap &amp; where we are</div>
+  <div class="h2 s">From paper pilot to the Nairobi launch.</div>
+  <div class="tl" style="height:150px;margin:36px 60px 0">
+    <div class="bar"></div>
+    <div class="pt" style="left:0%"><div class="tm">11 Dec</div><div class="dt"></div><div class="lb"><b>Paper pilot</b>with real crews</div></div>
+    <div class="pt" style="left:25%"><div class="tm">18 Jan</div><div class="dt"></div><div class="lb"><b>Friends alpha</b></div></div>
+    <div class="pt" style="left:50%"><div class="tm">15 Feb</div><div class="dt"></div><div class="lb"><b>Feature freeze</b></div></div>
+    <div class="pt" style="left:75%"><div class="tm">1 Mar 2027</div><div class="dt" style="border-color:var(--jac)"></div><div class="lb"><b>Closed beta</b>every promise in</div></div>
+    <div class="pt" style="left:100%"><div class="tm">2 Apr 2027</div><div class="dt" style="border-color:var(--jac);background:var(--jac)"></div><div class="lb"><b>Public launch</b>Nairobi</div></div>
+  </div>
+  <div class="row" style="gap:16px;margin-top:20px">
+    <div class="tile col"><div class="h3" style="font-size:16px">Built today</div><p class="sm">780+ commits on main. Mobile, web, ops and site apps; API; group engine; discovery and ingest; Tilly agents on test data; WhatsApp gateway; notifications; Square up; trust; warehouse; vendor import (off).</p></div>
+    <div class="tile col"><div class="h3" style="font-size:16px">This sprint, 2–8 Dec</div><p class="sm">Re-skin every screen on the v2 kit; wire the API routes; staging on free tiers; Explore and Tilly as one; trending and good-for; crawler seeds. Nothing paid.</p></div>
+    <div class="tile col"><div class="h3" style="font-size:16px">Waiting on others</div><p class="sm">Meta business verification and templates, Apple developer account, the 10 Jan data coverage test, the advocate's review and data-protection (ODPC) registration.</p></div>
+    <div class="tile col" style="background:#1d1d1f"><div class="h3" style="font-size:16px;color:#f5f5f7">After Nairobi</div><p class="sm" style="color:#a1a1a6">Repeat the 12-week city playbook: Kenya (about 900k core users [A]), then 10 African cities, then anywhere.</p></div>
+  </div>
+  <div class="ft"><img src="img/plansy-wordmark.svg"><span>44</span></div>
+</section>
+
+<section class="page black" style="padding:0">
+  <div style="position:absolute;inset:0;background:url(img/crew2.jpg) center/cover"></div>
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.7) 55%,rgba(0,0,0,.1) 100%)"></div>
+  <div style="position:relative;padding:120px 80px;width:760px">
+    <img src="img/plansy-wordmark-mono-white.svg" style="height:46px;margin-bottom:40px">
+    <div class="h1" style="font-size:60px">Every city's "tonight", always fresh, decided by friends together.</div>
+    <div class="sub">No more twenty-message WhatsApp threads that end with nobody going out.</div>
+    <p class="sm" style="margin-top:56px">Sources: the Plansy repository (docs/product, docs/business, plan/, DECISIONS.md, services READMEs, design/prototype-v2), state of main on 4 Dec 2026. Photos are free-licence stand-ins (design/product-deck/CREDITS.md). "Plansy" is a working name until trademark checks are done.</p>
+  </div>
+  <div class="ft"><span></span><span>45</span></div>
+</section>
+
+</body>
+</html>

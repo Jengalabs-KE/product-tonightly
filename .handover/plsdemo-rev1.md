@@ -1,12 +1,15 @@
+# Hand-over: plsdemo rev1 (round 1, build and fix1 together), Mac seat
+
 Status: finished
-Model and effort I ran as: opus, high (Mac review seat)
-Verdict: fix needed (round 1: 0 blockers, 1 major, 3 minors, 2 lows)
-The major: seeding production, the normal store-review path, puts 8 made-up "Demo ..." places and 10 made-up reviews live for real Nairobi users, and every re-seed makes them live again. Nilay must choose: demo places reachable only by the demo crew, or staging as the store-review target with production seeding refused by default.
-The sign-in itself held: one reserved number, the normal limits, no SMS, refused for any staff or venue account, and the code never logged.
-What ran: code reading only. Tests from the builder: test/auth 75/75 twice, typecheck and lint clean, on its own Postgres. The real Supabase run is pending (server DB).
-Reviewed commit: c5a6adc0
-Files changed: .review/plsdemo-r1.md, .handover/plsdemo-rev1.md
-Branch: oracle/plsdemo-rev1-mac (from c5a6adc0)
+Model and effort: opus, high
+Branch: oracle/plsdemo-rev1-mac. This branch already held a first round-1 report on the build alone (17f69e09, at c5a6adc0); this commit replaces it with the review of 323439c1. No `claude/plsdemo-rev1-*` branch exists.
+
+Report: .review/plsdemo-r1.md. Round 1, 5 findings: 0 blockers, 1 major (migration version 20261207130000 is also pbp32's), 2 minors, 2 lows. Tests: pass (guard 9/9). DB and SQL tests are pending (server DB). Verdict: fix needed.
+The first report's major (production seed) is fixed by fix1.
+
+Incident: a first test run without TEST_DB_REUSE=1 dropped and half-rebuilt `tonightly_api_test` in the local supabase_db_tonightly container. The Plansy seats were told to rebuild it.
+
+Files changed on this branch: .review/plsdemo-r1.md, .handover/plsdemo-rev1.md only.
 
 ## Founder said
 nothing

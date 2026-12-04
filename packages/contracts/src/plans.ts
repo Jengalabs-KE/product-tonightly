@@ -609,3 +609,44 @@ export const PlanMessage = z.object({
 export const PlanMessageList = z.object({ messages: z.array(PlanMessage) });
 export const PostMessageBody = z.strictObject({ body: z.string().trim().min(1).max(2000) });
 export const PlanMessageResponse = z.object({ message: PlanMessage });
+
+// Can't (plan/12 1.5, the open vote only) -------------------------------------------------------
+
+/**
+ * A person's one Can't on a place. `reason` is a private chip or a few words: it is accepted so the
+ * app can ask for it, and it is never stored (G2 minor 8: reasons would be kept 12 months while
+ * private needs go after 30 days, so nothing is kept until the 30-day sweep exists).
+ */
+export const CantBody = z.strictObject({ reason: z.string().trim().max(200).optional() });
+/** What the person who tapped Can't is told. `removed` is false when the floor of 2 held the place. */
+export const CantAnswer = z.strictObject({ pitchId: Uuid, removed: z.boolean(), line: z.string() });
+export const CantChoice = z.enum(["keep", "remove"]);
+export const CantOverrideBody = z.strictObject({ choice: CantChoice });
+/**
+ * One place with at least one Can't, as the organiser sees it. Counts only, never who or why. A
+ * member's Can't removes the place; a guest's only flags it ("A guest can't do this one").
+ */
+export const CantPlace = z.strictObject({
+  pitchId: Uuid,
+  name: z.string(),
+  memberCants: z.number().int().min(0),
+  guestCants: z.number().int().min(0),
+  /** Out of the list now: a member's Can't, or "Remove", unless the floor of 2 held it. */
+  removed: z.boolean(),
+  override: CantChoice.nullable(),
+  /** The place breaks a profile limit: it can never be kept. */
+  breaksLimit: z.boolean(),
+  /** "A guest can't do this one", "2 people can't do this one". */
+  line: z.string(),
+  canKeep: z.boolean(),
+  canRemove: z.boolean(),
+});
+export const CantView = z.strictObject({
+  places: z.array(CantPlace),
+  /** Notes for the organiser, for example a Can't the floor held back. */
+  notes: z.array(z.string()),
+  /** Tapped Can'ts never take the list below this many places. */
+  floor: z.number().int(),
+});
+export type CantAnswer = z.infer<typeof CantAnswer>;
+export type CantView = z.infer<typeof CantView>;

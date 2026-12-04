@@ -1,6 +1,6 @@
 # pdbgate6-tests: full database pass on main 041f2282 (report only)
 
-Status: started
+Status: finished
 Model: opus (Opus 5.5), effort high
 Branch: oracle/pdbgate6-tests-a1, folder ~/Work/state/wt/pdbgate6-tests-a1
 Subject: main 041f2282 (041f22820cbcb6e615cf63c5903d1007f6bcce1c)
@@ -17,6 +17,38 @@ Started: 2026-12-04 05:42 EAT
 | 6 | in `apps/admin`: `ADMIN_TEST_DB_URL=…/pdbgate6_admin npx vitest run --project db` | pass | Test Files 5 passed (5); Tests 110 passed (110); 0 skipped; 6.3 s. pdbgate6_admin shows activity after the run (2792 commits, 5 rollbacks) | none | 05:49 |
 | 7 | in `services/notify`: `NOTIFY_DB_NAME=tonightly_b24_pdbgate6 NOTIFY_DB_URL=…/tonightly_b24_pdbgate6 pnpm test:db` | pass | `Built tonightly_b24_pdbgate6 from 58 migrations.`; Test Files 5 passed (5); Tests 74 passed (74); 0 skipped; 35.1 s | none | 05:49 |
 | 8 | `RANKING_DB_NAME=tonightly_b25_pdbgate6 bash packages/ranking/scripts/db-create.sh --fresh`, then in `packages/ranking`: `RANKING_DB_URL=…/tonightly_b25_pdbgate6 pnpm test:db` | pass | build applied all 58 migrations (`database tonightly_b25_pdbgate6 is up to date`); Test Files 6 passed (6); Tests 48 passed (48); 0 skipped; 60.7 s. The shared `tonightly_b25` does not exist on the server, so no fallback | none | 05:50 |
+
+## Outcome
+
+Tests: fail. Verdict: fix needed (report: `.review/pdbgate6-r1.md`, 1 finding, 0 blockers, 1 major).
+
+- Every database step ran. pgTAP, admin db, notify db and ranking db pass in full. The API passes everything outside
+  `test/scenarios`.
+- The one fault: the new plg3e scenario walks (ad94a959) fail 23 tests on one check, `pending timers: expected
+  [ 'K22', 'walkin_offer' ] to deeply equal []`. plg3t (2e20227f, merged earlier) starts those two night timers at
+  lock, but the walk model in `tests/scenarios/harness` does not. It fails the same alone, so it is not load or time
+  of day. Product behaviour looks as designed; the test model needs the two timers.
+
+## Set-up and checks
+
+- Tree: main 041f2282 plus only this hand-over and the report (`git diff --name-only 041f2282...HEAD`). origin/main
+  was still 041f2282 when the pass began.
+- `pnpm install --frozen-lockfile` ended with the known `ERR_PNPM_IGNORED_BUILDS` (esbuild, sharp); tests still ran.
+  Workspace build: `pnpm --filter "@tonightly/api^..." --filter "@tonightly/admin^..." --filter
+  "@tonightly/notify^..." --filter "@tonightly/ranking^..." build` (geo, huddle-engine, fixtures).
+- Every install, database build and test ran through `heavy`. The pgTAP CLI was called from `node_modules/.bin` so it
+  could not start an install of its own.
+- None of the five databases existed before the pass. All five are dropped: a `pg_database` query for `pdbgate6%`,
+  `tonightly_b24_pdbgate6` and `tonightly_b25_pdbgate6` returns 0.
+
+## Not run, left and risky
+
+- Nothing in steps 3 to 8 was left unrun. Mobile tests, lint and typecheck were not run (outside this pass).
+- Risk: the 10 skipped scenario steps (booked, the night happens) are not checked until the walk model is fixed.
+- Gap: no pgTAP file covers pex31's two consent migrations yet.
+- Not pushed. The session header says "Commit there; never push (where the brief says push, commit)", while the
+  brief's step 0 asks for a push. I followed the stricter header: every step is committed on
+  oracle/pdbgate6-tests-a1 and nothing is pushed, so `git status -sb` shows the branch with no upstream.
 
 ## Founder said
 

@@ -98,20 +98,64 @@ const CLAIM_FIELDS = [
   "review.notes",
 ];
 
-/** Sentence -> the feature rows it relies on. Every row must be `works`. */
-const CLAIM_ROWS: Array<[RegExp, string[]]> = [
-  [/\bplan\b|share (one|a) link|\bjoin\b|what time suits/, ["F02"]],
-  [/\bvot|by swiping|suggest (a )?(places?|events?)|everyone suggest/, ["F03"]],
-  [/\bchat\b/, ["F04"]],
-  [/\bexplore\b|search for|search places/, ["F05"]],
-  [/\bsave\b/, ["F06"]],
-  [/\btakes?\b|visited mark/, ["F07"]],
-  [/\btilly\b/, ["F08"]],
-  [/we're here|home safe/, ["F09"]],
-  [/square up/, ["F10"]],
-  [/code sent (to your phone|by sms)/, ["F01"]],
-  [/\breport (a|an) (take|comment|person)/, ["F20"]],
-];
+/** Copy fields checked only against BANNED (name, title) or per comma-separated keyword. */
+const NAME_FIELDS = ["apple.name", "google.title"];
+const KEYWORD_FIELDS = ["apple.keywords"];
+
+/**
+ * Whole sentence (lower case, no final punctuation) -> the feature rows it relies on. Every row must be `works`.
+ * Exact match only: any added or changed word fails. Add the exact new sentence here, never loosen to a pattern.
+ */
+const CLAIM_ROWS = new Map<string, string[]>([
+  ["pick tonight's plan with your group", ["F02"]],
+  ["suggest places, vote together and ask tilly, our ai helper, for ideas in nairobi", ["F03", "F08"]],
+  ["start a plan, share one link with your friends, and let everyone suggest a place", ["F02", "F03"]],
+  ["then vote together, by list or by swiping", ["F03"]],
+  ["when the votes are in, you have a plan", ["F03"]],
+  ["start a plan for dinner, drinks, an event or a night out", ["F02"]],
+  ["share a link so friends can join and say what time suits them", ["F02"]],
+  ["suggest places and events", ["F03"]],
+  ["everyone votes", ["F03"]],
+  ["chat inside the plan", ["F04"]],
+  ["explore places and events around nairobi", ["F05"]],
+  ["search for a place or an event", ["F05"]],
+  ["save places and events for later", ["F06"]],
+  ["read takes", ["F07"]],
+  ["short reviews from people on plansy", ["F07"]],
+  ["a visited mark shows who checked in", ["F07"]],
+  ["tilly is our ai helper", ["F08"]],
+  ["type what you want, like \"rooftop for six on friday, halal\", and tilly suggests places and events", ["F08"]],
+  ["tilly is an ai and can be wrong, so check details such as prices, times and age limits with the venue before you go", ["F08"]],
+  ["what you type to tilly is sent to a third-party ai service to get an answer", ["F08"]],
+  ["tap \"we're here\" so your group knows you arrived", ["F09"]],
+  ["tap \"home safe\" when you get home", ["F09"]],
+  ["square up", ["F10"]],
+  ["work out who owes what for the bill", ["F10"]],
+  ["write a take about where you went, so friends know what to expect", ["F07"]],
+  ["you sign in with a code sent to your phone", ["F01"]],
+  ["start a plan and share a link with your friends", ["F02"]],
+  ["suggest places and events, then vote by list or by swiping", ["F03"]],
+  ["explore and search places and events around nairobi, and save the ones you like", ["F05", "F06"]],
+  ["ask tilly, our ai helper, for ideas by typing", ["F08"]],
+  ["share takes", ["F07"]],
+  ["short reviews of where you went", ["F07"]],
+  ["on the night, tap \"we're here\" and \"home safe\", and square up the bill", ["F09", "F10"]],
+  ["pick tonight's plan with friends", ["F02"]],
+  ["suggest places, vote and go out together", ["F03"]],
+  ["start a plan, share a link, suggest places, vote, chat, explore and search places and events around nairobi, ask tilly for ideas, share takes, and square up the bill", ["F02", "F03", "F04", "F05", "F07", "F08", "F10"]],
+  ["friends start a plan, suggest places, vote and chat", ["F02", "F03", "F04"]],
+  ["people can also explore places and events, read and write short reviews called takes, ask an ai helper called tilly for ideas, and on the night tap \"we're here\" and \"home safe\" and square up the bill", ["F05", "F07", "F08", "F09", "F10"]],
+  ["sign-in is by a code sent by sms to a phone number", ["F01"]],
+  ["tilly is an ai", ["F08"]],
+  ["what a person types to tilly is sent to a third-party ai service", ["F08"]],
+  ["people can report a take, a comment or a person from the app", ["F20"]],
+]);
+
+/** Section headings and labels used today. Skipped only on an exact, case-sensitive match, after the banned check. */
+const SKIP_LINES = new Set([
+  "PLAN TOGETHER", "FIND SOMETHING GOOD", "ASK TILLY", "ON THE NIGHT", "AFTER", "GOOD TO KNOW",
+  "Reviewer login", "Account deletion", "Tilly", "User content", "Back end",
+]);
 
 /** True sentences with no feature row. Exact match after normalising. Never loosen a pattern: add the sentence here. */
 const ALLOW = new Set([
@@ -136,36 +180,52 @@ const BANNED: RegExp[] = [
   /\bbook/, /deposit/, /\bpay/, /\bbuy\b|ticket/, /voice/, /find friends/, /contacts/,
   /\bdelete\b|delete your account/, /sign in with (google|apple)|google sign|apple sign/, /kiswahili/, /reminders/,
   /feedback|tell us|what you think|we read/, /agree|consent/, /who went|people who went/, /location/,
+  /\breserv/, /\btables?\b/, /live maps?/, /swahili|sheng/, /m-pesa|mpesa/, /checked by|reviewed by|moderat/,
 ];
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").replace(/\s*\($/, "");
 
 /** Cuts `TO CONFIRM: ...` up to the end of its sentence. The text before it is still checked. */
 function stripConfirm(text: string): string {
   return text.replace(/TO CONFIRM:[^.\n]*\.?/g, "");
 }
 
+/** Every piece of text to check: each sentence, and each part either side of a colon. Nothing is dropped here. */
 function sentences(text: string): string[] {
   return stripConfirm(text)
     .split("\n")
     .flatMap((l) => l.trim().replace(/^- /, "").split(/(?<=[.!?])\s+/))
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !/^[A-Z' ]+$/.test(s) && !/^[A-Za-z ]{1,24}:$/.test(s) && !/^\($/.test(s));
+    .flatMap((s) => s.split(/:(?:\s+|$)/))
+    .map((s) => s.trim().replace(/\s*\($/, ""))
+    .filter((s) => s.length > 0 && s !== "(" && s !== ":");
 }
+
+const ALLOW_NORM = new Set([...ALLOW].map(norm));
 
 /** Returns one problem per bad sentence. Empty means clean. */
 function checkCopy(fields: Map<string, string>, status: Map<string, string>): string[] {
   const problems: string[] = [];
   for (const [key, text] of fields) {
+    // Name, title and keywords: the banned list on each piece.
+    if (NAME_FIELDS.includes(key) || KEYWORD_FIELDS.includes(key)) {
+      const parts = KEYWORD_FIELDS.includes(key) ? text.split(",") : [text];
+      for (const p of parts) {
+        const hit = BANNED.find((b) => b.test(p.toLowerCase()));
+        if (hit) problems.push(`${key}: banned claim ${hit} in "${p.trim()}"`);
+      }
+      continue;
+    }
     for (const raw of sentences(text)) {
-      const s = raw.toLowerCase().replace(/\s+/g, " ");
-      if (ALLOW.has(s)) continue;
+      const s = norm(raw);
+      if (ALLOW_NORM.has(s)) continue;
       const hit = BANNED.find((b) => b.test(s));
       if (hit) {
         problems.push(`${key}: banned claim ${hit} in "${raw}"`);
         continue;
       }
-      const ids = new Set<string>();
-      for (const [re, rowIds] of CLAIM_ROWS) if (re.test(s)) rowIds.forEach((i) => ids.add(i));
-      if (ids.size === 0) {
+      if (SKIP_LINES.has(raw.replace(/[.!?]+$/, ""))) continue;
+      const ids = CLAIM_ROWS.get(s);
+      if (!ids) {
         problems.push(`${key}: no feature row or allow-list entry for "${raw}"`);
         continue;
       }
@@ -272,7 +332,7 @@ describe("feature table", () => {
   });
 
   const status = new Map(rows.map((r) => [r[0]!, r[2]!]));
-  const copy = () => new Map(CLAIM_FIELDS.map((k) => [k, readField(DOC, k)]));
+  const copy = () => new Map([...CLAIM_FIELDS, ...NAME_FIELDS, ...KEYWORD_FIELDS].map((k) => [k, readField(DOC, k)]));
 
   it("every copy sentence in every claim field maps to a works row or the allow list", () => {
     expect(checkCopy(copy(), status)).toEqual([]);
@@ -319,6 +379,79 @@ describe("feature table", () => {
       }
     });
   }
+
+  it("(a) a banned claim in the Apple name, Google title or one keyword is reported", () => {
+    const cases: Array<[string, string]> = [
+      ["apple.name", "Plansy: Book Tables, Pay Here"],
+      ["google.title", "Plansy: Book Tables, Pay Here"],
+      ["apple.keywords", "nightlife,booking,tickets,deposits,vote"],
+      ["apple.keywords", "nightlife,vote,tickets"],
+    ];
+    for (const [k, v] of cases) {
+      const m = copy();
+      m.set(k, v);
+      expect(checkCopy(m, status).length, `${k}: ${v}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("(b) an all-caps line or a short label line carrying a claim is reported", () => {
+    const lines = [
+      "RESERVE TABLES AND GET TICKETS IN THE APP",
+      "Pay deposits now:",
+      "BOOK YOUR TABLE",
+      "Book now:",
+      "Plan together",
+      "Find something good",
+      "TAKE PAYMENTS",
+    ];
+    for (const k of CLAIM_FIELDS) {
+      for (const line of lines) {
+        const m = copy();
+        m.set(k, `${readField(DOC, k)}\n\n${line}`);
+        expect(checkCopy(m, status).length, `${k}: ${line}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("(c) a false claim that shares a row keyword is reported in every claim field", () => {
+    const sentencesToTry = [
+      "Reserve a table at any bar straight from your plan.",
+      "Chat inside the plan and see live maps of where your friends are.",
+      "Tilly answers in Swahili and Sheng and reserves your table.",
+      "Takes are checked by our team before they go live.",
+      "Plansy is for people aged 13 and over who plan nights out.",
+    ];
+    for (const k of CLAIM_FIELDS) {
+      for (const sentence of sentencesToTry) {
+        const m = copy();
+        m.set(k, `${readField(DOC, k)}\n\n${sentence}`);
+        expect(checkCopy(m, status).length, `${k}: ${sentence}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("(d) 'Plansy takes M-Pesa.' is reported", () => {
+    for (const k of CLAIM_FIELDS) {
+      const m = copy();
+      m.set(k, "Plansy takes M-Pesa.");
+      expect(checkCopy(m, status).length, k).toBeGreaterThan(0);
+    }
+  });
+
+  it("a true sentence with a clause appended is reported (row-mapped and allow-listed)", () => {
+    const appended = [
+      "Chat inside the plan, with live maps of your friends.",
+      "Start a plan for dinner, drinks, an event or a night out, then book it.",
+      "Plansy is for people aged 18 and over, and it is free forever.",
+      "Plansy is not the venue, but it runs the venue's door.",
+      "Launching first in Nairobi, Kenya, with more cities in a week.",
+    ];
+    for (const sentence of appended) {
+      const m = copy();
+      m.set("apple.promo", sentence);
+      expect(checkCopy(m, status).length, sentence).toBeGreaterThan(0);
+    }
+  });
 
   it("a TO CONFIRM sentence is not a claim, but the rest of the field still is", () => {
     const m = copy();
@@ -403,6 +536,14 @@ describe("rejection checklist", () => {
     expect(r[2]).toBe("not ready");
     const line = section(DOC, "8. Before submission").split("\n").find((l) => /^4\. /.test(l))!;
     for (const t of [r[1]! + " " + r[3]!, line]) expect(t).toMatch(/say in the Ask screen that Tilly is an AI/);
+  });
+
+  it("row 17 says the test guards against known bad phrases and a person checks each sentence, not proof", () => {
+    const r = rows.find((x) => x[0] === "17")!;
+    expect(r[2]).toBe("check");
+    expect(r[3]).toMatch(/guard against known bad phrases/i);
+    expect(r[3]).toMatch(/person (reads|checks) each sentence/i);
+    expect(r[3]).toMatch(/not proof/i);
   });
 
   it("section 8 lists terms before posting and the permissions action", () => {

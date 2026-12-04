@@ -29,6 +29,8 @@ select set_eq(
         'record_buzz', 'refresh_buzz', 'release_buzz_hold', 'buzz_labels', 'buzz_sources', 'buzz_run_log',
         -- Trending now (pltrend): the hourly job, the feed and the staff queue (service key only).
         'trending_inputs', 'store_trending', 'trending_feed', 'trending_queue',
+        -- Friend counts for a list of items (pbp36): the API calls it with the signed-in person's ID.
+        'friend_counts',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

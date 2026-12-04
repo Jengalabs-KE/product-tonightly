@@ -31,7 +31,7 @@ None. Nothing outside the allowed paths was edited.
 
 ## Tests run and result
 - `npx vitest run src/features/thing` : 3 files, 53 passed (12 shot tests skipped unless `THING_SHOTS` is set).
-- Full mobile suite, `pnpm test` in `apps/mobile`: see the final line below.
+- Full mobile suite, `pnpm test` in `apps/mobile`, run after the last code change: 54 files passed, 903 tests passed, 12 skipped (the shot tests, off unless `THING_SHOTS` is set).
 - `npx tsc --noEmit` and `tsc -p tsconfig.node.json` in `apps/mobile`: no errors.
 - `npx eslint src/features/thing app/thing`: no errors.
 - Workspace packages the app imports were built first (`pnpm --filter "@tonightly/mobile^..." build`). Turbo was not used.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { answerLine, asksComingOnly, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import { answerLine, asksComingOnly, closesLine, createRequestOrder, heroMeta, heroTitle, itsOnWords, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
@@ -26,12 +26,20 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
   const cardRef = useRef<GuestCard | null>(initial);
-  // Counts the guest's own changes. A poll that started before a change is older than the card on screen.
-  const seqRef = useRef(0);
+  // Numbers every card request (polls, the refresh after a refusal, the guest's own changes).
+  // An answer is applied only if no later request has been applied.
+  const orderRef = useRef(createRequestOrder());
   const apply = useCallback((next: GuestCard | null) => {
     cardRef.current = next;
     setCard(next);
   }, []);
+  /** Asks for the card and applies the answer only if it is still the newest one applied. */
+  const fetchCard = useCallback((): Promise<void> => {
+    const ticket = orderRef.current.start();
+    return guestClient.card(code).then((c) => {
+      if (!busyRef.current && orderRef.current.accept(ticket)) apply(c);
+    });
+  }, [code, apply]);
 
   const stop = useCallback((e: unknown): void => {
     if (e instanceof GuestCallError) {
@@ -39,25 +47,25 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       if (e.code === "guest_token_invalid") { apply(null); setBlocked("bad_token"); return; }
       if (e.code === "link_gone") { apply(null); setBlocked("gone"); return; }
       setError(e.message);
-      if (e.code === "plan_closed") void guestClient.card(code).then(apply, () => undefined);
+      if (e.code === "plan_closed") void fetchCard().catch(() => undefined);
       return;
     }
     setError("That didn't work on our side. Try again in a moment.");
-  }, [code, apply]);
+  }, [apply, fetchCard]);
 
   /** Runs one change: joins first when this browser has not joined, and keeps taps from overlapping. */
   const run = useCallback(
     async (key: string, change: () => Promise<GuestCard>, after?: (prev: GuestCard, next: GuestCard) => void) => {
       if (busyRef.current) return;
       busyRef.current = key;
-      seqRef.current += 1;
+      const ticket = orderRef.current.start();
       setBusy(key);
       setError(null);
       setNotice(null);
       try {
         const prev = cardRef.current;
         const next = await change();
-        apply(next);
+        if (orderRef.current.accept(ticket)) apply(next);
         if (prev && after) after(prev, next);
       } catch (e) {
         stop(e);
@@ -100,13 +108,12 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     if (blocked) return;
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || busyRef.current) return;
-      const startedAt = seqRef.current;
-      guestClient.card(code).then((c) => { if (!busyRef.current && seqRef.current === startedAt) apply(c); }, (e) => {
+      fetchCard().catch((e) => {
         if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) stop(e);
       });
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [code, blocked, stop, apply]);
+  }, [blocked, stop, fetchCard]);
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
   if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
@@ -204,20 +211,17 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
   onAnswer: (s: "in" | "out") => void; onSaveName: () => void;
 }) {
   const w = card.winner;
-  const rsvp = card.shape === "rsvp" || (asksComingOnly(card) && !isDecidedStatus(card.status));
-  const happened = card.status === "happened";
+  const words = itsOnWords(card);
+  const closes = words.showCloses ? closesLine(card) : null;
   const open = takesAnswers(card);
   const when = card.window ? heroTitle({ ...card, title: null }) : card.date ? formatPlanDate(card.date) : null;
   return (
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display">{happened ? "It happened." : rsvp ? "You're invited." : "It's on."}</h1>
-        <p className="pg-lead">
-          {happened
-            ? "This plan has already taken place."
-            : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}
-        </p>
+        <h1 className="pg-display">{words.heading}</h1>
+        <p className="pg-lead">{words.lead}</p>
+        {closes ? <p className="pg-fn">{closes}.</p> : null}
       </section>
       <div className="pg-section pg-pad">
         {w ? (

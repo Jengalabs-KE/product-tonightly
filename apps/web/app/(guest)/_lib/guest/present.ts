@@ -13,11 +13,43 @@ export const takesAnswers = (c: Pick<GuestCard, "status">): boolean =>
   isOpenStatus(c.status) || (isDecidedStatus(c.status) && c.status !== "happened");
 
 /**
- * Does this plan show only "Are you coming?" and no choices? An RSVP plan always does. The "when?"
- * shapes (pick_time, pick_both) have time slots the page cannot show yet, so until it can, a guest
- * answers in or out and does not see an empty "Which works for you?".
+ * Does this plan show only "Are you coming?" and no choices? An RSVP plan always does, and so does a
+ * pick_time plan (place fixed, only the time is open and the page cannot show time slots yet). A
+ * pick_both plan keeps the place options: its places are open in the same round as the slots and
+ * the API takes place votes on it. Its time slots are the open feature the page cannot show yet.
  */
-export const asksComingOnly = (c: Pick<GuestCard, "shape">): boolean => c.shape !== "pick_place";
+export const asksComingOnly = (c: Pick<GuestCard, "shape">): boolean => c.shape === "rsvp" || c.shape === "pick_time";
+
+/** The heading and lead of the "its on" view, and whether it shows the closes line. */
+export function itsOnWords(c: Pick<GuestCard, "shape" | "status" | "organiser" | "cutoff">): {
+  heading: string;
+  lead: string;
+  showCloses: boolean;
+} {
+  if (c.status === "happened") return { heading: "It happened.", lead: "This plan has already taken place.", showCloses: false };
+  if (isDecidedStatus(c.status)) return { heading: "It's on.", lead: `${c.organiser ?? "The organiser"} locked the plan.`, showCloses: false };
+  if (c.shape === "pick_time") {
+    return { heading: "You're invited.", lead: `Say if you're coming. ${c.organiser ?? "The organiser"} will pick the time.`, showCloses: !!c.cutoff };
+  }
+  return { heading: "You're invited.", lead: `${c.organiser ?? "A friend"} has it sorted.`, showCloses: false };
+}
+
+/**
+ * Numbers every card request (polls, the refresh after a refusal, the guest's own changes). An
+ * answer is applied only if no later request has been applied, so an older answer never replaces a newer one.
+ */
+export function createRequestOrder(): { start: () => number; accept: (n: number) => boolean } {
+  let issued = 0;
+  let applied = 0;
+  return {
+    start: () => ++issued,
+    accept: (n) => {
+      if (n <= applied) return false;
+      applied = n;
+      return true;
+    },
+  };
+}
 
 /** The line on a plan that takes no more answers: the guest's own answer, kept, with no buttons. */
 export function answerLine(c: Pick<GuestCard, "you" | "organiser">): string {

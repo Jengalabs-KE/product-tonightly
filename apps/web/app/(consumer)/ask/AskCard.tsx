@@ -15,7 +15,8 @@ export function AskCard({ card }: { card: CardView }) {
         <TrustLabel kind={card.trust} />
         {card.cautions.map((c) => <Badge key={c} tone="warning" icon="warning">{c}</Badge>)}
       </span>
-      {card.why ? <Text variant="body" color="text-2" as="p">{card.why}</Text> : null}
+      <Text variant="caption" color="muted" as="p">{card.checked ?? "Not checked"}</Text>
+      {card.why ?<Text variant="body" color="text-2" as="p">{card.why}</Text> : null}
       <div data-testid="card-sources" style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
         {card.sources.map((s, i) => <ExploreSourceLine key={`${s.name}-${i}`} source={s.name} checked={s.checked} href={s.href} />)}
       </div>

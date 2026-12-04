@@ -63,7 +63,12 @@ Reviewed: `origin/oracle/pui19` at `771d39f1937014a978080391319cad81edbd8d81`, a
 
 ## Tests
 
-Pending. They run after this report is pushed.
+These ran on a clean worktree at `771d39f`. Install used `pnpm install --frozen-lockfile --config.strict-dep-builds=false`. Then `pnpm build` ran for `packages/{analytics,fixtures,geo,huddle-engine,ranking}`.
 
-Tests: pending
+- `timeout 900 pnpm exec vitest run src/features/plan/__tests__/sheet.test.tsx` (in `apps/mobile`):
+  `Test Files  1 passed (1)` / `Tests  31 passed | 2 skipped (33)`. The 2 skipped are the shots block, which runs only with `SHOTS_HTML`.
+- `timeout 900 pnpm run typecheck` (in `apps/mobile`: `tsc --noEmit && tsc -p tsconfig.node.json`): exit 0, no errors.
+- Not run: the browser walks `apps/mobile/src/features/plan/e2e/walk.mjs` and `apps/mobile/src/features/night/e2e/walk.mjs`. They need the app served in a browser, and this review was limited to the changed test file. They are not counted as passed (see 12).
+
+Tests: pass
 Verdict: fix needed

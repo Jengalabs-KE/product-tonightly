@@ -1,7 +1,7 @@
 Check: 2
 Fixed: 0
 Still open: 1
-Tests: pending
+Tests: pass
 1. [major] apps/mobile/src/features/plan/screens/Members.tsx:44, :176-180, :189-194 (with apps/api/src/modules/plans/routes.ts:323-328 and :289-291) still open: the link and the one-place message are fixed, but the add rows and the keycode now shown on a locked "Let Tilly pick" plan do not work. The API turns them down.
 
 # plg47 targeted check 2 (mobile): Members on a locked shape D plan
@@ -39,4 +39,11 @@ What would close it (for the fixer, not done here): either let `addPlanMembers` 
 
 ## Tests
 
-Pending.
+All four checks the brief names ran in this session. None of them touch the real API, so a pass here does not clear the major.
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: ok.
+- `pnpm --filter "@tonightly/mobile^..." build`: ok.
+- `timeout 900 pnpm --filter @tonightly/mobile exec vitest run src/features/plan`: Test Files 5 passed (5), Tests 133 passed (133). This matches the fix hand-over.
+- `timeout 900 pnpm --filter @tonightly/mobile typecheck`: 0 errors.
+- I did not run the old code. I read the new locked shape D test against it: it would fail there (see above).
+- I did not run the API contract tests. They need the database (Docker), which is on the server, and they are outside this check. The API findings come from reading `routes.ts`, `read.ts` and `engine.ts`.

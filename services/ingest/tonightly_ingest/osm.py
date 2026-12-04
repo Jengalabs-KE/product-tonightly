@@ -173,6 +173,21 @@ def read_elements(path: Path) -> tuple[list[dict], str]:
     return list(doc.get("elements") or []), version
 
 
+class PartialExtract(ValueError):
+    """The Overpass reply is not a full extract (a timeout or memory stop still answers HTTP 200)."""
+
+
+def read_complete_elements(path: Path) -> tuple[list[dict], str]:
+    """Like read_elements, but a reply with a `remark` or with no `osm3s.timestamp_osm_base` is refused:
+    Overpass sends those with only the elements it got so far."""
+    doc = json.loads(Path(path).read_text())
+    if doc.get("remark"):
+        raise PartialExtract(f"Overpass sent a partial reply (remark: {str(doc['remark'])[:200]})")
+    if not (doc.get("osm3s") or {}).get("timestamp_osm_base"):
+        raise PartialExtract("Overpass reply has no osm3s.timestamp_osm_base, so it may be partial")
+    return read_elements(path)
+
+
 def _point(el: dict) -> tuple[float, float] | None:
     if "lat" in el and "lon" in el:
         return float(el["lon"]), float(el["lat"])

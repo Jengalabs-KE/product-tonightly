@@ -234,7 +234,7 @@ def pull_osm(area: str, bbox: BBox, data_dir: Path, input_path: str | None = Non
     else:
         path = Path(data_dir) / f"osm-{area}.json"
         osm.fetch_overpass(bbox, path)  # one request; this is the weekly pull
-    elements, version = osm.read_elements(path)
+    elements, version = osm.read_complete_elements(path)  # a partial reply raises: the run ends as `error`
     places = list(osm.shape(elements, bbox, version))
 
     def apply(conn: Any) -> str:

@@ -339,6 +339,78 @@ def test_a_live_run_without_a_database_is_refused(world):
         refresh.run_due(area="nairobi", data_dir=world.data_dir, pullers={}, connect=None)
 
 
+# A partial Overpass reply is not a full extract ------------------------------------------------------------
+
+OSM_REMARK = FIXTURES / "osm_overpass_remark.json"
+
+
+def no_timestamp_extract(tmp_path: Path) -> Path:
+    doc = json.loads(OSM_OLD.read_text())
+    del doc["osm3s"]["timestamp_osm_base"]
+    path = tmp_path / "no-timestamp.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
+class Recorder:
+    def __init__(self):
+        self.applied, self.marked, self.conn = 0, [], FakeConn()
+
+    def marker(self, conn, source, vanished, *, run_id, version):
+        self.marked.append((source, tuple(vanished)))
+        return len(vanished)
+
+
+def run_osm_input(tmp_path: Path, extract: Path, rec: Recorder, **kwargs):
+    return refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["osm"], force=True, marker=rec.marker,
+        pullers=refresh.make_pullers(NAIROBI, tmp_path, osm_input=str(extract)),
+        connect=lambda: nullcontext(rec.conn), **kwargs,
+    )
+
+
+@pytest.mark.parametrize("which", ["remark", "no_timestamp"])
+def test_a_partial_overpass_reply_is_a_failed_pull_and_nothing_is_stored(tmp_path, which):
+    extract = OSM_REMARK if which == "remark" else no_timestamp_extract(tmp_path)
+    rec = Recorder()
+    out = run_osm_input(tmp_path, extract, rec)
+    assert out[0].state == "error" and refresh.exit_code(out) == 3
+    assert "partial" in out[0].message or "remark" in out[0].message or "timestamp" in out[0].message
+    assert rec.conn.commits == 0 and rec.marked == []  # nothing loaded, nothing marked
+    log = RunLog(tmp_path / "refresh")
+    assert [r.status for r in log.records()] == ["error"]
+    assert log.last_good("osm", "nairobi") is None
+    assert not log.snapshot_path("osm", "nairobi").exists()  # no snapshot to compare the next run with
+
+
+def test_a_partial_reply_does_not_replace_a_good_baseline(tmp_path):
+    rec = Recorder()
+    good = Pulled("v1", osm_snapshot(OSM_OLD), lambda conn: "loaded")  # the database step is not under test here
+    first = refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["osm"], force=True, marker=rec.marker,
+        pullers={"osm": lambda area: good}, connect=lambda: nullcontext(rec.conn),
+    )
+    assert first[0].state == "ok"
+    log = RunLog(tmp_path / "refresh")
+    snapshot_before = log.snapshot_path("osm", "nairobi").read_text()
+    commits = rec.conn.commits
+    out = run_osm_input(tmp_path, OSM_REMARK, rec)
+    assert out[0].state == "error" and refresh.exit_code(out) == 3
+    assert rec.conn.commits == commits and rec.marked == [("osm", ())]  # only the first run's empty mark
+    assert log.snapshot_path("osm", "nairobi").read_text() == snapshot_before
+    assert log.last_good("osm", "nairobi").status == "ok"
+
+
+def test_a_partial_reply_through_the_command_exits_three(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    code = cli.main(["refresh", "--dry-run", "--source", "osm", "--osm-input", str(OSM_REMARK)])
+    assert code == 3 and "FAILED" in capsys.readouterr().out
+
+
+def test_a_complete_reply_still_reads():
+    assert osm.read_complete_elements(OSM_OLD)[1] == "2026-12-01T00:00:00Z"
+
+
 # The "may have closed" mark, against a recording stand-in for the database -------------------------------
 
 

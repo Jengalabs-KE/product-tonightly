@@ -1,58 +1,113 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { MARK_DARK_SVG, WORDMARK_DARK_SVG, svgDataUri } from "./logo";
+import { WORDMARK_DARK_SVG, svgDataUri, wordmarkWidth } from "./logo";
+import { CARD_FOOTER, SITE_CARD, clampTitle } from "./text";
 
-/** The WhatsApp link card: 1200 × 630, night gradient, brand fonts (OFL, copied in fonts/). */
+/**
+ * The share card, 1200 × 630, one layout for every link: plan invite, party, place, event and site.
+ * Dark grey background, the Plansy wordmark top left, the title (two lines at most), one line,
+ * "Everyone's in." at the foot. An optional photo takes the right-hand 480 px under the scrim.
+ * Colours are the v2 tokens (brand/v2/tokens.json); the font is Figtree (OFL, copied in fonts/).
+ */
 export const OG_SIZE = { width: 1200, height: 630 };
 
+const C = {
+  bg: "#17181C", // grey-950
+  title: "#F3F4F6", // grey-50
+  text: "#D3D6DC", // grey-200
+  muted: "#9EA2AA", // grey-300
+  surface: "#FFFFFF",
+  ink: "#17181C",
+  scrim: "linear-gradient(to bottom, #17181C00, #17181CB3)",
+};
+const MARGIN = 64;
+const PHOTO_WIDTH = 480;
+
 const FONT_DIR = join(process.cwd(), "app", "(guest)", "_og", "fonts");
-let fonts: Promise<{ display: Buffer; body: Buffer }> | null = null;
+let fonts: Promise<{ extraBold: Buffer; semiBold: Buffer }> | null = null;
 function loadFonts() {
   fonts ??= Promise.all([
-    readFile(join(FONT_DIR, "BricolageGrotesque_800ExtraBold.ttf")),
-    readFile(join(FONT_DIR, "PlusJakartaSans_600SemiBold.ttf")),
-  ]).then(([display, body]) => ({ display, body }));
+    readFile(join(FONT_DIR, "Figtree_800ExtraBold.ttf")),
+    readFile(join(FONT_DIR, "Figtree_600SemiBold.ttf")),
+  ]).then(([extraBold, semiBold]) => ({ extraBold, semiBold }));
   fonts.catch(() => {
     fonts = null; // try again next time instead of failing every card until a restart
   });
   return fonts;
 }
 
-export type CardText = {
-  overline: string;
+export type CardSpec = {
+  /** Small line above the title, sentence case. */
+  overline?: string;
   title: string;
-  when: string;
-  /** The Glow pill: "Vote in your browser. No app needed." */
-  cta: string;
+  /** One line under the title. */
+  line?: string;
+  /** A white pill under the line, e.g. "Vote in your browser. No app needed." */
+  pill?: string;
+  /** A photo of the place or event, only when one exists. Never an illustration. */
+  photo?: string | null;
 };
 
-export async function linkCard(t: CardText): Promise<ImageResponse> {
+export async function renderCard(spec: CardSpec): Promise<ImageResponse> {
   const f = await loadFonts();
-  const title = t.title.length > 42 ? `${t.title.slice(0, 40).trimEnd()}…` : t.title;
+  const title = clampTitle(spec.title);
+  const photo = spec.photo || null;
+  const footer = title === CARD_FOOTER ? null : CARD_FOOTER;
+  const columnWidth = photo ? OG_SIZE.width - PHOTO_WIDTH : OG_SIZE.width;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between",
-        padding: "64px 72px", background: "linear-gradient(135deg, #2A2140 0%, #4A2A90 100%)", color: "#FFFFFF", fontFamily: "Body", position: "relative" }}>
-        <img src={svgDataUri(MARK_DARK_SVG)} width={560} height={560} alt="" style={{ position: "absolute", right: -80, top: -60, opacity: 0.9 }} />
-        <div style={{ display: "flex", flexDirection: "column", maxWidth: 820 }}>
-          <div style={{ fontSize: 34, color: "#FFB54F", letterSpacing: 0.5 }}>{t.overline}</div>
-          <div style={{ fontFamily: "Display", fontSize: title.length > 24 ? 76 : 92, lineHeight: 1.04, letterSpacing: -2, marginTop: 14 }}>{title}</div>
-          <div style={{ fontSize: 36, color: "#E9E3FF", marginTop: 18 }}>{t.when}</div>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: C.bg, color: C.title, fontFamily: "Figtree" }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: columnWidth, height: "100%", padding: MARGIN }}>
+          <div style={{ display: "flex" }}>
+            <img src={svgDataUri(WORDMARK_DARK_SVG)} width={wordmarkWidth(48)} height={48} alt="" />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {spec.overline ? <div style={{ display: "flex", fontSize: 32, lineHeight: "40px", fontWeight: 600, color: C.text, marginBottom: 12 }}>{spec.overline}</div> : null}
+            <div style={{ display: "block", fontSize: 72, lineHeight: "76px", fontWeight: 800, color: C.title, lineClamp: 2, textOverflow: "ellipsis" }}>{title}</div>
+            {spec.line ? <div style={{ display: "flex", fontSize: 32, lineHeight: "40px", fontWeight: 600, color: C.text, marginTop: 16 }}>{spec.line}</div> : null}
+            {spec.pill ? (
+              <div style={{ display: "flex", marginTop: 28 }}>
+                <div style={{ display: "flex", background: C.surface, color: C.ink, fontSize: 28, lineHeight: "34px", fontWeight: 600, padding: "14px 28px", borderRadius: 999 }}>{spec.pill}</div>
+              </div>
+            ) : null}
+          </div>
+          <div style={{ display: "flex", fontSize: 28, lineHeight: "34px", fontWeight: 600, color: C.muted, height: 34 }}>{footer}</div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <img src={svgDataUri(WORDMARK_DARK_SVG)} width={330} height={67} alt="" />
-          <div style={{ display: "flex", background: "#FFB54F", color: "#221C2B", fontSize: 28, padding: "16px 28px", borderRadius: 999 }}>{t.cta}</div>
-        </div>
+        {photo ? (
+          <div style={{ display: "flex", position: "relative", width: PHOTO_WIDTH, height: "100%" }}>
+            <img src={photo} width={PHOTO_WIDTH} height={OG_SIZE.height} alt="" style={{ objectFit: "cover" }} />
+            <div style={{ position: "absolute", left: 0, top: 0, width: PHOTO_WIDTH, height: OG_SIZE.height, background: C.scrim }} />
+          </div>
+        ) : null}
       </div>
     ),
     {
       ...OG_SIZE,
       fonts: [
-        { name: "Display", data: f.display, weight: 800, style: "normal" },
-        { name: "Body", data: f.body, weight: 600, style: "normal" },
+        { name: "Figtree", data: f.extraBold, weight: 800, style: "normal" },
+        { name: "Figtree", data: f.semiBold, weight: 600, style: "normal" },
       ],
       headers: { "cache-control": "public, max-age=300" },
     },
   );
+}
+
+/** The card when a page cannot be read (or the link has nothing to say): the site line. */
+export function siteCard(pill?: string): Promise<ImageResponse> {
+  return renderCard({ title: SITE_CARD.title, line: SITE_CARD.line, pill });
+}
+
+export type CardText = {
+  overline: string;
+  title: string;
+  /** "Fri 4 Dec · 7:30 to 10pm", with the head count when 3 or more are in. */
+  when: string;
+  /** The white pill: "Vote in your browser. No app needed." */
+  cta: string;
+};
+
+/** The invite card for a plan or a party. */
+export function linkCard(t: CardText): Promise<ImageResponse> {
+  return renderCard({ overline: t.overline, title: t.title, line: t.when, pill: t.cta });
 }

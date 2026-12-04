@@ -19,10 +19,13 @@ describe("party routes are reachable (PW)", () => {
     });
   }
 
-  it("the Plan tab links to Host a party and Your parties", () => {
+  // pdes03 (FIX-SPEC): the two party buttons above the tab bar are gone; the way in moves inside the Plans screen with
+  // pdes08. Until then the Plans tab route has no party entry, and /party/new and /parties stay reachable by link.
+  it("the Plans tab route has no party buttons above the tab bar (their entry moves into the Plans screen in pdes08)", () => {
     const tab = readFileSync(resolve(app, "(tabs)/plans.tsx"), "utf8");
-    expect(tab).toContain('"/party/new"');
-    expect(tab).toContain('"/parties"');
+    expect(tab).not.toContain('"/party/new"');
+    expect(tab).not.toContain('"/parties"');
+    expect(tab).not.toMatch(/host-a-party|your-parties/);
   });
 
   it("deep links reach /party/new, /party/<id> and /parties", () => {

@@ -42,6 +42,55 @@ export {
   type WriterOptions,
 } from "./buzzSignals.js";
 export { applyMix, applyMixPages, pageBreaksMaximums, soldOutLast, type MixRules } from "./mix.js";
+export {
+  DAY_PARTS,
+  EXPLORE_KINDS,
+  EXPLORE_LIMITS,
+  EXPLORE_TIME_DEFAULTS,
+  EXPLORE_WINDOWS,
+  applyExploreRules,
+  cityIso,
+  dayPartsBetween,
+  exploreMixBreaks,
+  resolveExploreWindow,
+  withExploreDefaults,
+  type CityCalendar,
+  type DayPart,
+  type ExploreCandidate,
+  type ExploreCard,
+  type ExploreFilters,
+  type ExploreKind,
+  type ExploreRequest,
+  type ExploreResult,
+  type ExploreRuleOptions,
+  type ExploreSource,
+  type ExploreSpan,
+  type ExploreTimeSettings,
+  type ExploreWhere,
+  type ExploreWindow,
+  type ExploreWindowName,
+} from "./explore.js";
+export {
+  AFFINITY_DEFAULTS,
+  AFFINITY_SIGNALS,
+  AFFINITY_TARGETS,
+  affinityWord,
+  learnAffinity,
+  parseAffinitySettings,
+  personaliseCandidates,
+  readAffinity,
+  relearnAffinity,
+  type AffinityCandidate,
+  type AffinityScore,
+  type AffinitySettings,
+  type AffinitySignal,
+  type AffinitySignalName,
+  type AffinityTargetKind,
+  type HiddenItem,
+  type PersonaliseOptions,
+  type Personalised,
+  type RelearnResult,
+} from "./affinity.js";
 export { editDistance, norm, parsePrice, parseQuery, type Vocabulary } from "./query.js";
 export {
   PERSONA_WEIGHTS,
@@ -57,3 +106,27 @@ export { EMBEDDING_DIMS, assertVectors, type EmbedPurpose, type EmbeddingProvide
 export { HashingEmbedder, hashEmbed } from "./embeddings/hashing.js";
 export { HttpEmbeddingProvider, type HttpEmbeddingOptions } from "./embeddings/http.js";
 export { runEmbeddingJob, type EmbeddingJobResult } from "./embeddings/job.js";
+export {
+  DEFAULT_WEIGHTS,
+  TRENDING_SIGNALS,
+  autoPublishAllowed,
+  decay,
+  queueEntries,
+  reasonWords,
+  scoreTrending,
+  trendingFeed,
+  type PreviousRank,
+  type QueueEntry,
+  type QueueOptions,
+  type QueueWhy,
+  type TrendingEntry,
+  type TrendingEventFacts,
+  type TrendingItem,
+  type TrendingKind,
+  type TrendingList,
+  type TrendingObservation,
+  type TrendingOptions,
+  type TrendingReason,
+  type TrendingSignal,
+} from "./trending.js";
+export { hourOf, readTrendingFeed, runTrendingHourly, type TrendingFeedRow, type TrendingRunResult } from "./trendingJob.js";

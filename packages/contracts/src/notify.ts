@@ -11,6 +11,37 @@ import type { RouteDef } from "./routes";
  * listActivity, markOpened and dryRunWeek). Until then apps can code against these shapes.
  */
 
+/**
+ * The one shared list of group-loop notification type ids (plan/G3-PARTS.md, plg3n1's fixed type
+ * table). Every part that writes a notification row for a Plan uses one of these ids, and
+ * services/notify's CATALOGUE has a row for each (test: services/notify/test/config-catalogue.test.ts,
+ * which also checks each one's cap flag, in-app flag and live states). `crew_weekly_prompt` is not
+ * bound to a plan.
+ */
+export const PLAN_NOTIFICATION_TYPES = [
+  "plan_locked",
+  "plan_lock_prompt",
+  "plan_place_changed",
+  "plan_first_reply",
+  "plan_new_places",
+  "plan_reminder",
+  "plan_checkin",
+  "plan_rsvp_prompt",
+  "plan_walkin_offer",
+  "plan_keep_or_cancel",
+  "plan_cancelled",
+  "plan_reopened",
+  "plan_table_lost",
+  "plan_limit_check",
+  "plan_helper_request",
+  "plan_repick_ask",
+  "plan_repick_answer",
+  "plan_quick_repick",
+  "crew_weekly_prompt",
+] as const;
+
+export type PlanNotificationType = (typeof PLAN_NOTIFICATION_TYPES)[number];
+
 /** A notification type the settings screen can show (services/notify CATALOGUE). */
 export const NotificationType = z.string().regex(/^[a-z_]{3,60}$/);
 

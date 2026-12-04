@@ -5,6 +5,7 @@ import { Avatar, AvatarStack, Button, Tag, Text } from "./base";
 import { CollectionTile, EventCard, FeedRow, PlaceCard, PlanCard, TakeCard, TrendingCard } from "./cards";
 import { EmptyState, GroupedList, LargeTitleHeader, LoadingState, SearchField, SectionHeader, Sheet, Shelf, TabBar, TABS } from "./structure";
 import { TodayFeed, TodayScreen } from "./today";
+import { TillyButton, TillySheet } from "./tilly";
 import { emptyFeed, loadingFeed, type TrendingItem } from "./feed";
 import { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PLAN } from "./sample";
 import { playStories } from "./playStories";
@@ -25,6 +26,9 @@ const trend = SAMPLE_FEED.trending.items[0]!;
 const place = SAMPLE_FEED.tonight.items[0]!;
 const event = SAMPLE_FEED.weekend.items[0]!;
 const coll = SAMPLE_FEED.collections.items[0]!;
+// Tilly on a place page: the context chip and the Place set of prompts (UI plan 2.4).
+const tillyContext = { label: "About Lantern House" };
+const tillyPrompts = ["Is it good for a group of 6?", "What's near it for after?", "Book for Friday 20:00"];
 
 const s = (component: string, state: StoryState, render: () => ReactNode): Story => ({ id: `${component}-${state}`, component, state, render });
 
@@ -96,6 +100,15 @@ export const stories: Story[] = [
   s("TodayScreen", "default", () => <TodayScreen area="Westlands" plan={SAMPLE_PLAN} me={{ name: "Amani" }} data={SAMPLE_FEED} renderBuzz={storyBuzz} onVoice={noop} />),
   s("TodayScreen", "empty", () => <TodayScreen area="Westlands" plan={null} data={emptyFeed()} onStartPlan={noop} />),
   s("TodayScreen", "loading", () => <TodayScreen areaLoading plan={undefined} data={loadingFeed()} />),
+
+  // Tilly anywhere: the nav bar button and the sheet it opens
+  s("TillyButton", "default", () => <View style={{ flexDirection: "row", justifyContent: "flex-end" }}><TillyButton onPress={noop} /></View>),
+  s("TillySheet", "closed", () => <TillySheet inline open={false} onClose={noop} context={tillyContext} prompts={tillyPrompts} voice="available" />),
+  s("TillySheet", "context", () => <TillySheet inline open onClose={noop} context={tillyContext} onClearContext={noop} value="" voice="available" />),
+  s("TillySheet", "tray", () => <TillySheet inline open onClose={noop} prompts={tillyPrompts} onPrompt={noop} value="" voice="available" />),
+  s("TillySheet", "typing", () => <TillySheet inline open onClose={noop} context={tillyContext} onClearContext={noop} prompts={tillyPrompts} value="Is there parking?" voice="available" />),
+  s("TillySheet", "listening", () => <TillySheet inline open onClose={noop} context={tillyContext} onClearContext={noop} prompts={tillyPrompts} value="" voice="listening" />),
+  s("TillySheet", "no-voice", () => <TillySheet inline open onClose={noop} context={tillyContext} onClearContext={noop} prompts={tillyPrompts} value="" voice="unavailable" />),
   // play and rewards (decision 43)
   ...playStories,
 ];

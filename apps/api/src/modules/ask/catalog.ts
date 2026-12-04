@@ -14,7 +14,10 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
+<<<<<<< HEAD
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
+=======
+>>>>>>> origin/main
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -170,9 +173,16 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     private readonly deps: Deps,
     opts: { embedder?: EmbeddingProvider; clock?: { now(): Date } } = {},
   ) {
+<<<<<<< HEAD
     // rankingDb rewrites `$n::jsonb` for postgres.js; without it the SQL gets a JSON string and reads none of the request.
     this.ranking = createRanking({ db: rankingDb(deps), embedder: opts.embedder });
     this.now = () => opts.clock?.now() ?? new Date();
+=======
+    this.ranking = createRanking({
+      db: rankingDb(deps),
+      embedder: opts.embedder,
+    });
+>>>>>>> origin/main
   }
 
   /** B25's search as it is, for callers that need more than the finder's shapes (Tilly picks). */

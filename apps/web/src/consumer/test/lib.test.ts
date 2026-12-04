@@ -5,7 +5,8 @@ import { openState, parseHours, rangesText } from "../lib/hours";
 import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE } from "../lib/votes";
-import { cityDate, tonightRange, wallToIso, weekendRange } from "../lib/time";
+import { cityDate, wallToIso } from "../lib/time";
+import { windowRange } from "../lib/windows";
 import { deadlineChoices } from "../plan/PlanSections";
 import { safeNext } from "../session/SignIn";
 
@@ -57,14 +58,15 @@ describe("times in Nairobi", () => {
     expect(wallToIso("2026-12-04", 25 * 60)).toBe("2026-12-04T22:00:00.000Z");
     expect(cityDate(new Date("2026-12-04T22:30:00Z"))).toBe("2026-12-05");
   });
-  it("tonight runs from 3pm (or three hours ago) to 5am", () => {
-    expect(tonightRange(friday)).toEqual({ from: "2026-12-04T12:00:00.000Z", to: "2026-12-05T02:00:00.000Z" });
+  // The shared windows (lib/windows.ts; more in windows.test.ts). Tonight is 5pm to 5am, no longer from 3pm.
+  it("tonight runs from 5pm (or from now, once the night has started) to 5am", () => {
+    expect(windowRange("tonight", friday)).toEqual({ from: "2026-12-04T14:00:00.000Z", to: "2026-12-05T02:00:00.000Z" });
     const late = new Date("2026-12-04T19:00:00Z");
-    expect(tonightRange(late).from).toBe("2026-12-04T16:00:00.000Z");
+    expect(windowRange("tonight", late).from).toBe("2026-12-04T19:00:00.000Z");
   });
   it("the weekend is Friday 5pm to Monday 5am", () => {
     const tue = new Date("2026-12-01T09:00:00Z");
-    expect(weekendRange(tue)).toEqual({ from: "2026-12-04T14:00:00.000Z", to: "2026-12-07T02:00:00.000Z" });
+    expect(windowRange("weekend", tue)).toEqual({ from: "2026-12-04T14:00:00.000Z", to: "2026-12-07T02:00:00.000Z" });
   });
   it("freshness turns stale after the check interval", () => {
     const now = new Date("2026-12-04T09:00:00Z");

@@ -18,4 +18,15 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.st
 const r = spawnSync(process.execPath, [vitestBin, 'run', 'test/cost-map.test.ts'], { cwd: agents, env, encoding: 'utf8' });
 process.stdout.write(r.stdout ?? '');
 process.stderr.write(r.stderr ?? '');
+// Pass only when the run started, exited 0 and said it ran tests. A run that never started, or
+// that exits 0 without running the check, must not count as a pass.
+if (r.error) {
+  process.stderr.write(`cost-map-check: could not start the check: ${r.error.message}\n`);
+  process.exit(1);
+}
+const ranTests = /Tests\s+\d+ passed/.test(r.stdout ?? '');
+if (r.status === 0 && !ranTests) {
+  process.stderr.write('cost-map-check: the run exited 0 but did not report passed tests; treating it as a failure\n');
+  process.exit(1);
+}
 process.exit(r.status ?? 1);

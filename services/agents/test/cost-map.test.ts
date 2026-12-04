@@ -780,3 +780,223 @@ describe('cost map: calls outside the agents package fail the check too', () => 
     expect(problems).toContain('services/whatsapp/src/send/transport.ts: makes outbound calls and is not a listed adapter in the cost map');
   });
 });
+
+// ---------- the discovery service (Python) ----------
+
+/** Python files in `services/*`, without tests and environments, relative to the repo root. */
+function pythonFiles(): SourceFile[] {
+  const out: SourceFile[] = [];
+  const skip = new Set(['node_modules', '.venv', 'venv', '__pycache__', 'tests', 'test', 'dist', 'build']);
+  const go = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!skip.has(e.name) && !e.name.endsWith('.egg-info')) go(full);
+      } else if (e.name.endsWith('.py')) out.push({ path: relative(ROOT, full).split(sep).join('/'), text: readFileSync(full, 'utf8') });
+    }
+  };
+  for (const s of subdirs('services')) go(join(ROOT, 'services', s));
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const PY_NETWORK = /^\s*(?:import|from)\s+(?:urllib\.request|http\.client|requests|httpx|aiohttp|socket|smtplib|openai|anthropic)\b|\bimport\s+(?:urllib\.request|http\.client)\b/m;
+const PY_PROVIDER = /^class\s+\w+Provider\b/m;
+
+/** Every way the Python code and the discovery lines can disagree. */
+function checkPython(files: SourceFile[], readers = DISCOVERY_READERS, listed = PYTHON_NETWORK_FILES): string[] {
+  const problems: string[] = [];
+  const get = (p: string) => files.find((f) => f.path === p)?.text;
+  const extract = get('services/discovery/src/discovery/extract.py');
+  const budget = get('services/discovery/src/discovery/budget.py');
+  if (!extract || !budget) return ['the discovery readers: extract.py or budget.py was not found'];
+
+  const local = readers['discovery.local_reader'];
+  const batch = readers['discovery.batch_reader'];
+  if (!local || !batch) return ['the cost map has no discovery.local_reader or discovery.batch_reader line'];
+  if (!/^class LocalModelProvider\b/m.test(extract)) problems.push('extract.py has no LocalModelProvider, but the cost map lists the local reader');
+  const est = /^ESTIMATE_MICRO_USD\s*=\s*\{\s*"S":\s*([\d_]+),\s*"L":\s*([\d_]+)\s*\}/m.exec(extract);
+  const num = (s: string | undefined) => (s === undefined ? NaN : Number(s.replace(/_/g, '')));
+  if (!est) problems.push('extract.py has no ESTIMATE_MICRO_USD with S and L');
+  else if (num(est[1]) !== batch.estimateMicroUsd?.S || num(est[2]) !== batch.estimateMicroUsd?.L) {
+    problems.push(`ESTIMATE_MICRO_USD is S ${num(est[1])} and L ${num(est[2])}, the cost map says S ${batch.estimateMicroUsd?.S} and L ${batch.estimateMicroUsd?.L}`);
+  }
+  const service = /^SERVICE\s*=\s*"([^"]+)"/m.exec(budget)?.[1];
+  if (service !== batch.breaker) problems.push(`budget.py bills the batch reader to "${String(service)}", the cost map says ${batch.breaker}`);
+  const pages = num(/^LOCAL_MAX_PAGES\s*=\s*([\d_]+)/m.exec(budget)?.[1]);
+  if (pages !== local.maxPagesPerNight) problems.push(`LOCAL_MAX_PAGES is ${pages}, the cost map says ${local.maxPagesPerNight}`);
+  const secs = num(/^LOCAL_MAX_PAGE_SECONDS\s*=\s*([\d_.]+)/m.exec(budget)?.[1]);
+  if (secs !== local.maxSecondsPerPage) problems.push(`LOCAL_MAX_PAGE_SECONDS is ${secs}, the cost map says ${local.maxSecondsPerPage}`);
+
+  // A provider class in the discovery code must be in a file a reader line names.
+  const readerFiles = new Set(Object.values(readers).flatMap((r) => r.calledFrom));
+  for (const f of files) {
+    if (f.path.startsWith('services/discovery/') && PY_PROVIDER.test(f.text) && !readerFiles.has(f.path)) problems.push(`${f.path}: has a Provider class and is not named by a discovery line in the cost map`);
+  }
+  // Outbound connections in Python come only from the files the map lists.
+  const net = files.filter((f) => PY_NETWORK.test(f.text)).map((f) => f.path);
+  for (const p of net) if (!(p in listed)) problems.push(`${p}: opens an outbound connection and is not listed in PYTHON_NETWORK_FILES`);
+  for (const p of Object.keys(listed)) if (!net.includes(p)) problems.push(`PYTHON_NETWORK_FILES lists ${p} but it opens no outbound connection`);
+  return problems;
+}
+
+describe('cost map: the discovery readers and the Python code', () => {
+  const py = pythonFiles();
+  const extra = (path: string, text: string): SourceFile[] => [...py, { path, text }];
+
+  it('matches the Python code on main', () => {
+    expect(py.map((f) => f.path)).toContain('services/discovery/src/discovery/extract.py');
+    expect(checkPython(py)).toEqual([]);
+  });
+
+  it('puts the local reader on rung c with a page cap and the batch reader on its breaker', () => {
+    expect(DISCOVERY_READERS['discovery.local_reader']).toMatchObject({ rung: 'c', breaker: 'none', maxPagesPerNight: 500 });
+    expect(DISCOVERY_READERS['discovery.local_reader']!.noBreakerReason).toBeTruthy();
+    expect(DISCOVERY_READERS['discovery.batch_reader']).toMatchObject({ rung: 'd', breaker: 'discovery_extraction', estimateMicroUsd: { S: 300, L: 6000 } });
+  });
+
+  it('fails when an estimate, the breaker service or the page cap in the map is wrong', () => {
+    const batch = { ...DISCOVERY_READERS['discovery.batch_reader']!, estimateMicroUsd: { S: 100, L: 6000 } };
+    expect(checkPython(py, { ...DISCOVERY_READERS, 'discovery.batch_reader': batch }).some((p) => p.startsWith('ESTIMATE_MICRO_USD is S 300'))).toBe(true);
+    const local = { ...DISCOVERY_READERS['discovery.local_reader']!, maxPagesPerNight: 900 };
+    expect(checkPython(py, { ...DISCOVERY_READERS, 'discovery.local_reader': local }).some((p) => p.startsWith('LOCAL_MAX_PAGES is 500'))).toBe(true);
+    const edited = py.map((f) => (f.path.endsWith('discovery/budget.py') ? { ...f, text: f.text.replace('SERVICE = "discovery_extraction"', 'SERVICE = "other"') } : f));
+    expect(checkPython(edited).some((p) => p.includes('bills the batch reader to "other"'))).toBe(true);
+  });
+
+  it('fails on a new Python file that opens a connection, or a new Provider class', () => {
+    expect(checkPython(extra('services/discovery/src/discovery/new_host.py', 'import urllib.request\n'))).toContain(
+      'services/discovery/src/discovery/new_host.py: opens an outbound connection and is not listed in PYTHON_NETWORK_FILES',
+    );
+    expect(checkPython(extra('services/ingest/tonightly_ingest/api.py', 'import httpx\n')).some((p) => p.includes('tonightly_ingest/api.py: opens an outbound connection'))).toBe(true);
+    expect(checkPython(extra('services/discovery/src/discovery/second.py', 'class HostedProvider:\n    pass\n')).some((p) => p.includes('has a Provider class'))).toBe(true);
+  });
+});
+
+// ---------- the scan itself: edge cases ----------
+
+describe('cost map: the scan reads what the findings say it missed', () => {
+  const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
+  const bad = (path: string) => `${path}: makes outbound calls and is not a listed adapter in the cost map`;
+
+  it('reads more folders and file kinds, and does not skip sets, fixtures, reports or recordings', () => {
+    expect(CODE_FILE.test('a.tsx') && CODE_FILE.test('a.mjs') && CODE_FILE.test('a.cjs') && CODE_FILE.test('a.js')).toBe(true);
+    expect(SKIP_DIRS.has('sets') || SKIP_DIRS.has('fixtures') || SKIP_DIRS.has('reports') || SKIP_DIRS.has('recordings')).toBe(false);
+    const paths = code.map((f) => f.path);
+    expect(paths.some((p) => p.startsWith('packages/'))).toBe(true);
+    expect(paths.some((p) => p.startsWith('apps/mobile/') || p.startsWith('apps/web/'))).toBe(true);
+    expect(extraFolders().length).toBeGreaterThan(0);
+  });
+
+  it('finds a model call or paid tool call in another app or a shared package', () => {
+    const model = "await m.complete({\n  task: 'web.made_up',\n  tier: 'small',\n  maxOutputTokens: 5,\n});\n";
+    expect(checkCostMap(extra('packages/core/src/made-up.ts', model))).toContain('packages/core/src/made-up.ts: model task "web.made_up" is not in the cost map');
+    const tool = checkCostMap(extra('apps/web/app/made-up.tsx', 'const r = await t.web.search({ query: "x" });\n'));
+    expect(tool.some((p) => p.startsWith('apps/web/app/made-up.tsx: calls paid tool WebSearch.search'))).toBe(true);
+  });
+
+  it('reads the outbound calls the old pattern missed', () => {
+    const cases: Record<string, string> = {
+      'void fetch(u)': 'export const go = (u: string) => {\n  void fetch(u);\n};\n',
+      'fetch(u).then at a line start': 'export const go = (u: string) => {\n  fetch(u).then((r) => r.ok);\n};\n',
+      'const send = fetch': 'export const send = fetch;\n',
+      'default argument': 'export const make = (f: typeof fetch = fetch) => f;\n',
+      "require('node:https')": "const https = require('node:https');\nhttps.get('x');\n",
+      "require('node:http2')": "const h = require('node:http2');\n",
+      "from 'node:http2'": "import { connect } from 'node:http2';\n",
+      'dynamic import': "const m = await import('node:https');\n",
+      'a provider SDK': "import OpenAI from 'openai';\nconst c = new OpenAI();\nawait c.chat.completions.create({});\n",
+      'an HTTP library': "import axios from 'axios';\n",
+    };
+    for (const [name, text] of Object.entries(cases)) expect(checkCostMap(extra('apps/api/src/made-up-net.ts', text)), name).toContain(bad('apps/api/src/made-up-net.ts'));
+  });
+
+  it('does not read a method named fetch, or a word in a comment, as an outbound call', () => {
+    const ok = [
+      'export interface Reader {\n  fetch(url: string): Promise<string>;\n}\n',
+      'export class R {\n  async fetch(url: string): Promise<string> {\n    return url;\n  }\n}\n',
+      '// we never fetch(url) here\n/* fetch(u) and require(x) in a comment */\nexport const a = 1;\n',
+      'export const b = obj.fetch(1);\nexport const c = refetch(2);\n',
+    ];
+    for (const text of ok) expect(checkCostMap(extra('apps/api/src/made-up-ok.ts', text)), text).toEqual([]);
+  });
+
+  it('reads outbound calls in .js, .mjs and .tsx files too', () => {
+    // The scan reads these now, so the same text in them is found.
+    expect(CODE_FILE.test('services/notify/src/x.mjs')).toBe(true);
+    for (const ext of ['js', 'mjs', 'cjs', 'tsx']) {
+      const path = `services/notify/src/made-up.${ext}`;
+      expect(checkCostMap(extra(path, 'await fetch("https://example.invalid");\n'))).toContain(bad(path));
+    }
+  });
+
+  it('ends a call window at its own closing brace', () => {
+    // Two one-line calls: the first lists no `tier` or `maxOutputTokens`, the second does. The first must not borrow them.
+    const text = "await a.complete({ task: 'plan.read_message', recordKey: 'k' });\nawait b.complete({ task: 'plan.read_message', tier: 'small', maxOutputTokens: 60 });\n";
+    const { calls } = scanModelCalls([{ path: A('src/plan/two.ts'), text }]);
+    expect(calls.map((c) => [c.tier, c.maxOutputTokens])).toEqual([
+      [undefined, undefined],
+      ['small', 60],
+    ]);
+    expect(callWindow("{ a: '}', b: { c: 1 } } tail", 0)).toBe("{ a: '}', b: { c: 1 } }");
+    expect(callWindow('{ a: 1 ', 0)).toBeUndefined();
+    expect(checkCostMap(extra(A('src/plan/broken.ts'), "await m.complete({ task: 'plan.read_message', tier: 'small'\n")).some((p) => p.includes('no closing brace'))).toBe(true);
+  });
+
+  it('finds a model step reached through a helper that calls a helper, and ignores a local function of the same name', () => {
+    const helpers = modelHelpers(code).filter((h) => h.task === 'booking.read_reply').map((h) => h.name);
+    expect(helpers).toContain('readReplyByModel');
+    expect(helpers).toContain('readReply');
+    const viaTop = checkCostMap(extra('apps/api/src/modules/made-up/booking.ts', 'const r = await readReply(model, text, "x");\n'));
+    expect(viaTop.some((p) => p.includes('runs model step "booking.read_reply" through readReply'))).toBe(true);
+    const local = checkCostMap(extra('apps/api/src/modules/made-up/own.ts', 'function readReply(a: string) {\n  return a;\n}\nexport const x = readReply("a");\n'));
+    expect(local.filter((p) => p.startsWith('apps/api/src/modules/made-up/own.ts'))).toEqual([]);
+  });
+
+  it('finds a paid belt tool reached after destructuring', () => {
+    const problems = checkCostMap(extra('apps/api/src/modules/made-up/destructure.ts', 'const { web } = tools;\nconst r = await web.search({ query: "x" });\n'));
+    expect(problems.some((p) => p.startsWith('apps/api/src/modules/made-up/destructure.ts: calls paid tool WebSearch.search'))).toBe(true);
+  });
+
+  it('fails on a Promise<Costed<...>> that is not in a listed method', () => {
+    const cases: Record<string, string> = {
+      'a type alias': 'export type Lookup = {\n  geocode(q: string): Promise<Costed<string>>;\n};\n',
+      'a class with no interface': 'export class Geo {\n  async geocode(q: string): Promise<Costed<string>> {\n    return q as never;\n  }\n}\n',
+      'a plain function': 'export async function geocode(q: string): Promise<Costed<string>> {\n  return q as never;\n}\n',
+      'an indented interface': '  interface Lookup2 {\n    geocode(q: string): Promise<Costed<string>>;\n  }\n',
+    };
+    for (const [name, text] of Object.entries(cases)) {
+      const problems = checkCostMap(extra(A('src/tools/made-up-costed.ts'), text));
+      expect(problems.some((p) => p.startsWith(`${A('src/tools/made-up-costed.ts')}: geocode returns a cost`)), name).toBe(true);
+    }
+  });
+
+  it('finds the WhatsApp sends written a little differently', () => {
+    const cases: Record<string, string> = {
+      'method not first': "await this.d.transport.request({ path: 'x/messages', body, method: 'POST' });\n",
+      'method in a variable': "const method = 'POST';\nawait t.transport.request({ method, path: 'x' });\n",
+      'a renamed sender': 'await waSender.send(h, m, o);\n',
+      'an optional sender': 'await ctx.sender?.send(h, m, o);\n',
+      'sender and send on two lines': 'await ctx.sender\n  .send(h, m, o);\n',
+      'an aliased FetchTransport': "import { FetchTransport as Live } from '../send/transport';\nconst t = new Live(url, token);\n",
+      'a spaced FetchTransport': 'const t = new   FetchTransport (url, token);\n',
+    };
+    for (const [name, text] of Object.entries(cases)) {
+      const path = 'services/notify/src/made-up-wa2.ts';
+      const problems = checkCostMap(extra(path, text));
+      expect(problems.some((p) => p.startsWith(`${path}: calls paid tool WhatsAppSend.send`)), name).toBe(true);
+    }
+  });
+
+  it('counts the image in a vision call and the whole prompt of the reply reader', () => {
+    const poster = MODEL_TASKS['discovery.read_poster'];
+    const price = DEFAULT_PRICES.small;
+    expect(poster.imageTokens).toBeGreaterThan(0);
+    expect(maxModelCallUsd(poster, price)).toBeGreaterThan(maxModelCallUsd({ ...poster, imageTokens: undefined }, price));
+    // 160 system + 250 (1,000 characters / 4) + 100 (a 400-character request summary) tokens.
+    expect(MODEL_TASKS['booking.read_reply'].maxInputTokens).toBe(160 + 250 + 100);
+  });
+
+  it('reads the real code with no unattributed cost method', () => {
+    expect(checkCostMap(code)).toEqual([]);
+  });
+});

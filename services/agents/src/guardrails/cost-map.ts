@@ -22,8 +22,12 @@ import type { ModelTask, ModelTier } from '../model/provider.js';
 
 export type Rung = 'a' | 'b' | 'c' | 'd';
 
-/** The breaker service a call is billed to, or `none` when no breaker guards it yet (say why). */
-export type BreakerService = Service | 'none';
+/**
+ * The breaker service a call is billed to, or `none` when no breaker guards it yet (say why).
+ * `discovery_extraction` is the service of the Python page reader (`budget.py`); only the
+ * discovery lines use it.
+ */
+export type BreakerService = Service | 'none' | 'discovery_extraction';
 
 interface Base {
   /** What the call is for, in one plain line. */

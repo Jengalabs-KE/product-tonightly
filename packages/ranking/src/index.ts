@@ -70,6 +70,27 @@ export {
   type ExploreWindow,
   type ExploreWindowName,
 } from "./explore.js";
+export {
+  AFFINITY_DEFAULTS,
+  AFFINITY_SIGNALS,
+  AFFINITY_TARGETS,
+  affinityWord,
+  learnAffinity,
+  parseAffinitySettings,
+  personaliseCandidates,
+  readAffinity,
+  relearnAffinity,
+  type AffinityCandidate,
+  type AffinityScore,
+  type AffinitySettings,
+  type AffinitySignal,
+  type AffinitySignalName,
+  type AffinityTargetKind,
+  type HiddenItem,
+  type PersonaliseOptions,
+  type Personalised,
+  type RelearnResult,
+} from "./affinity.js";
 export { editDistance, norm, parsePrice, parseQuery, type Vocabulary } from "./query.js";
 export {
   PERSONA_WEIGHTS,

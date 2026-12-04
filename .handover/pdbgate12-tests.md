@@ -111,9 +111,18 @@ Summary:
 ## (f) oracle/pltdrn
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| fd5879ee | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 61 migrations |
+| fd5879ee | vitest (reuse `pdbgate12_api`): `test/scenarios/drain.test.ts`, `test/scenarios/sc-19.test.ts` | pass | 2 of 2 files; 6 tests: 4 passed, 2 expected fail (sc-19's `it.fails` findings), 0 failed. drain 2 passed, sc-19 2 passed + 2 expected fail |
+| fd5879ee | `sc-19.test.ts` repeat 1 (same reused database) | pass | 2 passed, 2 expected fail |
+| fd5879ee | repeat 2 | pass | 2 passed, 2 expected fail |
+| fd5879ee | repeat 3 | pass | 2 passed, 2 expected fail |
+| fd5879ee | repeat 4 | pass | 2 passed, 2 expected fail |
+| fd5879ee | repeat 5 | pass | 2 passed, 2 expected fail |
 
-Notes:
-Summary:
+Notes: no failures, no skips; sc-19 is stable across 6 runs on one reused database (each 9 to 18 s). Ran 18:40 to
+18:41 EAT.
+Summary: safe to merge on this gate: the drain test and sc-19 (which uses the changed `driver.ts`) pass, and sc-19
+repeats cleanly.
 
 ## (g) oracle/plg3s1
 | commit SHA | command | pass/fail | counts |

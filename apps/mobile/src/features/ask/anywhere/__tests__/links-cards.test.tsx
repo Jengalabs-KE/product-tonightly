@@ -48,7 +48,8 @@ function Sheet(p: Harness) {
   const shared = useLinksAndPosters({ signedIn: true, offline: false, onSignIn: () => undefined, turns: 0, now: () => NOW, reader: closedLinkReader, posters: null, pick: async () => ({ kind: "cancelled" }), ...p });
   const [text, setText] = useState("");
   return (
-    <TillySheet open inline onClose={() => undefined} value={text} onChangeText={setText} onPhoto={shared.onPhoto} onPasteLink={shared.onPasteLink}
+    <TillySheet open inline onClose={() => undefined} value={text} onChangeText={setText} onPhoto={shared.onPhoto}
+      onPasteLink={(url) => { shared.onPasteLink(url); setText((t) => shared.fieldAfterPaste(t, url)); }}
       onSend={(t) => { setText(""); p.sent?.(shared.askText(t)); }}>
       {/* No turns in this harness, so every card is after the last one. */}
       <View testID="answers">{shared.tail}</View>
@@ -125,11 +126,36 @@ describe("web link", () => {
     show({ reader, sent });
     paste("https://www.lantern-house.example/menu");
     await screen.findByTestId("link-answer");
+    // The link is all that was typed, so it moves out of the field into its card.
+    expect(field()).toHaveProperty("value", "");
+    // The same link again, with a word: the card is not made twice, and only the word goes to Tilly.
+    paste("https://www.lantern-house.example/menu please");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await tick();
-    expect(sent).toHaveBeenCalledWith(null);
+    expect(sent).toHaveBeenCalledWith("please");
     expect(reader.read).toHaveBeenCalledTimes(1);
     expect(screen.getAllByTestId("link-web")).toHaveLength(1);
+  });
+
+  it("a second, different link gets its own card, even though the first is a longer address", async () => {
+    const reader = readerSpy();
+    show({ reader });
+    paste("https://www.lantern-house.example/menu/dinner/tonight");
+    await waitFor(() => expect(screen.getAllByTestId("link-web")).toHaveLength(1));
+    paste("https://tickets.example/jazz");
+    await waitFor(() => expect(screen.getAllByTestId("link-web")).toHaveLength(2));
+    expect(reader.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("a link with words around it stays in the field until Send, and only the words go on", async () => {
+    const sent = vi.fn();
+    show({ reader: readerSpy(), sent });
+    paste("is it open on Friday? https://www.lantern-house.example/menu");
+    await screen.findByTestId("link-answer");
+    expect(field()).toHaveProperty("value", "is it open on Friday? https://www.lantern-house.example/menu");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await tick();
+    expect(sent).toHaveBeenCalledWith("is it open on Friday?");
   });
 
   it("nothing is read before a paste", async () => {

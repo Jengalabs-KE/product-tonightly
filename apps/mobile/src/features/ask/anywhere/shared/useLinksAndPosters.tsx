@@ -17,7 +17,7 @@ import type { PickedImage, PickResult } from "../../poster/pick.types";
 import { fixturePosters, livePosters, type PosterPort } from "../../poster/posterPort";
 import { LinkCard } from "./LinkCard";
 import { PosterCard, PosterSignIn } from "./PosterCard";
-import { closedLinkReader, fixtureLinkReader, wordsWithoutLinks, type LinkReader } from "./links";
+import { closedLinkReader, fixtureLinkReader, linkIn, wordsWithoutLinks, type LinkReader } from "./links";
 
 /** The lines for a photo that cannot be used (the poster flow's own words). */
 export const PHOTO_WORDS = {
@@ -57,6 +57,8 @@ export type LinksAndPosters = {
   onPhoto: () => void;
   /** What is left to ask Tilly once links have their own cards; null when nothing is. */
   askText: (text: string) => string | null;
+  /** The composer's text once `url` has its card: emptied when the link was all that was in it (so the next paste arrives whole), else as it was. */
+  fieldAfterPaste: (text: string, url: string) => string;
   /** The cards that sit before Tilly's turn number `index`. */
   before: (index: number) => ReactNode;
   /** The cards after the last turn. */
@@ -74,9 +76,16 @@ function useAppPosters(): PosterPort {
   );
 }
 
-/** Until the live reader exists (rows pex47, pex82) only the fixture reads a page; every other page gets the one plain line. */
+/**
+ * Until the live reader exists (rows pex47, pex82) only the fixture reads a page; every other page gets the one plain line.
+ * The fixture waits a little so "Reading this page…" can be seen; EXPO_PUBLIC_LINK_DELAY_MS lengthens that for a screenshot.
+ */
 function useAppReader(): LinkReader {
-  return useMemo(() => (process.env.EXPO_PUBLIC_TILLY === "fixture" ? fixtureLinkReader({ delayMs: process.env.EXPO_PUBLIC_TILLY_FAST === "1" ? 0 : 600 }) : closedLinkReader), []);
+  return useMemo(() => {
+    if (process.env.EXPO_PUBLIC_TILLY !== "fixture") return closedLinkReader;
+    const delayMs = process.env.EXPO_PUBLIC_TILLY_FAST === "1" ? 0 : Number(process.env.EXPO_PUBLIC_LINK_DELAY_MS) || 600;
+    return fixtureLinkReader({ delayMs });
+  }, []);
 }
 
 export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
@@ -143,6 +152,7 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
     onPasteLink,
     onPhoto,
     askText: wordsWithoutLinks,
+    fieldAfterPaste: (text, url) => (linkIn(text) === url && wordsWithoutLinks(text) === null ? "" : text),
     before: (index) => drawAll(extras.filter((e) => e.at === index)),
     tail: drawAll(extras.filter((e) => e.at >= o.turns)),
     any: extras.length > 0,

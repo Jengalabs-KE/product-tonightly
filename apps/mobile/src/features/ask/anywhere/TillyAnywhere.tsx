@@ -212,7 +212,10 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         voice={recorder.available ? "available" : "unavailable"}
         onMic={() => leave("/ask?voice=1")}
         onPhoto={shared.onPhoto}
-        onPasteLink={shared.onPasteLink}
+        onPasteLink={(url) => {
+          shared.onPasteLink(url);
+          setText((t) => shared.fieldAfterPaste(t, url));
+        }}
       >
         {offline || notice || turns.length || shared.any ? (
           <View style={{ gap: 12 }} testID="tilly-answers">

@@ -92,10 +92,13 @@ select is(pg_temp.try(who, format('select 1 from ranking.%I', t)), '42501', form
   from unnest(array['anon', 'bob', 'service']) who, unnest(array['affinity', 'item_seen']) t;
 select is(pg_temp.try('bob', format('select ranking.affinity_inputs(%L)', pg_temp.uid('bob'))), '42501', 'a person cannot call the learner''s read');
 select is(pg_temp.try('bob', format('select ranking.replace_affinity(%L, ''[]'')', pg_temp.uid('bob'))), '42501', '...or its write');
+select is(pg_temp.try('bob', format('select ranking.affinity_of(%L)', pg_temp.uid('bob'))), '42501', '...or the read for ordering');
+select is(pg_temp.try('service', format('select ranking.affinity_of(%L)', pg_temp.uid('bob'))), 'ok', 'the service key can read for ordering');
+select is(ranking.affinity_of(pg_temp.uid('bob')) -> 'affinity', '[]'::jsonb, 'with the switch off no score comes out');
 
 -- The typed words are never read -------------------------------------------------------------------
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'ranking' and p.proname in ('affinity_inputs', 'affinity_item', 'replace_affinity', 'is_sensitive',
+            where n.nspname = 'ranking' and p.proname in ('affinity_inputs', 'affinity_of', 'affinity_item','replace_affinity', 'is_sensitive',
                                                           'place_words', 'event_words', 'organiser_sensitive', 'never_tag')
               and pg_get_functiondef(p.oid) ~* 'ask_texts'), 0, 'no affinity function reads the typed words');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace

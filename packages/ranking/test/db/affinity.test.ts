@@ -9,6 +9,7 @@ import {
   AFFINITY_DEFAULTS,
   parseAffinitySettings,
   personaliseCandidates,
+  readAffinity,
   relearnAffinity,
   type AffinityCandidate,
   type AffinityScore,
@@ -339,6 +340,7 @@ describe("the switch and the consent", () => {
           [me],
         );
       expect(await counts()).toEqual({ a: 0, s: 0, saves: 1 });
+      expect(await readAffinity(db, me)).toMatchObject({ consent: false, affinity: [] });
       expect(await relearnAffinity(db, me)).toEqual({ written: 0, skipped: "consent_off" });
       expect(await counts()).toEqual({ a: 0, s: 0, saves: 1 });
     });
@@ -380,9 +382,8 @@ describe("3 saved live-music events, from the records to tonight's order", () =>
       const me = await w.person(true);
       for (const n of [1, 2, 3]) await save(me, { event: await w.event(`Test Live Set ${n}`) });
       await relearnAffinity(db, me, new Date(Date.now() + 60_000));
-      const settings = parseAffinitySettings(
-        (await one<{ value: unknown }>("select value from public.app_config where key = 'ranking.affinity'")).value,
-      );
+      const read = await readAffinity(db, me);
+      expect(read).toEqual({ settings: { ...AFFINITY_DEFAULTS, enabled: true }, consent: true, affinity: await stored(me) });
       const at = new Date("2026-12-04T10:00:00+03:00");
       const startsAt = new Date("2026-12-04T20:00:00+03:00");
       const rows: AffinityCandidate[] = [
@@ -390,7 +391,7 @@ describe("3 saved live-music events, from the records to tonight's order", () =>
         { kind: "event", id: "test-live", score: 0.5, category: "nightlife", tags: ["live music"], startsAt },
       ];
       const window = resolveExploreWindow({ window: "tonight" }, at, { timeZone: "Africa/Nairobi", holidays: [] });
-      const mine = personaliseCandidates(rows, { settings, consent: true, affinity: await stored(me) });
+      const mine = personaliseCandidates(rows, read);
       expect(applyExploreRules(rows, { window: "tonight" }, window).cards.map((c) => c.id)).toEqual(["test-gallery", "test-live"]);
       expect(applyExploreRules(mine.candidates, { window: "tonight" }, window).cards.map((c) => c.id)).toEqual(["test-live", "test-gallery"]);
     });

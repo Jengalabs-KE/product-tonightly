@@ -245,8 +245,24 @@ export function personaliseCandidates<T extends AffinityCandidate>(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Re-learn one person
+// Read and re-learn one person
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * What `personaliseCandidates` needs for one person, apart from their hides. The database gives no
+ * score unless the switch and the person's latest answer are both on.
+ */
+export async function readAffinity(
+  db: Queryable,
+  personId: string,
+): Promise<Pick<PersonaliseOptions, "settings" | "consent" | "affinity">> {
+  const read = await db.query<{ r: { settings: unknown; consent: boolean; affinity: AffinityScore[] } }>(
+    "select ranking.affinity_of($1) as r",
+    [personId],
+  );
+  const r = read.rows[0]!.r;
+  return { settings: parseAffinitySettings(r.settings), consent: r.consent === true, affinity: r.affinity };
+}
 
 export interface RelearnResult {
   /** Rows now stored for the person. 0 when skipped. */

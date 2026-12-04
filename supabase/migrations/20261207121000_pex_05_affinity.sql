@@ -426,11 +426,31 @@ begin
   return n;
 end $$;
 
+-- Read for ordering -----------------------------------------------------------------------------------
+-- What a request orders with. No stored score comes out unless the switch and the person's answer
+-- are both on.
+create or replace function ranking.affinity_of(person uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with s as (
+    select private.config_value('ranking.affinity') as settings, private.personalisation_on(person) as consent
+  )
+  select jsonb_build_object(
+    'settings', s.settings,
+    'consent', s.consent,
+    'affinity', case when s.consent and s.settings -> 'enabled' = 'true'::jsonb then
+        coalesce((select jsonb_agg(jsonb_build_object('kind', a.target_kind, 'key', a.target_key, 'score', a.score)
+                                   order by a.target_kind, a.target_key)
+                    from ranking.affinity a where a.user_id = person), '[]'::jsonb)
+      else '[]'::jsonb end)
+    from s
+$$;
+
 revoke execute on function ranking.is_sensitive(text[]), ranking.never_tag(text), ranking.place_words(uuid),
   ranking.event_words(uuid), ranking.organiser_sensitive(text), ranking.affinity_item(uuid, uuid),
-  ranking.affinity_inputs(uuid, timestamptz), ranking.replace_affinity(uuid, jsonb)
+  ranking.affinity_inputs(uuid, timestamptz), ranking.replace_affinity(uuid, jsonb), ranking.affinity_of(uuid)
   from public, anon, authenticated, service_role;
-grant execute on function ranking.affinity_inputs(uuid, timestamptz), ranking.replace_affinity(uuid, jsonb) to service_role;
+grant execute on function ranking.affinity_inputs(uuid, timestamptz), ranking.replace_affinity(uuid, jsonb),
+  ranking.affinity_of(uuid) to service_role;
 
 -- Data export ---------------------------------------------------------------------------------------
 -- private.user_linked_rows is the definition from 20261130100800_b08_09_data_jobs.sql, copied whole,

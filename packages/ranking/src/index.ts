@@ -78,6 +78,7 @@ export {
   learnAffinity,
   parseAffinitySettings,
   personaliseCandidates,
+  readAffinity,
   relearnAffinity,
   type AffinityCandidate,
   type AffinityScore,

@@ -110,9 +110,8 @@ describe("SC-5 findings", () => {
     expect(listed).toEqual(offered);
   });
 
-  // Differs: T17, K22: 48 hours after the table time with no word the plan expires. No K22 timer is set
-  // and nothing else expires it, so it stays 'locked' for ever (the G10 walk's end for this row).
-  it.fails("the plan expires at K22 when nobody says anything", () => {
+  // T17, K22: 48 hours after the table time with no word the plan expires (the G10 walk's end for this row).
+  it("the plan expires at K22 when nobody says anything", () => {
     expect(expired).toBe("expired");
   });
 

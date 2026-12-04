@@ -30,6 +30,8 @@ export interface Config {
   apple: { clientIds: string[]; jwksUrl: string };
   /** If set, staff routes also need this value in x-staff-gateway (the access gateway adds it). */
   staffGatewaySecret: string | null;
+  /** Shared with the guest web site so the API can tell guests apart (GUEST_GATEWAY_SECRET). Optional. */
+  guestGatewaySecret: string | null;
   /** Use the first X-Forwarded-For address as the caller's IP (only behind our own proxy). */
   trustProxy: boolean;
   storage: { url: string | null; serviceKey: string | null };
@@ -90,6 +92,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     google: { clientIds: list(e.GOOGLE_CLIENT_IDS), jwksUrl: e.GOOGLE_JWKS_URL ?? "https://www.googleapis.com/oauth2/v3/certs" },
     apple: { clientIds: list(e.APPLE_CLIENT_IDS), jwksUrl: e.APPLE_JWKS_URL ?? "https://appleid.apple.com/auth/keys" },
     staffGatewaySecret: e.STAFF_GATEWAY_SECRET || null,
+    guestGatewaySecret: e.GUEST_GATEWAY_SECRET || null,
     trustProxy: e.TRUST_PROXY === "1",
     storage: { url: e.SUPABASE_URL ?? null, serviceKey: e.SUPABASE_SERVICE_ROLE_KEY ?? null },
     version: e.API_VERSION ?? "0.1.0",

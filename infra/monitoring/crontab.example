@@ -1,0 +1,17 @@
+# Plansy staging monitoring: lines for the jenga-cloud user's crontab. NOT installed by anything.
+# The Mac session installs them only after Nilay says yes (infra/monitoring/README.md, step 4).
+# Change /PATH/TO/REPO to the server checkout. Cron has a bare environment, so the scripts read
+# infra/monitoring/monitoring.env themselves. No GitHub Actions, no cloud service: this is the server's own cron.
+
+# Health check every 5 minutes. --alert sends only when a problem starts, repeats hourly, and says when it is over.
+*/5 * * * * cd /PATH/TO/REPO && bash infra/monitoring/healthcheck.sh --alert >>"$HOME/.local/state/plansy-monitoring/healthcheck.log" 2>&1
+
+# Keep that log from growing: keep the last 2000 lines, once a day.
+17 3 * * * f="$HOME/.local/state/plansy-monitoring/healthcheck.log"; [ -f "$f" ] && tail -n 2000 "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+
+# Restore drill, weekly at 03:40 on Sunday (server time). The health check warns if no drill passed in 30 days.
+40 3 * * 0 cd /PATH/TO/REPO && bash infra/monitoring/backup-drill.sh --apply >>"$HOME/.local/state/plansy-monitoring/drill.log" 2>&1
+
+# Nightly backup of staging, kept 7 deep. It writes to infra/staging/backups/nightly/ and prunes only that folder, so deploy.sh's
+# pre-deploy backups (in infra/staging/backups/) are never replaced or deleted by it. --apply is needed: without it the script only prints its plan.
+25 2 * * * cd /PATH/TO/REPO && bash infra/monitoring/nightly-backup.sh --apply >>"$HOME/.local/state/plansy-monitoring/backup.log" 2>&1

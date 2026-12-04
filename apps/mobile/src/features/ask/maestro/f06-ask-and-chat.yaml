@@ -8,7 +8,7 @@
 # Needs first (requests in STATUS.md): B12 lets the links "tonightly://ask" and "tonightly://ask?chat=1"
 # through src/shell/links.ts; the integrator adds expo-audio (until then the voice step shows
 # "Voice Asks aren't switched on in this version" and the last three steps fail).
-appId: app.tonightly.dev
+appId: com.jengalabs.plansy
 name: "F-6 Ask and Tilly chat (fixture Tilly)"
 tags:
   - F-6

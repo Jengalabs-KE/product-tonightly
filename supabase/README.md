@@ -193,13 +193,14 @@ For `packages/core` and anyone reading v0 columns: `users.display_name` → `fir
 
 ### Group loop (G2)
 
-The G0 spec (`plan/12` sections 1 and 2, `plan/02` section 5) as two new migrations. Writes stay API only.
+The G0 spec (`plan/12` sections 1 and 2, `plan/02` section 5) as migrations. Writes stay API only.
 
 | File | What it holds |
 |---|---|
-| `…140000_g2_01_group_loop.sql` | `plans.mode` (`simple` default, `open`), `shape` (`pick_place` default, `pick_time`, `pick_both`, `rsvp`), co-organiser, fork and repeat links, head count, lock reason, re-pick close (K16), "then:" line, link reset; crew link and usual day; `plan_guests` (light and named guests); vote `kind` (`pick`, `vote`, `repick`) and guest votes; `plan_cants`; `plan_slots` and `plan_slot_answers`; `plan_repick_asks`; `plan_changes`; `plan_results.why`, `counts`, `lock_reason`; `private.guest_plan_card` |
-| `…140100_g2_02_holds_approvals.sql` | `bookings.intent` (`request`, `hold`), `confirm_by` (K7), swap link, "Deposit paid", states `handed_off`, `held`, `released`, `confirmed_by` `walk_in`; the one-hold indexes; standing approvals on `user_approvals` and their gate; the K timer names; the desk-confirmed venue number (GD-18) |
-| `…140200_g2_03_swap_cancel_gate.sql` | the swap-cancel approval is good only once the replacement table is confirmed (review round 1 fix) |
+| `20261204130000_g2_01_group_loop.sql` | `plans.mode` (`simple` default, `open`), `shape` (`pick_place` default, `pick_time`, `pick_both`, `rsvp`), co-organiser, fork and repeat links, head count, lock reason, re-pick close (K16), "then:" line, link reset; crew link and usual day; `plan_guests` (light and named guests); vote `kind` (`pick`, `vote`, `repick`) and guest votes; `plan_cants`; `plan_slots` and `plan_slot_answers`; `plan_repick_asks`; `plan_changes`; `plan_results.why`, `counts`, `lock_reason`; `private.guest_plan_card` |
+| `20261204130100_g2_02_holds_approvals.sql` | `bookings.intent` (`request`, `hold`), `confirm_by` (K7), swap link, "Deposit paid", states `handed_off`, `held`, `released`, `confirmed_by` `walk_in`; the one-hold indexes; standing approvals on `user_approvals` and their gate; the K timer names; the desk-confirmed venue number (GD-18) |
+| `20261204130200_g2_03_swap_cancel_gate.sql` | the swap-cancel approval is good only once the replacement table is confirmed (review round 1 fix) |
+| `20261205150000_g2_04_review_fixes.sql` | fresh review of 4 Dec: a plan or account with a hold can be deleted (the hold-needs-a-plan rule is checked on insert only); the co-organiser follows the membership; "Deposit paid" stops automatic release, swap cancel and re-pick asks; a new standing approval stops the older live one |
 
 Rules the database holds:
 

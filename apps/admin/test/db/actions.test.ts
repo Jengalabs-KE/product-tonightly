@@ -168,6 +168,23 @@ describe("takedowns (X6)", () => {
     expectOk(await db.act("founder", "takedown.act", { requestId: t, action: "reject", reason: "Lawyer says the facts are fine" }));
   });
 
+  it("a thing to do can be a target; saving the same list again keeps it; reject shows it again (pex20)", async () => {
+    const a = (await db.one<{ id: string }>(
+      `insert into public.activities (city_id, area_id, title, kind, point, listing_status)
+       select p.city_id, p.area_id, 'Test console walk', 'outdoors', p.location, 'live' from public.places p where p.id = $1 returning id`,
+      [db.world.place],
+    )).id;
+    const t = await request();
+    const targets = [{ table: "activities", id: a }];
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
+    expect((await db.one<{ s: string }>(`select listing_status || ':' || review_reason as s from public.activities where id = $1`, [a])).s).toBe("hidden:takedown");
+    // The picker sends the saved list back as it is: it must not be refused once the card is hidden.
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "reject", reason: "The business is real" }));
+    expect((await db.one<{ listing_status: string }>(`select listing_status from public.activities where id = $1`, [a])).listing_status).toBe("live");
+  });
+
   it("targets must be real listings; escalation needs a reason", async () => {
     const t = await request();
     expect(codeOf(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "events", id: randomUUID() }] }))).toBe("not_found");

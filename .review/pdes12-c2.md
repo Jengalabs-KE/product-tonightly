@@ -1,7 +1,7 @@
 Check: 2
 Fixed: 0
 Still open: 2
-Tests: pending
+Tests: pass
 1. [still open] apps/admin/src/components/QueueBench.tsx:249 The `field` rename itself is complete and correct. But the fix diff also renamed a different class, the queue bench's field table `fields` to `admin-fields`, and left its four rules as `.fields` (apps/admin/app/globals.css:156-159). That is a new major regression: on the verification bench the table loses its full width, the 34% muted label column, the "●" mark on fields that have evidence and the highlight on cells the curator edited. Details below.
 2. [still open] apps/admin/e2e/shots/shots.spec.ts:12 `docs/design/fix-2026-12-04/pdes12/` does not exist (`ls`: No such file or directory). `docker ps`: "failed to connect to the docker API at unix:///var/run/docker.sock ... no such file or directory". No e2e or shots ran, so I have seen no picture. Nothing drawn or invented.
 
@@ -25,3 +25,11 @@ Reviewer: fresh session, opus, effort high. Read only the fix1c diff (`git diff 
 
 ### Major 2
 - No change since round 1: no folder, no JPEGs, no e2e or shots pass lines. This container has no Docker either, so I could not run them.
+
+## Tests (on oracle/pdes12 at 64bba1b, each under `timeout 900`)
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: pass.
+- `pnpm --filter @tonightly/ui-web build`: pass ("Wrote dist/tokens.css, dist/styles.css and dist/v2.css").
+- `pnpm --filter @tonightly/admin test`: pass, "Test Files 3 passed (3), Tests 41 passed (41)".
+- `pnpm --filter @tonightly/admin exec vitest run -c test/collections/vitest.config.ts --project unit`: pass, "Test Files 3 passed (3), Tests 33 passed (33)".
+- `pnpm --filter @tonightly/admin typecheck`: pass. `pnpm --filter @tonightly/admin lint`: pass.
+- Not run: `e2e`, `shots` and the database tests (no Docker). The tests pass even with the QueueBench regression, because no test checks the `.fields` table styles.

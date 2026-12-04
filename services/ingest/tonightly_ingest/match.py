@@ -57,6 +57,7 @@ TYPE_WORDS = {
     "hotel": "hotel", "hotels": "hotel", "club": "club", "nightclub": "club",
 }
 NAME_TYPE_CLASH = 0.85  # best score for two names whose type words differ
+NAME_NUMBERED = 0.84  # best score for two names whose numbers differ: below NAME_CONTACT
 CLOSED = "closed_permanently"
 
 
@@ -86,15 +87,19 @@ class Pair:
     contact: bool = False
     type_clash: bool = False  # the names' type words differ: never an automatic match
     reason: str = ""
+    removed_twin: Venue | None = None  # a removed or held place that ranked above `other`: named, never a target
 
     def evidence(self) -> dict:
-        return {
+        out = {
             "name_score": round(self.name_score, 3),
             "distance_m": round(self.distance_m, 1),
             "category_fit": self.category_fit,
             "shared_contact": self.contact,
             "reason": self.reason,
         }
+        if self.removed_twin is not None:
+            out["also_removed_or_held"] = self.removed_twin.key
+        return out
 
 
 @dataclass
@@ -131,10 +136,21 @@ def type_clash(a: str, b: str) -> bool:
     return bool(ta and tb and not ta & tb)
 
 
+def _numbers(name: str) -> frozenset[str]:
+    return frozenset(w for w in normalise(name).split() if w.isdigit())
+
+
 def name_similarity(a: str, b: str) -> float:
-    """Name score capped at NAME_TYPE_CLASH when the type words differ (see _name_similarity)."""
+    """Name score capped below NAME_CONTACT when the type words differ or the numbers differ.
+
+    "Sky Bar" / "Sky Restaurant" can be two places; "Java House" / "Java House 2" are two branches,
+    not a spelling variant (see _name_similarity)."""
     score = _name_similarity(a, b)
-    return min(score, NAME_TYPE_CLASH) if score > NAME_TYPE_CLASH and type_clash(a, b) else score
+    if score > NAME_TYPE_CLASH and type_clash(a, b):
+        score = NAME_TYPE_CLASH
+    if score >= NAME_CONTACT and _numbers(a) != _numbers(b):
+        score = min(score, NAME_NUMBERED)
+    return score
 
 
 def _name_similarity(a: str, b: str) -> float:
@@ -184,8 +200,10 @@ def _phone_key(p: str | None) -> str | None:
 def _site_key(w: str | None) -> str | None:
     if not w:
         return None
-    w = re.sub(r"^https?://", "", w.strip().lower())
-    w = re.sub(r"^www\.", "", w).rstrip("/")
+    w = re.sub(r"^[a-z][a-z0-9+.-]*://", "", w.strip().lower())
+    w = re.split(r"[/?#]", w, maxsplit=1)[0].rpartition("@")[2]  # the host only: one site, however it is written
+    w = re.sub(r":\d*$", "", w)
+    w = re.sub(r"^www\.", "", w).rstrip(".")
     if not w or any(s in w for s in ("facebook.com", "instagram.com", "linktr.ee", "google.com")):
         return None  # shared hosts say nothing about which venue it is
     return w
@@ -241,21 +259,31 @@ def _rank(p: Pair) -> float:
     return p.name_score + (0.3 if p.contact else 0.0) - p.distance_m / 1000
 
 
+def _lng_cell_deg(row: int) -> float:
+    """Width of a grid cell in degrees of longitude: it grows with latitude so it stays ~550 m wide."""
+    lat = min(89.0, abs((row + 0.5) * CELL_DEG))
+    return CELL_DEG / max(math.cos(math.radians(lat)), 0.02)
+
+
 class _Grid:
+    """Cells are CELL_DEG tall; their width in longitude widens toward the poles (see _lng_cell_deg)."""
+
     def __init__(self, venues: Iterable[Venue]):
         self.cells: dict[tuple[int, int], list[Venue]] = defaultdict(list)
         for v in venues:
-            self.cells[self._cell(v.lng, v.lat)].append(v)
-
-    @staticmethod
-    def _cell(lng: float, lat: float) -> tuple[int, int]:
-        return math.floor(lng / CELL_DEG), math.floor(lat / CELL_DEG)
+            row = math.floor(v.lat / CELL_DEG)
+            self.cells[(math.floor(v.lng / _lng_cell_deg(row)), row)].append(v)
 
     def near(self, v: Venue) -> Iterable[Venue]:
-        cx, cy = self._cell(v.lng, v.lat)
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                yield from self.cells.get((cx + dx, cy + dy), ())
+        row = math.floor(v.lat / CELL_DEG)
+        rows = (row - 1, row, row + 1)
+        # Metres to degrees of longitude, at the row nearest a pole (the widest span).
+        widest = max(_lng_cell_deg(r) for r in rows) / CELL_DEG
+        span = SEARCH_RADIUS_M / 111_000 * widest
+        for r in rows:
+            width = _lng_cell_deg(r)
+            for cx in range(math.floor((v.lng - span) / width), math.floor((v.lng + span) / width) + 1):
+                yield from self.cells.get((cx, r), ())
 
 
 def match(
@@ -312,8 +340,13 @@ def match(
         elif unsure:
             # Maybe the twin of a removed or held place, maybe a different venue nearby (another
             # branch): never skipped, so never pinned to that place. A person decides.
-            unsure[0].reason = "weak_match_blocked" if unsure[0].other.blocked else "weak_match"
-            result.unsure.append(unsure[0])
+            # A removed twin never hides a live one: the live place is offered, the removed one named.
+            live = next((p for p in unsure if not p.other.blocked), None)
+            if live is not None and unsure[0].other.blocked:
+                live.removed_twin = unsure[0].other
+            best = live or unsure[0]
+            best.reason = "weak_match_blocked" if best.other.blocked else "weak_match"
+            result.unsure.append(best)
         else:
             result.new.append(o)
 

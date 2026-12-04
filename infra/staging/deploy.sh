@@ -139,12 +139,25 @@ migrate() {
   echo "    $n new migration(s) applied."
 }
 
-tag_images() {
-  step "Keep the running images as :previous so rollback has something to go back to"
-  for img in plansy-staging-api plansy-staging-web; do
-    printf '    $ docker image tag %s:current %s:previous (if :current exists)\n' "$img" "$img"
-    if [ "$APPLY" = 1 ] && docker image inspect "$img:current" >/dev/null 2>&1; then
-      docker image tag "$img:current" "$img:previous"
+IMAGES=(plansy-staging-api plansy-staging-web)
+RUNNING_IDS=()
+# Called before the build: remember which images are running now (the build replaces :current).
+note_running_images() {
+  local img
+  for img in "${IMAGES[@]}"; do
+    RUNNING_IDS+=("$([ "$APPLY" = 1 ] && docker image inspect -f '{{.Id}}' "$img:current" 2>/dev/null || true)")
+  done
+}
+# Called after a good build: the images that were running become :previous. A failed build never gets here,
+# so :previous stays the last good rollback target.
+keep_previous() {
+  step "Keep the images that were running as :previous so rollback has something to go back to"
+  local i img
+  for i in "${!IMAGES[@]}"; do
+    img=${IMAGES[$i]}
+    printf '    $ docker image tag <running %s image> %s:previous (only if one was running)\n' "$img" "$img"
+    if [ "$APPLY" = 1 ] && [ -n "${RUNNING_IDS[$i]:-}" ]; then
+      docker image tag "${RUNNING_IDS[$i]}" "$img:previous"
     fi
   done
   [ "$APPLY" = 1 ] || printf '    (dry run: not run)\n'
@@ -160,15 +173,16 @@ case "$CMD" in
       [ -n "$(psql_admin -tA -d postgres -c "select 1 from pg_database where datname = '$DB'")" ] \
         || die "$DB does not exist. Run: bash infra/staging/deploy.sh init --apply"
     else printf '    (dry run: not run)\n'; fi
-    tag_images
+    note_running_images
     # Build before touching the database: a failed build leaves staging exactly as it was.
     step "Build the API and web images from this checkout ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown))"
     run compose build api web
+    keep_previous
     backup
     migrate
-    step "Start or replace the containers (front door on 127.0.0.1:$port only)"
-    run compose up -d --remove-orphans
-    step "Wait for the API health check, then show status"
+    step "Start or replace the containers and wait for their health checks (front door on 127.0.0.1:$port only)"
+    run compose up -d --remove-orphans --wait --wait-timeout 180
+    step "Show status"
     run compose ps
     ;;
   init)
@@ -190,7 +204,13 @@ case "$CMD" in
     ;;
   rollback)
     step "Point :current back at :previous for both images"
-    for img in plansy-staging-api plansy-staging-web; do run docker image tag "$img:previous" "$img:current"; done
+    if [ "$APPLY" = 1 ]; then
+      for img in "${IMAGES[@]}"; do
+        docker image inspect "$img:previous" >/dev/null 2>&1 \
+          || die "no $img:previous image to go back to (this looks like the first deploy). Nothing was changed."
+      done
+    fi
+    for img in "${IMAGES[@]}"; do run docker image tag "$img:previous" "$img:current"; done
     if [ "$RESTORE_DB" = 1 ]; then
       last=$(ls -1t "$BACKUPS"/*.dump 2>/dev/null | head -1 || true)
       step "Restore $DB from the newest backup (${last:+${last#"$ROOT"/}}${last:-none found})"
@@ -204,7 +224,7 @@ case "$CMD" in
       else printf '    (dry run: not run)\n'; fi
     fi
     step "Restart the containers on the previous images (no rebuild)"
-    run compose up -d --no-build --remove-orphans
+    run compose up -d --no-build --remove-orphans --wait --wait-timeout 180
     run compose ps
     ;;
   status)

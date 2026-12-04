@@ -66,6 +66,23 @@ fake_reset; FAKE_NET_BIND=0.0.0.0 fake_run deploy --apply
 [ "$RC" -ne 0 ] && grep -q "not 127.0.0.1" <<<"$OUT" && ! fake_calls | grep -q ' build'; expect F5 "network not on 127.0.0.1 stops the deploy before any build" $?
 fake_reset; fake_run deploy --apply
 [ "$RC" -eq 0 ] && grep -q "Done: deploy" <<<"$OUT"; expect F5 "healthy stack lets a deploy finish" $?
+
+# F6: the health step really waits for health.
+fake_calls | grep -q 'compose.* up -d .*--wait'; expect F6 "deploy starts the containers with --wait (waits for the health check)" $?
+absent F6 "no step claims a health wait while only running ps" "$DEPLOY_SH" 'Wait for the API health check, then show status'
+
+# F4: :previous is set only after a good build, and rollback needs one.
+fake_reset; fake_img plansy-staging-api@current OLD-api; fake_img plansy-staging-web@current OLD-web
+fake_img plansy-staging-api@previous GOOD-api; fake_img plansy-staging-web@previous GOOD-web
+FAKE_BUILD_FAIL=1 fake_run deploy --apply
+[ "$RC" -ne 0 ] && [ "$(cat "$SB/fake/images/plansy-staging-api@previous")" = GOOD-api ] && [ "$(cat "$SB/fake/images/plansy-staging-web@previous")" = GOOD-web ]; expect F4 "a failed build leaves :previous as it was" $?
+fake_reset; fake_img plansy-staging-api@current OLD-api; fake_img plansy-staging-web@current OLD-web
+fake_img plansy-staging-api@previous GOOD-api; fake_img plansy-staging-web@previous GOOD-web
+fake_run deploy --apply
+[ "$RC" -eq 0 ] && [ "$(cat "$SB/fake/images/plansy-staging-api@previous")" = OLD-api ] && [ "$(cat "$SB/fake/images/plansy-staging-web@previous")" = OLD-web ]; expect F4 "a good build moves :previous to the image that was running" $?
+fake_reset
+fake_run rollback --apply
+[ "$RC" -ne 0 ] && grep -q "no plansy-staging-api:previous image" <<<"$OUT" && ! fake_calls | grep -qE 'image tag|compose.* up'; expect F4 "rollback with no :previous stops with a plain message and changes nothing" $?
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then
   for app in api web; do

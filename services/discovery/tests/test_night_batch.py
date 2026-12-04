@@ -876,10 +876,10 @@ def cap_scheduler(monkeypatch, tmp_path, cap: int):
     return s, clock, provider, endpoint, city, many_pages, tick
 
 
-def run_worker_steps(s, provider, clock, tmp_path, city, at: datetime, steps: int) -> int:
+def run_worker_steps(s, provider, clock, tmp_path, city, at: datetime, steps: int, tick_start=None) -> int:
     clock.t = at
     w = NightBatch(s.store, provider, tmp_path / "worker.lock", tz=NAIROBI, city_tz=NAIROBI, clock=clock,
-                   read_load=lambda: 0.1)
+                   read_load=lambda: 0.1, tick_window_start=tick_start)
     sent = 0
     for _ in range(steps):
         r = w.step()
@@ -917,3 +917,39 @@ def test_the_tick_alone_gets_the_full_cap_and_a_new_night_starts_a_new_count(mon
     assert tick(s, clock, datetime(2026, 12, 4, 0, 30, tzinfo=NAIROBI))["submitted"] == 3
     # and the worker of night 3, from 22:00, starts at zero too
     assert run_worker_steps(s, provider, clock, tmp_path, city, datetime(2026, 12, 4, 22, 20, tzinfo=NAIROBI), 5) == 3
+
+
+# ------------------------------------------------------------------ fix2: one cap for every tick window the city file allows
+
+
+def full_previous_night(monkeypatch, tmp_path, window):
+    """Cap 3. The worker uses the whole cap on the night of 1 December; the tick window is set to `window`."""
+    from datetime import time
+    from discovery.budget import CompanyBudget
+    s, clock, provider, endpoint, city, many_pages, tick = cap_scheduler(monkeypatch, tmp_path, 3)
+    s.cfg.window_start, s.cfg.window_end = (time.fromisoformat(w) for w in window)
+    src = city.source("web:venues")
+    first = datetime(2026, 12, 1, 22, 20, tzinfo=NAIROBI)
+    s.extractor = s._make_extractor(CompanyBudget(first.date(), 0))
+    for _, url, text, _ in many_pages(20):
+        s.extractor.read_text(src, url, text, first)
+    assert run_worker_steps(s, provider, clock, tmp_path, city, first, 6, tick_start=s.cfg.window_start) == 3
+    return s, clock, provider, endpoint, city, tick
+
+
+def test_an_evening_tick_window_shares_one_cap_with_the_worker(monkeypatch, tmp_path):
+    s, clock, provider, endpoint, city, tick = full_previous_night(monkeypatch, tmp_path, ("20:00", "06:00"))
+    out = tick(s, clock, datetime(2026, 12, 2, 20, 30, tzinfo=NAIROBI))
+    assert out["submitted"] == 3                                                    # a new night: the full cap
+    sent = run_worker_steps(s, provider, clock, tmp_path, city, datetime(2026, 12, 2, 22, 20, tzinfo=NAIROBI), 6,
+                            tick_start=s.cfg.window_start)
+    assert sent == 0                                                                # the tick's pages count for the worker
+    assert tick(s, clock, datetime(2026, 12, 3, 1, 30, tzinfo=NAIROBI))["submitted"] == 0   # still the same night
+
+
+def test_a_daytime_tick_window_gets_the_full_cap_after_a_full_night(monkeypatch, tmp_path):
+    s, clock, provider, endpoint, city, tick = full_previous_night(monkeypatch, tmp_path, ("10:00", "14:00"))
+    out = tick(s, clock, datetime(2026, 12, 2, 10, 30, tzinfo=NAIROBI))
+    assert out["submitted"] == 3
+    assert run_worker_steps(s, provider, clock, tmp_path, city, datetime(2026, 12, 2, 22, 20, tzinfo=NAIROBI), 6,
+                            tick_start=s.cfg.window_start) == 0

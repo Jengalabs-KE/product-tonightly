@@ -106,13 +106,10 @@ export const PlanLoop = z.object({
   lockReason: LockReason.nullable(),
   decidedPitchId: Uuid.nullable(),
   slots: z.array(PlanSlot),
-<<<<<<< HEAD
   /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
   thenNote: z.string().nullable().optional(),
-=======
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
->>>>>>> origin/main
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);

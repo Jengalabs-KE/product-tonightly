@@ -95,13 +95,10 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
-<<<<<<< HEAD
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
-
-=======
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
->>>>>>> origin/main
+
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
       body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;

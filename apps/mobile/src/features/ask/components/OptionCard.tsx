@@ -1,5 +1,6 @@
 import { Badge, Button, Card, Freshness, Icon, IconButton, Illustration, SourceLine, Text, TrustLabel, useTheme } from "@tonightly/ui-native";
 import { Pressable, View } from "react-native";
+import { BookingSheetHost, openBookingSheet, type BookingItem } from "../../plan/booking";
 import type { AskOption } from "../model/contract";
 import { artFor, isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
@@ -7,9 +8,33 @@ import { safeUrl } from "./actions";
 export interface CardHandlers {
   onOpen: (o: AskOption) => void;
   onPlan?: (o: AskOption) => void;
+  /**
+   * A Book button on the card. Left out, the card has none: by the plan's default for Q11 (b) Book is on
+   * the place page, where a booking gets the full page first. Pass `openBookFromOption` to turn it on.
+   */
+  onBook?: (o: AskOption) => void;
   onSave?: (o: AskOption) => void;
   onLink: (url: string) => void;
   saved?: boolean;
+}
+
+/**
+ * The booking sheet's item for one of Tilly's answers: the card's own line, "why", is its reason. A place
+ * we hold is looked up by the sheet; a live find we do not hold gets "can't book through Plansy yet".
+ * An event is not booked here (tickets are bought on the seller's site), so it gives null.
+ */
+export function bookingItemFromOption(o: AskOption): BookingItem | null {
+  if (o.kind !== "place") return null;
+  return {
+    from: "tilly", venue: o.title, placeId: o.origin === "database" ? o.refId : null, category: o.category,
+    reasons: o.why ? [o.why] : [],
+  };
+}
+
+/** Opens the booking sheet filled in from Tilly's answer. Nothing is sent. */
+export function openBookFromOption(o: AskOption): void {
+  const item = bookingItemFromOption(o);
+  if (item) openBookingSheet(item);
 }
 
 /** "Their Instagram" → "their Instagram"; "Ticket page" → "the ticket page". */
@@ -50,6 +75,7 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   const c = useTheme().colors;
   const canPlan = o.actions.some((a) => a.kind === "plan_this") && h.onPlan;
   const tickets = o.actions.find((a) => a.kind === "tickets") as { url: string } | undefined;
+  const canBook = !!h.onBook && o.kind === "place";
   return (
     <Card>
       <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
@@ -70,11 +96,13 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
         <Proof o={o} now={now} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6, alignItems: "center" }}>
           {canPlan ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="primary" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
+          {canBook ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
           {tickets ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
           <Button size="sm" variant="ghost" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
           {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" iconWeight={h.saved ? "fill" : "regular"} selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
         </View>
       </View>
+      {canBook ? <BookingSheetHost /> : null}
     </Card>
   );
 }

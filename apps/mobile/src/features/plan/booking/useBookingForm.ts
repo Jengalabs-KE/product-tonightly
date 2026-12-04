@@ -61,19 +61,21 @@ export function useBookingForm(i: FormInput) {
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
   const place = i.place;
+  const hasPlan = !!i.planId && !!i.pitchId;
+  // Only a booking inside a plan can use Tilly's route, so only then is the venue's opt-in asked for.
+  const askOptIn = hasPlan || !i.strict;
   useEffect(() => {
-    if (!place) return;
+    if (!place || !askOptIn) return;
     const id = place.id;
     port.venueOptedIn(id).then((yes) => setOptIn({ id, yes, failed: false })).catch(() => setOptIn({ id, yes: false, failed: true }));
-  }, [port, place]);
+  }, [port, place, askOptIn]);
   const optedIn = !!place && optIn?.id === place.id && optIn.yes;
   const optInFailed = !!place && optIn?.id === place.id && optIn.failed;
   // Wait for the venue's opt-in answer, so the route never flips under the organiser's thumb.
-  const routeKnown = !place || optIn?.id === place.id;
+  const routeKnown = !place || !askOptIn || optIn?.id === place.id;
 
   const venue = i.venue;
   const details: BookingDetails = { venue, planDate: day, time, window: i.window, partySize: size, name: name.trim(), notes };
-  const hasPlan = !!i.planId && !!i.pitchId;
   const block: Block | null = i.strict ? tillyBlock({ day, time, now, optedIn, rules }) : null;
   const queued = i.strict ? queuedAt({ day, time, now, optedIn, rules }) : null;
   // Inside 2 hours: call first. In the sheet a late request counts from the next 9:00am.

@@ -18,6 +18,8 @@ Report only: no code changed. Each branch tested at the tip named in the brief, 
 - Waiting: both gate slots have been held by full Transport OS vitest suites from other sessions
   (`tosrc0-wrk-a1` since 14:20, `ctrmain-fix1-a1` since 15:11), both still working. No test has run yet.
 - Per the session brief I commit and do not push (the orchestrator reads this folder).
+- 16:55 EAT: still no slot. The same two holders (`tosrc0-wrk-a1` vitest since 14:20, `ctrmain-fix1-a1` vitest since
+  15:11) are alive and slowly using CPU. They belong to other sessions; I do not stop them. My two jobs stay queued.
 
 ## (a) oracle/plg3i
 | commit SHA | command | pass/fail | counts |

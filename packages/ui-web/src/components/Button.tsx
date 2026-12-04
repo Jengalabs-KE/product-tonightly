@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cx } from "../lib/util";
 import { Icon, type IconName } from "./Icon";
-import { useDelayed } from "../lib/delayed";
 
 export type ButtonVariant = "primary" | "glow" | "secondary" | "ghost" | "dark" | "white" | "whatsapp" | "danger";
 export type ButtonSize = "lg" | "sm" | "xs";
@@ -22,8 +21,8 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "childre
 
 export function Button({ children, variant = "primary", size = "lg", icon, iconWeight = "fill", iconRight, full, loading, disabled, className, type = "button", ...rest }: ButtonProps) {
   const iconSize = size === "xs" ? 16 : 20;
-  // The spinner shows only once the work has run 300 ms; loading keeps the button's colour.
-  const spin = useDelayed(!!loading);
+  // The spinner is hidden by CSS until the work has run 300 ms (no hook, so this runs as a server component).
+  const spin = !!loading;
   return (
     <button
       type={type}

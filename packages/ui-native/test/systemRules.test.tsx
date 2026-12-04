@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Animated } from "react-native";
 import { Button as V1Button, ThemeProvider as V1Theme, themeColors as v1Colors } from "../src/index";
-import { Button, MOTION, TAG_ORDER, ThemeProvider, pickTag, pickTags, themeColors, tokens, useAppear, useRoll } from "../src/v2";
+import { Button, MOTION, TAG_ORDER, Tag, ThemeProvider, pickTag, pickTags, themeColors, tokens, useAppear, useRoll } from "../src/v2";
 
 const COBALT = "rgb(36, 87, 245)";
 const WHITE = "rgb(255, 255, 255)";
@@ -128,5 +128,16 @@ describe("nothing loops", () => {
   it("the only spinner (ActivityIndicator) is inside a Button", () => {
     const hits = files(src).filter((f) => /<ActivityIndicator/.test(readFileSync(f, "utf8"))).map((f) => f.slice(src.length + 1));
     expect(hits.sort()).toEqual(["components/Button.tsx", "v2/base.tsx"]);
+  });
+});
+
+describe("a Tag takes one tone and no icon (rule 6)", () => {
+  it("an icon is never drawn; only the live dot is", () => {
+    const html = (el: React.ReactElement) => render(<ThemeProvider theme="light">{el}</ThemeProvider>).container.innerHTML;
+    expect(html(<Tag kind="glass" icon="fire">Big</Tag>)).toBe(html(<Tag kind="glass">Big</Tag>));
+    expect(html(<Tag kind="warning" {...{ icon: "warning" }}>Unconfirmed</Tag>)).toBe(html(<Tag kind="warning">Unconfirmed</Tag>));
+  });
+  it("the kit's own tags draw no icon", () => {
+    for (const f of ["v2/playParts.tsx", "v2/stories.tsx"]) expect(readFileSync(resolve(__dirname, "../src", f), "utf8"), f).not.toMatch(/<Tag[^>]*\sicon=/);
   });
 });

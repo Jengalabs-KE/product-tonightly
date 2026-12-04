@@ -5,7 +5,7 @@
  */
 import { ApiCallError } from "@tonightly/contracts";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -395,4 +395,48 @@ describe("the route and the kit", () => {
     expect(scannedFiles(["features/thing"], src)).toEqual(expect.arrayContaining(["features/thing/ThingScreen.tsx", "features/thing/words.ts", "features/thing/data.ts"]));
     expect(scanFolders(["features/thing"], { root: src, exceptions: SHELL_EXCEPTIONS })).toEqual([]);
   });
+});
+
+/**
+ * Shots. Off unless THING_SHOTS names a folder: then each state, light and dark, is written there as a page of its own
+ * (the markup and the style rules react-native-web made), for a browser to photograph at 390 wide. See .shots/pui34/README.md.
+ */
+describe.skipIf(!process.env.THING_SHOTS)("shots of the states", () => {
+  const out = process.env.THING_SHOTS ?? "";
+  // A plain picture so the photo shows without a network: a forest-green sky-to-ground wash.
+  const PICTURE = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="780" height="560"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9CC7E8"/><stop offset="0.55" stop-color="#5E9B6B"/><stop offset="1" stop-color="#2F5E3B"/></linearGradient></defs><rect width="780" height="560" fill="url(#g)"/></svg>').toString("base64")}`;
+  const withPicture: Thing = { ...FOREST_WALK, photo: { url: PICTURE, alt: "A path through tall trees" } };
+
+  function dump(name: string, theme: "light" | "dark") {
+    const css = Array.from(document.styleSheets).flatMap((s) => Array.from(s.cssRules).map((r) => r.cssText)).join("\n");
+    const bg = theme === "dark" ? "#17181C" : "#FFFFFF";
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=390"><style>${css}\nhtml,body{margin:0;height:100%;background:${bg}}body>div{display:flex;flex-direction:column;min-height:100%}body>div:empty{display:none}</style></head><body>${document.body.innerHTML}</body></html>`;
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, `${name}-${theme}.html`), html);
+  }
+
+  const states: Array<{ name: string; ready: string; source: () => ThingSource; warm?: boolean }> = [
+    { name: "loaded", ready: "thing", source: () => fake({ thing: withPicture }) },
+    { name: "thin", ready: "thing", source: () => fake({ thing: GATE_HIKE }) },
+    { name: "loading", ready: "thing-loading", source: () => fake({ get: never }) },
+    { name: "not-found", ready: "thing-not-found", source: () => fake({ get: async () => { throw new ApiCallError(404, "not_found", "gone"); } }) },
+    { name: "offline", ready: "thing-offline", source: () => fake({ get: async () => { throw new ApiCallError(0, "network", "offline"); } }) },
+    { name: "offline-kept", ready: "thing", warm: true, source: () => fake({ get: async () => { throw new ApiCallError(0, "network", "offline"); } }) },
+  ];
+  for (const theme of ["light", "dark"] as const) {
+    for (const s of states) {
+      it(`${s.name}, ${theme}`, async () => {
+        nav.params = { activityId: s.name === "thin" ? GATE_HIKE.id : FOREST_WALK.id };
+        if (s.warm) {
+          const warm = open(fake({ thing: withPicture }));
+          await screen.findByTestId("thing");
+          warm.unmount();
+        }
+        open(s.source(), theme);
+        await screen.findByTestId(s.ready);
+        await new Promise((r) => setTimeout(r, 50));
+        dump(s.name, theme);
+      });
+    }
+  }
 });

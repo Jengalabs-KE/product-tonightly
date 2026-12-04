@@ -205,13 +205,17 @@ function SourceRow({ name, checked, href, onOpen }: { name: string; checked: str
   );
 }
 
-/** Directions and Save are second actions; Plan this is the one filled button. */
+/**
+ * Directions and Save are second actions; Plan this is the one filled button. Words only, no icons: three buttons with
+ * icons do not fit a 390-wide phone without a label wrapping. Each takes the room its words need and shares the rest.
+ */
 function ActionBar({ saved, onDirections, onPlan, onSave }: { saved: boolean; onDirections: () => void; onPlan: () => void; onSave: () => void }) {
+  const share = { flexGrow: 1, flexShrink: 0, flexBasis: "auto" } as const;
   return (
     <View style={{ flexDirection: "row", gap: space[2] }} role="group" aria-label="Actions">
-      <View style={{ flex: 1 }}><Button kind="tinted" full icon="navigation-arrow" onPress={onDirections}>Directions</Button></View>
-      <View style={{ flex: 1 }}><Button kind="tinted" full icon={saved ? "check" : "bookmark-simple"} onPress={onSave}>{saved ? "Saved" : "Save"}</Button></View>
-      <View style={{ flex: 1 }}><Button full icon="users-three" onPress={onPlan}>Plan this</Button></View>
+      <View style={share}><Button kind="tinted" full onPress={onDirections}>Directions</Button></View>
+      <View style={share}><Button kind="tinted" full onPress={onSave}>{saved ? "Saved" : "Save"}</Button></View>
+      <View style={share}><Button full onPress={onPlan}>Plan this</Button></View>
     </View>
   );
 }

@@ -1,6 +1,6 @@
 -- pbp96: the Explore, trending, good-for, mute, watch and experiment events, and the new alert, feed and plan words,
 -- are in the tracking plan, and `private.track_events` takes them. Same style as g3_pilot_events_test.sql.
--- Migration: 20261209130000_pbp96_01_tracking_plan.sql. Names and fixed words only: no free text goes in any of them.
+-- Migration: 20261207130000_pbp32_trending_feed_tracking.sql. Names and fixed words only: no free text goes in any of them.
 begin;
 select * from no_plan();
 \ir _fixtures.psql
@@ -44,6 +44,10 @@ select ok((private.tracking_plan() #> '{alert_sent,props,channel}') @> '["push",
 select ok((private.tracking_plan() #> '{card_tapped,props,feed}') @> '["search", "explore"]'::jsonb
           and (private.tracking_plan() #> '{feed_viewed,props,feed}') @> '["search", "explore"]'::jsonb,
           'the feed words keep search and add explore');
+select ok((private.tracking_plan() #> '{feed_viewed,props,feed}') @> '["trending", "explore"]'::jsonb
+          and (private.tracking_plan() #> '{card_impression,props,feed}') @> '["trending", "explore"]'::jsonb
+          and (private.tracking_plan() #> '{card_tapped,props,feed}') @> '["trending", "explore"]'::jsonb,
+          'feed_viewed, card_impression and card_tapped hold both trending and explore');
 select ok(private.tracking_plan() ? 'plan_shared' and (private.tracking_plan() #> '{plan_shared,props}') ?& array['via', 'minutes_from_create', 'mode', 'shape'],
           'plan_shared keeps mode and shape and adds via and minutes_from_create');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace

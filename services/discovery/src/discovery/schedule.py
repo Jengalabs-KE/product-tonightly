@@ -356,7 +356,14 @@ class Scheduler:
         if self.extractor.local:
             night = self.cfg.night_of(now)
             window = self.cfg.window_bounds(night, now) if night is not None else None
-            self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock)
+            # One nightly cap for the tick and the night batch worker (which counts from 22:00): count from the
+            # last 22:00 at or before the window's start, so the worker's pages before midnight are counted too.
+            since = None
+            if window is not None:
+                evening = datetime.combine(window[0].date(), time(22, 0), tzinfo=window[0].tzinfo)
+                since = min(window[0], evening - timedelta(days=1) if evening > window[0] else evening)
+            self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock,
+                                                              since=since)
         res = self.extractor.flush(now, self.city.tz)
         if self.extractor.local:
             alert = local_reader_alert(self.city.id, self.alerts, res, now)

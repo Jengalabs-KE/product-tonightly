@@ -252,10 +252,12 @@ def local_pages_sent(db, since: datetime) -> int:
 
 
 def local_reader_budget(db, provider, window: tuple[datetime, datetime] | None,
-                        clock: Callable[[], datetime]) -> LocalReaderBudget:
+                        clock: Callable[[], datetime], since: datetime | None = None) -> LocalReaderBudget:
     """Tonight's allowance for the reader `provider` (its `page_cap` and `timeout`, under the hard ceilings),
-    with the pages this night has already used."""
+    with the pages this night has already used. Pages are counted from `since` (the window's start when
+    not given): the tick passes 22:00 of the evening before its window, so the pages the night batch
+    worker sent before midnight count against the same nightly cap."""
     cap = max(0, min(int(getattr(provider, "page_cap", 0) or 0), LOCAL_MAX_PAGES))
     seconds = max(0.0, min(float(getattr(provider, "timeout", 0) or 0), LOCAL_MAX_PAGE_SECONDS))
-    sent = local_pages_sent(db, window[0].astimezone(clock().tzinfo)) if window else 0
+    sent = local_pages_sent(db, (since or window[0]).astimezone(clock().tzinfo)) if window else 0
     return LocalReaderBudget(max_pages=cap, page_seconds=seconds, window=window, clock=clock, sent=sent)

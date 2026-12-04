@@ -151,9 +151,9 @@ def store():
 
 @pytest.mark.parametrize("when,sends", [
     (datetime(2026, 12, 3, 21, 59, tzinfo=NAIROBI), False),
-    (datetime(2026, 12, 3, 22, 0, tzinfo=NAIROBI), True),
+    (datetime(2026, 12, 3, 22, 1, tzinfo=NAIROBI), True),     # 22:00 itself is a tick slot: the worker lets it pass
     (datetime(2026, 12, 3, 23, 59, tzinfo=NAIROBI), True),
-    (datetime(2026, 12, 4, 0, 0, tzinfo=NAIROBI), True),
+    (datetime(2026, 12, 4, 0, 1, tzinfo=NAIROBI), True),
     (datetime(2026, 12, 4, 5, 59, tzinfo=NAIROBI), True),    # 29 seconds before the page time limit runs out
     (datetime(2026, 12, 4, 6, 0, tzinfo=NAIROBI), False),
     (datetime(2026, 12, 4, 12, 0, tzinfo=NAIROBI), False),
@@ -786,3 +786,132 @@ def test_a_database_error_in_a_step_is_waited_out_then_ends_the_night(store, tmp
     s = w.run()
     assert model.calls == [] and s.steps == ["error", "error", "error"] and "3 failed steps" in s.stopped
     assert count(store, "pending") == 2
+
+
+# ------------------------------------------------------------------ fix1: the worker yields to the tick
+
+TICK_MINUTES = (0, 15, 30, 45)
+
+
+def whole_night(store, tmp_path, page_seconds: float, pages: int = 400):
+    """A whole night from 22:00, steady pages of `page_seconds`, the default 30-second rest. Returns when each
+    page held the lock (start, end) and the summary. The reader's page time limit is the page time."""
+    start = datetime(2026, 12, 3, 22, 0, tzinfo=NAIROBI)
+    queue(store, pages, now=start)
+    clock = Clock(start)
+    held: list[tuple[datetime, datetime]] = []
+    begun: list[datetime] = []
+    model = FakeModel(clock, page_takes=page_seconds, on_call=lambda n: begun.append(clock.t))
+    provider = LocalModelProvider(ENDPOINT, "small-open-model", timeout=page_seconds, page_cap=500, post=model)
+    w = NightBatch(store, provider, tmp_path / "tick-nairobi.lock", tz=NAIROBI, city_tz=NAIROBI, clock=clock,
+                   sleep=clock.sleep, read_load=lambda: 0.1)
+    summary = w.run()
+    held = [(b, b + timedelta(seconds=page_seconds)) for b in begun]
+    return start, held, summary, model
+
+
+def tick_times(start: datetime):
+    t = start
+    while t <= start + timedelta(hours=8):
+        yield t
+        t += timedelta(minutes=15)
+
+
+@pytest.mark.parametrize("page_seconds,at_least", [(60.0, 150), (240.0, 60)])
+def test_a_whole_night_leaves_the_lock_free_at_every_tick_time(store, tmp_path, page_seconds, at_least):
+    start, held, summary, model = whole_night(store, tmp_path, page_seconds)
+    assert all(t.minute in TICK_MINUTES for t in tick_times(start))
+    taken = [t for t in tick_times(start) if any(b <= t < e for b, e in held)]
+    assert taken == []                      # so no tick finds the lock held, and gap_check never has a gap to find
+    assert summary.sent == len(model.calls) >= at_least   # the worker still works: it sends pages all night
+    assert summary.sent < 400 and summary.stopped.startswith("outside")
+
+
+def test_a_tick_that_holds_the_lock_is_still_waited_out(store, tmp_path):
+    queue(store, 2, now=datetime(2026, 12, 3, 22, 2, tzinfo=NAIROBI))
+    clock = Clock(datetime(2026, 12, 3, 22, 2, tzinfo=NAIROBI))
+    held = open(tmp_path / "tick-nairobi.lock", "w")
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    w = worker(store, FakeModel(clock), clock, tmp_path)
+    assert w.step().kind == "lock"
+    held.close()
+
+
+def test_the_worker_does_not_start_a_page_that_would_cross_a_tick_slot(store, tmp_path):
+    queue(store, 3)
+    clock = Clock(datetime(2026, 12, 3, 22, 14, 45, tzinfo=NAIROBI))     # a 30-second page would end at 22:15:15
+    model = FakeModel(clock)
+    w = worker(store, model, clock, tmp_path)
+    r = w.step()
+    assert r.kind == "tick" and model.calls == [] and count(store, "pending") == 3
+    assert r.wait == 75.0                                                   # until 22:16:00, one minute after the slot
+    clock.sleep(r.wait)
+    assert w.step().kind == "sent"
+
+
+def test_the_worker_does_not_start_in_the_minute_after_a_slot(store, tmp_path):
+    queue(store, 3)
+    clock = Clock(datetime(2026, 12, 3, 22, 15, 20, tzinfo=NAIROBI))
+    w = worker(store, FakeModel(clock), clock, tmp_path)
+    r = w.step()
+    assert r.kind == "tick" and r.wait == 40.0
+
+
+# ------------------------------------------------------------------ fix1: one nightly cap for the worker and the tick
+
+
+def cap_scheduler(monkeypatch, tmp_path, cap: int):
+    """The real Scheduler on the offline store (its `_flush_model` is what the tick runs) and a worker on the
+    same store, the same reader and the same cap."""
+    from test_extract_local import FakeEndpoint, sqlite_scheduler, many_pages, tick
+    from discovery.extract import local_provider
+
+    city = load_city("nairobi", LOCAL / "config")
+    city.local_reader.nightly_page_cap = cap
+    endpoint = FakeEndpoint()
+    provider, _ = local_provider(city.local_reader, post=endpoint)
+    s, clock = sqlite_scheduler(monkeypatch, tmp_path, city, provider)
+    return s, clock, provider, endpoint, city, many_pages, tick
+
+
+def run_worker_steps(s, provider, clock, tmp_path, city, at: datetime, steps: int) -> int:
+    clock.t = at
+    w = NightBatch(s.store, provider, tmp_path / "worker.lock", tz=NAIROBI, city_tz=NAIROBI, clock=clock,
+                   read_load=lambda: 0.1)
+    sent = 0
+    for _ in range(steps):
+        r = w.step()
+        sent += r.kind == "sent"
+        clock.t += timedelta(minutes=1)
+    return sent
+
+
+def test_the_cap_used_by_the_worker_before_midnight_stops_a_tick_after_midnight(monkeypatch, tmp_path):
+    from discovery.budget import CompanyBudget
+    s, clock, provider, endpoint, city, many_pages, tick = cap_scheduler(monkeypatch, tmp_path, 3)
+    src = city.source("web:venues")
+    evening = datetime(2026, 12, 2, 22, 20, tzinfo=NAIROBI)
+    for _, url, text, _ in many_pages(10):
+        s.extractor = s._make_extractor(CompanyBudget(evening.date(), 0))
+        s.extractor.read_text(src, url, text, evening)
+    assert run_worker_steps(s, provider, clock, tmp_path, city, evening, 6) == 3     # the worker used the whole cap
+    out = tick(s, clock, datetime(2026, 12, 3, 0, 30, tzinfo=NAIROBI))
+    assert out["submitted"] == 0 and len(endpoint.calls) == 3
+    assert "page cap of 3" in out["local_stopped"]
+
+
+def test_the_tick_alone_gets_the_full_cap_and_a_new_night_starts_a_new_count(monkeypatch, tmp_path):
+    from discovery.budget import CompanyBudget
+    s, clock, provider, endpoint, city, many_pages, tick = cap_scheduler(monkeypatch, tmp_path, 3)
+    src = city.source("web:venues")
+    evening = datetime(2026, 12, 2, 22, 20, tzinfo=NAIROBI)
+    s.extractor = s._make_extractor(CompanyBudget(evening.date(), 0))
+    for _, url, text, _ in many_pages(12):
+        s.extractor.read_text(src, url, text, evening)
+    # night 1: the worker sent 1 page before midnight; the tick after midnight may send the 2 that are left
+    assert run_worker_steps(s, provider, clock, tmp_path, city, evening, 1) == 1
+    assert tick(s, clock, datetime(2026, 12, 3, 0, 30, tzinfo=NAIROBI))["submitted"] == 2
+    # night 2: no worker; the tick alone gets its full cap, the pages of night 1 are not counted
+    assert tick(s, clock, datetime(2026, 12, 4, 0, 30, tzinfo=NAIROBI))["submitted"] == 3
+    # and the worker of night 3, from 22:00, starts at zero too
+    assert run_worker_steps(s, provider, clock, tmp_path, city, datetime(2026, 12, 4, 22, 20, tzinfo=NAIROBI), 5) == 3

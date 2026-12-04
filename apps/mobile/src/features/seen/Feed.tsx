@@ -15,12 +15,8 @@ import { useLoad } from "../me/data/load";
 import { useFollows } from "../me/data/social";
 import type { ReactionKind, SeenFeed, SeenItem, Take } from "../me/data/types";
 import { nav } from "../me/nav";
-<<<<<<< HEAD
-import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader } from "../me/ui";
-=======
 import { seenLinks } from "./links";
-import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, variantFor } from "../me/ui";
->>>>>>> origin/main
+import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader } from "../me/ui";
 import { TakeBlock } from "../takes/TakeBlock";
 
 /** "In your crew X" on a visit from a crew-mate you don't follow (the API adds it; older answers lack it). */
@@ -86,13 +82,8 @@ export function SeenFeedScreen() {
         </Pressable>
         <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: space[3], alignItems: "center" }}>
           <View style={{ flex: 1 }}>
-<<<<<<< HEAD
             <Text variant="body-lg"><Text variant="body-lg" weight={600}>{who}</Text>{` went to `}<Text variant="body-lg" weight={600}>{i.name}</Text>{others}</Text>
-            <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
-=======
-            <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
             <Text variant="caption" color="muted">{[ago(i.at), i.meta, whyOf(i)].filter(Boolean).join(" · ")}</Text>
->>>>>>> origin/main
           </View>
           <Thumb />
         </Pressable>
@@ -113,7 +104,7 @@ export function SeenFeedScreen() {
   return (
     <Screen testID="seen">
       <PageHeader title="Seen" sub="Where your people have been" right={
-        <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flexDirection: "row", gap: space[2] }}>
           <IconButton icon="plus" label="Find friends" onPress={() => router.push(seenLinks.findFriends() as never)} />
           <IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />
         </View>

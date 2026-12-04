@@ -1,10 +1,5 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-<<<<<<< HEAD
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-=======
-import { ThemeProvider } from "@tonightly/ui-native";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
->>>>>>> origin/main
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";

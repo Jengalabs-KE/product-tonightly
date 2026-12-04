@@ -85,9 +85,6 @@ export function Empty({ title, body, action, onAction, kind = "no-results" }: { 
   return <EmptyCopy kind={kind} title={title} body={body} action={action} onAction={onAction} />;
 }
 
-<<<<<<< HEAD
-export function Gap({ h = space[3] }: { h?: number }): ReactNode {
-=======
 /** Friends' picks when you follow nobody yet: a way forward, never an error. */
 export function FollowCrew({ onAction }: { onAction?: () => void }) {
   return (
@@ -106,10 +103,13 @@ export function FollowCrew({ onAction }: { onAction?: () => void }) {
  * the section title, so the section never just vanishes.
  */
 export function RowEmpty({ text, testID }: { text: string; testID?: string }) {
-  return <Text variant="body" color="text-2" testID={testID} style={{ marginBottom: 4 }}>{text}</Text>;
+  return (
+    <View testID={testID} style={{ marginBottom: space[1], paddingHorizontal: space.gutter }}>
+      <Text variant="body" color="text-2">{text}</Text>
+    </View>
+  );
 }
 
-export function Gap({ h = 12 }: { h?: number }): ReactNode {
->>>>>>> origin/main
+export function Gap({ h = space[3] }: { h?: number }): ReactNode {
   return <View style={{ height: h }} />;
 }

@@ -1,13 +1,7 @@
 import { memo, type ReactNode } from "react";
-<<<<<<< HEAD
 import { Pressable, View } from "react-native";
 import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/shell/ui";
-import type { HubItem } from "../hub/cards";
-=======
-import { Pressable, View, type DimensionValue } from "react-native";
-import type { BadgeSpec, Checked } from "../hub/words";
 import { listCountText, type HubItem } from "../hub/cards";
->>>>>>> origin/main
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
 

@@ -57,13 +57,8 @@ export function PlanTake({ planId }: { planId: string }) {
     return (
       <Screen testID="plan-take-none">
         <PageHeader title="Your Take" />
-<<<<<<< HEAD
-        <Text variant="body" color="text-2">This plan didn't settle on a place, so there's nothing to review from it. Find the place you went to and write a Take there.</Text>
-        <Button variant="secondary" style={{ marginTop: space[4] }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
-=======
         <Text variant="body" color="text-2">This plan didn&apos;t settle on a place, so there&apos;s nothing to review from it. Find the place you went to and write a Take there.</Text>
-        <Button variant="secondary" style={{ marginTop: 16 }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
->>>>>>> origin/main
+        <Button variant="secondary" style={{ marginTop: space[4] }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
       </Screen>
     );
   }
@@ -72,7 +67,7 @@ export function PlanTake({ planId }: { planId: string }) {
       <Screen testID="plan-take-didnt">
         <PageHeader title="Your Take" />
         <Text variant="body" color="text-2">Thanks for telling us. Nothing is posted, and we won&apos;t ask about this one again.</Text>
-        <Button variant="secondary" style={{ marginTop: 16 }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
+        <Button variant="secondary" style={{ marginTop: space[4] }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
       </Screen>
     );
   }
@@ -96,7 +91,7 @@ export function PlanTake({ planId }: { planId: string }) {
     return (
       <Screen testID="plan-take-ask">
         <PageHeader title="Your Take" />
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: space[2] }}>
           <DidYouGoQuestion ask={{ target, title: null }} busy={busy} error={error} onYes={() => void answer(true)} onNo={() => void answer(false)} />
         </View>
       </Screen>

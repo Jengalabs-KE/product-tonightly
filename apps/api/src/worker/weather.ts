@@ -22,7 +22,7 @@ import { cityDateOf, sunTimes, type HourForecast } from "../../../../packages/ra
  */
 
 export const WEATHER_JOB = "weather.hourly";
-export const MET_FORECAST_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact";
+export const MET_FORECAST_URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete";
 export const MET_CREDIT = "Weather data from MET Norway (api.met.no), licensed NLOD 2.0 and CC BY 4.0. Licence: https://api.met.no/doc/License";
 /** The most often a city is asked, whatever `Expires` says. */
 export const MIN_INTERVAL_MS = 3_600_000;
@@ -113,8 +113,9 @@ function obj(value: unknown): Record<string, unknown> {
 }
 
 /**
- * The hours of a MET Norway `compact` body that have a one-hour block: rain in the hour,
- * temperature, wind and the symbol. Hours before `from` or more than 48 hours on are left out.
+ * The hours of a MET Norway `complete` body that have a one-hour block: rain in the hour, the
+ * chance of rain, temperature, wind and the symbol. Only `complete` names
+ * `probability_of_precipitation`; `compact` leaves it out. Each hour is stamped `fetchedAt: from`. Hours before `from` or more than 48 hours on are left out.
  * Nothing usable gives an empty list.
  */
 export function parseForecast(body: unknown, from: Date, city: WeatherCity): StoredHour[] {
@@ -146,6 +147,7 @@ export function parseForecast(body: unknown, from: Date, city: WeatherCity): Sto
     out.push({
       forecast: {
         hour,
+        fetchedAt: from,
         rainChancePct: chance === null ? null : Math.min(100, Math.max(0, Math.round(chance))),
         rainMm: num(details.precipitation_amount),
         temperatureC: num(instant.air_temperature),

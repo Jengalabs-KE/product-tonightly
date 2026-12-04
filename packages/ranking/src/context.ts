@@ -22,6 +22,11 @@ export type PlaceSetting = "indoor" | "outdoor";
 export interface HourForecast {
   /** The start of the hour, an instant (`2026-12-05T12:00:00.000Z`). */
   hour: Date;
+  /**
+   * When the job last got or confirmed this forecast (`fetched_at`; a 304 moves it). A forecast
+   * older than `maxAgeHours`, or with no readable `fetchedAt`, counts as no forecast.
+   */
+  fetchedAt: Date;
   /** Chance of rain in the hour, 0 to 100, when the source gives one. */
   rainChancePct?: number | null;
   /** Rain in the hour, in millimetres, when the source gives it. */
@@ -57,6 +62,8 @@ export interface ContextSettings {
   afterDarkFactor: number;
   /** A factor never goes below this (0.3), so a weather effect never removes a card. */
   minFactor: number;
+  /** A forecast fetched longer ago than this many hours counts as no forecast (6). */
+  maxAgeHours: number;
   /** Categories and subcategories that are daytime-only when the item does not say so itself. */
   daytimeOnlyKinds: readonly string[];
 }
@@ -68,6 +75,7 @@ export const CONTEXT_DEFAULTS: ContextSettings = Object.freeze({
   rainFactor: 0.7,
   afterDarkFactor: 0.5,
   minFactor: 0.3,
+  maxAgeHours: 6,
   daytimeOnlyKinds: Object.freeze(["park", "garden", "viewpoint", "nature_reserve"]),
 }) as ContextSettings;
 
@@ -93,6 +101,7 @@ export function parseContextSettings(value: unknown): ContextSettings {
     rainFactor: numberOr(v.rain_factor, d.rainFactor, (n) => n > 0 && n <= 1),
     afterDarkFactor: numberOr(v.after_dark_factor, d.afterDarkFactor, (n) => n > 0 && n <= 1),
     minFactor: numberOr(v.min_factor, d.minFactor, (n) => n > 0 && n <= 1),
+    maxAgeHours: numberOr(v.max_age_hours, d.maxAgeHours, (n) => n > 0),
     daytimeOnlyKinds: kinds ?? d.daytimeOnlyKinds,
   };
 }
@@ -121,6 +130,18 @@ export function isRain(forecast: HourForecast | null | undefined, settings: Cont
   if (typeof chance === "number" && Number.isFinite(chance) && chance >= settings.rainChancePct) return true;
   if (typeof mm === "number" && Number.isFinite(mm) && mm >= settings.rainMm) return true;
   return false;
+}
+
+/**
+ * Is the forecast fresh at `now`? Fetched no longer than `maxAgeHours` ago. No clock, or a
+ * `fetchedAt` that cannot be read, says no. A time slightly ahead of `now` is fresh.
+ */
+export function isFresh(forecast: HourForecast | null | undefined, now: Date | null | undefined, settings: ContextSettings = CONTEXT_DEFAULTS): boolean {
+  if (!forecast || !(now instanceof Date)) return false;
+  const fetched = ms(forecast.fetchedAt);
+  const t = now.getTime();
+  if (Number.isNaN(fetched) || Number.isNaN(t)) return false;
+  return t - fetched <= settings.maxAgeHours * HOUR_MS;
 }
 
 /** The forecast of the hour that holds `at`, or null. */
@@ -161,8 +182,9 @@ function isDaytimeOnly(item: ContextItem, settings: ContextSettings): boolean {
  * - Rain in the item's hour (a forecast for that hour, by the thresholds): `rainFactor`.
  * - After sunset or before sunrise, for a daytime-only item: `afterDarkFactor`.
  * - Both: the two multiplied, then no lower than `minFactor`.
- * - No forecast (null, or a forecast of another hour): the rain rule does nothing. No daylight:
- *   the dark rule does nothing.
+ * - No forecast (null, a forecast of another hour, or one older than `maxAgeHours` at `now`): the
+ *   rain rule does nothing. No daylight: the dark rule does nothing. The dark rule never reads the
+ *   forecast, so its age does not matter.
  */
 export function contextFactor(
   item: ContextItem,
@@ -170,6 +192,7 @@ export function contextFactor(
   daylight: Daylight | null | undefined,
   at: Date,
   settings: ContextSettings = CONTEXT_DEFAULTS,
+  now?: Date | null,
 ): number {
   if (settings.enabled !== true) return 1;
   if (item.setting !== "outdoor") return 1;
@@ -179,7 +202,8 @@ export function contextFactor(
   // A forecast for another hour says nothing about this one.
   const start = forecast ? ms(forecast.hour) : NaN;
   const sameHour = !Number.isNaN(start) && t >= start && t < start + HOUR_MS;
-  if (sameHour && isRain(forecast, settings)) factor *= settings.rainFactor;
+  // A forecast older than `maxAgeHours` (or with no readable age) is no forecast: neutral.
+  if (sameHour && isFresh(forecast, now, settings) && isRain(forecast, settings)) factor *= settings.rainFactor;
   if (isDaytimeOnly(item, settings) && isAfterDark(daylight, at)) factor *= settings.afterDarkFactor;
   return Math.min(1, Math.max(settings.minFactor, factor));
 }
@@ -199,6 +223,8 @@ export interface ApplyContextInput<T extends ContextCandidate = ContextCandidate
   /** The time each item is about: an event's start, or the window's start for a place. */
   atOf: (candidate: T) => Date;
   settings?: ContextSettings;
+  /** The time now, to judge how old each forecast is. */
+  now: Date;
 }
 
 /**
@@ -237,7 +263,7 @@ export function applyContext<T extends ContextCandidate>(candidates: readonly T[
     if (!(at instanceof Date) || Number.isNaN(at.getTime())) return c;
     const forecast = forecastForHour(input.forecasts, at);
     const daylight = input.daylightOn(cityDateOf(at, input.timeZone));
-    const factor = contextFactor(c, forecast, daylight, at, settings);
+    const factor = contextFactor(c, forecast, daylight, at, settings, input.now);
     return factor === 1 ? c : { ...c, score: scaleScore(c.score, factor) };
   });
 }

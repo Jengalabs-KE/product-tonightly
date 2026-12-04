@@ -118,7 +118,7 @@ export async function trendingFeed(deps: Deps, viewer: string | null, cityId: st
   });
 }
 
-/** Where Plansy starts (CLAUDE.md): the city when a request names none. */
+/** Where Plansy starts (the launch city): the city when a request names none. */
 const LAUNCH_CITY = "nairobi";
 
 export const trendingHandlers = {

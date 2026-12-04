@@ -331,15 +331,15 @@ describe("K1 then K2 timers", () => {
     expect(v.plan.loop).toMatchObject({ lockReason: "default_pick" });
 
     // Every notification row the API wrote for this plan (the K1 prompt, the lock) has a type notify
-    // knows, and notify (the worker's drain ran in the ticks above) did not mark one `failed`.
+    // knows (U2 guard). The worker's tick does not drain notify's queue, so the rows are still
+    // `queued` here and nothing is said about their delivery; that is notify's own database tests.
     // A type is either in the shared list, or an older type already on main that the catalogue knows.
-    const rows = await env.admin.sql<{ type: string; state: string; lastError: string | null }[]>`
-      select type, state, last_error from public.notifications where payload->>'planId' = ${plan.id}`;
+    const rows = await env.admin.sql<{ type: string; state: string }[]>`
+      select type, state from public.notifications where payload->>'planId' = ${plan.id}`;
     expect(rows.length).toBeGreaterThan(0);
     const shared = new Set<string>(PLAN_NOTIFICATION_TYPES);
     for (const r of rows) {
       expect(shared.has(r.type) || isKnownType(r.type), `${r.type} is in the shared list or known to the catalogue`).toBe(true);
-      expect(r.state, `${r.type} was ${r.state}: ${r.lastError ?? ""}`).not.toBe("failed");
     }
     // The K1 prompt is among them, and it is in the shared list.
     expect(rows.map((r) => r.type)).toContain("plan_lock_prompt");

@@ -8,7 +8,11 @@
  * line on the decided card; the floor of 2; a profile limit cannot be kept; shape D and Simple mode
  * refuse Can't; one Can't per person; no reason reaches the database.
  *
- * The note "None of these work for me" is not built in this part (see .handover/plg3k-build.md).
+ * The note "None of these work for me" (Simple mode): a member's and a guest's note reach the
+ * organiser alone (not the co-organiser, a member, a guest or an outsider); refused outside Simple
+ * mode, from an outsider, on a decided plan, over 200 characters and a second time; stored in its
+ * own table and nowhere else. The table's row rules are tested in
+ * supabase/tests/plg3k_organiser_note_test.sql.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
@@ -271,7 +275,7 @@ describe("who may keep or remove", () => {
 
 describe("shape D and Simple mode", () => {
   it("refuse Can't", async () => {
-    // Simple mode: friends use \"None of these work for me\" instead (not built here).
+    // Simple mode: friends use \"None of these work for me\" instead (tested below).
     const s = await openPlan({ friends: 1, places: 3, mode: "simple" });
     await expectApiError(cant(s.friends[0]!, s.plan.id, s.pitch(s.places[0]!)), 409, "conflict");
     await expectApiError(cant(s.org, s.plan.id, s.pitch(s.places[0]!)), 409, "conflict");
@@ -292,5 +296,109 @@ describe("shape D and Simple mode", () => {
     await expectApiError(cant(f, plan.id, pitches[0]!.id), 409);
     const g = await joinGuest(plan.linkCode!, "Chebet");
     await expectApiError(guestCant(g, plan.linkCode!, pitches[0]!.id), 409, "conflict");
+  });
+});
+
+// "None of these work for me": Simple mode's way out, a private note to the organiser ------------------------------
+const note = (who: Who, planId: string, body: string) => who.client.call("putOrganiserNote", { params: { planId }, body: { body } });
+const notes = (who: Who, planId: string) => who.client.call("getOrganiserNotes", { params: { planId } });
+const guestNote = (g: Awaited<ReturnType<typeof joinGuest>>, linkCode: string, body: string) =>
+  g.who.client.call("noteGuestPlan", { params: { linkCode }, body: { body } });
+
+describe("the note \"None of these work for me\"", () => {
+  it("a member's and a guest's note reach the organiser, and nobody else reads them", async () => {
+    const { org, friends, plan } = await openPlan({ friends: 3, places: 3, mode: "simple" });
+    const [b, c, d] = friends;
+    // d is the co-organiser: a host, but not the organiser.
+    await env.admin.sql`update public.plans set co_organiser_id = ${d!.userId} where id = ${plan.id}`;
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+
+    expect(await note(b!, plan.id, "All three are too far for me")).toEqual({ line: expect.any(String) });
+    expect(await guestNote(g, plan.linkCode!, "None of these suit the kids")).toEqual({ line: expect.any(String) });
+
+    const seen = await notes(org, plan.id);
+    expect(seen.notes.map((n) => [n.from.kind, n.body])).toEqual([
+      ["member", "All three are too far for me"],
+      ["guest", "None of these suit the kids"],
+    ]);
+    expect(seen.notes[1]!.from.firstName).toBe("Chebet");
+    expect(JSON.stringify(seen)).not.toContain(b!.userId);
+
+    // Another member, the co-organiser, a guest and an outsider read nothing, through the API.
+    await expectApiError(notes(c!, plan.id), 403);
+    await expectApiError(notes(b!, plan.id), 403);
+    await expectApiError(notes(d!, plan.id), 403);
+    await expectApiError(notes(await signIn(env), plan.id), 404);
+    await expectApiError(
+      caller(env, { headers: { "x-guest-token": g.token } }).client.call("getOrganiserNotes", { params: { planId: plan.id } }),
+      401,
+    );
+
+    // The note is in one table and nowhere else: not a plan message or change, not a result, not a notification.
+    for (const phrase of ["too far for me", "suit the kids"]) {
+      const [leak] = await env.admin.sql<{ n: number }[]>`
+        select (select count(*) from public.plan_messages x where x.plan_id = ${plan.id} and x::text ilike ${"%" + phrase + "%"})::int
+             + (select count(*) from public.plan_changes x where x.plan_id = ${plan.id} and x::text ilike ${"%" + phrase + "%"})::int
+             + (select count(*) from public.plan_results x where x.plan_id = ${plan.id} and x::text ilike ${"%" + phrase + "%"})::int
+             + (select count(*) from public.notifications x where x::text ilike ${"%" + phrase + "%"})::int as n`;
+      expect(leak!.n).toBe(0);
+    }
+    const [stored] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_organiser_notes where plan_id = ${plan.id}`;
+    expect(stored!.n).toBe(2);
+  });
+
+  it("is refused outside Simple mode, from an outsider, on a decided plan, over 200 characters, and a second time", async () => {
+    // Outside Simple mode (the open vote): Can't is the way out there.
+    const o = await openPlan({ friends: 1, places: 3, mode: "open" });
+    await expectApiError(note(o.friends[0]!, o.plan.id, "none work"), 409, "conflict");
+    const og = await joinGuest(o.plan.linkCode!, "Chebet");
+    await expectApiError(guestNote(og, o.plan.linkCode!, "none work"), 409, "conflict");
+
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 3, places: 3, mode: "simple" });
+    const [b, c, e] = friends;
+    // An outsider, and a visitor with no guest token.
+    await expectApiError(note(await signIn(env), plan.id, "none work"), 404);
+    await expectApiError(
+      caller(env).client.call("noteGuestPlan", { params: { linkCode: plan.linkCode! }, body: { body: "none work" } }),
+      401,
+      "guest_token_invalid",
+    );
+    // The organiser has nobody to send a note to.
+    await expectApiError(note(org, plan.id, "none work"), 409, "conflict");
+    // Too long, empty, and a stray key (the body is a strict object).
+    await expectApiError(note(b!, plan.id, "x".repeat(201)), 400);
+    await expectApiError(note(b!, plan.id, "   "), 400);
+    await expectApiError(
+      b!.client.call("putOrganiserNote", { params: { planId: plan.id }, body: { body: "none work", extra: 1 } as never }),
+      400,
+    );
+    // Exactly 200 characters is fine, once. A second note from the same person is refused, member and guest.
+    await note(b!, plan.id, "x".repeat(200));
+    await expectApiError(note(b!, plan.id, "another try"), 409, "conflict");
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+    await guestNote(g, plan.linkCode!, "none work");
+    await expectApiError(guestNote(g, plan.linkCode!, "another try"), 409, "conflict");
+    const [rows] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_organiser_notes where plan_id = ${plan.id}`;
+    expect(rows!.n).toBe(2);
+
+    // A friend who has not said "I'm in" can still send it: that is who this link is for.
+    await env.admin.sql`update public.plan_members set state = 'invited' where plan_id = ${plan.id} and user_id = ${c!.userId}`;
+    await note(c!, plan.id, "none work for me");
+
+    // A decided plan takes no notes (member and guest).
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitch(places[0]!), how: "pick" } } });
+    const late = await joinGuest(plan.linkCode!, "Late");
+    await expectApiError(guestNote(late, plan.linkCode!, "too late"), 409, "plan_closed");
+    await expectApiError(note(e!, plan.id, "too late"), 409, "plan_closed");
+    const [after] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_organiser_notes where plan_id = ${plan.id}`;
+    expect(after!.n).toBe(3);
+  });
+
+  it("a note sent in Simple mode is not a Can't, and a Can't is not a note", async () => {
+    const { friends, plan, places, pitch } = await openPlan({ friends: 1, places: 3, mode: "simple" });
+    await note(friends[0]!, plan.id, "none of these");
+    const [c] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_cants where plan_id = ${plan.id}`;
+    expect(c!.n).toBe(0);
+    await expectApiError(cant(friends[0]!, plan.id, pitch(places[0]!)), 409, "conflict");
   });
 });

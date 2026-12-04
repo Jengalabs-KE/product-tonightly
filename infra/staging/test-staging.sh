@@ -27,7 +27,6 @@ check 10 "web image owned by node" "$HERE/web.Dockerfile" 'COPY --from=build --c
 check 5 "backup limited to app schemas" "$HERE/deploy.sh" 'pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}"'
 check 5 "backup written as .partial" "$HERE/deploy.sh" '> "$f.partial"'
 check 5 "restore limited to app schemas" "$HERE/deploy.sh" 'pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}"'
-check 5 "restore failure does not stop the restart" "$HERE/deploy.sh" '|| echo "WARNING: pg_restore exited non-zero'
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
 check 3 "runbook states sign-in is not possible yet" "$ROOT/docs/ops/STAGING.md" 'Sign-in does not work on staging yet'
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
@@ -70,6 +69,20 @@ fake_reset; fake_run deploy --apply
 # F6: the health step really waits for health.
 fake_calls | grep -q 'compose.* up -d .*--wait'; expect F6 "deploy starts the containers with --wait (waits for the health check)" $?
 absent F6 "no step claims a health wait while only running ps" "$DEPLOY_SH" 'Wait for the API health check, then show status'
+
+# F1: a restore ignores only the known "cannot drop" errors; anything else restarts the containers, then fails.
+printf 'pg_restore: error: could not execute query: ERROR:  cannot drop schema public because other objects depend on it\nCommand was: DROP SCHEMA public;\npg_restore: warning: errors ignored on restore: 1\n' > "$SB/restore-ok.txt"
+printf '%s\npg_restore: error: could not execute query: ERROR:  relation "places" already exists\nCommand was: CREATE TABLE public.places ();\npg_restore: warning: errors ignored on restore: 2\n' \
+  "$(head -1 "$SB/restore-ok.txt")" > "$SB/restore-bad.txt"
+restore_setup() {
+  fake_reset; fake_img plansy-staging-api@previous GOOD-api; fake_img plansy-staging-web@previous GOOD-web
+  echo data > "$SB/backups/tonightly_staging-20300101T000000Z.dump"
+}
+restore_setup; FAKE_RESTORE_OUT="$SB/restore-ok.txt" FAKE_RESTORE_RC=1 fake_run rollback --restore-db --apply
+[ "$RC" -eq 0 ] && grep -q "Done: rollback" <<<"$OUT" && ! grep -qiE 'warning|problems' <<<"$OUT"; expect F1 "a restore with only 'cannot drop' errors ends with exit 0 and no warning" $?
+restore_setup; FAKE_RESTORE_OUT="$SB/restore-bad.txt" FAKE_RESTORE_RC=1 fake_run rollback --restore-db --apply
+[ "$RC" -ne 0 ] && grep -q 'already exists' <<<"$OUT" && grep -q 'restore reported errors' <<<"$OUT" && ! grep -q "Done: rollback" <<<"$OUT" \
+  && fake_calls | grep -q 'compose.* up -d --no-build'; expect F1 "any other restore error restarts the containers, then exits non-zero with a message" $?
 
 # F3: no .partial backup file is left behind.
 fake_reset; FAKE_PGDUMP=fail fake_run deploy --apply

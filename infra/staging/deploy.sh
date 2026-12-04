@@ -26,7 +26,7 @@ SCHEMA_ARGS=(); for s in "${APP_SCHEMAS[@]}"; do SCHEMA_ARGS+=(-n "$s"); done
 BACKUPS="${STAGING_BACKUPS_DIR:-$HERE/backups}"
 KEEP_BACKUPS=${KEEP_BACKUPS:-7}
 
-CMD=plan; APPLY=0; RESTORE_DB=0
+CMD=plan; APPLY=0; RESTORE_DB=0; RESTORE_FAILED=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
@@ -224,14 +224,26 @@ case "$CMD" in
       printf '    $ docker exec -i %s pg_restore -U postgres --clean --if-exists --no-owner %s -d %s < newest backup\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB"
       if [ "$APPLY" = 1 ]; then
         compose stop api worker
-        # A failed restore must not leave api and worker stopped: say so, then carry on to the restart.
-        docker exec -i "$DB_CONTAINER" pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}" -d "$DB" < "$last" \
-          || echo "WARNING: pg_restore exited non-zero. A few \"cannot drop\" lines are normal with --clean (checked on a throwaway copy); read the output above for anything else." >&2
+        # --clean always reports a few "cannot drop" errors (checked on a throwaway copy): those are ignored.
+        # Any other error means the restore is not trustworthy. Either way the containers are restarted below,
+        # and a bad restore then ends the run with a non-zero exit.
+        restore_out=$(docker exec -i "$DB_CONTAINER" pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}" -d "$DB" < "$last" 2>&1) \
+          && restore_rc=0 || restore_rc=$?
+        errors=$(grep -E '^pg_restore: error:' <<<"$restore_out" || true)
+        other_errors=$(grep -v 'cannot drop' <<<"$errors" || true)
+        if [ "$restore_rc" -ne 0 ] && { [ -n "$other_errors" ] || [ -z "$errors" ]; }; then
+          RESTORE_FAILED=1
+          echo "    pg_restore reported problems other than \"cannot drop\":" >&2
+          if [ -n "$other_errors" ]; then sed 's/^/      /' <<<"$other_errors" >&2; else sed 's/^/      /' <<<"$restore_out" >&2; fi
+        else
+          echo "    restore finished (only the usual \"cannot drop\" lines, if any)."
+        fi
       else printf '    (dry run: not run)\n'; fi
     fi
     step "Restart the containers on the previous images (no rebuild)"
     run compose up -d --no-build --remove-orphans --wait --wait-timeout 180
     run compose ps
+    [ "$RESTORE_FAILED" = 0 ] || die "the database restore reported errors (listed above). The containers were restarted, but the data may be half restored. Do not use staging until you have checked it, or restore again from an older backup in infra/staging/backups."
     ;;
   status)
     APPLY=1

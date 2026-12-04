@@ -24,7 +24,7 @@ re-reviewed.
    - 1 ok, 2 fails, 3 ok: screen 3, no toast
    - newest fails, Try again, ok: screen 1, server 1
    Two new tests per twin cover the main order and "all fail".
-3. Web cold open painted white. **Fixed in the source; the built page was not checked by eye.**
+3. Web cold open painted white. **Fixed.** I built the web page and checked it before any script runs (see Tests).
    `apps/mobile/public/index.html` is the Expo 58.1.22 single-page template (`static/template/index.html`) with only
    these changes: `viewport-fit=cover`, two `theme-color` metas (light and dark), and a `page-colour` style. That style
    sets `#F5F6F8` on `html, body`, then sets `#17181C` in a `prefers-color-scheme: dark` rule, both in `<head>`. The
@@ -33,6 +33,12 @@ re-reviewed.
    I read `@expo/cli`'s `webTemplate.js`: it uses `public/index.html` when the file is there and only falls back to its
    own template when it is not, so the "single" output will use this file. `app.json` is unchanged, and `web.themeColor`
    is not set, so no third `theme-color` meta is added. `+html.tsx` is deleted, and nothing in `apps/` still uses it.
+   Built page: `npx expo export --platform web` (output in a scratch folder outside the repo) wrote an `index.html`
+   that is this template, with the title "Plansy", `lang="en"` and the three script tags added. I opened it in
+   Chromium with every script blocked, so this is the first paint. In light, `html` and `body` were
+   `rgb(245, 246, 248)` (`#F5F6F8`). In dark, they were `rgb(23, 24, 28)` (`#17181C`). Neither was white. I did not
+   check the full sequence (splash colour, then the first screen) in a running app, and the committed `cold-open-*`
+   shots are still the old white ones (round 1's finding 3 asked for a reshoot; the fixer named this as a known limit).
 
 ## New findings
 
@@ -71,7 +77,38 @@ Not findings:
   parse the HTML and compare it to the tokens.
 - Rules: no secrets, personal data, hard-coded user paths, workflow changes or vendor names in the fix diff.
 
-Tests run in this session: (pending)
+Tests run in this session (tip c4eb8e4c; `pnpm install --frozen-lockfile --config.strict-dep-builds=false` stopped on
+"Ignored build scripts" (esbuild, sharp) after linking, as the fixer saw. I built `analytics`, `fixtures`,
+`huddle-engine`, `geo`, `ui-web` and `services/payments` with `pnpm exec tsc -p tsconfig.build.json`; the web
+typecheck needs the last two. Nothing from this is committed):
+- apps/mobile `npx vitest run src/shell/__tests__/optimistic.test.tsx src/shell/__tests__/frame.test.tsx src/shell/__tests__/reskin.test.tsx`:
+  ` Test Files  3 passed (3)`
+  `      Tests  89 passed (89)`
+- apps/web `npx vitest run src/consumer/test/optimistic.test.ts`:
+  ` Test Files  1 passed (1)`
+  `      Tests  15 passed (15)`
+- `pnpm --filter @tonightly/mobile typecheck`: `tsc --noEmit && tsc -p tsconfig.node.json`, exit 0, no errors
+- `pnpm --filter @tonightly/web typecheck`: `tsc --noEmit`, exit 0, no errors
+- Scratch attack script (outside the repo, run with tsx). It loads the `createOptimistic` core from **both** files
+  (they differ only in comments), and the results were the same for both:
+  `R1-1 no key: X fails while Y pending, Y ok -> screen {"x":0,"y":1} server {"y":1} toasts ["Couldn't save that. Try again."]`
+  `R1-2 no key: Y fails, X ok -> screen {"x":1,"y":0} server {"x":1} toasts ["Couldn't save that. Try again."]`
+  `R1-3 same key: newer fails while older pending, older ok -> screen {"x":1} server {"x":1} toasts ["Couldn't save that. Try again."]`
+  `key, 3 writes: 1 ok, 3 fail, 2 fail -> screen {"x":1} server {"x":1} toasts ["Couldn't save that. Try again."]`
+  `key, older fails after newer ok -> screen {"x":2} server {"x":2} toasts []`
+  `key, all fail (3) -> screen {"x":0} server {} toasts ["Couldn't save that. Try again."]`
+  `key, success in the middle (1 fail, 2 ok, 3 fail) -> screen {"x":2} server {"x":2} toasts ["Couldn't save that. Try again."]`
+  `key, newest fails then Try again ok -> screen {"x":1} server {"x":1} toasts ["Couldn't save that. Try again."]`
+  `NO key, same thing twice (RSVP maybe then yes): older fails after newer ok -> screen {"x":0} server {"x":"yes"} toasts ["Couldn't save that. Try again."]`
+  `NO key, same thing twice: older fails after newer ok, then Try again ok -> screen {"x":"maybe"} server {"x":"maybe"} toasts ["Couldn't save that. Try again."]`
+  `key, P pending, U in window, P fails, Undo -> screen {"x":0} server {} toasts ["Removed",null,"Couldn't save that. Try again."]`
+  `key, U in window then P, Undo U, P ok -> screen {"x":0} server {"x":2}`
+  `undo, detach, window closes, call fails -> screen {"x":0} server {} toasts ["Removed"]`
+  (In "1 ok, 2 fails, 3 ok" the fake server ends on 1 only because it applies writes in the order they settle. The
+  screen shows 3 and no toast, which is right. That run is not listed above, because the result comes from the fake.)
+- Built page: `npx expo export --platform web` passed. First-paint check in Chromium with scripts blocked: light
+  `rgb(245, 246, 248)`, dark `rgb(23, 24, 28)`.
+- Not run: the full suites (the brief does not allow them), lint, and the shots.
 
-Tests: (pending)
+Tests: pass
 Verdict: fix needed

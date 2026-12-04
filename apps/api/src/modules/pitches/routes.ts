@@ -6,6 +6,7 @@ import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
 import { queueLockCheck } from "../plans/routes";
+import { queueNewPlacesCheck } from "../plans/notices";
 
 interface PitchRow {
   id: string;
@@ -142,8 +143,9 @@ export async function addLoopPitch(
             ${body.source}, ${tx.json({ flags: flagsOf(filter.failures, filter.unknowns) })})
     returning id`;
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
-  // A new place is told to voters by the lock check (grouped, plan/12 1.5); it also holds a place held by the window.
-  await queueLockCheck(tx, planId);
+  // A new place is told to voters by the lock check (grouped, plan/12 1.5). The check waits a minute for
+  // more places to join it, so places added one after another are one notice; it also holds a place held by the window.
+  await queueNewPlacesCheck(tx, planId);
   // What is left to add: the list's room for a host, the one suggestion for anyone else.
   const allowance = host ? { limit: max, used, left: Math.max(0, max - used) } : { limit: 1, used: 1, left: 0 };
   return { id: created!.id, allowance };

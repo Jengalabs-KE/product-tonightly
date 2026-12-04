@@ -290,6 +290,8 @@ export const guestHandlers: Handlers = {
       if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
+      // "Out" clears the pick and leaves the count, which can complete "everyone voted" (T3).
+      if (OPEN.includes(p.status)) await queueLockCheck(tx, p.id);
       return buildCard(tx, p, g);
     })),
 

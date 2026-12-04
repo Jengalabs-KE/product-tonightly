@@ -280,6 +280,11 @@ const say = (who: Who, planId: string, pitchId: string) => who.client.call("cast
 const afterVote = async (_planId?: string) => {
   await env.worker.tick();
 };
+/** The gathering delay of new places ends (the delayed check under the new-places key is due), and the worker runs it. */
+const gathered = async (planId: string) => {
+  await env.admin.sql`update public.jobs set run_at = now() where dedupe_key = ${`plan.check_lock:new_places:${planId}`} and state = 'queued'`;
+  await env.worker.tick();
+};
 /** For a change the routes do not queue a check for (the head count is set by hand here): queue it, then run it. */
 const recheck = async (planId: string) => {
   await env.deps.db.service(null, (tx) => queueLockCheck(tx, planId));
@@ -348,6 +353,72 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
         expect(await notes(plan.id, "plan_lock_prompt"), samePlace ? "same place" : "different place").toHaveLength(0);
         expect(await status(plan.id)).toBe("voting");
       }
+    });
+
+    it("setting the head count through updatePlan, then a worker run, raises the lock prompt once", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+      const late = await signIn(env);
+      await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, joined_via) values (${plan.id}, ${late.userId}, 'member', 'invited', 'app')`;
+      await say(org, plan.id, pitch(places[0]!));
+      await say(friends[0]!, plan.id, pitch(places[1]!));
+      await say(friends[1]!, plan.id, pitch(places[2]!));
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt"), "one friend is still invited, no head count").toHaveLength(0);
+      await org.client.call("updatePlan", { params: { planId: plan.id }, body: { headCount: 3 } });
+      await afterVote(plan.id);
+      const asked = await notes(plan.id, "plan_lock_prompt");
+      expect(asked).toHaveLength(1);
+      expect(asked[0]!.payload.prompt).toBe("everyone_voted");
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt")).toHaveLength(1);
+    });
+
+    it("Simple mode, no head count, 2 In on the leader, a friend invited: early_agree 2 hours after sharing, not before", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1 });
+      const late = await signIn(env);
+      await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, joined_via) values (${plan.id}, ${late.userId}, 'member', 'invited', 'app')`;
+      await env.admin.sql`update public.plans set created_at = now() - interval '1 hour' where id = ${plan.id}`;
+      await say(org, plan.id, pitch(places[0]!));
+      await say(friends[0]!, plan.id, pitch(places[0]!));
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt"), "1 hour after sharing").toHaveLength(0);
+      // A check is queued for the 2-hour mark, so no further tap is needed.
+      const [job] = await env.admin.sql<{ inMinutes: number }[]>`
+        select extract(epoch from run_at - now()) / 60 as in_minutes from public.jobs
+         where kind = 'plan.check_lock' and state = 'queued' and dedupe_key = ${`plan.check_lock:two_hours:${plan.id}`}`;
+      expect(job, "a check for the 2-hour mark").toBeDefined();
+      expect(Number(job!.inMinutes)).toBeGreaterThan(55);
+      expect(Number(job!.inMinutes)).toBeLessThanOrEqual(61);
+      // The Plan was shared 3 hours ago, and the queued check comes due.
+      await env.admin.sql`update public.plans set created_at = now() - interval '3 hours' where id = ${plan.id}`;
+      await env.admin.sql`update public.jobs set run_at = now() where dedupe_key = ${`plan.check_lock:two_hours:${plan.id}`} and state = 'queued'`;
+      await afterVote(plan.id);
+      const asked = await notes(plan.id, "plan_lock_prompt");
+      expect(asked.map((n) => n.payload.prompt)).toEqual(["early_agree"]);
+      expect(await status(plan.id)).toBe("voting");
+    });
+
+    it("a friend on maybe keeps the wait: no everyone_voted while they are still deciding", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+      await say(org, plan.id, pitch(places[0]!));
+      await say(friends[0]!, plan.id, pitch(places[1]!));
+      await friends[1]!.client.call("setMyState", { params: { planId: plan.id }, body: { state: "maybe" } });
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt")).toHaveLength(0);
+    });
+
+    it("a guest answering out, which completes 'everyone voted', raises the prompt (through the guest route)", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1 });
+      await say(org, plan.id, pitch(places[0]!));
+      await say(friends[0]!, plan.id, pitch(places[1]!));
+      const joined = await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: "Amani" } });
+      const guest = caller(env, { headers: { "x-guest-token": joined.token } });
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt"), "the guest is in and has not picked").toHaveLength(0);
+      await guest.client.call("answerGuestPlan", { params: { linkCode: plan.linkCode! }, body: { state: "out" } });
+      await afterVote(plan.id);
+      const asked = await notes(plan.id, "plan_lock_prompt");
+      expect(asked.map((n) => n.payload.prompt)).toEqual(["everyone_voted"]);
     });
 
     it("past K5 and then everyone voted: one prompt, and the cutoff's own prompt can still be sent once", async () => {
@@ -432,9 +503,13 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       const [voter, other] = friends as [Who, Who, Who];
       await say(org, plan.id, pitch(places[0]!));
       await say(voter, plan.id, pitch(places[1]!));
-      for (const p of places.slice(2, 5)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p } });
-      await afterVote(plan.id);
-      await afterVote(plan.id);
+      await afterVote(plan.id); // the votes' own check runs before the places are added, as it does in production
+      for (const p of places.slice(2, 5)) {
+        await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p } });
+        await afterVote(plan.id);
+      }
+      expect(await notes(plan.id, "plan_new_places"), "still gathering").toHaveLength(0);
+      await gathered(plan.id);
       const told = await notes(plan.id, "plan_new_places");
       // The organiser added them all; the one friend who voted is told; the others have not voted.
       expect(told.map((n) => n.userId)).toEqual([voter.userId]);
@@ -442,7 +517,7 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       expect(told.map((n) => n.userId)).not.toContain(other.userId);
       // One more place straight after: it waits for the next notice.
       await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[5]! } });
-      await afterVote(plan.id);
+      await gathered(plan.id);
       expect(await notes(plan.id, "plan_new_places")).toHaveLength(1);
       // Thirty minutes on, it is told, and the first three are not told again.
       await env.admin.sql`update public.notifications set created_at = created_at - interval '31 minutes'
@@ -453,15 +528,19 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       expect(later[1]!.payload.count).toBe(1);
     });
 
-    it("places added after everyone voted are told in one grouped notice with no later vote", async () => {
+    it("three places added one at a time after everyone voted, the worker run after each: one notice for all three, no later vote", async () => {
       const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1, places: 6, options: 2, mode: "open" });
       const [voter] = friends as [Who];
       await say(org, plan.id, pitch(places[0]!));
       await say(voter, plan.id, pitch(places[1]!));
       await afterVote(plan.id);
       expect(await notes(plan.id, "plan_new_places")).toHaveLength(0);
-      for (const p of places.slice(2, 5)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p } });
-      await afterVote(plan.id); // no vote since: the new places queued the check
+      for (const p of places.slice(2, 5)) {
+        await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p } });
+        await afterVote(plan.id); // the worker runs as it does in production, right after each place
+      }
+      expect(await notes(plan.id, "plan_new_places"), "the first place is not told alone").toHaveLength(0);
+      await gathered(plan.id);
       const told = await notes(plan.id, "plan_new_places");
       expect(told.map((n) => n.userId)).toEqual([voter.userId]);
       expect(told[0]!.payload).toMatchObject({ count: 3 });
@@ -473,10 +552,10 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       await say(org, plan.id, pitch(places[0]!));
       await say(voter, plan.id, pitch(places[1]!));
       await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } });
-      await afterVote(plan.id);
+      await gathered(plan.id);
       expect(await notes(plan.id, "plan_new_places")).toHaveLength(1);
       await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[3]! } });
-      await afterVote(plan.id);
+      await gathered(plan.id);
       expect(await notes(plan.id, "plan_new_places"), "held by the window").toHaveLength(1);
       // A delayed check waits for the window to end, under its own key.
       const [job] = await env.admin.sql<{ inMinutes: number }[]>`

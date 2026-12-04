@@ -23,8 +23,8 @@ Checks (plan/03 sections 7, 10.2 and 11; docs/product/16):
   source_mismatch     the config names a source the database has no row for (or the reverse, or a row not linked)
 
 Source health (pex17s): `source_run_history` and `source_health` give each switched-on source's yield and last
-success for the night report; `render_source_health` writes them as a table. The report itself is written in
-`schedule.py`, which calls these. The matching offline check of the three source lists is
+success for the night report; `render_source_health` writes them as a table. `schedule.py` calls them when it
+finishes a night, and calls `check_source_agreement` on every tick (raises and clears `source_mismatch`). The matching offline check of the three source lists is
 `ops/tools/opscheck.py source-health`.
 """
 
@@ -286,6 +286,7 @@ def source_health(runs: list[dict[str, Any]], source_keys: list[str], now: datet
     """One row per named source, in the order given. `runs` are nightly runs with source_key, fetched, published,
     stopped_reason, started_at and finished_at: the last `days` nights, plus each source's last good run however old.
     A run that stopped on its budget is still a good run; one that failed or never finished is not."""
+    now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)    # a naive `now` is UTC
     since = now - timedelta(days=days)
     out: list[SourceHealth] = []
     for key in source_keys:
@@ -349,11 +350,12 @@ def render_source_health(rows: list[SourceHealth], now: datetime) -> list[str]:
     """Markdown lines for the night report: each switched-on source's last success and its yield."""
     if not rows:
         return ["No sources are switched on."]
+    now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
     lines = ["| Source | Last success | Found on it | Yield per run (nights) | Published | State |",
              "| --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         if r.last_success_at:
-            at = r.last_success_at.astimezone(now.tzinfo or timezone.utc).strftime("%Y-%m-%d %H:%M")
+            at = _utc(r.last_success_at).astimezone(now.tzinfo or timezone.utc).strftime("%Y-%m-%d %H:%M")
             last, found = f"{at} ({_ago(r.days_since_success)})", str(r.last_found)
         else:
             last, found = "never", ""

@@ -26,6 +26,10 @@ x-api-env: &api-env
   TRUST_PROXY: "1"
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+  # Store reviewers' fixed sign-in (docs/ops/reviewer-login.md). Empty = off. Values live only in
+  # infra/staging/.env.staging on the server. The demo seed reads the same two names.
+  REVIEWER_LOGIN_PHONE: ${REVIEWER_LOGIN_PHONE:-}
+  REVIEWER_LOGIN_CODE: ${REVIEWER_LOGIN_CODE:-}
 
 services:
   api:

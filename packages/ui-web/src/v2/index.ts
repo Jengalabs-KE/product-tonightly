@@ -40,6 +40,21 @@ export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/m
 export { GoodForChips, GOOD_FOR, type GoodForChipsProps, type GoodForId, type GoodForOption } from "./goodFor";
 export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, type BuzzPillProps, type BuzzSheetLike, type BuzzSheetProps, type BuzzTextLike } from "./buzz";
 export { goodForBuzzStories } from "./goodForBuzzStories";
+// trending and good-for parts (build-plan row pbp54); same names in both kits
+export {
+  GOOD_FOR_MAX, GOOD_FOR_TAGS, GOOD_FOR_WHY_FOOTER, TREND_PUBLIC_CODES, TREND_WHY_FOOTER, TREND_WINDOWS, cleanPicks, countDigits, goodForLabel, lineReasons, matchText,
+  onePill, sheetReasons, spokenLine, togglePick, trendOnListText, trendWindowWords, wholeCount,
+  type GoodForTagKey, type OnePill, type OnePillInput, type OnePillSource, type ReasonAudience, type TrendWindow,
+} from "./trendRules";
+export {
+  OnePillTag, TREND_LIST_STATES, TrendLine, TrendList, TrendPill, TrendRow, TrendWindowSwitch,
+  type OnePillTagProps, type TrendLineProps, type TrendListItem, type TrendListProps, type TrendListState, type TrendPillProps, type TrendRowProps, type TrendWindowSwitchProps,
+} from "./trend";
+export {
+  GoodForPicker, GoodForWhySheet, TrendWhySheet,
+  type GoodForEvidenceLine, type GoodForPickerProps, type GoodForWhySheetProps, type SheetState, type TrendWhyReason, type TrendWhySheetProps,
+} from "./goodForSheets";
+export { TREND_SAMPLE_ROWS, trendStories } from "./trendStories";
 // kit controls and states the app kits lacked (UI plan row pui29); same names in both kits
 export {
   ACTION_TOAST_MS, Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,

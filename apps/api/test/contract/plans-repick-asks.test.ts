@@ -278,6 +278,57 @@ describe("K17: an ask nobody answers lapses", () => {
     expect(t!.due.getTime()).toBe(closeRow!.at.getTime());
   });
 
+  const pendingTimers = (planId: string) =>
+    env.admin.sql<{ due: Date }[]>`select due_at as due from public.job_timers where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null order by due_at`;
+
+  it("a table confirmed after the lock: an ask made close to the 3-hour K16 lapses when the worker runs at K16", async () => {
+    const { d, org, plan, places } = await lockedSimple();
+    // The table is 100 minutes away. The stored K16 is the lock-time one, set far off on purpose, so only
+    // the live K16 (3 hours before once the table is confirmed, which is 80 minutes ago) can lapse the ask.
+    await env.admin.sql`update public.plans set agreed_window = tstzrange(now() + interval '100 minutes', now() + interval '220 minutes'),
+                        repick_close_at = now() + interval '90 minutes' where id = ${plan.id}`;
+    const made = (await ask(d, plan.id)).ask;
+    // Its timer is the live K16 before the confirmation: 90 minutes before the table, 10 minutes away.
+    await standingBooking(plan.id, places[0]!, org.userId);
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id} and kind = 'repick_ask_lapse' and fired_at is null`;
+    await env.worker.tick();
+    expect((await list(org, plan.id)).asks.find((a) => a.id === made.id)!.status).toBe("lapsed");
+    expect(await pendingTimers(plan.id)).toHaveLength(0);
+  });
+
+  it("a confirmed booking cancelled between the ask and its timer: the ask is never open with no timer", async () => {
+    const { d, org, plan, places } = await lockedSimple();
+    const made = (await ask(d, plan.id)).ask;
+    await standingBooking(plan.id, places[0]!, org.userId);
+    // The timer comes due early (as if K16 had moved sooner), then the booking is cancelled before the worker runs.
+    await env.admin.sql`update public.bookings set state = 'cancelled_by_user' where plan_id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id} and kind = 'repick_ask_lapse' and fired_at is null`;
+    await env.worker.tick();
+    const status = (await list(org, plan.id)).asks.find((a) => a.id === made.id)!.status;
+    const timers = await pendingTimers(plan.id);
+    expect(status === "lapsed" || (status === "open" && timers.length === 1)).toBe(true);
+    expect(status === "open" ? timers[0]!.due.getTime() : 0).toBeGreaterThan(status === "open" ? Date.now() : -1);
+  });
+
+  it("a timer that fires while another ask is not yet due leaves it open with its own timer; a second run adds none", async () => {
+    const { d, e, org, plan } = await lockedSimple();
+    const first = (await ask(d, plan.id)).ask;
+    await env.admin.sql`update public.plan_repick_asks set created_at = created_at - interval '31 minutes' where id = ${first.id}`;
+    const second = (await ask(e, plan.id, "too_pricey")).ask;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id} and kind = 'repick_ask_lapse' and fired_at is null and due_at = (select min(due_at) from public.job_timers where target_id = ${plan.id} and kind = 'repick_ask_lapse' and fired_at is null)`;
+    await env.worker.tick();
+    const after = await list(org, plan.id);
+    expect(after.asks.find((a) => a.id === first.id)!.status).toBe("lapsed");
+    expect(after.asks.find((a) => a.id === second.id)!.status).toBe("open");
+    const timers = await pendingTimers(plan.id);
+    expect(timers).toHaveLength(1);
+    // Running the job again changes nothing and adds no timer.
+    const { lapseAsks } = await import("../../src/modules/plans/repick");
+    const again = await env.admin.sql.begin((tx) => lapseAsks(tx as never, plan.id));
+    expect(again).toMatchObject({ action: "none_due", lapsed: 0 });
+    expect(await pendingTimers(plan.id)).toHaveLength(1);
+  });
+
   it("the timer is its own kind: the loop's timers do not include it, so a reschedule cannot drop it", async () => {
     const { LOOP_TIMER_KINDS } = await import("../../src/modules/plans/timers");
     expect(LOOP_TIMER_KINDS as readonly string[]).not.toContain("repick_ask_lapse");

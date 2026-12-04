@@ -2,7 +2,7 @@
 
 Status: finished
 Model: opus, effort: high
-Branch: claude/pbp01-rev1-a1-2zmpib
+Branch: the one this session was assigned (pbp01 rev1, attempt 1)
 Reviewed: `git diff 56b566e0..oracle/pbp01` (head 136de0be)
 Report: `.review/pbp01-r1.md`
 

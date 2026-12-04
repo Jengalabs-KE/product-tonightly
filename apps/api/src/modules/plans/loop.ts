@@ -43,6 +43,12 @@ function tableTime(row: PlanRow): number {
   return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
 }
 
+/** When the organiser last moved the plan to another day (`settings.moved_at`, set by move.ts), or 0. */
+function movedAtOf(row: PlanRow): number {
+  const at = typeof row.settings.moved_at === "string" ? Date.parse(row.settings.moved_at) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 /** Reads everything the v2 engine needs for one Plan. Service key only. */
 export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boolean } = {}): Promise<Loop> {
   const state = await loadPlanState(tx, planId, { forUpdate: opts.forUpdate ?? false, withProfiles: true, placesFor: "all" });
@@ -134,7 +140,9 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     shape: row.shape,
     state: loopState(row.status),
     organiserId: row.organiserId ?? "",
-    createdAt: row.createdAt.getTime(),
+    // K1 counts from the later of "made" and "moved to another day": a plan made earlier and moved
+    // to tonight still gets a cutoff in the future. (Only the cutoff reads this; K5 uses sharedAt.)
+    createdAt: Math.max(row.createdAt.getTime(), movedAtOf(row)),
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),

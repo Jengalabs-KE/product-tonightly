@@ -205,6 +205,52 @@ describe("move: open plan", () => {
   });
 });
 
+/** The Nairobi calendar date of an instant, as the Plan stores it. */
+const nairobiDate = (at: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+
+/** A window that starts `fromNow` ms from now and lasts `length` ms. */
+function windowFromNow(fromNow: number, length: number) {
+  const start = new Date(Date.now() + fromNow);
+  return { planDate: nairobiDate(start), proposedWindow: { start: start.toISOString(), end: new Date(start.getTime() + length).toISOString() } };
+}
+
+describe("move: cutoff of an older plan", () => {
+  it("moved to tonight gets a future cutoff", async () => {
+    const { org, friends, plan } = await loopPlan({ friends: 2 });
+    // The plan was made three days ago for another night.
+    await env.admin.sql`update public.plans set created_at = now() - interval '3 days' where id = ${plan.id}`;
+    const target = windowFromNow(HOUR, 3 * HOUR); // tonight, whatever the clock says
+    const r = await move(org, plan.id, target);
+    expect(r.moved).toBe(true);
+
+    const check = async () => {
+      const p = await planSql(plan.id);
+      expect(p.deadline!.getTime()).toBeGreaterThan(Date.now());
+      const t = await pending(plan.id);
+      expect(t.map((x) => x.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+      expect(t.find((x) => x.kind === "plan_deadline")!.dueAt.getTime()).toBe(p.deadline!.getTime());
+      for (const x of t) expect(x.dueAt.getTime()).toBeGreaterThan(Date.now());
+    };
+    await check();
+
+    // A later recalculation (a member answering) keeps it in the future.
+    await friends[0]!.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    await check();
+    const [s] = await env.admin.sql<{ movedAt: string | null }[]>`select settings ->> 'moved_at' as moved_at from public.plans where id = ${plan.id}`;
+    expect(s!.movedAt).not.toBeNull();
+  });
+
+  it("a plan never moved keeps its own cutoff", async () => {
+    const { org, plan } = await loopPlan({ friends: 1 });
+    const [s] = await env.admin.sql<{ movedAt: string | null }[]>`select settings ->> 'moved_at' as moved_at from public.plans where id = ${plan.id}`;
+    expect(s!.movedAt).toBeNull();
+    const before = await planSql(plan.id);
+    await org.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    expect((await planSql(plan.id)).deadline!.getTime()).toBe(before.deadline!.getTime());
+  });
+});
+
 describe("move: decided plan", () => {
   it("locked and rsvp plans move", async () => {
     // Shape A, locked: stays locked on the same place.
@@ -305,6 +351,59 @@ describe("move: bookings", () => {
     // K13 and K22 follow the new table time.
     const night = await pending(plan.id, ["walkin_offer", "plan_expire"]);
     expect(night.find((t) => t.kind === "plan_expire")!.dueAt.getTime()).toBe(after.start.getTime() + 48 * HOUR);
+  });
+
+  it("table keeps its time inside the window", async () => {
+    const words = (at: Date) =>
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "numeric", minute: "2-digit", hour12: true }).format(at).replace(/\s/g, "").toLowerCase();
+
+    // A table one hour after the window's start stays one hour after the new start.
+    const a = await loopPlan({ friends: 1 });
+    await lock(a.org, a.plan.id);
+    const oldStart = (await planSql(a.plan.id)).start;
+    const { booking } = await selfBooking(a.org, a.plan.id, a.places[0]!, { saidYes: true, slot: new Date(oldStart.getTime() + HOUR).toISOString() });
+    const target = shifted(1);
+    const newStart = new Date(target.proposedWindow.start);
+    const want = new Date(newStart.getTime() + HOUR);
+    const ask = await move(a.org, a.plan.id, target);
+    expect(ask.messageToSend).toContain(`to ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", weekday: "short", day: "numeric", month: "short" }).format(want)}, ${words(want)}`);
+    await move(a.org, a.plan.id, { ...target, venueSaid: "yes" });
+    const [b] = await env.admin.sql<{ requestedSlot: Date; confirmedSlot: Date | null }[]>`
+      select requested_slot, confirmed_slot from public.bookings where id = ${booking.id}`;
+    expect(b!.requestedSlot.toISOString()).toBe(want.toISOString());
+    expect(b!.confirmedSlot!.toISOString()).toBe(want.toISOString());
+    expect((await planSql(a.plan.id)).start.toISOString()).toBe(newStart.toISOString());
+
+    // An offset that does not fit a shorter window gives a slot inside it.
+    const s = await loopPlan({ friends: 1 });
+    await lock(s.org, s.plan.id);
+    const sStart = (await planSql(s.plan.id)).start;
+    const two = await selfBooking(s.org, s.plan.id, s.places[0]!, { saidYes: true, slot: new Date(sStart.getTime() + 2 * HOUR).toISOString() });
+    const short = shifted(1);
+    const shortWindow = { start: short.proposedWindow.start, end: new Date(Date.parse(short.proposedWindow.start) + HOUR / 2).toISOString() };
+    await move(s.org, s.plan.id, { planDate: short.planDate, proposedWindow: shortWindow, venueSaid: "yes" });
+    const [c] = await env.admin.sql<{ requestedSlot: Date; confirmedSlot: Date | null }[]>`
+      select requested_slot, confirmed_slot from public.bookings where id = ${two.booking.id}`;
+    for (const at of [c!.requestedSlot, c!.confirmedSlot!]) {
+      expect(at.getTime()).toBeGreaterThanOrEqual(Date.parse(shortWindow.start));
+      expect(at.getTime()).toBeLessThan(Date.parse(shortWindow.end));
+    }
+  });
+
+  it("booking slot limits", async () => {
+    const { org, plan, places } = await loopPlan({ friends: 1 });
+    await lock(org, plan.id);
+    await selfBooking(org, plan.id, places[0]!, { saidYes: true });
+    const before = await snapshot(plan.id);
+    const tooFar = shifted(100); // more than 90 days ahead
+    const past = windowFromNow(-5 * HOUR, 6 * HOUR); // the window is still running, but the table time is 5 hours ago
+    for (const target of [tooFar, past]) {
+      for (const venueSaid of [undefined, "yes" as const, "no" as const]) {
+        const e = await expectApiError(move(org, plan.id, { ...target, ...(venueSaid ? { venueSaid } : {}) }), 400);
+        expect(e.message).toMatch(/2 hours ago to 90 days/);
+      }
+    }
+    expect(await snapshot(plan.id)).toEqual(before);
   });
 
   it("handed off booking", async () => {

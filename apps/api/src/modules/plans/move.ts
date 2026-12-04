@@ -54,6 +54,20 @@ export function moveText(b: BookingRow, to: Date, zone: string): string {
   return `Hi, can we move our table for ${b.partySize} from ${dayAndTime(from, zone)} to ${dayAndTime(to, zone)}?${name} Ref ${b.code}. Thank you.`;
 }
 
+const SLOT_PAST_MS = 2 * 3600_000;
+const SLOT_AHEAD_MS = 90 * 86_400_000;
+
+/**
+ * The booking's new table time: the new window's start plus the table's old distance from the old
+ * window's start, kept inside the new window (a distance that does not fit gives the window's start).
+ */
+function newSlot(b: BookingRow, row: PlanRow, start: Date, end: Date): Date {
+  const oldStart = row.aStart ?? row.wStart;
+  const offset = oldStart ? (b.confirmedSlot ?? b.requestedSlot).getTime() - oldStart.getTime() : 0;
+  const at = start.getTime() + offset;
+  return offset > 0 && at < end.getTime() ? new Date(at) : start;
+}
+
 /** The calendar date of an instant in the city's time zone, as YYYY-MM-DD. */
 function localDate(at: Date, zone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
@@ -133,8 +147,14 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
 
   const booking = await bookingForMove(tx, planId);
   if (!booking && body.venueSaid !== undefined) throw bad("There is no booking, so there is no venue answer. Leave venueSaid out.");
+  // The table keeps its place in the window (a table one hour after the start stays one hour after it).
+  const slot = booking ? newSlot(booking, row, start, end) : start;
   if (booking) {
-    if (body.venueSaid === undefined) return { moved: false, messageToSend: moveText(booking, start, zone) };
+    // The same limits as a new self booking, whatever the venue said: 2 hours ago to 90 days ahead.
+    const now = await dbNow(tx);
+    if (slot.getTime() < now - SLOT_PAST_MS || slot.getTime() > now + SLOT_AHEAD_MS)
+      throw bad("The table time must be from 2 hours ago to 90 days ahead.");
+    if (body.venueSaid === undefined) return { moved: false, messageToSend: moveText(booking, slot, zone) };
     if (body.venueSaid === "no") return { moved: false, messageToSend: null };
   }
 
@@ -143,19 +163,21 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
     await changeBooking(
       tx,
       booking,
-      { requestedSlot: start, ...(booking.state === "confirmed" ? { confirmedSlot: start } : {}) },
+      { requestedSlot: slot, ...(booking.state === "confirmed" ? { confirmedSlot: slot } : {}) },
       "moved",
-      { fromSlot: (booking.confirmedSlot ?? booking.requestedSlot).toISOString(), toSlot: start.toISOString() },
+      { fromSlot: (booking.confirmedSlot ?? booking.requestedSlot).toISOString(), toSlot: slot.toISOString() },
     );
   }
 
   // The new day. The organiser's own cutoff was for the old day, so it goes: K1 is worked out afresh.
+  // `moved_at` makes K1 count from now, not from the day the Plan was made (see `loadLoop`).
+  const movedAt = new Date(await dbNow(tx)).toISOString();
   const window = tx`tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)')`;
   await tx`update public.plans set
              plan_date = ${body.planDate},
              proposed_window = ${window},
              agreed_window = case when agreed_window is null then null else ${window} end,
-             settings = settings - 'custom_deadline',
+             settings = jsonb_set(settings - 'custom_deadline', '{moved_at}', to_jsonb(${movedAt}::text)),
              rsvp_by = null,
              state_version = state_version + 1,
              updated_at = now()

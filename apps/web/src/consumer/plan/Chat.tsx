@@ -5,6 +5,7 @@ import type { ResponseOf } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { clock } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
+import { authorLabel, isMine } from "./chatMine";
 import { ActionButton, Card, TextField } from "./kit";
 import type { Plan } from "./words";
 
@@ -48,8 +49,8 @@ export function Chat({ plan, meId, tick, initial }: { plan: Plan; meId: string; 
     <Card id="chat" title="Plan chat">
       <div className="plw-chat" ref={box} aria-live="polite" aria-label="Messages">
         {messages.length ? messages.map((m) => {
-          const mine = m.authorId === meId;
-          const who = m.authorKind === "tilly" ? "Tilly" : m.authorKind === "system" ? "Tonightly" : mine ? "You" : names.get(m.authorId ?? "") ?? "Someone";
+          const mine = isMine(m, meId);
+          const who = authorLabel(m, meId, names);
           return (
             <div key={m.id} className={mine ? "plw-msg plw-msg-me" : "plw-msg"}>
               <Text variant="footnote" color="muted" as="p">{who} · {clock(m.createdAt)}</Text>

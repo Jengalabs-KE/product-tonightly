@@ -9,7 +9,7 @@ import { venueMockOn } from "./_mock/gate";
  * are asked not to index them. Fonts come from the root layout.
  */
 export const metadata: Metadata = {
-  title: { default: "Tonightly for venues", template: "%s · Tonightly for venues" },
+  title: { default: "Plansy for venues", template: "%s · Plansy for venues" },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

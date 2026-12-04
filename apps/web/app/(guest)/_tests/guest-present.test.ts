@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanFirstName, isGuestCard, isLinkCode, isOpenStatus } from "../_lib/guest/contract";
-import { closesLine, guestPlus, heroMeta, heroTitle, leadingPhoto, namesLine, optionLetter } from "../_lib/guest/present";
+import { closesLine, guestPlus, heroMeta, heroTitle, leadingPhoto, namesLine, optionLetter, takesAnswers } from "../_lib/guest/present";
 
 describe("words on the page", () => {
   it("titles like the prototype: Dinner, Friday 8pm (Nairobi time)", () => {
@@ -45,6 +45,10 @@ describe("contract checks", () => {
     expect(isGuestCard(null)).toBe(false);
     expect(isGuestCard({})).toBe(false);
     expect(isGuestCard({ planId: "x" })).toBe(false);
+  });
+  it("the page offers in, can't, a join or a name where the API takes them: open and decided plans, not happened or ended ones", () => {
+    for (const status of ["gathering", "voting", "locked", "booking", "booked"] as const) expect(takesAnswers({ status })).toBe(true);
+    for (const status of ["happened", "cancelled", "expired"] as const) expect(takesAnswers({ status })).toBe(false);
   });
   it("only gathering and voting take votes", () => {
     expect(["gathering", "voting"].every((s) => isOpenStatus(s as never))).toBe(true);

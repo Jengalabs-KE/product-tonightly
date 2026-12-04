@@ -11,6 +11,12 @@ export interface NotifyConfig {
   alertPushPerWeek: number;
   /** Any push that is not about tonight's Plan and is not essential: at most this many a day (C-NOT). */
   pushPerDay: number;
+  /**
+   * The per-plan cap on capped group-loop messages (plan/12 1.7), per person and plan: a friend gets
+   * `friend`, or `friendWithChange` once the place or time changed or a quick re-pick started; the
+   * organiser gets `organiser` before the table time. Fixed here; not read from app_config.
+   */
+  planCap: { friend: number; friendWithChange: number; organiser: number };
   /** 23:00-09:00 in the person's city time. */
   quiet: QuietSpan;
   /** A Plan is "tonight" from `beforeH` hours before it starts until `afterH` hours after. */
@@ -50,6 +56,7 @@ export const DEFAULT_CONFIG: NotifyConfig = {
   alertPushPerDay: 1,
   alertPushPerWeek: 5,
   pushPerDay: 3,
+  planCap: { friend: 2, friendWithChange: 3, organiser: 5 },
   quiet: { from: parseHhmm("23:00"), to: parseHhmm("09:00") },
   tonight: { beforeH: 3, afterH: 12 },
   maxAttempts: 4,
@@ -101,6 +108,7 @@ export function configFrom(limits: Json | null | undefined, schedule: Json | nul
     alertPushPerDay: num(l.alert_push_per_day, d.alertPushPerDay, 0, 10),
     alertPushPerWeek: num(l.alert_push_per_week, d.alertPushPerWeek, 0, 50),
     pushPerDay: num(l.push_per_day, d.pushPerDay, 1, 50),
+    planCap: d.planCap,
     quiet: { from: parseHhmm(hhmm(q.from, "23:00")), to: parseHhmm(hhmm(q.to, "09:00")) },
     tonight: { beforeH: num(t.before_h, d.tonight.beforeH, 0, 12), afterH: num(t.after_h, d.tonight.afterH, 0, 24) },
     maxAttempts: num(l.max_attempts, d.maxAttempts, 1, 20),

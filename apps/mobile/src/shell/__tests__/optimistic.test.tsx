@@ -137,8 +137,8 @@ describe("optimistic writes (phone)", () => {
     // @ts-expect-error `key` is required
     createOptimistic<number>(noop, none, () => ({}), sink);
     // @ts-expect-error the options argument is required
-    const missing = () => useOptimistic<number>(noop, none);
-    expect(missing).toBeTypeOf("function");
+    const useMissing = () => useOptimistic<number>(noop, none);
+    expect(useMissing).toBeTypeOf("function");
   });
 
   it("same key: the newest fails while an older write is pending, then the older succeeds: the screen shows the older value", async () => {

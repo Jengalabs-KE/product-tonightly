@@ -1,5 +1,16 @@
 # Plansy product book (PDF)
 
+## Version 3 (4 Dec 2026, night): product and pitch book
+
+`Plansy-Product-Book-v3.pdf` (49 pages, source `plansy-v3.html`). The current version. Changes from version 2:
+
+- Screens are frameless: each phone screen is cropped to the display only (no device frame, no black edge), with rounded corners and a soft shadow. Frameless crops live in `img/s/`.
+- A one-page pitch summary after the contents.
+- Groups and WhatsApp now come second, right after the problem. They include new pages: your groups (all crews with Plan, Send link and Same again), three ways to make a group, Together mode (QR code and 6-letter code, friends join with a first name and no app), and one link that opens the app if it's installed and the web if not, with its status.
+- A competition page with what is hard to copy.
+
+Screens tagged PROPOSED (the crews list, Together and the friend's join page) are new designs drawn in HTML for this book; they are not yet in Prototype v2. The app-or-web link is designed but needs the domain (decision 25) and the Apple developer account, and has not yet been tested from inside WhatsApp.
+
 ## Version 2 (4 Dec 2026, evening): the complete book
 
 `Plansy-Product-Book-v2.pdf` (45 pages, source `plansy-v2.html`). Apple-style layout (Inter and Inter Tight). Adds a full Plans and WhatsApp section: how quickly a crew decides (3 taps for an existing crew, 4 steps for a new plan, 1 tap per friend, 0 installs), existing crew versus new group, the WhatsApp flow step by step, Tilly in a 1:1 WhatsApp chat, Simple mode versus the Huddle, the clock for a plan made at 4pm for 8pm (timers from `plan/12`), booking and changes. Also every feature area with Prototype v2 screens: onboarding, needs, Today, Explore, places, Tilly, crews, the night, Takes, play, parties, privacy, devices, the ops console and the venue side.

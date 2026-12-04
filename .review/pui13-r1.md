@@ -49,5 +49,16 @@ Reviewed: `origin/oracle/pui13` at 898df4864fea7f3569b8683ca61a44d5f7dfe054, dif
 - No GitHub Actions or workflow files touched. No `main` changes.
 - Files touched are the row's two plus new files under `tonight/picks/` and the test; nothing else in the app changed.
 
-Tests: pending
+## Tests run by this review (in `apps/mobile`, on 898df486)
+
+Set-up: `pnpm install --frozen-lockfile --config.strict-dep-builds=false`, then `pnpm --filter @tonightly/analytics --filter @tonightly/fixtures --filter @tonightly/geo --filter @tonightly/huddle-engine build` (their types are needed by typecheck).
+
+- `timeout 900 pnpm exec vitest run src/features/tonight/__tests__/tillyPicks.test.tsx`: `Test Files  1 passed (1)` / `Tests  51 passed (51)`.
+- `timeout 900 pnpm typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): pass, no errors.
+- `timeout 900 pnpm exec eslint src/features/tonight`: pass, no output.
+- Not run: the shots script `picks/dev/shots-pui13.mjs` (needs a browser and the internet for hotlinked photos; the shots were looked at as committed files only). The full app suite was not run (not required).
+
+The passing tests do not cover findings 2, 3 and 4: no test mounts the shelf as a release build with no port, none withdraws the consent while Today stays open, and none checks that Undo goes after the 5 seconds.
+
+Tests: pass
 Verdict: fix needed

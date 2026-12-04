@@ -71,6 +71,15 @@ fake_reset; fake_run deploy --apply
 fake_calls | grep -q 'compose.* up -d .*--wait'; expect F6 "deploy starts the containers with --wait (waits for the health check)" $?
 absent F6 "no step claims a health wait while only running ps" "$DEPLOY_SH" 'Wait for the API health check, then show status'
 
+# F3: no .partial backup file is left behind.
+fake_reset; FAKE_PGDUMP=fail fake_run deploy --apply
+[ "$RC" -ne 0 ] && [ -z "$(find "$SB/backups" -name '*.partial')" ] && [ -z "$(find "$SB/backups" -name '*.dump')" ]; expect F3 "a failed dump leaves no .partial and no .dump" $?
+fake_reset; FAKE_PGDUMP=kill fake_run deploy --apply
+[ "$RC" -ne 0 ] && [ -z "$(find "$SB/backups" -name '*.partial')" ]; expect F3 "a dump cut off by a kill signal leaves no .partial" $?
+fake_reset; echo stale > "$SB/backups/tonightly_staging-20200101T000000Z.dump.partial"
+fake_run deploy --apply
+[ "$RC" -eq 0 ] && [ -z "$(find "$SB/backups" -name '*.partial')" ] && [ -n "$(find "$SB/backups" -name '*.dump')" ]; expect F3 "an old .partial is removed and a good dump is kept" $?
+
 # F4: :previous is set only after a good build, and rollback needs one.
 fake_reset; fake_img plansy-staging-api@current OLD-api; fake_img plansy-staging-web@current OLD-web
 fake_img plansy-staging-api@previous GOOD-api; fake_img plansy-staging-web@previous GOOD-web

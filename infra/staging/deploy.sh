@@ -109,8 +109,14 @@ backup() {
   run mkdir -p "$BACKUPS"
   printf '    $ docker exec %s pg_dump -U postgres -Fc %s -d %s > %s (written as .partial, renamed on success)\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB" "${f#"$ROOT"/}"
   if [ "$APPLY" = 1 ]; then
+    # A cut-off dump (Ctrl-C, killed shell) must not leave a .partial file: clear old ones, and remove ours on any exit.
+    rm -f "$BACKUPS"/*.partial
+    PARTIAL="$f.partial"
+    trap 'rm -f "$PARTIAL"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
     if ! docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d "$DB" > "$f.partial"; then
-      rm -f "$f.partial"; die "backup failed; nothing was changed."
+      die "backup failed; nothing was changed."
     fi
     mv "$f.partial" "$f"
     ls -1t "$BACKUPS"/*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --

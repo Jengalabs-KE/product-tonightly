@@ -14,7 +14,7 @@ Push: this session's header says "never push (the orchestrator reads your folder
 | 3 | `TEST_DB_NAME=<db> bash apps/api/scripts/test-db.sh` (pdbgate8_tap, pdbgate8_api, pdbgate8_admin) | pass | 3 of 3 built; "Built pdbgate8_tap from 59 migrations." "Built pdbgate8_api from 59 migrations." "Built pdbgate8_admin from 59 migrations." | none | 09:39 |
 | 4 | `node_modules/.bin/supabase test db --remote=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate8_tap` | pass | Files=27, Tests=3038, all ok, 0 skipped; "Target: custom Postgres (127.0.0.1:54422)"; 27 rollbacks in pdbgate8_tap in pg_stat_database | none | 09:40 |
 | 5 | apps/api vitest (pdbgate8_api) | not run yet | | | |
-| 6 | apps/admin vitest --project db (pdbgate8_admin) | not run yet | | | |
+| 6 | `ADMIN_TEST_DB_URL=.../pdbgate8_admin vitest run --project db` in apps/admin | pass | files 5 passed (5); tests 110 passed (110), 0 failed, 0 skipped; 7.0 s; 5 rollbacks in pdbgate8_admin | none | 09:41 |
 | 7 | services/notify test:db (tonightly_b24_pdbgate8) | not run yet | | | |
 | 8 | packages/ranking test:db (tonightly_b25_pdbgate8) | not run yet | | | |
 | 9 | services/agents vitest | not run yet | | | |

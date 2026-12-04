@@ -52,9 +52,9 @@ The test is simple:
 - It is a bar, rooftop bar, lounge or club (Nilay's answer, 4 Dec 2026: "Yes, add bars and clubs"): the venue is a **thing to do**, of kind `Bars and clubs`. It is the venue as a standing night out, with its regular hours. A club night with a fixed date ("Amapiano night, Saturday 12 Dec, 22:00") stays an **event**.
 
 **One bar, one card.** Bars and clubs are already `places` (built categories `drinks-bars`, `drinks-rooftops`, `nightlife-clubs`). The place row stays. A place with a live `Bars and clubs` thing to do is shown only as that thing to do in Explore, so "Sky Deck" is one card and the mix rule counts it once. The place page, booking and reviews stay on the place; the thing to do links to it. A bar with no live thing to do shows as a place, as before. How the filters treat bars:
-- `kinds: [place]` never returns a bar that has a live `Bars and clubs` thing to do. It leaves it out. Ask for `kinds: [activity]` to get bars and clubs.
-- `categories`: the place categories `drinks-bars`, `drinks-rooftops` and `nightlife-clubs` (and the Explore name `rooftop_bar`) match the `Bars and clubs` thing to do. They never match the place, so a bar is never returned twice.
-- All kinds returns the bar once, as a thing to do.
+- `kinds: [place]` returns a bar that has no live `Bars and clubs` thing to do. It leaves out only bars that have a live one. To get every bar and club, ask for `kinds: [activity, place]` or all kinds.
+- `categories`: the place categories `drinks-bars`, `drinks-rooftops` and `nightlife-clubs` (and the Explore name `rooftop_bar`, which means `drinks-rooftops`) match a bar once. A bar with a live `Bars and clubs` thing to do matches as the thing to do. A bar with no live thing to do matches as the place. The thing to do carries its place's category, so `rooftop_bar` or `drinks-rooftops` narrows to rooftop bars and does not return every bar and club. A thing to do with no place row carries the category set on the thing to do itself. If it has none, a bar category does not match it.
+- All kinds returns the bar once: as the thing to do when one is live, else as the place.
 
 One place can offer several things to do. Karura Forest offers a walk, a cycle and a waterfall picnic. A thing to do can also have no place row, only an area or a point (a hike that starts at a gate).
 
@@ -733,7 +733,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 
 - **Who and when:** a member who withdrew personalisation on 1 Dec, location on, Friday 4 Dec, 19:30. They had saved 5 rooftop bars.
 - **Words:** "rooftop bars tonight"
-- **Request:** `window: tonight`, `kinds: [activity]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
+- **Request:** `window: tonight`, `kinds: [activity, place]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
 - **Tools:** `find_things`.
 - **Reply:** `personalised: false`. The order is the non-personal one. Cards: "Sky Deck"; "Level 9"; "Cloud Lounge".
 - **Reasons:**

@@ -70,6 +70,22 @@ EXPECTED = [
 ]
 
 
+# The 25 rows whose robots.txt and terms were not read or not probed (plan 2a: [U], off).
+UNKNOWN_NAMES = [
+    "British Institute in Eastern Africa", "Thika Road Mall", "Prestige Plaza",
+    "Westgate Mall (westgate.co.ke; westgatemall.co.ke)", "The Junction (thejunction.co.ke; junctionmall.co.ke)",
+    "KAM (business list in ops/sources)", "KNCCI (business list in ops/sources)",
+    "KEPSA (business list in ops/sources)", "AmCham Kenya (business list in ops/sources)",
+    "Africa Tech Summit (business list in ops/sources)",
+    "Agricultural Society of Kenya (business list in ops/sources)",
+    "Kenya Publishers Association (business list in ops/sources)", "ICT Authority (business list in ops/sources)",
+    "Startup Grind Nairobi (business list in ops/sources)",
+    "Nation Africa", "Nairobi News", "The Standard and Standard Entertainment", "The Star", "Pulse Live",
+    "Capital Lifestyle", "Techweez", "TechCabal", "Kenyan Wall Street", "Kenya Insights",
+    "Africa Business Communities",
+]
+
+
 def load_real():
     return rc.read_rows(REAL)
 
@@ -94,10 +110,37 @@ class RealFileTests(unittest.TestCase):
         self.assertEqual(missing, [])
         self.assertEqual(len(rows), len(EXPECTED))
 
-    def test_no_or_never_row_is_off(self):
+    def test_only_clear_rows_and_luma_are_on(self):
         _, rows = load_real()
-        bad = [r["source_id"] for r in rows if r["legal_status"] in {"No", "Never"} and r["switch"] == "on"]
+        bad = [r["source_id"] for r in rows
+               if r["switch"] == "on" and r["legal_status"] != "Clear" and r["source_id"] != "src-027"]
         self.assertEqual(bad, [])
+
+    def test_25_unknown_rows_are_unknown_and_off(self):
+        _, rows = load_real()
+        by_name = {r["source_name"]: r for r in rows}
+        names = UNKNOWN_NAMES
+        self.assertEqual(len(names), 25)
+        for n in names:
+            self.assertEqual((by_name[n]["legal_status"], by_name[n]["switch"]), ("Unknown [U]", "off"), n)
+        self.assertEqual(sorted(r["source_name"] for r in rows if r["legal_status"] == "Unknown [U]"),
+                         sorted(names))
+
+    def test_own_data_and_overture_switches_follow_the_live_file(self):
+        _, rows = load_real()
+        by_id = {r["source_id"]: r for r in rows}
+        live = {}
+        with (SOURCES / "sources.csv").open(newline="", encoding="utf-8") as f:
+            for s in csv.DictReader(f):
+                live[s["key"]] = s["switch"]
+        # register id -> key in sources.csv, the file that holds the live switch
+        pairs = {"src-001": "overture", "src-013": "submissions", "src-014": "submissions",
+                 "src-015": "claims", "src-017": "user-signals"}
+        for sid, key in pairs.items():
+            self.assertEqual(live[key], "on", key)
+            self.assertEqual(by_id[sid]["switch"], "on", sid)
+        self.assertIn("sources.csv", (SOURCES / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("live switch", (SOURCES / "README.md").read_text(encoding="utf-8"))
 
     def test_every_owner_resolves_to_the_curator(self):
         _, rows = load_real()
@@ -157,6 +200,47 @@ class PlantedRowTests(unittest.TestCase):
             never["switch"] = "on"
         errs = self.check_with(plant)
         self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def _plant_on(self, status, **extra):
+        def plant(rows):
+            row = next(r for r in rows if r["legal_status"] == status and r["source_id"] != "src-027")
+            row["switch"] = "on"
+            row.update(extra)
+        return self.check_with(plant)
+
+    def test_paused_row_with_switch_on_fails(self):
+        errs = self._plant_on("Paused")
+        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def test_ask_nilay_row_with_switch_on_fails(self):
+        errs = self._plant_on("Ask Nilay")
+        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def test_feed_terms_row_with_switch_on_fails(self):
+        errs = self._plant_on("Feed terms [U]")
+        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def test_unknown_row_with_switch_on_fails(self):
+        errs = self._plant_on("Unknown [U]")
+        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def test_luma_is_the_only_named_exception(self):
+        _, rows = load_real()
+        luma = next(r for r in rows if r["source_id"] == "src-027")
+        self.assertEqual((luma["legal_status"], luma["switch"]), ("Ask Nilay", "on"))
+        self.assertEqual(rc.check_rows(self.header, copy.deepcopy(self.rows)), [])
+        self.assertEqual(rc.ON_EXCEPTIONS, {"src-027"})
+
+    def test_luma_exception_is_by_id_not_by_status(self):
+        # Another Ask Nilay row (Ticketsasa) switched on fails even while Luma is on.
+        def plant(rows):
+            next(r for r in rows if r["source_name"] == "Ticketsasa")["switch"] = "on"
+        errs = self.check_with(plant)
+        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+
+    def test_clear_row_with_switch_on_passes(self):
+        errs = self.check_with(lambda rows: rows[0].update(switch="on"))
+        self.assertEqual(errs, [])
 
     def test_terms_not_read_must_say_U(self):
         def plant(rows):

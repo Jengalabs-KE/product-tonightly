@@ -11,6 +11,12 @@
 | `event-feeds.csv` | Feed seeds, batch 1 (pex04): 69 Nairobi sources, and all 69 have a feed address: 2 iCal feeds, 57 RSS feeds and 10 pages with schema.org Event markup. `notes` starts with what the feed carries: `events` (21 rows: event entries, most with dates) or `press leads` (48 rows: news articles that may mention an event). Each row also has the page the feed was found on and the robots.txt result. The check was done by an automated session on 3 Dec 2026 (robots.txt first, each address read once); a person still needs to open each row before it is switched on, and to read the terms of the Luma and Meetup rows. Every `switch` is `off`. 2 rows (Business Today and Ghafla) are `disallowed`, because their robots.txt bars `/feed/`: they must not be read. pex11's fetcher must match `*` (any run of characters) and `$` (end of address) in robots.txt rules. `opscheck.py validate` refuses a row with a feed type and no address, a repeated address or site, and a row that is `on` when its robots.txt is not `allowed` |
 | `hashtags.csv` | 30 hashtags to watch through Instagram's official hashtag search, once approved. Leads only; a person checks every lead |
 
+## The live switch
+
+`sources.csv` holds the live switch for each source. `source-register.csv` (one row per source in plan section 2, checked by `register_check.py`) copies it for our own data and Overture: submissions, posters, claimed venues, takes and signals, and Overture Maps are **on** because `sources.csv` says on. If the two files disagree, `sources.csv` wins until Nilay says otherwise.
+
+The check lets only a **Clear** row be on, plus one named exception: Luma Nairobi (src-027), on while decision 2 is open. A row with status **Unknown [U]** (robots.txt or terms not read, or the site not probed) is treated like No and stays off.
+
 ## Risk tiers (match `sources.risk_tier` in the database, 1 to 4)
 
 | Tier | Label | Meaning | Example |

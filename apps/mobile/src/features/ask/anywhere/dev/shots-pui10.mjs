@@ -167,12 +167,13 @@ async function shoot(browser, scheme, screen) {
     if (!b || b.width < 44 || b.height < 44) throw new Error(`${scheme} ${screen.file}: the Tilly button is ${b?.width} by ${b?.height}, under 44 by 44`);
     if (b.x < 0 || b.y < 0 || b.x + b.width > VIEWPORT.width || b.y + b.height > VIEWPORT.height) throw new Error(`${scheme} ${screen.file}: the Tilly button is outside the screen`);
     await button.first().click();
-    const chip = page.getByTestId("tilly-context");
-    await chip.waitFor({ timeout: 10000 });
-    const chipText = (await chip.textContent()) ?? "";
-    if (!screen.chip.test(chipText)) throw new Error(`${scheme} ${screen.file}: the chip says "${chipText}"`);
+    await page.getByTestId("tilly-tray").waitFor({ timeout: 10000 });
+    // While the subject cannot reach Tilly (SUBJECT_REACHES_TILLY is off) there is no chip.
+    const chipText = (await page.getByTestId("tilly-context").count()) ? ((await page.getByTestId("tilly-context").textContent()) ?? "") : "";
+    if (chipText) throw new Error(`${scheme} ${screen.file}: the chip says "${chipText}", but there should be none`);
     const prompts = await page.getByTestId("tilly-tray").getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
     if (prompts.length !== 3) throw new Error(`${scheme} ${screen.file}: ${prompts.length} prompts, not 3`);
+    if (prompts.some((p) => /\b(it|this)\b/i.test(p ?? ""))) throw new Error(`${scheme} ${screen.file}: a prompt refers to "it" or "this"`);
     await page.waitForTimeout(700);
     await page.screenshot({ path: join(OUT, `${screen.file}-sheet-${scheme}.png`) });
     if (asked.length) throw new Error(`${scheme} ${screen.file}: opening the sheet called the Ask route`);

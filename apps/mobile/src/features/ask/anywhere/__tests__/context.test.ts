@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askFor, contextFor, GENERAL_PROMPTS, promptsFor, TILLY_SCREENS, type TillyScreen } from "../context";
+import { askFor, contextFor, GENERAL_PROMPTS, promptsFor, SUBJECT_REACHES_TILLY, TILLY_SCREENS, visibleContext, type TillyScreen } from "../context";
 
 /** The table in UI plan 2.4, word for word. */
 const TABLE: Partial<Record<TillyScreen, string[]>> = {
@@ -69,6 +69,28 @@ describe("contextFor", () => {
     expect(contextFor("activity", { id: "x" }).subject).toBeUndefined();
     expect(contextFor("place", { name: "Lantern House" }).subject).toBeUndefined();
     expect(contextFor("place", { name: "Lantern House", id: " " }).subject).toBeUndefined();
+  });
+});
+
+describe("visibleContext (the switch for the chip and the per-screen prompts)", () => {
+  const ctx = contextFor("place", { name: "Lantern House", id: "p1" });
+
+  it("is off today: the subject cannot reach Tilly, so the sheet shows no chip", () => {
+    expect(SUBJECT_REACHES_TILLY).toBe(false);
+    expect(visibleContext(ctx)).toBeNull();
+    expect(promptsFor(visibleContext(ctx))).toEqual(EXPLORE);
+  });
+
+  it("every general prompt stands alone: no 'it' or 'this'", () => {
+    for (const p of GENERAL_PROMPTS) expect(p).not.toMatch(/\b(it|this|that|here)\b/i);
+  });
+
+  it("with the switch on, the chip, the per-screen prompts and the subject all work", () => {
+    const shown = visibleContext(ctx, true);
+    expect(shown).toBe(ctx);
+    expect(promptsFor(shown)).toEqual(TABLE.place);
+    expect(askFor(shown, "Is it good for a group of 6?").subject).toEqual({ kind: "place", id: "p1" });
+    for (const screen of TILLY_SCREENS) expect(promptsFor(visibleContext(contextFor(screen), true))).toEqual(TABLE[screen] ?? EXPLORE);
   });
 });
 

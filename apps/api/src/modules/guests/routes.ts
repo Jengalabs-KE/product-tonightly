@@ -15,10 +15,17 @@ import { handler, type Handlers } from "../../lib/http";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
-const closed = () => new ApiError(409, "plan_closed", "This plan is decided. Answers are closed.");
+const votesClosed = () => new ApiError(409, "plan_closed", "This plan is decided. Votes are closed.");
+const over = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
 
 /** A guest token is `gst_` and URL-safe characters (lib/crypto `token("gst", 24)`). */
 const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
+
+/**
+ * Plan/12 1.4: a light guest may say "I'm in" on a decided plan. No founder answer is recorded yet
+ * (G3 decision D5). `takesAnswers` now takes decided plans too, so false alone closes nothing.
+ */
+const LATE_JOIN = true;
 
 /**
  * Guest joins per plan per hour, counted under the plan row lock. Every guest reaches the API through
@@ -42,18 +49,21 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date }
+interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
 
 /**
- * Can this plan still take a guest's join, answer or name? Open plans can. An RSVP plan is locked
- * from the moment it is shared and its whole job is the in or out, so it keeps taking those while
- * it is decided. Every other decided plan is read-only. Votes are open on OPEN only.
+ * Can this plan still take a guest's join, answer or name? Every plan that gets past `loadPlan` is
+ * on the group loop, so open plans and decided ones (locked, booking, booked) can, as for members.
+ * A happened plan takes none. Votes are open on OPEN only (and never on RSVP or pick-a-time plans).
  */
-const takesAnswers = (p: Pick<PlanRow, "status" | "shape">): boolean =>
-  OPEN.includes(p.status) || (p.shape === "rsvp" && DECIDED.includes(p.status));
+const takesAnswers = (p: Pick<PlanRow, "status">): boolean => OPEN.includes(p.status) || DECIDED.includes(p.status);
+
+/** A join, a claim or "I'm in": whatever takes answers, and a decided plan too (late joiner). */
+const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
+  takesAnswers(p) || (LATE_JOIN && DECIDED.includes(p.status));
 
 /**
  * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
@@ -81,10 +91,11 @@ async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promis
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
   const [g] = await tx<GuestRow[]>`
-    select id, first_name, state, join_approved, created_at from public.plan_guests
+    select id, kind, first_name, state, join_approved, created_at from public.plan_guests
      where plan_id = ${p.id} and token_hash = ${sha256(header)}`;
   if (!g) throw badToken();
-  if (p.linkResetAt && g.createdAt < p.linkResetAt) throw badToken();
+  // A named guest's row can be older than their claim; a reset clears their token instead.
+  if (g.kind === "light" && p.linkResetAt && g.createdAt < p.linkResetAt) throw badToken();
   return g;
 }
 
@@ -161,7 +172,15 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
 
+  const chips = !g && p.settings.approval_needed !== true && takesIn(p)
+    ? await tx<{ chipId: string; firstName: string }[]>`
+        select id as chip_id, first_name from public.plan_guests
+         where plan_id = ${p.id} and kind = 'named' and they_know and token_hash is null and join_approved
+         order by created_at, id`
+    : [];
+
   return {
+    ...(chips.length > 0 ? { chips: [...chips] } : {}),
     planId: p.id,
     status: p.status,
     mode: p.mode,
@@ -183,17 +202,19 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
 
 /**
  * A change: the link works, the token is a guest of this plan, and the plan still takes it. A vote
- * needs the plan open; an answer or a name also works on a decided RSVP plan (see `takesAnswers`).
+ * needs the plan open; an answer or a name also works on a decided plan (see `takesAnswers`);
+ * "I'm in" is checked with `takesIn`.
  * Locks the plan row, then the guest row.
  */
-async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer"): Promise<{ p: PlanRow; g: GuestRow }> {
+async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in"): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
   if (what === "vote") {
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
-    if (!OPEN.includes(p.status)) throw closed();
-  } else if (!takesAnswers(p)) throw closed();
+    if (p.status === "happened") throw over();
+    if (!OPEN.includes(p.status)) throw votesClosed();
+  } else if (!(what === "in" ? takesIn(p) : takesAnswers(p))) throw over();
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
 }
@@ -209,8 +230,9 @@ export const guestHandlers: Handlers = {
   joinGuestPlan: handler("joinGuestPlan", ({ deps, params, body }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode, true);
-      if (!takesAnswers(p)) throw closed();
-      // No route lets an organiser approve a guest yet, so a held guest could never count: refuse first.
+      // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
+      if (!takesIn(p)) throw over();
+      // Nothing tells the organiser a guest is waiting yet, so a held guest could stay held: refuse first.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
       const [recent] = await tx<{ n: number }[]>`
         select count(*)::int as n from public.plan_guests
@@ -257,12 +279,37 @@ export const guestHandlers: Handlers = {
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
-      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
+      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
+      if (body.state === "out" && g.kind === "named")
+        throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
+      // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
       if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);
+    })),
+
+  claimGuestName: handler("claimGuestName", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true);
+      if (await loadGuest(tx, p, c.req.header("x-guest-token"))) throw conflict("conflict", "You're already on this plan.");
+      if (!takesIn(p)) throw over();
+      // A claim is not checked against anyone, so it must not get past the organiser's approval.
+      if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      const [chip] = await tx<{ claimed: boolean }[]>`
+        select token_hash is not null as claimed from public.plan_guests
+         where plan_id = ${p.id} and id = ${body.chipId} and kind = 'named' and they_know and join_approved for update`;
+      if (!chip) throw new ApiError(404, "not_found", "That name isn't on this plan.");
+      if (chip.claimed) throw conflict("conflict", "Someone already joined with that name. Ask the organiser.");
+      const tok = token("gst", 24);
+      const [g] = await tx<GuestRow[]>`
+        update public.plan_guests set token_hash = ${sha256(tok)}, state = 'in', joined_via = 'name_chip',
+               answered_at = now(), updated_at = now()
+         where id = ${body.chipId}
+        returning id, first_name, state, join_approved, created_at`;
+      // TODO(plg3n2): tell the organiser someone joined from the link under this name.
+      return { token: tok, card: await buildCard(tx, p, g!) };
     })),
 
   renameGuest: handler("renameGuest", ({ deps, params, body, c }) =>

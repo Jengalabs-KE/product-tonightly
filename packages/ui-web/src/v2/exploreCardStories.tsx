@@ -10,7 +10,7 @@ import { SAMPLE_PHOTOS } from "./sample";
 type Story = { id: string; component: string; state: string; render: () => ReactNode };
 
 const noop = () => undefined;
-const mine = { shared: false, personalised: true, onClick: noop, onPlanThis: noop, onSave: noop, onWhy: noop, onNotForMe: noop, onUndo: noop, onShare: noop, onReport: noop } as const;
+const mine = { shared: false, personalised: true, locationOn: true, onClick: noop, onPlanThis: noop, onSave: noop, onWhy: noop, onNotForMe: noop, onUndo: noop, onShare: noop, onReport: noop } as const;
 
 const BASE: Record<ExploreCardKind, ExploreCardProps> = {
   place: {
@@ -40,7 +40,7 @@ const BASE: Record<ExploreCardKind, ExploreCardProps> = {
     title: "Karura Forest walk",
     photo: SAMPLE_PHOTOS.thornhill,
     meta: "About 2 hours · Muthaiga · Free",
-    reasons: [{ code: "fit.good_for", text: "Good for a Saturday morning" }, { code: "weather.dry", text: "Dry morning, good for outdoors" }],
+    reasons: [{ code: "time.day_part", text: "Good for a Saturday morning" }, { code: "weather.dry", text: "Dry morning, good for outdoors" }],
     social: { rating: 4.5, source: "Google", count: 860 },
     onDirections: noop,
   },

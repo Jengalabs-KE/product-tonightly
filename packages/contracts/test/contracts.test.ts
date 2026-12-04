@@ -25,11 +25,11 @@ describe("route table", () => {
     }
   });
 
-  it("staff routes name their roles; only GET routes have a query", () => {
+  it("staff routes name their roles; only GET routes have a query (resetPlanLink's confirm is the one exception)", () => {
     for (const n of names) {
       const def = routes[n];
       if (def.access === "staff") expect("staffRoles" in def && def.staffRoles!.length > 0, n).toBe(true);
-      if ("query" in def) expect(def.method, n).toBe("GET");
+      if ("query" in def && n !== "resetPlanLink") expect(def.method, n).toBe("GET");
       if ("body" in def) expect(def.method, n).not.toBe("GET");
     }
   });

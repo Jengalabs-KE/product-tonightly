@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Worker } from "../../src/worker/worker";
 import { enqueue } from "../../src/worker/queue";
-import { jobHandlers } from "../../src/worker/handlers";
+import { jobHandlers, TIMER_JOBS } from "../../src/worker/handlers";
+import { LOOP_TIMERS } from "../../src/modules/plans/loop";
 import { seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -94,6 +95,17 @@ describe("schedules", () => {
 });
 
 describe("timers", () => {
+  it("every timer kind the group loop schedules has a handler", () => {
+    expect([...LOOP_TIMERS].sort()).toEqual(["plan_deadline", "plan_expire", "plan_lock_confirm", "plan_nudge", "plan_rsvp_by", "walkin_offer"]);
+    for (const kind of LOOP_TIMERS) {
+      const job = TIMER_JOBS[kind];
+      expect(job, `no job for timer kind ${kind}`).toBeTypeOf("string");
+      expect(jobHandlers[job!], `no handler for job ${job}`).toBeTypeOf("function");
+    }
+    // The G4 self-route check is not the group loop's: it has no handler yet.
+    expect(TIMER_JOBS.booking_selfcheck).toBeUndefined();
+  });
+
   it("a timer for an old version of the Plan does nothing", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });

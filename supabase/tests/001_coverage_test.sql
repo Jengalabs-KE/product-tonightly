@@ -73,6 +73,8 @@ select set_eq(
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
         'plan_night', 'upload_links',
+        -- The Crew link: invite links and Crew removals are API only.
+        'crew_invite_links', 'crew_removals',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen'],
   'service-only tables are not granted to anyone');

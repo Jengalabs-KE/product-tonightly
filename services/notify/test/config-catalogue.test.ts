@@ -45,6 +45,17 @@ describe("the catalogue", () => {
       expect(typeDef(t), t).toBeDefined();
     }
   });
+  it("the night route's queued type is known: a friend got home safe", () => {
+    const d = typeDef("night_home_safe");
+    expect(d).toBeDefined();
+    expect(d).toMatchObject({ planBound: true, base: "plan", group: "safety", whatsapp: "day_of", switchable: true });
+    expect(d!.later).toBeFalsy();
+    expect(d!.liveStates).toEqual(["locked", "booking", "booked", "happened"]);
+    expect(d!.staleAfterMin).toBeLessThanOrEqual(120);
+    expect(settingsTypes().map((x) => x.type)).toContain("night_home_safe");
+    // The reminder to the person who went home is a different message, and stays as it was.
+    expect(typeDef("home_safe")).toMatchObject({ label: "Home safe check", switchable: false, later: true, staleAfterMin: 90 });
+  });
   it("only sign-in codes may use SMS", () => {
     expect(CATALOGUE.filter((d) => d.sms).map((d) => d.type)).toEqual(["sign_in_code"]);
   });

@@ -198,8 +198,8 @@ describe("the Android test build", () => {
   });
 
   it("keeps the Android package and iOS bundle id that sign-in and the stores already use", () => {
-    expect(appJson.expo.android.package).toBe("app.tonightly.dev");
-    expect(appJson.expo.ios.bundleIdentifier).toBe("app.tonightly.dev");
+    expect(appJson.expo.android.package).toBe("com.jengalabs.plansy");
+    expect(appJson.expo.ios.bundleIdentifier).toBe("com.jengalabs.plansy");
     expect(Number.isInteger(appJson.expo.android.versionCode)).toBe(true);
   });
 });

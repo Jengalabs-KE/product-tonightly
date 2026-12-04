@@ -9,6 +9,8 @@ import type { StaffRole } from "../contract/admin.ts";
 export const SCREENS = {
   home: { path: "/", title: "Today", roles: ["curator", "moderator", "ops", "founder"] },
   queue: { path: "/queue", title: "Verification queue", code: "X1", roles: ["curator", "ops", "founder"] },
+  // Trending now (pltrend): new and rising items wait here for a one-tap publish.
+  trending: { path: "/trending", title: "Trending now", roles: ["curator", "ops", "founder"] },
   places: { path: "/places", title: "Places", code: "X2", roles: ["curator", "ops", "founder"] },
   events: { path: "/events", title: "Events", code: "X3", roles: ["curator", "ops", "founder"] },
   claims: { path: "/claims", title: "Claims", code: "X4", roles: ["curator", "ops", "founder"] },
@@ -32,6 +34,13 @@ export function canOpen(screen: ScreenId, roles: readonly StaffRole[]): boolean 
 
 export function screensFor(roles: readonly StaffRole[]): ScreenId[] {
   return (Object.keys(SCREENS) as ScreenId[]).filter((s) => canOpen(s, roles));
+}
+
+/** Who may run the hourly Trending job by hand ("Run now"): the API's rule for POST /staff/trending/refresh. */
+export const TRENDING_RUN_ROLES: readonly StaffRole[] = ["ops", "founder"];
+
+export function canRunTrendingNow(roles: readonly StaffRole[]): boolean {
+  return roles.some((r) => TRENDING_RUN_ROLES.includes(r));
 }
 
 /** Where a staff member lands after signing in: the first working screen they have. */

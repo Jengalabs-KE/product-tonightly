@@ -6,7 +6,7 @@ import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
-import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/shell/ui";
+import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
 import world from "./fixture/world.json";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";

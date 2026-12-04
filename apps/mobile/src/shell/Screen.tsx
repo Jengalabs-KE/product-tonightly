@@ -1,16 +1,3 @@
-<<<<<<< HEAD
-import { themeColors } from "@tonightly/ui-native/v2";
-import { useTheme } from "@tonightly/ui-native";
-import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { space } from "./ui";
-
-/**
- * A page: kit v2 page colour, safe-area padding, scrolling body and an optional sticky bottom bar
- * (the one filled button sits there). It reads the theme name from whichever theme provider the screen sits
- * in, so screens that are not on kit v2 yet still get the right page colour in light and dark.
-=======
 import { GlassButton, LARGE_TITLE_COLLAPSE_AT, Text, tokens, useReducedMotion, useTheme, type IconName } from "@tonightly/ui-native/v2";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -43,13 +30,9 @@ export function gutterFor(width: number): number {
 /**
  * A page: kit v2 page colour, safe-area padding, a scrolling body, an optional large-title header and an optional
  * sticky bottom bar (the one filled button sits there). On a tab the body's bottom inset clears the floating tab bar.
-<<<<<<< HEAD
->>>>>>> origin/main
-=======
  * `tilly`: draws the Tilly button in a header row at the top right, inside the safe area (UI plan 2.4).
  * The row is part of the page's top bar and does not scroll; without the prop the page is unchanged.
  * Use `header` or `tilly`, not both: the two bars would overlap.
->>>>>>> origin/main
  */
 export function Screen({ children, bottom, scroll = true, padded = true, style, testID, header, tilly }: {
   children: ReactNode;
@@ -61,11 +44,8 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   header?: ScreenHeader;
   tilly?: TillyContext;
 }) {
-  const c = themeColors[useTheme().name];
+  const c = useTheme().colors;
   const insets = useSafeAreaInsets();
-<<<<<<< HEAD
-  const body = [{ paddingHorizontal: padded ? space.gutter : 0, paddingTop: insets.top + space[2], paddingBottom: bottom ? space[6] : insets.bottom + space[6] }, style];
-=======
   const onTab = useOnTab();
   const tabInset = useTabBarInset();
   const gutter = gutterFor(useWindowDimensions().width);
@@ -89,7 +69,6 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
       {children}
     </>
   );
->>>>>>> origin/main
   // iOS does not resize for the keyboard: lift the page so the sticky action stays above it.
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.bg }} testID={testID}>
@@ -105,11 +84,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
       )}
       {header ? <HeaderBar header={header} collapsed={collapsed} topInset={insets.top} gutter={gutter} /> : null}
       {bottom ? (
-<<<<<<< HEAD
-        <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
-=======
         <View style={{ paddingHorizontal: gutter, paddingTop: space[3], paddingBottom: (onTab ? tabInset : insets.bottom) + space[3], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
->>>>>>> origin/main
           {bottom}
         </View>
       ) : null}

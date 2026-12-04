@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Button, Chip, ChipRow, Field, Notice, Segmented, Sheet, Text, space } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Field, Notice, Segmented, Sheet, Text, space } from "@/src/ui";
 import type { AskFeedback, AskOption } from "../model/contract";
 import { KeyboardSpace } from "./keyboard";
 

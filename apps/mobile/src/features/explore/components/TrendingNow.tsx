@@ -3,7 +3,7 @@
  * about right now, ranked from real counts and published by a person at Plansy. Loading, error and
  * empty states are shown; on Tonight the strip hides when there is nothing to show.
  */
-import { Segmented, Text, space } from "@/src/shell/ui";
+import { Segmented, Text, space } from "@/src/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";

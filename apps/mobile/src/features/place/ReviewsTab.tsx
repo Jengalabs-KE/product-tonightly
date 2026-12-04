@@ -4,7 +4,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useSession } from "@/src/shell/Shell";
-import { Button, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/shell/ui";
+import { Button, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
 import type { PlaceRatings, Take, TakeList } from "../explore/hub/routes";
 import { agoText } from "../explore/hub/time";

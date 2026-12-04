@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import { C_LOC, DPA_RIGHTS } from "@/src/shell/consents";
-import { Button, Chip, ChipRow, Icon, Notice, Sheet, Text, space, useTheme } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Icon, Notice, Sheet, Text, space, useTheme } from "@/src/ui";
 import { AREA_CHOICES, useHubLocation } from "../hub/location";
 
 /** Header chip: "Westlands ▾". Opens the picker. */

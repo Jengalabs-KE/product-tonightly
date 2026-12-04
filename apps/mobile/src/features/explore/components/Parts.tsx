@@ -1,7 +1,7 @@
 import { useCallback, type ReactElement, type ReactNode } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
-import { Button, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/shell/ui";
+import { Button, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
 import type { HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";

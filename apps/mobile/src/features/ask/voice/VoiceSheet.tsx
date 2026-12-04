@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { Button, Notice, Sheet, space } from "@/src/shell/ui";
+import { Button, Notice, Sheet, space } from "@/src/ui";
 import type { VoiceNote } from "../model/contract";
 import type { MicAnswer } from "./micConsent";
 import type { Recorder } from "./recorder.types";

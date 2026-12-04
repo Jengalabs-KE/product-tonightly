@@ -11,7 +11,7 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import {
   Button, Chip, ChipRow, IconButton, LargeTitleHeader, PlanCard, Segmented, Text, formatCountdown, space, useCollapsingTitle, useTheme,
   type PlanSummary,
-} from "@/src/shell/ui";
+} from "@/src/ui";
 import { AskBar } from "./AskBar";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";

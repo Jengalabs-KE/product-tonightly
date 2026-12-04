@@ -1,10 +1,7 @@
 // The tab layout with a stand-in for expo-router's Tabs that calls the `tabBar` prop the way the
 // real navigator does (state, emitter, navigateToTab), so presses can be followed end to end.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-<<<<<<< HEAD
-=======
 import { ThemeProvider } from "@tonightly/ui-native";
->>>>>>> origin/main
 import { ThemeProvider as KitV2ThemeProvider, themeColors } from "@tonightly/ui-native/v2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,11 +56,6 @@ describe("the tab layout", () => {
     expect(nav.screens.map((s) => s.options?.title)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
   });
 
-<<<<<<< HEAD
-  it.each(["light", "dark"] as const)("hides the navigator's own header and paints each scene in the v2 kit's %s page colour", (theme) => {
-    nav.state = { index: 0, routes: ROUTES };
-    render(<KitV2ThemeProvider theme={theme}><TabsLayout /></KitV2ThemeProvider>);
-=======
   // pdes03: the shell is on kit v2, so a scene takes the v2 page colour (was the old kit's).
   it.each(["light", "dark"] as const)("hides the navigator's own header and paints each scene in the v2 kit's %s page colour", (theme) => {
     nav.state = { index: 0, routes: ROUTES };
@@ -72,7 +64,6 @@ describe("the tab layout", () => {
         <KitV2ThemeProvider theme={theme}><TabsLayout /></KitV2ThemeProvider>
       </ThemeProvider>,
     );
->>>>>>> origin/main
     expect(nav.screenOptions).toEqual({ headerShown: false, sceneStyle: { backgroundColor: themeColors[theme].bg } });
     expect(themeColors.light.bg).not.toBe(themeColors.dark.bg);
   });

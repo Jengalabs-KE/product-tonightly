@@ -1,5 +1,5 @@
 import { radius, space, Text, useTheme } from "../../me/kit";
-import { themeColors } from "@/src/shell/ui";
+import { themeColors } from "@/src/ui";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";

@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi, useSession } from "@/src/shell/Shell";
-import { Button, Chip, ChipRow, Field, Icon, Notice, Surface, Text, space, useTheme } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Field, Icon, Notice, Surface, Text, space, useTheme } from "@/src/ui";
 import { LoadError } from "../explore/components/Parts";
 import type { MenuItem, MenuResponse } from "../explore/hub/routes";
 import { agoText } from "../explore/hub/time";

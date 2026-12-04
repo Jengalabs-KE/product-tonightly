@@ -2,7 +2,7 @@ import type { EventFields, Submission } from "@tonightly/contracts";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space, useTheme } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space, useTheme } from "@/src/ui";
 import { EAT_MS, localMidnight, whenLabel } from "../model/time";
 import { canPick, pickPoster } from "./pick";
 import { KeyboardSpace } from "../components/keyboard";

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, ScrollView, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
-import { Chip, ChipRow, Field, Icon, IconButton, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName } from "@/src/shell/ui";
+import { Chip, ChipRow, Field, Icon, IconButton, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName } from "@/src/ui";
 import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
 import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";

@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useState } from "react";
 import { View } from "react-native";
-import { Chip, ChipRow, Field, IconButton, space } from "@/src/shell/ui";
+import { Chip, ChipRow, Field, IconButton, space } from "@/src/ui";
 
 export interface ComposerHandle {
   /** Puts text in the field and focuses it. `fresh`: sending it starts a new Ask, not a follow-up. */

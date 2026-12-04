@@ -71,15 +71,6 @@ function build(over: { store?: LinkoutStore; staffCheck?: boolean } = {}) {
 const tap = (path: string, headers: Record<string, string> = {}) =>
   app.request(path, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
 const tokenFor = async (userId: string) => (await signAccessToken(deps.config, { sub: userId, sid: randomUUID(), kind: "member" })).token;
-// A `v` token must be minted at the app's (frozen) clock. mintVisitorToken's default is the real time,
-// which the app refuses once it is more than 48 hours from the frozen clock.
-const vFor = (userId: string, at: Date = clock) => mintVisitorToken(deps, userId, at.getTime());
-/** The cookie a response set, split up. Flag "1" with the token's own id means the `v` token was accepted. */
-const cookieOf = (r: Response) => {
-  const [id, , flag] = r.headers.get("set-cookie")!.split(";")[0]!.slice("lo_v=".length).split(".");
-  return { id, flag };
-};
-const acceptedAs = (v: string) => ({ id: v.split(".")[0], flag: "1" });
 interface Counts {
   subject: { kind: string; id: string };
   from: string;
@@ -239,22 +230,23 @@ describe("counting once per user per target per day", () => {
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
   });
 
-<<<<<<< HEAD
-  it("4 different people on one IP, each with their own id, count 4 (not 1)", async () => {
-    // Plain taps from one network: the first tap of each person gets its own cookie.
-    const jars: string[] = [];
-    for (let i = 0; i < 4; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!);
-    for (const jar of jars) await tap(`/out/event/${EVENT}/ticket`, { cookie: jar }); // second taps are not counted
-    // Two more people open links the app signed for them (?v=), same IP, no cookie jar.
-    const vA = vFor(randomUUID());
-    const vB = vFor(randomUUID());
-    expect(cookieOf(await tap(`/out/event/${EVENT}/ticket?v=${vA}`))).toEqual(acceptedAs(vA));
-=======
+  it("4 different people on one IP, each with their own user agent, count 4 (not 1); two `v` people on top make 6", async () => {
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 4; i++) await tap(`/out/event/${EVENT}/ticket`, { "user-agent": `TestBrowser/1.0 (P${i})` }); // second round is not counted
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(4);
+    const vA = mintVisitorToken(deps, randomUUID());
+    const vB = mintVisitorToken(deps, randomUUID());
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vB}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    expect((await counts("events", EVENT)).totals.ticket).toBe(6);
+  });
+
   it("Bearer and `v` visitors count once each, are not capped, and mix with signed-out ones", async () => {
     const vA = mintVisitorToken(deps, randomUUID());
     const vB = mintVisitorToken(deps, randomUUID());
     await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
->>>>>>> origin/main
     await tap(`/out/event/${EVENT}/ticket?v=${vB}`);
     await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
     await tap(`/out/event/${EVENT}/ticket`, UA);
@@ -262,20 +254,6 @@ describe("counting once per user per target per day", () => {
     expect((await counts("events", EVENT)).totals.ticket).toBe(3);
   });
 
-<<<<<<< HEAD
-  it("a forged id is not trusted: x-device-id is ignored, a bad cookie or v token is a new visitor", async () => {
-    for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "device-one" }); // header ignored: 3 new visitors
-    const real = (await tap(`/out/place/${PLACE}/venue_site`)).headers.get("set-cookie")!.split(";")[0]!;
-    const [id, exp] = real.slice("lo_v=".length).split(".");
-    const forged = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${id}.${exp}.${"0".repeat(32)}` });
-    expect(forged.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
-    const expired = vFor(randomUUID(), new Date("2026-12-01T00:00:00Z")); // lapsed before the app's clock
-    const late = await tap(`/out/place/${PLACE}/venue_site?v=${expired}`);
-    expect(late.status).toBe(302); // still reaches the link
-    expect(cookieOf(late).flag).toBe("0"); // not accepted: counted as a new, made-up visitor
-    expect(cookieOf(late).id).not.toBe(expired.split(".")[0]);
-    expect((await tap(`/out/place/${PLACE}/venue_site`, { authorization: "Bearer not-a-token" })).status).toBe(302);
-=======
   it("a forged id is not trusted: x-device-id is ignored, a bad v token or Bearer is a signed-out visitor", async () => {
     for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, { ...UA, "x-device-id": `device-${i}` }); // header ignored: one person
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
@@ -283,8 +261,14 @@ describe("counting once per user per target per day", () => {
     expect((await tap(`/out/place/${PLACE}/venue_site?v=${expired}`, UA)).status).toBe(302); // still reaches the link, counted as the signed-out person
     expect((await tap(`/out/place/${PLACE}/venue_site?v=junk`, UA)).status).toBe(302);
     expect((await tap(`/out/place/${PLACE}/venue_site`, { ...UA, authorization: "Bearer not-a-token" })).status).toBe(302);
+    // A token with a tampered signature is not a `v` person either: still the one signed-out person.
+    const good = mintVisitorToken(deps, randomUUID());
+    const [gid, gexp] = good.split(".");
+    expect((await tap(`/out/place/${PLACE}/venue_site?v=${gid}.${gexp}.${"0".repeat(32)}`, UA)).status).toBe(302);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
->>>>>>> origin/main
+    // The same token with a valid signature is a new `v` person.
+    await tap(`/out/place/${PLACE}/venue_site?v=${good}`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(2);
   });
 
   it("one network can't make up visitors: made-up user agents from one IP stay at 20 plus 1", async () => {
@@ -299,39 +283,12 @@ describe("counting once per user per target per day", () => {
   });
 
   it("people who can't be made up are not capped: 30 `v` people and 30 signed-in people on one IP count 30 each", async () => {
-    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site?v=${vFor(randomUUID())}`);
+    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(30);
     for (let i = 0; i < 30; i++) await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(randomUUID())}` });
     expect((await counts("events", EVENT)).totals.ticket).toBe(30);
   });
 
-<<<<<<< HEAD
-  it("friends with their own cookies on a shared `v` link count separately; a `v` tap then a plain tap is one person", async () => {
-    const v = vFor(randomUUID());
-    expect(cookieOf(await tap(`/out/event/${EVENT}/ticket?v=${v}`))).toEqual(acceptedAs(v)); // the sharer
-    for (let i = 0; i < 3; i++) {
-      const ip = { "x-forwarded-for": `198.51.100.${i + 1}` };
-      const jar = (await tap(`/out/event/${EVENT}/ticket`, ip)).headers.get("set-cookie")!.split(";")[0]!;
-      await tap(`/out/event/${EVENT}/ticket?v=${v}`, { cookie: jar, ...ip });
-    }
-    expect((await counts("events", EVENT)).totals.ticket).toBe(4); // sharer + 3 friends, the repeat taps not counted
-    const own = vFor(randomUUID());
-    const w = await tap(`/out/place/${PLACE}/venue_site?v=${own}`);
-    expect(cookieOf(w)).toEqual(acceptedAs(own));
-    const jar = w.headers.get("set-cookie")!.split(";")[0]!;
-    expect(jar).toMatch(/^lo_v=/);
-    await tap(`/out/place/${PLACE}/venue_site`, { cookie: jar });
-    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
-  });
-
-  it("25 `v` people on one IP, each with the cookie an earlier `v` tap set, still count in full on a second listing (with and without `v`)", async () => {
-    const people: { v: string; jar: string }[] = [];
-    for (let i = 0; i < 25; i++) {
-      const v = vFor(randomUUID());
-      const jar =(await tap(`/out/event/${EVENT}/ticket?v=${v}`)).headers.get("set-cookie")!.split(";")[0]!;
-      people.push({ v, jar });
-    }
-=======
   it("friends on a shared `v` link count as the sharer (one `v`, one person); a plain tap from another network is another person", async () => {
     const v = mintVisitorToken(deps, randomUUID());
     for (let i = 0; i < 4; i++) await tap(`/out/event/${EVENT}/ticket?v=${v}`, { "x-forwarded-for": `198.51.100.${i + 1}` });
@@ -343,35 +300,33 @@ describe("counting once per user per target per day", () => {
   it("25 `v` people on one IP count in full on two listings", async () => {
     const vs = Array.from({ length: 25 }, () => mintVisitorToken(deps, randomUUID()));
     for (const v of vs) await tap(`/out/event/${EVENT}/ticket?v=${v}`);
->>>>>>> origin/main
     expect((await counts("events", EVENT)).totals.ticket).toBe(25);
     for (const v of vs) await tap(`/out/place/${PLACE}/venue_site?v=${v}`);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(25);
   });
 
-<<<<<<< HEAD
-  it("a cookie value replayed as `?v=` is not a valid `v`: 50 cookie-less taps replayed still count 21", async () => {
-    const jars: string[] = [];
-    for (let i = 0; i < 50; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!.slice("lo_v=".length));
+  it("made-up values replayed as `?v=` are not a valid `v`: 50 of them with made-up user agents from one IP still count 21", async () => {
+    for (let i = 0; i < 50; i++) {
+      const junk = `${randomUUID().replace(/-/g, "")}.9999999999.${"0".repeat(32)}`;
+      await tap(`/out/event/${EVENT}/ticket?v=${junk}`, { "user-agent": `Made-Up/${i}` });
+    }
     expect((await counts("events", EVENT)).totals.ticket).toBe(21);
-    for (const j of jars) await tap(`/out/place/${PLACE}/venue_site?v=${j}`);
+    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site?v=${randomUUID().replace(/-/g, "")}`, { "user-agent": `Made-Up/${i}` });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
-    // and the same link: replaying a cookie value as `v` adds nothing beyond the cap
-    for (const j of jars) await tap(`/out/event/${EVENT}/ticket?v=${j}`);
-    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
   });
 
-  it("a `v` token is not a valid cookie value either", async () => {
-    const v = vFor(randomUUID());
-    const r = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${v}` });
-    expect(r.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
-    expect(cookieOf(r).id).not.toBe(v.split(".")[0]);
-    // Control: the same token is good as `?v=`, so it was refused for being in the cookie, not for being stale.
-    expect(cookieOf(await tap(`/out/place/${PLACE}/venue_site?v=${v}`))).toEqual(acceptedAs(v));
+  it("a `v` token sent as a cookie is not a `v`: it changes no count and nothing is set back", async () => {
+    const v = mintVisitorToken(deps, randomUUID());
+    const r = await tap(`/out/place/${PLACE}/venue_site`, { ...UA, cookie: `lo_v=${v}` });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    await tap(`/out/place/${PLACE}/venue_site`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1); // the same signed-out person
+    // Control: the same token as `?v=` is its own person.
+    await tap(`/out/place/${PLACE}/venue_site?v=${v}`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(2);
   });
 
-=======
->>>>>>> origin/main
   it("IPv6 networks are capped per /48, not per /64", async () => {
     for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": `2001:db8:1:${i.toString(16)}::1`, "user-agent": `Made-Up/${i}` });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21);

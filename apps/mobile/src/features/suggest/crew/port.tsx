@@ -6,7 +6,7 @@
  * When the route lands, a live port replaces `unavailablePort` in `defaultPort` and nowhere else.
  */
 import { createContext, useContext, type ReactNode } from "react";
-import { fixtureIdeas } from "./fixture";
+import { fixtureIdeasFromUrl } from "./fixture";
 import type { PlanIdeasReply } from "./shared";
 
 /** What the ideas are for: a crew (the crew page) or a plan (Tilly's picks). The request is `for: { plan }` either way. */
@@ -44,7 +44,7 @@ let fixturePort: CrewIdeasPort | null = null;
 /** The made-up Nairobi only when EXPO_PUBLIC_CREW_IDEAS=fixture is set on purpose. */
 function defaultPort(): CrewIdeasPort {
   if (process.env.EXPO_PUBLIC_CREW_IDEAS !== "fixture") return unavailablePort;
-  fixturePort ??= fixtureIdeas();
+  fixturePort ??= fixtureIdeasFromUrl();
   return fixturePort;
 }
 

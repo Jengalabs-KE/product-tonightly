@@ -51,6 +51,21 @@ export const FIXTURE_REPLY: PlanIdeasReply = {
 
 export type FixtureMode = "normal" | "empty" | "slow" | "error";
 
+/**
+ * The fixture port for a preview build: the web address picks the state (`?ideas=empty`, `slow` or `error`), so
+ * one build shows every state in the screenshots. Read on each call. Only used with EXPO_PUBLIC_CREW_IDEAS=fixture.
+ */
+export function fixtureIdeasFromUrl(): CrewIdeasPort {
+  return {
+    ideas(target, signal) {
+      const search = (globalThis as { location?: { search?: string } }).location?.search ?? "";
+      const asked = new URLSearchParams(search).get("ideas");
+      const mode: FixtureMode = asked === "empty" || asked === "slow" || asked === "error" ? asked : "normal";
+      return fixtureIdeas(mode).ideas(target, signal);
+    },
+  };
+}
+
 /** The fixture port. `slow` never answers (the loading state); `error` always fails. */
 export function fixtureIdeas(mode: FixtureMode = "normal", delayMs = 0): CrewIdeasPort {
   return {

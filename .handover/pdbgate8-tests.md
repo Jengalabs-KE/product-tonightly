@@ -17,7 +17,7 @@ Push: this session's header says "never push (the orchestrator reads your folder
 | 6 | `ADMIN_TEST_DB_URL=.../pdbgate8_admin vitest run --project db` in apps/admin | pass | files 5 passed (5); tests 110 passed (110), 0 failed, 0 skipped; 7.0 s; 5 rollbacks in pdbgate8_admin | none | 09:41 |
 | 7 | `NOTIFY_DB_NAME=tonightly_b24_pdbgate8 NOTIFY_DB_URL=.../tonightly_b24_pdbgate8 pnpm test:db` in services/notify | pass | "Built tonightly_b24_pdbgate8 from 59 migrations."; files 6 passed (6); tests 86 passed (86), 0 failed, 0 skipped; 37.6 s | none | 09:41 |
 | 8 | `RANKING_DB_NAME=tonightly_b25_pdbgate8 bash packages/ranking/scripts/db-create.sh --fresh`, then `RANKING_DB_URL=.../tonightly_b25_pdbgate8 pnpm test:db` in packages/ranking | pass | db-create applied all 59 migrations ("database tonightly_b25_pdbgate8 is up to date"); files 7 passed (7, affinity.test.ts included); tests 119 passed (119), 0 failed, 0 skipped; 68.4 s | none | 09:42 |
-| 9 | services/agents vitest | not run yet | | | |
+| 9 | `vitest run --config vitest.config.ts` in services/agents (no live or bake-off config) | pass | files 23 passed (23); tests 1708 passed (1708), 0 failed, 0 skipped; 6.7 s | none | 09:43 |
 | 10a | guest Playwright, mock config | not run yet | | | |
 | 10b | guest Playwright, real API config (pdbgate8_guest) | not run yet | | | |
 

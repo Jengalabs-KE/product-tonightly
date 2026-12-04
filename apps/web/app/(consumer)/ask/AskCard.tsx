@@ -1,3 +1,4 @@
+"use client";
 // One card of Tilly's answer: what it is, when, the price, how sure we are, why it fits, and every source.
 // The sources are not optional here: a card without one never reaches this component (model.ts).
 import { Badge, ExploreSourceLine, Text, TrustLabel } from "@tonightly/ui-web";

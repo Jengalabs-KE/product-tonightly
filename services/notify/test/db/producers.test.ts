@@ -269,6 +269,9 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     for (const p of [nyokabi, noArea, optedOut]) {
       await owner()`insert into public.taste_profiles (user_id, category_weights, personalisation) values (${p.id}, '{"drinks": 0.9}', true)`;
     }
+    for (const p of [nyokabi, noArea]) {
+      await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.id}, 'personalisation', true, 'C-1', 'settings')`;
+    }
     await owner()`insert into public.user_profiles (user_id, home_area_id) values (${nyokabi.id}, ${await area("westlands")}), (${optedOut.id}, ${await area("westlands")})`;
     await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${optedOut.id}, 'personalisation', false, 'C-1', 'settings')`;
     const rooftop = await place("Skyline Rooftop", { areaSlug: "westlands", category: "drinks", firstSeen: new Date(now.getTime() - 86_400_000) });

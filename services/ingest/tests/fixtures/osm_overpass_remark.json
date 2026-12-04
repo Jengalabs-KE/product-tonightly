@@ -1,0 +1,10 @@
+{
+  "version": 0.6,
+  "generator": "fixture (hand-written, fictional venues): a partial reply, as Overpass sends when the query times out",
+  "osm3s": {"timestamp_osm_base": "2026-12-08T00:00:00Z", "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."},
+  "remark": "runtime error: Query timed out in \"query\" at line 4 after 181 seconds.",
+  "elements": [
+    {"type": "node", "id": 1001, "lat": -1.28, "lon": 36.82,
+     "tags": {"amenity": "bar", "name": "Fixture Rooftop Bar"}}
+  ]
+}

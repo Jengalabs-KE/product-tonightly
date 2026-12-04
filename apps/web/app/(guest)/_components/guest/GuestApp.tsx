@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import { answerLine, asksComingOnly, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
@@ -26,6 +26,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
   const cardRef = useRef<GuestCard | null>(initial);
+  // Counts the guest's own changes. A poll that started before a change is older than the card on screen.
+  const seqRef = useRef(0);
   const apply = useCallback((next: GuestCard | null) => {
     cardRef.current = next;
     setCard(next);
@@ -48,6 +50,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     async (key: string, change: () => Promise<GuestCard>, after?: (prev: GuestCard, next: GuestCard) => void) => {
       if (busyRef.current) return;
       busyRef.current = key;
+      seqRef.current += 1;
       setBusy(key);
       setError(null);
       setNotice(null);
@@ -97,7 +100,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     if (blocked) return;
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || busyRef.current) return;
-      guestClient.card(code).then((c) => { if (!busyRef.current) apply(c); }, (e) => {
+      const startedAt = seqRef.current;
+      guestClient.card(code).then((c) => { if (!busyRef.current && seqRef.current === startedAt) apply(c); }, (e) => {
         if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) stop(e);
       });
     }, POLL_MS);
@@ -108,7 +112,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
 
   const decided = isDecidedStatus(card.status);
-  const rsvpOnly = card.shape === "rsvp" || decided;
+  const rsvpOnly = asksComingOnly(card) || decided;
   const picked = card.options.find((o) => o.picked) ?? null;
   const closes = closesLine(card);
   const isIn = card.you?.state === "in";
@@ -200,15 +204,20 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
   onAnswer: (s: "in" | "out") => void; onSaveName: () => void;
 }) {
   const w = card.winner;
-  const rsvp = card.shape === "rsvp";
+  const rsvp = card.shape === "rsvp" || (asksComingOnly(card) && !isDecidedStatus(card.status));
+  const happened = card.status === "happened";
   const open = takesAnswers(card);
   const when = card.window ? heroTitle({ ...card, title: null }) : card.date ? formatPlanDate(card.date) : null;
   return (
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display">{rsvp ? "You're invited." : "It's on."}</h1>
-        <p className="pg-lead">{rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
+        <h1 className="pg-display">{happened ? "It happened." : rsvp ? "You're invited." : "It's on."}</h1>
+        <p className="pg-lead">
+          {happened
+            ? "This plan has already taken place."
+            : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}
+        </p>
       </section>
       <div className="pg-section pg-pad">
         {w ? (
@@ -229,7 +238,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
           <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
         ) : (
           <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
-            Answers are closed. {card.you?.state === "out" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
+            {answerLine(card)}
           </p>
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}

@@ -97,6 +97,35 @@ function optionOk(o: unknown): o is GuestOption {
   );
 }
 
+const orNull = (o: Record<string, unknown>, k: string): void => { if (o[k] === undefined) o[k] = null; };
+
+/**
+ * Fills a field the API left out (instead of sending null) so one missing field does not turn every
+ * link into "We can't open this right now". Only absent fields are filled; a field of the wrong kind
+ * still fails `isGuestCard`. Returns a copy; anything that is not an object comes back as it is.
+ */
+export function normaliseCard(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  const c: Record<string, unknown> = { ...v };
+  for (const k of ["title", "area", "date", "window", "cutoff", "organiser", "winner", "you", "names"]) orNull(c, k);
+  if (c.plusGuests === undefined) c.plusGuests = 0;
+  if (isObj(c.winner)) {
+    const w: Record<string, unknown> = { ...c.winner };
+    for (const k of ["meta", "photoUrl", "why"]) orNull(w, k);
+    c.winner = w;
+  }
+  if (Array.isArray(c.options)) {
+    c.options = c.options.map((o: unknown) => {
+      if (!isObj(o)) return o;
+      const x: Record<string, unknown> = { ...o };
+      for (const k of ["meta", "photoUrl", "counts", "mine"]) orNull(x, k);
+      if (x.picked === undefined) x.picked = false;
+      return x;
+    });
+  }
+  return c;
+}
+
 /** Is this what the API sent? Anything else is an outage, never shown as a plan. */
 export function isGuestCard(v: unknown): v is GuestCard {
   if (!isObj(v)) return false;

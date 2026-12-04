@@ -82,7 +82,7 @@ describe("B09's queued rows are delivered", () => {
   it("a budget limit check (plan_limit_check) is an in-app type: kept for Activity, never sent, never failed", async () => {
     const amani = await person("Amani");
     const otieno = await person("Otieno");
-    const p = await plan(amani, { start: at("20:00", "2027-02-06"), members: [{ person: otieno }], placeName: "Saffron Yard" });
+    const p = await plan(amani, { start: at("20:00", "2027-02-06"), status: "voting", members: [{ person: otieno }], placeName: "Saffron Yard" });
     const { n, push } = notifier(at("14:00"));
     // The row as askLimitChecks writes it: the person's own numbers, nothing else.
     await owner()`insert into public.notifications (user_id, type, payload, created_at)
@@ -90,7 +90,7 @@ describe("B09's queued rows are delivered", () => {
     const r = await n.drain(100, { userId: otieno.id });
     expect(r.outcomes.filter((o) => o.result === "failed")).toHaveLength(0);
     const [row] = await rows(otieno.id);
-    expect(row).toMatchObject({ state: "suppressed", channel: "in_app", suppressionReason: "no_channel", lastError: null });
+    expect(row).toMatchObject({ state: "suppressed", channel: "in_app", suppressionReason: "no_channel", lastError: "in-app only: shown in Activity, never pushed" });
     expect(push.sent).toHaveLength(0);
   });
 

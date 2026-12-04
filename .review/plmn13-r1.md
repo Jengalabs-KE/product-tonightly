@@ -7,7 +7,7 @@ Round earned: yes. The fix brief has a "Done when" with a test for each fixed ca
 output; the hand-over has a self-check and known limits. Only the listed files changed.
 
 Round: 1
-Findings: 10
+Findings: 11
 Blockers: 0
 Majors: 1
 1. [major] services/ingest/tonightly_ingest/match.py:203-209 The website key is now the host alone, but only four shared hosts are refused (facebook, instagram, linktr.ee, google). Every other shared platform collapses to one key: `wa.me`, `x.com`, `tiktok.com`, `tripadvisor.com`, `booking.com`, `bit.ly`, `maps.app.goo.gl` and the like. When one OSM venue and one place in the run use the same platform, that host counts as a unique contact and so as proof. Probe: OSM "Pizza Inn" (no brand tag) with `wa.me/254711000001`; Overture "Pizza Inn" 80 m away with `wa.me/254722000002` and another "Pizza Inn" 100 m away with no site. On `main` this goes to review as `two_candidates`. On this branch it merges into the first place, because the false contact skips the two-branch check (`and not best.contact`). The two different WhatsApp numbers actually show these are two venues. The run-wide counter stops it only when a third venue uses the same platform, which is least likely in a small new city box. Fix: add the common social, messaging, booking, review and short-link hosts to the shared list (or keep the first path part for those hosts), treat `wa.me/<number>` as a phone, and add a test where two venues on one platform host do not count as a shared contact.
@@ -20,7 +20,8 @@ Majors: 1
 8. [low] services/ingest/tests/test_city.py:291 The test name holds a raw U+202E (right-to-left override). It is invisible in editors and diffs and reorders the text around it. Fix: write it as `"Bidi‮Name"`.
 9. [low] services/ingest/tonightly_ingest/city.py:92-96 Finding 1 is right that nothing escapes the clean error. But `localtime`, `posixrules` and `Factory` are accepted as a city's time zone, and `localtime` means whatever zone the machine is set to. Fix: refuse names that are not in `zoneinfo.available_timezones()`, or that have no `/` (other than `UTC`).
 10. [low] merge commit 958b587 The message names a branch with the AI vendor's name (`Merge claude/plmn13-fix1-...`), against repo CLAUDE.md rule 8 and decision 146. This comes from the orchestrator's branch naming, not from the builder. Fix: rename the branch when it is merged, as decision 146 says.
-Tests: running (updated below once run)
+11. [minor] services/ingest/tests/test_match.py:322 Lint fails. The pinned `ruff==0.17.6` reports `S311 Standard pseudo-random generators are not suitable for cryptographic purposes` on `rng = random.Random(7)` in the new grid test. The hand-over says "ruff clean", but that run seems to have been before the grid test was added. Fix: add `# noqa: S311` on that line (a seeded generator for a test), then run ruff again and paste the output.
+Tests: fail
 Verdict: fix needed
 
 ## The nine fix findings
@@ -39,5 +40,15 @@ Verdict: fix needed
 
 ## Tests
 
-Run in `services/ingest` with a fresh virtual environment from `requirements-dev.txt`, each wrapped in `timeout 900`. The
-output is pasted in the hand-over.
+Run in `services/ingest` with a fresh virtual environment from `requirements-dev.txt` (pytest 9.2.0, ruff 0.17.6), each
+wrapped in `timeout 900`:
+
+- `python3 -m pytest tests/test_match.py tests/test_city.py tests/test_osm.py tests/test_osm_cli.py tests/test_load.py -q`:
+  `74 passed, 1 skipped in 3.54s`. The skip needs a database, and there is none here; it waits for the batched server
+  database gate.
+- `ruff check tonightly_ingest tests`: **fails**, `Found 1 error.` (S311 at `tests/test_match.py:322:11`, finding 11).
+- Not run: `tests/test_osm_load.py` (database). The loader path in finding 3 has no database test yet.
+
+Probe scripts were throw-away and are not committed. They covered website keys, platform hosts, number caps, a removed
+twin beside a live one, a type clash with a shared site, a brute-force grid check at eight latitudes, the date line and
+the pole, city names and time zones, and database error lines.

@@ -1,28 +1,45 @@
-// Ask results (screen 9, flow F-2). Level 1 of the finder: our own listings, read straight away.
-// Tilly's live web search (level 2) arrives with B28; until then this page says nothing about it.
+// Ask results (screen 9, flow F-2). Tilly answers; this page only asks her and draws her cards (pex43).
+// It runs no search of its own. The words go to Tilly's call (`POST /ask`, see lib/ask.ts), and the cards
+// of her answer are drawn with their sources. Whether a model, the rules or the live web read the Ask is
+// the API's decision, inside its caps; this page never calls a model.
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { randomUUID } from "node:crypto";
 import { EmptyState, Notice, Text, TillyBubble } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
-import { EventTile, PlaceTile, type PlaceCardData } from "@/src/consumer/components/cards";
-import { ButtonLink } from "@/src/consumer/components/links";
-import { DirectionsLink, ReportProblem, SaveButton } from "@/src/consumer/components/PlaceActions";
-import { areaByName, areaNameAt } from "@/src/consumer/lib/areas";
-import { parseAsk } from "@/src/consumer/lib/ask";
-import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { eventHref, kindLabel, money, placeHref } from "@/src/consumer/lib/format";
-import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { weekRange } from "@/src/consumer/lib/time";
-import { cityDay, windowRange } from "@/src/consumer/lib/windows";
-import { eventWheres } from "@/src/consumer/lib/venues";
+import { askTilly, type AskAnswer } from "@/src/consumer/lib/ask";
+import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { ReportProblem } from "@/src/consumer/components/PlaceActions";
+import { AskCard } from "./AskCard";
+import { toCards } from "./model";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ask Tilly", robots: { index: false, follow: true } };
 
 type SP = Record<string, string | string[] | undefined>;
 
-function whyFor(p: PlaceCardData, budgetMinor: number | null): string | undefined {
-  if (budgetMinor && p.pricePerHeadMinor !== null && p.pricePerHeadMinor <= budgetMinor) return `Under ${money(budgetMinor, p.currency)} a head`;
-  return undefined;
+/** Tilly's words above the cards, and the cards (best first) that go with them. */
+function shape(answer: AskAnswer, now: Date) {
+  switch (answer.kind) {
+    case "options": {
+      const cards = toCards(answer.options, now);
+      return {
+        // Cards that had no source are dropped; Tilly's intro would then count things the page does not show.
+        words: cards.length || !answer.options.length ? answer.intro : "I couldn't find a source for any of these, so I'm not showing them.",
+        cards,
+        closest: false,
+        notes: answer.notes,
+        searched: answer.searched ?? null,
+        leftOut: answer.leftOut ?? null,
+      };
+    }
+    case "no_results":
+      return { words: answer.message, cards: toCards(answer.closest, now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
+    case "clarify":
+      return { words: answer.question, cards: [], closest: false, notes: [], searched: null, leftOut: null };
+    default:
+      return { words: answer.message, cards: [], closest: false, notes: [], searched: null, leftOut: null };
+  }
 }
 
 export default async function AskPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -36,74 +53,32 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
       </div>
     );
   }
-  const ask = parseAsk(text, (w) => !!areaByName(w));
-  const area = ask.areaWord ? areaByName(ask.areaWord) : null;
-  const centre = area?.centre ?? DEFAULT_CITY.centre;
-  const api = serverApi(120);
+
   const now = new Date();
-
-  const search = (q: string | null) =>
-    api.call("searchPlaces", { query: { q: q ?? undefined, category: ask.category ?? undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 4000 : 15_000, limit: 40 } });
-  let { value, failed } = await orUnavailable(search(ask.name), { places: [] });
-  // A name that matches nothing falls back to the rest of the Ask only when there is a rest to go on.
-  if (!failed && ask.name && !value.places.length && (ask.category || area)) ({ value, failed } = await orUnavailable(search(null), { places: [] }));
-  let places = value.places.filter((p) => p.status === "open" || p.status === "unverified");
-  if (ask.kinds.length) {
-    const kinded = places.filter((p) => ask.kinds.some((k) => (p.subcategory ?? "").includes(k)));
-    if (kinded.length) places = kinded;
-  }
-  if (ask.budgetMinor) {
-    const within = places.filter((p) => p.pricePerHeadMinor === null || p.pricePerHeadMinor <= ask.budgetMinor!);
-    if (within.length) places = within;
-  }
-  places = places.slice(0, 7);
-
-  const range = ask.when === "weekend" ? windowRange("weekend", now, { includeStarted: true }) : ask.when === "tonight" ? windowRange("tonight", now, { includeStarted: true }) : ask.when === "tomorrow" ? windowRange("day", now, { date: cityDay(now, 1) }) : weekRange(now);
-  const evRes = (ask.wantsEvents || ask.when) && !(ask.name && !ask.category && !places.length) ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
-  const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-  const events = evRes.value.events
-    .filter((e) => e.status !== "cancelled")
-    .filter((e) => !ask.category || e.category === ask.category || words.some((w) => e.title.toLowerCase().includes(w)))
-    .slice(0, 6);
-  const wheres = await eventWheres(api, events);
-
-  const pick = places[0];
-  const rest = places.slice(1);
-  const lead = pick
-    ? `${places.length > 1 ? `I found ${places.length} places in our listings` : "I found one place in our listings"}${area ? ` around ${area.name}` : ""}. My pick: ${pick.name}${areaNameAt(pick.location) ? `, ${areaNameAt(pick.location)}` : ""}.`
-    : events.length
-      ? `No places matched all of that, but here's what's on.`
-      : "Nothing in our listings matches all of that yet.";
-
-  const actions = (p: PlaceCardData) => (
-    <div className="c-card-actions">
-      <ButtonLink href={`/plans/new?placeId=${p.id}`} variant="secondary" size="xs" icon="users-three">Plan this</ButtonLink>
-      <ButtonLink href={placeHref(p)} variant="ghost" size="xs" icon="fork-knife" prefetch={false}>How to book</ButtonLink>
-      <SaveButton target={{ kind: "place", placeId: p.id }} name={p.name} size="xs" />
-      <DirectionsLink lat={p.location.lat} lng={p.location.lng} name={p.name} size="xs" />
-    </div>
-  );
+  const result = await askTilly(text, {
+    baseUrl: API_URL_SERVER,
+    fetch: (input, init) => fetch(input, init),
+    conversationId: randomUUID(),
+    forwardedFor: (await headers()).get("x-forwarded-for"),
+  });
+  const view = result.status === "answer" ? shape(result.answer, now) : null;
+  const [pick, ...rest] = view?.cards ?? [];
 
   return (
     <div className="c-wrap" style={{ paddingTop: "1.5rem" }}>
       <h1 className="tn-sr">Tilly&apos;s answer: {text}</h1>
       <div className="c-narrow c-stack">
         <AskForm id="ask-again" defaultValue={text} />
-        <TillyBubble>
-          <span>{lead}</span>
-          {pick && ask.partySize ? <span> Ask for a table for {ask.partySize} when you book.</span> : null}
-        </TillyBubble>
+        {view ? <TillyBubble><span>{view.words}</span></TillyBubble> : null}
       </div>
-      {failed ? <div style={{ marginTop: "1rem" }}><Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice></div> : null}
+      {result.status === "failed" ? <div style={{ marginTop: "1rem" }}><Notice tone="warning">{result.message}</Notice></div> : null}
+      {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{n}</Notice></div>)}
 
       {pick ? (
         <section aria-labelledby="pick-h" style={{ marginTop: "1.5rem" }}>
-          <Text variant="overline" color="accent" as="h2" id="pick-h">Tilly&apos;s pick</Text>
+          <Text variant="overline" color="accent" as="h2" id="pick-h">{view?.closest ? "Closest we have" : "Tilly's pick"}</Text>
           <div className="c-grid-2" style={{ marginTop: "0.75rem" }}>
-            <div>
-              <PlaceTile place={pick} area={areaNameAt(pick.location)} why={whyFor(pick, ask.budgetMinor) ?? `Best match: ${kindLabel(pick.category, pick.subcategory).toLowerCase()}${area ? ` in ${area.name}` : ""}`} />
-              {actions(pick)}
-            </div>
+            <AskCard card={pick} />
           </div>
         </section>
       ) : null}
@@ -112,35 +87,19 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
         <section aria-labelledby="more-h" style={{ marginTop: "2rem" }}>
           <Text variant="title-3" as="h2" id="more-h">Also worth a look</Text>
           <div className="c-grid" style={{ marginTop: "0.75rem" }}>
-            {rest.map((p) => (
-              <div key={p.id}>
-                <PlaceTile place={p} area={areaNameAt(p.location)} why={whyFor(p, ask.budgetMinor)} />
-                {actions(p)}
-              </div>
-            ))}
+            {rest.map((c) => <AskCard key={c.id} card={c} />)}
           </div>
         </section>
       ) : null}
 
-      {events.length ? (
-        <section aria-labelledby="ev-h" style={{ marginTop: "2rem" }}>
-          <Text variant="title-3" as="h2" id="ev-h">Events {ask.when === "weekend" ? "this weekend" : ask.when === "tonight" ? "tonight" : ask.when === "tomorrow" ? "tomorrow" : "coming up"}</Text>
-          <div className="c-grid" style={{ marginTop: "0.75rem" }}>
-            {events.map((e) => (
-              <div key={e.id}>
-                <EventTile event={e} now={now} where={wheres.get(e.id)} />
-                <div className="c-card-actions">
-                  <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="secondary" size="xs" icon="users-three">Plan this</ButtonLink>
-                  <ButtonLink href={eventHref(e)} variant="ghost" size="xs" icon="ticket" prefetch={false}>Get tickets</ButtonLink>
-                  <SaveButton target={{ kind: "event", eventId: e.id }} name={e.title} size="xs" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+      {view && (view.searched || view.leftOut) ? (
+        <div className="c-narrow" style={{ marginTop: "1.5rem" }}>
+          {view.searched ? <Text variant="caption" color="muted" as="p">{view.searched}</Text> : null}
+          {view.leftOut ? <Text variant="caption" color="muted" as="p">{view.leftOut}</Text> : null}
+        </div>
       ) : null}
 
-      {!pick && !events.length && !failed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
+      {view && !pick ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
 
       <div className="c-narrow" style={{ marginTop: "2rem" }}>
         <Text variant="label" as="p">Wrong or missing?</Text>

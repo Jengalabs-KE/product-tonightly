@@ -292,6 +292,8 @@ describe("K8 holds when the time moves: the lock decision", () => {
     const cityId = await ownCity(zone);
     await env.admin.sql`update public.plans set city_id = ${cityId}, created_at = ${iso(now - 60 * MIN)}::timestamptz,
         proposed_window = tstzrange(${iso(table)}::timestamptz, ${iso(table + 120 * MIN)}::timestamptz, '[)') where id = ${plan.id}`;
+    // The places move with the plan: left in the old city, every one breaks a limit and nothing passes.
+    await env.admin.sql`update public.places set city_id = ${cityId} where id = any(${places}::uuid[])`;
     if (o.customDeadlineMin !== undefined) {
       await env.admin.sql`update public.plans set deadline = ${iso(now + o.customDeadlineMin * MIN)}::timestamptz,
           settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
@@ -355,7 +357,11 @@ describe("K8 holds when the time moves: the lock decision", () => {
       expect((await viewOf(org, plan.id)).loop!.cutoff).toBe(iso(now + 40 * MIN));
       await runJob(plan.id, "plan_lock_confirm");
       expect((await viewOf(org, plan.id)).status).not.toBe("locked");
-      expect((await lockPrompts(plan.id)).length).toBe(0);
+      // Nothing is due, so no "cutoff" prompt. (A lone organiser who has voted gets "everyone_voted", which is not this.)
+      const prompts = await env.admin.sql<{ prompt: string }[]>`
+        select payload ->> 'prompt' as prompt from public.notifications
+         where type = 'plan_lock_prompt' and payload ->> 'planId' = ${plan.id}`;
+      expect(prompts.filter((p) => p.prompt === "cutoff")).toHaveLength(0);
     }
   });
 });

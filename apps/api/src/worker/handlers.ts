@@ -1,5 +1,6 @@
 import type { Deps } from "../deps";
 import { partyJobHandlers } from "../modules/parties/jobs";
+import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
@@ -113,6 +114,8 @@ export const jobHandlers: Record<string, JobHandler> = {
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
   ...submissionJobHandlers,
+  // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
+  ...trendingJobHandlers,
 };
 
 /** job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29. */

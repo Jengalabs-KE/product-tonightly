@@ -214,6 +214,64 @@ describe("the community rules gate", () => {
     expect(Object.keys(a.kv.data)).toEqual([]);
   });
 
+  it("a sheet that goes away with neither button leaves the send button alive: the next tap asks again, once, and sends once", async () => {
+    const a = app();
+    const send = vi.fn();
+    function Hideable() {
+      const gate = useRulesGate();
+      const [shown, setShown] = useState(true);
+      return (
+        <View>
+          <Pressable testID="go" onPress={() => void gate.guard(send)}><RNText>Send</RNText></Pressable>
+          <Pressable testID="hide" onPress={() => setShown((s) => !s)}><RNText>Hide</RNText></Pressable>
+          {shown ? gate.sheet : null}
+        </View>
+      );
+    }
+    render(a.wrap(<Hideable />));
+    tap("go");
+    await screen.findByTestId("rules-sheet");
+    tap("hide");
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    tap("hide");
+    // Back on screen, the sheet is closed and the gate is not stuck.
+    expect(sheetOpen()).toBe(false);
+    tap("go");
+    tap("go");
+    await screen.findByTestId("rules-sheet");
+    expect(screen.getAllByTestId("rules-sheet")).toHaveLength(1);
+    expect(send).not.toHaveBeenCalled();
+    tap("rules-agree");
+    tap("rules-agree");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sendAfterAgree false: I agree keeps the yes and closes the sheet without sending; the next tap goes straight through", async () => {
+    const a = app();
+    const send = vi.fn();
+    function Once() {
+      const gate = useRulesGate();
+      return (
+        <View>
+          <Pressable testID="go" onPress={() => void gate.guard(send, { sendAfterAgree: false })}><RNText>Send</RNText></Pressable>
+          {gate.sheet}
+        </View>
+      );
+    }
+    render(a.wrap(<Once />));
+    tap("go");
+    await screen.findByTestId("rules-sheet");
+    tap("rules-agree");
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(send).not.toHaveBeenCalled();
+    expect(a.kv.data[rulesKey("user-a")]).toBe(String(RULES_VERSION));
+    tap("go");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(sheetOpen()).toBe(false);
+  });
+
   it("shows the rules in plain words, ten items, no blanks", async () => {
     const a = app();
     render(a.wrap(<Probe send={vi.fn()} />));

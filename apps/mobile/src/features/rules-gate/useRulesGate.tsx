@@ -11,16 +11,26 @@
  * back, the sheet is shown again: nothing is ever sent silently. A server record of the yes is a
  * later part. Two taps in one frame ask once and send once.
  */
-import { useCallback, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { useShell } from "@/src/shell/Shell";
 import { RulesSheet } from "./RulesSheet";
 import { readAccepted, RULES_VERSION, writeAccepted } from "./rules";
 
-type Pending = { send: () => unknown; userId: string | null };
+type Pending = { send: () => unknown; userId: string | null; sendAfterAgree: boolean };
+
+export type GuardOptions = {
+  /** Called just before the rules sheet opens (close any sheet of your own here). */
+  onAsk?: () => void;
+  /**
+   * Default true: "I agree" runs `send` once. Set false when `send` opens another sheet: "I agree" then
+   * only stores the yes and closes the rules sheet, and the person taps again (two sheets never swap).
+   */
+  sendAfterAgree?: boolean;
+};
 
 export type RulesGate = {
   /** Runs `send` now when this account has said yes to the current rules; otherwise shows the sheet and runs it after "I agree". */
-  guard: (send: () => unknown, opts?: { onAsk?: () => void }) => Promise<void>;
+  guard: (send: () => unknown, opts?: GuardOptions) => Promise<void>;
   /** The sheet. Render it once on the screen. */
   sheet: ReactElement;
 };
@@ -59,7 +69,7 @@ export function useRulesGate(opts: { version?: number } = {}): RulesGate {
       await send();
       return;
     }
-    pending.current = { send, userId: id };
+    pending.current = { send, userId: id, sendAfterAgree: o?.sendAfterAgree !== false };
     o?.onAsk?.();
     setOpen(true);
   }, [kv, version, signedInUser]);
@@ -81,8 +91,22 @@ export function useRulesGate(opts: { version?: number } = {}): RulesGate {
     setOpen(false);
     // Another account signed in while the sheet was open: its words are not sent for the first.
     if (p.userId !== signedInUser()) return;
+    if (!p.sendAfterAgree) return;
     await p.send();
   };
+
+  // The sheet is not open, so nothing is being asked: whichever way it went away, the next tap asks again.
+  // (`asking` is set before the stored yes is read, while `open` has not changed, so this does not fire then.)
+  useEffect(() => {
+    if (!open) asking.current = false;
+  }, [open]);
+  // The sheet itself torn down while open (not by either button).
+  const gone = useCallback(() => {
+    if (agreeing.current) return;
+    pending.current = null;
+    asking.current = false;
+    setOpen(false);
+  }, []);
 
   const notNow = () => {
     if (agreeing.current) return;
@@ -91,5 +115,12 @@ export function useRulesGate(opts: { version?: number } = {}): RulesGate {
     setOpen(false);
   };
 
-  return { guard, sheet: <RulesSheet open={open} busy={saving} onAgree={() => void agree()} onNotNow={notNow} /> };
+  return { guard, sheet: <SheetHost onGone={gone}><RulesSheet open={open} busy={saving} onAgree={() => void agree()} onNotNow={notNow} /></SheetHost> };
+}
+
+/** Tells the gate when its sheet is removed from the screen while it was open. */
+function SheetHost({ onGone, children }: { onGone: () => void; children: ReactElement }) {
+  // `onGone` is stable, so this cleanup runs only when the sheet is removed.
+  useEffect(() => onGone, [onGone]);
+  return children;
 }

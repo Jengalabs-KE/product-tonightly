@@ -9,7 +9,8 @@
  */
 import { Toast } from "@tonightly/ui-native/v2";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { onSaved, saveStore, type Target } from "@/src/features/explore/hub/saves";
+import { AccessibilityInfo } from "react-native";
+import { onSaved, onUnsaved, saveStore, type Target } from "@/src/features/explore/hub/saves";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { AfterSaveTray } from "./AfterSaveTray";
 import { AfterSaveController } from "./controller";
@@ -30,6 +31,18 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
     if (t) onUndo(t);
   }, [ctl, onUndo]);
   const toastEnded = useCallback(() => ctl.toastEnded(), [ctl]);
+  // A screen reader on: the tray stays 30 seconds. Known before the tray opens (the toast takes a while).
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isScreenReaderEnabled?.().then((on) => { if (live) ctl.setReader(on); }).catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", (on: boolean) => ctl.setReader(on));
+    return () => { live = false; sub?.remove?.(); };
+  }, [ctl]);
+  // The tray opened: say so once, with the real name and count.
+  const tray = state.tray;
+  useEffect(() => {
+    if (tray) AccessibilityInfo.announceForAccessibility?.(WORDS.announce(tray.name, tray.items.length));
+  }, [tray]);
   const open = useCallback(
     (item: AfterSaveItem) => {
       ctl.closeTray("item");
@@ -69,8 +82,16 @@ export function AfterSaveHost({ port, onOpenItem, personalised, bottomOffset, co
   const { kv } = useShell();
   const session = useSession();
   const who = session.status === "signedIn" ? session.user.id : "device";
-  const thePort = useMemo(() => port ?? fixturePort(), [port]);
-  const ctl = useMemo(() => new AfterSaveController({ port: thePort, kv, who, personalised }), [thePort, kv, who, personalised]);
+  // One controller per kv and person. A new port or setting never rebuilds it (that would drop a toast
+  // on screen): the port is read through a ref and personalisation is set from an effect.
+  const fallback = useMemo(() => fixturePort(), []);
+  const ctl = useMemo(() => new AfterSaveController({ port: fallback, kv, who }), [fallback, kv, who]);
+  useEffect(() => {
+    ctl.setPort(port ?? fallback);
+  }, [ctl, port, fallback]);
+  useEffect(() => {
+    ctl.setPersonalised(personalised === true);
+  }, [ctl, personalised]);
   useEffect(() => {
     let live = true;
     void ctl.load().then(() => {
@@ -79,15 +100,17 @@ export function AfterSaveHost({ port, onOpenItem, personalised, bottomOffset, co
       if (controllerRef) controllerRef.current = ctl;
     });
     const stop = onSaved((e) => ctl.saved(e));
+    const stopUnsaved = onUnsaved((t) => ctl.unsaved(t));
     return () => {
       live = false;
       stop();
+      stopUnsaved();
       if (active === ctl) active = null;
       if (controllerRef?.current === ctl) controllerRef.current = null;
       ctl.dispose();
     };
   }, [ctl, controllerRef]);
-  // Undo takes the save back. The store flips the heart and tells nobody (it is not a new save).
-  const onUndo = useCallback((t: Target) => void saveStore.toggle(api, t), [api]);
+  // Undo takes the save back, only if it is still saved (the person may have turned the heart off already).
+  const onUndo = useCallback((t: Target) => void saveStore.unsave(api, t), [api]);
   return <AfterSaveLayer ctl={ctl} onUndo={onUndo} onOpenItem={onOpenItem} bottomOffset={bottomOffset} />;
 }

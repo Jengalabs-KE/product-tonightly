@@ -20,7 +20,8 @@ import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
 import { feedHref, openItem } from "../explore/hub/nav";
-import { useSaves } from "../explore/hub/saves";
+import { saveNameOf, useSaves } from "../explore/hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, planDay } from "../explore/hub/time";
 
 export { planDay };
@@ -54,7 +55,7 @@ function Tonight() {
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
   const pull = usePullRefresh();
   return (
-    <ScrollView refreshControl={pull} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="tonight">
+    <ScrollView onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16} refreshControl={pull} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="tonight">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <WhereChip />
@@ -150,7 +151,7 @@ function RightNow() {
           {items.map((item, i) => (
             <ItemRow key={item.key} item={item} lowData={lowData} testID={`right-now-${i}`} onPress={() => openItem(router, analytics, item, "right_now", i)}
               saved={item.kind === "place" ? saves.isSaved({ placeId: item.id }) : undefined}
-              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }) : router.push("/welcome")) : undefined}
+              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }, saveNameOf(item)) : router.push("/welcome")) : undefined}
               extra={item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet. Call ahead if it matters.</Text> : undefined} />
           ))}
         </View>
@@ -185,7 +186,7 @@ function ForYou() {
         return (
           <ItemRow key={item.key} item={item} lowData={lowData} testID={`for-you-${i}`} onPress={() => openItem(router, analytics, item, "for_you", i)}
             saved={target ? saves.isSaved(target) : undefined}
-            onSave={target ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined} />
+            onSave={target ? () => (saves.canSave ? void saves.toggle(target, saveNameOf(item)) : router.push("/welcome")) : undefined} />
         );
       })}
       <ModeNote mode={data.data.mode} />

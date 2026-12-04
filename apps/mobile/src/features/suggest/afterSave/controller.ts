@@ -11,7 +11,7 @@
 import { shownReasons } from "@tonightly/ui-native/v2";
 import type { Kv } from "@/src/shell/kv";
 import type { SavedEvent, Target } from "@/src/features/explore/hub/saves";
-import { DEFAULT_SETTINGS, SCROLL_CLOSE_PX, TRAY_GAP_MS, TRAY_ITEMS, TRAY_MS, type AfterSaveItem, type AfterSaveSettings, type CloseWhy, type MoreLikePort } from "./model";
+import { DEFAULT_SETTINGS, SCROLL_CLOSE_PX, TRAY_GAP_MS, TRAY_ITEMS, TRAY_MS, TRAY_READER_MS, type AfterSaveItem, type AfterSaveSettings, type CloseWhy, type MoreLikePort } from "./model";
 
 export const afterSaveKeys = {
   settings: (who: string) => `tonightly.aftersave.settings.${who}`,
@@ -71,10 +71,13 @@ export class AfterSaveController {
   private readonly now: () => number;
   private personalised: boolean;
   private disposed = false;
+  private reader = false;
+  private port: MoreLikePort;
 
   constructor(private readonly o: ControllerOptions) {
     this.now = o.now ?? Date.now;
     this.personalised = o.personalised === true;
+    this.port = o.port;
   }
 
   /* ---- store ---- */
@@ -105,6 +108,10 @@ export class AfterSaveController {
     this.lastTrayAt = Number.isFinite(n) && n <= this.now() ? n : null;
   }
   getSettings = (): AfterSaveSettings => this.settings;
+  /** A new source of ideas. The controller, and any toast on screen, stay as they are. */
+  setPort(port: MoreLikePort) {
+    this.port = port;
+  }
   setPersonalised(on: boolean) {
     this.personalised = on;
   }
@@ -130,7 +137,7 @@ export class AfterSaveController {
     this.toastOver = false;
     this.set({ toast: { target: e.target, name: e.name, seq: run } });
     if (!this.mayShowTray()) return;
-    void this.o.port
+    void this.port
       .moreLike({ target: e.target, name: e.name })
       .then((items) => {
         if (run !== this.run || this.disposed) return;
@@ -152,6 +159,21 @@ export class AfterSaveController {
     return t;
   }
 
+  /** The same heart was turned off: the toast about that save is gone and no tray follows. */
+  unsaved(t: Target) {
+    const cur = this.state.toast?.target;
+    if (!cur || idOf(cur) !== idOf(t) || "placeId" in cur !== "placeId" in t) return;
+    this.run++;
+    this.ready = null;
+    this.toastOver = false;
+    this.set({ toast: null });
+  }
+
+  /** A screen reader is on: the tray stays 30 seconds (time to reach its buttons) instead of 8. */
+  setReader(on: boolean) {
+    this.reader = on;
+  }
+
   /** The toast ran out of time (or was swiped away). The tray follows if it may. */
   toastEnded() {
     if (!this.state.toast) return;
@@ -169,7 +191,7 @@ export class AfterSaveController {
     void this.o.kv.set(afterSaveKeys.lastTray(this.o.who), String(this.lastTrayAt)).catch(() => undefined);
     this.scrollBase = null;
     this.set({ tray: { name: r.name, items: r.items } });
-    this.trayTimer = setTimeout(() => this.closeTray("timeout"), TRAY_MS);
+    this.trayTimer = setTimeout(() => this.closeTray("timeout"), this.reader ? TRAY_READER_MS : TRAY_MS);
   }
 
   /** The list moved to `y`. The tray closes once it has moved SCROLL_CLOSE_PX from where it first heard. */

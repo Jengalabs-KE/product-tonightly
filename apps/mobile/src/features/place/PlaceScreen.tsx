@@ -22,6 +22,7 @@ import { useLowData } from "../explore/hub/lowData";
 import { openItem, type ViewFrom } from "../explore/hub/nav";
 import type { MenuResponse, PlaceRatings } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { artFor, artVariant, bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
@@ -172,7 +173,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
     const ok = await openOut(directionsUrl(place.location.lat, place.location.lng, place.name, Platform.OS), "directions", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }, target));
     if (!ok) setNotice("Your phone couldn't open a map app.");
   };
-  const toggleSave = () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"));
+  const toggleSave = () => (saves.canSave ? void saves.toggle(target, place.name) : router.push("/welcome"));
   const planThis = () => {
     setSheet(null);
     router.push(`/plans?placeId=${place.id}` as never);
@@ -185,7 +186,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView testID="place-scroll" contentContainerStyle={{ paddingBottom: 24 }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {lowData ? <View style={{ height: insets.top + 56 }} /> : (
           <Illustration kind={art} variant={artVariant(place.id)} label={`Illustration standing in for photos of ${place.name}`} style={{ height: 300 }} />
         )}

@@ -1,0 +1,19 @@
+{
+  "version": 0.6,
+  "generator": "fixture (hand-written, fictional venues)",
+  "osm3s": {"timestamp_osm_base": "2026-12-01T00:00:00Z", "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."},
+  "elements": [
+    {"type": "node", "id": 3001, "lat": -4.03, "lon": 39.71,
+     "tags": {"amenity": "bar", "name": "Fixture Nyali Bar", "website": "https://example.com/nyali-bar"}},
+    {"type": "way", "id": 3002, "center": {"lat": -4.0610, "lon": 39.6700},
+     "tags": {"amenity": "restaurant", "name": "The Fixture Swahili Kitchen Restaurant", "contact:phone": "+254 41 000 0002", "addr:street": "Example Road", "addr:housenumber": "2", "addr:city": "Mombasa"}},
+    {"type": "node", "id": 3003, "lat": -4.062, "lon": 39.675,
+     "tags": {"amenity": "cafe", "name": "Fixture Harbour Cafe", "opening_hours": "Mo-Su 07:00-18:00", "website": "https://example.com/harbour-cafe"}},
+    {"type": "node", "id": 3004, "lat": -4.04, "lon": 39.72,
+     "tags": {"tourism": "hotel", "name": "Fixture Coast Hotel"}},
+    {"type": "node", "id": 3005, "lat": -4.06, "lon": 39.66,
+     "tags": {"disused:amenity": "cinema", "name": "Fixture Mvita Cinema"}},
+    {"type": "node", "id": 3006, "lat": -4.28, "lon": 39.58,
+     "tags": {"amenity": "bar", "name": "Fixture Diani Bar"}}
+  ]
+}

@@ -41,12 +41,16 @@ function parseToken(deps: Deps, raw: string | undefined, nowMs: number): string 
   return safeEqual(sig, signToken(deps, id, exp)) ? id : null;
 }
 
+/** Account id inside a `v` token: salted hash of the UTC day and the account, so it changes every day and cannot be followed over time. */
+const accountId = (deps: Deps, userId: string, nowMs: number): string =>
+  hmac(deps.config.hashKey, `linkout-vid|${new Date(nowMs).toISOString().slice(0, 10)}|${userId}`).slice(0, 32);
+
 /**
  * For the app: the `v` value to put on /out links for a signed-in user (valid a day, mint a fresh one
  * when it lapses). The id inside is a salted hash of the account, not the account id.
  */
 export function mintVisitorToken(deps: Deps, userId: string, nowMs = Date.now()): string {
-  const id = hmac(deps.config.hashKey, `linkout-vid|${userId}`).slice(0, 32);
+  const id = accountId(deps, userId, nowMs);
   const exp = Math.floor(nowMs / 1000) + TOKEN_SECONDS;
   return `${id}.${exp}.${signToken(deps, id, exp)}`;
 }
@@ -65,7 +69,7 @@ export async function identify(deps: Deps, c: Context, day: string, nowMs: numbe
   const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
   if (m) {
     const claims = await verifyAccessToken(deps.config, m[1]!);
-    if (claims) id = hmac(deps.config.hashKey, `linkout-vid|${claims.sub}`).slice(0, 32);
+    if (claims) id = accountId(deps, claims.sub, nowMs);
   }
   id ??= parseToken(deps, c.req.query("v"), nowMs);
   if (id) return { key: hmac(deps.config.hashKey, `linkout|${day}|${id}`), networkKey: null };

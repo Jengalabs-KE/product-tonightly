@@ -351,6 +351,164 @@ describe("K1 then K2 timers", () => {
   });
 });
 
+/** K1 passed a minute ago and its timer is due: the worker runs it (the organiser's cutoff, so nothing is worked out again). */
+async function fireK1(planId: string) {
+  await env.admin.sql`update public.plans set deadline = now() - interval '1 minute',
+                        settings = settings || '{"custom_deadline": true}'::jsonb where id = ${planId}`;
+  await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${planId} and kind = 'plan_deadline' and fired_at is null`;
+  await env.worker.tick();
+}
+
+/** K2 (K1 + 15 minutes) is due: the worker runs the lock timer. */
+async function fireK2(planId: string) {
+  await env.admin.sql`update public.plans set deadline = now() - interval '16 minutes' where id = ${planId}`;
+  await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${planId} and kind = 'plan_lock_confirm' and fired_at is null`;
+  await env.worker.tick();
+}
+
+async function lockPrompts(planId: string) {
+  return env.admin.sql<{ userId: string; payload: Record<string, unknown> }[]>`
+    select user_id, payload from public.notifications where type = 'plan_lock_prompt' and payload ->> 'planId' = ${planId}
+     order by created_at, id`;
+}
+
+const statusOf = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan.status;
+
+/** Still open: "gathering" or "voting", whichever the Plan's answers have reached. */
+async function expectOpen(who: Who, planId: string) {
+  expect(["gathering", "voting"]).toContain(await statusOf(who, planId));
+}
+
+describe("row 19: nothing passes the limits", () => {
+  it("with every place ruled out, the line names the shared setting, and only the organiser gets it", async () => {
+    const { org, friends, plan } = await loopPlan({ friends: 2 });
+    // One friend's budget is below every place (each costs KES 1,500 a head or more).
+    await friends[0]!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100_000 } });
+    await fireK1(plan.id);
+    const prompts = await lockPrompts(plan.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatchObject({ userId: org.userId, payload: { prompt: "cutoff", pitchId: null } });
+    const line = String(prompts[0]!.payload.line);
+    expect(line).toBe("Every place is ruled out by the shared budget. Loosen the shared budget, or add new places.");
+    // Not the group's chat, and no one's name.
+    const chat = (await friends[1]!.client.call("listMessages", { params: { planId: plan.id } })).messages.map((m) => m.body).join(" ");
+    expect(chat).not.toMatch(/budget|loosen/i);
+    expect(JSON.stringify(prompts[0]!.payload)).not.toContain(friends[0]!.userId);
+    await expectOpen(org, plan.id);
+  });
+
+  it("when some place still fits there is no line", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+    // Places cost KES 1,500, 1,600 and 1,700 a head. The engine allows 10% over a cap, so a cap of
+    // 1,400 lets only the first through (up to 1,540).
+    await friends[0]!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 140_000 } });
+    await vote(org, plan.id, pitch(places[0]!), "in");
+    await fireK1(plan.id);
+    const prompts = await lockPrompts(plan.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.payload).not.toHaveProperty("line");
+  });
+});
+
+describe("row 20: too few people (decision D3: K2 waits for the organiser)", () => {
+  /** The organiser alone, with one pick made; K1 has fired. */
+  async function aloneAtK1() {
+    const w = await loopPlan({ friends: 0 });
+    await vote(w.org, w.plan.id, w.pitch(w.places[1]!), "in");
+    await fireK1(w.plan.id);
+    return w;
+  }
+
+  it("at K1 with only the organiser in, the prompt is \"Go anyway, move or cancel?\" and the plan stays open", async () => {
+    const { org, plan, pitch, places } = await aloneAtK1();
+    const prompts = await lockPrompts(plan.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatchObject({
+      userId: org.userId,
+      payload: { prompt: "cutoff", tooFew: true, question: "Go anyway, move or cancel?", inCount: 1, pitchId: pitch(places[1]!) },
+    });
+    await expectOpen(org, plan.id);
+  });
+
+  it("K2 leaves the plan unlocked and asks nothing more; the organiser's \"go anyway\" then locks it as their own pick", async () => {
+    const { org, plan, pitch, places } = await aloneAtK1();
+    await fireK2(plan.id);
+    // The lock timer ran and locked nothing.
+    const k2 = await env.admin.sql<{ result: string | null }[]>`
+      select result from public.job_timers where target_id = ${plan.id} and kind = 'plan_lock_confirm' and fired_at is not null`;
+    expect(k2.length).toBeGreaterThan(0);
+    expect(k2.map((t) => t.result)).not.toContain("locked");
+    await expectOpen(org, plan.id);
+    expect(await lockPrompts(plan.id)).toHaveLength(1);
+    const told = await env.admin.sql`select 1 from public.notifications where type = 'plan_locked' and payload ->> 'planId' = ${plan.id}`;
+    expect(told).toHaveLength(0);
+    const results = await env.admin.sql`select 1 from public.plan_results where plan_id = ${plan.id}`;
+    expect(results).toHaveLength(0);
+
+    // "Go anyway": the organiser locks on the leader, long after K2. Never the engine's default_pick.
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    const v = await org.client.call("getPlan", { params: { planId: plan.id } });
+    expect(v.plan.status).toBe("locked");
+    expect(v.plan.loop).toMatchObject({ lockReason: "organiser_pick", decidedPitchId: pitch(places[1]!) });
+  });
+
+  it("only the organiser or co-organiser can go anyway; a friend who joined late cannot lock a plan that waits", async () => {
+    const { org, plan } = await aloneAtK1();
+    await fireK2(plan.id);
+    const late = await signIn(env);
+    await late.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await expectApiError(late.client.call("lockPlan", { params: { planId: plan.id } }), 403, "forbidden");
+    await expectOpen(org, plan.id);
+  });
+
+  it("move: a new time starts K1 and K2 again, and the plan is still open", async () => {
+    const { org, plan } = await aloneAtK1();
+    await fireK2(plan.id);
+    // The cutoff the test set by hand is dropped, so the new time sets its own K1 and K2.
+    await env.admin.sql`update public.plans set settings = settings - 'custom_deadline' where id = ${plan.id}`;
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    await org.client.call("updatePlan", {
+      params: { planId: plan.id }, body: { proposedWindow: { start: `${day}T16:30:00.000Z`, end: `${day}T19:00:00.000Z` } },
+    });
+    const timers = await env.admin.sql<{ kind: string; due: Date }[]>`
+      select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null
+         and kind in ('plan_deadline', 'plan_lock_confirm') order by due_at`;
+    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    for (const t of timers) expect(t.due.getTime()).toBeGreaterThan(Date.now());
+    await expectOpen(org, plan.id);
+  });
+
+  it("cancel: the organiser calls it off from the waiting plan", async () => {
+    const { org, plan } = await aloneAtK1();
+    await fireK2(plan.id);
+    await org.client.call("cancelPlan", { params: { planId: plan.id } });
+    expect(await statusOf(org, plan.id)).toBe("cancelled");
+  });
+
+  it("with 2 in, K2 locks as before: the too-few rule does not apply", async () => {
+    const { org, plan, pitch, places } = await loopPlan({ friends: 1 });
+    await vote(org, plan.id, pitch(places[1]!), "in");
+    await fireK1(plan.id);
+    const prompts = await lockPrompts(plan.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.payload).not.toHaveProperty("tooFew");
+    await fireK2(plan.id);
+    expect(await statusOf(org, plan.id)).toBe("locked");
+  });
+
+  it("a head count the organiser typed in counts: friends who answer in WhatsApp are not \"too few\"", async () => {
+    const { org, plan, pitch, places } = await loopPlan({ friends: 0 });
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { headCount: 4 } });
+    await vote(org, plan.id, pitch(places[1]!), "in");
+    await fireK1(plan.id);
+    const prompts = await lockPrompts(plan.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.payload).not.toHaveProperty("tooFew");
+    await fireK2(plan.id);
+    expect(await statusOf(org, plan.id)).toBe("locked");
+  });
+});
+
 describe("re-pick", () => {
   it("Swap to the runner-up, or Pick another; the organiser's, not a friend's; logged as a change", async () => {
     const { org, friends, plan, places, pitch } = await loopPlan({ friends: 3, mode: "open" });

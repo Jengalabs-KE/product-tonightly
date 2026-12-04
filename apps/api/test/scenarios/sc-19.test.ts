@@ -84,11 +84,10 @@ describe("SC-19 findings", () => {
     concierge = (await c.org.client.call("listPitches", { params: { planId: c.planId } })).pitches.filter((p) => p.byTilly).length;
   });
 
-  // Differs: row 19 "Says which shared setting to loosen". The prompt is the plain cutoff one with no
-  // place, and the only words are the refused lock's: 'Add a place or use "Just pick"' (both refused
-  // here: the Simple list is full and Just pick will not take a place that breaks a limit).
-  it.fails("the organiser is told which shared setting to loosen", () => {
-    expect(words).toMatch(/loosen|budget|area|the time/i);
+  // Row 19 "Says which shared setting to loosen" (plg3f): the organiser's prompt carries the line from
+  // `limitsLine`, and it goes to the organiser only, never to the group's chat.
+  it("the organiser is told which shared setting to loosen", () => {
+    expect(words).toMatch(/loosen the shared budget/i);
   });
 
   // Differs: 1.0 "every option ruled out by a profile limit → the concierge offers 2 new options". None are added.

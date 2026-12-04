@@ -55,7 +55,9 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(cards).toHaveLength(3);
     expect(cards.map((c) => /data-card="([^"]+)"/.exec(c)![1])).toEqual([PLACE_ID, PLACE2_ID, EVENT_ID]);
     // Tilly's pick is the first card; the rest sit under "Also worth a look".
-    expect(html.indexOf("Tilly’s pick")).toBeLessThan(html.indexOf("Test Rooftop"));
+    // Straight apostrophe: the F-2 spec looks the heading up as "Tilly's pick".
+    expect(html).toContain("Tilly&#x27;s pick");
+    expect(html.indexOf("Tilly&#x27;s pick")).toBeLessThan(html.indexOf("Test Rooftop"));
     expect(html.indexOf("Test Rooftop")).toBeLessThan(html.indexOf("Also worth a look"));
     expect(html).toContain("I found 3 options in our listings.");
     for (const c of cards) {
@@ -223,7 +225,7 @@ describe("when Tilly cannot answer", () => {
     const html = await ask("rooftop");
     expect(cardsOf(html)).toHaveLength(0);
     expect(html).toMatch(/can(&#x27;|')t answer right now/);
-    expect(html).not.toContain("Tilly’s pick");
+    expect(html).not.toContain("Tilly&#x27;s pick");
     expect(html).not.toContain("Try fewer words"); // the empty state is for answers, not for failures
   });
 

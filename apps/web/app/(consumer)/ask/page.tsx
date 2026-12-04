@@ -76,7 +76,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
 
       {pick ? (
         <section aria-labelledby="pick-h" style={{ marginTop: "1.5rem" }}>
-          <Text variant="overline" color="accent" as="h2" id="pick-h">{view?.closest ? "Closest we have" : "Tilly’s pick"}</Text>
+          <Text variant="overline" color="accent" as="h2" id="pick-h">{view?.closest ? "Closest we have" : "Tilly's pick"}</Text>
           <div className="c-grid-2" style={{ marginTop: "0.75rem" }}>
             <AskCard card={pick} />
           </div>

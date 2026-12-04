@@ -230,3 +230,45 @@ def test_a_night_run_by_hand_for_another_date_reports_its_sources_as_done(sched)
     s.tick(force_night=date(2026, 12, 4))
     rep = s.finish_night(date(2026, 12, 4))
     assert rep["not_finished"] == [] and rep["found"] > 0
+
+
+@pg
+def test_the_night_report_has_source_health_with_yield_and_last_success(sched):
+    s, clock, var = sched
+    s.tick()
+    clock.t = datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)
+    rep = s.tick()["night_report"]
+    stored = json.loads(s.db.execute("select report from discovery_nights where night = '2026-12-03'").fetchone()[0])
+    on = [x.id for x in s.city.sources if x.enabled]
+    assert [h["source_key"] for h in stored["source_health"]] == on
+    luma = next(h for h in stored["source_health"] if h["source_key"] == "luma:nairobi")
+    assert luma["state"] == "ok" and luma["runs"] == 1 and luma["found"] > 0 and luma["last_success_at"]
+    never = [h for h in stored["source_health"] if h["state"] == "never_ran"]
+    assert {h["source_key"] for h in never} == set(on) - {r[0] for r in s.db.execute(
+        "select source_key from discovery_runs").fetchall()}
+    md = (var / "reports" / "nairobi-2026-12-03.md").read_text()
+    assert "## Source health" in md and "| Source | Last success |" in md
+    row = next(line for line in md.splitlines() if line.startswith("| luma:nairobi | 2026-12-03"))
+    assert "(today)" in row and "| ok |" in row
+    assert "source_health" not in rep                                   # the tick's own summary stays short
+
+
+@pg
+def test_source_mismatch_rises_and_clears_on_a_tick(sched):
+    s, clock, _ = sched
+    s.tick()
+    open_keys = lambda: {r[0] for r in s.db.execute(
+        "select key from discovery_alerts where resolved_at is null").fetchall()}      # noqa: E731
+    assert "source_mismatch:nairobi" not in open_keys()
+    # A database row the writer made for a source the config no longer names.
+    s.db.execute("insert into sources (key, type, name, url_or_handle, licence_class) "
+                 "values ('ghost:nairobi', 'site', 'Ghost', 'discovery:ghost:nairobi', 'public_page')")
+    clock.t += timedelta(minutes=15)
+    s.tick()
+    assert "source_mismatch:nairobi" in open_keys()
+    msg = s.db.execute("select message from discovery_alerts where key = 'source_mismatch:nairobi'").fetchone()[0]
+    assert "ghost:nairobi" in msg
+    s.db.execute("delete from sources where key = 'ghost:nairobi'")
+    clock.t += timedelta(minutes=15)
+    s.tick()
+    assert "source_mismatch:nairobi" not in open_keys()

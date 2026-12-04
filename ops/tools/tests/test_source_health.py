@@ -84,6 +84,14 @@ CONFIG_MAP = {"feed:hall": "feeds-list", "page:walls": "walls-list", "tix:hub": 
 DB_MAP = {"feeds": "feeds-list", "walls": "walls-list", "vendor:acme": "acme-list"}
 
 
+# A made-up writer file: the two tables the check reads from the real one (its own scale, like the real writer's).
+WRITER = """
+SOURCE_KIND = {"rss": ("feed", "public_page"), "jsonld": ("site", "public_page"), "vendor": ("vendor", "vendor"),
+               "poster": ("form", "public_page"), "venue_connected": ("venue", "venue")}
+RISK = {"low": 1, "low-medium": 2, "medium": 3, "medium-high": 3, "high": 4}
+"""
+
+
 class Tree:
     """A made-up repo: ops/sources, the discovery config and the migrations, in a temp folder."""
 
@@ -97,6 +105,7 @@ class Tree:
         self.put("services/discovery/config/cities/madeup.toml", CITY)
         self.put("services/discovery/config/seeds/madeup.txt", "# seeds\nhttps://walls.example.org/events\n")
         self.put("supabase/migrations/20261201000000_seed.sql", MIGRATION)
+        self.put(oc.WRITER_PATH, WRITER)
 
     def put(self, rel, text):
         p = self.repo / rel
@@ -109,8 +118,9 @@ class Tree:
         assert old in text, (rel, old)
         p.write_text(text.replace(old, new, 1), encoding="utf-8")
 
-    def check(self, known=None, config_map=None, db_map=None):
-        return oc.source_health(self.repo, self.ops, config_map or CONFIG_MAP, db_map or DB_MAP, known or {})
+    def check(self, known=None, config_map=None, db_map=None, list_only=None):
+        return oc.source_health(self.repo, self.ops, config_map or CONFIG_MAP, db_map or DB_MAP, known or {},
+                                list_only or {})
 
     def errors(self, **kw):
         return self.check(**kw)[0]
@@ -214,6 +224,118 @@ class PlantedMismatches(unittest.TestCase):
         self.assertIn("vendor:acme", errs[0])
 
 
+class WriterRows(unittest.TestCase):
+    """The row the writer will make for a config source is compared with its list row (finding 3)."""
+
+    def test_the_writers_softer_tier_for_medium_fails(self):
+        t = Tree(self)                      # ticketsasa on in the list (tier 3) and the config ("medium")
+        t.edit(oc.WRITER_PATH, '"medium": 3', '"medium": 2')
+        errs = t.errors()
+        self.assertTrue(any("tix:hub" in e and "risk_tier 2" in e and "softer" in e for e in errs), errs)
+
+    def test_high_that_the_writer_makes_softer_than_the_list_fails(self):
+        t = Tree(self)
+        t.edit(oc.WRITER_PATH, '"high": 4', '"high": 3')
+        errs = t.errors()
+        self.assertTrue(any("vendor:acme" in e and "softer" in e for e in errs), errs)
+
+    def test_medium_high_is_a_known_word(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'risk_tier = "medium"', 'risk_tier = "medium-high"')
+        self.assertEqual(t.errors(), [])
+
+    def venue_tree(self, adapter):
+        t = Tree(self)
+        t.put("ops/sources/sources.csv", LIST_HEADER + "\n" + "\n".join(LIST + [
+            list_row("venue-list", "venue", "1", "venue", "on")]) + "\n")
+        t.edit("services/discovery/config/cities/madeup.toml", "[[sources]]\nid = \"tix:hub\"",
+               f'[[sources]]\nid = "ig:conn"\nadapter = "{adapter}"\nsource_type = "venue_connected"\n'
+               'risk_tier = "low"\n\n[[sources]]\nid = "tix:hub"')
+        return t
+
+    def check_venue(self, t):
+        return t.errors(config_map={**CONFIG_MAP, "ig:conn": "venue-list"})
+
+    def test_connected_account_with_no_writer_kind_fails(self):
+        errs = self.check_venue(self.venue_tree("ig_connected"))      # the writer files it as site/public_page
+        self.assertTrue(any("ig:conn" in e and "db_type" in e for e in errs), errs)
+        self.assertTrue(any("ig:conn" in e and "licence_class" in e for e in errs), errs)
+
+    def test_connected_account_with_a_writer_kind_passes(self):
+        self.assertEqual(self.check_venue(self.venue_tree("venue_connected")), [])
+
+    def test_submissions_form_licence_differs_from_the_list(self):
+        t = Tree(self)
+        t.put("ops/sources/sources.csv", LIST_HEADER + "\n" + "\n".join(LIST + [
+            list_row("subs-list", "form", "1", "venue", "on")]) + "\n")
+        t.edit("services/discovery/config/cities/madeup.toml", "[[sources]]\nid = \"tix:hub\"",
+               '[[sources]]\nid = "submissions:form"\nadapter = "poster"\nsource_type = "form"\n'
+               'risk_tier = "low"\n\n[[sources]]\nid = "tix:hub"')
+        errs = t.errors(config_map={**CONFIG_MAP, "submissions:form": "subs-list"})
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("submissions:form", errs[0])
+        self.assertIn("licence_class", errs[0])
+
+    def test_the_writer_file_is_read_not_imported_and_must_have_both_tables(self):
+        t = Tree(self)
+        t.put(oc.WRITER_PATH, "RISK = {}\n")
+        with self.assertRaises(ValueError):
+            t.check()
+
+    def test_every_case_of_the_review_is_a_named_gap_on_main(self):
+        found = {g for g, _ in oc.source_health_problems(oc.OPS.parent, oc.OPS)}
+        for gid in ("writer-differs:ticketing:ticketsasa:risk_tier", "writer-differs:ticketing:mookh:risk_tier",
+                    "writer-differs:ticketing:quicket:risk_tier", "writer-differs:vendor:apify:risk_tier",
+                    "writer-differs:ig:connected:db_type", "writer-differs:ig:connected:licence_class",
+                    "writer-differs:fb_page_connected:nairobi:db_type",
+                    "writer-differs:tiktok_connected:nairobi:licence_class",
+                    "writer-differs:poster:inbox:licence_class", "writer-differs:submissions:form:licence_class"):
+            self.assertIn(gid, found)
+            self.assertIn(gid, oc.KNOWN_GAPS)
+
+
+class ListOnly(unittest.TestCase):
+    """A list row that is on must be read by something (finding 4)."""
+
+    def with_row(self, t, key="fsq-os", switch="on"):
+        t.put("ops/sources/sources.csv", LIST_HEADER + "\n" + "\n".join(LIST + [
+            list_row(key, "dataset", "1", "open", switch)]) + "\n")
+
+    def test_a_row_that_is_on_and_read_by_nothing_fails(self):
+        t = Tree(self)
+        self.with_row(t)
+        errs = t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("list-only:fsq-os", errs[0])
+        self.assertIn("nothing reads it", errs[0])
+
+    def test_a_row_that_is_waiting_or_off_is_fine(self):
+        for sw in ("waiting", "off"):
+            t = Tree(self)
+            self.with_row(t, switch=sw)
+            self.assertEqual(t.errors(), [], sw)
+
+    def test_a_list_only_row_passes_with_its_reason(self):
+        t = Tree(self)
+        self.with_row(t)
+        self.assertEqual(t.errors(list_only={"fsq-os": "hand work: made up for this test"}), [])
+
+    def test_a_list_only_line_that_is_stale_fails(self):
+        t = Tree(self)
+        for why, key, only in (("missing", "ghost", {"ghost": "r"}), ("mapped", "feeds-list", {"feeds-list": "r"}),
+                               ("off", "fsq-os", {"fsq-os": "r"})):
+            if why == "off":
+                self.with_row(t, switch="off")
+            errs = t.errors(list_only=only)
+            self.assertTrue(any(f"list-only-stale:{key}" in e for e in errs), (why, errs))
+
+    def test_every_list_only_row_on_main_has_a_reason(self):
+        for key, why in oc.LIST_ONLY.items():
+            self.assertGreater(len(why), 25, key)
+        self.assertEqual(set(oc.LIST_ONLY), {"ig-watch-list", "venue-sites", "partner-hotels", "business-events",
+                                             "aggregators", "press"})
+
+
 class Feeds(unittest.TestCase):
     URL = "https://hall.example.org/feed/"
 
@@ -288,7 +410,7 @@ class KnownGaps(unittest.TestCase):
 
     def test_a_named_gap_is_a_note_not_an_error(self):
         t = self.planted()
-        gid = next(g for g, _ in oc.source_health_problems(t.repo, t.ops, CONFIG_MAP, DB_MAP))
+        gid = next(g for g, _ in oc.source_health_problems(t.repo, t.ops, CONFIG_MAP, DB_MAP, {}))
         errs, notes = t.check(known={gid: "kept on purpose in a made-up test"})
         self.assertEqual(errs, [])
         self.assertEqual(len(notes), 1)
@@ -331,6 +453,7 @@ class RealTree(unittest.TestCase):
         for p in (oc.OPS.parent / "supabase/migrations").glob("*.sql"):
             t.put(f"supabase/migrations/{p.name}", p.read_text(encoding="utf-8"))
         (t.repo / "supabase/migrations/20261201000000_seed.sql").unlink()
+        t.put(oc.WRITER_PATH, (oc.OPS.parent / oc.WRITER_PATH).read_text(encoding="utf-8"))
         self.assertEqual(oc.source_health(t.repo, t.ops)[0], [])           # the copy of main is clean
         old = 'id = "ticketing:ticketsasa"'
         text = (t.repo / "services/discovery/config/cities/nairobi.toml").read_text(encoding="utf-8")

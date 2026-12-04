@@ -23,8 +23,8 @@ Checks (plan/03 sections 7, 10.2 and 11; docs/product/16):
   source_mismatch     the config names a source the database has no row for (or the reverse, or a row not linked)
 
 Source health (pex17s): `source_run_history` and `source_health` give each switched-on source's yield and last
-success for the night report; `render_source_health` writes them as a table. The report itself is written in
-`schedule.py`, which calls these. The matching offline check of the three source lists is
+success for the night report; `render_source_health` writes them as a table. `schedule.py` calls them when it
+finishes a night, and calls `check_source_agreement` on every tick (raises and clears `source_mismatch`). The matching offline check of the three source lists is
 `ops/tools/opscheck.py source-health`.
 """
 
@@ -275,14 +275,18 @@ def _utc(v: Any) -> datetime | None:
 
 
 def _good_run(r: dict[str, Any]) -> bool:
-    """Finished, and not given up: the same test the night report uses to say a source ran."""
-    return bool(r.get("finished_at")) and not str(r.get("stopped_reason") or "").startswith("failed:")
+    """Finished, not given up, and not a blocked night: a run with errors that fetched nothing (HTTP 403, a robots
+    refusal, an adapter failure) finishes without raising but is not a success."""
+    if not r.get("finished_at") or str(r.get("stopped_reason") or "").startswith("failed:"):
+        return False
+    return not int(r.get("errors") or 0) or int(r.get("fetched") or 0) > 0
 
 
 def source_health(runs: list[dict[str, Any]], source_keys: list[str], now: datetime, days: int = 7) -> list[SourceHealth]:
     """One row per named source, in the order given. `runs` are nightly runs with source_key, fetched, published,
     stopped_reason, started_at and finished_at: the last `days` nights, plus each source's last good run however old.
     A run that stopped on its budget is still a good run; one that failed or never finished is not."""
+    now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)    # a naive `now` is UTC
     since = now - timedelta(days=days)
     out: list[SourceHealth] = []
     for key in source_keys:
@@ -308,9 +312,10 @@ def source_health(runs: list[dict[str, Any]], source_keys: list[str], now: datet
 def source_run_history(db, city: str, source_keys: list[str], now: datetime, days: int = 7) -> list[dict[str, Any]]:
     """The runs `source_health` needs: the last `days` nights, each source's last good run however old, and each
     source's latest try (so a source that fails every night still shows when it was last tried)."""
-    cols = "r.source_key, r.fetched, r.published, r.stopped_reason, r.started_at, r.finished_at"
+    cols = "r.source_key, r.fetched, r.published, r.stopped_reason, r.started_at, r.finished_at, r.errors"
     base = "city = ? and trigger = 'nightly' and not dry_run"
-    good = "finished_at is not null and (stopped_reason is null or stopped_reason not like 'failed:%')"
+    good = ("finished_at is not null and (stopped_reason is null or stopped_reason not like 'failed:%') "
+            "and (coalesce(errors, 0) = 0 or fetched > 0)")
     wanted = set(source_keys)
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
@@ -322,7 +327,7 @@ def source_run_history(db, city: str, source_keys: list[str], now: datetime, day
                 continue
             seen.add((key, str(r[4])))
             out.append({"source_key": key, "fetched": r[1], "published": r[2], "stopped_reason": r[3],
-                        "started_at": r[4], "finished_at": r[5]})
+                        "started_at": r[4], "finished_at": r[5], "errors": r[6]})
 
     add(db.execute(f"select {cols} from discovery_runs r where {base} and started_at >= ? order by started_at",
                    (city, _iso(now - timedelta(days=days)))).fetchall())
@@ -333,7 +338,7 @@ def source_run_history(db, city: str, source_keys: list[str], now: datetime, day
              where {base}""", (city, city)).fetchall())
     latest = db.execute(
         f"select source_key, max(started_at) from discovery_runs where {base} group by source_key", (city,)).fetchall()
-    add([(r[0], 0, 0, None, r[1], None) for r in latest])
+    add([(r[0], 0, 0, None, r[1], None, 0) for r in latest])
     return out
 
 
@@ -345,11 +350,12 @@ def render_source_health(rows: list[SourceHealth], now: datetime) -> list[str]:
     """Markdown lines for the night report: each switched-on source's last success and its yield."""
     if not rows:
         return ["No sources are switched on."]
+    now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
     lines = ["| Source | Last success | Found on it | Yield per run (nights) | Published | State |",
              "| --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         if r.last_success_at:
-            at = r.last_success_at.astimezone(now.tzinfo or timezone.utc).strftime("%Y-%m-%d %H:%M")
+            at = _utc(r.last_success_at).astimezone(now.tzinfo or timezone.utc).strftime("%Y-%m-%d %H:%M")
             last, found = f"{at} ({_ago(r.days_since_success)})", str(r.last_found)
         else:
             last, found = "never", ""

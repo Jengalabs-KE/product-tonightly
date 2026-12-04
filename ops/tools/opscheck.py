@@ -894,13 +894,47 @@ KNOWN_GAPS: dict[str, str] = {
         "data); the list says venue. Fix: change the sources.csv row to public_page"),
     "db-differs:submissions:risk_tier": (
         "migration b31_02 gives submissions risk tier 2; the list says 1. Fix: change the sources.csv row to 2"),
+    **{f"writer-differs:{sid}:risk_tier": (
+        f"writer.py maps risk word 'medium' to tier 2 (and 'high' to 3), so the row it makes for {sid} is softer than "
+        f"the list's tier {tier}. Fix: in the config, change risk_tier to 'medium-high' (the writer maps it to 3), then "
+        "remove this line")
+       for sid, tier in (("ticketing:ticketsasa", 3), ("ticketing:mookh", 3), ("ticketing:quicket", 3))},
+    "writer-differs:vendor:apify:risk_tier": (
+        "the config says 'high', which the writer maps to tier 3; the list says tier 4 (founder's risk). "
+        "Fix: raise the writer's RISK for 'high' to 4, or lower the list row to 3"),
+    **{f"writer-differs:{sid}:{col}": (
+        f"{sid}'s adapter has no entry in writer.py SOURCE_KIND, so the writer files it as site/public_page; the "
+        "list row 'venue-connected' says venue/venue (a venue's own connected account). "
+        "Fix: add the adapter to SOURCE_KIND as ('venue', 'venue'), then remove this line")
+       for sid in ("ig:connected", "fb_page_connected:nairobi", "tiktok_connected:nairobi")
+       for col in ("db_type", "licence_class")},
+    "writer-differs:ig:business_discovery:db_type": (
+        "no SOURCE_KIND entry for the 'ig_business_discovery' adapter, so the writer files it as 'site'; the list says "
+        "social_account. Fix: add it to SOURCE_KIND as ('social_account', 'public_page'), then remove this line"),
+    **{f"writer-differs:{sid}:licence_class": (
+        f"{sid} is a submissions form: the writer files it as public_page (like seed 'submissions', on purpose); "
+        "the list row 'submissions' says venue. Fix: change the sources.csv row to public_page (same fix as the "
+        "'submissions' seed gap), then remove this line")
+       for sid in ("poster:inbox", "poster:whatsapp", "submissions:form")},
     "spelling:vendor.apify:vendor:apify": (
         "the vendor importer and migration b27_01 use 'vendor.apify'; the discovery config and its purge command "
         "use 'vendor:apify', so the writer would make a second row. Fix: one spelling in the config and its CLI help"),
 }
 
+# List rows that are switched on but that no config source and no migration seed stands for, each with the reason.
+# A hand-run row is done by a person in the console; a not-built row waits for a reader. Any other row that is
+# on and that nothing maps to fails the check: it would say "on" while nothing reads it.
+LIST_ONLY: dict[str, str] = {
+    "ig-watch-list": "hand work: the curator types new events and openings into the console with the post link",
+    "venue-sites": "not built: no config source reads venue sites yet (only the JSON-LD seed pages); an agent task",
+    "partner-hotels": "hand work: the curator enters brunch, day-pass and staycation offers by hand",
+    "business-events": "hand work: the curator enters expos, conferences and networking events by hand",
+    "aggregators": "hand work: the curator reads aggregator leads and confirms them with the organiser",
+    "press": "hand work: the curator reads the press for openings and festivals",
+}
+
 FEED_ADAPTERS = {"ical", "rss"}
-RISK_WORDS = {"low": 1, "low-medium": 2, "medium": 3, "high": 4}
+WRITER_PATH = "services/discovery/src/discovery/writer.py"
 
 
 def _sql_without_comments(sql: str) -> str:
@@ -995,6 +1029,22 @@ def parse_db_sources(migrations: Path) -> dict[str, dict[str, str]]:
     return seeds
 
 
+def writer_tables(repo: Path) -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
+    """SOURCE_KIND and RISK, read from the writer's own file (never imported, never changed): the rows it makes."""
+    import ast
+
+    path = repo / WRITER_PATH
+    found: dict[str, Any] = {}
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                and node.targets[0].id in ("SOURCE_KIND", "RISK"):
+            found[node.targets[0].id] = ast.literal_eval(node.value)
+    missing = {"SOURCE_KIND", "RISK"} - set(found)
+    if missing:
+        raise ValueError(f"{WRITER_PATH} no longer defines {', '.join(sorted(missing))}: update opscheck.py")
+    return found["SOURCE_KIND"], found["RISK"]
+
+
 def _load_config_sources(cities: Path) -> dict[str, dict]:
     """Every [[sources]] block of every city file, by id."""
     out: dict[str, dict] = {}
@@ -1028,10 +1078,12 @@ def _config_reads(disc: Path, sources: dict[str, dict]) -> tuple[dict[str, str],
 
 
 def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
-                           db_map: dict[str, str] | None = None) -> list[tuple[str, str]]:
+                           db_map: dict[str, str] | None = None,
+                           list_only: dict[str, str] | None = None) -> list[tuple[str, str]]:
     """Every disagreement as (problem id, plain message). The id is what KNOWN_GAPS names."""
     config_map = CONFIG_TO_LIST if config_map is None else config_map
     db_map = DB_TO_LIST if db_map is None else db_map
+    list_only = LIST_ONLY if list_only is None else list_only
     disc = repo / "services/discovery"
     out: list[tuple[str, str]] = []
     listed = {r["key"]: r for r in read_csv(ops / "sources/sources.csv")[1]}
@@ -1077,19 +1129,48 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
             out.append((f"switch:{target}", f"sources.csv says {target!r} is {switch}, but the config has "
                                             f"{', '.join(sorted(on))} switched on: the night would read it"))
 
-    # 3. The config may be stricter about risk than the list, never softer.
+    # 2b. A list row that is on must be read by something: a config source, a seed, or a LIST_ONLY row with its reason.
+    mapped = set(config_map.values()) | set(db_map.values())
+    for key, row in sorted(listed.items()):
+        if row["switch"] == "on" and key not in mapped and key not in list_only:
+            out.append((f"list-only:{key}",
+                        f"sources.csv says {key!r} is on, but no config source, no database seed and no LIST_ONLY "
+                        "line stands for it: nothing reads it. Map it, or add it to LIST_ONLY in ops/tools/opscheck.py "
+                        "with the reason"))
+    for key in sorted(list_only):
+        if key not in listed:
+            out.append((f"list-only-stale:{key}", f"LIST_ONLY names {key!r}, which is not in sources.csv: remove it"))
+        elif key in mapped:
+            out.append((f"list-only-stale:{key}", f"LIST_ONLY names {key!r}, but a config source or seed now stands "
+                                                  "for it: remove it from LIST_ONLY"))
+        elif listed[key]["switch"] != "on":
+            out.append((f"list-only-stale:{key}", f"LIST_ONLY names {key!r}, which is not switched on: remove it"))
+
+    # 3. The row the writer will make for each config source against its list row. The writer has its own scales
+    #    (adapter -> type and licence, risk word -> tier 1 to 3), so what reaches the database is compared, not the
+    #    config's words. Type and licence must match; the tier may be stricter than the list, never softer.
+    kind, risk_scale = writer_tables(repo)
     for sid, s in sorted(config.items()):
         target = config_map.get(sid)
         if target not in listed:
             continue
         word = str(s.get("risk_tier", "")).split(" ")[0].lower()
-        if word not in RISK_WORDS:
+        if word not in risk_scale:
             out.append((f"config-risk:{sid}", f"config source {sid!r} has risk_tier {s.get('risk_tier')!r}; "
-                                              f"use one of {sorted(RISK_WORDS)}"))
-        elif RISK_WORDS[word] < int(listed[target]["risk_tier"]):
-            out.append((f"config-risk:{sid}", f"config source {sid!r} calls itself risk {word} "
-                                              f"(tier {RISK_WORDS[word]}), softer than tier {listed[target]['risk_tier']} "
-                                              f"on the list row {target!r}"))
+                                              f"use one of {sorted(risk_scale)}"))
+            continue
+        row = list(kind.get(s.get("adapter"), ("site", "public_page"))) + [risk_scale[word]]
+        row_ref = listed[target]
+        for col, ours_row, theirs in (("db_type", row[0], row_ref["db_type"]),
+                                      ("licence_class", row[1], row_ref["licence_class"])):
+            if ours_row != theirs:
+                out.append((f"writer-differs:{sid}:{col}",
+                            f"the writer will make config source {sid!r} with {col} {ours_row!r}, but the list row "
+                            f"{target!r} has {theirs!r}"))
+        if row[2] < int(row_ref["risk_tier"]):
+            out.append((f"writer-differs:{sid}:risk_tier",
+                        f"the writer will make config source {sid!r} (risk {word}) with risk_tier {row[2]}, softer "
+                        f"than risk_tier {row_ref['risk_tier']} on the list row {target!r}"))
 
     # 4. The database's seeds against the list row they stand for.
     for key, row in sorted(seeds.items()):
@@ -1140,13 +1221,14 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
 
 def source_health(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
                   db_map: dict[str, str] | None = None,
-                  known: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
+                  known: dict[str, str] | None = None,
+                  list_only: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
     """(errors, notes). A problem named in `known` is a note with its reason; a name that matches no problem is an error."""
     known = KNOWN_GAPS if known is None else known
     errors: list[str] = []
     notes: list[str] = []
     seen: set[str] = set()
-    for gid, msg in source_health_problems(repo, ops, config_map, db_map):
+    for gid, msg in source_health_problems(repo, ops, config_map, db_map, list_only):
         seen.add(gid)
         if gid in known:
             notes.append(f"known gap {gid}: {msg} ({known[gid]})")

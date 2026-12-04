@@ -26,7 +26,7 @@ import fcntl
 import json
 import time as _time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -41,19 +41,24 @@ from .budget import (
     month_spend,
     record_spend,
 )
-from .config import CityConfig, SourceConfig
+from .config import CONFIG_DIR, CityConfig, SourceConfig, load_city
 from .fetch import Fetcher, PoliteFetcher
 from .freshness import run_rechecks
 from .monitor import (
     Alert,
     AlertBook,
     Notifier,
+    SourceHealth,
     breaker_states,
+    check_source_agreement,
     local_reader_alert,
     optout_violations,
     queue_overdue,
+    render_source_health,
     source_empty_alert,
+    source_health,
     source_run_alerts,
+    source_run_history,
 )
 from .optout import OptOutList
 from .pipeline import RunReport, run
@@ -643,9 +648,23 @@ class Scheduler:
                              f"The live writer could not write {len(sync.errors)} items.", {"errors": sync.errors[:10]}))
         else:
             self.alerts.resolve(f"writer_errors:{cid}", set(), now)
+        check_source_agreement(self.alerts, self.db, cid, self._config_source_ids(), now)
         for a in out:
             self.alerts.raise_(a, now)
         return out
+
+    def _config_source_ids(self) -> list[str]:
+        """The id of every source in every city file: the database rows the writer made are shared by all cities.
+        This city's own sources come from the loaded config; the other files are read from the config folder."""
+        ids = [s.id for s in self.city.sources]
+        for path in sorted((CONFIG_DIR / "cities").glob("*.toml")):
+            if path.stem == self.city.id:
+                continue
+            try:
+                ids += [s.id for s in load_city(path.stem).sources]
+            except Exception:  # noqa: BLE001 (a broken other file must not stop this city's night)
+                continue
+        return list(dict.fromkeys(ids))
 
     # -------------------------------------------------------------- the night report
 
@@ -684,14 +703,16 @@ class Scheduler:
         open_q = self.db.execute(
             """select count(*) from verification_queue v join discovery_queue q on q.candidate_id = v.candidate_id
                 where v.state <> 'decided'""").fetchone()[0]
+        on = [x.id for x in self.city.sources if x.enabled]
+        health = source_health(source_run_history(self.db, self.city.id, on, now), on, now)
         report = {
-            "city": self.city.id, "night": night.isoformat(), "window": [start.isoformat(), end.isoformat()],
+            "city": self.city.id, "night": night.isoformat(), "generated_at": now.isoformat(), "window": [start.isoformat(), end.isoformat()],
             "found": totals["fetched"], "auto_published": totals["published"], "queued": totals["queued"],
             "held": totals["held"], "rejected": totals["rejected"], "dropped_opt_out": totals["dropped"],
             "errors": totals["errors"], "pages_fetched": totals["fetches"], "cost_usd": totals["cost_micro_usd"] / 1e6,
             "new": totals["new_count"], "changed": totals["changed"], "queue_open": open_q,
             "pages_unchanged": pages["unchanged"], "pages": pages, "top_recheck": prior.get("top_recheck"),
-            "sources": sources, "not_finished": due_left,
+            "sources": sources, "not_finished": due_left, "source_health": [asdict(h) for h in health],
             "alerts_open": self.alerts.open_alerts(),
         }
         if due_left:
@@ -704,7 +725,7 @@ class Scheduler:
         self.db.execute("update discovery_nights set finished_at = ?, report = ? where city = ? and night = ?",
                         (_iso(now), json.dumps(report, default=str), self.city.id, night.isoformat()))
         write_report_files(self.var_dir / "reports", report)
-        return {k: v for k, v in report.items() if k not in ("sources", "alerts_open")}
+        return {k: v for k, v in report.items() if k not in ("sources", "alerts_open", "source_health")}
 
 
 def _sum_counts(counts: dict[str, dict[str, int]]) -> dict[str, int]:
@@ -762,6 +783,10 @@ def render_night(r: dict[str, Any]) -> str:
     for s in r.get("sources", []):
         lines.append(f"| {s['source_key']} | {s['fetched']} | {s['published']} | {s['queued']} | {s['held']} | "
                      f"{s['errors']} | {s['fetches']} | {s['stopped_reason'] or ''} |")
+    if r.get("source_health") is not None:
+        now = datetime.fromisoformat(r["generated_at"]) if r.get("generated_at") else datetime.now().astimezone()
+        rows = [h if isinstance(h, SourceHealth) else SourceHealth(**h) for h in r["source_health"]]
+        lines += ["", "## Source health", ""] + render_source_health(rows, now)
     if r.get("top_recheck"):
         t = r["top_recheck"]
         lines += ["", f"Top places re-check: {t.get('selected', 0)} most-viewed places, {t.get('unchanged', 0)} unchanged, "

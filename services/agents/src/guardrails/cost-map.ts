@@ -250,13 +250,11 @@ export const MODEL_ADAPTER_FILES: readonly string[] = ['services/agents/src/mode
 
 /**
  * Other files the scan meets that open a connection, or only import a network module, and cost us
- * nothing. Each has a plain reason. A new one must be listed here, or as an adapter above.
+ * nothing. (An import of only `isIP`, `isIPv4` or `isIPv6` from `node:net` is not a network file: the scan ignores it.) Each has a plain reason. A new one must be listed here, or as an adapter above.
  */
 export const FREE_NETWORK_FILES: Record<string, string> = {
   'services/notify/src/channels/expo.ts': 'Expo push service: free, no fee per push',
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
-  'apps/api/src/lib/limits.ts': 'Imports isIPv6 only to check an address: opens no connection',
-  'apps/api/src/modules/takes/shared.ts': 'Imports isIPv6 only to check an address: opens no connection',
 };
 
 /** Every file that may make an outbound network call: the model adapters, each tool's adapter and the free files. */

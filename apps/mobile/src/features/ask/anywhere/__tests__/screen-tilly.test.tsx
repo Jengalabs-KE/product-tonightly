@@ -27,14 +27,22 @@ describe("Screen with and without the tilly prop", () => {
     render(wrap(<Screen testID="plain"><View testID="body" /></Screen>));
     expect(screen.queryByRole("button", { name: "Ask Tilly" })).toBeNull();
     expect(screen.queryByTestId("screen-header")).toBeNull();
-    // Scroll body padding: safe-area top + 6, as in the base.
+    // Scroll body padding: safe-area top + 8, as in the shell (main).
     const scroll = screen.getByTestId("body").parentElement!;
-    expect(px(getComputedStyle(scroll).paddingTop)).toBe(INSETS.top + 6);
+    expect(px(getComputedStyle(scroll).paddingTop)).toBe(INSETS.top + 8);
     expect(px(getComputedStyle(scroll).paddingBottom)).toBe(INSETS.bottom + 24);
     // The same page, not scrolling.
     cleanup();
     render(wrap(<Screen scroll={false}><View testID="body2" /></Screen>));
-    expect(px(getComputedStyle(screen.getByTestId("body2").parentElement!).paddingTop)).toBe(INSETS.top + 6);
+    expect(px(getComputedStyle(screen.getByTestId("body2").parentElement!).paddingTop)).toBe(INSETS.top + 8);
+  });
+
+  it("with the prop the bottom padding is the shell's: safe area + 24, or 24 above a docked bar", () => {
+    render(wrap(<Screen tilly={contextFor("activity")}><View testID="body" /></Screen>));
+    expect(px(getComputedStyle(screen.getByTestId("body").parentElement!).paddingBottom)).toBe(INSETS.bottom + 24);
+    cleanup();
+    render(wrap(<Screen tilly={contextFor("activity")} bottom={<View testID="dock" />}><View testID="body" /></Screen>));
+    expect(px(getComputedStyle(screen.getByTestId("body").parentElement!).paddingBottom)).toBe(24);
   });
 
   it("with the prop it draws one button named Ask Tilly, at least 44 by 44, inside the safe area", () => {

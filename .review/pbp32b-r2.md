@@ -62,7 +62,14 @@ Checked, no issue:
 - A string or other non-number earlier score (forged JSON) counts as missing and is held: the safe side.
 - The changed job tests give the steady item an earlier score, so they still test that only the jumper is held.
 
-Tests run: pending (report pushed before the test run, as the brief asks).
+Tests run (this session, on d7658310, after `pnpm install --frozen-lockfile --config.strict-dep-builds=false`
+and building `@tonightly/geo` and `@tonightly/fixtures`):
+- ranking `vitest run test/trending.test.ts test/trendingJob.test.ts`: `Test Files  2 passed (2)`,
+  `Tests  56 passed (56)`. Same count as the fix hand-over.
+- `pnpm --filter @tonightly/ranking typecheck`: pass, no errors
+- `pnpm --filter @tonightly/ranking lint`: pass, no errors
+- Not run: `packages/ranking/test/db/*` and `packages/ranking/sql-tests/*`. They need Postgres or Docker,
+  which this session does not have. The fix did not touch SQL.
 
-Tests: pending
+Tests: pass
 Verdict: minors only

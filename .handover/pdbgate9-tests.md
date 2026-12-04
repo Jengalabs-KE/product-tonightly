@@ -22,7 +22,7 @@ for this step. All work is committed only; the orchestrator reads the folder.
 |---|---|---|---|---|---|
 | 3 | `TEST_DB_NAME=<name> bash apps/api/scripts/test-db.sh` for pdbgate9_tap, pdbgate9_api, pdbgate9_ask, pdbgate9_admin | pass | 4 databases, 59 migrations each (expected 59): `Built pdbgate9_tap from 59 migrations.` `Built pdbgate9_api from 59 migrations.` `Built pdbgate9_ask from 59 migrations.` `Built pdbgate9_admin from 59 migrations.` | none | 11:21 |
 | 4 | `node_modules/.bin/supabase test db --remote=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate9_tap` | pass | `Target: custom Postgres (127.0.0.1:54422)`; `Files=27, Tests=3038`, `All tests successful.` `Result: PASS` (gate 8: 27 files, 3038) | none (one harmless NOTICE in 005: `b27_purge_touched` already exists) | 11:22 |
-| 5a | apps/api vitest run (pdbgate9_api, reuse) | not run yet | | | |
+| 5a | in apps/api: `TEST_DB_NAME=pdbgate9_api TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate9_api TEST_DB_REUSE=1 npx vitest run` | pass | `Test Files 49 passed (49)`, `Tests 524 passed \| 15 expected fail (539)`, 0 failed, 0 skipped, 269.65 s (gate 8: 49 files, 539) | none; plans-lifecycle, wiring2 and approvals-standing all green; hour 11 EAT | 11:20:19 |
 | 5b | apps/api vitest run again (pdbgate9_api, same database) | not run yet | | | |
 | 5c | ask module vitest config (pdbgate9_ask) | not run yet | | | |
 | 6 | apps/admin vitest --project db (pdbgate9_admin) | not run yet | | | |

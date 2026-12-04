@@ -6,7 +6,7 @@ import { CreateRepickAskBody, RepickAskList, routes, type RouteDef } from "@toni
 import { v2 } from "@tonightly/huddle-engine";
 import { describe, expect, it } from "vitest";
 import { allHandlers } from "../src/app";
-import { groupAsks } from "../src/modules/plans/repick";
+import { askDueAt, groupAsks, planAskLapse } from "../src/modules/plans/repick";
 import { LOOP_TIMER_KINDS } from "../src/modules/plans/timers";
 import { jobHandlers, TIMER_JOBS } from "../src/worker/handlers";
 
@@ -46,6 +46,49 @@ describe("K17 timer wiring", () => {
     expect(v2.k16RepickCloseAt(table, { tableConfirmed: false })).toBe(table - 90 * MIN);
     expect(v2.k16RepickCloseAt(table, { tableConfirmed: true })).toBe(table - 180 * MIN);
     expect(v2.k16RepickCloseAt(table, { tableConfirmed: false, depositPaidAt: table - 600 * MIN })).toBe(table - 600 * MIN);
+  });
+});
+
+describe("K17 due time and the worker's plan (fix1)", () => {
+  const T0 = Date.UTC(2026, 11, 5, 13, 45); // an ask made at 4:45pm Nairobi
+  const table = Date.UTC(2026, 11, 5, 17, 0); // 8pm Nairobi
+  const stored = table - 90 * MIN; // set at the lock, before the table was confirmed
+  const confirmedK16 = table - 180 * MIN;
+
+  it("an ask is due 30 minutes after it, or at the soonest K16 known", () => {
+    expect(askDueAt(T0, null, null)).toBe(T0 + 30 * MIN);
+    expect(askDueAt(T0, T0 + 10 * MIN, stored)).toBe(T0 + 10 * MIN);
+    expect(askDueAt(T0, undefined, T0 + 5 * MIN)).toBe(T0 + 5 * MIN);
+    expect(askDueAt(T0)).toBe(T0 + 30 * MIN);
+  });
+  it("a table confirmed after the lock: the ask lapses at the live K16, not left open past the stored one", () => {
+    // 3 hours before 8pm is 5pm Nairobi = T0 + 15 minutes; 90 minutes before is 6:30pm.
+    const due = askDueAt(T0, confirmedK16, stored);
+    expect(due).toBe(confirmedK16);
+    // The worker run at K16 lapses it.
+    expect(planAskLapse([{ id: "a", createdAt: T0 }], confirmedK16, [confirmedK16, stored])).toEqual({ lapseIds: ["a"], nextDueAt: null });
+  });
+  it("a confirmed booking cancelled before the timer: the ask lapses or has a next due time, never neither", () => {
+    // Live K16 moves back to 90 minutes before (6:30pm); the stored one is the same. The timer fired at 5pm.
+    const afterCancel = confirmedK16 + MIN;
+    const r = planAskLapse([{ id: "a", createdAt: T0 }], afterCancel, [stored, stored]);
+    // 30 minutes after the ask is 5:15pm Nairobi (due later than now): open, with a next due time to arm.
+    expect(r.lapseIds).toEqual([]);
+    expect(r.nextDueAt).toBe(T0 + 30 * MIN);
+  });
+  it("an ask not yet due stays open and reports its own due time; a second run changes nothing", () => {
+    const asks = [{ id: "a", createdAt: T0 }, { id: "b", createdAt: T0 + 20 * MIN }];
+    const now = T0 + 31 * MIN;
+    const first = planAskLapse(asks, now, [stored]);
+    expect(first).toEqual({ lapseIds: ["a"], nextDueAt: T0 + 50 * MIN });
+    // The second run sees only the asks still open.
+    const second = planAskLapse(asks.filter((a) => !first.lapseIds.includes(a.id)), now, [stored]);
+    expect(second).toEqual({ lapseIds: [], nextDueAt: T0 + 50 * MIN });
+  });
+  it("the ordinary K17 cases hold: 30 minutes, or the stored K16 if sooner", () => {
+    expect(planAskLapse([{ id: "a", createdAt: T0 }], T0 + 30 * MIN, [stored]).lapseIds).toEqual(["a"]);
+    expect(planAskLapse([{ id: "a", createdAt: T0 }], T0 + 29 * MIN, [stored]).lapseIds).toEqual([]);
+    expect(planAskLapse([{ id: "a", createdAt: T0 }], T0 + 10 * MIN, [T0 + 10 * MIN]).lapseIds).toEqual(["a"]);
   });
 });
 

@@ -23,7 +23,7 @@ import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
-import { bookingFacts, loadLoop, type Loop } from "./loop";
+import { bookingFacts, loadLoop, repickCloseAtFor, type Loop } from "./loop";
 import { requireMember } from "./read";
 
 /** Asks made within this long of the first of a group show as one (plan/12 1.8). */
@@ -143,6 +143,35 @@ function lateJoinerLimit(loop: Loop, userId: string, lockedAt: number | undefine
   return scored.scores.some((s) => s.placeId === winner.targetId && !s.eligible);
 }
 
+/**
+ * K17, when one ask is due: 30 minutes after it, or at K16 if sooner. K16 comes as every close time
+ * known (the live one and the one stored on the plan); the soonest counts. `createAsk` (the timer) and
+ * `lapseAsks` (the worker) both use this, so they cannot disagree.
+ */
+export function askDueAt(createdAt: number, ...closes: (number | null | undefined)[]): number {
+  const known = closes.filter((c): c is number => typeof c === "number");
+  return known.length > 0 ? v2.k17AskLapsesAt(createdAt, Math.min(...known)) : createdAt + v2.K.K17.afterAskMs;
+}
+
+/**
+ * What the worker does with a plan's open asks at `now`: those due lapse; for the rest it says when
+ * the next one is due (`nextDueAt`), so a timer can be kept for it. Pure.
+ */
+export function planAskLapse(
+  open: { id: string; createdAt: number }[],
+  now: number,
+  closes: (number | null | undefined)[],
+): { lapseIds: string[]; nextDueAt: number | null } {
+  const lapseIds: string[] = [];
+  let nextDueAt: number | null = null;
+  for (const a of open) {
+    const due = askDueAt(a.createdAt, ...closes);
+    if (due <= now) lapseIds.push(a.id);
+    else if (nextDueAt === null || due < nextDueAt) nextDueAt = due;
+  }
+  return { lapseIds, nextDueAt };
+}
+
 /** A friend asks for another place (T18). */
 export async function createAsk(
   tx: Tx,
@@ -200,9 +229,10 @@ export async function createAsk(
     returning id, created_at`;
 
   // K17: this ask lapses 30 minutes after it, or at K16 if sooner. One timer per ask, on the plan.
-  const closeAt = loop.repickCloseAt !== null ? Math.min(eligibility.closeAt, loop.repickCloseAt) : eligibility.closeAt;
+  const [stored] = await tx<{ closeAt: Date | null }[]>`select repick_close_at as close_at from public.plans where id = ${planId}`;
+  const due = askDueAt(made!.createdAt.getTime(), eligibility.closeAt, loop.repickCloseAt, stored?.closeAt?.getTime());
   await tx`insert into public.job_timers (kind, target_id, due_at)
-           values ('repick_ask_lapse', ${planId}, ${new Date(v2.k17AskLapsesAt(made!.createdAt.getTime(), closeAt))})`;
+           values ('repick_ask_lapse', ${planId}, ${new Date(due)})`;
 
   // The organiser and co-organiser see it in the app; asks within 15 minutes of each other tell once.
   const recent = asks.some((a) => made!.createdAt.getTime() - a.createdAt.getTime() <= ASK_GROUP_WINDOW_MS);
@@ -287,14 +317,34 @@ export async function lapseAsks(tx: Tx, planId: string): Promise<Record<string, 
     if (e instanceof ApiError && e.status === 404) return { action: "gone" };
     throw e;
   }
-  const lapsed = await tx<{ id: string }[]>`
-    update public.plan_repick_asks a set status = 'lapsed', closed_at = now(), updated_at = now()
-      from public.plans p
-     where a.plan_id = ${row.id} and p.id = a.plan_id and a.status = 'open'
-       and (a.created_at + make_interval(secs => ${v2.K.K17.afterAskMs / 1000}) <= now()
-            or (p.repick_close_at is not null and p.repick_close_at <= now()))
-    returning a.id`;
-  return { action: lapsed.length > 0 ? "lapsed" : "none_due", lapsed: lapsed.length };
+  // Same close time as createAsk: the soonest of the live K16 and the K16 stored at the lock.
+  const [clock] = await tx<{ now: Date; closeAt: Date | null }[]>`
+    select now() as now, (select repick_close_at from public.plans where id = ${row.id}) as close_at`;
+  const now = clock!.now.getTime();
+  const live = await repickCloseAtFor(tx, row, now);
+  const open = (await askRows(tx, row.id)).filter((a) => a.status === "open");
+  const plan = planAskLapse(open.map((a) => ({ id: a.id, createdAt: a.createdAt.getTime() })), now, [live, clock!.closeAt?.getTime()]);
+
+  let lapsed = 0;
+  if (plan.lapseIds.length > 0) {
+    const done = await tx<{ id: string }[]>`
+      update public.plan_repick_asks set status = 'lapsed', closed_at = now(), updated_at = now()
+       where plan_id = ${row.id} and status = 'open' and id = any(${plan.lapseIds}::uuid[]) returning id`;
+    lapsed = done.length;
+  }
+  // Every ask still open keeps a timer that will come due: one unfired timer at or before the next due
+  // time covers it (it lapses what is due and puts the next timer back). Never a duplicate.
+  let rearmed = false;
+  if (plan.nextDueAt !== null) {
+    const [covered] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.job_timers
+       where target_id = ${row.id} and kind = 'repick_ask_lapse' and fired_at is null and due_at <= ${new Date(plan.nextDueAt)}`;
+    if (covered!.n === 0) {
+      await tx`insert into public.job_timers (kind, target_id, due_at) values ('repick_ask_lapse', ${row.id}, ${new Date(plan.nextDueAt)})`;
+      rearmed = true;
+    }
+  }
+  return { action: lapsed > 0 ? "lapsed" : "none_due", lapsed, ...(rearmed ? { rearmed: true } : {}) };
 }
 
 export const repickAskHandlers: Handlers = {

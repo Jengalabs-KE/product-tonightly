@@ -1,11 +1,9 @@
-Status: blocked
+Status: finished
 Model and effort I ran as: Opus 5.5 (claude-opus-5-5), high
 
-Blocked (17:55 EAT): the heavy test gate. Both slots have been held by Transport OS vitest runs since 14:20
-(`tosrc0-wrk-a1`) and 15:11 (`ctrmain-fix1-a1`). Both are alive and slowly using CPU. These steps have been queued
-since about 15:10 and have not started: the (e) API package build, the (e) API database, the (e) API vitest, and the
-`linkouts.test.ts` run on main. I left the queued commands running and am waiting in this session. If a slot frees,
-I finish and set `Status: finished`. Everything else is done and recorded below.
+From 17:55 to about 19:30 EAT this hand-over said `Status: blocked`: other sessions' long vitest runs held both
+heavy-gate slots. The orchestrator then said both slots were free. The queued (e) API steps and the main link-out run
+finished, and the results are below.
 
 Batched database gate, round 1. Report only: no code changed.
 Branch tips after `git fetch origin` (4 Dec 2026): all five match the brief. `origin/main` is 328eac2b.
@@ -79,15 +77,22 @@ Notes:
 |---|---|---|---|
 | 40670832 | `VENDOR_DB=tonightly_b27_pdbgate11 bash services/vendor-import/bin/test-db.sh` | pass | built from 48 migrations (this branch adds none) |
 | 40670832 | `... test-db.sh pgtap` (all 23 files) | pass | 2,735 ok, 0 not ok, 0 errors |
-Notes: the pgTAP run waited 4,185 s (70 min) for a heavy-gate slot. Other sessions' long vitest runs held both slots.
-(16:30 EAT) The API build and database for (e) have been queued since about 15:10. Both slots are held by Transport OS
-vitest runs, `tosrc0-wrk-a1` since 14:20 and `ctrmain-fix1-a1` since 15:11. Both are alive and slow. Still waiting.
+| 40670832 | `TEST_DB_NAME=pdbgate11_api bash apps/api/scripts/test-db.sh` | pass | built from 48 migrations |
+| 40670832 | `TEST_DB_REUSE=1 ... npx vitest run` in `apps/api` (after `turbo run build --filter=@tonightly/api^...`) | fail | 29 files: 28 passed, 1 failed; 332 tests: 329 passed, 3 failed |
+
+Notes:
+- API: only the same 3 `test/contract/linkouts.test.ts` per-IP failures as (c) and (d), with the same numbers (7 vs 6,
+  21 vs 30, 21 vs 25). This is the failure the plg3d builder saw. This branch's own changes (`plans/tilly-pick.ts`,
+  `plans/routes.ts`, contracts, and the new cases in `plans-lifecycle.test.ts`) all pass inside the full run.
+  The link-out code here is the base's, unchanged. Verdict: not branch-caused, see "Main comparison".
+- The pgTAP run waited 70 min and the API database build waited 2 h 53 min for a heavy-gate slot.
 
 ## Main comparison (origin/main 328eac2b)
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
 | 328eac2b | `vitest run test/plan.test.ts` in `packages/analytics` | pass | 10 of 10 |
-| 328eac2b | `vitest run test/contract/linkouts.test.ts` in `apps/api` | not run yet | queued on the heavy gate |
+| 328eac2b | `TEST_DB_NAME=pdbgate11_api bash apps/api/scripts/test-db.sh` | pass | built from 59 migrations |
+| 328eac2b | `TEST_DB_REUSE=1 ... npx vitest run test/contract/linkouts.test.ts` in `apps/api` (after `turbo run build --filter=@tonightly/api^...`) | pass | 29 of 29 |
 
 Notes:
 - The analytics failure on (c) is not on main: main passes `plan.test.ts`. It comes from (c) being behind main
@@ -96,7 +101,8 @@ Notes:
   `apps/api/src/modules/linkouts` and `linkouts.test.ts` from ad6fffae to each tip is empty). So the 3 per-IP failures
   cannot come from any of the three branches. Since then, main has rewritten that module and its test in c71c46ce
   ("link-out tracking mounted, with daily counts", pllomount: `visitor.ts`, `contract.ts`, `linkouts.test.ts` +247/-192).
-  Verdict: not branch-caused (base code). Whether main itself is clean is not checked yet: the main run is still queued.
+  Main's `linkouts.test.ts` passes 29 of 29. Verdict: not branch-caused. The failure is in the base's link-out code
+  and is fixed on main. It clears when each branch takes main.
 
 Summary:
 - (a) pex25-chk1-mac: safe to merge on this gate. All pgTAP pass, including the never-run `pex_city_pack_test.sql`
@@ -109,11 +115,13 @@ Summary:
   first (`plan.ts` is edited on both sides).
 - (d) plg3v2: safe to merge on this gate. pgTAP clean. API failures are only the base's 3 link-out ones. New
   `plans-card.test.ts` 13 of 13.
-- (e) plg3d: pgTAP clean. API vitest not run yet (blocked on the gate, see top). No verdict on the API side yet.
+- (e) plg3d: safe to merge on this gate. pgTAP clean. API failures are only the base's 3 link-out ones, which main
+  has fixed. The builder's 3 `linkouts.test.ts` failures are therefore confirmed as base failures, not caused by plg3d.
+- All three API branches, (c), (d) and (e), will show the 3 link-out failures until they take main.
 
-Clean-up done so far: `tonightly_b27_pdbgate11` dropped. Worktrees `tmp-gate/a` to `tmp-gate/d` removed.
-Still present, because the queued runs need them: `tmp-gate/e`, `tmp-gate/main` and the database `pdbgate11_api`
-(drop: `docker exec supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database if exists pdbgate11_api with (force)"`).
+Clean-up: both of my databases are dropped (`tonightly_b27_pdbgate11` and `pdbgate11_api`; none of
+`%pdbgate11%` or `%plmonmon%` is left). All `tmp-gate/*` worktrees are removed (`git worktree list` shows none).
+Only this hand-over is committed.
 
 ## Founder said
 nothing

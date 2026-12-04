@@ -1,4 +1,4 @@
-import { Badge, Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Badge, Button, Chip, ChipRow, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { View } from "react-native";
 import { AREAS, BUDGET_BANDS, MAX_AREAS, TASTES, toggle } from "../model";
 import { useOnboarding } from "../Onboarding";
@@ -22,12 +22,12 @@ export function NightScreen() {
       onSkip={skipAll}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => go((d) => saveNight(d, draft))} testID="next">Next</Button>}
     >
-      <View style={{ padding: 18, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
+      <View style={{ padding: space[4], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text variant="label">Spend a head</Text>
           <Badge tone="dusk" icon="eyes">Private</Badge>
         </View>
-        <Text variant="display" color={band ? "text" : "muted"} style={{ marginTop: 12, marginBottom: 12, fontSize: 30, lineHeight: 36 }} testID="budget-value">
+        <Text variant="title-1" color={band ? "text" : "muted"} style={{ marginTop: space[3], marginBottom: space[3] }} testID="budget-value">
           {band ? band.label : "Pick one"}
         </Text>
         <ChipRow label="Spend a head">
@@ -35,7 +35,7 @@ export function NightScreen() {
             <Chip key={b.key} selected={draft.budget === b.key} onPress={() => update({ budget: draft.budget === b.key ? null : b.key })}>{b.label}</Chip>
           ))}
         </ChipRow>
-        <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Kept on this phone only. Crews only see "fits budget", never your number.</Text>
+        <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Kept on this phone only. Crews only see "fits budget", never your number.</Text>
       </View>
 
       <SectionLabel>Areas you go out in</SectionLabel>
@@ -49,7 +49,7 @@ export function NightScreen() {
           );
         })}
       </ChipRow>
-      {draft.areas.length >= MAX_AREAS ? <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{`Up to ${MAX_AREAS} areas.`}</Text> : null}
+      {draft.areas.length >= MAX_AREAS ? <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>{`Up to ${MAX_AREAS} areas.`}</Text> : null}
 
       <SectionLabel>What you're into</SectionLabel>
       <ChipRow label="What you're into">
@@ -60,8 +60,8 @@ export function NightScreen() {
           </Chip>
         ))}
       </ChipRow>
-      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>Pick a few, or none. Tilly learns as you go.</Text>
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>Pick a few, or none. Tilly learns as you go.</Text>
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </StepPage>
   );
 }

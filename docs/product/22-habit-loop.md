@@ -67,7 +67,7 @@ Then: [what this spec changes](#what-this-spec-changes-or-found), [questions for
 | `favourite_place_event` | Anyone who saved the place; or who went there 2 or more times in 90 days | Daily run, 11:00 | A new verified event there; one per place per day | C-NOT v2; visits also need C-PER | Push | [B] |
 | `opening_soon` | Anyone who saved a place that opens tomorrow | Daily run, 11:00 | The place opens tomorrow | C-NOT v2 | Push | [B] |
 | `new_near_you` | People whose taste fits a new place in their area | Daily run, 11:00 | Opened in the last 7 days; 2 a week at most | C-NOT v2 and C-PER | Push | [B] |
-| `watch_match` [N name] | The person who made the watch | Daily run, 11:00 | A newly published item matches the watch; the first match only; the watch then ends | C-NOT v2 | Push | [R] `pbp93` |
+| `watch_match` [N name] | The person who made the watch | Daily run, 11:00 | A newly published item matches the watch; the first match only; the watch then ends. **If that alert is suppressed** (limit, quiet hours, type off, no consent, and today every alert until C-NOT v2), the Activity row is still written and the watch still ends, so the person can learn it matched | C-NOT v2 | Push | [R] `pbp93` |
 | `taste_match` [N name] | People with at least 3 saves or visits of one kind | **Tuesday 11:00** [N] | One new verified event a week that fits; switched on (off by default, plan decision 34) | C-NOT v2 and C-PER | Push | [R] `pbp100` |
 | `saved_trending` [N name] | Anyone who saved the item | Daily run, 11:00, Monday to Thursday | The item starts trending for tonight or the weekend (doc `21`) | C-NOT v2 | Push | [R] `pbp102` |
 | `deal_alert` | Anyone who saved the place | Daily run, 11:00 | A new offer at the place; shares the one-per-place-per-day cap with `favourite_place_event` | C-NOT v2 and C-MKT | Push | [B] (the saved-place run queues it; marked `later`, so it is not on the settings screen yet). Nothing here changes it |
@@ -125,7 +125,7 @@ Nothing in this spec reaches a person, and no alert or experiment goes to the be
 
 | Part | Decision |
 | --- | --- |
-| Owner | **B37** (`STATUS.md`: "C-NOT v2 that names ideas and new places … recorded as `c-not-2`; until then no alert goes out"), or a new `pbp` row if B37 is closed. One owner; Nilay names it |
+| Owner | **B37** (`STATUS.md`: "C-NOT v2 that names ideas and new places … recorded as `c-not-2`; until then no alert goes out"), or a new `pbp` row if B37 is closed. One owner; Nilay names it. (Prerequisite 2 has two owners: `pex31` and a row Nilay names, below.) |
 | Review | The advocate reviews the wording (repo #12, #21) before it goes live |
 | Record of processing | **P17** (`docs/legal/08-record-of-processing.md`) gives the purpose as "Plan updates". It must change to "Plan updates, and ideas and alerts we start" for C-NOT v2, with the ideas types named, and the retention and recipients checked again |
 | Re-ask rule, person said yes to v1 | Rule 9 of doc 07: a material change needs a new ask. They keep plan updates and get no alert until they answer v2. **Real choice, not decided here** (question 6): ask once, as a card in the app, never as a push |
@@ -140,7 +140,7 @@ Nothing in this spec reaches a person, and no alert or experiment goes to the be
 | `taste_profiles.personalisation` column | `boolean not null default true` (`supabase/migrations/20261130100100_b08_02_reference_and_people.sql`) | Default false; a row is true only when C-PER is granted. Onboarding (`..._b25_04_taste_embeddings_rights.sql`) writes the taste row without reading the C-PER answer, so it must stop doing so or read it. **A "no" at sign-up, or a withdrawal in Settings, sets the column to false at once, in the same transaction as the consent write.** Only deleting the stored taste profile may take up to the promised 24 hours. This is the unbuilt deletion in `STATUS.md` |
 | `ranking.feed` | Gates on the `taste_profiles.personalisation` column only, never on the consent | Reads the corrected column; without it the three Thursday ideas are popular picks, not taste-ranked. **A withdrawal or a "no" stops taste ranking from the next request.** A Thursday send minutes after a withdrawal is popular picks. `ranking.feed` reads the latest consent at call time, or the consent write sets the column to false in the same transaction. The 24 hours apply only to deleting the stored profile, never to using it |
 
-**Owner: B37** (the row `STATUS.md` names first for this: "B37 with B25 and B14"; B25 and B14 help, B08 owns only the column's default and migration). One named row. **It is a gate:** no alert type and no experiment goes to the beta until the four places are fixed and tested. The gate test has three cases, and each gives the person a taste row with weights, as onboarding's taste tiles make it: a person with no C-PER answer, a person who said no, and a person who withdrew C-PER. None gets a learned-signal alert, and all three get popular-pick ideas. A timed case is added: C-PER withdrawn one minute before the Thursday run; that run's ideas are popular picks. Until then the two `coalesce` calls alone are not enough.
+**Owners: two rows, one each.** B37 is a workstream in `STATUS.md`, not a row in the build plan. (1) **`pex31`** ("Consent is the switch: personalisation consent drives the ranking switch", `plan/PLANSY-BUILD-PLAN-2026-12-03.md`) owns the `ranking.feed` change and its test; its done-test ("withdrawing consent gives the non-personal order in the next request") is the stricter one, so this spec's wording follows it. (2) The column default, the onboarding write and the 24-hour deletion (B37's note in `STATUS.md`, with B25 and B14) go to a new `pbp` row that Nilay names; B37 if it is still open. **The column write is required whatever `ranking.feed` does.** Other readers of the same column keep using a withdrawn profile until it flips: the taste-neighbours job (`supabase/migrations/20261201120200_b25_03_feeds.sql`), the taste-embedding job (`20261201120300_b25_04_taste_embeddings_rights.sql`, which promises "stops new learning" at once) and the warehouse profile export (`20261130120000_b32_warehouse.sql`, P27). They follow the column; they need no change of their own once it is written. **The gate opens when both rows are done.** **It is a gate:** no alert type and no experiment goes to the beta until the four places are fixed and tested. The gate test has three cases, and each gives the person a taste row with weights, as onboarding's taste tiles make it: a person with no C-PER answer, a person who said no, and a person who withdrew C-PER. None gets a learned-signal alert, and all three get popular-pick ideas. A timed case is added: C-PER withdrawn one minute before the Thursday run; that run's ideas are popular picks. Until then the two `coalesce` calls alone are not enough.
 
 ### The budget
 
@@ -167,7 +167,7 @@ Nothing in this spec reaches a person, and no alert or experiment goes to the be
 | Built from the person's own explicit choice (a save, a watch, a crew) | C-NOT v2 only | The choice is theirs; like a follow, it is not a learned signal (doc `20`, consent map) |
 | Built from what we learned (visits, taste, affinity) | C-NOT v2 **and** C-PER | Kenya Data Protection Act 2019: personal results only with the personalisation consent |
 | Offers | C-NOT v2 **and** C-MKT | Repo #16 |
-| Thursday ideas on WhatsApp | C-MKT and the WhatsApp consent in an account-wide wording (C-WAR v2) | Repo #14; `whatsappWordings` is `c-war-2` [B] |
+| Thursday ideas on WhatsApp | C-MKT and the WhatsApp consent in an account-wide wording (C-WAR v2) | Repo #14; `whatsappWordings` is `c-war-2` [B]. **Neither wording is ready:** the register in `docs/legal/07-consent-wording.md` has C-WAR at version 1 only, and C-MKT's final words still have placeholders (`STATUS.md`). C-WAR v2 and the final C-MKT words are prerequisites of `pbp134`, alongside Meta's template approval. WhatsApp is held, so nobody is reached wrongly today |
 
 **The reason is said.** An alert built from learned taste says why ("Because you saved 3 live-music nights"). A reason is built by code from stored rows, never by a model. Nothing sensitive is ever a reason: no health, faith or diet target is learned (doc `20`, "Affinity never learns a sensitive target").
 
@@ -200,9 +200,9 @@ Every alert type can be switched off on its own. Only sign-in codes, the home-sa
 
 With 1 alert a day, two alerts due the same day cannot both go. Today the first one drained wins and the rest are suppressed with reason `limit` [B]. That lets a weak alert (a new place nearby) block a strong one (the thing you asked us to watch for). The rule instead:
 
-1. **The daily run picks one alert per person, by this order:** `watch_match` (they asked for it), `favourite_place_event`, `saved_trending`, `opening_soon`, `taste_match`, `new_near_you`, `deal_alert`, `group_memory`, `win_back`. The others are not queued that day. If still fresh tomorrow and allowed by their own caps, they may go then.
+1. **The daily run picks one alert per person, by this order:** `watch_match` (they asked for it), `favourite_place_event`, `saved_trending`, `opening_soon`, `taste_match`, `new_near_you`, `deal_alert`, `group_memory`, `win_back`. The others are not queued that day. **They are dropped, not carried over:** the built producers pick saved-place news by a 26-hour `first_seen` window (`producers.ts`, `producers/saved-place.ts`), so an alert not queued today is not picked tomorrow. A carry-over would be new work for `pbp99`; this spec does not require it.
 2. **The Thursday slot.** On Thursday, the 11:00 run queues nothing for a person who will be offered the weekend alert at 16:00: the organiser of an active crew with no weekend plan, who has `thursday_plan` on and that crew not muted. In X4's arms the slot moves with the arm (Wednesday for the Wednesday arm). **As built, the slot can still be lost:** if any push or WhatsApp message already went out to that person that day (a plan message included), or they are at 5 messages in 7 days, the 16:00 alert fails with `limit` and is not sent. Nothing is held for later, and no other alert is picked in its place that day.
-3. **A plan message never waits for an alert. As built, an alert can wait for a plan message:** one plan message that day blocks it. **Change for `pbp99`:** an alert is blocked only by other alerts for the day and week caps; plan messages count only against their own 3-a-day cap and the shared slot. **Test:** a person with 4 plan messages in 7 days and no alert still gets the Thursday alert; the same person with 1 alert already that day does not. This waits for Nilay's answer to question 5; until then the built rule above stands.
+3. **A plan message never waits for an alert. As built, an alert can wait for a plan message:** one plan message that day blocks it. **Change for `pbp99`:** an alert is blocked only by other alerts for the day and week caps; plan messages count only against their own 3-a-day cap and the shared slot. "The shared slot" is the 3-a-day plan-message count (`today_capped`), which counts plan messages and alerts together. **Test:** a person with 5 messages in 7 days, one of them the 10:00 `review_nudge` that day, and no alert, still gets the 16:00 alert; the same person with 1 alert already that day does not. (The built rule fails the first case: 5 in 7 days is at the weekly cap, and the nudge already went that day.) This waits for Nilay's answer to question 5; until then the built rule above stands.
 
 No row owns this yet. `pbp99` owns `services/notify/src/policy.ts` and is the nearest; its brief should take it, or a new row after it (question 4 for Nilay).
 
@@ -245,7 +245,7 @@ The plan's never list (section 5d) bans "streaks" and "countdowns". Repo #43 (Ni
 | Crew board ("50 XP to 1st place") | Top 3 on a podium; others A to Z; anyone can leave the board | Shaming words banned | **Compatible** as specified (no last place, no "dropped a rank") |
 | "12 friends out tonight" | Only friends who share; by area | Fake social proof banned | **Compatible** as specified (real friends, nothing at zero) |
 
-**Until Nilay answers:** no habit-loop row builds a streak, a drop or a countdown. `pbp12` puts "streak" and the countdown phrasing on a "held for decision" list that reports, not fails, so it does not break the kit parts already on `main`.
+**Hold for Nilay to confirm.** Repo #43 is a settled founder decision (Nilay, 2 Dec); the never list in plan section 5d is a proposal. This spec does not put the proposal above the decision. It holds the habit-loop rows from building a streak, a drop or a countdown only until Nilay answers question 1, and Nilay may confirm or lift the hold at once. `pbp12` puts "streak" and the countdown phrasing on a "held for decision" list that reports, not fails, so it does not break the kit parts already on `main`.
 
 ---
 
@@ -264,7 +264,7 @@ Each template below lists its slots. **Every slot is filled from a stored row; a
 | Body | Something you asked us to watch for is on {day} at {time}. Take a look? |
 | Body, no time known | Something you asked us to watch for is now on Plansy. Take a look? |
 | Opens | The item's page (`tonightly://event/{id}`, or the place or thing to do) |
-| Activity row (in the app, not the lock screen) | {item title}, {day} at {time}. It matches your watch: {watch summary}. This watch is now done. [Watch again] |
+| Activity row (in the app, not the lock screen). **Written in every case, whether or not the push is sent**, and the watch ends then | {item title}, {day} at {time}. It matches your watch: {watch summary}. This watch is now done. [Watch again] |
 | Lock-screen rule | Never says what the watch was for, nor the item's title (a watch can be about something private) |
 
 `{watch summary}` is built by code from the parsed request, never from typed words: for example "live jazz · Karen · evenings".
@@ -414,14 +414,14 @@ Each has an id used in part 7. Targets are first guesses, **drafts** (plan decis
 
 - **Counts:** plans created in the week that are shared within 60 minutes of being created.
 - **Out of:** plans created in the week with a head count of 2 or more (solo plans are left out).
-- **Events:** `plan_created`; `plan_shared` [R] (the first time each plan is shared, with `minutes_from_create`), built from `invite_sent`, `share_to_whatsapp` and `plan_invite` notifications.
+- **Events:** `plan_created`; `plan_shared` [B] (the first time each plan is shared). The event is built (`packages/analytics/src/plan.ts`) and its schema already has `via` and `minutes_from_create`; its `create_to_share_ms` stops at 999999 ms (about 16 minutes), so M6's 60-minute window is read from `minutes_from_create`, not from it. `pbp96` makes the sender fill `via` and `minutes_from_create` from `invite_sent`, `share_to_whatsapp` and `plan_invite` notifications. It adds no second event of that name.
 - **Target:** 70% [E].
 - **State:** new, `pbp96`, `pbp97`.
 
 #### M7. Ask to shared plan
 
 - **Value:** the median minutes from `ask_submitted` to `plan_shared` for a plan made from that Ask (`plan_created.run_id` [R] equals the Ask's `run_id`), in the same session and within 60 minutes. Asks with no shared plan are left out of the median; M8 counts them.
-- **Events:** `ask_submitted`, `plan_created` (with `from = ask` and `run_id` [R]), `plan_shared` [R].
+- **Events:** `ask_submitted`, `plan_created` (with `from = ask` and `run_id` [R]), `plan_shared` [B] (`minutes_from_create`; the sender fill is `pbp96`).
 - **Target:** under 3 minutes [E]; about 8 taps or fewer (`pbp117`).
 - **State:** new, `pbp96`, `pbp97`.
 
@@ -499,7 +499,7 @@ Each has an id used in part 7. Targets are first guesses, **drafts** (plan decis
 | E3 | Asks with no result | `ask_no_result` out of `ask_submitted`, by `run_id` | Both [B] |
 | E4 | Card tap rate | `card_tapped` out of `card_impression`, feed `explore` | Both [B]; feed `explore` [R] |
 | E5 | "Not for me" rate | `not_for_me` out of `card_impression` | `not_for_me` [R] |
-| E6 | Personalisation withdrawn | People who withdrew C-PER from settings in the week, out of people with it on at the week's start | `consent_declined` (`type = personalisation`, `screen = settings`) [B] |
+| E6 | Personalisation withdrawn | People who withdrew C-PER from settings in the week, out of people with it on at the week's start | `consent_withdrawn` [R] (`type = personalisation`). Built `consent_declined` has only `type` (area onboarding), so a withdrawal in Settings cannot be told from a "no" at sign-up |
 | E7 | Plans locked from the alert | Plans with `from = thursday` that reach `plan_locked` within 4 days, out of `thursday_plan` alerts sent | `plan_created`, `plan_locked`, `alert_sent` |
 | E8 | Visits with a review in 3 days | As `13`'s review rate, for visits from plans | [B] `review_rate` |
 
@@ -515,7 +515,7 @@ Every property is a yes/no, a whole number, an id or a word from a fixed list, a
 | `trending_tapped` | client | `window`; `position`; `target` | Trending use |
 | `good_for_tapped` | client | `tag`: one of doc `21`'s tags; `level`: strong, fact, checked, likely | Good-for use |
 | `handoff_made` | server | `party_size`; `reasons` (count) | J1 |
-| `plan_shared` | server | `via`: invite, whatsapp, link, crew; `minutes_from_create` | M6, M7 |
+| Changed: `plan_shared` [B] | server | Already built with `mode`, `shape`, `create_to_share_ms` (capped at 999999 ms), `create_to_share_taps`, and the schema fields `via`: invite, whatsapp, link, crew, and `minutes_from_create`. `pbp96` fills the last two in the sender; no new event | M6, M7 |
 | `alert_muted` | server | `type` (alert names below); `how`: alert_action, activity_row, settings, all_ideas, whatsapp_stop, auto_pause | M13, G1 |
 | `alert_unmuted` | server | `type`; `how`: undo, settings, turn_back_on | M13 |
 | `watch_made`, `watch_ended` | server | `kind`: place, event, activity; `why` (ended): matched, expired, removed | `pbp93` |
@@ -523,6 +523,8 @@ Every property is a yes/no, a whole number, an id or a word from a fixed list, a
 | `did_you_go_answered` | server | `went`: yes/no | G3 |
 | `account_deletion_requested` | server | none, and no person id | G2 |
 | `recap_viewed` | client | `friends` (count) | `pbp101` |
+| New: `consent_withdrawn` (or a `screen` property on `consent_declined`; `pbp96` picks one) | client | `type` (consent type) | E6, X3 |
+| Changed: `ask_submitted` | client | gains `screen` (a route name from the fixed list, as `plan.ts` requires) | E2 |
 | Changed: `plan_created` | server | `from` gains explore, ask, alert, seen, watch; new `run_id` | M7, M8, M9 |
 | Changed: `card_impression`, `card_tapped` | client | `feed` gains explore | E1, E4 |
 | Changed: `alert_sent`, `alert_opened` | both | `type` gains the new names; `channel` gains in_app | M12 |
@@ -558,11 +560,11 @@ Every property is a yes/no, a whole number, an id or a word from a fixed list, a
 | Never | An arm never changes a count or a reason, never adds an alert, never moves one into quiet hours or past a cap, never uses a personal signal without C-PER | `pbp103` test; `pbp105` |
 | Shown | `experiment_shown` once a day per person and experiment, when the arm is actually seen | `pbp103` |
 | How long | 2 full weeks, Monday to Sunday | Plan decision 37 |
-| Reading the result | In a small beta the numbers are a direction, not proof. **No winner under 400 people an arm** [E]. A winner needs the main measure better and every guardrail no worse | Plan decision 37 |
+| Reading the result | In a small beta the numbers are a direction, not proof. **No winner under 400 people an arm** [E]. A winner needs the main measure better and every guardrail no worse. **Read per arm:** G1, G3, G4 and each row's own guardrail. **Only watched overall, not split by arm:** G2 (deletions carry no person id) and G5 (complaints are logged by hand). A rise in either is a stop-at-once signal for the whole experiment, not an arm result | Plan decision 37 |
 
 ### Stop rules for every experiment
 
-1. **Stop at once** (switch off the same day): any never-list breach; any alert outside quiet hours or a cap; any privacy complaint about the experiment; any count or reason that differs between arms.
+1. **Stop at once** (switch off the same day): any never-list breach; any alert sent in quiet hours or past a cap; any privacy complaint about the experiment; any count or reason that differs between arms.
 2. **Guardrail stop:** after 7 days and at least 100 people in each arm, if an arm's guardrail is worse than the default arm by more than its margin below, switch that arm off.
 3. **End:** after 2 full weeks. With 400 or more people an arm, a winner may be called. With fewer, the result is written as a direction, and the experiment may run once more, to 4 weeks in all. Then it stops and the default stays unless the direction was clear and Nilay agrees.
 4. **Written down:** each result goes into `pbp141`'s note, with the numbers, the arm sizes and the decision.
@@ -595,6 +597,7 @@ Each item is new against the plan. The review (`pbp14`) should check each.
 | # | What | Why | Who acts |
 | --- | --- | --- | --- |
 | 1 | Taste matches go on Tuesday 11:00 | The plan named no day; Thursday and Wednesday are taken | `pbp100` |
+| 1a | **Monday to Wednesday is wider than plan section 5a.** The plan sends nothing then "unless a saved place has news or a watch matches". This spec also sends opening alerts, new places near you and trending saved items on those days (11:00), plus the Tuesday taste match | Part 2 lists every slot; the plan's one-line rhythm does not | `pbp14` to rate it; `pbp99`, `pbp100`, `pbp102` |
 | 2 | One alert a day is picked by an order, and Thursday is kept for the weekend alert | Today the first alert drained wins, so a weak one can block a strong one | `pbp99` or a new row (question 4) |
 | 3 | `take_counted` is in Activity only | Rewards never push (play spec); a push would show where you wrote a Take | `pbp102` |
 | 4 | A watch alert never says what the watch was for on a locked screen | A watch can be about something private | `pbp93` |
@@ -603,7 +606,7 @@ Each item is new against the plan. The review (`pbp14`) should check each.
 | 7 | Alert names differ between the catalogue and the tracking plan | Measures per type cannot be joined | `pbp96` |
 | 8 | X4's Wednesday arm needs the weekend window to start on Wednesday | The built window is Thursday only | `pbp105` |
 | 9 | Decision #43 and the never list disagree on streaks and countdowns | See part 4 | Question 1 for Nilay |
-| 10 | **A person never asked about personalisation is treated as a yes, and a withdrawal does not stop taste ranking.** The alert producers read a missing C-PER answer, and a missing `taste_profiles` row, as granted (`coalesce(..., true)` in `services/notify/src/producers.ts` and `producers/saved-place.ts`). So `new_near_you` and the visits path of `favourite_place_event` can reach someone who was never asked | Part 3 needs C-PER **granted** for any alert built from learned signals; a missing answer must read as no. The two producers are only half of it: the `taste_profiles.personalisation` column defaults to yes and `ranking.feed` reads that column only, so the Thursday ideas are taste-ranked for people never asked. Nothing sets the column to false on a "no" or a withdrawal either (`STATUS.md`: the 24-hour deletion is not built) | One owner, B37 (B25 and B14 help; prerequisite 2 in part 3), as a gate before the beta; `pbp14` to rate it |
+| 10 | **A person never asked about personalisation is treated as a yes, and a withdrawal does not stop taste ranking.** The alert producers read a missing C-PER answer, and a missing `taste_profiles` row, as granted (`coalesce(..., true)` in `services/notify/src/producers.ts` and `producers/saved-place.ts`). So `new_near_you` and the visits path of `favourite_place_event` can reach someone who was never asked | Part 3 needs C-PER **granted** for any alert built from learned signals; a missing answer must read as no. The two producers are only half of it: the `taste_profiles.personalisation` column defaults to yes and `ranking.feed` reads that column only, so the Thursday ideas are taste-ranked for people never asked. Nothing sets the column to false on a "no" or a withdrawal either (`STATUS.md`: the 24-hour deletion is not built) | Two owners (prerequisite 2 in part 3): `pex31` for the `ranking.feed` change and its test, and a row Nilay names (B37 if open) for the column default, the onboarding write and the 24-hour deletion. A gate before the beta; it opens when both are done; `pbp14` to rate it |
 | 10a | **C-NOT v2 does not exist, and no alert can reach anyone until it does.** Only C-NOT v1 is written (plan updates only). P17 in the record of processing still says "Plan updates" | Policy step 3 suppresses every alert without `c-not-2`; the rule for people who answered v1 is open | B37 (or a new `pbp` row) writes it; the advocate reviews it (repo #12, #21); questions 6 for Nilay and 6 to 8 for the advocate |
 | 10b | **The alert caps count plan messages as built.** An earlier draft said plan messages sit outside the alert caps; the code says otherwise | An alert is blocked by any message that day, or 5 messages in 7 days | `pbp99` if Nilay answers question 5 "alerts only"; rule 3 of "Which alert wins" |
 | 11 | **Two never-list checks have no test row.** "A refused consent is not asked again" and "every alert type has a switch" were tests in the addendum's honest-design row; the plan's `pbp12` kept only the banned words. **One case exists today:** `deal_alert` is queued by the saved-place run but marked `later`, so `settingsTypes()` leaves it off the settings screen and it has no switch of its own [B] | Without a test, a later change can bring either back unnoticed; the deal case needs a fix (show it in settings, or stop queuing it) | `pbp14` to rate it; suggest `pbp98` takes the switch test and the consent test |
@@ -635,6 +638,7 @@ Repo #21: the advocate reviews `docs/legal/` by mid-January. For this spec:
 6. C-NOT v2 wording: does the P17 purpose change ("Plan updates" to plan updates plus ideas and alerts we start) need anything more than the new wording, such as a new retention period or a recipients check?
 7. Is a person who said no to C-NOT v1 (a promise of plan updates only) treated as having said no to v2, or is v2 a new ask? Rule 9 of doc 07 and "a consent is asked once" point different ways.
 8. A person never asked about C-PER, a person who said no and a person who withdrew it later in Settings all read as no everywhere (prerequisite 2). A withdrawal stops taste ranking from the next request. Is deleting the stored profile within the 24 hours the Settings words promise enough, or must it be faster? Separately: must the Thursday ideas also say they are popular picks?
+9. Thursday ideas on WhatsApp need C-WAR v2 (the register has only v1) and C-MKT's final words (still with placeholders). Do both need your review before `pbp134` is released from hold, and does C-WAR v2 need to name ideas as well as plan reminders?
 
 ## The rows that build it
 

@@ -70,13 +70,17 @@ export type ButtonProps = {
   full?: boolean;
   onPhoto?: boolean;
   disabled?: boolean;
+  /** Work is running: the button stays its size and shows a spinner only after 300 ms (rule 2). */
+  loading?: boolean;
 };
 
-export function Button({ children, onClick, kind = "filled", size = "md", icon, full, onPhoto, disabled }: ButtonProps) {
+export function Button({ children, onClick, kind = "filled", size = "md", icon, full, onPhoto, disabled, loading }: ButtonProps) {
   const cls = ["btn", kind !== "filled" ? kind : "", size === "sm" ? "sm" : "", full ? "full" : "", onPhoto ? "on-photo" : ""].filter(Boolean).join(" ");
+  // Hidden by CSS for the first 300 ms; no hook, so the Button works in a server component.
+  const spin = !!loading;
   return (
-    <button type="button" className={cls} onClick={onClick} disabled={disabled}>
-      {icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
+    <button type="button" className={cls} onClick={loading ? undefined : onClick} disabled={disabled} aria-busy={loading || undefined}>
+      {spin ? <span className="spinner" aria-hidden /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
       <span className={size === "sm" ? "t-label" : "t-headline"}>{children}</span>
     </button>
   );
@@ -94,8 +98,9 @@ export function GlassButton({ icon, label, onClick, small }: { icon: IconName; l
 
 /** `pri` is Cobalt soft (new, buzz); `warning` is amber text on its soft fill (Unconfirmed, hours may be out of date). */
 export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly" | "pri" | "warning";
-export function Tag({ children, kind = "neutral", icon }: { children: string; kind?: TagKind; icon?: IconName }) {
-  return <span className={kind === "neutral" ? "tag" : `tag ${kind}`}>{icon ? <Icon name={icon} size={13} fill /> : null}{children}</span>;
+/** One tone, no icon: the only mark is the static dot of `live` (rule 6). `icon` is ignored; it stays in the type only so older callers compile. */
+export function Tag({ children, kind = "neutral" }: { children: string; kind?: TagKind; /** @deprecated ignored (rule 6) */ icon?: IconName }) {
+  return <span className={kind === "neutral" ? "tag" : `tag ${kind}`}>{children}</span>;
 }
 
 /* ---------------- photos ---------------- */

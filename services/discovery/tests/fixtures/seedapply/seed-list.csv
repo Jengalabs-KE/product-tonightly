@@ -1,0 +1,23 @@
+source_name,kind,site_url,feed_url,feed_type,found_on_url,robots_status,checked_on,switch,notes
+Fixture Ical One,organiser,https://ical-one.example,https://ical-one.example/calendar/?ical=1,ical,https://ical-one.example/,allowed,2026-12-03,off,events
+Fixture Ical Webcal,venue,https://ical-two.example,webcal://ical-two.example/events.ics,ical,https://ical-two.example/,allowed,2026-12-03,off,events; the feed address starts with webcal
+Fixture Rss One,media,https://rss-one.example,https://rss-one.example/feed/,rss,https://rss-one.example/,allowed,2026-12-03,off,press leads
+Fixture Atom One,media,https://atom-one.example,https://atom-one.example/atom.xml,atom,https://atom-one.example/,allowed,2026-12-03,off,press leads
+Fixture Markup One,venue,https://markup-one.example,https://markup-one.example/events,schema_org,https://markup-one.example/,allowed,2026-12-03,off,events with markup
+Fixture Markup Kicc,venue,https://kicc.co.ke,https://kicc.co.ke/kicc-events/,schema_org,https://kicc.co.ke/,allowed,2026-12-03,off,the same page as the hand-kept line of the markup list
+Fixture Sitemap One,venue,https://sitemap-one.example,https://sitemap-one.example/sitemap-events.xml,sitemap,https://sitemap-one.example/,allowed,2026-12-03,off,a sitemap
+Fixture Odd Type,venue,https://odd-type.example,https://odd-type.example/data.json,json,https://odd-type.example/,allowed,2026-12-03,off,a type nobody reads yet
+Fixture Disallowed,media,https://disallowed.example,https://disallowed.example/feed/,rss,https://disallowed.example/,disallowed,2026-12-03,off,robots.txt bars /feed/
+Fixture Another Host,media,https://other-host.example,https://feeds.other-host.example/feed/,rss,https://other-host.example/,not checked (another host),2026-12-03,off,the feed is on another host
+Fixture Social Page,organiser,https://www.instagram.com/some.organiser/,https://www.instagram.com/some.organiser/feed/,rss,,allowed,2026-12-03,off,a social platform
+Fixture Google Calendar,organiser,https://google-cal.example,https://calendar.google.com/calendar/ical/fixture/public/basic.ics,ical,,allowed,2026-12-03,off,a Google host
+Fixture Opted Out Domain,organiser,https://optedout.example,https://optedout.example/feed/,rss,https://optedout.example/,allowed,2026-12-03,off,the domain is on the opt-out list
+Fixture Opted Out Url,organiser,https://blocked-url.example,https://blocked-url.example/feeds/one.ics,ical,https://blocked-url.example/,allowed,2026-12-03,off,the address is on the opt-out list
+Fixture Held Ticket Host,organiser,https://www.ticketsasa.com,https://www.ticketsasa.com/events/feed/,rss,https://www.ticketsasa.com/,allowed,2026-12-03,off,a ticket site that is switched off
+Fixture Held Ticket Host Feed Only,organiser,https://held-feed.example,https://mookh.com/events/feed.ics,ical,https://held-feed.example/,allowed,2026-12-03,off,only the feed is on a held host
+Fixture No Parser Site,organiser,https://www.eventbrite.com/o/fixture-1,https://www.eventbrite.com/o/fixture-1/feed/,rss,,allowed,2026-12-03,off,a site we never read
+Fixture No Feed Address,venue,https://no-feed.example,,none,https://no-feed.example/,allowed,2026-12-03,off,
+Fixture Ftp Address,venue,https://ftp.example,ftp://ftp.example/feed.xml,rss,https://ftp.example/,allowed,2026-12-03,off,not a web address
+Fixture Rss One Again,media,https://www.RSS-One.example,https://WWW.Rss-One.example/feed,rss,https://rss-one.example/,allowed,2026-12-03,off,the same address as Fixture Rss One in another spelling
+Fixture Rss Fragment,media,https://frag.example,https://frag.example/feed/#top,rss,https://frag.example/,allowed,2026-12-03,off,an address with a fragment
+Fixture Rss Fragment Again,media,https://frag.example,https://frag.example/feed#other,rss,https://frag.example/,allowed,2026-12-03,off,the same address with another fragment

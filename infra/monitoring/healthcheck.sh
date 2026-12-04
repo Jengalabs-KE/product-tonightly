@@ -65,6 +65,7 @@ TAKEDOWN_WARN_HOURS=${TAKEDOWN_WARN_HOURS:-6}          # open takedown due withi
 DISK_WARN_PCT=${DISK_WARN_PCT:-80}
 DISK_FAIL_PCT=${DISK_FAIL_PCT:-90}
 BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
+BACKUP_FRESH_MINUTES=${BACKUP_FRESH_MINUTES:-10}       # a dump written in the last N minutes may still be being written: not judged unreadable
 DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
 ALERT_REPEAT_MINUTES=${ALERT_REPEAT_MINUTES:-60}
 SKIP_WARN_RUNS=${SKIP_WARN_RUNS:-6}                    # a check that is SKIP this many runs in a row becomes a WARN (6 runs = 30 min at */5)
@@ -124,13 +125,34 @@ src_backup_age_cmd() { # newest .dump in the deploy folder or the nightly folder
   # start, so a dump cut off at 85% still passes it. A file already proved readable (same name, size, time) is not read again.
   local sig; sig="$f $(stat -c '%s %Y' "$f")"
   if [ -f "$STATE_DIR/backup-verified" ] && [ "$(cat "$STATE_DIR/backup-verified")" = "$sig" ]; then echo "$h"; return 0; fi
-  if $PG_PREFIX pg_restore -f /dev/null <"$f" >/dev/null 2>&1; then
+  local elog rc=0; elog=$(mktemp)
+  $PG_PREFIX pg_restore -f /dev/null <"$f" >/dev/null 2>"$elog" || rc=$?
+  if [ "$rc" = 0 ]; then
+    rm -f "$elog"
     { [ "$ALERT" = 1 ] && mkdir -p "$STATE_DIR" && printf '%s' "$sig" >"$STATE_DIR/backup-verified"; } 2>/dev/null || true
     echo "$h"
-  else echo "unreadable $h"; fi
+  elif ! grep -Eq '^pg_restore: ' "$elog"; then
+    # pg_restore did not start (container down, docker exec refused) and printed nothing of its own: we could not check, so no verdict.
+    # Any line from pg_restore itself (cut off, "could not uncompress data", "possibly corrupt archive", another language) means it ran
+    # and found the file damaged.
+    rm -f "$elog"; echo "unchecked $h"
+  elif [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt $(( BACKUP_FRESH_MINUTES * 60 )) ]; then
+    # Written a moment ago: it may still be being written. Not judged, not cached as verified.
+    rm -f "$elog"; echo "unchecked $h"
+  else rm -f "$elog"; echo "unreadable $h"; fi
 }
 src_backup_age() { src backup.age_hours src_backup_age_cmd; }
-src_drill_age() { src drill.age_days bash -c "f='$BACKUPS/drill-log.tsv'; [ -f \"\$f\" ] || { echo none; exit 0; }; last=\$(tail -n 1 \"\$f\" | cut -f2); [ \"\$last\" = FAIL ] && { echo failed; exit 0; }; [ \"\$last\" = NOTRUN ] && { echo notrun; exit 0; }; ts=\$(awk -F'\t' '\$2==\"PASS\" {t=\$1} END {print t}' \"\$f\"); [ -n \"\$ts\" ] && echo \$(( (\$(date +%s) - \$(date -u -d \"\$ts\" +%s)) / 86400 )) || echo none"; }
+src_drill_age_cmd() { # "<days since the last PASS>", "failed [<time of the latest FAIL line>]", "notrun" or "none"
+  local f="$BACKUPS/drill-log.tsv" r kind ts
+  [ -f "$f" ] || { echo none; return 0; }
+  # The state comes from the latest PASS or FAIL line (file order = time order). NOTRUN lines never hide a FAIL.
+  r=$(awk -F'\t' '$2=="PASS" {p=NR; t=$1} $2=="FAIL" {fl=NR; ft=$1} $2=="NOTRUN" {n=NR}
+    END { if (fl > p) print "failed " ft; else if (!p) print (n ? "notrun" : "none"); else if (n > p) print "notrun"; else print "pass " t }' "$f")
+  read -r kind ts <<<"$r"
+  if [ "$kind" = pass ]; then date -u -d "$ts" +%s >/dev/null 2>&1 && echo $(( ($(date +%s) - $(date -u -d "$ts" +%s)) / 86400 )) || echo none
+  else echo "${kind:-none}"; fi
+}
+src_drill_age() { src drill.age_days src_drill_age_cmd; }
 # The URL is a secret: it goes in on stdin as a curl config, so it never shows in the process list.
 src_heartbeat_ping() { printf 'url = "%s"\n' "$(sed 's/[\\"]/\\&/g' <<<"$HEARTBEAT_PING_URL")" | curl -K - -fsS --max-time 8 -o /dev/null; }
 
@@ -146,8 +168,8 @@ CHECKS=(
  "takedowns|public.takedown_requests open past due_at (the 24-hour promise)|FAIL if any is overdue, WARN if one is due within ${TAKEDOWN_WARN_HOURS}h"
  "budget|public.budget_days breaker for today (Nairobi)|WARN at warn_70, FAIL if tripped"
  "disk|df of the repo folder and of Docker's data folder (docker info)|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
- "backup|age of the newest dump in infra/staging/backups or backups/nightly, and a full read of it with pg_restore (cut-off check)|WARN if older than ${BACKUP_MAX_AGE_HOURS}h, none, or not a readable archive"
- "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|FAIL if the latest drill failed, WARN if it could not run (NOTRUN) or the last PASS is older than ${DRILL_MAX_AGE_DAYS} days or none"
+ "backup|age of the newest dump in infra/staging/backups or backups/nightly, and a full read of it with pg_restore (cut-off check)|WARN if older than ${BACKUP_MAX_AGE_HOURS}h or none; FAIL if pg_restore says the archive is not readable (cut off); SKIP if pg_restore could not run or the dump is under ${BACKUP_FRESH_MINUTES} min old and unreadable"
+ "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|state from the latest PASS or FAIL line: FAIL if that is a FAIL. WARN if a NOTRUN is newer than the last PASS (and no FAIL came after it), if only NOTRUN lines exist, if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days, or none"
 )
 
 if [ "$DRY" = 1 ]; then
@@ -238,17 +260,18 @@ else add disk SKIP "could not read df"; fi
 
 bk=$(src_backup_age 2>/dev/null || echo none)
 if [[ "$bk" =~ ^unreadable\ ([0-9]+)$ ]]; then add backup FAIL "the newest dump (${BASH_REMATCH[1]}h old) is not a readable archive (pg_restore could not read it all): it may be cut off"
+elif [[ "$bk" =~ ^unchecked\ ([0-9]+)$ ]]; then add backup SKIP "could not check the newest dump (${BASH_REMATCH[1]}h old): pg_restore did not run, or the dump is still being written"
 elif num "$bk"; then
   if [ "$bk" -gt "$BACKUP_MAX_AGE_HOURS" ]; then add backup WARN "newest dump is ${bk}h old (limit ${BACKUP_MAX_AGE_HOURS}h)"
   else add backup OK "newest dump is ${bk}h old"; fi
-else add backup WARN "no dump found in infra/staging/backups"; fi
+else add backup WARN "no dump found in infra/staging/backups or infra/staging/backups/nightly"; fi
 
 dr=$(src_drill_age 2>/dev/null || echo none)
 if num "$dr"; then
   if [ "$dr" -gt "$DRILL_MAX_AGE_DAYS" ]; then add drill WARN "last passing restore drill ${dr} days ago (limit ${DRILL_MAX_AGE_DAYS})"
   else add drill OK "last passing restore drill ${dr} days ago"; fi
 elif [ "$dr" = notrun ]; then add drill WARN "the latest restore drill could not start (see the last line of infra/staging/backups/drill-log.tsv); run it by hand once the stack is up"
-elif [ "$dr" = failed ]; then add drill FAIL "the latest restore drill FAILED: read the last line of infra/staging/backups/drill-log.tsv"
+elif [ "${dr%% *}" = failed ]; then add drill FAIL "the restore drill${dr#failed} FAILED: run grep FAIL infra/staging/backups/drill-log.tsv | tail -1"
 else add drill WARN "no passing restore drill on record"; fi
 
 # A check that can not look (SKIP) never alerts by itself. If it stays SKIP for SKIP_WARN_RUNS runs in a row, it becomes a WARN, so a broken check does not hide forever.

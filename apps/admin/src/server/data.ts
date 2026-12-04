@@ -322,24 +322,26 @@ export async function takedownDetail(staff: Staff, id: string) {
   if (!t) return null;
   const targets = Array.isArray(t.targets) ? (t.targets as unknown[]) : [];
   const objs = targets.filter((x): x is { table: string; id: string } => !!x && typeof x === "object");
-  const [places, events, rule, optouts] = await Promise.all([
+  const [places, events, activities, rule, optouts] = await Promise.all([
     objs.some((o) => o.table === "places") ? c.from("places").select(COLUMNS.places_brief).in("id", objs.filter((o) => o.table === "places").map((o) => o.id)).then((r) => rows(r, "places")) : Promise.resolve([]),
     objs.some((o) => o.table === "events") ? c.from("events").select(COLUMNS.events_brief).in("id", objs.filter((o) => o.table === "events").map((o) => o.id)).then((r) => rows(r, "events")) : Promise.resolve([]),
+    objs.some((o) => o.table === "activities") ? c.from("activities").select(COLUMNS.activities_brief).in("id", objs.filter((o) => o.table === "activities").map((o) => o.id)).then((r) => rows(r, "activities")) : Promise.resolve([]),
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  return { t, targets, places, events, rule, optouts };
+  return { t, targets, places, events, activities, rule, optouts };
 }
 
-export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[] }> {
+export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
   const term = q.trim().replace(/[%_,()]/g, " ");
-  if (term.length < 2) return { places: [], events: [] };
+  if (term.length < 2) return { places: [], events: [], activities: [] };
   const c = db(staff);
-  const [places, events] = await Promise.all([
+  const [places, events, activities] = await Promise.all([
     c.from("places").select(COLUMNS.places_brief).ilike("name", `%${term}%`).limit(15).then((r) => rows(r, "places")),
     c.from("events").select(COLUMNS.events_brief).ilike("title", `%${term}%`).order("starts_at", { ascending: false }).limit(15).then((r) => rows(r, "events")),
+    c.from("activities").select(COLUMNS.activities_brief).ilike("title", `%${term}%`).limit(15).then((r) => rows(r, "activities")),
   ]);
-  return { places, events };
+  return { places, events, activities };
 }
 
 // X7 Agents ---------------------------------------------------------------------------------------

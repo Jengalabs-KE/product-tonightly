@@ -176,19 +176,33 @@ export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtit
   );
 }
 
-export function EmptyState({ title, body, action, onAction, icon, compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
+/** A 64 px quiet disc with one neutral glyph (a moon when none is given), a title, one line, one button. No art. */
+export function EmptyState({ title, body, action, onAction, icon = "moon-stars", compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
   return (
     <div className={compact ? "empty compact" : "empty"}>
-      {icon ? <span className="c-muted"><Icon name={icon} size={36} /></span> : null}
+      {!compact ? <span className="disc" aria-hidden><Icon name={icon} size={28} /></span> : null}
       <Text variant={compact ? "headline" : "title-3"} as="h3">{title}</Text>
-      {body ? <Text variant="body" color="muted" as="p">{body}</Text> : null}
+      {body ? <Text variant="body" color="2" as="p">{body}</Text> : null}
       {action && onAction ? <div style={{ marginTop: 8 }}><Button onClick={onAction}>{action}</Button></div> : null}
     </div>
   );
 }
 
-export function LoadingState({ label = "Loading" }: { label?: string }) {
-  return <div className="loading" role="progressbar" aria-label={label} aria-busy="true"><span className="spinner" aria-hidden /></div>;
+/** Static skeleton rows in the shape of a list (rule 3: no spinner for a page, nothing loops). */
+export function LoadingState({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div className="loading-rows" role="progressbar" aria-label={label} aria-busy="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="row" key={i}>
+          <Skeleton width={48} height={48} radius={12} />
+          <div className="lines">
+            <Skeleton width="70%" height={14} radius={7} />
+            <Skeleton width="45%" height={12} radius={6} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /* ---------------- shelf ---------------- */

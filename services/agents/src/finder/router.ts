@@ -32,7 +32,13 @@ import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUs
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, openIn, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, rulesAreSure, type RuleVocabulary } from './rules.js';
+
+/** Who reads an Ask first (plan decision 41). */
+export type UnderstandOrder = 'rules_first' | 'model_first';
+
+/** Decision 41, option (a), recommended at the planning seat on 4 Dec 2026. Change it here, or pass `understand` to the Finder. */
+export const DEFAULT_UNDERSTAND_ORDER: UnderstandOrder = 'rules_first';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -48,6 +54,12 @@ export interface FinderDeps {
   breaker?: BudgetPort;
   /** Areas and tags for reading an Ask without a model. Defaults to the built-in Nairobi list. */
   vocabulary?: RuleVocabulary;
+  /**
+   * The order of the understand step (decision 41). `rules_first` (the default): the rules read the
+   * Ask when they are sure, and the model is asked only when they are not. `model_first`: the model
+   * reads every Ask and the rules only fill in when it cannot. This is the one place to change it.
+   */
+  understand?: UnderstandOrder;
   /** Area and its neighbours for "near X". Defaults to the fixture list; the API passes the city's areas. */
   nearAreas?: (area: string) => string[];
   /** False when web search or the page reader is switched off: level 2 never runs. */
@@ -145,6 +157,7 @@ export class Finder {
   private readonly est: StepEstimates;
   private readonly tz: CityTime;
   private readonly vocab: RuleVocabulary;
+  private readonly order: UnderstandOrder;
   private readonly near: (area: string) => string[];
   private readonly classifyCache: TtlCache<StructuredQuery>;
   private readonly answerCache: TtlCache<FinderAnswer>;
@@ -158,6 +171,7 @@ export class Finder {
     this.quota = d.quota ?? new UserQuota(d.clock, this.tz, this.limits);
     this.breaker = d.breaker ?? new BudgetBreaker(d.clock, this.tz, { tier_s: 25, search: 25, pages: 25, social: 10 });
     this.vocab = d.vocabulary ?? DEFAULT_VOCABULARY;
+    this.order = d.understand ?? DEFAULT_UNDERSTAND_ORDER;
     this.near = d.nearAreas ?? areaWithNeighbours;
     this.classifyCache = new TtlCache(d.clock);
     this.answerCache = new TtlCache(d.clock);
@@ -196,9 +210,28 @@ export class Finder {
 
     const notes = new NoteList();
 
-    // 1. Understand: a follow-up chip in code, the parse cache, the model (if its breaker allows), or rules.
+    // 1. Understand (decision 41, order (a)): a follow-up chip in code; the rules when they are sure;
+    //    the parse cache; the model (if its breaker allows); the rules again as the fallback.
+    //    `understand: 'model_first'` skips the rules-when-sure rung and keeps the older order.
     let query: StructuredQuery | undefined = opts.previous ? refine(opts.previous, text) : undefined;
     if (query) parsedBy = 'rules';
+    // The rules' reading of the Ask, made once. `fallback` is true only when the rules answer because
+    // the model could not: that answer is worse than usual, so it is noted and never cached.
+    let rulesRead: StructuredQuery | undefined;
+    let fallback = false;
+    if (!query && this.order === 'rules_first' && !opts.rulesOnly) {
+      rulesRead = ruleParse(text, this.vocab);
+      const verdict = rulesAreSure(text, rulesRead, ruleTopic(text, rulesRead), this.vocab);
+      if (verdict.sure && verdict.reading === 'off_topic') {
+        parsed = { ...rulesRead, topic: 'off_topic' };
+        parsedBy = 'rules';
+        return done({ ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
+      }
+      if (verdict.sure) {
+        query = rulesRead;
+        parsedBy = 'rules';
+      }
+    }
     if (!query) {
       const cachedParse = this.classifyCache.get(classifyKey(text));
       if (cachedParse) {
@@ -226,7 +259,7 @@ export class Finder {
         audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.breaker', detail: { service: 'tier_s', step: 'classify', why: step.why } });
       }
       if (!query) {
-        const r = ruleParse(text, this.vocab);
+        const r = rulesRead ?? ruleParse(text, this.vocab);
         if (ruleTopic(text, r) === 'off_topic') {
           parsed = { ...r, topic: 'off_topic' };
           parsedBy = 'rules';
@@ -237,6 +270,7 @@ export class Finder {
         }
         query = r;
         parsedBy = 'rules';
+        fallback = true;
         notes.add(COPY.rulesOnly);
       }
     }
@@ -414,7 +448,8 @@ export class Finder {
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
     // Answers built while a breaker or the model was down are not cached: they are worse than usual.
-    if (parsedBy !== 'rules' || opts.previous) this.answerCache.set(cacheKey, answer, ttl);
+    // An Ask the rules were sure of is a normal answer and is cached like any other (a live search is paid for once).
+    if (!fallback || opts.previous) this.answerCache.set(cacheKey, answer, ttl);
     return done(answer);
   }
 

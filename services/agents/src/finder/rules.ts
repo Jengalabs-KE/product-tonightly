@@ -16,6 +16,7 @@ import { NAIROBI_AREAS } from '../fixtures/areas.js';
 import type { Category, Diet, ThingKind } from '../types.js';
 import { WEEKDAYS } from '../util/clock.js';
 import { EXPLORE_KINDS, type ExploreKind } from './explore.js';
+import type { RuleTopic } from './level1.js';
 import type { AskFilters, Intent, StructuredQuery, When } from './query.js';
 
 export interface TagWord {
@@ -137,13 +138,14 @@ export function budgetFromText(text: string): number | undefined {
   return undefined;
 }
 
+const AGE_PATTERNS: RegExp[] = [
+  /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka|(?:my|our) (?:son|daughter|kid|child|brother|sister|cousin) is|aged?)\s+(1[0-7]|[5-9])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i,
+  /\b(1[0-7]|[5-9])[ -]?(?:years?[ -]?old|yrs?[ -]?old|y\/o|yo)\b/i,
+];
+
 /** "I'm 17", "we are 16", "nina miaka 17": an age under 18 typed into the Ask. */
 export function ageFromText(text: string): number | undefined {
-  const patterns = [
-    /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka|(?:my|our) (?:son|daughter|kid|child|brother|sister|cousin) is|aged?)\s+(1[0-7]|[5-9])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i,
-    /\b(1[0-7]|[5-9])[ -]?(?:years?[ -]?old|yrs?[ -]?old|y\/o|yo)\b/i,
-  ];
-  const ages = patterns.map((re) => re.exec(text)?.[1]).filter((x): x is string => !!x).map(Number);
+  const ages = AGE_PATTERNS.map((re) => re.exec(text)?.[1]).filter((x): x is string => !!x).map(Number);
   return ages.length ? Math.min(...ages) : undefined;
 }
 
@@ -284,14 +286,18 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 const NUMBER_WORD = Object.keys(NUMBER_WORDS).join('|');
 
+const PARTY_DIGITS: RegExp[] = [/\b(?:for|group of|table for|we are|tuko|watu)\s+(\d{1,3})\b/i, /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i];
+const PARTY_WORDS: RegExp[] = [
+  new RegExp(`\\b(${NUMBER_WORD})\\s+(?:of us|people|guests|pax|friends|adults)\\b`, 'i'),
+  new RegExp(`\\b(?:table for|group of|party of|we are|we're|tuko|sisi|watu|tukiwa)\\s+(${NUMBER_WORD})\\b`, 'i'),
+];
+
 function partySizeFromText(text: string): number | undefined {
-  const m = /\b(?:for|group of|table for|we are|tuko|watu)\s+(\d{1,3})\b/i.exec(text) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
+  const m = PARTY_DIGITS[0]!.exec(text) ?? PARTY_DIGITS[1]!.exec(text);
   const n = m ? Number(m[1]) : NaN;
   if (Number.isInteger(n) && n > 0 && n <= 500) return n;
   // "four of us", "table for six", "tuko wanne", "sisi watano".
-  const w =
-    new RegExp(`\\b(${NUMBER_WORD})\\s+(?:of us|people|guests|pax|friends|adults)\\b`, 'i').exec(text) ??
-    new RegExp(`\\b(?:table for|group of|party of|we are|we're|tuko|sisi|watu|tukiwa)\\s+(${NUMBER_WORD})\\b`, 'i').exec(text);
+  const w = PARTY_WORDS[0]!.exec(text) ?? PARTY_WORDS[1]!.exec(text);
   return w ? NUMBER_WORDS[w[1]!.toLowerCase()] : undefined;
 }
 
@@ -530,3 +536,135 @@ export function searchable(q: StructuredQuery): boolean {
     Object.keys(q.filters ?? {}).length > 0
   );
 }
+
+// ---------- Are the rules sure? (plan row pbp74, decision 41) ----------
+
+/**
+ * Why the rules are not sure, in the order the checks run. A plain label, never the person's words,
+ * so it can be counted and logged.
+ */
+export type NotSureWhy = 'off_topic_with_place_or_day' | 'nothing_to_search' | 'too_long' | 'too_many_tags' | 'unread_words';
+
+export type SureVerdict = { sure: true; reading: 'search' | 'off_topic' } | { sure: false; why: NotSureWhy };
+
+/** Words that carry no meaning of their own in an Ask: English, Swahili and Sheng. None is a limit, a name or a negation. */
+export const SURE_FILLERS: readonly string[] = [
+  // English
+  'a', 'an', 'the', 'and', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with', 'near', 'nearby', 'around', 'by', 'about',
+  'me', 'my', 'us', 'our', 'we', 'i', 'you', 'your', 'please', 'pls', 'any', 'some', 'good', 'best', 'top',
+  'spots', 'spot', 'places', 'place', 'options', 'ideas', 'idea', 'find', 'get', 'looking', 'look', 'want', 'need', 'like',
+  'where', 'what', 'whats', 'which', 'can', 'could', 'would', 'do', 'is', 'are', 'be', 'there', 'here', 'have', 'has',
+  'show', 'shows', 'live', 'open', 'this', 'each', 'per', 'person', 'head', 'all', 'ok', 'okay', 'hi', 'hey', 'nairobi',
+  // Swahili and Sheng
+  'nataka', 'tunataka', 'tunatafuta', 'naweza', 'niko', 'na', 'mood', 'ya', 'wa', 'za', 'cha', 'kwa', 'kuna', 'rada',
+  'wapi', 'pata', 'karibu', 'hii', 'huu', 'hapa', 'ni',
+];
+
+/** Day and time words the rules read into a `when` (see `whenFromText` and `partOfDayFromText`). */
+export const SURE_WHEN_WORDS: readonly string[] = [
+  'right now', 'now', 'sasa hivi', 'saa hii', 'saa hizi', 'sahii', 'sai',
+  'tonight', 'leo usiku', 'usiku wa leo', 'usiku huu', 'tonite', '2nyt', 'leo night',
+  'kesho kutwa', 'keshokutwa', 'tomorrow', 'kesho', 'tmrw', 'tomoro',
+  'this weekend', 'long weekend', 'weekend', 'wikendi', 'weekendi', 'wiikend', 'mwishoni mwa wiki', 'mwisho wa wiki',
+  'next week', 'wiki ijayo', 'today', 'leo',
+  ...WEEKDAYS,
+  ...SW_WEEKDAYS.map(([w]) => w),
+  ...SHORT_WEEKDAYS.map(([w]) => w),
+  'late night', 'late-night', 'after midnight', 'after hours', 'usiku sana', 'usiku wa manane', 'manane', 'late', 'leit',
+  'sundowner', 'sundowners', 'sunset', 'machweo', 'jua likizama', 'jua ikizama', 'magharibi',
+  'jioni', 'evening', 'night', 'nite', 'usiku', 'asubuhi', 'morning', 'mapema',
+  'daytime', 'day time', 'during the day', 'in the day', 'by day', 'mchana kutwa', 'wakati wa mchana', 'mchana', 'afternoon', 'alasiri', 'arvo',
+];
+
+const CATEGORY_WORDS: Record<string, RegExp> = {
+  drinks: /\b(bar|drinks?|pub|beer|wine|pombe|bia|vinywaji|kunywa|mtungi)\b/gi,
+  nightlife: /\b(club|clubbing|night out|nightlife|klabu|kilabu|disco)\b/gi,
+  food: /\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/gi,
+};
+
+/** Longest first, so "nyama choma" goes before "nyama". Matches whole words only. */
+function wordsRegex(words: readonly string[]): RegExp | undefined {
+  const parts = [...new Set(words.map((w) => w.toLowerCase().trim()).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return parts.length ? new RegExp(`(?<![a-z0-9])(?:${parts.join('|')})(?![a-z0-9])`, 'gi') : undefined;
+}
+
+function globally(re: RegExp): RegExp {
+  return new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+}
+
+/** Longest Ask the rules will call sure. A long Ask has more in it than the rules can see. */
+const SURE_MAX_WORDS = 24;
+const SURE_MAX_TAGS = 4;
+
+/**
+ * **Are the rules sure?** The one function that decides whether the finder may skip the model
+ * (decision 41, order (a): rules first, the model only when the rules are not sure).
+ *
+ * The rules are sure when they have read every word of the Ask:
+ * - the Ask is plainly off-topic by a refusal pattern (`topic`), or
+ * - the rules found something to search on (a tag, a category, a kind of thing), and
+ * - every other word is one they read (an area, a day, a diet, an allergy, a budget, a party size, a
+ *   filter) or a plain filler word. A word nobody read ("craft", "romantic", "Skyline", "month"),
+ *   a number nobody read, a negation or a limit the rules could not type, makes them not sure.
+ *
+ * Not sure means: ask the model. A vague Ask, an Ask that names a place or a thing the rules have no
+ * word for, and an off-topic Ask with no refusal pattern all go to the model. Safe for the hard
+ * limits: a limit typed into the Ask is applied in code whoever read the Ask (`withTypedLimits`), and
+ * a limit word the rules cannot read leaves an unread word behind, so the model reads it too.
+ *
+ * `topic` is the answer of `ruleTopic` (level1.ts). It is passed in, not called here, so this file
+ * does not import level1.ts at run time.
+ */
+export function rulesAreSure(text: string, parsed: StructuredQuery, topic: RuleTopic, vocab: RuleVocabulary = DEFAULT_VOCABULARY): SureVerdict {
+  if (topic === 'off_topic') {
+    // A refusal is the one answer a person sees as a wall, so the rules refuse alone only when the Ask
+    // names no place and no day ("write me a poem"). "Poems night in Westlands" goes to the model.
+    return parsed.area || parsed.when ? { sure: false, why: 'off_topic_with_place_or_day' } : { sure: true, reading: 'off_topic' };
+  }
+  const hasWhat = parsed.tags.some((t) => !SOFT_TAGS.includes(t)) || parsed.categories.length > 0 || (parsed.kinds?.length ?? 0) > 0 || (parsed.thingKinds?.length ?? 0) > 0;
+  if (!hasWhat || parsed.venueName || parsed.clarify) return { sure: false, why: 'nothing_to_search' };
+  if (text.trim().split(/\s+/).length > SURE_MAX_WORDS) return { sure: false, why: 'too_long' };
+  if (parsed.tags.length > SURE_MAX_TAGS) return { sure: false, why: 'too_many_tags' };
+
+  // Take out, one by one, everything the rules read. What is left must be filler words only.
+  let t = withoutLimitPhrases(text).toLowerCase();
+  const strip = (re: RegExp | undefined) => {
+    if (re) t = t.replace(re, ' ');
+  };
+  for (const [, re] of DIET_WORDS) strip(globally(re));
+  if (budgetFromText(text) !== undefined) for (const re of [BUDGET_SURE, BUDGET_CUED, BUDGET_TRAILING]) strip(globally(re));
+  if (ageFromText(text) !== undefined) for (const re of AGE_PATTERNS) strip(globally(re));
+  if (parsed.partySize !== undefined) {
+    for (const re of [...PARTY_DIGITS, ...PARTY_WORDS]) strip(globally(re));
+    // "4 people" loses its "4" to "for 4" first; the word that counted the group goes with it.
+    strip(/(?<![a-z])(?:people|persons?|pax|guests|friends|adults|of us|watu)(?![a-z])/gi);
+  }
+
+  strip(wordsRegex(vocab.tags.filter((tw) => parsed.tags.includes(tw.tag)).flatMap((tw) => tw.words)));
+  if (parsed.area) {
+    const area = parsed.area;
+    strip(wordsRegex([area, ...Object.entries(AREA_ALIASES).filter(([, name]) => name === area).map(([alias]) => alias)]));
+  }
+  strip(wordsRegex(THING_WORDS.filter((tw) => parsed.tags.includes(tw.tag)).flatMap((tw) => tw.words)));
+  for (const [category, re] of Object.entries(CATEGORY_WORDS)) if (parsed.categories.includes(category as Category)) strip(re);
+
+  if (parsed.filters?.kids) strip(globally(KIDS));
+  if (parsed.filters?.setting === 'outdoor') strip(globally(OUTDOOR));
+  if (parsed.filters?.setting === 'indoor') strip(globally(INDOOR));
+  if (parsed.filters?.free) strip(globally(FREE));
+  if (parsed.tags.includes('date_idea')) strip(globally(DATE_IDEA));
+  if (parsed.nearMe) strip(globally(NEAR_ME));
+  if (parsed.kinds?.length) for (const re of [SOMETHING_TO_DO, WHATS_ON, EVENTS_WORD]) strip(globally(re));
+  if (parsed.when) strip(wordsRegex(SURE_WHEN_WORDS));
+
+  const left = t
+    .replace(/['’]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .filter((w) => !SURE_FILLER_SET.has(w));
+  return left.length === 0 ? { sure: true, reading: 'search' } : { sure: false, why: 'unread_words' };
+}
+
+const SURE_FILLER_SET: ReadonlySet<string> = new Set(SURE_FILLERS);

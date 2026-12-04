@@ -2,6 +2,9 @@
  * The finder's answers when an Ask goes through `find_things`, on the made-up fixtures and by rules
  * alone (the model here only counts its calls). Thursday 3 Dec 2026, 14:00 in Nairobi unless a test
  * says otherwise.
+ *
+ * Asks the rules are sure of never reach the model (decision 41, rules first). The tests that need a
+ * model's parse of such an Ask pin the older order with `understand: 'model_first'`.
  */
 import { describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/log.js';
@@ -38,7 +41,7 @@ const SATURDAY_READ_BY_MODEL = { [classifyKey(SATURDAY)]: { reply: { topic: 'goi
 
 /**
  * A finder on the fixtures. `change` lets a test alter the reply `find_things` gives. With `recorded`
- * the Ask is read by a recorded model reply (answers read by rules alone are never cached).
+ * the Ask is read by a recorded model reply (the order is pinned to model first for those tests).
  */
 function setup(now = THURSDAY_2PM, change?: (reply: ExploreReply, request: ExploreRequest) => ExploreReply, recorded?: Record<string, { reply: Record<string, unknown> }>) {
   const clock = new ManualClock(now);
@@ -59,7 +62,7 @@ function setup(now = THURSDAY_2PM, change?: (reply: ExploreReply, request: Explo
   tools.things = things as never;
   const model = recorded ? new FixtureProvider(recorded) : new CountingModel();
   const audit = new AuditLog(clock);
-  const finder = new Finder({ model, tools, clock, ids, audit, liveWeb: false });
+  const finder = new Finder({ model, tools, clock, ids, audit, liveWeb: false, understand: recorded ? 'model_first' : undefined });
   const ask = (text: string, opts: { planId?: string; userId?: string } = {}) => finder.ask(user(opts.userId), text, { rulesOnly: !recorded, planId: opts.planId });
   return { ask, sent, replies, model, audit };
 }

@@ -150,20 +150,36 @@ describe('Ask level 1 with no model key', () => {
     expect(reserves).toBe(0);
     expect(breaker.spentToday('tier_s')).toBe(0);
     expect(await finder.quota.monthSpentUsd('u1')).toBe(0);
-    // With the model switched on the same Ask books its worst case first (it then falls back to the rules: no recording).
+    // An Ask the rules are sure of books nothing even with the model switched on (rules first, decision 41).
     await finder.ask(user('u2'), 'pizza in Kileleshwa');
+    expect(reserves).toBe(0);
+    // An Ask the rules are not sure of ("romantic" has no reading) books the model's worst case first
+    // (it then falls back to the rules: no recording).
+    await finder.ask(user('u3'), 'romantic pizza in Kileleshwa');
     expect(reserves).toBe(1);
   });
 
-  it('with a model recording present and rulesOnly off, the same call uses the model (no code change)', async () => {
+  it('with a model recording present and rulesOnly off, an Ask the rules are not sure of uses the model (no code change)', async () => {
+    const { finder, model } = setup({
+      [classifyKey('romantic rooftop for 6 tonight in Westlands')]: {
+        reply: { topic: 'going_out', intent: 'venue', categories: ['drinks'], tags: ['rooftop', 'romantic'], area: 'Westlands', when: { kind: 'tonight' }, partySize: 6 },
+      },
+    });
+    const a = await finder.ask(user(), 'romantic rooftop for 6 tonight in Westlands');
+    expect(a.meta?.parsedBy).toBe('model');
+    expect(model.calls).toHaveLength(1);
+    expect(a.kind === 'options' && a.options.some((o) => o.refId === 'pl_034')).toBe(true);
+  });
+
+  it('with a model recording present and rulesOnly off, an Ask the rules are sure of never reaches the model', async () => {
     const { finder, model } = setup({
       [classifyKey('rooftop for 6 tonight in Westlands')]: {
         reply: { topic: 'going_out', intent: 'venue', categories: ['drinks'], tags: ['rooftop'], area: 'Westlands', when: { kind: 'tonight' }, partySize: 6 },
       },
     });
     const a = await finder.ask(user(), 'rooftop for 6 tonight in Westlands');
-    expect(a.meta?.parsedBy).toBe('model');
-    expect(model.calls).toHaveLength(1);
+    expect(a.meta?.parsedBy).toBe('rules');
+    expect(model.calls).toHaveLength(0);
     expect(a.kind === 'options' && a.options.some((o) => o.refId === 'pl_034')).toBe(true);
   });
 

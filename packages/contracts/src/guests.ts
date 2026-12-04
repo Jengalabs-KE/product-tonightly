@@ -20,6 +20,10 @@ import type { RouteDef } from "./routes";
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
  *    that is still active; an out guest can vote In only (it brings them back);
+ *  - a guest's Can't (open vote only; one per guest per plan): flags the place for the organiser
+ *    ("A guest can't do this one", Keep or Remove) and never removes it. 409 conflict in Simple
+ *    mode, when the guest is not in, or on a second Can't; 409 plan_closed once decided. The
+ *    reason is never stored;
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
  *    "in" again keeps no old pick;
@@ -93,6 +97,8 @@ export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
+/** A light guest's one Can't. It flags the place for the organiser and never removes it. `reason` is never stored. */
+export const GuestCantBody = z.strictObject({ pitchId: z.uuid(), reason: z.string().trim().max(200).optional() });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
 
 export const GuestClaimBody = z.strictObject({ chipId: z.uuid() });
@@ -130,6 +136,9 @@ export const guestRoutes = {
     body: GuestJoinBody, response: GuestJoinResult, status: 201, summary: "Join as a light guest: returns the guest token (shown once) and the card." }),
   voteGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/vote", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
+  cantGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/cant", access: "public", limit: "vote", params: GuestLinkParams,
+    body: GuestCantBody, response: GuestCard, status: 200,
+    summary: "A guest's one Can't on an option (header x-guest-token). It flags the place for the organiser; it never removes it." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,

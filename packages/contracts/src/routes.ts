@@ -226,6 +226,16 @@ export const routes = {
   planTotals: r({ method: "GET", path: "/plans/:planId/totals", access: "user", limit: "read", params: PlanParams,
     response: Pn.TotalsResponse, status: 200, summary: "Vote totals per pitch, and the Realtime topic for live updates." }),
 
+  // Can't (plan/12 1.5): the open vote only; shape D and Simple mode refuse it.
+  castCant: r({ method: "PUT", path: "/plans/:planId/pitches/:pitchId/cant", access: "user", limit: "vote",
+    params: PitchParams, body: Pn.CantBody, response: Pn.CantAnswer, status: 200,
+    summary: "Your one Can't on a place. A member's removes it (never below 2 places). The reason is never stored." }),
+  getCants: r({ method: "GET", path: "/plans/:planId/cants", access: "user", limit: "read", params: PlanParams,
+    response: Pn.CantView, status: 200, summary: "Can't counts per place and the floor notes (organiser and co-organiser). Never who or why." }),
+  overrideCant: r({ method: "PUT", path: "/plans/:planId/pitches/:pitchId/cant/override", access: "user", limit: "write",
+    params: PitchParams, body: Pn.CantOverrideBody, response: Pn.CantView, status: 200,
+    summary: "The organiser keeps or removes a place after a Can't. A place that breaks a profile limit can never be kept." }),
+
   lockPlan: r({ method: "POST", path: "/plans/:planId/lock", access: "user", limit: "write", params: PlanParams,
     response: Pn.ResultResponse, status: 200, summary: "Lock early (organiser, needs quorum)." }),
   getResult: r({ method: "GET", path: "/plans/:planId/result", access: "user", limit: "read", params: PlanParams,

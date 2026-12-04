@@ -27,8 +27,8 @@ function parse(url: string): URL | null {
   }
 }
 
-/** The host with no trailing dot. `URL` has already lower-cased it. */
-const hostOf = (u: URL) => u.hostname.replace(/\.$/, "");
+/** The host with no trailing dots. `URL` has already lower-cased it. */
+const hostOf = (u: URL) => u.hostname.replace(/\.+$/, "");
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 /** Names that only mean something inside a private network. */

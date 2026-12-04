@@ -45,8 +45,12 @@ const SOCIAL = [
   "https://www.x.com/lantern",
   "https://t.co/AbCd",
   "https://instagram.com./lantern",
+  "https://instagram.com../p/x",
+  "https://www.tiktok.com.../@lantern/video/1",
 ];
 const REFUSED = [
+  "https://./x",
+  "https://.../x",
   "http://user:pass@example.com/",
   "https://user@example.com/",
   "https://:secret@example.com/",

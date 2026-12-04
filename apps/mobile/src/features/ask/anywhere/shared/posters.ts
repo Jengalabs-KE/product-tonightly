@@ -9,7 +9,11 @@ import type { PickedImage } from "../../poster/pick.types";
 import { NEEDED, type PosterPort } from "../../poster/posterPort";
 
 /** What reading a poster came to. `unavailable`: there is no reader, or it found nothing it could stand behind. `failed`: the try broke. */
-export type PosterReading = { status: "read"; submission: Submission } | { status: "unavailable" } | { status: "failed" };
+export type PosterReading =
+  | { status: "read"; submission: Submission }
+  /** `submission` is the port's empty draft when it answered but read nothing: the person types the details into it. No port, no submission. */
+  | { status: "unavailable"; submission?: Submission }
+  | { status: "failed" };
 
 /** True when the reader gave back at least one thing it read from the image (a default kind of event is not a reading). */
 export function hasReadFields(f: EventFields): boolean {
@@ -24,7 +28,8 @@ export async function readPosterImage(port: PosterPort | null, image: PickedImag
   if (!port) return { status: "unavailable" };
   try {
     const submission = await port.readPoster(image);
-    if (submission.readFrom === "nothing" || !hasReadFields(submission.fields as EventFields)) return { status: "unavailable" };
+    // Nothing was read: keep the draft the port made so typed details can be sent, but none of its fields (no made-up field).
+    if (submission.readFrom === "nothing" || !hasReadFields(submission.fields as EventFields)) return { status: "unavailable", submission: { ...submission, fields: {} } };
     return { status: "read", submission };
   } catch {
     return { status: "failed" };

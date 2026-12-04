@@ -116,7 +116,7 @@ const STATES = [
   { file: "refused-private", paste: "http://192.168.1.4/admin", wait: "link-refused", check: (t) => t === "I can't open that page." },
   { file: "refused-login", paste: "https://members.example/login", wait: "link-refused", check: (t) => t === "I can't open that page." },
   { file: "poster-check", poster: "amapiano-friday.png", wait: "poster-check", check: (t) => /Check what we read/.test(t) && /Send to Plansy/.test(t), also: "poster-check-send" },
-  { file: "poster-cant-read", poster: "holiday.png", wait: "poster-cant-read", check: (t) => t === "I can't read images yet. A person on our team will look at it." },
+  { file: "poster-cant-read", poster: "holiday.png", wait: "poster-cant-read", check: (t) => t === "I can't read images yet. Add the details and a person on our team will check them." },
 ];
 
 async function shoot(browser, scheme, state, saved) {

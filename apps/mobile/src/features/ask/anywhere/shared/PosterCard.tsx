@@ -1,7 +1,8 @@
 /**
  * A poster or screenshot in the Tilly sheet (UI plan 2.4, screen T10). Kit parts only.
  * "Reading the poster…", then "Check what we read" (name, day, time, place and price, each one editable) and
- * "Send to Plansy". If nothing can read the image: "I can't read images yet." and no made-up field.
+ * "Send to Plansy". If nothing can read the image: "I can't read images yet." and an empty form to type into (no made-up field).
+ * With no port at all there is nothing to send to, and the card says so.
  * It uses the poster flow that exists: its port reads and sends, and its fields are the ones the team needs.
  * Nothing is sent to the team before the tap on "Send to Plansy".
  */
@@ -18,7 +19,8 @@ import { CATEGORIES, TIME_OK, confirmedFields, dayChips, missingFields, priceMin
 /** The words of this card. */
 export const POSTER_WORDS = {
   reading: "Reading the poster…",
-  cantRead: "I can't read images yet. A person on our team will look at it.",
+  cantRead: "I can't read images yet. Add the details and a person on our team will check them.",
+  noPort: "I can't read images yet, and sending isn't switched on in this version.",
   failed: "I couldn't read that photo. Try again.",
   anotherPhoto: "Choose another photo",
   signIn: "Sign in and Tilly reads your poster. A person on our team checks every event before anyone sees it.",
@@ -73,9 +75,11 @@ function PosterRead({ image, port, onPickAgain, now }: { image: PickedImage; por
 
   if (!reading) return <Reading />;
   if (reading.status === "unavailable") {
+    // A port that answered gave an empty draft: the person types the details and sends them. No port, nothing to send to.
+    if (reading.submission && port) return <Check submission={reading.submission} port={port} now={now} unread />;
     return (
       <View testID="poster-cant-read" role="status" aria-live="polite">
-        <Notice tone="tilly">{POSTER_WORDS.cantRead}</Notice>
+        <Notice tone="tilly">{POSTER_WORDS.noPort}</Notice>
       </View>
     );
   }
@@ -104,7 +108,7 @@ function Reading() {
   );
 }
 
-function Check({ submission, port, now }: { submission: Submission; port: PosterPort; now: () => number }) {
+function Check({ submission, port, now, unread = false }: { submission: Submission; port: PosterPort; now: () => number; unread?: boolean }) {
   const read = submission.fields as EventFields;
   const start = useMemo(() => splitStart(read.startsAt), [read.startsAt]);
   const [title, setTitle] = useState(read.title ?? "");
@@ -151,8 +155,9 @@ function Check({ submission, port, now }: { submission: Submission; port: Poster
     <View style={{ gap: 12 }} testID="poster-check">
       <Notice tone="tilly">
         <Text variant="headline" heading>{POSTER_WORDS.check}</Text>
-        <Text variant="footnote" color="text-2">{POSTER_WORDS.checkHelp}</Text>
+        {unread ? null : <Text variant="footnote" color="text-2">{POSTER_WORDS.checkHelp}</Text>}
       </Notice>
+      {unread ? <View testID="poster-cant-read" role="status" aria-live="polite"><Notice tone="tilly">{POSTER_WORDS.cantRead}</Notice></View> : null}
       {error ? <Notice tone="warning" icon="warning-circle">{error}</Notice> : null}
       <Field label="Name" value={title} onChangeText={setTitle} maxLength={120} testID="poster-title" error={!title.trim() ? "Add the event's name" : undefined} />
       <View style={{ gap: 6 }}>

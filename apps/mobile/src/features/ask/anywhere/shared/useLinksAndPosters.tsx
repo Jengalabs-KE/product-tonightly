@@ -51,17 +51,17 @@ export type LinksAndPostersOptions = {
 };
 
 export type LinksAndPosters = {
-  /** The kit's `onPasteLink`. */
-  onPasteLink: (url: string) => void;
+  /** The kit's `onPasteLink`. True when a card was made; false offline. */
+  onPasteLink: (url: string) => boolean;
   /** The kit's `onPhoto`, and the "Send a screenshot" button. */
   onPhoto: () => void;
   /** What is left to ask Tilly once links have their own cards; null when nothing is. */
   askText: (text: string) => string | null;
   /** The composer's text once `url` has its card: emptied when the link was all that was in it (so the next paste arrives whole), else as it was. */
   fieldAfterPaste: (text: string, url: string) => string;
-  /** The cards that sit before Tilly's turn number `index`. */
-  before: (index: number) => ReactNode;
-  /** The cards after the last turn. */
+  /** Tilly's turns (each with a stable key) and the cards among them, as one flat keyed list: a card sits where it was made and never changes parent. */
+  interleave: (items: Array<{ key: string; node: ReactNode }>) => ReactNode[];
+  /** The cards after the last turn (for a sheet with no turns of its own). */
   tail: ReactNode;
   /** Any card at all, so the sheet shows its answers area. */
   any: boolean;
@@ -113,9 +113,10 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
     });
   }, []);
 
-  const onPasteLink = useCallback((url: string) => {
-    if (live.current.offline) return;
+  const onPasteLink = useCallback((url: string): boolean => {
+    if (live.current.offline) return false;
     add({ kind: "link", url });
+    return true;
   }, [add]);
 
   const onPhoto = useCallback(() => {
@@ -146,15 +147,24 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
         return <Notice tone="warning" icon="warning-circle">{e.text}</Notice>;
     }
   };
-  const drawAll = (list: Extra[]) => list.map((e) => <Fragment key={e.id}><View testID={`card-${e.kind}`}>{draw(e)}</View></Fragment>);
+  const card = (e: Extra) => <View key={e.id} testID={`card-${e.kind}`}>{draw(e)}</View>;
 
   return {
     onPasteLink,
     onPhoto,
     askText: wordsWithoutLinks,
     fieldAfterPaste: (text, url) => (linkIn(text) === url && wordsWithoutLinks(text) === null ? "" : text),
-    before: (index) => drawAll(extras.filter((e) => e.at === index)),
-    tail: drawAll(extras.filter((e) => e.at >= o.turns)),
+    interleave: (items) => {
+      // One flat, keyed list: a card keeps its place in the tree when a turn is added, so it is never remounted.
+      const out: ReactNode[] = [];
+      items.forEach((item, i) => {
+        for (const e of extras) if (e.at === i) out.push(card(e));
+        out.push(<Fragment key={item.key}>{item.node}</Fragment>);
+      });
+      for (const e of extras) if (e.at >= items.length) out.push(card(e));
+      return out;
+    },
+    tail: extras.filter((e) => e.at >= o.turns).map(card),
     any: extras.length > 0,
   };
 }

@@ -1,9 +1,13 @@
 """Tests for ops/tools/opscheck.py. Run: python3 -m unittest discover -s ops/tools/tests -v
 All rows here are made up (repo rule 2)."""
 
+import contextlib
 import csv
 import datetime as dt
+import io
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -333,6 +337,97 @@ class Due(unittest.TestCase):
         f = oc.series_fields({"name": "Made-up festival", "date_2027": "2027", "organiser": "", "category": "festival-food"})
         self.assertNotIn("usual_month", f)
         self.assertEqual((f["next_window_start"], f["next_window_end"]), ("2027-01-01", "2027-12-31"))
+
+
+LISTED_FILES = ("sources/source-register.csv", "events/weekly-programmes.csv", "goodfor/lexicon.csv",
+                "goodfor/nairobi-seed.csv", "tools/copylint-words.csv")
+
+
+class SelfCheckedCsvs(unittest.TestCase):
+    """CSVs that carry their own check: named on a second list, may be missing, still read for personal data."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "ops"
+        shutil.copytree(oc.OPS, self.root, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        for rel in LISTED_FILES:  # a copy of the real tree may one day hold them; start from none
+            (self.root / rel).unlink(missing_ok=True)
+
+    def validate(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = oc.cmd_validate(self.root)
+        return code, buf.getvalue()
+
+    def put(self, rel, text="word,note\nmade-up,a made-up row\n"):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def test_the_list_names_exactly_the_five_files(self):
+        self.assertEqual(tuple(oc.SELF_CHECKED), LISTED_FILES)
+
+    def test_none_of_the_five_is_in_specs(self):
+        self.assertFalse(set(oc.SELF_CHECKED) & set(oc.SPECS))
+
+    def test_test_folder_passes_with_all_five_missing(self):
+        code, out = self.validate()
+        self.assertEqual(code, 0, out)
+
+    def test_each_listed_file_passes_when_there(self):
+        for rel in LISTED_FILES:
+            with self.subTest(rel=rel):
+                self.put(rel)
+                code, out = self.validate()
+                self.assertEqual(code, 0, out)
+                (self.root / rel).unlink()
+
+    def test_all_five_there_together_pass(self):
+        for rel in LISTED_FILES:
+            self.put(rel)
+        code, out = self.validate()
+        self.assertEqual(code, 0, out)
+
+    def test_csv_on_neither_list_still_fails(self):
+        self.put("goodfor/other.csv")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("goodfor/other.csv: unknown CSV", out)
+
+    def test_listed_name_in_the_wrong_folder_still_fails(self):
+        self.put("sources/lexicon.csv")
+        self.put("elsewhere/goodfor/lexicon.csv")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("sources/lexicon.csv: unknown CSV", out)
+        self.assertIn("elsewhere/goodfor/lexicon.csv: unknown CSV", out)
+
+    def test_listed_file_with_a_phone_number_fails(self):
+        for rel in LISTED_FILES:
+            with self.subTest(rel=rel):
+                self.put(rel, "word,note\nmade-up,call 0712 345 678\n")
+                code, out = self.validate()
+                self.assertEqual(code, 1)
+                self.assertIn(f"{rel}:2: looks like a phone number", out)
+                (self.root / rel).unlink()
+
+    def test_listed_file_with_an_email_fails(self):
+        self.put("goodfor/lexicon.csv", "word,note\nmade-up,someone@example.com\n")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("goodfor/lexicon.csv:2: looks like an email address", out)
+
+    def test_phone_in_the_header_line_fails(self):
+        self.put("tools/copylint-words.csv", "word,0712 345 678\nmade-up,x\n")
+        code, out = self.validate()
+        self.assertEqual(code, 1)
+        self.assertIn("tools/copylint-words.csv:1: looks like a phone number", out)
+
+    def test_unknown_csv_message_is_unchanged_in_kind(self):
+        self.put("sources/not-listed.csv")
+        _, out = self.validate()
+        self.assertIn("unknown CSV", out)
 
 
 class Offers(unittest.TestCase):

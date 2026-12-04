@@ -182,8 +182,30 @@ describe("a guest's Can't", () => {
     expect(row!.by).toBe(k.org.userId);
   });
 
+  it("Keep on a guest's Can't alone puts the line on the decided card; with no Keep there is no line", async () => {
+    const k = await openPlan({ friends: 1 });
+    const KA = k.pitch(k.places[0]!);
+    const g = await joinGuest(k.plan.linkCode!, "Chebet");
+    await vote(k.org, k.plan.id, KA, "in");
+    await guestCant(g, k.plan.linkCode!, KA);
+    await decide(k.org, k.plan.id, KA, "keep");
+    expect((await k.org.client.call("lockPlan", { params: { planId: k.plan.id } })).result.winningPitchId).toBe(KA);
+    const why = (await k.org.client.call("getResult", { params: { planId: k.plan.id } })).result.why!;
+    expect(why.cantsOverridden).toBe(1);
+    expect(why.line).toMatch(/ kept this place although 1 person said they can't\./);
+
+    const n = await openPlan({ friends: 1 });
+    const NA = n.pitch(n.places[0]!);
+    const g2 = await joinGuest(n.plan.linkCode!, "Chebet");
+    await vote(n.org, n.plan.id, NA, "in");
+    await guestCant(g2, n.plan.linkCode!, NA);
+    await n.org.client.call("lockPlan", { params: { planId: n.plan.id } });
+    const plain = (await n.org.client.call("getResult", { params: { planId: n.plan.id } })).result.why!;
+    expect(plain.line).not.toMatch(/kept this place/);
+  });
+
   it("is refused in Simple mode, after \"out\", and on a second tap", async () => {
-    const s = await openPlan({ friends: 0, places: 3, mode: "simple" });
+    const s =await openPlan({ friends: 0, places: 3, mode: "simple" });
     const sg = await joinGuest(s.plan.linkCode!, "Chebet");
     await expectApiError(guestCant(sg, s.plan.linkCode!, s.pitch(s.places[0]!)), 409, "conflict");
 

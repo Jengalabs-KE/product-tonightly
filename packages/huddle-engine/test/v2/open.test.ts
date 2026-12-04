@@ -193,6 +193,22 @@ describe("Can't (04 step 5)", () => {
     expect(d.why.line).toContain("Wanjiku kept this place although 1 person said they can't.");
   });
 
+  it("Keep on a guest's Can't alone shows the line on the decided card; no Keep, no line", () => {
+    const people2 = [...people, person("gus", { kind: "light_guest" })];
+    const input = { ...base, people: people2, options, votes: [vote("amani", "a"), vote("brian", "a")], cants: [cant("gus", "a", "guest")] };
+    const kept = decideOpen({ ...input, overrides: { a: "keep" } });
+    expect(kept.placeId).toBe("a");
+    expect(kept.why.cantsOverridden).toBe(1);
+    expect(kept.why.line).toContain("Wanjiku kept this place although 1 person said they can't.");
+    expect(kept.removed).toEqual([]);
+    const plain = decideOpen(input);
+    expect(plain.placeId).toBe("a");
+    expect(plain.why.cantsOverridden).toBeUndefined();
+    expect(plain.why.line).not.toContain("kept this place");
+    const removed = decideOpen({ ...input, overrides: { a: "remove" } });
+    expect(removed.removed).toContainEqual({ placeId: "a", reason: "cant" });
+  });
+
   it("a profile limit cannot be overridden", () => {
     const d = decideOpen({
       ...base,

@@ -53,6 +53,8 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 | `test/worker/worker.test.ts` | Queue, two workers, retries, stale jobs, the dedupe key never jamming the worker, schedules, stale timers, nudges, cancelled Plans, the data jobs. |
 | `test/coverage.test.ts` | Every route has a handler and a test. |
 
+The test setup (`test/global-setup.ts`) is safe by default: it never drops a test database that already exists. Three flags choose what happens. `TEST_DB_REUSE=1` uses the existing database as it is and builds nothing. `TEST_DB_REBUILD=1` drops and rebuilds it, which breaks the run of anyone else using the same database. `TEST_DB_FROM_TEMPLATE=1` is the CI mode: it builds a fresh copy of `postgres`. With no flag, a database that does not exist is built, and one that exists stops the run with a message naming both choices. A shared database (`tonightly_api_test`) is never rebuilt without asking the Plansy tests seat first.
+
 ## Decisions made here (for review)
 
 1. **The API runs phone sign-in itself** instead of Supabase Auth's SMS hook: the limits in plan/01 6.1

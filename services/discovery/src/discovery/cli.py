@@ -24,6 +24,7 @@ The schedule (cron, every 15 minutes) calls:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -379,7 +380,7 @@ def cmd_seed_probe(args) -> int:
 
     out_path = Path(args.out).resolve()
     lowered = [p.lower() for p in out_path.parts]
-    if any(a == "ops" and b == "sources" for a, b in zip(lowered, lowered[1:])):
+    if any(a == "ops" and b == "sources" for a, b in itertools.pairwise(lowered)):
         print("Seed finder: the proposal file is never written inside ops/sources. Pick another --out.", file=sys.stderr)
         return 2
     left_out: list[str] = []

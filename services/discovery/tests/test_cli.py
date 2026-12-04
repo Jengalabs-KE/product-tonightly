@@ -1,9 +1,20 @@
 import json
+import time as _time
+from datetime import timedelta
 from pathlib import Path
 
+import pytest
+import test_extract_local as tel
 from discovery.cli import main
+from discovery.extract import ExtractionRequest, LocalModelProvider, check_local_endpoint
+from discovery.fetch import Response
 
 from helpers import FIXTURES
+
+# Fixtures of the extract tests below (they use test_extract_local's helpers). Plain names, so a test
+# argument does not redefine an import.
+city = tel.city
+src = tel.src
 
 NOW = "2026-12-03T09:00:00+03:00"
 
@@ -116,17 +127,6 @@ def test_seed_probe_cli_never_writes_inside_the_source_lists_and_reports_rows_le
 
 # ---------------------------------------------------------------- the reader on our own server: review sweep (plmin4)
 # These sit here because the sweep may not change test_extract_local.py; they use its helpers.
-
-import time as _time
-from datetime import timedelta
-
-import pytest
-import test_extract_local as tel
-from test_extract_local import city, src  # noqa: F401 (pytest fixtures)
-
-from discovery.extract import ExtractionRequest, LocalModelProvider, check_local_endpoint
-from discovery.fetch import Response
-
 
 @pytest.mark.parametrize("endpoint,own", [
     ("https://models.example/v1/chat/completions?api_key=abc", ["models.example"]),

@@ -871,7 +871,8 @@ function mixInto(out: ExploreCandidate[], group: ExploreCandidate[], screen: num
   }
   while (left.length > 0) {
     // The area share is counted over the last `screen - 1` cards (a sliding screen), so the next
-    // card makes at most `half` of any `screen` cards in a row.
+    // card tries to keep any `screen` cards in a row at `half` or fewer from one area. The pick is
+    // greedy with no look-ahead for the area rule, so it can still break it where a clean order exists.
     const recent = out.slice(Math.max(0, out.length - (screen - 1)));
     const inRecent = (area: string) => recent.filter((x) => label(x.areaId) === area).length;
     // A card is open when taking it breaks no category rule and the cards left can still be placed

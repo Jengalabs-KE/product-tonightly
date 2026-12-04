@@ -16,6 +16,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
@@ -417,7 +418,11 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
   }
 }
 
-/** The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller). */
+/**
+ * The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller).
+ * Only the organiser gets the count of places one limit is hiding ("One limit is hiding 5
+ * places"), and never who or how much.
+ */
 export async function loopView(tx: Tx, planId: string, callerId: string) {
   const loop = await loadLoop(tx, planId);
   const t = loopTimes(loop.plan);
@@ -437,6 +442,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
+    limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
   };
 }

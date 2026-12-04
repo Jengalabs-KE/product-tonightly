@@ -7,6 +7,7 @@ import {
   fillPath,
   OtpVerifyBody,
   PlaceSearchQuery,
+  PlanLoop,
   PutAvailabilityBody,
   routes,
   TimeRange,
@@ -104,5 +105,25 @@ describe("guest link error codes", () => {
       expect((err as ApiCallError).code).toBe(code);
       expect((err as ApiCallError).status).toBe(status);
     }
+  });
+});
+
+describe("PlanLoop limitHiding", () => {
+  const base = {
+    mode: "simple",
+    shape: "pick_place",
+    headCount: null,
+    cutoff: null,
+    lockAt: null,
+    rsvpBy: null,
+    lockReason: null,
+    decidedPitchId: null,
+    slots: [],
+  };
+  it("keeps limitHiding (a count and a line) and still parses without it", () => {
+    const withIt = PlanLoop.parse({ ...base, limitHiding: { places: 5, of: 8, line: "One limit is hiding 5 places." } });
+    expect(withIt.limitHiding).toEqual({ places: 5, of: 8, line: "One limit is hiding 5 places." });
+    expect(PlanLoop.parse({ ...base, limitHiding: null }).limitHiding).toBeNull();
+    expect(PlanLoop.parse(base).limitHiding).toBeUndefined();
   });
 });

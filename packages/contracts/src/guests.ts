@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Uuid } from "./common";
+import { OrganiserNoteAnswer } from "./plans";
 import type { RouteDef } from "./routes";
 
 /**
@@ -24,6 +25,9 @@ import type { RouteDef } from "./routes";
  *    ("A guest can't do this one", Keep or Remove) and never removes it. 409 conflict in Simple
  *    mode, when the guest is not in, or on a second Can't; 409 plan_closed once decided. The
  *    reason is never stored;
+ *  - a guest's note ("None of these work for me"; Simple mode only; one per guest, 1 to 200
+ *    characters, while the plan is open) is private to the organiser. 409 conflict outside Simple
+ *    mode or on a second note; 409 plan_closed once decided;
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
  *    "in" again keeps no old pick;
@@ -99,6 +103,8 @@ export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVot
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
 /** A light guest's one Can't. It flags the place for the organiser and never removes it. `reason` is never stored. */
 export const GuestCantBody = z.strictObject({ pitchId: z.uuid(), reason: z.string().trim().max(200).optional() });
+/** A light guest's one private note to the organiser ("None of these work for me"), Simple mode only. */
+export const GuestNoteBody = z.strictObject({ body: z.string().trim().min(1).max(200) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
 
 export const GuestClaimBody = z.strictObject({ chipId: z.uuid() });
@@ -139,6 +145,9 @@ export const guestRoutes = {
   cantGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/cant", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestCantBody, response: GuestCard, status: 200,
     summary: "A guest's one Can't on an option (header x-guest-token). It flags the place for the organiser; it never removes it." }),
+  noteGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/note", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestNoteBody, response: OrganiserNoteAnswer, status: 200,
+    summary: "A guest's one private note to the organiser, \"None of these work for me\" (header x-guest-token). Simple mode only." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,

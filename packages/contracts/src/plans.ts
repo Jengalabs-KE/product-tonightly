@@ -650,3 +650,22 @@ export const CantView = z.strictObject({
 });
 export type CantAnswer = z.infer<typeof CantAnswer>;
 export type CantView = z.infer<typeof CantView>;
+
+// "None of these work for me" (plan/12 row 57, Simple mode only) -----------------------------------
+
+/** The private note a friend sends the organiser: a few words, 1 to 200 characters. */
+export const OrganiserNoteBody = z.strictObject({ body: z.string().trim().min(1).max(200) });
+/** What the sender is told. Nothing is shown to anyone else. */
+export const OrganiserNoteAnswer = z.strictObject({ line: z.string() });
+/** One note as the organiser reads it: the sender's first name, whether they are a member or a guest, and the words. */
+export const OrganiserNote = z.strictObject({
+  id: Uuid,
+  from: z.strictObject({ kind: z.enum(["member", "guest"]), firstName: z.string() }),
+  body: z.string(),
+  createdAt: IsoTime,
+});
+/** The organiser's list, oldest first. The organiser alone: not the co-organiser, a member or a guest. */
+export const OrganiserNoteList = z.strictObject({ notes: z.array(OrganiserNote) });
+export type OrganiserNoteAnswer = z.infer<typeof OrganiserNoteAnswer>;
+export type OrganiserNote = z.infer<typeof OrganiserNote>;
+export type OrganiserNoteList = z.infer<typeof OrganiserNoteList>;

@@ -18,7 +18,7 @@
  * `tonightly.actor` is the organiser, which `deps.db.service(user.userId, ...)` sets.
  */
 import { v2 } from "@tonightly/huddle-engine";
-import type { CantAnswer, CantView } from "@tonightly/contracts";
+import type { CantAnswer, CantView, OrganiserNoteAnswer, OrganiserNoteList } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -153,7 +153,83 @@ export async function overrideCant(tx: Tx, planId: string, by: string, pitchId: 
   return viewOf(await loadLoop(tx, planId));
 }
 
+/**
+ * "None of these work for me" (plan/12 row 57): the way out in Simple mode, where Can't is off. One
+ * private note per person per plan, to the organiser alone. Simple mode only, while the plan is
+ * open, and never on a one-place RSVP plan. The organiser cannot send one to themselves.
+ *
+ * The note is stored in `plan_organiser_notes` and nowhere else: not in the totals, a notification,
+ * a plan message, a plan change or a log line. The sender may be invited and not yet "in": that is
+ * the person this link is for. Callers lock the plan row first.
+ */
+export async function recordNote(tx: Tx, planId: string, who: CantWho, text: string): Promise<OrganiserNoteAnswer> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  const person = loop.input.people.find((p) => p.id === who.id);
+  if (!person) throw conflict("conflict", "You're not on this plan yet.");
+  if (person.kind === "named_guest") throw forbidden("A guest the organiser added by name can't send a note. Ask the organiser.");
+  if (loop.plan.shape === "rsvp")
+    throw conflict("conflict", "This plan has one place and no vote, so there is nothing to say none of them works.");
+  if (loop.plan.state !== "open") throw new ApiError(409, "plan_closed", "This plan is decided or closed. Notes are off.");
+  if (loop.plan.mode !== "simple")
+    throw conflict("conflict", "\"None of these work for me\" is for Simple mode. Here, tap Can't on a place instead.");
+  if (who.kind === "member" && who.id === loop.row.organiserId)
+    throw conflict("conflict", "You organise this plan, so there is nobody to send a note to.");
+
+  const [seen] = await tx<{ n: number }[]>`
+    select count(*)::int as n from public.plan_organiser_notes
+     where plan_id = ${planId} and ${who.kind === "member" ? tx`user_id` : tx`guest_id`} = ${who.id}`;
+  if (seen && seen.n > 0) throw conflict("conflict", "You've already sent the organiser a note on this plan.");
+
+  if (who.kind === "member") {
+    await tx`insert into public.plan_organiser_notes (plan_id, user_id, body) values (${planId}, ${who.id}, ${text})`;
+  } else {
+    await tx`insert into public.plan_organiser_notes (plan_id, guest_id, body) values (${planId}, ${who.id}, ${text})`;
+  }
+  return { line: "Sent. Only the organiser sees your note." };
+}
+
+/**
+ * The notes friends sent the organiser, oldest first. The organiser alone reads them: not the
+ * co-organiser, a member, a guest or an outsider. Checked here as well as in the database's row
+ * rules, because this runs with the service key, which skips them.
+ */
+export async function listNotes(tx: Tx, planId: string, by: string): Promise<OrganiserNoteList> {
+  const loop = await loadLoop(tx, planId);
+  if (by !== loop.row.organiserId) throw forbidden("Only the organiser can read these notes.");
+  const rows = await tx<{ id: string; userId: string | null; body: string; createdAt: Date; firstName: string | null }[]>`
+    select n.id, n.user_id, n.body, n.created_at, coalesce(u.first_name, g.first_name) as first_name
+      from public.plan_organiser_notes n
+      left join public.users u on u.id = n.user_id
+      left join public.plan_guests g on g.plan_id = n.plan_id and g.id = n.guest_id
+     where n.plan_id = ${planId}
+     order by n.created_at, n.id`;
+  return {
+    notes: rows.map((r) => ({
+      id: r.id,
+      from: { kind: r.userId ? ("member" as const) : ("guest" as const), firstName: r.firstName ?? "Someone" },
+      body: r.body,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
+}
+
 export const cantHandlers: Handlers = {
+  putOrganiserNote: handler("putOrganiserNote", ({ deps, user, params, body }) =>
+    deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (!isLoop(row)) throw conflict("conflict", "This note is for group-loop plans.");
+      return recordNote(tx, row.id, { kind: "member", id: user.userId }, body.body);
+    })),
+
+  getOrganiserNotes: handler("getOrganiserNotes", ({ deps, user, params }) =>
+    deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, false);
+      await requireMember(tx, row.id, user.userId);
+      if (!isLoop(row)) throw conflict("conflict", "This note is for group-loop plans.");
+      return listNotes(tx, row.id, user.userId);
+    })),
+
   castCant: handler("castCant", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);

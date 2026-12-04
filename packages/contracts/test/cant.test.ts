@@ -1,6 +1,9 @@
 /** Can't (plg3k): the shapes of the bodies and answers, and the routes' access. */
 import { describe, expect, it } from "vitest";
-import { CantAnswer, CantBody, CantOverrideBody, CantView, GuestCantBody, routes } from "../src";
+import {
+  CantAnswer, CantBody, CantOverrideBody, CantView, GuestCantBody, GuestNoteBody, OrganiserNoteAnswer, OrganiserNoteBody,
+  OrganiserNoteList, routes,
+} from "../src";
 
 const id = "0b1f2f9e-3a53-4f55-9c6e-1e5a0a1d2c3b";
 
@@ -34,6 +37,39 @@ describe("Can't answers", () => {
     expect(CantView.safeParse({ places: [{ ...place, who: "x" }], notes: [], floor: 2 }).success).toBe(false);
     expect(CantView.safeParse({ places: [{ ...place, reason: "x" }], notes: [], floor: 2 }).success).toBe(false);
     expect(CantAnswer.safeParse({ pitchId: id, removed: false, line: "ok" }).success).toBe(true);
+  });
+});
+
+describe("the note \"None of these work for me\"", () => {
+  it("takes 1 to 200 characters and nothing else, for a member and for a guest", () => {
+    for (const Body of [OrganiserNoteBody, GuestNoteBody]) {
+      expect(Body.safeParse({ body: "None of these work, I'm vegan" }).success).toBe(true);
+      expect(Body.parse({ body: "  too far  " }).body).toBe("too far");
+      expect(Body.safeParse({ body: "x".repeat(200) }).success).toBe(true);
+      expect(Body.safeParse({ body: "x".repeat(201) }).success).toBe(false);
+      expect(Body.safeParse({ body: "" }).success).toBe(false);
+      expect(Body.safeParse({ body: "   " }).success).toBe(false);
+      expect(Body.safeParse({}).success).toBe(false);
+      expect(Body.safeParse({ body: "far", pitchId: id }).success).toBe(false);
+      expect(Body.safeParse({ body: "far", reason: "x" }).success).toBe(false);
+    }
+  });
+
+  it("the sender's answer is one line, and the organiser's list is strict", () => {
+    expect(OrganiserNoteAnswer.safeParse({ line: "Sent." }).success).toBe(true);
+    expect(OrganiserNoteAnswer.safeParse({ line: "Sent.", id }).success).toBe(false);
+    const note = { id, from: { kind: "member", firstName: "Test" }, body: "far", createdAt: "2026-12-10T12:00:00.000Z" };
+    expect(OrganiserNoteList.safeParse({ notes: [note] }).success).toBe(true);
+    expect(OrganiserNoteList.safeParse({ notes: [{ ...note, from: { ...note.from, userId: id } }] }).success).toBe(false);
+    expect(OrganiserNoteList.safeParse({ notes: [{ ...note, from: { kind: "co_organiser", firstName: "x" } }] }).success).toBe(false);
+    expect(OrganiserNoteList.safeParse({ notes: [{ ...note, extra: 1 }] }).success).toBe(false);
+    expect(OrganiserNoteList.safeParse({ notes: [], extra: 1 }).success).toBe(false);
+  });
+
+  it("has a signed-in route for members, one for the organiser's list, and a public route for a guest", () => {
+    expect(routes.putOrganiserNote).toMatchObject({ method: "PUT", path: "/plans/:planId/note", access: "user" });
+    expect(routes.getOrganiserNotes).toMatchObject({ method: "GET", path: "/plans/:planId/notes", access: "user" });
+    expect(routes.noteGuestPlan).toMatchObject({ method: "PUT", path: "/guest/plans/:linkCode/note", access: "public" });
   });
 });
 

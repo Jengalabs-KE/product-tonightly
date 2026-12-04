@@ -236,6 +236,14 @@ export const routes = {
     params: PitchParams, body: Pn.CantOverrideBody, response: Pn.CantView, status: 200,
     summary: "The organiser keeps or removes a place after a Can't. A place that breaks a profile limit can never be kept." }),
 
+  // "None of these work for me" (plan/12 row 57): Simple mode only; private to the organiser.
+  putOrganiserNote: r({ method: "PUT", path: "/plans/:planId/note", access: "user", limit: "write", params: PlanParams,
+    body: Pn.OrganiserNoteBody, response: Pn.OrganiserNoteAnswer, status: 200,
+    summary: "\"None of these work for me\": your one private note to the organiser. Simple mode only." }),
+  getOrganiserNotes: r({ method: "GET", path: "/plans/:planId/notes", access: "user", limit: "read", params: PlanParams,
+    response: Pn.OrganiserNoteList, status: 200,
+    summary: "The private notes friends sent the organiser. The organiser alone (not the co-organiser)." }),
+
   lockPlan: r({ method: "POST", path: "/plans/:planId/lock", access: "user", limit: "write", params: PlanParams,
     response: Pn.ResultResponse, status: 200, summary: "Lock early (organiser, needs quorum)." }),
   getResult: r({ method: "GET", path: "/plans/:planId/result", access: "user", limit: "read", params: PlanParams,

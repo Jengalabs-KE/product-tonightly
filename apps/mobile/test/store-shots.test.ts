@@ -1,5 +1,6 @@
 // The store screenshot pipeline (scripts/store-shots): its settings and checks, without a browser.
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +10,10 @@ import { verifyOutputs } from "../scripts/store-shots/check.mjs";
 import { parseArgs } from "../scripts/store-shots/cli.mjs";
 import {
   DARK_SUFFIX, DEFAULT_OUT, DEFAULT_PORT, DEVICES, ERROR_TEST_IDS, PORT_RANGE, SCREENS, STORE_RULES,
-  expectedFiles, fileName, findForbidden, resolveRoute, screensFor,
+  expectedFiles, fileName, findForbidden, resolveRoute, screensFor, stalePngs,
 } from "../scripts/store-shots/config.mjs";
+import { startServer } from "../scripts/store-shots/server.mjs";
+import { isFakePhone } from "../../../packages/fixtures/src/phones";
 import { isAllowedUrl } from "../scripts/store-shots/net.mjs";
 import { checkPng, decodePng, encodePng, readPngInfo, toOpaquePng } from "../scripts/store-shots/png.mjs";
 
@@ -179,6 +182,69 @@ describe("the output check", () => {
     expect(problems.join("\n")).toMatch(/d\/small\.png: size is 4x4/);
     expect(problems.join("\n")).toMatch(/d\/alpha\.png: has an alpha/);
     expect(problems.some((p) => p.startsWith("d/good.png"))).toBe(false);
+  });
+});
+
+describe("the forbidden text list also knows the fixtures' own test markers", () => {
+  it("catches .example.test websites, fx_ Instagram handles and the +254 000 fake phone range", () => {
+    for (const t of ["Website: ndizi-grill.example.test", "Instagram: fx_ndizi_grill", "Call +254 000 250003", "+254000250003"]) {
+      expect(findForbidden(t), t).not.toBeNull();
+    }
+    expect(findForbidden("Follow us on Instagram: ndizigrill · +254 722 000 111")).toBeNull();
+  });
+
+  it("names the stale pictures a device folder holds beyond this run's files", () => {
+    const files = expectedFiles({ devices: DEVICES.filter((d) => d.id === "ios-69"), dark: false });
+    const names = ["01-today.png", "01-today-dark.png", "99-gone.png", "notes.txt"];
+    expect(stalePngs(names, "ios-69", files)).toEqual(["01-today-dark.png", "99-gone.png"]);
+    expect(stalePngs(["01-today.png"], "ios-69", files)).toEqual([]);
+  });
+});
+
+describe("the made-up world (world.mjs) and the preview server (server.mjs)", () => {
+  const mobile = join(__dirname, "..");
+  const tsx = join(mobile, "../api/node_modules/tsx/dist/esm/index.mjs");
+
+  /** The world loads the app's TypeScript fakes, so it runs in a child process with tsx, as the runner does. */
+  function readWorld(): Record<string, string> {
+    const code = `
+      import { makeWorld } from ${JSON.stringify(join(mobile, "scripts/store-shots/world.mjs"))};
+      const w = makeWorld({ now: Date.parse("2026-12-11T15:30:00.000Z") });
+      await w.signIn("store-shots-test");
+      const { planId } = await w.seedPlan();
+      const paths = ["/me", "/feeds/tonight", "/feeds/events_tonight", "/feeds/new_this_week", "/events", "/places", "/search?q=grill", "/me/takes",
+        "/plans/" + planId, "/places/" + w.placeId("Ndizi Grill"), "/events/" + w.eventId("Rooftop house sessions")];
+      const out = {};
+      for (const p of paths) out[p] = await (await w.api("http://api.test" + p, { method: "GET", headers: {} })).text();
+      process.stdout.write(JSON.stringify(out));
+    `;
+    return JSON.parse(execFileSync(process.execPath, ["--import", tsx, "--input-type=module", "-e", code], { cwd: mobile, maxBuffer: 32 * 1024 * 1024, encoding: "utf8" }));
+  }
+
+  it("answers every route the screens use, with plain wording and only fake phone numbers", () => {
+    const bodies = readWorld();
+    expect(Object.keys(bodies).length).toBeGreaterThan(8);
+    for (const [path, raw] of Object.entries(bodies)) {
+      expect(raw.length, path).toBeGreaterThan(2);
+      // The source credit line of a place is data about the made-up record, not a screen's wording; every other field must be plain.
+      const body = raw.replace(/"credits":\[[^\]]*\]/g, '"credits":[]');
+      expect(body, path).not.toMatch(/made-up|fixture/i);
+      for (const phone of raw.match(/\+254\d{9}/g) ?? []) expect(isFakePhone(phone), `${path}: ${phone}`).toBe(true);
+    }
+  }, 120_000);
+
+  it("the server refuses a path that climbs out of the web build with 400", async () => {
+    const dist = join(tmp, "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, "index.html"), "<html></html>");
+    const server = await startServer({ port: 5187, dist, getWorld: () => null as never });
+    try {
+      const bad = await fetch(`${server.origin}/..%2f..%2fpackage.json`);
+      expect(bad.status).toBe(400);
+      expect((await fetch(`${server.origin}/some/route`)).status).toBe(200);
+    } finally {
+      await server.close();
+    }
   });
 });
 

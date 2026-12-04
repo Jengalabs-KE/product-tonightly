@@ -17,9 +17,9 @@
  */
 import { chromium } from "playwright-core";
 import { mkdirSync, existsSync } from "node:fs";
-import { rm, stat, writeFile } from "node:fs/promises";
+import { readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ALLOWED_CONSOLE_ERRORS, CLOCK_ISO, ERROR_TEST_IDS, expectedFiles, fileName, findForbidden, resolveRoute, screensFor } from "./config.mjs";
+import { ALLOWED_CONSOLE_ERRORS, CLOCK_ISO, ERROR_TEST_IDS, expectedFiles, fileName, findForbidden, resolveRoute, screensFor, stalePngs } from "./config.mjs";
 import { parseArgs } from "./cli.mjs";
 import { verifyOutputs } from "./check.mjs";
 import { blockOutsideRequests } from "./net.mjs";
@@ -65,6 +65,14 @@ function visibleText() {
     if (r.width === 0 || r.height === 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
     out.push(t);
   }
+  // An input's placeholder and value are drawn too, but are not text nodes.
+  for (const el of document.querySelectorAll("input, textarea")) {
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+    for (const t of [el.getAttribute("placeholder"), el.value]) if (t && t.trim()) out.push(t.trim());
+  }
   return out;
 }
 
@@ -86,7 +94,8 @@ async function capture(page, screen, route, origin) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
   if (screen.scrollTo) {
-    await page.getByText(screen.scrollTo.text, { exact: true }).first().evaluate(scrollNearTop, screen.scrollTo.top);
+    const scrolled = await page.getByText(screen.scrollTo.text, { exact: true }).first().evaluate(scrollNearTop, screen.scrollTo.top);
+    if (!scrolled) throw new Error(`could not scroll to "${screen.scrollTo.text}": nothing on the page scrolls`);
     await page.waitForTimeout(300);
   }
   for (const id of ERROR_TEST_IDS) if (await page.getByTestId(id).count()) throw new Error(`the error screen is up (${id})`);
@@ -105,6 +114,11 @@ async function main() {
   const files = expectedFiles({ devices: opts.devices, screens: opts.screens, dark: opts.dark });
   // A picture from an earlier run must never stand in for one that failed this time.
   for (const f of files) await rm(join(opts.out, f.path), { force: true });
+  // So must a picture no screen of this run would write: it would sit in the folder that is uploaded.
+  for (const d of opts.devices) {
+    const names = await readdir(join(opts.out, d.id)).catch(() => []);
+    for (const n of stalePngs(names, d.id, files)) await rm(join(opts.out, d.id, n), { force: true });
+  }
 
   /** @type {{ world: ReturnType<typeof makeWorld> | null }} */
   const state = { world: null };

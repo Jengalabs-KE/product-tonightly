@@ -9,7 +9,7 @@
  */
 import { Toast } from "@tonightly/ui-native/v2";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform, Text, View } from "react-native";
 import { onSaved, onUnsaved, saveStore, type Target } from "@/src/features/explore/hub/saves";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { AfterSaveTray } from "./AfterSaveTray";
@@ -32,7 +32,10 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
   }, [ctl, onUndo]);
   const toastEnded = useCallback(() => ctl.toastEnded(), [ctl]);
   // A screen reader on: the tray stays 30 seconds. Known before the tray opens (the toast takes a while).
+  // Not on web: react-native-web always says "on", so the web tray keeps 8 seconds and pauses while it
+  // has focus or the pointer (see the tray) instead.
   useEffect(() => {
+    if (Platform.OS === "web") return;
     let live = true;
     void AccessibilityInfo.isScreenReaderEnabled?.().then((on) => { if (live) ctl.setReader(on); }).catch(() => undefined);
     const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", (on: boolean) => ctl.setReader(on));
@@ -40,9 +43,12 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
   }, [ctl]);
   // The tray opened: say so once, with the real name and count.
   const tray = state.tray;
+  const announced = tray ? WORDS.announce(tray.name, tray.items.length) : "";
   useEffect(() => {
-    if (tray) AccessibilityInfo.announceForAccessibility?.(WORDS.announce(tray.name, tray.items.length));
-  }, [tray]);
+    // On web announceForAccessibility does nothing: the live region below speaks instead.
+    if (tray && Platform.OS !== "web") AccessibilityInfo.announceForAccessibility?.(announced);
+  }, [tray, announced]);
+  const hold = useCallback((why: string, on: boolean) => ctl.holdTray(why, on), [ctl]);
   const open = useCallback(
     (item: AfterSaveItem) => {
       ctl.closeTray("item");
@@ -57,8 +63,14 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
           {WORDS.saved}
         </Toast>
       ) : null}
+      {Platform.OS === "web" ? (
+        // Always present, so the reader has the region before its text changes. Polite: it waits its turn.
+        <View testID="after-save-live" role="status" aria-live="polite" aria-atomic style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>
+          <Text>{announced}</Text>
+        </View>
+      ) : null}
       {state.tray ? (
-        <AfterSaveTray name={state.tray.name} items={state.tray.items} bottomOffset={bottomOffset} onClose={() => ctl.closeTray("x")} onOpen={open} onDontShow={() => void ctl.dontShow()} />
+        <AfterSaveTray name={state.tray.name} items={state.tray.items} bottomOffset={bottomOffset} onHold={hold} onClose={() => ctl.closeTray("x")} onOpen={open} onDontShow={() => void ctl.dontShow()} />
       ) : null}
     </>
   );

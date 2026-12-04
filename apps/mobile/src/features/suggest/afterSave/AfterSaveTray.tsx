@@ -16,19 +16,30 @@ export type AfterSaveTrayProps = {
   onDontShow: () => void;
   /** Distance from the bottom edge (the tab bar's height plus the inset). */
   bottomOffset?: number;
+  /** Keyboard focus or the pointer is on the tray ("focus", "pointer") or has left it: its timer pauses (web). */
+  onHold?: (why: "focus" | "pointer", on: boolean) => void;
   /** In the page flow (stories, tests, shots) rather than floating. */
   inline?: boolean;
 };
 
-export function AfterSaveTray({ name, items, onClose, onOpen, onDontShow, bottomOffset = 108, inline }: AfterSaveTrayProps) {
+export function AfterSaveTray({ name, items, onClose, onOpen, onDontShow, onHold, bottomOffset = 108, inline }: AfterSaveTrayProps) {
   const theme = useTheme();
   const c = theme.colors;
   const place = inline
     ? ({ alignSelf: "stretch" } as const)
     : ({ position: "absolute", left: tokens.space[4], right: tokens.space[4], bottom: bottomOffset } as const);
+  // Web only (these events come from the browser): focus inside the tray or the pointer over it holds the timer.
+  const hold = onHold
+    ? ({
+        onFocus: () => onHold("focus", true),
+        onBlur: () => onHold("focus", false),
+        onPointerEnter: () => onHold("pointer", true),
+        onPointerLeave: () => onHold("pointer", false),
+      } as object)
+    : {};
   return (
     <View pointerEvents="box-none" style={place}>
-      <View testID="after-save-tray" role="region" aria-label={WORDS.title(name)}
+      <View testID="after-save-tray" role="region" aria-label={WORDS.title(name)} {...hold}
         style={{ borderRadius: tokens.radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, paddingTop: tokens.space[3], paddingBottom: tokens.space[1], paddingLeft: tokens.space[4], paddingRight: tokens.space[1], ...elevation(theme, "lg") }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="headline" lines={1} style={{ flexShrink: 1 }}>{WORDS.title(name)}</Text>

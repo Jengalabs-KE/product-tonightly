@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { LoadError, Loading } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
@@ -123,6 +124,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         <View style={{ position: "absolute", top: insets.top + 6, left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" variant="glass" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: 8 }}>
+            <TillyHeaderButton context={contextFor("event", { name: event.title, id: event.id })} />
             <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
             <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
               onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))} />

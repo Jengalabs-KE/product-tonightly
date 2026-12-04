@@ -10,6 +10,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Share, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { artFor } from "../logic/huddle";
@@ -302,6 +303,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   const [cancelOpen, setCancelOpen] = useState(false);
   const det = booking.details;
   const venue = det.venue;
+  const tilly = contextFor("tracker", { name: venue, id: plan.id });
   const iOrganise = plan.myRole === "organiser";
   const art = artFor(pitch.target?.category, pitch.id);
   const at = (ms: number | null) => (ms ? formatClock(minutesOf(new Date(ms).toISOString(), dayOf(new Date(ms)))) : "");
@@ -340,7 +342,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
 
   if (booking.state === "confirmed") {
     return (
-      <Screen testID="plan-booking" bottom={<Button full icon="share-fat" onPress={() => void Share.share({ message: `Booked: ${venue}, ${dayText(det.planDate)} at ${formatClock(det.time)}. Table for ${det.partySize}${booking.code ? `. Code ${booking.code}` : ""}.` })}>Share with the crew</Button>}>
+      <Screen testID="plan-booking" tilly={tilly} bottom={<Button full icon="share-fat" onPress={() => void Share.share({ message: `Booked: ${venue}, ${dayText(det.planDate)} at ${formatClock(det.time)}. Table for ${det.partySize}${booking.code ? `. Code ${booking.code}` : ""}.` })}>Share with the crew</Button>}>
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
         <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">You're booked.</Text>
@@ -387,7 +389,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
       { label: "Confirmed to your crew", state: "next" },
     ];
     return (
-      <Screen testID="plan-booking" bottom={iOrganise ? (
+      <Screen testID="plan-booking" tilly={tilly} bottom={iOrganise ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {place?.phone ? <Button variant="ghost" style={{ flex: 1 }} icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button> : null}
           <Button variant="danger" style={{ flex: 1 }} loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-request">Cancel request</Button>
@@ -408,7 +410,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
 
   if (booking.state === "counter_offered" && booking.counterTime !== null) {
     return (
-      <Screen testID="plan-booking">
+      <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Notice tone="warning" icon="calendar-x">{`${venue} can't do ${formatClock(det.time)}. You haven't been charged.`}</Notice>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${formatClock(booking.counterTime)}. Take it?`}</TillyBubble></View>
@@ -428,7 +430,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   const runnerUp = (d.result?.runnerUpIds ?? []).map((id) => d.pitches.find((p) => p.id === id)).find((p) => p && p.placeId && p.id !== pitch.id) ?? null;
   const why = booking.state === "declined" ? `${venue} can't take you at ${formatClock(det.time)}.` : booking.state === "no_reply" ? `${venue} didn't reply in time.` : "The request was cancelled.";
   return (
-    <Screen testID="plan-booking">
+    <Screen testID="plan-booking" tilly={tilly}>
       <PlanHeader title="Re-plan" sub={sub} onBack={back} />
       <View testID="replan"><Notice tone="warning" icon="calendar-x">{`${why} You haven't been charged.`}</Notice></View>
       {iOrganise ? (

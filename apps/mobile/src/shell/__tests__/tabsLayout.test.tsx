@@ -1,8 +1,8 @@
 // The tab layout with a stand-in for expo-router's Tabs that calls the `tabBar` prop the way the
 // real navigator does (state, emitter, navigateToTab), so presses can be followed end to end.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ThemeProvider, makeTheme } from "@tonightly/ui-native";
-import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
+import { ThemeProvider } from "@tonightly/ui-native";
+import { ThemeProvider as KitV2ThemeProvider, themeColors } from "@tonightly/ui-native/v2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type FakeRoute = { key: string; name: string };
@@ -56,15 +56,16 @@ describe("the tab layout", () => {
     expect(nav.screens.map((s) => s.options?.title)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
   });
 
-  it.each(["light", "dark"] as const)("hides the navigator's own header and paints each scene in the old kit's %s page colour", (theme) => {
+  // pdes03: the shell is on kit v2, so a scene takes the v2 page colour (was the old kit's).
+  it.each(["light", "dark"] as const)("hides the navigator's own header and paints each scene in the v2 kit's %s page colour", (theme) => {
     nav.state = { index: 0, routes: ROUTES };
     render(
       <ThemeProvider theme={theme} fonts="system">
         <KitV2ThemeProvider theme={theme}><TabsLayout /></KitV2ThemeProvider>
       </ThemeProvider>,
     );
-    expect(nav.screenOptions).toEqual({ headerShown: false, sceneStyle: { backgroundColor: makeTheme(theme).colors.bg } });
-    expect(makeTheme("light").colors.bg).not.toBe(makeTheme("dark").colors.bg);
+    expect(nav.screenOptions).toEqual({ headerShown: false, sceneStyle: { backgroundColor: themeColors[theme].bg } });
+    expect(themeColors.light.bg).not.toBe(themeColors.dark.bg);
   });
 
   it("draws the kit's bar with five named tabs and marks the tab of the open route", () => {
@@ -124,6 +125,14 @@ describe("the tab layout", () => {
     expect(selected()).toEqual(["Today"]);
     fireEvent.click(tab("Today"));
     expect(nav.navigateToTab).toHaveBeenCalledWith("tonight-k1");
+  });
+
+  it("floats over the page; Today and Explore (own scroll views) still stop above it until they take the inset", () => {
+    safe.bottom = 34;
+    show("tonight");
+    expect(screen.getByTestId("tab-bar").style.position).toBe("absolute");
+    const pad = Object.fromEntries(nav.screens.map((s) => [s.name, (s.options as { sceneStyle?: { paddingBottom?: number } }).sceneStyle?.paddingBottom]));
+    expect(pad).toEqual({ tonight: 64 + 34, explore: 64 + 34, plans: undefined, activity: undefined, me: undefined });
   });
 
   it("keeps clear of the home indicator: the bar's bottom gap is the safe area when that is larger", () => {

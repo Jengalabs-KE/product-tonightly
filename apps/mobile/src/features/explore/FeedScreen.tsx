@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@tonightly/ui-native";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics } from "@/src/shell/Shell";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
@@ -135,6 +136,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         <View style={{ flex: 1 }}>
           <Text variant="title-2" heading>{title ?? meta.title}</Text>
         </View>
+        {feed === "collections" ? <TillyHeaderButton context={contextFor("collection", { name: title ?? meta.title, id: collectionId ?? occasion })} /> : null}
       </View>
       {feed === "right_now" && mode === "basic" ? (
         <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>

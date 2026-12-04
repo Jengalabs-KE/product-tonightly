@@ -13,5 +13,5 @@ Majors: 3
 9. [minor] services/ingest/tonightly_ingest/refresh.py:282-290 A place joined to Overture is still marked "may have closed" when only its OSM record drops out (a tag edit, a removed name), although Overture still carries it as open. The evidence lists the other sources, so a person can tell. Suggested fix: skip, or put lower in the queue, a place another source saw in its latest release.
 10. [minor] services/ingest/README.md:114 Still says "Places that drop out of a new Overture release are not yet marked", and there is no section for `refresh`, its options or its exit codes (the builder lists this; the file is outside the build's list). Suggested fix: the wording in the build hand-over.
 11. [minor] services/ingest/tonightly_ingest/refresh.py:62-84,469-485 `late` is worked out but never shown or acted on, and nothing calls the command daily, so the 8-day and 35-day freshness limits have no signal yet. Not a broken path for this row (the row owns the command only), but "on a timetable" is not live until a server timer exists. Suggested fix: print "LATE" in `describe`, and add the timer as its own row.
-Tests: pending
+Tests: pass
 Verdict: fix needed

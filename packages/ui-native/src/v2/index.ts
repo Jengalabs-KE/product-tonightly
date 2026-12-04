@@ -44,4 +44,9 @@ export {
   type StepBarProps, type StepperProps, type SwitchProps, type ToastProps,
 } from "./controls";
 export { controlsStories } from "./controlsStories";
+// the day picker and the area picker (UI plan row pui36); same names in both kits
+export {
+  AREA_SEARCH_AFTER, AreaPickerSheet, DayPickerSheet, PICKER_COPY,
+  type AreaChoice, type AreaPickerSheetProps, type DayPickerSheetProps, type LocationPermission, type PickerArea, type PickerDay,
+} from "./pickers";
 export { contrast, passesAA, type Level } from "../a11y/contrast";

@@ -29,5 +29,22 @@ Brief checks:
 6. [minor] apps/mobile/src/features/ask/anywhere/TillyAnywhere.tsx:168 Only the Ask is guarded offline. Inside the sheet, Save on an answer card (`saveOption(api, …)`, :170) and the feedback sheet (`tilly.feedback`, :219) still make calls while the phone is offline, against "offline sends nothing". Fix: check `offlineRef.current` in `onSave` and the feedback `send` and say "You're offline"; add a test.
 7. [low] apps/mobile/src/features/ask/anywhere/context.ts:60 The Activity chip says "About your Activity", but nothing about Activity is sent (no subject) and the prompts are the general set. It suggests Tilly reads your notifications when it does not. Fix: no chip on Activity (start as "ask about anything"), or plainer words.
 
-Tests: pending (filled in below after the run)
+Tests run (this container, on b3e0db95 plus this report only):
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: exit 0.
+- Turbo not used; built the packages the app imports first, as the build hand-over did: `pnpm build` in
+  `packages/analytics`, `geo`, `huddle-engine`, `fixtures` (each `tsc -p tsconfig.build.json`, no errors).
+- `apps/mobile` `pnpm lint` (`eslint .`): pass, no output.
+- `apps/mobile` `pnpm typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): pass, no output.
+- `apps/mobile` `timeout 900 pnpm test`, run 1: `Test Files  1 failed | 43 passed (44)` / `Tests  1 failed | 672 passed (673)`.
+  The one failure was `src/shell/__tests__/shell-walk.test.tsx` "the shell in light > opens on Today and walks
+  every tab" (`expected Set{} to deeply equal Set{ 'light' }` at line 208, the theme probe). That file alone:
+  `Test Files  1 passed (1)` / `Tests  5 passed (5)`.
+- `apps/mobile` `timeout 900 pnpm test`, run 2: `Test Files  44 passed (44)` / `Tests  673 passed (673)`.
+- New tests alone (`vitest run src/features/ask/anywhere`): `Test Files  3 passed (3)` / `Tests  49 passed (49)`.
+- The shell-walk failure looks like a timing flake under full-suite load (it is not in this diff and passed twice
+  after). Not counted as a finding. If it comes back, check whether `Screen` now pulling in the Ask feature makes
+  the first render slower.
+- Not run: the turbo line, any database or API tests (this part changes no server code), any device check.
+
+Tests: pass
 Verdict: fix needed

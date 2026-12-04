@@ -135,11 +135,14 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
     if (!answer.ok) return setErr(answer.message);
     if (!normalisePhone(number)) return setNumberErr("Type the M-Pesa number to pay, like 0712 345 678.");
     if (!showNumber) return setErr("Turn on \"Post this number in the plan chat\" so the crew can pay you.");
-    setConfirm(true);
+    // The rules come first, on "Share the split", so the rules sheet and "Before you share" never swap
+    // places. "I agree" only closes the rules sheet; the person taps "Share the split" again.
+    void gate.guard(() => setConfirm(true), { sendAfterAgree: false });
   };
 
   // Nothing is made or posted until this account has said yes to the community rules (docs/legal/04).
-  // The "Before you share" sheet steps aside for the rules; nothing typed is lost.
+  // Normally the yes was already asked in `review`. If it is missing now (for example another account
+  // signed in with "Before you share" open), that sheet steps aside for the rules; nothing typed is lost.
   const share = async () => {
     if (!answer.ok || !payTo || sharing.current) return;
     await gate.guard(shareNow, { onAsk: () => setConfirm(false) });

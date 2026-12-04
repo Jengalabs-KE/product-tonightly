@@ -74,8 +74,8 @@ async function decidedPlan() {
   return { h, planId, start, night };
 }
 
-function withPorts(h: Harness, night: ReturnType<typeof fakeNightApi>, ports: NightPorts) {
-  const deps = { ...h.deps, api: night.routed(h.client, ME) };
+function withPorts(h: Harness, night: ReturnType<typeof fakeNightApi>, ports: NightPorts, session?: Harness["deps"]["session"]) {
+  const deps = { ...h.deps, api: night.routed(h.client, ME), ...(session ? { session } : {}) };
   return (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <ThemeProvider theme="light" fonts="system">
@@ -97,22 +97,96 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Square up: sharing the split in the plan chat (postMessage)", () => {
-  async function readyToShare(o: { accepted?: boolean } = {}) {
+  const confirmOpen = () => screen.queryByTestId("confirm-split") !== null;
+
+  /** Typed in, with "Share the split" not yet tapped. */
+  async function typed(o: { accepted?: boolean; session?: (h: Harness) => Harness["deps"]["session"] } = {}) {
     const { h, planId, start, night } = await decidedPlan();
     if (o.accepted) await acceptRulesFor(h.deps);
     const squareUps = localSquareUps({ kv: h.kv });
     env.params = { planId };
-    render(withPorts(h, night, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    render(withPorts(h, night, { device: fakeDevice(), squareUps, now: () => start + 4 * H }, o.session?.(h))(<SquareUpScreen />));
     fireEvent.change(await find("bill-total"), { target: { value: "9,000" } });
     fireEvent.change(id("pay-number"), { target: { value: "0712 345 678" } });
     fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
-    fireEvent.click(id("review-split"));
-    await find("confirm-split");
     return { h, planId, squareUps, posts: () => h.api.writes(`/plans/${planId}/messages`) };
   }
 
-  it("the first share shows the rules, makes no Square up and posts nothing; Not now keeps what was typed", async () => {
-    const { h, planId, squareUps, posts } = await readyToShare();
+  it("the first tap on Share the split shows only the rules: no Before you share sheet, nothing made or posted", async () => {
+    const { planId, squareUps, posts } = await typed();
+    fireEvent.click(id("review-split"));
+    expect(await find("rules-sheet")).toBeTruthy();
+    expect(confirmOpen()).toBe(false);
+    expect(posts()).toHaveLength(0);
+    expect(await squareUps.get(planId, ME)).toBeNull();
+  });
+
+  it("Not now keeps the typed total and number, sends nothing, and the next tap asks again", async () => {
+    const { h, planId, squareUps, posts } = await typed();
+    fireEvent.click(id("review-split"));
+    await find("rules-sheet");
+    fireEvent.click(id("rules-not-now"));
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(confirmOpen()).toBe(false);
+    expect(posts()).toHaveLength(0);
+    expect(await squareUps.get(planId, ME)).toBeNull();
+    expect((id("bill-total") as HTMLInputElement).value).toBe("9,000");
+    expect((id("pay-number") as HTMLInputElement).value).toBe("0712 345 678");
+    expect(Object.keys(h.kv.data).filter((k) => k.startsWith("tonightly.rules."))).toEqual([]);
+    fireEvent.click(id("review-split"));
+    expect(await find("rules-sheet")).toBeTruthy();
+    expect(confirmOpen()).toBe(false);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("I agree closes the rules and opens no other sheet; the next tap opens Before you share, and sharing posts once, even on a double tap", async () => {
+    const { posts, squareUps, planId } = await typed();
+    fireEvent.click(id("review-split"));
+    fireEvent.click(id("review-split"));
+    await find("rules-sheet");
+    expect(screen.getAllByTestId("rules-sheet")).toHaveLength(1);
+    fireEvent.click(id("rules-agree"));
+    fireEvent.click(id("rules-agree"));
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(confirmOpen()).toBe(false);
+    expect(posts()).toHaveLength(0);
+    expect(await squareUps.get(planId, ME)).toBeNull();
+    fireEvent.click(id("review-split"));
+    await find("confirm-split");
+    expect(sheetOpen()).toBe(false);
+    fireEvent.click(id("share-split"));
+    fireEvent.click(id("share-split"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await waitFor(() => expect(id("owed").textContent).toBe("KSh 6,000"));
+    expect(posts()).toHaveLength(1);
+    expect(sheetOpen()).toBe(false);
+  });
+
+  it("a person who already said yes goes straight to Before you share, with no rules sheet", async () => {
+    const { posts } = await typed({ accepted: true });
+    fireEvent.click(id("review-split"));
+    await find("confirm-split");
+    expect(sheetOpen()).toBe(false);
+    expect(posts()).toHaveLength(0);
+    fireEvent.click(id("share-split"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(sheetOpen()).toBe(false);
+  });
+
+  it("without a yes for the account signed in now, Share in the plan chat makes and posts nothing", async () => {
+    // Said yes, opened Before you share, then another account signed in on the phone.
+    let other = false;
+    const { posts, squareUps, planId } = await typed({
+      accepted: true,
+      session: (h) => {
+        const s = Object.create(h.deps.session) as Harness["deps"]["session"];
+        s.getState = () => (other ? ({ status: "signedIn", user: { id: "someone-else", kind: "member" }, isNewAccount: false } as ReturnType<typeof h.deps.session.getState>) : h.deps.session.getState());
+        return s;
+      },
+    });
+    fireEvent.click(id("review-split"));
+    await find("confirm-split");
+    other = true;
     fireEvent.click(id("share-split"));
     expect(await find("rules-sheet")).toBeTruthy();
     expect(posts()).toHaveLength(0);
@@ -121,33 +195,6 @@ describe("Square up: sharing the split in the plan chat (postMessage)", () => {
     await waitFor(() => expect(sheetOpen()).toBe(false));
     expect(posts()).toHaveLength(0);
     expect(await squareUps.get(planId, ME)).toBeNull();
-    // Nothing typed is lost: the total and the number are still on the screen, and sharing again asks again.
-    expect((id("bill-total") as HTMLInputElement).value).toBe("9,000");
-    expect((id("pay-number") as HTMLInputElement).value).toBe("0712 345 678");
-    expect(Object.keys(h.kv.data).filter((k) => k.startsWith("tonightly.rules."))).toEqual([]);
-    fireEvent.click(id("review-split"));
-    fireEvent.click(await find("share-split"));
-    expect(await find("rules-sheet")).toBeTruthy();
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("I agree shares once, even on a double tap, and posts one message to the plan chat", async () => {
-    const { posts } = await readyToShare();
-    fireEvent.click(id("share-split"));
-    fireEvent.click(id("share-split"));
-    await find("rules-sheet");
-    fireEvent.click(id("rules-agree"));
-    fireEvent.click(id("rules-agree"));
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    await waitFor(() => expect(id("owed").textContent).toBe("KSh 6,000"));
-    expect(posts()).toHaveLength(1);
-  });
-
-  it("a person who already said yes shares with no sheet", async () => {
-    const { posts } = await readyToShare({ accepted: true });
-    fireEvent.click(id("share-split"));
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(sheetOpen()).toBe(false);
   });
 });
 

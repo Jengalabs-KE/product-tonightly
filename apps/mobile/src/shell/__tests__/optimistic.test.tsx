@@ -92,6 +92,53 @@ describe("optimistic writes (phone)", () => {
     expect(r.screen.get("a")).toBe(0);
     expect(r.screen.get("b")).toBe(2);
   });
+
+  it("with no key, an older write failing late does not undo a newer one on something else", async () => {
+    const r = rig<{ v: number; key?: string }>();
+    r.ctl.run({ v: 1, key: "a" });
+    r.ctl.run({ v: 1, key: "b" });
+    vi.useRealTimers();
+    await r.pending[0]!.fail();
+    expect(r.screen.get("a")).toBe(0);
+    expect(r.last()?.text).toBe(SAVE_FAILED);
+    await r.pending[1]!.ok();
+    expect(r.screen.get("b")).toBe(1);
+  });
+
+  it("with no key, a failing write reverts only itself, not an earlier write on something else", async () => {
+    const r = rig<{ v: number; key?: string }>();
+    r.ctl.run({ v: 1, key: "a" });
+    r.ctl.run({ v: 1, key: "b" });
+    vi.useRealTimers();
+    await r.pending[1]!.fail();
+    expect(r.screen.get("b")).toBe(0);
+    expect(r.screen.get("a")).toBe(1);
+    await r.pending[0]!.ok();
+    expect(r.screen.get("a")).toBe(1);
+  });
+
+  it("same key: the newest fails while an older write is pending, then the older succeeds: the screen shows the older value", async () => {
+    const r = rig({ key: (a) => a.key ?? "" });
+    r.ctl.run({ v: 1, key: "a" });
+    r.ctl.run({ v: 2, key: "a" });
+    vi.useRealTimers();
+    await r.pending[1]!.fail();
+    expect(r.toasts).toEqual([]);
+    await r.pending[0]!.ok();
+    expect(r.screen.get("a")).toBe(1);
+    expect(r.last()).toMatchObject({ text: SAVE_FAILED, action: TRY_AGAIN });
+  });
+
+  it("same key: newest fails, then the older fails too: back to the confirmed start", async () => {
+    const r = rig({ key: (a) => a.key ?? "" });
+    r.ctl.run({ v: 1, key: "a" });
+    r.ctl.run({ v: 2, key: "a" });
+    vi.useRealTimers();
+    await r.pending[1]!.fail();
+    await r.pending[0]!.fail();
+    expect(r.screen.get("a")).toBe(0);
+    expect(r.last()?.text).toBe(SAVE_FAILED);
+  });
 });
 
 describe("undo instead of confirm (phone)", () => {

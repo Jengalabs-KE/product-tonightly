@@ -46,7 +46,7 @@ export type Sink = {
   beforeRevert?: () => void;
 };
 
-type Op = { revert: () => void; state: "pending" | "ok" | "failed" };
+type Op<A = unknown> = { arg: A; revert: () => void; state: "pending" | "ok" | "failed" };
 
 export type Controller<A> = {
   run: (arg: A) => void;
@@ -59,7 +59,8 @@ export type Controller<A> = {
 
 /** The framework-free core: the hook wraps it, and tests drive it directly. */
 export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () => OptimisticOptions<A> | undefined, sink: Sink): Controller<A> {
-  const chains = new Map<string, Op[]>();
+  const chains = new Map<string, Op<A>[]>();
+  let runs = 0;
   let attached = true;
   let toastId = 0;
   let shown: ToastState | null = null;
@@ -73,44 +74,55 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
     if (shown?.id === id) show(null);
   };
 
-  const keyOf = (arg: A) => options()?.key?.(arg) ?? "";
+  // No `key`: every write is its own chain, so two taps on different things never touch each other.
+  const keyOf = (arg: A) => options()?.key?.(arg) ?? `#${++runs}`;
 
-  function begin(arg: A): { op: Op; key: string } {
+  function begin(arg: A): { op: Op<A>; key: string } {
     const key = keyOf(arg);
-    const op: Op = { revert: patch(arg), state: "pending" };
+    const op: Op<A> = { arg, revert: patch(arg), state: "pending" };
     const chain = chains.get(key) ?? [];
     chain.push(op);
     chains.set(key, chain);
     return { op, key };
   }
 
-  function settle(arg: A, key: string, op: Op, ok: boolean) {
+  /**
+   * Once no write on this value is still pending, decide what the screen shows. If the newest write worked, the screen
+   * already shows it. If it failed, the screen goes back to the value of the newest write that worked (or the start,
+   * if none did), and the toast offers Try again for the newest write.
+   */
+  function resolve(key: string) {
     const chain = chains.get(key);
-    const at = chain ? chain.indexOf(op) : -1;
-    if (!chain || at < 0) return; // already superseded by a confirmed newer write
-    if (ok) {
-      // Confirmed: this value and everything before it are settled.
-      chain.splice(0, at + 1);
-      if (chain.length === 0) chains.delete(key);
-      return;
-    }
-    op.state = "failed";
-    if (at !== chain.length - 1) return; // a newer write owns the value now: stay quiet
-    // The newest write failed: back to the last value the server confirmed (the one before the first unsettled write).
-    sink.beforeRevert?.();
-    chain[0]!.revert();
+    if (!chain) return;
+    if (chain.some((o) => o.state === "pending")) return;
     chains.delete(key);
-    show({ text: SAVE_FAILED, action: TRY_AGAIN, icon: "warning-circle", kind: "failed", onAction: () => run(arg) });
+    const last = chain[chain.length - 1];
+    if (!last || last.state === "ok") return;
+    let confirmed = -1;
+    chain.forEach((o, i) => {
+      if (o.state === "ok") confirmed = i;
+    });
+    sink.beforeRevert?.();
+    // Undoing the first write after the confirmed one puts back the value the server confirmed.
+    chain[confirmed + 1]!.revert();
+    show({ text: SAVE_FAILED, action: TRY_AGAIN, icon: "warning-circle", kind: "failed", onAction: () => run(last.arg) });
   }
 
-  function send(arg: A, key: string, op: Op) {
+  function settle(key: string, op: Op<A>, ok: boolean) {
+    const chain = chains.get(key);
+    if (!chain || chain.indexOf(op) < 0) return;
+    op.state = ok ? "ok" : "failed";
+    resolve(key);
+  }
+
+  function send(arg: A, key: string, op: Op<A>) {
     let p: Promise<unknown>;
     try {
       p = call(arg);
     } catch (e) {
       p = Promise.reject(e);
     }
-    p.then(() => settle(arg, key, op, true), () => settle(arg, key, op, false));
+    p.then(() => settle(key, op, true), () => settle(key, op, false));
   }
 
   function run(arg: A) {
@@ -144,6 +156,7 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
           if (chain.length === 0) chains.delete(key);
         }
         op.revert();
+        resolve(key);
       },
     });
     id = shown?.id ?? 0;

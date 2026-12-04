@@ -254,7 +254,7 @@ describe("only active pitches", () => {
 });
 
 describe("decided plans", () => {
-  it("a locked dinner plan still reads (with the winner) and refuses join, vote, answer and name", async () => {
+  it("a locked dinner plan still reads (with the winner), takes join, answer and name, and refuses a vote", async () => {
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code, "Ndege");
     await vote(g.who, code, pitchIds[0]!, "in");
@@ -263,13 +263,20 @@ describe("decided plans", () => {
     expect(c.status).toBe("locked");
     expect(c.winner).toMatchObject({ pitchId: pitchIds[0] });
     const base = `/guest/plans/${code}`;
-    await expectRaw(await caller(env).raw("POST", `${base}/join`, { firstName: "Late" }), 409, "plan_closed");
+    // Votes stay closed (the decided place does not change).
     await expectRaw(await g.who.raw("PUT", `${base}/vote`, { pitchId: pitchIds[1], value: "in" }), 409, "plan_closed");
-    await expectRaw(await g.who.raw("PUT", `${base}/answer`, { state: "out" }), 409, "plan_closed");
-    await expectRaw(await g.who.raw("PUT", `${base}/name`, { firstName: "Changed" }), 409, "plan_closed");
-    const [row] = await env.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${plan.id}`;
-    expect(row).toEqual({ firstName: "Ndege", state: "in" });
     expect(await guestVotes(plan.id)).toBe(1);
+    // A late join, out (clears the pick) and a name are taken, as for members.
+    const late = await caller(env).raw("POST", `${base}/join`, { firstName: "Late" });
+    expect(late.status).toBe(201);
+    const out = await g.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } });
+    expect(out.you!.state).toBe("out");
+    expect(out.options.every((o) => o.mine === null && !o.picked)).toBe(true);
+    expect(await guestVotes(plan.id)).toBe(0);
+    const named = await g.who.client.call("renameGuest", { params: { linkCode: code }, body: { firstName: "Changed" } });
+    expect(named.you!.firstName).toBe("Changed");
+    const rows = await env.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${plan.id} order by created_at`;
+    expect(rows).toEqual([{ firstName: "Changed", state: "out" }, { firstName: "Late", state: "in" }]);
   });
 
   it("an RSVP plan takes join, answer and name while decided, and refuses votes", async () => {
@@ -352,5 +359,80 @@ describe("an out guest", () => {
     expect(back.you!.state).toBe("in");
     expect(back.options.every((o) => !o.picked)).toBe(true);
     expect(back.options.find((o) => o.pitchId === pitchIds[0])!.counts).toBeNull();
+  });
+});
+
+describe("name chips and late joiners", () => {
+  /** The organiser adds a name; returns its id. */
+  async function addName(org: Caller, planId: string, firstName: string, theyKnow: boolean) {
+    const { guests } = await org.client.call("addNamedGuest", { params: { planId }, body: { firstName, theyKnow } });
+    return guests.at(-1)!.guestId;
+  }
+  const claim = (code: string, chipId: string) => caller(env).raw("POST", `/guest/plans/${code}/claim`, { chipId });
+
+  it("chips show only for 'they know' names; a claim puts the visitor in; undo ends the token", async () => {
+    const { org, plan, code } = await newPlan();
+    const known = await addName(org, plan.id, "Baraka", true);
+    const unknown = await addName(org, plan.id, "Neema", false);
+    expect((await card(caller(env), code)).chips).toEqual([{ chipId: known, firstName: "Baraka" }]);
+    await expectRaw(await claim(code, unknown), 404, "not_found");
+
+    const visitor = caller(env);
+    const res = await visitor.client.call("claimGuestName", { params: { linkCode: code }, body: { chipId: known } });
+    expect(res.card.you).toEqual({ firstName: "Baraka", state: "in" });
+    expect(res.card.chips).toBeUndefined();
+    await expectRaw(await claim(code, known), 409, "conflict");
+    expect((await card(caller(env), code)).chips).toBeUndefined();
+
+    const mine = withToken(res.token);
+    await org.client.call("undoGuestClaim", { params: { planId: plan.id, guestId: known } });
+    await expectRaw(await mine.raw("GET", `/guest/plans/${code}`), 401, "guest_token_invalid");
+    expect((await card(caller(env), code)).chips).toEqual([{ chipId: known, firstName: "Baraka" }]);
+  });
+
+  it("a claimed name can never answer out (409) and stays in the head count; a light guest still can", async () => {
+    const { org, plan, code } = await newPlan();
+    const id = await addName(org, plan.id, "Baraka", true);
+    const res = await caller(env).client.call("claimGuestName", { params: { linkCode: code }, body: { chipId: id } });
+    const mine = withToken(res.token);
+    const before = (await card(mine, code)).inCount;
+    await expectRaw(await mine.raw("PUT", `/guest/plans/${code}/answer`, { state: "out" }), 409, "conflict");
+    const after = await card(mine, code);
+    expect(after.you).toEqual({ firstName: "Baraka", state: "in" });
+    expect(after.inCount).toBe(before);
+    const light = await join(code, "Chui");
+    expect((await light.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } })).you!.state).toBe("out");
+  });
+
+  it("no chips and no claim on an approval-needed plan or with the link off", async () => {
+    const { org, plan, code } = await newPlan();
+    const id = await addName(org, plan.id, "Baraka", true);
+    await env.admin.sql`update public.plans set settings = settings || '{"approval_needed": true}'::jsonb where id = ${plan.id}`;
+    expect((await card(caller(env), code)).chips).toBeUndefined();
+    await expectRaw(await claim(code, id), 409, "join_needs_approval");
+    await env.admin.sql`update public.plans set settings = settings || '{"anyone_with_link": false}'::jsonb where id = ${plan.id}`;
+    await expectRaw(await claim(code, id), 404, "link_gone");
+  });
+
+  it("a light guest says I'm in on a locked plan; the vote stays closed; the limits still apply", async () => {
+    const { plan, code, pitchIds } = await newPlan();
+    const early = await join(code, "Early");
+    await early.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } });
+    await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${pitchIds[0]!} where id = ${plan.id}`;
+    const back = await early.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "in" } });
+    expect(back.you!.state).toBe("in");
+    const late = await join(code, "Late");
+    expect(late.card.you).toEqual({ firstName: "Late", state: "in" });
+    await expectRaw(await late.who.raw("PUT", `/guest/plans/${code}/vote`, { pitchId: pitchIds[0], value: "in" }), 409, "plan_closed");
+    const path = `/guest/plans/${code}/join`;
+    await env.admin.sql`update public.plans set max_members = 3 where id = ${plan.id}`;
+    await expectRaw(await caller(env).raw("POST", path, {}), 409, "plan_full");
+    await env.admin.sql`update public.plans set max_members = 40 where id = ${plan.id}`;
+    for (let i = 0; i < 18; i++) expect((await caller(env).raw("POST", path, {})).status).toBe(201);
+    await expectRaw(await caller(env).raw("POST", path, {}), 429, "rate_limited");
+    await env.admin.sql`update public.plans set settings = settings || '{"approval_needed": true}'::jsonb where id = ${plan.id}`;
+    await expectRaw(await caller(env).raw("POST", path, {}), 409, "join_needs_approval");
+    await env.admin.sql`update public.plans set settings = settings || '{"anyone_with_link": false}'::jsonb where id = ${plan.id}`;
+    await expectRaw(await caller(env).raw("POST", path, {}), 404, "link_gone");
   });
 });

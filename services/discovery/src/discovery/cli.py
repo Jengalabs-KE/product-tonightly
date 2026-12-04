@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import textwrap
 from datetime import datetime
 from pathlib import Path
 
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
+from .extract import provider_from_env
 from .fetch import PoliteFetcher, fixture_transport, urllib_transport
 from .freshness import run_rechecks
 from .optout import OptOutList
@@ -270,7 +272,12 @@ def _scheduler(args, clock=None):
     fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
                            held_hosts=city.held_hosts())
     var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
-    return Scheduler(city, store, fetcher, optout, PACKAGE_ROOT, var, clock=clock), var
+    # The reader for pages with no markup: none unless the city file's [reader.local] names an endpoint on
+    # our own server. A setting that is there but refused is said on stderr, so it is not a silent "off".
+    provider, why = provider_from_env(os.environ, city.zero_spend, city.local_reader)
+    if provider is None and city.local_reader.endpoint:
+        print(why, file=sys.stderr)
+    return Scheduler(city, store, fetcher, optout, PACKAGE_ROOT, var, clock=clock, provider=provider), var
 
 
 def cmd_tick(args) -> int:

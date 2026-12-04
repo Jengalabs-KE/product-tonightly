@@ -44,4 +44,4 @@ Web guests, members who are not the organiser (the co-organiser included) and pe
 
 ## Depends on
 
-G2's migrations (`20261203140000_g2_01_group_loop.sql`, `20261203140100_g2_02_holds_approvals.sql`, branch `oracle/p11schema`): the `handed_off` state, the `walk_in` confirmation, the `booking_selfcheck` timer, `plans.co_organiser_id` and `private.use_standing_approval`. Merge G2 before this.
+G2's migrations (`20261204130000_g2_01_group_loop.sql`, `20261204130100_g2_02_holds_approvals.sql`, on main): the `handed_off` state, the `walk_in` confirmation, the `booking_selfcheck` timer, `plans.co_organiser_id` and `private.use_standing_approval`. G2 is merged.

@@ -60,6 +60,7 @@ export function ExploreCard({ card, mapView, defaultWhyOpen = false }: ExploreCa
       <WhySheet
         open={whyOpen} onClose={() => setWhyOpen(false)} reasons={card.reasons} sources={card.sources}
         onNotForMe={() => setHidden(true)} personalised={PERSONALISED} shared={SHARED}
+        onPersonalisedChange={() => undefined}
       />
     </li>
   );

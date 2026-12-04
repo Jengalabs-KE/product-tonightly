@@ -1,5 +1,5 @@
-import type { TypeDef } from "./catalogue";
-import { ALL_TYPES } from "./catalogue";
+import type { CapRole, TypeDef } from "./catalogue";
+import { ALL_TYPES, capTypes } from "./catalogue";
 import type { Tx } from "./db";
 import { type Counts, type Facts, type PlanFacts, type Pref } from "./policy";
 import type { RenderCtx, RenderPlan } from "./templates";
@@ -139,7 +139,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     }
   }
 
-  const counts = await countSent(tx, row, def, now, tz);
+  const counts = await countSent(tx, row, def, now, tz, isOrganiser ? "organiser" : "friend");
 
   const personId = idIn(p, "userId");
   const [person] = personId ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${personId}` : [];
@@ -202,7 +202,36 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
  * WhatsApp worker count. Rows from a crashed send
  * still count while their lease runs, so two workers cannot both use the last slot.
  */
-export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string): Promise<Counts> {
+export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string, role: CapRole = "friend"): Promise<Counts> {
+  const counts = await countWindows(tx, row, def, now, tz);
+  const planCap = await countPlanCap(tx, row, def, now, role);
+  return planCap ? { ...counts, planCap } : counts;
+}
+
+/**
+ * The per-plan cap's count (plan/12 1.7): the capped messages of this person's role that this
+ * person has had for this plan, ever (a plan made ahead has messages weeks apart, so no time window).
+ * Only sent or in-flight rows count: queued, failed and suppressed rows do not use up the cap.
+ * Null when the message is not capped or names no plan.
+ */
+async function countPlanCap(tx: Tx, row: Row, def: TypeDef, now: Date, role: CapRole): Promise<Counts["planCap"] | null> {
+  const planId = idIn(row.payload ?? {}, "planId");
+  if (typeof def.planCap !== "object" || !planId) return null;
+  const { counted, change } = capTypes(role);
+  const leaseFrom = new Date(now.getTime() - LEASE_MS);
+  const rows = await tx<{ type: string; n: number }[]>`
+    select n.type, count(*)::int as n from public.notifications n
+     where n.user_id = ${row.userId} and n.id <> ${row.id} and n.payload ->> 'planId' = ${planId}
+       and n.type in ${tx(counted)} and n.channel in ('push', 'whatsapp')
+       and (n.state in ('sent', 'delivered', 'opened', 'whatsapp_queued') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))
+     group by n.type`;
+  return {
+    counted: rows.reduce((s, r) => s + r.n, 0),
+    changes: rows.filter((r) => change.includes(r.type)).reduce((s, r) => s + r.n, 0),
+  };
+}
+
+async function countWindows(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string): Promise<Counts> {
   const samePlan = def.perType?.samePlan ? idIn(row.payload ?? {}, "planId") : null;
   const dayStart = startOfLocalDay(now, tz);
   const weekStart = new Date(now.getTime() - 7 * DAY);

@@ -8,10 +8,21 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "backgroundColor": "#2A2140",
+    "backgroundColor": "#F5F6F8",
     "ios": {
       "bundleIdentifier": "com.jengalabs.plansy",
-      "supportsTablet": true
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png"
+      },
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true
+        }
+      }
     },
     "android": {
       "package": "com.jengalabs.plansy",
@@ -39,7 +50,11 @@
         {
           "backgroundColor": "#2457F5",
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#17181C",
+            "image": "./assets/splash-icon-dark.png"
+          }
         }
       ],
       [
@@ -52,6 +67,9 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isAndroidMotionActivityEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
           "locationAlwaysPermission": false,

@@ -14,7 +14,7 @@
  * The pure rules sit apart from the database calls, so the tests can read them without a database.
  * Everything here runs with the service key, inside the API or the worker.
  */
-import type { v2 } from "@tonightly/huddle-engine";
+import { v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import type { Loop } from "./loop";
 import { enqueue } from "../../worker/queue";
@@ -189,6 +189,21 @@ async function tellFirstReply(tx: Tx, planId: string, organiserId: string): Prom
   return true;
 }
 
+/** A new place waits this long for more to join it before the check runs (the gathering delay). */
+export const NEW_PLACES_GATHER_MS = 60_000;
+
+/**
+ * After `createPitch`: queue the check under the new-places key, a minute from now, so places added one
+ * after another reach the group as one notice. A second place inside the minute shares the queued job.
+ */
+export async function queueNewPlacesCheck(tx: Tx, planId: string): Promise<void> {
+  await enqueue(tx, "plan.check_lock", { planId }, {
+    dedupeKey: `plan.check_lock:new_places:${planId}`,
+    priority: 1,
+    runAt: new Date(Date.now() + NEW_PLACES_GATHER_MS),
+  });
+}
+
 /**
  * One grouped notice for places added while people are voting (plan/12 1.5), in the app only. Places
  * that arrive within `NEW_PLACES_WINDOW_MS` of the last notice wait for the next one, so three places
@@ -233,14 +248,43 @@ export async function afterVote(tx: Tx, loop: Loop, step: v2.LockStep): Promise<
   if (organiserId && hasFriendReply(loop.input)) await tellFirstReply(tx, loop.row.id, organiserId);
   await groupNewPlaces(tx, loop);
   // Simple mode waits for the head count. With none set the head count is "everyone who is in", so
-  // while a friend is still invited (has not answered) it is not known yet: "everyone voted" and
-  // "more than half" would count only the few who tapped. Whether K5 may fire earlier is the founder's call.
+  // while a friend has not settled (still invited, or on "maybe") it is not known yet: "everyone voted"
+  // and "more than half" would count only the few who tapped. Whether K5 may fire earlier on those two
+  // is the founder's call, and so is treating "maybe" like "invited" (the safe reading). K5's two-hour
+  // clause does not depend on the head count, so it still prompts.
   const waitsForHeadCount =
-    loop.row.mode === "simple" && loop.row.headCount == null && loop.state.members.some((m) => m.state === "invited");
-  const prompt = waitsForHeadCount ? null : votePrompt(step);
-  if (!prompt || !organiserId) return { prompted: false };
+    loop.row.mode === "simple" && loop.row.headCount == null && loop.state.members.some((m) => m.state === "invited" || m.state === "maybe");
+  const leader = leaderTally(loop, step);
+  const twoHours = leader !== null && leader.in >= v2.K.K5.minInOnLeader && leader.pass === 0 && loop.state.now - (loop.input.plan.sharedAt ?? loop.state.now) >= v2.K.K5.sinceShareMs;
+  let prompt = votePrompt(step);
+  if (waitsForHeadCount && !(prompt === "early_agree" && twoHours)) prompt = null;
   const pitchId = step.action === "prompt" ? (step.placeId ?? null) : null;
-  return { prompted: await raiseLockPrompt(tx, loop.row.id, organiserId, prompt, pitchId) };
+  const prompted = prompt && organiserId ? await raiseLockPrompt(tx, loop.row.id, organiserId, prompt, pitchId) : false;
+  if (!prompted) await queueTwoHourCheck(tx, loop);
+  return { prompted };
+}
+
+/** The tally of the place that leads now (the prompt's own place, else the engine's leader). */
+function leaderTally(loop: Loop, step: v2.LockStep): { in: number; pass: number } | null {
+  const place = step.action === "prompt" && step.placeId ? step.placeId : v2.decidePlan(loop.input).place.placeId;
+  return v2.decidePlan(loop.input).place.ranking.find((t) => t.placeId === place) ?? null;
+}
+
+/**
+ * K5's two-hour clause fires with no vote to wake it, so when 2 are in on the leader and nobody passed,
+ * queue a check for the moment the two hours pass. A later vote, or a repeat, shares the one key.
+ */
+async function queueTwoHourCheck(tx: Tx, loop: Loop): Promise<void> {
+  const sharedAt = loop.input.plan.sharedAt;
+  if (sharedAt === undefined) return;
+  const at = sharedAt + v2.K.K5.sinceShareMs;
+  const leader = leaderTally(loop, { action: "none" });
+  if (!leader || leader.in < v2.K.K5.minInOnLeader || leader.pass > 0 || loop.state.now >= at) return;
+  await enqueue(tx, "plan.check_lock", { planId: loop.row.id }, {
+    dedupeKey: `plan.check_lock:two_hours:${loop.row.id}`,
+    priority: 1,
+    runAt: new Date(at + 1000),
+  });
 }
 
 // ---------------------------------------------------------------------------

@@ -199,6 +199,8 @@ export const planHandlers: Handlers = {
         await tx`update public.plans set head_count = ${body.headCount}, updated_at = now() where id = ${row.id}`;
         await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
                  values (${row.id}, 'head_count', ${user.userId}, ${body.headCount === null ? "Head count: everyone who is in." : `Head count: ${body.headCount}.`})`;
+        // The head count can complete "everyone voted" (Simple mode waits for it), with no vote to follow.
+        await queueLockCheck(tx, row.id);
       }
       const now = await dbNow(tx);
       if (body.proposedWindow) checkWindow(body.proposedWindow, now);

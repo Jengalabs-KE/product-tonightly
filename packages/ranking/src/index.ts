@@ -91,6 +91,25 @@ export {
   type Personalised,
   type RelearnResult,
 } from "./affinity.js";
+export {
+  CONTEXT_DEFAULTS,
+  applyContext,
+  cityDateOf,
+  contextFactor,
+  forecastForHour,
+  isAfterDark,
+  isRain,
+  parseContextSettings,
+  scaleScore,
+  sunTimes,
+  type ApplyContextInput,
+  type ContextCandidate,
+  type ContextItem,
+  type ContextSettings,
+  type Daylight,
+  type HourForecast,
+  type PlaceSetting,
+} from "./context.js";
 export { editDistance, norm, parsePrice, parseQuery, type Vocabulary } from "./query.js";
 export {
   PERSONA_WEIGHTS,

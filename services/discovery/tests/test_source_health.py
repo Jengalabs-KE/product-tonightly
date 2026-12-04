@@ -65,6 +65,28 @@ def test_only_failed_runs_never_succeeded():
     assert row.runs == 0
 
 
+def test_a_blocked_night_is_not_a_success():
+    """HTTP 403, a robots refusal or an adapter failure every night: the run finishes but found nothing."""
+    runs = [dict(run("feed:hall", d, found=0), errors=3) for d in (1, 2, 3)]
+    row = by_key(source_health(runs, ["feed:hall"], NOW))["feed:hall"]
+    assert row.state == "never_succeeded"
+    assert row.last_success_at is None and row.runs == 0
+    assert row.last_run_at is not None
+
+
+def test_errors_with_items_found_is_still_a_success_and_no_errors_with_none_found_is_too():
+    runs = [dict(run("a", 1, found=5), errors=2), dict(run("b", 1, found=0), errors=0)]
+    rows = by_key(source_health(runs, ["a", "b"], NOW))
+    assert rows["a"].state == "ok" and rows["b"].state == "ok"
+
+
+def test_a_blocked_night_does_not_hide_an_earlier_success():
+    runs = [run("a", 3, found=9), dict(run("a", 1, found=0), errors=1)]
+    row = by_key(source_health(runs, ["a"], NOW))["a"]
+    assert row.state == "ok" and row.days_since_success == 3 and row.last_found == 9
+    assert row.last_run_at == datetime.fromisoformat(runs[1]["started_at"])
+
+
 def test_a_run_stopped_on_its_budget_still_counts_as_a_success():
     row = by_key(source_health([run("feed:hall", 1, found=7, stopped="fetch budget of 300 pages used")],
                                ["feed:hall"], NOW))["feed:hall"]
@@ -202,13 +224,86 @@ def test_the_query_only_looks_at_discovery_made_rows():
 
 
 @pg
-def test_source_run_history_runs_on_postgres():
+def test_source_run_history_and_source_health_on_postgres():
+    """One source per case, real rows, real SQL. Everything is rolled back."""
     from discovery.db import connect_postgres
 
+    city, other = "pex-test-city", "pex-test-other"
     conn = connect_postgres(PG_URL)
     conn.no_commit = True
+    ids: dict[str, str] = {}
+
+    def source(key):
+        if key not in ids:
+            ids[key] = conn.execute(
+                "insert into sources (key, type, name, url_or_handle, licence_class) values (?, 'site', ?, ?, 'public_page') "
+                "returning id", (key, key, "pex-test:" + key)).fetchone()[0]
+        return ids[key]
+
+    def put(key, days_ago, found=10, published=4, errors=0, stopped=None, finished=True, trigger="nightly",
+            dry=False, in_city=None):
+        start = (NOW - days_ago * DAY).replace(hour=1, minute=0).astimezone(timezone.utc)
+        end = start + timedelta(minutes=20)
+        conn.execute(
+            """insert into discovery_runs (source_id, source_key, city, trigger, dry_run, started_at, finished_at,
+                                           fetched, published, errors, stopped_reason)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (source(key), key, in_city or city, trigger, dry, start.isoformat(), end.isoformat() if finished else None,
+             found, published, errors, stopped))
+
+    keys = ["pextest:window", "pextest:old", "pextest:failed", "pextest:blocked", "pextest:unfinished",
+            "pextest:dry", "pextest:tick", "pextest:other", "pextest:none", "pextest:budget"]
     try:
-        assert source_run_history(conn, "no-such-city", ["feed:hall"], NOW) == []
+        put("pextest:window", 1, found=10, published=4)
+        put("pextest:window", 2, found=20, published=6)
+        put("pextest:window", 3, found=0, published=0)                       # a quiet night is still a good run
+        put("pextest:old", 30, found=500, published=50)                      # outside the window
+        put("pextest:failed", 20, found=7)                                   # the last good run, outside the window
+        put("pextest:failed", 1, found=0, stopped="failed: adapter blew up")
+        for d in (1, 2, 3):
+            put("pextest:blocked", d, found=0, errors=2)                     # finished, but got HTTP 403 every night
+        put("pextest:unfinished", 1, finished=False)
+        put("pextest:dry", 1, dry=True)
+        put("pextest:tick", 1, trigger="tick")
+        put("pextest:other", 1, in_city=other)
+        put("pextest:budget", 1, found=7, stopped="fetch budget of 300 pages used")
+        source("pextest:none")
+
+        hist = source_run_history(conn, city, keys, NOW)
+        rows = by_key(source_health(hist, keys, NOW))
+
+        w = rows["pextest:window"]
+        assert (w.state, w.runs, w.found, w.published) == ("ok", 3, 30, 10)
+        assert w.last_found == 10 and w.days_since_success == 1
+        assert w.yield_per_run == 10.0
+
+        o = rows["pextest:old"]
+        assert (o.state, o.runs, o.found, o.days_since_success) == ("ok", 0, 0, 30)
+        assert o.last_found == 500 and o.last_success_at is not None
+
+        f = rows["pextest:failed"]
+        assert f.state == "ok" and f.last_found == 7 and f.days_since_success == 20
+        assert f.runs == 0                                                   # the failed night is not in the yield
+        assert f.last_run_at == (NOW - 1 * DAY).replace(hour=1, minute=0).astimezone(timezone.utc)
+
+        b = rows["pextest:blocked"]
+        assert b.state == "never_succeeded" and b.last_success_at is None and b.runs == 0
+        assert b.last_run_at is not None
+
+        u = rows["pextest:unfinished"]
+        assert u.state == "never_succeeded" and u.last_success_at is None and u.last_run_at is not None
+
+        for k in ("pextest:dry", "pextest:tick", "pextest:other", "pextest:none"):
+            assert rows[k].state == "never_ran" and rows[k].last_run_at is None, k
+
+        g = rows["pextest:budget"]
+        assert g.state == "ok" and g.last_found == 7 and g.runs == 1
+
+        # Only the sources asked for come back.
+        only = source_run_history(conn, city, ["pextest:window"], NOW)
+        assert {r["source_key"] for r in only} == {"pextest:window"}
+        # A city with no runs gives nothing.
+        assert source_run_history(conn, "no-such-city", keys, NOW) == []
     finally:
         conn.raw.rollback()
         conn.close()

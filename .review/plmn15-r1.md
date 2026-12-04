@@ -21,5 +21,12 @@ Other checks:
 - Round earned: the fix brief has a "Done when"; the hand-over has a self-check and known limits. No tests for a documentation-only line is not a gap.
 - Nothing extra: only the README line and the hand-over changed. No secrets, personal data or hard-coded paths. No AI vendor name.
 
-Tests: not run yet (running next)
+Tests run (diff-only, `timeout 900`, after `uv sync` in `services/discovery`):
+`uv run python -m pytest tests/test_extract_local.py tests/test_schedule.py tests/test_b26lite.py -q`. These cover
+`provider_from_env`, the local reader, zero spend and the schedule. Result: 129 passed, 0 failed, 19 not run (each
+needs `DISCOVERY_TEST_DATABASE_URL`; there is no database here, so the batched server database gate covers them).
+The full suite was not run. `brand-assets.test.ts` was not run, because the diff does not touch it. The finding 3
+facts come from reading it and from a render copied into a scratch folder.
+
+Tests: pass
 Verdict: minors only

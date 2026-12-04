@@ -263,15 +263,17 @@ exports[`each onboarding screen renders in light and dark > Diet and allergies: 
 `;
 
 exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > dark 1`] = `
-"role=button id=first-open name="Tonightly. Tonight, sorted. Tap to start." bg=rgb(23,24,28)
-  role=img name="Tonightly"
+"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(23,24,28)
+  bg=rgba(0,0,0,0)
+    role=img id=plansy-wordmark name="Plansy"
   ink=rgb(211,214,220) "Tonight, sorted."
   ink=rgb(158,162,170) "Nairobi""
 `;
 
 exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > light 1`] = `
-"role=button id=first-open name="Tonightly. Tonight, sorted. Tap to start." bg=rgb(245,246,248)
-  role=img name="Tonightly"
+"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(245,246,248)
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
   ink=rgb(71,74,81) "Tonight, sorted."
   ink=rgb(103,106,114) "Nairobi""
 `;
@@ -567,7 +569,7 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     id=phosphor-react-native-info-regular
     ink=rgb(211,214,220) "We use your number to sign you in and so friends can add you. We never show it on your profile."
   id=privacy-line
-    ink=rgb(211,214,220) "Tonightly is for people 18 and over."
+    ink=rgb(211,214,220) "Plansy is for people 18 and over."
     role=link
       ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
   bg=rgb(23,24,28)
@@ -590,7 +592,7 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     id=phosphor-react-native-info-regular
     ink=rgb(71,74,81) "We use your number to sign you in and so friends can add you. We never show it on your profile."
   id=privacy-line
-    ink=rgb(71,74,81) "Tonightly is for people 18 and over."
+    ink=rgb(71,74,81) "Plansy is for people 18 and over."
     role=link
       ink=rgb(27,70,209) "How we use your number and data (Privacy notice)"
   bg=rgb(245,246,248)

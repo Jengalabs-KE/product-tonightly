@@ -8,7 +8,7 @@ import { brandWords } from "../hub/words";
 import { ItemTile, TILE_WIDTH, type CardProps } from "./ItemCard";
 
 /** Section title with an optional "See all" (the kit's section header; spacing comes from the tokens). */
-export function SectionHead({ title, action, onAction, sub }: { title: string; action?: string; onAction?: () => void; sub?: string }) {
+export function SectionHead({ title, action, onAction, sub }: { title: string; action?: string; onAction?: () => void; sub?: string; /** Accepted from older callers; the kit's header draws no icon. */ icon?: string }) {
   return <SectionHeader title={title} subtitle={sub} seeAllLabel={action} onSeeAll={action ? onAction : undefined} />;
 }
 

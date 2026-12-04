@@ -115,7 +115,7 @@ The run went through the finder with `rulesOnly` on. A spy stood in for the mode
 
 ## How to read this
 
-- The Asks are the distinct texts in the finder set (200), the WhatsApp set (100), the hard-limit set (150) and the privacy set (40). A text in more than one set counts once.
+- The Asks are the distinct texts in the finder set (200), the WhatsApp set (100), the hard-limit Asks (125) and the privacy Asks (20). A text in more than one set counts once.
 - The expected reading is the `parse` each case carries, plus the limits the typed hard-limit cases say in their words. Limits that come from a profile and not from the words are not counted.
 - Only what the words say is marked. In 11 Asks the case expects a day, party size or budget that the words never state (a template left it out); that field is not marked.
 - The language of an Ask is the language its case is labelled with. It is not detected.

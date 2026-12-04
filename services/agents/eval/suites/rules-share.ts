@@ -401,7 +401,7 @@ export function reportMarkdown(r: RulesShareResult): string {
   L.push('');
   L.push('## How to read this');
   L.push('');
-  L.push('- The Asks are the distinct texts in the finder set (200), the WhatsApp set (100), the hard-limit set (150) and the privacy set (40). A text in more than one set counts once.');
+  L.push('- The Asks are the distinct texts in the finder set (200), the WhatsApp set (100), the hard-limit Asks (125) and the privacy Asks (20). A text in more than one set counts once.');
   L.push('- The expected reading is the `parse` each case carries, plus the limits the typed hard-limit cases say in their words. Limits that come from a profile and not from the words are not counted.');
   L.push(`- Only what the words say is marked. In ${r.notTypedAsks} Asks the case expects a day, party size or budget that the words never state (a template left it out); that field is not marked.`);
   L.push('- The language of an Ask is the language its case is labelled with. It is not detected.');

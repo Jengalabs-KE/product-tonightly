@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Icon, Text, type IconName } from "./base";
 import { Field, Notice } from "./controls";
@@ -134,9 +134,8 @@ export type DayPickerSheetProps = {
 export function DayPickerSheet({ open, onClose, days, value = null, onPick, pastReason = PICKER_COPY.pastReason, title = PICKER_COPY.dayTitle, inline, initialRefused = null }: DayPickerSheetProps) {
   const play = useHaptics();
   const [refused, setRefused] = useState<string | null>(initialRefused);
-  useEffect(() => {
-    if (!open) setRefused(null);
-  }, [open]);
+  // Shut, the sheet forgets a refusal (set while drawing, so it is gone before the next open).
+  if (!open && refused !== null) setRefused(null);
   const shown = refused ? days.find((d) => d.date === refused && d.past) : undefined;
   return (
     <Sheet open={open} title={title} onClose={onClose} detent="large" grouped inline={inline} emptyText={PICKER_COPY.noDays}>
@@ -194,9 +193,8 @@ export type AreaPickerSheetProps = {
 export function AreaPickerSheet({ open, onClose, areas, value = null, onPick, location, onTurnOn, city, howToTurnOn = PICKER_COPY.offHow, title = PICKER_COPY.areaTitle, inline, initialQuery = "" }: AreaPickerSheetProps) {
   const play = useHaptics();
   const [query, setQuery] = useState(initialQuery);
-  useEffect(() => {
-    if (!open) setQuery(initialQuery);
-  }, [open, initialQuery]);
+  // Shut, the sheet forgets what was typed.
+  if (!open && query !== initialQuery) setQuery(initialQuery);
   const q = query.trim().toLowerCase();
   const searchable = areas.length > AREA_SEARCH_AFTER;
   const list = useMemo(() => (searchable && q ? areas.filter((a) => a.name.toLowerCase().includes(q)) : areas), [areas, q, searchable]);

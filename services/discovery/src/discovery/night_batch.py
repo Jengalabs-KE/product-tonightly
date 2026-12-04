@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from .budget import LOCAL_MAX_PAGE_SECONDS, LocalReaderBudget, local_reader_budget
+from .budget import LOCAL_MAX_PAGE_SECONDS, LocalReaderBudget, local_reader_budget, night_count_start
 from .config import PACKAGE_ROOT, CityConfig, load_city
 from .extract import LOCAL_NO_ANSWERS_IN_A_ROW, Extractor, check_local_endpoint, is_free_own_server, local_provider
 from .fetch import PostTransport
@@ -176,7 +176,7 @@ class NightBatch:
                  clock: Callable[[], datetime] | None = None, sleep: Callable[[float], None] = _time.sleep,
                  read_load: Callable[[], Any] = system_load_per_cpu, max_load: float = DEFAULT_MAX_LOAD_PER_CPU,
                  wait_seconds: float = DEFAULT_WAIT_SECONDS, rest_seconds: float = DEFAULT_REST_SECONDS,
-                 off_reason: str = "", log: Callable[[str], None] = lambda message: None):
+                 off_reason: str = "", tick_window_start: time | None = None, log: Callable[[str], None] = lambda message: None):
         if isinstance(max_load, bool) or not isinstance(max_load, (int, float)) or not (0 < max_load < math.inf):
             raise ValueError("the load limit must be a number above 0")
         self.store = store
@@ -192,6 +192,7 @@ class NightBatch:
         self.rest_seconds = float(rest_seconds)
         self.off_reason = off_reason or "the night batch is off: no reader on our own server is set"
         self.log = log
+        self.tick_window_start = tick_window_start   # the tick's window start: its pages share this night's cap
         # No company budget is given: this worker has no way to pay for anything.
         self.extractor = Extractor(store, provider)
 
@@ -200,8 +201,9 @@ class NightBatch:
         """The worker for a city file: the reader comes from `[reader.local]` and nothing else. No endpoint,
         or an endpoint pex16 refuses, gives a worker that does nothing and says why."""
         provider, why = local_provider(city.local_reader, post=post)
-        tz = ScheduleConfig.from_city(city).tz
-        return cls(store, provider, Path(var_dir) / f"tick-{city.id}.lock", tz=tz, city_tz=city.tz, off_reason=why, **kwargs)
+        sched = ScheduleConfig.from_city(city)
+        return cls(store, provider, Path(var_dir) / f"tick-{city.id}.lock", tz=sched.tz, city_tz=city.tz, off_reason=why,
+                   tick_window_start=sched.window_start, **kwargs)
 
     def _now(self) -> datetime:
         return self.sched.local(self._clock())
@@ -254,7 +256,8 @@ class NightBatch:
             window = self._window(now)  # looked at again: the window may have closed while the lock was awaited
             if window is None:
                 return Step("outside", "outside 22:00-06:00: nothing is sent")
-            plain = local_reader_budget(self.store.db, self.provider, window, self._now)
+            plain = local_reader_budget(self.store.db, self.provider, window, self._now,
+                                         since=night_count_start(window[0], self.tick_window_start))
             budget = NightBatchBudget(
                 max_pages=plain.max_pages, page_seconds=plain.page_seconds, window=plain.window, clock=plain.clock,
                 sent=plain.sent, tick_seconds=math.inf, provider=self.provider, read_load=self.read_load,

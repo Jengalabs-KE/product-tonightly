@@ -263,6 +263,39 @@ def test_refused_box_gives_one_error_line_and_writes_nothing(live, monkeypatch, 
     assert live["places"] == []
 
 
+def test_refused_box_with_empty_message_still_gives_one_line(live, monkeypatch, capsys, tmp_path):
+    def refuse(db_url, pack):
+        raise psycopg.errors.ExclusionViolation("")
+
+    monkeypatch.setattr(city, "_register", refuse)
+    args = ["load", "--city", "mombasa", "--config-dir", str(tmp_path / "cities"), "--db-url", "postgres://x"]
+    assert city.main(args) == 2
+    assert len(capsys.readouterr().err.strip().splitlines()) == 1
+
+
+def test_database_error_gives_one_error_line_and_writes_nothing(live, monkeypatch, capsys, tmp_path):
+    def down(db_url, pack):
+        raise psycopg.OperationalError("connection refused\nis the server running?")
+
+    monkeypatch.setattr(city, "_register", down)
+    config_dir = tmp_path / "cities"
+    args = ["load", "--city", "mombasa", "--config-dir", str(config_dir), "--db-url", "postgres://x"]
+    assert city.main(args) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.strip().splitlines()) == 1
+    assert "connection refused" in captured.err
+    assert not config_dir.exists()
+
+
+@pytest.mark.parametrize("name", ["Evil\nid = \"hijack\"", "Tab\there", "Nul\x00l", "Bidi‮Name"])
+def test_city_name_with_control_characters_is_refused(name):
+    data = {"id": "x", "name": name, "country": "KE", "timezone": "Africa/Nairobi", "currency": "KES",
+            "bbox": [-1.1, 36.0, -1.0, 37.0], "status": "draft"}
+    with pytest.raises(ValueError, match="key 'name'"):
+        city.parse_pack(data)
+
+
 def test_no_database_url(live, capsys, tmp_path):
     config_dir = tmp_path / "cities"
     assert city.main(["load", "--city", "mombasa", "--config-dir", str(config_dir)]) == 2

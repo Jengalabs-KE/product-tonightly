@@ -30,6 +30,7 @@
 import { expect } from "vitest";
 import { PlanWalk, type TName } from "../../../../tests/scenarios/harness/walk";
 import { mountSelfBookings } from "../../src/modules/bookings/self";
+import { TIMER_JOBS } from "../../src/worker/handlers";
 import { seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 export const MIN = 60_000;
@@ -311,9 +312,52 @@ export class ApiWalk {
     const due = (await this.timers()).get(name);
     expect(due, `the API has a pending ${name} timer`).toBeDefined();
     await this.advanceTo(due! + 1000);
-    await this.env.worker.tick();
+    await this.tickUntilQuiet(name);
     this.walk.fire(name);
     this.armed.delete(name);
+  }
+
+  /** This Plan's timers that are due and not yet fired, plus its queued jobs that are due. Read only. */
+  private async waiting(): Promise<{ timers: string[]; jobs: number }> {
+    const sql = this.env.admin.sql;
+    const id = this.c.planId;
+    const kinds = Object.keys(TIMER_JOBS);
+    const timers = await sql<{ kind: string }[]>`
+      select kind from public.job_timers
+       where fired_at is null and due_at <= now() and kind = any(${kinds})
+         and (target_id = ${id} or target_id in (select id from public.bookings where plan_id = ${id}))`;
+    const [j] = await sql<{ n: number }[]>`
+      select count(*)::int as n from public.jobs
+       where state = 'queued' and run_at <= now()
+         and (payload ->> 'planId' = ${id}
+              or payload ->> 'planId' in (select id::text from public.bookings where plan_id = ${id}))`;
+    return { timers: timers.map((t) => TIMER_NAMES[t.kind] ?? t.kind), jobs: j!.n };
+  }
+
+  /**
+   * Runs the worker until this Plan's due timers are all fired and none of its jobs is queued and due.
+   * One tick takes only the oldest 100 timers and 50 jobs (`worker.ts`), so rows other walks left
+   * behind can come first. The passes are capped: what is due now needs at most one pass per 100
+   * timers, one per 50 jobs (the timers' own jobs included), and two spare. Only the worker runs; no
+   * other Plan's row is changed here.
+   */
+  private async tickUntilQuiet(name: string): Promise<void> {
+    const sql = this.env.admin.sql;
+    const kinds = Object.keys(TIMER_JOBS);
+    const [t] = await sql<{ n: number }[]>`
+      select count(*)::int as n from public.job_timers where fired_at is null and due_at <= now() and kind = any(${kinds})`;
+    const [j] = await sql<{ n: number }[]>`select count(*)::int as n from public.jobs where state = 'queued' and run_at <= now()`;
+    const cap = Math.ceil(t!.n / 100) + Math.ceil((j!.n + t!.n) / 50) + 2;
+    let left = { timers: [] as string[], jobs: 0 };
+    for (let i = 0; i < cap; i++) {
+      await this.env.worker.tick();
+      left = await this.waiting();
+      if (!left.timers.length && !left.jobs) return;
+    }
+    throw new Error(
+      `timer ${name} of plan ${this.c.planId} did not run in ${cap} worker passes: ` +
+        `${left.timers.length} of its timers still due (${left.timers.join(", ") || "none"}), ${left.jobs} of its jobs still queued`,
+    );
   }
 
   /** The walk takes one step of the 1.3 table (after the API did it), then the two are compared. */

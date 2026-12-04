@@ -129,6 +129,7 @@ export const trendStories: Story[] = [
   s("GoodForWhySheet", "fact", () => <GoodForWhySheet open inline tag="late_night" level="fact" lines={EVIDENCE.slice(2, 3)} onNotRight={noop} onClose={noop} />),
   s("GoodForWhySheet", "likely", () => <GoodForWhySheet open inline tag="date_night" level="likely" lines={EVIDENCE.slice(0, 1)} onNotRight={noop} onClose={noop} />),
   s("GoodForWhySheet", "reported", () => <GoodForWhySheet open inline tag="big_groups" level="strong" lines={EVIDENCE} reported onNotRight={noop} onClose={noop} />),
+  s("GoodForWhySheet", "send-failed", () => <GoodForWhySheet open inline tag="big_groups" level="strong" lines={EVIDENCE} reportState="failed" onNotRight={noop} onClose={noop} />),
   s("GoodForWhySheet", "loading", () => <GoodForWhySheet open inline tag="big_groups" state="loading" onNotRight={noop} onClose={noop} />),
   s("GoodForWhySheet", "empty", () => <GoodForWhySheet open inline tag="big_groups" lines={[]} onNotRight={noop} onClose={noop} />),
   s("GoodForWhySheet", "error", () => <GoodForWhySheet open inline tag="big_groups" state="error" onRetry={noop} onClose={noop} />),

@@ -214,8 +214,30 @@ const isTrendFamily = (r: ExploreReason) => {
 };
 
 /**
- * The why-line: at most MAX_CARD_REASONS reasons, in the order given. Drops a reason the audience may not see,
- * the reason the pill already says, and, on a warned card, every trend, good-for and buzz reason.
+ * The group of each reason code (doc 20, part 4, "Rules": one reason per group on a card; doc 21, part 4 adds the
+ * Trend group, and `goodfor.tag` is the first code of the Fit group). A code that is not here is its own group.
+ */
+const GROUP_PREFIX: ReadonlyArray<readonly [string, string]> = [
+  ["trend.", "trend"], ["time.", "time"], ["friends.", "friends"], ["taste.", "taste"], ["price.", "price"],
+  ["weather.", "weather"], ["fresh.", "fresh"], ["new.", "new"], ["buzz.", "buzz"], ["goodfor.", "fit"],
+];
+const GROUP_CODE: Readonly<Record<string, string>> = {
+  "distance.minutes": "distance", "distance.area": "area", "group.fits": "fit", "kids.ok": "fit",
+};
+
+/** The group a reason belongs to. An unknown code is its own group (the code itself, or the text when there is no code). */
+export function reasonGroup(r: ExploreReason): string {
+  const code = codeOf(r);
+  if (!code) return `text:${typeof r.text === "string" ? r.text : ""}`;
+  if (GROUP_CODE[code]) return GROUP_CODE[code]!;
+  const hit = GROUP_PREFIX.find(([p]) => code.startsWith(p));
+  return hit ? hit[1] : `code:${code}`;
+}
+
+/**
+ * The why-line: at most MAX_CARD_REASONS reasons, one per group (doc 20, part 4), in the order given. Drops a
+ * reason the audience may not see, the reason the pill already says, and, on a warned card, every trend, good-for
+ * and buzz reason. A second reason from a group shows only when no other group has one.
  * `trendTab` is for a row of the Trending tab, where the list already says "Trending {window}": `trend.on_list` is not used.
  */
 export function lineReasons(
@@ -223,9 +245,19 @@ export function lineReasons(
   opts: ReasonAudience & { warned?: boolean; pill?: OnePill | null; trendTab?: boolean } = {},
 ): ExploreReason[] {
   const { warned, pill, trendTab, ...audience } = opts;
-  return (reasons ?? [])
-    .filter((r) => reasonAllowed(r, audience) && !(warned && isTrendFamily(r)) && !(trendTab && codeOf(r) === "trend.on_list") && !saysThePill(r, pill))
-    .slice(0, MAX_CARD_REASONS);
+  const allowed = (reasons ?? [])
+    .filter((r) => reasonAllowed(r, audience) && !(warned && isTrendFamily(r)) && !(trendTab && codeOf(r) === "trend.on_list") && !saysThePill(r, pill));
+  const seen = new Set<string>();
+  const firsts = allowed.filter((r) => {
+    const g = reasonGroup(r);
+    if (seen.has(g)) return false;
+    seen.add(g);
+    return true;
+  }).slice(0, MAX_CARD_REASONS);
+  if (firsts.length >= MAX_CARD_REASONS) return firsts;
+  // No other group has one: a second reason of the same group may fill the line, in the order given.
+  const extra = allowed.filter((r) => !firsts.includes(r));
+  return allowed.filter((r) => firsts.includes(r) || extra.slice(0, MAX_CARD_REASONS - firsts.length).includes(r));
 }
 
 /**

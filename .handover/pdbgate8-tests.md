@@ -19,7 +19,7 @@ Push: this session's header says "never push (the orchestrator reads your folder
 | 8 | `RANKING_DB_NAME=tonightly_b25_pdbgate8 bash packages/ranking/scripts/db-create.sh --fresh`, then `RANKING_DB_URL=.../tonightly_b25_pdbgate8 pnpm test:db` in packages/ranking | pass | db-create applied all 59 migrations ("database tonightly_b25_pdbgate8 is up to date"); files 7 passed (7, affinity.test.ts included); tests 119 passed (119), 0 failed, 0 skipped; 68.4 s | none | 09:42 |
 | 9 | `vitest run --config vitest.config.ts` in services/agents (no live or bake-off config) | pass | files 23 passed (23); tests 1708 passed (1708), 0 failed, 0 skipped; 6.7 s | none | 09:43 |
 | 10a | `GUEST_E2E_PORT=5186 GUEST_E2E_API_PORT=5185 GUEST_E2E_REAL_PORT=5182 npx playwright test -c "app/(guest)/_e2e/playwright.config.ts" --trace off` in apps/web (no database) | pass | 44 passed (44; 22 tests x phone-390 and desktop-1440; files guest-real.spec.ts, guest-v2.spec.ts), 0 failed, 0 skipped; 32.5 s. Ports moved because 5187 and 5188 were held by another session's servers (the config would have reused them); 5186 was free. Playwright's own Chromium rev 1255, no PW_CHROMIUM | none | 09:45 |
-| 10b | guest Playwright, real API config (pdbgate8_guest) | not run yet | | | |
+| 10b | `GUEST_REAL_DB_URL=.../pdbgate8_guest npx playwright test -c "app/(guest)/_e2e/real-api.playwright.config.ts" --trace off` in apps/web (ports 5183, 5184, both free) | pass | "Built pdbgate8_guest from 59 migrations."; 20 passed (20; 10 tests x phone-390 and desktop-1440; file guest-real.e2e.ts), 0 failed, 0 skipped; 27.4 s | none | 09:46 |
 
 ## Founder said
 

@@ -4,8 +4,14 @@
  *
  *   pnpm --filter @tonightly/api exec tsx scripts/seed-reviewer.ts [--confirm]
  *
- * Reads DATABASE_URL, REVIEWER_LOGIN_PHONE and REVIEWER_LOGIN_CODE (the same values the API runs
- * with; docs/ops/reviewer-login.md). On staging and production it needs --confirm.
+ * Reads DATABASE_URL (no default), TONIGHTLY_ENV, REVIEWER_LOGIN_PHONE and REVIEWER_LOGIN_CODE (the
+ * same values the API runs with; docs/ops/reviewer-login.md).
+ *
+ * STAGING AND TEST ONLY. It runs when TONIGHTLY_ENV=staging and the connected database is
+ * `tonightly_staging` (and --confirm is given), or when TONIGHTLY_ENV=test and the database name ends
+ * in `_test`. Anything else is refused, with nothing written: production, unset, local, unknown, a
+ * mismatch, the shared `postgres` database. The check lives in `seedReviewer` itself and decides by
+ * `select current_database()`. --confirm never overrides a refusal.
  *
  * - Safe to run twice. Every row has a fixed ID made from a fixed name, so a second run finds the
  *   rows and puts them back as they were, with the dates moved to this week. That is also how to
@@ -183,6 +189,47 @@ export interface SeedReport {
   createdReviewerAccount: boolean;
 }
 
+export const STAGING_DATABASE = "tonightly_staging";
+
+export class SeedRefusedError extends Error {
+  constructor(reason: string) {
+    super(`seed-reviewer: refused. ${reason}`);
+    this.name = "SeedRefusedError";
+  }
+}
+
+export type SeedTargetVerdict = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Decides whether the demo seed may run. Two cases only:
+ *  - TONIGHTLY_ENV=staging and the database is `tonightly_staging` (and --confirm was given);
+ *  - TONIGHTLY_ENV=test and the database name ends in `_test`.
+ * Everything else is refused: production, unset, local, unknown values, a mismatch, the shared
+ * `postgres` database. `confirm` never turns a refusal into a yes.
+ */
+export function checkSeedTarget(a: { env: string | undefined; database: string | undefined; confirm: boolean }): SeedTargetVerdict {
+  const env = a.env?.trim();
+  const db = a.database;
+  if (!env) return { ok: false, reason: "TONIGHTLY_ENV is not set. The demo seed runs only on staging or test." };
+  if (!db) return { ok: false, reason: "The database name could not be read." };
+  if (env === "staging") {
+    if (db !== STAGING_DATABASE) {
+      return { ok: false, reason: `TONIGHTLY_ENV is staging but the database is "${db}", not "${STAGING_DATABASE}".` };
+    }
+    if (!a.confirm) {
+      return { ok: false, reason: "This writes demo people, places and plans to staging. Run it again with --confirm if that is what you want." };
+    }
+    return { ok: true };
+  }
+  if (env === "test") {
+    if (!db.endsWith("_test")) {
+      return { ok: false, reason: `TONIGHTLY_ENV is test but the database "${db}" does not end in _test.` };
+    }
+    return { ok: true };
+  }
+  return { ok: false, reason: `TONIGHTLY_ENV is "${env}". The demo seed runs only on staging or test, never on production.` };
+}
+
 const dayIso = (now: Date, offset: number): string => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
 
 /** Tonight-ish window (Nairobi evening, UTC+3) on the plan's day. */
@@ -196,9 +243,18 @@ function windowFor(now: Date, offset: number): { start: string; end: string } {
  * account is found by that number, or made if it does not exist yet. Throws, writing nothing, if the
  * account holds a staff or venue role or is being deleted.
  */
-export async function seedReviewer(db: Db, a: { phone: string; now?: Date }): Promise<SeedReport> {
+export async function seedReviewer(
+  db: Db,
+  a: { phone: string; now?: Date; env: string | undefined; confirm?: boolean },
+): Promise<SeedReport> {
   const now = a.now ?? new Date();
   return db.service(null, async (tx): Promise<SeedReport> => {
+    // The guard comes first, inside the transaction, before any write. It goes by the database the
+    // connection is really on, not by the URL.
+    const [cur] = await tx<{ name: string }[]>`select current_database() as name`;
+    const verdict = checkSeedTarget({ env: a.env, database: cur?.name, confirm: a.confirm ?? false });
+    if (!verdict.ok) throw new SeedRefusedError(verdict.reason);
+
     const [city] = await tx<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
     if (!city) throw new Error("seed-reviewer: the Nairobi city row is missing. Run the database migrations first.");
 
@@ -380,20 +436,20 @@ async function ensureReviewer(tx: Tx, phone: string, cityId: string): Promise<{ 
 
 async function main(): Promise<void> {
   const confirm = process.argv.includes("--confirm");
-  const env = process.env.TONIGHTLY_ENV ?? "local";
+  const env = process.env.TONIGHTLY_ENV;
   const reviewer = parseReviewerLogin(process.env);
   if (!reviewer) {
     console.error("seed-reviewer: set REVIEWER_LOGIN_PHONE and REVIEWER_LOGIN_CODE (the same values the API runs with).");
     process.exit(1);
   }
-  if ((env === "staging" || env === "production") && !confirm) {
-    console.error(`seed-reviewer: TONIGHTLY_ENV is ${env}. This writes demo people, places and plans there. Run it again with --confirm if that is what you want.`);
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    console.error("seed-reviewer: set DATABASE_URL to the staging or test database. There is no default.");
     process.exit(1);
   }
-  const url = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54422/postgres";
   const db = connect(url, { max: 2 });
   try {
-    const r = await seedReviewer(db, { phone: reviewer.phone });
+    const r = await seedReviewer(db, { phone: reviewer.phone, env, confirm });
     console.log(
       `seed-reviewer: done on ${env}. ${r.createdReviewerAccount ? "Made the reviewer account." : "Reviewer account already there."} ` +
         `Crew ${r.crew}, places ${r.places}, plans ${r.plans}, takes ${r.takes}.`,
@@ -405,7 +461,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e: unknown) => {
-    console.error(`seed-reviewer failed: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(e instanceof SeedRefusedError ? e.message : `seed-reviewer failed: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   });
 }

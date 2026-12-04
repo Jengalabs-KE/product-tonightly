@@ -17,6 +17,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
+import { useRulesGate } from "../../rules-gate";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import type { NightCard } from "../logic/card";
 import {
@@ -106,6 +107,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const sharing = useRef(false);
+  const gate = useRulesGate();
   const [err, setErr] = useState<string | null>(null);
 
   const iPaid = paidBy === card.myId;
@@ -136,7 +138,13 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
     setConfirm(true);
   };
 
+  // Nothing is made or posted until this account has said yes to the community rules (docs/legal/04).
+  // The "Before you share" sheet steps aside for the rules; nothing typed is lost.
   const share = async () => {
+    if (!answer.ok || !payTo || sharing.current) return;
+    await gate.guard(shareNow, { onAsk: () => setConfirm(false) });
+  };
+  const shareNow = async () => {
     // One Square up and one chat post per tap, even on a double tap before the button greys out.
     if (!answer.ok || !payTo || sharing.current) return;
     sharing.current = true;
@@ -292,6 +300,8 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
           </View>
         ) : null}
       </Sheet>
+
+      {gate.sheet}
     </Screen>
   );
 
@@ -348,15 +358,26 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
   const [posting, setPosting] = useState(false);
   const [postErr, setPostErr] = useState<string | null>(null);
   const api = useApi();
+  const gate = useRulesGate();
+  const postingNow = useRef(false);
+  // Nothing is posted until this account has said yes to the community rules (docs/legal/04).
   const postAgain = async () => {
+    if (postingNow.current) return;
+    await gate.guard(postAgainNow);
+  };
+  const postAgainNow = async () => {
+    // A ref, not state: two taps in one frame must not post twice.
+    if (postingNow.current) return;
+    postingNow.current = true;
     setPosting(true);
     setPostErr(null);
-    const ok = await api.call("postMessage", { params: { planId: su.planId }, body: { body: splitMessage({
+    const ok =await api.call("postMessage", { params: { planId: su.planId }, body: { body: splitMessage({
       venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings,
       lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId })),
     }) } }).then(() => true).catch(() => false);
     if (ok) await squareUps.notePosted(su.planId, card.myId).catch(() => undefined);
     else setPostErr("Still couldn't reach Plansy. Try again in a moment, or share it on WhatsApp.");
+    postingNow.current = false;
     setPosting(false);
   };
   const owed = outstanding(su);
@@ -466,6 +487,8 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
           <Button full variant="ghost" onPress={() => setRestart(false)}>Keep it</Button>
         </View>
       </Sheet>
+
+      {gate.sheet}
     </Screen>
   );
 }

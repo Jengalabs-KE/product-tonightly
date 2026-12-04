@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { b17Harness } from "../../me/__tests__/harness";
 import { PLACE, PLAN, take } from "../../me/__tests__/b17Fake";
+import { acceptRulesFor } from "../../rules-gate/testing";
 import { DidYouGoCard } from "../DidYouGo";
 import { askLine, askSub, makeDidYouGoClient, type DidYouGoAsk } from "../didYouGoClient";
 import { PlanTake } from "../PlanTake";
@@ -197,6 +198,7 @@ describe("the Did you go? card", () => {
 describe("Did you go? on the Plan's Take screen (/plan/<id>/take)", () => {
   it("shows loading first, then asks, tells the API it asked, and Yes opens the composer", async () => {
     const h = await b17Harness();
+    await acceptRulesFor(h.deps);
     const fake = didYouGoApi();
     render(h.wrap(<PlanTake planId={PLAN} />));
     expect(screen.getByLabelText("Loading")).toBeTruthy();

@@ -4,12 +4,13 @@
  */
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
+import { useRulesGate } from "../../rules-gate";
 import { openingMessage } from "../logic/invite";
 import { BUDGET_CAPS, isDecided, isOpen, money, NOT_TONIGHT, planSteps, sliderFor } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
@@ -292,15 +293,24 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const sending = useRef(false);
+  const gate = useRulesGate();
   const planId = d.plan.id;
   const names = useMemo(() => new Map(d.plan.members.map((m) => [m.userId, nameOf(m)])), [d.plan.members]);
   const load = useCallback(() => {
     api.call("listMessages", { params: { planId }, query: { limit: 30 } }).then((r) => setMsgs(r.messages.slice().reverse())).catch(() => setMsgs((m) => m ?? []));
   }, [api, planId]);
   useEffect(load, [load, d.at]);
+  // Nothing is sent until this account has said yes to the community rules (docs/legal/04).
   const send = async () => {
+    if (!text.trim() || sending.current) return;
+    await gate.guard(sendMessage);
+  };
+  const sendMessage = async () => {
     const body = text.trim();
-    if (!body) return;
+    // A ref, not state: two taps in one frame must not send twice.
+    if (!body || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setErr(null);
     try {
@@ -310,6 +320,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
     } catch (e) {
       setErr(messageFor(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -339,6 +350,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
         </View>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
+      {gate.sheet}
     </View>
   );
 }

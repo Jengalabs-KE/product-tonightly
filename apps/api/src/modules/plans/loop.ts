@@ -292,12 +292,8 @@ export async function lockLoop(
                    ${tx.json(slot ? [pick.why.line, slot.line] : [pick.why.line])}, ${pick.reason}, ${pick.reason}, ${tx.json(why as never)},
                    ${tx.json({ pitches: counts, ...(slot ? { slots: slot.counts } : {}) } as never)}, ${pick.why.code === "coin_flip" ? "coin_flip" : null},
                    ${LOOP_ENGINE_VERSION}, ${LOOP_WEIGHTS_VERSION})`;
-<<<<<<< HEAD
-  const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
   // K16 is set here, at every lock (also a swap): no asks after it (plan/12 1.6).
   const closeAt = await repickCloseAtFor(tx, row, loop.state.now);
-=======
->>>>>>> origin/main
   await tx`update public.plans set status = 'locked', decided_pitch_id = ${pick.pitchId}, lock_reason = ${pick.reason},
              repick_close_at = ${closeAt === null ? null : new Date(closeAt)},
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;

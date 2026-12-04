@@ -98,8 +98,9 @@ export function GlassButton({ icon, label, onClick, small }: { icon: IconName; l
 
 /** `pri` is Cobalt soft (new, buzz); `warning` is amber text on its soft fill (Unconfirmed, hours may be out of date). */
 export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly" | "pri" | "warning";
-export function Tag({ children, kind = "neutral", icon }: { children: string; kind?: TagKind; icon?: IconName }) {
-  return <span className={kind === "neutral" ? "tag" : `tag ${kind}`}>{icon ? <Icon name={icon} size={13} fill /> : null}{children}</span>;
+/** One tone, no icon: the only mark is the static dot of `live` (rule 6). `icon` is ignored; it stays in the type only so older callers compile. */
+export function Tag({ children, kind = "neutral" }: { children: string; kind?: TagKind; /** @deprecated ignored (rule 6) */ icon?: IconName }) {
+  return <span className={kind === "neutral" ? "tag" : `tag ${kind}`}>{children}</span>;
 }
 
 /* ---------------- photos ---------------- */

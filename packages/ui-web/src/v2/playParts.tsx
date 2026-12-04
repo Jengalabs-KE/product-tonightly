@@ -242,7 +242,7 @@ export function ChallengeCard({ challenge, loading, onClick }: ChallengeCardProp
   return (
     <button type="button" className="pl-chbig" aria-label={`${ch.title}. ${ch.done} of ${ch.of} done. Reward: ${ch.reward.label}`} onClick={onClick}>
       <Photo uri={ch.photo} height={236} radius={24} scrim quiet>
-        <div className="tl"><Tag kind="glass" icon="fire">This month's big one</Tag></div>
+        <div className="tl"><Tag kind="glass">This month's big one</Tag></div>
         {ch.xp ? <div className="tr"><XPChip glass>{ch.xp}</XPChip></div> : null}
         <div className="ov" style={{ bottom: 16 }}>
           <div className="pl-row" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -413,7 +413,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
     <Pop motionId="drop-reveal" trigger={drop.state} reduceMotion={reduceMotion} className="pl-block">
       <div className="pl-dropcard">
         <Photo uri={p.photo} height={variant === "full" ? 220 : 176} radius={0} scrim quiet>
-          <div className="tl"><Tag kind="glass" icon="sparkle">Picked for you</Tag></div>
+          <div className="tl"><Tag kind="glass">Picked for you</Tag></div>
           <div className="ov">
             <Text variant="title-2" color={p.photo ? "on-photo" : "text"} as="div">{p.title}</Text>
             <Text variant="footnote" color={p.photo ? "on-photo-2" : "muted"} as="div">{p.meta}</Text>

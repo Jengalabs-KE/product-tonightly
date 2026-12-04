@@ -5,7 +5,7 @@ import { render } from "@testing-library/react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Button as V1Button, themeColors as v1Colors } from "../src/index";
-import { Button, MOTION, TAG_ORDER, pickTag, pickTags } from "../src/v2";
+import { Button, MOTION, TAG_ORDER, Tag, pickTag, pickTags } from "../src/v2";
 
 const src = resolve(__dirname, "../src");
 const read = (p: string) => readFileSync(resolve(src, p), "utf8");
@@ -110,5 +110,16 @@ describe("nothing loops", () => {
   });
   it("no pulse, shine, flicker, drop or particle burst keyframes are left", () => {
     expect(kitCss + v2Css).not.toMatch(/@keyframes (tn-pulse|pl-shine|pl-flicker|pl-ring|pl-drop|pl-burst|p2-pulse)/);
+  });
+});
+
+describe("a Tag takes one tone and no icon (rule 6)", () => {
+  it("an icon is never drawn; only the live dot is", () => {
+    const html = (el: React.ReactElement) => render(el).container.innerHTML;
+    expect(html(<Tag kind="glass" icon="fire">Big</Tag>)).toBe(html(<Tag kind="glass">Big</Tag>));
+    expect(html(<Tag kind="warning" {...{ icon: "warning" }}>Unconfirmed</Tag>)).toBe(html(<Tag kind="warning">Unconfirmed</Tag>));
+  });
+  it("the kit's own tags draw no icon", () => {
+    for (const f of ["v2/playParts.tsx", "v2/stories.tsx"]) expect(read(f), f).not.toMatch(/<Tag[^>]*\sicon=/);
   });
 });

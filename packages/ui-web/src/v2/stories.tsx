@@ -16,7 +16,7 @@ export type Story = { id: string; component: string; state: StoryState; render: 
  * Stand-in for the buzz label in stories only. The real label and its sheet are built in their own
  * component; the trending card and the Today feed take it through the `buzz` / `renderBuzz` slot.
  */
-export const storyBuzz = (item: TrendingItem) => (item.buzz ? <Tag kind="glass" icon="trend-up">{item.buzz}</Tag> : null);
+export const storyBuzz = (item: TrendingItem) => (item.buzz ? <Tag kind="glass">{item.buzz}</Tag> : null);
 
 const noop = () => undefined;
 const BUTTON_KINDS = [["filled", "Book it"], ["tinted", "Share"], ["plain", "Not now"]] as const;

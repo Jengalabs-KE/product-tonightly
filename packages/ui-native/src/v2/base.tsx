@@ -150,7 +150,8 @@ export function GlassButton({ icon, label, onPress, onPhoto, size = 44 }: { icon
 
 /** `pri` is Cobalt soft (new, buzz); `warning` is amber text on its soft fill (Unconfirmed, hours may be out of date). */
 export type TagKind = "neutral" | "live" | "new" | "glass" | "tilly" | "pri" | "warning";
-export function Tag({ children, kind = "neutral", icon }: { children: string; kind?: TagKind; icon?: IconName }) {
+/** One tone, no icon: the only mark is the static dot of `live` (rule 6). `icon` is ignored; it stays in the type only so older callers compile. */
+export function Tag({ children, kind = "neutral" }: { children: string; kind?: TagKind; /** @deprecated ignored (rule 6) */ icon?: IconName }) {
   const theme = useTheme();
   const c = theme.colors;
   const [bg, fg] =
@@ -162,7 +163,6 @@ export function Tag({ children, kind = "neutral", icon }: { children: string; ki
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 24, paddingHorizontal: 9, borderRadius: tokens.radius.pill, backgroundColor: bg, alignSelf: "flex-start" }}>
       {kind === "live" ? <View aria-hidden style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} /> : null}
-      {icon ? <Icon name={icon} size={13} color={fg} fill /> : null}
       <RNText style={{ fontSize: 12, lineHeight: 14, fontWeight: "600", color: fg }}>{children}</RNText>
     </View>
   );

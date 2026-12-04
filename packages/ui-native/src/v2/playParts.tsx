@@ -344,7 +344,7 @@ export function ChallengeCard({ challenge, loading, onPress }: ChallengeCardProp
   return (
     <Pressable role="button" aria-label={`${ch.title}. ${ch.done} of ${ch.of} done. Reward: ${ch.reward.label}`} onPress={onPress} style={{ marginHorizontal: G }}>
       <Photo uri={ch.photo} height={236} radius={R.xl} scrim quiet>
-        <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass" icon="fire">This month's big one</Tag></View>
+        <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass">This month's big one</Tag></View>
         {ch.xp ? <View style={{ position: "absolute", top: 12, right: 12 }}><XPChip glass>{ch.xp}</XPChip></View> : null}
         <View style={{ position: "absolute", left: 16, right: 16, bottom: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -553,7 +553,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
     <Pop motionId="drop-reveal" trigger={drop.state} reduceMotion={reduceMotion} style={{ marginHorizontal: G }}>
       <View style={[{ borderRadius: R.xl, overflow: "hidden", backgroundColor: theme.name === "dark" ? tokens.color.neutral["grey-800"] : c.surface }, elevation(theme, "lg")]}>
         <Photo uri={p.photo} height={variant === "full" ? 220 : 176} radius={0} scrim quiet>
-          <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass" icon="sparkle">Picked for you</Tag></View>
+          <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass">Picked for you</Tag></View>
           <View style={{ position: "absolute", left: 16, right: 16, bottom: 14 }}>
             <Text variant="title-2" color={p.photo ? "on-photo" : "text"}>{p.title}</Text>
             <Text variant="footnote" color={p.photo ? "on-photo-2" : "text-muted"}>{p.meta}</Text>

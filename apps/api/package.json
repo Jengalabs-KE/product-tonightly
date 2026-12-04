@@ -12,7 +12,9 @@
     "build": "node scripts/build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && pnpm run test:modules:offline",
+    "test:modules:offline": "vitest run --config src/modules/consents/vitest.config.ts && vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts",
+    "test:modules:db": "vitest run --config src/modules/ask/vitest.config.ts && vitest run --config src/modules/seen/vitest.config.ts && vitest run --config src/modules/whatsapp/vitest.config.ts && vitest run --config src/modules/takes/vitest.config.ts",
     "test:db": "bash scripts/test-db.sh"
   },
   "dependencies": {

@@ -15,7 +15,7 @@ Push: this session's header says "never push (the orchestrator reads your folder
 | 4 | `node_modules/.bin/supabase test db --remote=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate8_tap` | pass | Files=27, Tests=3038, all ok, 0 skipped; "Target: custom Postgres (127.0.0.1:54422)"; 27 rollbacks in pdbgate8_tap in pg_stat_database | none | 09:40 |
 | 5 | apps/api vitest (pdbgate8_api) | not run yet | | | |
 | 6 | `ADMIN_TEST_DB_URL=.../pdbgate8_admin vitest run --project db` in apps/admin | pass | files 5 passed (5); tests 110 passed (110), 0 failed, 0 skipped; 7.0 s; 5 rollbacks in pdbgate8_admin | none | 09:41 |
-| 7 | services/notify test:db (tonightly_b24_pdbgate8) | not run yet | | | |
+| 7 | `NOTIFY_DB_NAME=tonightly_b24_pdbgate8 NOTIFY_DB_URL=.../tonightly_b24_pdbgate8 pnpm test:db` in services/notify | pass | "Built tonightly_b24_pdbgate8 from 59 migrations."; files 6 passed (6); tests 86 passed (86), 0 failed, 0 skipped; 37.6 s | none | 09:41 |
 | 8 | packages/ranking test:db (tonightly_b25_pdbgate8) | not run yet | | | |
 | 9 | services/agents vitest | not run yet | | | |
 | 10a | guest Playwright, mock config | not run yet | | | |

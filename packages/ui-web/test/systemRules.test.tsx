@@ -1,7 +1,7 @@
 // pdes01 system rules in the web kit: one tag, Cobalt fill in light and dark, glow = primary,
 // disabled grey with no press feedback, the spinner waits 300 ms, nothing loops but the button spinner.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Button as V1Button, themeColors as v1Colors } from "../src/index";
@@ -78,15 +78,19 @@ describe("disabled and loading", () => {
     expect(kitCss).toContain(".tn-btn:active:not([disabled])");
     expect(kitCss).not.toMatch(/\.tn-btn\[disabled\][^{]*\{[^}]*opacity/);
   });
-  it("the spinner shows only after 300 ms (v2 and v1)", () => {
-    vi.useFakeTimers();
+  it("the spinner waits 300 ms in CSS alone, so both Buttons run as server components (no hooks)", () => {
+    // Next renders the v1 Button on the server, where React has no useState or useEffect.
+    for (const f of ["components/Button.tsx", "v2/base.tsx"]) {
+      const code = read(f);
+      expect(code, f).not.toMatch(/useDelayed|useState|useEffect|useRef|useLayoutEffect/);
+    }
     const { container } = render(<><Button loading>Sending</Button><V1Button loading>Sending</V1Button></>);
-    const count = () => container.querySelectorAll(".spinner, .tn-spinner").length;
-    expect(count()).toBe(0);
-    act(() => { vi.advanceTimersByTime(299); });
-    expect(count()).toBe(0);
-    act(() => { vi.advanceTimersByTime(1); });
-    expect(count()).toBe(2);
+    // The ring is in the markup at once and hidden by CSS until 300 ms have passed.
+    expect(container.querySelectorAll(".spinner, .tn-spinner").length).toBe(2);
+    expect(kitCss).toMatch(/\.tn-btn \.tn-spinner \{ opacity: 0;[^}]*tn-show 0s linear 300ms forwards/);
+    expect(v2Css).toMatch(/\.p2 \.btn \.spinner \{ opacity: 0; animation: p2-show 0s linear 300ms forwards; \}/);
+    expect(kitCss).toContain("@keyframes tn-show");
+    expect(v2Css).toContain("@keyframes p2-show");
     // Loading keeps its colour (busy, not the grey disabled look).
     expect(container.querySelector(".tn-btn")?.className).toContain("tn-btn-busy");
   });
@@ -100,8 +104,8 @@ describe("nothing loops", () => {
   it("the only CSS infinite is the spinner inside a button, once per kit", () => {
     const hits = files(src).flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => /\binfinite\b|Animated\.loop|withRepeat/.test(l)).map((l) => l.trim()));
     expect(hits.sort()).toEqual([
-      ".p2 .btn .spinner { animation: p2-spin 0.9s linear infinite; }",
-      ".tn-btn .tn-spinner { animation: tn-spin 1s linear infinite; }",
+      ".p2 .btn .spinner { animation: p2-spin 0.9s linear infinite, p2-show 0s linear 300ms forwards; }",
+      ".tn-btn .tn-spinner { opacity: 0; animation: tn-spin 1s linear infinite, tn-show 0s linear 300ms forwards; }",
     ]);
   });
   it("no pulse, shine, flicker, drop or particle burst keyframes are left", () => {

@@ -21,6 +21,3 @@ export const MOTION = {
   /** A button waits this long before it shows a spinner. */
   spinnerDelay: 300,
 } as const;
-
-/** True once `delay` ms have passed while `active` stays true (the button spinner waits 300 ms). Shared with the v1 Button. */
-export { useDelayed } from "../lib/delayed";

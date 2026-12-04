@@ -47,5 +47,18 @@ at `ask-page.test.ts:228` now looks for the escaped straight form, which is what
 Round 1's minors (2 to 8) were not in the fix brief and are not re-raised; the fix diff did not make any of them
 worse.
 
-Tests: pending (report pushed before the test run, as the brief asks)
+Test runs (this session, on this branch, base cf392f5d, after `pnpm install --frozen-lockfile` (it stopped only on
+the ignored esbuild and sharp build scripts) and building the web app's workspace packages `fixtures`, `geo`,
+`payments`, `ui-web` with `pnpm --filter ... run build`; `turbo run build` could not start a process here,
+"Exec format error"):
+- `pnpm --filter @tonightly/web exec vitest run test/ask-page.test.ts test/ask-tilly.test.ts`:
+  `Test Files  2 passed (2)` / `Tests  56 passed (56)`.
+- `pnpm --filter @tonightly/web typecheck` (`tsc --noEmit`): clean, no errors.
+- `pnpm --filter @tonightly/web lint` (`eslint .`): clean.
+- Not run: the browser e2e specs (f02-home-and-ask, weight, lowend-layout). They need a running API and a seeded
+  database. Finding 1 is judged by reading the spec against the page, not by running it. No GitHub Actions.
+
+Rules (`CLAUDE.md`): the fix diff holds no secrets, no personal data and no vendor mention; nothing touched `main`.
+
+Tests: pass
 Verdict: fix needed

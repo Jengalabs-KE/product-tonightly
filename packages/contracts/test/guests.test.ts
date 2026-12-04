@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-<<<<<<< HEAD
-import { FeedQuery, SearchQuery, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, routes } from "../src";
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
 
 describe("pointFrom marker (pex31)", () => {
   it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
@@ -23,9 +22,6 @@ describe("pointFrom marker (pex31)", () => {
     expect(SearchQuery.safeParse({ from: "device" }).success).toBe(false);
   });
 });
-=======
-import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes } from "../src";
->>>>>>> origin/main
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {

@@ -10,11 +10,8 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
-<<<<<<< HEAD
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
-=======
 import { guestAdminHandlers } from "./guests-admin";
->>>>>>> origin/main
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -99,12 +96,9 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
-<<<<<<< HEAD
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
-=======
   ...guestAdminHandlers,
->>>>>>> origin/main
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {

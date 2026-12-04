@@ -12,6 +12,7 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { queueLockCheck } from "../plans/routes";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -274,6 +275,8 @@ export const guestHandlers: Handlers = {
         await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
         g.state = "in";
       }
+      // A guest's vote or pick can meet K5 or complete the vote, so the lock check runs (T3).
+      await queueLockCheck(tx, p.id);
       return buildCard(tx, p, g);
     })),
 

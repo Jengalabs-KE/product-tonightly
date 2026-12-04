@@ -53,6 +53,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
     on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
       cast_at = now(), updated_at = now()
     returning pitch_id, value, via, cast_at, kind`;
+  // A vote or pick can meet K5 or complete the vote: the job raises the lock prompt (T3).
+  await queueLockCheck(tx, row.id);
   return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: null };
 }
 

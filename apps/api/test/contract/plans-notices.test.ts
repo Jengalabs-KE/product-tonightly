@@ -11,7 +11,9 @@
 import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { v2 } from "@tonightly/huddle-engine";
-import { evaluatePlan, nudgePlan } from "../../src/modules/plans/lock";
+import { nudgePlan } from "../../src/modules/plans/lock";
+import { raiseLockPrompt } from "../../src/modules/plans/notices";
+import { queueLockCheck } from "../../src/modules/plans/routes";
 import {
   firstFriendVoteAt,
   hasFriendReply,
@@ -274,8 +276,15 @@ async function loopPlan(opts: { friends?: number; places?: number; mode?: "simpl
 }
 
 const say = (who: Who, planId: string, pitchId: string) => who.client.call("castVote", { params: { planId, pitchId }, body: { value: "in" } });
-/** What the `plan.check_lock` job does after a vote. */
-const afterVote = (planId: string) => env.deps.db.service(null, (tx) => evaluatePlan(tx, planId, { trigger: "vote" }));
+/** What happens after a vote or a new place: the route queued `plan.check_lock`, and the worker runs it. */
+const afterVote = async (_planId?: string) => {
+  await env.worker.tick();
+};
+/** For a change the routes do not queue a check for (the head count is set by hand here): queue it, then run it. */
+const recheck = async (planId: string) => {
+  await env.deps.db.service(null, (tx) => queueLockCheck(tx, planId));
+  await env.worker.tick();
+};
 const notes = (planId: string, type: string) =>
   env.admin.sql<{ userId: string; payload: Record<string, unknown> }[]>`
     select user_id, payload from public.notifications where type = ${type} and payload ->> 'planId' = ${planId} order by created_at, id`;
@@ -318,11 +327,43 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       await afterVote(plan.id);
       expect(await notes(plan.id, "plan_lock_prompt"), "3 have picked but the head count is 4").toHaveLength(0);
       await env.admin.sql`update public.plans set head_count = 3 where id = ${plan.id}`;
-      await afterVote(plan.id);
+      await recheck(plan.id);
       const asked = await notes(plan.id, "plan_lock_prompt");
       expect(asked).toHaveLength(1);
       expect(asked[0]!.payload.prompt).toBe("everyone_voted");
       expect(await status(plan.id)).toBe("voting");
+    });
+
+    it("Simple mode, no head count, friends still invited: no prompt after a friend's tap, same place or another", async () => {
+      for (const samePlace of [true, false]) {
+        const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1 });
+        // Two more friends were invited and have not answered.
+        for (let i = 0; i < 2; i++) {
+          const late = await signIn(env);
+          await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, joined_via) values (${plan.id}, ${late.userId}, 'member', 'invited', 'app')`;
+        }
+        await say(org, plan.id, pitch(places[0]!));
+        await say(friends[0]!, plan.id, pitch(places[samePlace ? 0 : 1]!));
+        await afterVote(plan.id);
+        expect(await notes(plan.id, "plan_lock_prompt"), samePlace ? "same place" : "different place").toHaveLength(0);
+        expect(await status(plan.id)).toBe("voting");
+      }
+    });
+
+    it("past K5 and then everyone voted: one prompt, and the cutoff's own prompt can still be sent once", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 3 });
+      const [one, two, three] = friends as [Who, Who, Who];
+      for (const who of [org, one, two]) await say(who, plan.id, pitch(places[0]!));
+      await afterVote(plan.id);
+      expect((await notes(plan.id, "plan_lock_prompt")).map((n) => n.payload.prompt)).toEqual(["early_agree"]);
+      await say(three, plan.id, pitch(places[1]!));
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_lock_prompt"), "everyone has voted now: still the one prompt").toHaveLength(1);
+      const send = (prompt: "cutoff" | "everyone_voted") => env.deps.db.service(null, (tx) => raiseLockPrompt(tx, plan.id, org.userId, prompt, null));
+      expect(await send("everyone_voted")).toBe(false);
+      expect(await send("cutoff")).toBe(true);
+      expect(await send("cutoff")).toBe(false);
+      expect((await notes(plan.id, "plan_lock_prompt")).map((n) => n.payload.prompt)).toEqual(["early_agree", "cutoff"]);
     });
   });
 
@@ -406,6 +447,48 @@ dbDescribe(HAS_DB ? "the API: who hears what" : "the API: who hears what (not ru
       // Thirty minutes on, it is told, and the first three are not told again.
       await env.admin.sql`update public.notifications set created_at = created_at - interval '31 minutes'
                            where type = 'plan_new_places' and payload ->> 'planId' = ${plan.id}`;
+      await recheck(plan.id);
+      const later = await notes(plan.id, "plan_new_places");
+      expect(later).toHaveLength(2);
+      expect(later[1]!.payload.count).toBe(1);
+    });
+
+    it("places added after everyone voted are told in one grouped notice with no later vote", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1, places: 6, options: 2, mode: "open" });
+      const [voter] = friends as [Who];
+      await say(org, plan.id, pitch(places[0]!));
+      await say(voter, plan.id, pitch(places[1]!));
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_new_places")).toHaveLength(0);
+      for (const p of places.slice(2, 5)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p } });
+      await afterVote(plan.id); // no vote since: the new places queued the check
+      const told = await notes(plan.id, "plan_new_places");
+      expect(told.map((n) => n.userId)).toEqual([voter.userId]);
+      expect(told[0]!.payload).toMatchObject({ count: 3 });
+    });
+
+    it("a place added inside the 30-minute window is told when the window ends, with no vote", async () => {
+      const { org, friends, plan, places, pitch } = await loopPlan({ friends: 1, places: 6, options: 2, mode: "open" });
+      const [voter] = friends as [Who];
+      await say(org, plan.id, pitch(places[0]!));
+      await say(voter, plan.id, pitch(places[1]!));
+      await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } });
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_new_places")).toHaveLength(1);
+      await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[3]! } });
+      await afterVote(plan.id);
+      expect(await notes(plan.id, "plan_new_places"), "held by the window").toHaveLength(1);
+      // A delayed check waits for the window to end, under its own key.
+      const [job] = await env.admin.sql<{ inMinutes: number }[]>`
+        select extract(epoch from run_at - now()) / 60 as in_minutes from public.jobs
+         where kind = 'plan.check_lock' and state = 'queued' and dedupe_key = ${`plan.check_lock:new_places:${plan.id}`}`;
+      expect(job, "a delayed check is queued").toBeDefined();
+      expect(Number(job!.inMinutes)).toBeGreaterThan(25);
+      expect(Number(job!.inMinutes)).toBeLessThanOrEqual(30.1);
+      // The window ends: the notice goes out when that job runs, with no vote.
+      await env.admin.sql`update public.notifications set created_at = created_at - interval '31 minutes'
+                           where type = 'plan_new_places' and payload ->> 'planId' = ${plan.id}`;
+      await env.admin.sql`update public.jobs set run_at = now() where dedupe_key = ${`plan.check_lock:new_places:${plan.id}`} and state = 'queued'`;
       await afterVote(plan.id);
       const later = await notes(plan.id, "plan_new_places");
       expect(later).toHaveLength(2);

@@ -130,7 +130,7 @@ async function sendOnce(tx: Tx, userId: string, type: string, planId: string): P
 
 /**
  * K4 (shape D): "N are in. Give the place the final number?" A prompt to the organiser and nothing
- * else: no state change. Once per plan. The words are the notify service's (plg3n1).
+ * else: no state change. Once per plan for each organiser. The words are the notify service's (plg3n1).
  */
 export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string, unknown>> {
   const row = await planForTimer(tx, planId);
@@ -143,7 +143,8 @@ export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string,
 
 /**
  * K13: walk-in places, 2 hours before the table (or at the lock, if later). Only from `locked` or
- * `booking`; an open plan, a confirmed table or a closed plan gets nothing. Once per plan.
+ * `booking`; an open plan, a confirmed table or a closed plan gets nothing. Once per plan for each
+ * organiser.
  */
 export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string, unknown>> {
   const row = await planForTimer(tx, planId);
@@ -164,8 +165,9 @@ export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string
 
 /**
  * K22 / T17: 48 hours after the table, a plan still `locked`, `booking` or `booked` becomes
- * `expired`. A self-route booking nobody answered ends `expired` too (booking-log row, its "Did
- * they say yes?" checks stopped). A confirmed table and a hold are left alone (K21 and K7 own
+ * `expired`. A self-route booking nobody answered ends `expired` too: one handed off, or one still
+ * waiting for the organiser's OK (`draft` or `counter_offered` with `awaiting_approval` set), with a
+ * booking-log row and its "Did they say yes?" checks stopped. A confirmed table and a hold are left alone (K21 and K7 own
  * them). Nothing happens to a plan that was checked in, happened or was cancelled.
  */
 export async function expirePlan(tx: Tx, planId: string): Promise<Record<string, unknown>> {
@@ -183,13 +185,15 @@ export async function expirePlan(tx: Tx, planId: string): Promise<Record<string,
   }
   const unanswered = await tx<BookingRow[]>`
     select * from public.bookings
-     where plan_id = ${planId} and state = 'handed_off' and arrived_at is null
+     where plan_id = ${planId} and arrived_at is null
+       and (state = 'handed_off' or (awaiting_approval is not null and state in ('draft', 'counter_offered')))
        and route in ('call_self', 'self_whatsapp', 'walk_in')
      for update`;
   for (const b of unanswered) {
     await stopSelfChecks(tx, b.id, "expired");
-    // A booking still waiting for the organiser's OK ends expired too; both approval columns are
-    // cleared together (the table's check ties them).
+    // A booking still waiting for the organiser's OK (a `draft`, or a `counter_offered` time outside
+    // the limits) ends expired too; both approval columns are cleared together (the table's check
+    // ties them).
     await changeBooking(tx, b, { state: "expired", awaitingApproval: null, approvalReasons: null }, "plan_expired");
   }
   await tx`update public.plans set status = 'expired', state_version = state_version + 1, updated_at = now() where id = ${planId}`;

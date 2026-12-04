@@ -328,6 +328,63 @@ describe("sensitive targets from ordinary Nairobi listings", () => {
   ])("%s: %s is refused", (_group, name) =>
     refused(organiser(name.toLowerCase()), (w) => w.event("Test Evening", { organiser: name })));
 
+  it.each([
+    ["faith", "Test Grace Ministry"],
+    ["faith", "Test Idd Dinner"],
+    ["faith", "Test Ramadhan Nights Co"],
+    ["faith", "Test Maulidi Crew"],
+    ["faith", "Test Qaswida Band"],
+    ["faith", "Test Worshippers Collective"],
+    ["faith", "Test Holi Colour Day"],
+    ["faith", "Test Prophetic Night"],
+    ["ethnic or community", "Test Wakamba Night Co"],
+    ["ethnic or community", "Test Dholuo Night"],
+    ["ethnic or community", "Test Bukusu Cultural Night"],
+    ["ethnic or community", "Test Luyia Night"],
+    ["ethnic or community", "Test GEMA Youth"],
+    ["politics", "Test Bunge Forum"],
+    ["politics", "Test RejectFinanceBill Crew"],
+    ["politics", "Test Gen Z March"],
+    ["health", "Test ADHD Meetup"],
+    ["health", "Test Sickle Cell Walk Co"],
+    ["sex or sexual orientation", "Test Kuchu Collective"],
+    ["sex or sexual orientation", "Test Sapphic Social"],
+    ["sex or sexual orientation", "Test MSM Wellness Circle"],
+  ])("%s, an everyday form: organiser %s is refused", (_group, name) =>
+    refused(organiser(name.toLowerCase()), (w) => w.event("Test Evening", { organiser: name })));
+
+  it("an event titled with an everyday form keeps its organiser out", () =>
+    refused(organiser("test plain co"), (w) => w.event("Test Idd Dinner", { organiser: "Test Plain Co" })));
+
+  it("a place named with an everyday form teaches nothing", async () => {
+    await inTx(db, async () => {
+      await switchOn();
+      const w = await world();
+      const me = await w.person();
+      const place = await w.place("Test Grace Ministry Centre", { category: "culture", subcategory: "cultural-centre" });
+      await save(me, { place });
+      expect(await relearnAffinity(db, me, new Date(Date.now() + 60_000))).toEqual({ written: 0 });
+      const r = await one<{ written: number }>("select ranking.replace_affinity($1, $2::jsonb) as written", [
+        me, JSON.stringify([{ kind: "place", key: place, score: 1 }]),
+      ]);
+      expect(r.written).toBe(0);
+    });
+  });
+
+  it("a shared tag with an everyday form is not learned", async () => {
+    await inTx(db, async () => {
+      await switchOn();
+      const w = await world();
+      const me = await w.person();
+      await db.query("insert into public.tags (slug, label, tag_group, status) values ('kuchu-friendly', 'Test shared tag', 'other', 'shared')");
+      await save(me, { event: await w.event("Test Evening", { subcategories: ["kuchu-friendly"] }) });
+      await relearnAffinity(db, me, new Date(Date.now() + 60_000));
+      expect(await keys(me)).not.toContain("tag:kuchu friendly");
+      const r = await one<{ written: number }>("select ranking.replace_affinity($1, $2::jsonb) as written", [me, JSON.stringify([tag("kuchu friendly")])]);
+      expect(r.written).toBe(0);
+    });
+  });
+
   it("an unknown free-text subcategory is not a tag, whoever writes it", () =>
     refused(tag("test secret word"), (w) => w.event("Test Evening", { subcategories: ["test-secret-word"] })));
 

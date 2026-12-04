@@ -61,6 +61,16 @@ select ok(ranking.is_sensitive(array[w]), format('"%s" is sensitive', w))
                     'Test ODM Youth League', 'maandamano']) w;
 select ok(not ranking.is_sensitive(array[w]), format('"%s" is not caught by a fragment', w))
   from unnest(array['transport', 'Massive', 'Christopher', 'Louo', 'Praiseworthy', 'Udaku']) w;
+-- Everyday forms, and stems in both directions (the list's word may be longer or shorter).
+select ok(ranking.is_sensitive(array[w]), format('"%s" is sensitive', w))
+  from unnest(array['ministry', 'ministries', 'worshippers', 'worshipping', 'worshiper', 'protesters', 'churchgoing churches',
+                    'Idd ul Fitr', 'maulid', 'maulidi', 'prophet', 'prophetic', 'abaluyia', 'luyia', 'luyha', 'abaluhya', 'maragoli',
+                    'kikamba', 'ekegusii', 'wakikuyu', 'waluo', 'waluhya', 'wameru', 'wamaasai', 'gen z', 'kuchu-friendly',
+                    'sickle-cell', 'elections', 'pharmacies', 'political parties']) w;
+-- Short stems are not cut from a listed word.
+select ok(not ranking.is_sensitive(array[w]), format('"%s" is not caught by a short stem', w))
+  from unnest(array['swing', 'que', 'mas', 'tran', 'canc', 'holiday', 'ministerial']) w;
+
 select ok(ranking.learnable_tag(w), format('"%s" may be a learned tag', w))
   from unnest(array['live-music', 'live music', 'rooftop', 'nightlife']) w;
 select ok(not ranking.learnable_tag(w), format('"%s" is never a learned tag', w))

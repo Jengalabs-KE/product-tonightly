@@ -855,7 +855,7 @@ describe('actions of the main path', () => {
     const b = ok(next(bookingIn('confirmed'), reply('STOP', { confidence: 1 }), at(sent(), 30)));
     const small = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 31));
     expect(sends(small)).toEqual([]);
-    expect(small.booking.confirmed?.partySize).toBe(6);
+    expect(small.booking.confirmed?.partySize).toBe(7); // recorded only, as on any table
     const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: b.confirmed!.slot, partySize: 6 } }, at(sent(), 32));
     const cancel = next(b, { type: 'cancel', approval: ap }, at(sent(), 32));
     expect(cancel.booking.state).toBe('cancelled_by_user');
@@ -951,7 +951,7 @@ describe('8.4 sending and retries', () => {
   it('at most 6 messages: a seventh goes to the desk instead', () => {
     let b = bookingIn('confirmed');
     b = { ...b, messagesSent: 6 };
-    const r = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 30));
+    const r = changeTo(b, at(sent(), 30), { partySize: 10 });
     expect(sends(r)).toEqual([]);
     expect(r.actions).toContainEqual(expect.objectContaining({ type: 'hand_to_desk' }));
   });
@@ -974,17 +974,39 @@ describe('8.4 sending and retries', () => {
 });
 
 describe('8.6 after confirmation', () => {
-  it('a size change of 1 or 2 is told inside the approved booking', () => {
+  it('a size change of 1 is recorded and never sent; no ask opens', () => {
     const b = bookingIn('confirmed');
-    const r = next(b, { type: 'party_size_changed', partySize: 8 }, at(sent(), 30));
-    expect(sends(r)).toEqual([expect.objectContaining({ step: 'size_change_small', approvalId: b.approvalId })]);
-    expect(r.booking.confirmed?.partySize).toBe(8);
+    const r = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 30));
+    expect(sends(r)).toEqual([]);
+    expect(r.booking.openAsk).toBeNull();
+    expect(r.booking.confirmed?.partySize).toBe(7);
+    expect(r.booking.tappedPartySize).toBe(6);
+    expect(r.booking.timers.some((x) => x.kind === 'ask_window')).toBe(false);
   });
 
-  it('a size change of more than 2 is a draft for the organiser, with no send', () => {
-    const r = next(bookingIn('confirmed'), { type: 'party_size_changed', partySize: 9 }, at(sent(), 30));
-    expect(sends(r)).toEqual([]);
-    expect(r.actions).toContainEqual(expect.objectContaining({ type: 'notify_organiser', notice: 'change_needs_tap' }));
+  it('1 and then 1 more in the same direction counts as 2: it asks for a tap', () => {
+    const b = bookingIn('confirmed');
+    const one = ok(next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 30)));
+    const two = next(one, { type: 'party_size_changed', partySize: 8 }, at(sent(), 31));
+    expect(sends(two)).toEqual([]);
+    expect(notice(two)).toBe('change_needs_tap');
+    expect(two.booking.confirmed?.partySize).toBe(7);
+    expect(two.booking.openAsk).toBeNull();
+  });
+
+  it('a size change of 2 or more is a draft for one tap, with no send', () => {
+    for (const n of [8, 9, 4]) {
+      const r = next(bookingIn('confirmed'), { type: 'party_size_changed', partySize: n }, at(sent(), 30));
+      expect(sends(r)).toEqual([]);
+      expect(notice(r)).toBe('change_needs_tap');
+      expect(r.booking.confirmed?.partySize).toBe(6);
+      expect(r.booking.openAsk).toBeNull();
+    }
+  });
+
+  it('no size message is ever sent: the step list has no untapped size note', () => {
+    const b = bookingIn('confirmed');
+    for (const n of [5, 7, 8, 9, 20]) expect(sends(next(b, { type: 'party_size_changed', partySize: n }, at(sent(), 30)))).toEqual([]);
   });
 
   it('a change on a tap is sent and applied only when the venue says yes', () => {
@@ -1489,16 +1511,18 @@ describe('fix1 finding 3: an undelivered acceptance at the hard stop', () => {
 });
 
 describe('fix1 finding 4: party size is measured from the size the organiser tapped', () => {
-  it('6 to 7 to 8 is told alone; 9 needs a tap (not four silent messages up to 10)', () => {
+  it('6 to 7 is recorded and not sent; 8, 9 and 10 each need a tap (guests one by one cannot walk past 1)', () => {
     let b = bookingIn('confirmed');
     const kinds: string[] = [];
     for (const n of [7, 8, 9, 10]) {
       const r = next(b, { type: 'party_size_changed', partySize: n }, at(b, 20));
-      kinds.push(sends(r).length ? 'sent' : r.actions.find((a) => a.type === 'notify_organiser') ? 'tap' : 'none');
+      expect(sends(r)).toEqual([]);
+      kinds.push(notice(r) === 'change_needs_tap' ? 'tap' : 'recorded');
       b = r.booking;
     }
-    expect(kinds).toEqual(['sent', 'sent', 'tap', 'tap']);
-    expect(b.confirmed!.partySize).toBe(8);
+    expect(kinds).toEqual(['recorded', 'tap', 'tap', 'tap']);
+    expect(b.confirmed!.partySize).toBe(7);
+    expect(b.tappedPartySize).toBe(6);
   });
   it('after the organiser taps a change to 10, one more guest is measured from 10', () => {
     const b = bookingIn('confirmed');
@@ -1592,19 +1616,14 @@ function runningLate(b: Booking, t: Date): StepResult {
 const notice = (r: StepResult) => (r.actions.find((a) => a.type === 'notify_organiser') as Extract<Action, { type: 'notify_organiser' }> | undefined)?.notice;
 
 describe('r2 finding 1 (F1): after confirmation a venue reply answers the open message only', () => {
-  it('a no to a size note keeps the table and puts the size back to 6', () => {
+  it('a size change of 1 with a change open is not recorded: the organiser is told an ask is open', () => {
     const b = bookingIn('confirmed');
     const t = at(b, 30);
-    const s8 = ok(next(b, { type: 'party_size_changed', partySize: 8 }, t));
-    expect(s8.confirmed!.partySize).toBe(8);
-    expect(s8.openAsk).toMatchObject({ kind: 'size_note', prevSize: 6 });
-    const no = next(s8, reply('NO'), new Date(t.getTime() + ms(5)));
-    expect(no.booking.state).toBe('confirmed');
-    expect(no.booking.confirmed!.partySize).toBe(6);
-    expect(no.booking.tappedPartySize).toBe(6);
-    expect(no.booking.openAsk).toBeNull();
-    expect(notice(no)).toBe('size_note_refused');
-    expect(has(no, 'replan')).toBe(false);
+    const ch = ok(changeTo(b, t, { partySize: 10 }));
+    const r = next(ch, { type: 'party_size_changed', partySize: 7 }, new Date(t.getTime() + ms(2)));
+    expect(notice(r)).toBe('ask_open');
+    expect(r.booking.confirmed!.partySize).toBe(6);
+    expect(sends(r)).toEqual([]);
   });
 
   it('a no to a running-late note keeps the table, tells the organiser with the quote and the desk', () => {
@@ -1666,17 +1685,6 @@ describe('r2 finding 1 (F1): after confirmation a venue reply answers the open m
     expect(sends(eleven)).toEqual([]);
     expect(notice(eleven)).toBe('change_needs_tap');
     expect(eleven.booking.confirmed!.partySize).toBe(6);
-  });
-
-  it('a size note that fails for good puts the size back', () => {
-    const b = bookingIn('confirmed');
-    const t = at(b, 30);
-    const r = next(b, { type: 'party_size_changed', partySize: 7 }, t);
-    expect(r.booking.confirmed!.partySize).toBe(7);
-    const f = next(r.booking, { type: 'send_failed_perm', key: sends(r)[0]!.key, reason: 'blocked' }, t);
-    expect(f.booking.confirmed!.partySize).toBe(6);
-    expect(f.booking.openAsk).toBeNull();
-    expect(f.booking.timers.some((x) => x.kind === 'ask_window')).toBe(false);
   });
 
   it('a change that fails for good puts the tapped size back and closes the ask', () => {
@@ -1794,7 +1802,7 @@ describe('r2 findings 5 to 8 (F4): counter acceptance and human_review exits', (
 describe('r2 findings 10, 11 and 15 (F4)', () => {
   it('finding 10: a send blocked inside the machine is logged as a refusal', () => {
     const b = { ...bookingIn('confirmed'), messagesSent: 6 };
-    const r = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 30));
+    const r = changeTo(b, at(sent(), 30), { partySize: 10 });
     expect(sends(r)).toEqual([]);
     expect(r.actions).toContainEqual(expect.objectContaining({ type: 'log_refusal', reason: expect.stringMatching(/^message_budget/) }));
   });
@@ -2501,5 +2509,112 @@ describe('r3 finding 5: STOP after the organiser paid a deposit gives the deposi
       expect(has(r, 'hand_to_desk')).toBe(false);
       expect(r.actions).toContainEqual(expect.objectContaining({ type: 'notify_organiser', notice: 'venue_opted_out' }));
     }
+  });
+});
+
+// ---------- fix2a: round 2 majors ----------
+
+describe('fix2a major 2: a later cancel, change or running-late note goes only inside the sending hours', () => {
+  type Step = 'cancel' | 'change' | 'running_late';
+  const STEPS: Step[] = ['cancel', 'change', 'running_late'];
+  const run = (step: Step, local: string, rules: typeof PILOT_RULES | undefined): { r: StepResult; b: Booking } => {
+    const t = eat(local);
+    // The venue spoke an hour ago, so the 24-hour window is open and only the clock decides.
+    const b = { ...bookingIn('confirmed'), lastVenueReplyAt: new Date(t.getTime() - ms(60)).toISOString() };
+    const c = b.confirmed!;
+    let r: StepResult;
+    if (step === 'cancel') {
+      const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize } }, t);
+      r = next(b, { type: 'cancel', approval: ap }, t, rules);
+    } else if (step === 'change') {
+      const ap = approvalFor(b, { action: 'booking_change', details: { placeId: b.details.placeId, slot: c.slot, partySize: 10 } }, t);
+      r = next(b, { type: 'change', approval: ap, partySize: 10 }, t, rules);
+    } else {
+      const ap = approvalFor(b, { action: 'venue_message', details: { placeId: b.details.placeId, kind: 'running_late', minutes: 30 } }, t);
+      r = next(b, { type: 'running_late', approval: ap, minutes: 30 }, t, rules);
+    }
+    return { r, b };
+  };
+  const inside = (step: Step, local: string, rules?: typeof PILOT_RULES) => {
+    const { r } = run(step, local, rules);
+    expect(sends(r).map((x) => x.step), `${step} ${local}`).toEqual([step]);
+  };
+  const outside = (step: Step, local: string, rules?: typeof PILOT_RULES) => {
+    const { r, b } = run(step, local, rules);
+    expect(sends(r), `${step} ${local}`).toEqual([]);
+    expect(r.actions).toContainEqual(expect.objectContaining({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'] }));
+    expect(r.actions).toContainEqual(expect.objectContaining({ type: 'log_refusal', reason: expect.stringMatching(/^outside_send_hours/) }));
+    if (step === 'cancel') {
+      expect(r.booking.state).toBe('cancelled_by_user');
+      expect(r.booking.venueNotTold).toBe(true);
+      expect(r.booking.closedToVenue).toBe(false);
+      expect(notice(r)).toBe('venue_not_told');
+    }
+    if (step === 'change') {
+      expect(r.booking.openAsk).toBeNull();
+      expect(r.booking.tappedPartySize).toBe(b.tappedPartySize);
+      expect(r.booking.confirmed!.partySize).toBe(6);
+    }
+    if (step === 'running_late') expect(r.booking.openAsk).toBeNull();
+  };
+
+  for (const step of STEPS) {
+    it(`${step}, default rules: sends Friday 12:00 and Monday 12:00, nothing Friday 23:30`, () => {
+      inside(step, '2026-12-04T12:00');
+      inside(step, '2026-12-07T12:00'); // the default desk is open every day and the send rule ignores it
+      outside(step, '2026-12-04T23:30');
+    });
+    it(`${step}, default rules: 09:00 sends, 08:59 does not, 20:59 sends, 21:00 does not`, () => {
+      outside(step, '2026-12-04T08:59');
+      inside(step, '2026-12-04T09:00');
+      inside(step, '2026-12-04T20:59');
+      outside(step, '2026-12-04T21:00');
+    });
+    it(`${step}, pilot rules: sends Friday 12:00 and Sunday 12:00; nothing Monday 12:00 (desk closed) or Friday 23:30`, () => {
+      inside(step, '2026-12-04T12:00', PILOT_RULES);
+      inside(step, '2026-12-06T12:00', PILOT_RULES);
+      outside(step, '2026-12-07T12:00', PILOT_RULES);
+      outside(step, '2026-12-04T23:30', PILOT_RULES);
+    });
+    it(`${step}, pilot rules: the desk opens at 10:00 and closes at 21:00`, () => {
+      outside(step, '2026-12-04T09:30', PILOT_RULES); // inside K6 (09:00) but before the desk
+      inside(step, '2026-12-04T10:00', PILOT_RULES);
+      inside(step, '2026-12-04T20:59', PILOT_RULES);
+      outside(step, '2026-12-04T21:00', PILOT_RULES);
+    });
+  }
+
+  it('a venue that is open now does not widen the hours for a later note', () => {
+    const t = eat('2026-12-04T23:30');
+    const b = { ...bookingIn('confirmed'), lastVenueReplyAt: new Date(t.getTime() - ms(60)).toISOString() };
+    const c = b.confirmed!;
+    const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: c.slot, partySize: c.partySize } }, t);
+    expect(sends(next(b, { type: 'cancel', approval: ap }, t))).toEqual([]);
+  });
+
+  it('the hours check keeps the old rules: no send on a self route, and no approval still means no send', () => {
+    const t = eat('2026-12-04T12:00');
+    const b = bookingIn('confirmed');
+    expect(() => next(b, { type: 'cancel', approval: null as never }, t)).not.toThrow();
+    expect(sends(next(b, { type: 'cancel', approval: null as never }, t))).toEqual([]);
+  });
+
+  it('a request sent at 20:50 gets no follow-up at 21:10; the reply timers go on', () => {
+    const b0 = approved(fresh('2026-12-05T20:00'), eat('2026-12-04T20:45'));
+    const b1 = ok(next(b0, { type: 'send_started', key: b0.requestKey! }, eat('2026-12-04T20:50')));
+    const b = sent(b1, eat('2026-12-04T20:50'));
+    const t = timerOf(b, 'reply_window');
+    expect(new Date(t.dueAt).getTime()).toBeGreaterThanOrEqual(eat('2026-12-04T21:00').getTime());
+    const r = next(b, { type: 'timer_fired', timerId: t.id }, new Date(t.dueAt));
+    expect(sends(r)).toEqual([]);
+    expect(r.booking.followUpSent).toBe(true);
+    expect(r.booking.state).toBe('sent');
+    expect(r.actions).toContainEqual(expect.objectContaining({ type: 'log_refusal', reason: expect.stringMatching(/^outside_send_hours: followup/) }));
+    expect(r.booking.timers.some((x) => x.kind === 'final_window' || x.kind === 'keep_waiting' || x.kind === 'hard_stop')).toBe(true);
+  });
+
+  it('a request sent at 12:00 still gets its one follow-up inside the hours', () => {
+    const r = fire(sent(), 'reply_window');
+    expect(sends(r).map((x) => x.step)).toEqual(['followup']);
   });
 });

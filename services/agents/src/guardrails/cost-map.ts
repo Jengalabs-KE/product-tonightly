@@ -51,8 +51,10 @@ export interface PaidToolEntry extends Base {
   kind: 'tool';
   /** What one unit is: a search, a page, a minute of audio. */
   unit: string;
-  /** US$ a unit costs at the planning price. */
+  /** US$ a unit costs at the planning price. Where `unitUsdByCategory` is set, this is its highest price. */
   unitUsd: number;
+  /** Prices by billing category, where one call can bill more than one rate (WhatsApp utility and marketing templates). */
+  unitUsdByCategory?: Record<string, number>;
   /** The most units one request may use, where the code states a limit. */
   maxUnitsPerRequest?: number;
   /** The files that hold the real adapter (an outbound network call), so the test can find unlisted ones. */
@@ -177,14 +179,31 @@ export const PAID_TOOLS: Record<string, PaidToolEntry> = {
   },
   'WhatsAppSend.send': {
     kind: 'tool',
-    purpose: 'One WhatsApp message to an opted-in venue. Template messages are billed; service replies are free',
+    purpose: 'One WhatsApp message through the WhatsApp service. Template messages are billed; service replies are free',
     rung: 'a',
     breaker: 'none',
     noBreakerReason: 'Booking messages are never cut (plan section 6b); a booking is never dropped for cost',
     unit: 'template message',
-    unitUsd: 0.004,
-    // notify's service.ts hands a notification to the WhatsApp channel, which ends in the same transport.
-    calledFrom: ['services/agents/src/booking/agent.ts', 'services/notify/src/service.ts'],
+    // Priced at the dearer category so the line never under-prices: `flows/notify.ts` sends marketing
+    // templates. The two prices are the "Rest of Africa" rates in `services/whatsapp/src/cost/rates.ts`
+    // (the test reads that file, so they cannot drift).
+    unitUsd: 0.0248,
+    unitUsdByCategory: { utility: 0.004, marketing: 0.0248 },
+    // Every file that sends through the service: the agents and notify tools, the service's own
+    // sends (its flows, people, gateway), the sender that posts to the transport, and the two
+    // files that build the live `FetchTransport`.
+    calledFrom: [
+      'apps/api/src/modules/whatsapp/runtime.ts',
+      'services/agents/src/booking/agent.ts',
+      'services/notify/src/service.ts',
+      'services/whatsapp/src/flows/notify.ts',
+      'services/whatsapp/src/flows/poster.ts',
+      'services/whatsapp/src/flows/user.ts',
+      'services/whatsapp/src/flows/venue.ts',
+      'services/whatsapp/src/gateway.ts',
+      'services/whatsapp/src/people/service.ts',
+      'services/whatsapp/src/send/sender.ts',
+    ],
     // The real sender: `FetchTransport` posts the template to Meta's Graph API. Its second fetch
     // downloads media people send us, which is free (see FREE_NETWORK_FILES).
     adapters: ['services/whatsapp/src/send/transport.ts'],

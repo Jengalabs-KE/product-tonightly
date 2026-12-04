@@ -174,6 +174,15 @@ function beltKeys(files: SourceFile[]): Map<string, string> {
 const NETWORK =
   /\bfetchImpl\b|\bawait\s+fetch\(|\breturn\s+fetch\(|(?:=>|[=(,:])\s*fetch\(|\bopts\.fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from ['"](?:node:)?(?:https?|net|dgram|tls)['"]|from ['"]undici['"]/;
 
+/**
+ * Other ways a paid tool is reached, as regex sources. The WhatsApp tool is the one entry point of
+ * the WhatsApp service: its code sends with `sender.send(`, the sender posts through
+ * `transport.request({ method: 'POST'`, and `new FetchTransport(` builds the live transport.
+ */
+const EXTRA_CALL_PATTERNS: Record<string, string[]> = {
+  'WhatsAppSend.send': ['\\bsender\\.send\\(', "\\btransport\\.request\\(\\s*\\{\\s*method:\\s*['\"]POST['\"]", '\\bnew\\s+FetchTransport\\('],
+};
+
 // ---------- the check ----------
 
 interface MapShape {
@@ -237,7 +246,8 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
     const key = belt.get(m.iface);
     // A paid method is reached as `.<belt key>.<method>(`; some callers hold the tool under another name
     // (`rt.stt.transcribe(`), so the method name alone is matched when the belt has no key for it.
-    const call = new RegExp(key ? `\\.${key}\\.${m.method}\\(` : `\\.${m.method}\\(`);
+    const direct = key ? `\\.${key}\\.${m.method}\\(` : `\\.${m.method}\\(`;
+    const call = new RegExp([direct, ...(EXTRA_CALL_PATTERNS[id] ?? [])].join('|'));
     const callers = files.filter((f) => !f.path.startsWith(`${AGENTS}/src/tools/mocks/`) && !calledFilesSkipped.has(f.path) && call.test(f.text)).map((f) => f.path);
     for (const f of callers) if (!entry.calledFrom.includes(f)) problems.push(`${f}: calls paid tool ${id}, which the cost map lists only for ${entry.calledFrom.join(', ')}`);
     for (const f of entry.calledFrom) if (!callers.includes(f)) problems.push(`cost map says ${f} calls ${id} but it does not`);
@@ -338,12 +348,72 @@ describe('cost map: the code on main', () => {
     expect(PAID_TOOLS['PageExtract.fetch']!.unitUsd).toBe(TOOL_PRICES.pageFetch);
     expect(PAID_TOOLS['SocialSearch.search']!.unitUsd).toBe(TOOL_PRICES.socialPull);
     expect(PAID_TOOLS['MapsTravel.travelMinutes']!.unitUsd).toBe(TOOL_PRICES.travelTime);
-    expect(PAID_TOOLS['WhatsAppSend.send']!.unitUsd).toBe(TOOL_PRICES.whatsappTemplate);
+    // WhatsApp: the line is priced at its dearest category; the utility price is the mock's template price.
+    const wa = PAID_TOOLS['WhatsAppSend.send']!;
+    expect(wa.unitUsdByCategory!.utility).toBe(TOOL_PRICES.whatsappTemplate);
+    expect(wa.unitUsd).toBe(Math.max(...Object.values(wa.unitUsdByCategory!)));
     expect(PAID_TOOLS['PageExtract.fetch']!.maxUnitsPerRequest).toBe(MVP_LIMITS.pagesPerRequest);
   });
 
   it('lists the model adapters as network files', () => {
     for (const f of MODEL_ADAPTER_FILES) expect(networkFiles()).toContain(f);
+  });
+});
+
+// ---------- the check runs when only scanned code outside the agents package changes ----------
+
+/**
+ * Packages outside `@tonightly/agents` whose code is scanned each carry `test/cost-map.test.ts`, which
+ * runs `scripts/cost-map-check.mjs` (this file, in a child process). That way the lean command
+ * (`turbo run ... --filter='...[origin/main]'`) runs the check when only that package changed.
+ * Returns the scanned folders that have no such wiring.
+ */
+function unwiredFolders(folders: string[], has: (rel: string) => boolean, read: (rel: string) => string): string[] {
+  const out: string[] = [];
+  for (const dir of folders) {
+    if (dir.startsWith(`${AGENTS}/`)) continue; // the agents package runs the check itself
+    const pkg = dir.replace(/\/src$/, '');
+    const wiring = `${pkg}/test/cost-map.test.ts`;
+    const ok = has(`${pkg}/package.json`) && has(wiring) && read(wiring).includes('scripts/cost-map-check.mjs');
+    if (!ok) out.push(dir);
+  }
+  return out;
+}
+
+/** The scanned folders that hold TypeScript (a Python-only service has a `src` folder but nothing to scan). */
+function foldersWithCode(): string[] {
+  return codeFolders().filter((d) => code.some((f) => f.path.startsWith(`${d}/`)));
+}
+
+describe('cost map: the check runs for every scanned package under the lean command', () => {
+  const has = (rel: string) => existsSync(join(ROOT, rel));
+  const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
+
+  it('has the wiring test in every scanned package outside agents', () => {
+    const folders = foldersWithCode();
+    expect(folders).toContain('apps/api/src');
+    expect(folders).toContain('services/whatsapp/src');
+    expect(folders).toContain('services/notify/src');
+    expect(unwiredFolders(folders, has, read)).toEqual([]);
+  });
+
+  it('fails for a scanned service folder that has no wiring', () => {
+    const folders = [...foldersWithCode(), 'services/made-up/src'];
+    expect(unwiredFolders(folders, has, read)).toEqual(['services/made-up/src']);
+    // A package whose test file exists but does not run the shared check also fails.
+    expect(unwiredFolders(['services/notify/src'], has, () => 'it("x", () => {})')).toEqual(['services/notify/src']);
+  });
+
+  it('gives the agents task the scanned folders as inputs, so a cached pass is not replayed', () => {
+    const turbo = JSON.parse(read('turbo.json')) as { tasks: Record<string, { inputs?: string[] }> };
+    const inputs = turbo.tasks['@tonightly/agents#test']?.inputs ?? [];
+    expect(inputs).toContain('$TURBO_DEFAULT$');
+    // `services/*/src/**` covers every service folder, including one added later.
+    for (const d of foldersWithCode()) {
+      if (d.startsWith(`${AGENTS}/`)) continue;
+      const glob = d.startsWith('services/') ? '$TURBO_ROOT$/services/*/src/**' : `$TURBO_ROOT$/${d}/**`;
+      expect(inputs, d).toContain(glob);
+    }
   });
 });
 
@@ -448,6 +518,53 @@ describe('cost map: calls outside the agents package fail the check too', () => 
   it('fails when the voice-note stream is removed from the map', () => {
     const paid = { ...PAID_TOOLS, 'SpeechToText.transcribe': { ...PAID_TOOLS['SpeechToText.transcribe']!, calledFrom: PAID_TOOLS['SpeechToText.transcribe']!.calledFrom.filter((f) => !f.endsWith('ask/stream.ts')) } };
     expect(checkCostMap(code, { ...REAL_MAP, paid }).some((p) => p.startsWith('apps/api/src/modules/ask/stream.ts: calls paid tool SpeechToText.transcribe'))).toBe(true);
+  });
+
+  it('fails on an unlisted file that sends with sender.send(', () => {
+    const path = 'services/whatsapp/src/flows/made-up.ts';
+    const problems = checkCostMap(extra(path, "await ctx.sender.send(h, { type: 'template', name: 'x', vars: [] }, { purpose: 'x' });\n"));
+    expect(problems.some((p) => p.startsWith(`${path}: calls paid tool WhatsAppSend.send`))).toBe(true);
+  });
+
+  it("fails on an unlisted transport.request({ method: 'POST' ...", () => {
+    const path = 'services/whatsapp/src/send/second-sender.ts';
+    const problems = checkCostMap(extra(path, "const res = await this.d.transport.request({ method: 'POST', path: 'x/messages', body });\n"));
+    expect(problems.some((p) => p.startsWith(`${path}: calls paid tool WhatsAppSend.send`))).toBe(true);
+  });
+
+  it('fails on an unlisted file that builds the live FetchTransport', () => {
+    const path = 'services/notify/src/made-up-wa.ts';
+    const problems = checkCostMap(extra(path, 'const t = new FetchTransport(url, token);\n'));
+    expect(problems.some((p) => p.startsWith(`${path}: calls paid tool WhatsAppSend.send`))).toBe(true);
+  });
+
+  it('still counts the old .whatsapp.send( call', () => {
+    const path = 'services/notify/src/made-up-old.ts';
+    expect(checkCostMap(extra(path, 'await this.opts.whatsapp.send(m);\n')).some((p) => p.startsWith(`${path}: calls paid tool WhatsAppSend.send`))).toBe(true);
+  });
+
+  it('does not count a test folder or test file', () => {
+    const problems = checkCostMap(code);
+    expect(problems.filter((p) => p.includes('/test/'))).toEqual([]);
+    expect(code.some((f) => f.path.includes('/test/') || f.path.endsWith('.test.ts'))).toBe(false);
+  });
+
+  it('prices WhatsApp utility and marketing templates from rates.ts and does not under-price marketing', () => {
+    const text = readFileSync(join(ROOT, 'services/whatsapp/src/cost/rates.ts'), 'utf8');
+    const block = /export const REST_OF_AFRICA[\s\S]*?\n\};/.exec(text)?.[0] ?? '';
+    const utility = Number(/\butility:\s*([\d.]+)/.exec(block)?.[1]);
+    const marketing = Number(/\bmarketing:\s*([\d.]+)/.exec(block)?.[1]);
+    expect(utility).toBeGreaterThan(0);
+    expect(marketing).toBeGreaterThan(utility);
+    const wa = PAID_TOOLS['WhatsAppSend.send']!;
+    expect(wa.unitUsdByCategory).toEqual({ utility, marketing });
+    expect(wa.unitUsd).toBeGreaterThanOrEqual(marketing);
+  });
+
+  it('lists the files that build the live FetchTransport', () => {
+    const builders = code.filter((f) => /\bnew\s+FetchTransport\(/.test(f.text)).map((f) => f.path);
+    expect(builders.sort()).toEqual(['apps/api/src/modules/whatsapp/runtime.ts', 'services/whatsapp/src/gateway.ts']);
+    for (const b of builders) expect(PAID_TOOLS['WhatsAppSend.send']!.calledFrom).toContain(b);
   });
 
   it('fails when the WhatsApp transport is not a listed adapter', () => {

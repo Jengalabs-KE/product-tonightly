@@ -91,6 +91,18 @@ export const PlanCard = z.object({
     line: z.string(),
   }),
 });
+/**
+ * A line the organiser (or co-organiser) posts in their own group chat for the people Plansy cannot
+ * reach: guests who did not take WhatsApp updates, and named guests (plan/12 1.7, "Not reachable").
+ * `line` is the words; `linkPath` is the Plan's web path (`/p/<code>`), which the app puts after the
+ * site address. `people` is how many people the line is for, never who.
+ */
+export const PostLine = z.object({
+  kind: z.enum(["lock", "change", "reminder"]),
+  line: z.string(),
+  linkPath: z.string().nullable(),
+  people: z.number().int(),
+});
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -110,6 +122,8 @@ export const PlanLoop = z.object({
   thenNote: z.string().nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
+  /** Lines for the organiser and co-organiser to post for people we cannot reach. Empty for everyone else. */
+  postLines: z.array(PostLine).optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);

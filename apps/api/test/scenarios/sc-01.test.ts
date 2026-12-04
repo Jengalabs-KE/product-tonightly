@@ -71,8 +71,9 @@ describe("SC-1 end to end: agreement comes fast", () => {
   });
 });
 
-// Findings: the row's "What the app does" is a prompt that the API never raises before K1.
-describe("SC-1 findings: 'Lock on X now?' is never raised before the cutoff", () => {
+// The row's "What the app does" is a prompt before K1. plg3n2 raises it: when K5 is met, or when
+// everyone in has picked and the number in equals the head count (a prompt, never a lock).
+describe("SC-1: 'Lock on X now?' is raised before the cutoff", () => {
   let k5: { c: Crew; prompted: string[]; status: string };
   let everyone: { c: Crew; prompted: string[]; status: string };
 
@@ -98,13 +99,11 @@ describe("SC-1 findings: 'Lock on X now?' is never raised before the cutoff", ()
     expect([k5.status, everyone.status]).toEqual(["voting", "voting"]);
   });
 
-  // Differs: plan/12 row 1 and 1.3 T3 show "Lock on X now?" when K5 is met; the API sends the organiser nothing.
-  it.fails("when K5 is met the organiser is asked 'Lock on X now?'", () => {
+  it("when K5 is met the organiser is asked 'Lock on X now?', once", () => {
     expect(k5.prompted).toEqual([k5.c.org.userId]);
   });
 
-  // Differs: the same when everyone in has voted; no plan_lock_prompt is written, and no timer covers it.
-  it.fails("when everyone in has voted the organiser is asked 'Lock on X now?'", () => {
+  it("when everyone in has voted the organiser is asked 'Lock on X now?', once", () => {
     expect(everyone.prompted).toEqual([everyone.c.org.userId]);
   });
 });

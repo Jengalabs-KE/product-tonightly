@@ -115,9 +115,9 @@ describe("SC-5 findings", () => {
     expect(expired).toBe("expired");
   });
 
-  // Differs: row 5 "Organiser, then all" and 1.7 (every reachable friend gets "It's on"): the API tells
-  // only members who are already "in", so an invited friend who stayed silent hears nothing.
-  it.fails("an invited friend who never answered is also told at the lock", () => {
+  // Row 5 "Organiser, then all" and 1.7: every reachable friend gets "It's on". A member is reachable by
+  // push, so an invited friend who stayed silent is told too (plg3n2).
+  it("an invited friend who never answered is also told at the lock", () => {
     expect(silent.heard).toContain(silent.who.userId);
   });
 });

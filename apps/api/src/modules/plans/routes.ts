@@ -13,11 +13,8 @@ import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } 
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
-<<<<<<< HEAD
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
-=======
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
->>>>>>> origin/main
 
 const MAX_WINDOW_HOURS = 18;
 const OCCASION_WORDS: Record<string, string> = {
@@ -532,16 +529,12 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  * with the line "Plansy's pick, confirmed by <first name>." The place is checked against everyone's
  * limits here, at the tap, exactly as a place the organiser picked is.
  */
-<<<<<<< HEAD
-async function createLoopPlan(tx: Tx, userId: string, input: CreateBody): Promise<string> {
+export async function createLoopPlan(tx: Tx, userId: string, input: CreateBody, concierge?: ConciergeClaim): Promise<string> {
   // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
   // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
   const { body, repeatOfPlanId } = await applyRepeat(tx, userId, applyPreset(input));
   const occasion = body.occasion;
   if (!occasion) throw bad("Say what the plan is for.");
-=======
-export async function createLoopPlan(tx: Tx, userId: string, body: CreateBody, concierge?: ConciergeClaim): Promise<string> {
->>>>>>> origin/main
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
   if (concierge && (shape !== "rsvp" || body.options?.length !== 1 || body.options[0] !== concierge.placeId))
@@ -572,15 +565,9 @@ export async function createLoopPlan(tx: Tx, userId: string, body: CreateBody, c
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
     anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
-<<<<<<< HEAD
-    insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
-                              deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
-    values (${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
-=======
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
-                              deadline, settings, link_code, keycode, status, mode, shape, head_count)
-    values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${body.occasion},
->>>>>>> origin/main
+                              deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
+    values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
             ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
             tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',

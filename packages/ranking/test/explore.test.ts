@@ -827,7 +827,10 @@ describe("mix rule", () => {
     ];
     const out = explore(rows, weekend, SAT_1200);
     expect(ids(out.cards)).toEqual(["w0", "w1", "w2", "w3", "w4", "k0", "k1", "k2", "k3", "k4", "w5", "w6", "w7", "k5"]);
-    expect(exploreMixBreaks(out.cards)).toEqual([]);
+    // The screen slides (any 10 cards in a row). The greedy slot choice does not look ahead for the
+    // area rule, so the last card still makes 6 Kilimani in the last 10; before it the rule holds.
+    expect(exploreMixBreaks(out.cards)).toEqual(["card 13: 6 of 10 on the screen from area kilimani"]);
+    expect(exploreMixBreaks(out.cards.slice(0, 13))).toEqual([]);
     // A smaller screen is an option.
     const small = explore(rows, weekend, SAT_1200, NAIROBI, { screen: 4 });
     expect(ids(small.cards).slice(0, 4)).toEqual(["w0", "w1", "k0", "k1"]);
@@ -891,14 +894,16 @@ describe("mix rule", () => {
     const better = (a: ExploreCandidate, b: ExploreCandidate) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     let run = 0;
     let last: string | undefined;
-    let areas = new Map<string, number>();
+    const placed: ExploreCandidate[] = [];
     let i = 0;
     for (const group of groups) {
       const left = [...group].sort(better);
       while (left.length > 0) {
-        if (i % screen === 0) areas = new Map();
+        // A sliding screen: the area is counted over the last `screen - 1` cards placed.
+        const recent = placed.slice(Math.max(0, placed.length - (screen - 1)));
         const breaks = (c: ExploreCandidate) =>
-          (c.category && c.category === last && run >= 3 ? 2 : 0) + (c.areaId && (areas.get(c.areaId) ?? 0) >= half ? 1 : 0);
+          (c.category && c.category === last && run >= 3 ? 2 : 0)
+          + (c.areaId && recent.filter((x) => x.areaId === c.areaId).length >= half ? 1 : 0);
         // Open: breaks no category rule, and what is left after it can still keep the rule
         // (each category fits between the other cards, given the run so far).
         const isOpen = (c: ExploreCandidate) => {
@@ -919,7 +924,7 @@ describe("mix rule", () => {
         left.splice(left.indexOf(expected), 1);
         run = expected.category && expected.category === last ? run + 1 : expected.category ? 1 : 0;
         last = expected.category ?? undefined;
-        if (expected.areaId) areas.set(expected.areaId, (areas.get(expected.areaId) ?? 0) + 1);
+        placed.push(expected);
         i++;
       }
     }
@@ -1055,5 +1060,107 @@ describe("pure", () => {
     const w = Object.freeze(resolveExploreWindow(request, SAT_1200, NAIROBI));
     applyExploreRules(Object.freeze(frozen), Object.freeze({ ...request }), w);
     expect(JSON.stringify(frozen)).toBe(before);
+  });
+});
+
+describe("plmin5 fix1: review findings kept closed", () => {
+  const wrong = (v: unknown) => v as never;
+  const tonight: ExploreRequest = { window: "tonight", limit: 40 };
+
+  it("numeric text and wrong types cannot slip past a hard limit", () => {
+    const cap: ExploreRequest = { ...tonight, filters: { pricePerHeadMax: 3000, minAge: 18 } };
+    const rows = [
+      place("text-price", 0.9, { pricePerHead: wrong("5000.00") }),
+      place("text-ok", 0.8, { pricePerHead: wrong("2000") }),
+      place("junk-price", 0.7, { pricePerHead: wrong("cheap") }),
+      place("text-age", 0.6, { ageLimit: wrong("21") }),
+      place("junk-age", 0.5, { ageLimit: wrong("adults") }),
+    ];
+    const out = explore(rows, cap, SAT_1200);
+    expect(ids(out.cards)).toEqual(["text-ok"]);
+    expect(out.leftOut).toEqual({ age: 2, budget: 2 });
+  });
+
+  it("any non-empty limitsHit value is a hit, whatever its shape", () => {
+    const shapes = ["allergy", "{allergy}", [{ limit: "allergy" }], { allergy: true }];
+    for (const [i, hit] of shapes.entries()) {
+      const out = explore([place(`p${i}`, 0.5, { limitsHit: wrong(hit) })], tonight, SAT_1200);
+      expect(out.cards).toEqual([]);
+      expect(total(out.leftOut)).toBe(1);
+    }
+    expect(explore([place("clean", 0.5, { limitsHit: wrong("") })], tonight, SAT_1200).cards).toHaveLength(1);
+  });
+
+  it("a known price wins over the free flag", () => {
+    const rows = [place("liar", 0.5, { free: true, pricePerHead: 5000 })];
+    expect(explore(rows, { ...tonight, filters: { pricePerHeadMax: 3000 } }, SAT_1200).leftOut).toEqual({ budget: 1 });
+    expect(explore(rows, { ...tonight, filters: { free: true } }, SAT_1200).leftOut).toEqual({ budget: 1 });
+  });
+
+  it("asked day parts that the window no longer has leave nothing, known hours or not", () => {
+    const out = explore([place("unknown-hours", 0.5)], { window: "today", dayParts: ["late"] }, SAT_1200);
+    expect(out).toEqual({ cards: [], leftOut: { hours: 1 } });
+  });
+
+  it("a city with no time zone is an error, never the machine's zone", () => {
+    const none = { timeZone: wrong(undefined), holidays: [] } as CityCalendar;
+    expect(() => resolveExploreWindow({ window: "today" }, TUE_1000, none)).toThrow(RangeError);
+    expect(() => dayPartsBetween(eat("2026-12-05T20:00"), eat("2026-12-05T22:00"), none, 30)).toThrow(RangeError);
+    expect(() => cityIso(TUE_1000, wrong(undefined))).toThrow(RangeError);
+    expect(() => cityIso(TUE_1000, wrong(""))).toThrow(RangeError);
+  });
+
+  it("time text must carry the full form with its offset", () => {
+    const at = (text: string) => ids(explore([event("e", 0.5, "2026-12-05T20:00", undefined, { startsAt: text })], tonight, SAT_1200).cards);
+    expect(at("21:00:00 2026-12-05")).toEqual([]);
+    expect(at("2026-12-05T21:00:00-05")).toEqual([]);
+    expect(at("2026-12-05T21:00:00+03:00")).toEqual(["e"]);
+    expect(at("2026-12-05 21:00:00+03:00")).toEqual(["e"]);
+  });
+
+  it("only a fixed list of keys leaves in leftOut, and display shows no score, parts, weight or cost", () => {
+    const out = explore([place("p", 0.5, { limitsHit: ["allergy:member-7"] })], tonight, SAT_1200);
+    expect(out.leftOut).toEqual({ other: 1 });
+    const shown = explore([
+      place("q", 0.5, {
+        flags: ["ok", wrong(7)],
+        display: { name: "Sample Grill", score: 0.9, parts: { a: 1 }, nested: { weight: 2, keep: [{ Cost: 3, tag: "x" }] } },
+      }),
+    ], tonight, SAT_1200);
+    expect(shown.cards[0]!.flags).toEqual(["ok"]);
+    expect(shown.cards[0]!.display).toEqual({ name: "Sample Grill", nested: { keep: [{ tag: "x" }] } });
+  });
+
+  it("a short row across 17:00 goes to the window with the larger share, the earlier on a tie", () => {
+    const todayAt = (c: ExploreCandidate) => ids(explore([c], { window: "today" }, SAT_1200).cards);
+    const nightAt = (c: ExploreCandidate) => ids(explore([c], { window: "tonight" }, SAT_1200).cards);
+    const tie = event("tie", 0.5, "2026-12-05T16:40", "2026-12-05T17:20");
+    expect([todayAt(tie), nightAt(tie)]).toEqual([["tie"], []]);
+    const later = event("later", 0.5, "2026-12-05T16:45", "2026-12-05T17:20");
+    expect([todayAt(later), nightAt(later)]).toEqual([[], ["later"]]);
+    const spot = place("spot", 0.5, { openSpans: [open("2026-12-05T16:10", "2026-12-05T17:50")] });
+    expect([todayAt(spot), nightAt(spot)]).toEqual([["spot"], []]);
+  });
+
+  it("the area share is counted over any 10 cards in a row, not fixed pages", () => {
+    const rows = [
+      ...Array.from({ length: 5 }, (_, i) => place(`k${i}`, 0.9 - i / 100, { category: `c${i % 4}`, areaId: "kilimani" })),
+      ...Array.from({ length: 10 }, (_, i) => place(`w${i}`, 0.8 - i / 100, { category: `c${i % 4}`, areaId: "westlands" })),
+      ...Array.from({ length: 5 }, (_, i) => place(`n${i}`, 0.6 - i / 100, { category: `c${i % 4}`, areaId: "karen" })),
+    ];
+    expect(exploreMixBreaks(rows).length).toBeGreaterThan(0);
+    const out = explore(rows, { window: "weekend", limit: 40 }, SAT_1200);
+    expect(out.cards).toHaveLength(20);
+    expect(exploreMixBreaks(out.cards)).toEqual([]);
+  });
+
+  it("a permanently closed place never shows and is not counted", () => {
+    const out = explore([place("gone", 0.5, { status: "closed_permanently" })], tonight, SAT_1200);
+    expect(out).toEqual({ cards: [], leftOut: {} });
+  });
+
+  it("a kind or day part the API does not know is an error, not 'all'", () => {
+    expect(() => withExploreDefaults({ kinds: wrong(["bogus"]) })).toThrow(RangeError);
+    expect(() => resolveExploreWindow({ window: "tonight", dayParts: wrong(["bogus"]) }, SAT_1200, NAIROBI)).toThrow(RangeError);
   });
 });

@@ -62,10 +62,12 @@ I did not settle any of these. Each is a difference between doc 21 and the UI pl
 
 ## git diff --stat
 
-Against the base 0459d4ce, with this hand-over included:
+Against the base 0459d4ce (this hand-over's own line count moves a little with each edit):
 
 ```
- .handover/pui31-build.md                    | 65 ++++++++++++++++++++
+ .handover/pui31-build.md                    | 71 +++++++++++++++++++++
  docs/product/20-explore-and-things-to-do.md | 95 ++++++++++++++++++++++++++++-
- 2 files changed, 157 insertions(+), 3 deletions(-)
+ 2 files changed, 163 insertions(+), 3 deletions(-)
 ```
+
+Only the two allowed paths changed.

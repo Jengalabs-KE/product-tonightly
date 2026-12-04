@@ -70,15 +70,13 @@ export const LockReason = z.enum([
   "repick_swap",
   "repick_vote",
 ]);
-<<<<<<< HEAD
 export const PlanSlot = z.object({
   id: Uuid,
   position: z.number().int(),
   startsAt: IsoTime,
   /** How many people who are in said this time works (a count, never who). */
   works: z.number().int().min(0).optional(),
-=======
-export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+});
 /**
  * The card lines of the group loop. Counts and the organiser only: a line never names a friend
  * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
@@ -98,7 +96,6 @@ export const PlanCard = z.object({
     setByHand: z.boolean(),
     line: z.string(),
   }),
->>>>>>> origin/main
 });
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({

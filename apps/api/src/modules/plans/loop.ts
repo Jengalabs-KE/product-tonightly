@@ -16,11 +16,8 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
-<<<<<<< HEAD
 import { agreeSlot, worksBySlot } from "./slots";
-=======
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
->>>>>>> origin/main
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
@@ -271,13 +268,8 @@ export async function lockLoop(
   // card shows the latest, so the lock must sort after the line written a moment before it.
   await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary, created_at)
            values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},
-<<<<<<< HEAD
-                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.${slot ? ` ${slot.line}` : ""}`).slice(0, 200)})`;
+                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.${slot ? ` ${slot.line}` : ""}`).slice(0, 200)}, clock_timestamp())`;
   await message(tx, row.id, changed ? "repicked" : "locked", slot ? `${pick.why.line} ${slot.line}` : pick.why.line);
-=======
-                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)}, clock_timestamp())`;
-  await message(tx, row.id, changed ? "repicked" : "locked", pick.why.line);
->>>>>>> origin/main
   // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
   await tx`insert into public.notifications (user_id, type, payload)
            select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
@@ -432,11 +424,8 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
   const slots = await tx<{ id: string; position: number; startsAt: Date }[]>`
     select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
-<<<<<<< HEAD
   const works = worksBySlot(loop);
-=======
   const [note] = await tx<{ thenNote: string | null }[]>`select then_note from public.plans where id = ${planId}`;
->>>>>>> origin/main
   return {
     thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
@@ -447,11 +436,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     rsvpBy: loop.row.rsvpBy ? loop.row.rsvpBy.toISOString() : iso(t.rsvpBy),
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
-<<<<<<< HEAD
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
-=======
-    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
     card: await planCard(tx, loop.row, callerId),
->>>>>>> origin/main
   };
 }

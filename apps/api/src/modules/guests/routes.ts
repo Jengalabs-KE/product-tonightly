@@ -235,28 +235,20 @@ async function slotsOf(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<NonNulla
  * "I'm in" is checked with `takesIn`.
  * Locks the plan row, then the guest row.
  */
-<<<<<<< HEAD
-async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "slots"): Promise<{ p: PlanRow; g: GuestRow }> {
-=======
-async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in"): Promise<{ p: PlanRow; g: GuestRow }> {
->>>>>>> origin/main
+async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in" | "slots"): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
   if (what === "vote") {
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
-<<<<<<< HEAD
-    if (!OPEN.includes(p.status)) throw closed();
+    if (p.status === "happened") throw over();
+    if (!OPEN.includes(p.status)) throw votesClosed();
   } else if (what === "slots") {
     // Slots are for the "when?" plans (shapes B and C) and, like votes, only while the plan is open.
     if (!hasSlots(p.shape)) throw conflict("conflict", "This plan has no time slots to answer.");
-    if (!OPEN.includes(p.status)) throw closed();
-  } else if (!takesAnswers(p)) throw closed();
-=======
     if (p.status === "happened") throw over();
     if (!OPEN.includes(p.status)) throw votesClosed();
   } else if (!(what === "in" ? takesIn(p) : takesAnswers(p))) throw over();
->>>>>>> origin/main
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
 }
@@ -334,22 +326,16 @@ export const guestHandlers: Handlers = {
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-<<<<<<< HEAD
-      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
-      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
-      if (body.state === "out") {
-        await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
-        // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
-        await clearSlotAnswers(tx, p.id, { guestId: g.id });
-      }
-=======
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
       // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
       if (body.state === "out" && g.kind === "named")
         throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
       // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
-      if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
->>>>>>> origin/main
+      if (body.state === "out") {
+        await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+        // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
+        await clearSlotAnswers(tx, p.id, { guestId: g.id });
+      }
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-<<<<<<< HEAD
-import { GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, PutAvailabilityBody, guestRoutes, routes } from "../src";
-=======
-import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, guestRoutes, PutAvailabilityBody, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
 
 describe("pointFrom marker (pex31)", () => {
   it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
@@ -25,7 +22,6 @@ describe("pointFrom marker (pex31)", () => {
     expect(SearchQuery.safeParse({ from: "device" }).success).toBe(false);
   });
 });
->>>>>>> origin/main
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {
@@ -60,7 +56,6 @@ describe("guest routes", () => {
     expect(GuestCard.safeParse(card).success).toBe(true);
     expect(GuestCard.safeParse({ ...card, guestId: "x" }).success).toBe(false);
   });
-<<<<<<< HEAD
   it("a card on a \"when?\" plan lists its slots, with a count only after the guest's own tap", () => {
     const card = { planId: "p", status: "voting", mode: "open", shape: "pick_time", title: null, area: null, date: null, window: null, cutoff: null,
       organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
@@ -78,7 +73,7 @@ describe("guest routes", () => {
     expect(PutAvailabilityBody.safeParse({ answer: "works" }).success).toBe(true);
     expect(PutAvailabilityBody.safeParse({ answer: "cant", slotIds: [] }).success).toBe(false);
     expect(PutAvailabilityBody.safeParse({ answer: "works", slotIds: [id, id, id, id] }).success).toBe(false);
-=======
+  });
   it("the organiser's routes all need a signed-in user, and a chip is optional on the card", () => {
     const names = Object.keys(guestAdminRoutes);
     expect(names).toHaveLength(7);
@@ -88,6 +83,5 @@ describe("guest routes", () => {
       organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
     expect(GuestCard.safeParse({ ...card, chips: [{ chipId: "00000000-0000-4000-8000-000000000000", firstName: "Baraka" }] }).success).toBe(true);
     expect(GuestCard.safeParse({ ...card, chips: [{ chipId: "x", firstName: "Baraka" }] }).success).toBe(false);
->>>>>>> origin/main
   });
 });

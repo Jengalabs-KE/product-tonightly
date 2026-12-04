@@ -57,6 +57,7 @@ REASONS = {
     "switch-not-on": "the finder row is not switched on (switch must be exactly on)",
     "robots-not-allowed": "robots.txt did not say allowed",
     "not-a-web-address": "not a web address",
+    "bad-site-address": "the site address is not a web address we can check",
     "social-host": "a social platform host, never fetched",
     "google-host": "a Google host, never fetched",
     "opted-out": "on the opt-out list",
@@ -192,6 +193,9 @@ def _judge(row: Any, origin: str, optout: OptOutList, held: set[str]) -> tuple[S
         return None, "not-a-web-address"
     site_raw = _text(row, "site_url")
     site = web_address(site_raw) if site_raw else None
+    if site_raw and site is None:
+        # fail closed: a site address we cannot read is never skipped by the host checks below
+        return None, "bad-site-address"
     addresses = [feed] + ([site] if site else [])
     for a in addresses:
         why = refused_host(host_of(a))

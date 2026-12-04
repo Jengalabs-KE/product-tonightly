@@ -181,6 +181,42 @@ def test_refused_optout_held_and_no_parser_hosts():
         assert n not in names(chosen)
 
 
+GOOD_FEED = "https://good-feed.example/events.ics"
+BAD_SITES = [
+    "facebook.com/somevenue",            # social, no scheme
+    "optedout.example",                  # opted out, no scheme
+    "ticketsasa.com/e/1",                # held ticket host, no scheme
+    "meetup.com/group",                  # no-parser site, no scheme
+    "https://good-site.example/a b",     # a space
+    "ftp://good-site.example/page",      # not http or https
+]
+
+
+def judge_rows(site_url, origin):
+    seed = {"source_name": "Row", "site_url": site_url, "feed_url": GOOD_FEED, "feed_type": "ical",
+            "robots_status": "allowed"}
+    if origin == "finder":
+        seed.update(approved=True, switch="on")
+        return choose_sources([], [seed], OptOutList.load(FIX / "optout.json"), held())
+    return choose_sources([seed], [], OptOutList.load(FIX / "optout.json"), held())
+
+
+@pytest.mark.parametrize("origin", ["seed-list", "finder"])
+@pytest.mark.parametrize("site", BAD_SITES)
+def test_a_site_address_that_cannot_be_read_leaves_the_row_out(site, origin):
+    chosen, left = judge_rows(site, origin)
+    assert chosen == []
+    assert [lo.code for lo in left] == ["bad-site-address"]
+
+
+@pytest.mark.parametrize("origin", ["seed-list", "finder"])
+@pytest.mark.parametrize("site", ["", "https://good-site.example"])
+def test_an_empty_or_good_site_address_is_still_chosen(site, origin):
+    chosen, left = judge_rows(site, origin)
+    assert names(chosen) == ["Row"]
+    assert left == []
+
+
 def test_the_opt_out_list_comes_from_the_file_the_caller_names(work):
     with_list = run(work, write=False)
     without = run(work, write=False, optout=False)

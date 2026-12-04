@@ -2,7 +2,7 @@
  * B17's screens on a fake API (react-native-web in jsdom): what each one sends, what it never
  * sends, and what a person sees when a route is not switched on yet.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
@@ -341,16 +341,70 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText(/Seen opens soon/)).toBeTruthy();
   });
 
-  it("Me shows your Takes and, under Spots, saved places by name", async () => {
+  it("Me shows your Takes and, under the Saved places row, saved places by name", async () => {
     const h = await b17Harness();
     render(h.wrap(<MeProfile />));
+    press(await screen.findByTestId("open-takes"));
     expect(await screen.findByTestId(`my-take-${MY_TAKE}`)).toBeTruthy();
     // The place's name arrives even though the profile's other loads finish after it.
     await waitFor(() => expect(tid(`my-take-${MY_TAKE}`).textContent).toContain("Saffron Yard"));
-    press(screen.getByRole("tab", { name: "Spots" }));
+    press(screen.getByLabelText("Back to Me"));
+    press(await screen.findByTestId("open-spots"));
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
-    press(tid("open-seen"));
+    press(screen.getByLabelText("Back to Me"));
+    press(await screen.findByTestId("open-seen"));
     expect(router.push).toHaveBeenCalledWith(nav.seen());
+  });
+
+  it("Me is a large title, a profile card and grouped rows, with no tabs, and every place is still reachable", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    await screen.findByTestId("me-name");
+    expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    // The card holds the counts; the rows come after it, grouped.
+    expect(within(tid("me-card")).getByText("Followers")).toBeTruthy();
+    expect(within(tid("me-card")).getByText("Following")).toBeTruthy();
+    expect(within(tid("me-card")).getByText("Plans")).toBeTruthy();
+    expect(screen.getByText("Saved and crews")).toBeTruthy();
+    for (const id of ["open-seen", "open-takes", "open-spots", "open-lists", "open-crews"]) expect(tid(id)).toBeTruthy();
+    press(tid("open-crews"));
+    expect(router.push).toHaveBeenCalledWith(nav.crews());
+    press(screen.getByLabelText("Settings and privacy"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings());
+    press(tid("edit-profile"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings("account"));
+    press(screen.getByLabelText(/Plans$/));
+    expect(router.push).toHaveBeenCalledWith("/plans");
+    press(screen.getByLabelText(/Followers$/));
+    expect(router.push).toHaveBeenCalledWith(nav.people("followers"));
+    press(screen.getByLabelText(/Following$/));
+    expect(router.push).toHaveBeenCalledWith(nav.people("following"));
+  });
+
+  it("Me: Lists opens the saves grouped in lists, and Remove from saved still works", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    press(await screen.findByTestId("open-lists"));
+    expect(screen.getByRole("heading", { name: "Lists" })).toBeTruthy();
+    expect(await screen.findByText("Saffron Yard")).toBeTruthy();
+    expect(screen.getByText("Date night")).toBeTruthy();
+    expect(screen.getAllByLabelText("Move to a list").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("Remove from saved").length).toBeGreaterThan(0);
+    press(screen.getByLabelText("Back to Me"));
+    expect(await screen.findByTestId("me-name")).toBeTruthy();
+  });
+
+  it("signed-out Me keeps its title, the sign-in and Settings", async () => {
+    const h = await b17Harness({ signedIn: false });
+    render(h.wrap(<MeProfile />));
+    expect(await screen.findByText("Your nights, in one place.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
+    press(screen.getByText("Sign in"));
+    expect(router.push).toHaveBeenCalledWith("/welcome");
+    press(screen.getByText("Settings"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings());
   });
 
   it("opening a second Crew never shows the first one's members, and you are You", async () => {

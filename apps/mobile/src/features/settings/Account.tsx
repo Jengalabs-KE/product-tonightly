@@ -3,7 +3,7 @@
  * (persona, taste picks, start areas and budget from onboarding) and Language.
  */
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Chip, Notice, Text, TextField } from "@tonightly/ui-native";
+import { Button, Chip, Notice, space, Text, TextField } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -64,7 +64,7 @@ export function AccountPage() {
   return (
     <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
       <PageHeader title="Name and profile" />
-      <View style={{ gap: 14 }}>
+      <View style={{ gap: space[4] }}>
         <TextField label="First name" value={form.firstName} onChangeText={(v) => setForm({ ...form, firstName: v })} maxLength={40} autoComplete="given-name" testID="first-name" />
         <TextField label="Username" value={form.handle} onChangeText={(v) => setForm({ ...form, handle: v.toLowerCase() })} maxLength={30} autoCapitalize="none"
           hint={me.handle ? "You can change your username, not remove it." : "Letters, numbers, dots and underscores."}
@@ -116,24 +116,24 @@ export function InterestsPage() {
   return (
     <Screen testID="settings-interests-page" bottom={<Button full loading={busy} onPress={() => void save()} testID="interests-save">Save</Button>}>
       <PageHeader title="Interests" />
-      <Text variant="label" style={{ marginBottom: 8 }}>I'm mostly</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} role="radiogroup" aria-label="I'm mostly">
+      <Text variant="label" style={{ marginBottom: space[2] }}>I'm mostly</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="I'm mostly">
         {PERSONAS.map((p) => <Chip key={p.key} icon={p.icon} selected={persona === p.key} onPress={() => setPersona(persona === p.key ? null : p.key)}>{p.title}</Chip>)}
       </View>
-      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>What you love</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Text variant="label" style={{ marginTop: space[5], marginBottom: space[2] }}>What you love</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {TASTES.map((t) => <Chip key={t.key} selectedLook="soft" selected={answers.tastes.includes(t.key)} onPress={() => setAnswers({ ...answers, tastes: toggle(answers.tastes, t.key) })}>{t.label}</Chip>)}
       </View>
-      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>{`Where you usually start (up to ${MAX_AREAS})`}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Text variant="label" style={{ marginTop: space[5], marginBottom: space[2] }}>{`Where you usually start (up to ${MAX_AREAS})`}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {AREAS.map((a) => <Chip key={a.slug} selectedLook="soft" selected={answers.areas.includes(a.slug)} onPress={() => setAnswers({ ...answers, areas: toggle(answers.areas, a.slug, MAX_AREAS) })}>{a.name}</Chip>)}
       </View>
-      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>Usual spend a head</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} role="radiogroup" aria-label="Usual spend a head">
+      <Text variant="label" style={{ marginTop: space[5], marginBottom: space[2] }}>Usual spend a head</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="Usual spend a head">
         {BUDGET_BANDS.map((b) => <Chip key={b.key} selected={answers.budget === b.key} onPress={() => setAnswers({ ...answers, budget: answers.budget === b.key ? null : (b.key as BudgetKey) })}>{b.label}</Chip>)}
       </View>
-      <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Your picks, areas and budget stay on this phone for now and are wiped when you sign out.</Text>
-      {note ? <View style={{ marginTop: 12 }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+      <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Your picks, areas and budget stay on this phone for now and are wiped when you sign out.</Text>
+      {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
     </Screen>
   );
 }

@@ -176,10 +176,8 @@ describe("the re-skinned files draw from the kit only", () => {
   });
 
   it("imports no old kit component (v1) for drawing", () => {
-    // The brand's drawn logo (Mark, Wordmark) comes from the old package through `me/kit.tsx`; nothing else does.
-    const bad = files.filter((p) => /from "@tonightly\/ui-native"/.test(code(p)) && !p.endsWith(KIT)).map((p) => relative(SRC, p));
+    // The logo is the Plansy one from `shell/brand`; the old Tonightly Mark and Wordmark are not drawn by these screens.
+    const bad = files.filter((p) => /from "@tonightly\/ui-native"/.test(code(p))).map((p) => relative(SRC, p));
     expect(bad).toEqual([]);
-    const fromKit = /export \{([^}]*)\} from "@tonightly\/ui-native"/.exec(code(join(SRC, KIT)));
-    expect(fromKit?.[1]?.split(",").map((n) => n.trim()).sort()).toEqual(["Mark", "Wordmark"]);
   });
 });

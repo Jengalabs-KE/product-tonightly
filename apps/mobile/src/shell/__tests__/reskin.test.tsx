@@ -300,6 +300,19 @@ describe("re-skinned files draw from the kit only", () => {
     const bad = files.filter((p) => p.endsWith(".tsx") && /from "@tonightly\/ui-native"/.test(code(p)) && !bridge.some((b) => p.endsWith(b))).map((p) => relative(SRC, p));
     expect(bad).toEqual([]);
   });
+
+  it("Trending sits one gutter in: no gutter wrapper on Today or Explore, only the switch is padded", () => {
+    for (const f of ["features/tonight/TonightScreen.tsx", "features/explore/ExploreScreen.tsx"]) {
+      const lines = code(join(SRC, f)).split("\n").filter((l) => l.includes("<TrendingNow"));
+      expect(lines.length).toBe(1);
+      expect(lines[0]).not.toMatch(/padding|space\.gutter/);
+    }
+    const t = code(join(SRC, "features/explore/components/TrendingNow.tsx"));
+    expect(t).toMatch(/@\/src\/shell\/ui/);
+    // The one gutter padding in the strip belongs to the segmented control's wrapper.
+    const pads = t.split("\n").filter((l) => /paddingHorizontal/.test(l));
+    expect(pads.some((l) => /-switch/.test(l))).toBe(true);
+  });
 });
 
 /* ---------- the tab bar's route mapping ---------- */

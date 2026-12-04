@@ -128,96 +128,122 @@ exports[`each screen renders in light and dark > Me (signed out): a snapshot in 
 
 exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=me bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Me"
   role=button name="Settings and privacy" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-sliders-horizontal-regular
+  id=me-card bg=rgb(42,44,50)
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "Y"
+    role=heading id=me-name ink=rgb(243,244,246) "You"
+    ink=rgb(158,162,170) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(147,178,255) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(243,244,246) "0"
+      ink=rgb(158,162,170) "Plans"
   bg=rgb(42,44,50)
-    ink=rgb(211,214,220) "Y"
-  role=heading id=me-name ink=rgb(243,244,246) "You"
-  role=button name="Add your name" bg=rgba(0,0,0,0)
-    id=phosphor-react-native-pencil-simple-line-regular
-    ink=rgb(147,178,255) "Add your name"
-  ink=rgb(158,162,170) "Student · <when>"
-  role=link name="1 Followers"
-    role=heading ink=rgb(243,244,246) "1"
-    ink=rgb(158,162,170) "Followers"
-  role=link name="1 Following"
-    role=heading ink=rgb(243,244,246) "1"
-    ink=rgb(158,162,170) "Following"
-  role=link name="0 Plans"
-    role=heading ink=rgb(243,244,246) "0"
-    ink=rgb(158,162,170) "Plans"
-  role=button id=open-seen name="Seen" bg=rgb(42,44,50)
-    id=phosphor-react-native-eyes-regular
-    ink=rgb(243,244,246) "Seen"
-  role=button id=open-crews name="Crews" bg=rgb(42,44,50)
-    id=phosphor-react-native-users-three-regular
-    ink=rgb(243,244,246) "Crews"
-  role=tablist name="Your profile" bg=rgba(243,244,246,0.06)
-    role=tab name="Takes" selected=true bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "Takes"
-    role=tab name="Spots" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Spots"
-    role=tab name="Lists" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Lists"
-    role=tab name="About" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "About"
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(243,244,246) "Seen"
+      ink=rgb(158,162,170) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "Saved and crews"
   bg=rgb(42,44,50)
-    role=link id=my-take-<id> name="Saffron Yard, 4 stars"
-      bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Saffron Yard"
-      ink=rgb(158,162,170) "<when>"
-      role=img name="4 out of 5 stars"
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill"
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(243,244,246) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(243,244,246) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(243,244,246) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "About me"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "About me"
+    ink=rgb(158,162,170) "Nothing yet"
+    ink=rgb(243,244,246) "Favourite food"
+    ink=rgb(158,162,170) "Not set"
+    ink=rgb(243,244,246) "I'm mostly"
+    ink=rgb(158,162,170) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
 `;
 
 exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > light 1`] = `
 "id=me bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Me"
   role=button name="Settings and privacy" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-sliders-horizontal-regular
-  bg=rgb(236,237,241)
-    ink=rgb(71,74,81) "Y"
-  role=heading id=me-name ink=rgb(23,24,28) "You"
-  role=button name="Add your name" bg=rgba(0,0,0,0)
-    id=phosphor-react-native-pencil-simple-line-regular
-    ink=rgb(27,70,209) "Add your name"
-  ink=rgb(103,106,114) "Student · <when>"
-  role=link name="1 Followers"
-    role=heading ink=rgb(23,24,28) "1"
-    ink=rgb(103,106,114) "Followers"
-  role=link name="1 Following"
-    role=heading ink=rgb(23,24,28) "1"
-    ink=rgb(103,106,114) "Following"
-  role=link name="0 Plans"
-    role=heading ink=rgb(23,24,28) "0"
-    ink=rgb(103,106,114) "Plans"
-  role=button id=open-seen name="Seen" bg=rgb(236,237,241)
-    id=phosphor-react-native-eyes-regular
-    ink=rgb(23,24,28) "Seen"
-  role=button id=open-crews name="Crews" bg=rgb(236,237,241)
-    id=phosphor-react-native-users-three-regular
-    ink=rgb(23,24,28) "Crews"
-  role=tablist name="Your profile" bg=rgba(23,24,28,0.06)
-    role=tab name="Takes" selected=true bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "Takes"
-    role=tab name="Spots" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Spots"
-    role=tab name="Lists" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Lists"
-    role=tab name="About" selected=false bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "About"
+  id=me-card bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "Y"
+    role=heading id=me-name ink=rgb(23,24,28) "You"
+    ink=rgb(103,106,114) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(27,70,209) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(23,24,28) "0"
+      ink=rgb(103,106,114) "Plans"
   bg=rgb(255,255,255)
-    role=link id=my-take-<id> name="Saffron Yard, 4 stars"
-      bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Saffron Yard"
-      ink=rgb(103,106,114) "<when>"
-      role=img name="4 out of 5 stars"
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill
-        id=phosphor-react-native-star-fill"
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(23,24,28) "Seen"
+      ink=rgb(103,106,114) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "Saved and crews"
+  bg=rgb(255,255,255)
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(23,24,28) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(23,24,28) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(23,24,28) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "About me"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "About me"
+    ink=rgb(103,106,114) "Nothing yet"
+    ink=rgb(23,24,28) "Favourite food"
+    ink=rgb(103,106,114) "Not set"
+    ink=rgb(23,24,28) "I'm mostly"
+    ink=rgb(103,106,114) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
 `;
 
 exports[`each screen renders in light and dark > Place Takes: a snapshot in each theme, and the two differ > dark 1`] = `

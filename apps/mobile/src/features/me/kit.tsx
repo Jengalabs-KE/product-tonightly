@@ -16,7 +16,6 @@ import type { EmptyKind } from "@/src/shell/ui";
 export { Stars, radius, space, useTheme, TAP };
 /** The shell's icons, and Tilly's sparkle under her old name. */
 export type IconName = ShellIconName | "tilly";
-export { Mark, Wordmark } from "@tonightly/ui-native";
 
 /* ---------------- text: the kit's type scale, with the colour names these screens use ---------------- */
 

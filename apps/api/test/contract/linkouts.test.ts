@@ -188,6 +188,50 @@ describe("counting once per user per target per day", () => {
     expect(out.totals).toEqual({ ticket: 3, venue_site: 1, directions: 0, ride: 0 });
   });
 
+  it("a Bearer user tapping either side of UTC midnight, inside one Nairobi day, counts once", async () => {
+    const a = { authorization: `Bearer ${await tokenFor(randomUUID())}` };
+    clock = new Date("2026-12-02T22:00:00.000Z"); // 01:00 on the 3rd in Nairobi
+    await tap(`/out/event/${EVENT}/ticket`, a);
+    clock = new Date("2026-12-03T07:00:00.000Z"); // 10:00 on the 3rd in Nairobi
+    await tap(`/out/event/${EVENT}/ticket`, a);
+    expect((await counts("events", EVENT, "?days=2")).totals.ticket).toBe(1);
+  });
+
+  it("a `v` minted late on one UTC day and a Bearer tap early the next UTC day (one local day) count once", async () => {
+    const user = randomUUID();
+    const v = mintVisitorToken(deps, user, Date.parse("2026-12-02T20:00:00Z")); // 23:00 on the 2nd in Nairobi
+    clock = new Date("2026-12-02T20:00:00.000Z");
+    await tap(`/out/event/${EVENT}/ticket?v=${v}`);
+    clock = new Date("2026-12-03T05:00:00.000Z"); // 08:00 on the 3rd: a new local day
+    await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(user)}` });
+    expect((await counts("events", EVENT, "?days=2")).totals.ticket).toBe(2); // two local days
+    // Same local day, either side of UTC midnight: once.
+    clock = new Date("2026-12-03T22:00:00.000Z"); // 01:00 on the 4th
+    const v2 = mintVisitorToken(deps, user, clock.getTime());
+    await tap(`/out/event/${EVENT}/ticket?v=${v2}`);
+    clock = new Date("2026-12-04T05:00:00.000Z"); // 08:00 on the 4th
+    await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(user)}` });
+    expect((await counts("events", EVENT, "?days=3")).totals.ticket).toBe(3);
+  });
+
+  it("the `v` link shows no stable id: tokens for one user share no part, and an altered token is refused", async () => {
+    const user = randomUUID();
+    const t1 = mintVisitorToken(deps, user, Date.parse("2026-12-02T10:00:00Z"));
+    const t2 = mintVisitorToken(deps, user, Date.parse("2026-12-03T10:00:00Z"));
+    const t3 = mintVisitorToken(deps, user, Date.parse("2026-12-02T10:00:00Z"));
+    expect(t1.split(".")[0]).not.toBe(t2.split(".")[0]);
+    expect(t1.split(".")[0]).not.toBe(t3.split(".")[0]); // random IV: even the same minute differs
+    // Altered: flipped sealed part, swapped expiry, extra part. All count as a signed-out visitor, not as the user.
+    const [sealed, exp] = t1.split(".") as [string, string];
+    const flipped = `${sealed.slice(0, 5)}${sealed[5] === "A" ? "B" : "A"}${sealed.slice(6)}.${exp}`;
+    for (const bad of [flipped, `${sealed}.${Number(exp) + 60}`, `${t1}.x`]) {
+      clock = new Date("2026-12-02T10:30:00.000Z");
+      await tap(`/out/event/${EVENT}/ticket?v=${t1}`); // the good one
+      await tap(`/out/event/${EVENT}/ticket?v=${bad}`, { "user-agent": "Alter/1" }); // a different person if refused
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(2); // the user once, the altered ones as one signed-out visitor
+  });
+
   const UA = { "user-agent": "TestBrowser/1.0 (A)" };
 
   it("signed out, Bearer and `v` taps all answer 302 and never set a cookie", async () => {

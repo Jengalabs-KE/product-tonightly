@@ -1,7 +1,7 @@
 Check: 2
 Fixed: 1
 Still open: 0
-Tests: pending
+Tests: pass
 
 1. fixed: the new Explore now follows the page's theme (`<html data-theme>`), and the place search has no `.p2`. Measured in headless Chromium, not only reasoned: on a light device with dark chosen, and on a dark device with light chosen, the Explore root, the top bar and every notice and badge take one theme, and the lowest contrast is 4.62:1.
 
@@ -63,4 +63,12 @@ Round 2 minor 2 (the comment) is fixed too: `layout.tsx:1-7` now says what `.p2`
 
 ## Tests
 
-Pending: run next and pasted here.
+Run here on `75005075`, after `pnpm install --frozen-lockfile --config.strict-dep-builds=false` and building `@tonightly/ui-web`, `@tonightly/geo`, `@tonightly/fixtures` and `@tonightly/payments`, each wrapped in `timeout 900`. (`pnpm turbo run build` could not start its tasks in this container, "Exec format error"; the same four builds ran with `pnpm --filter ... run build` and passed.)
+
+- `pnpm --filter @tonightly/web exec vitest run -c "app/(consumer)/explore/vitest.config.ts"`: `Test Files  6 passed (6)`, `Tests  143 passed (143)`. This includes `explore-theme.test.tsx`, `layout.test.tsx` and `places-explore.test.tsx`.
+- `pnpm --filter @tonightly/web typecheck`: pass (`tsc --noEmit`, no errors).
+- `pnpm --filter @tonightly/web lint`: pass (`eslint .`, no output).
+- Also run: the headless Chromium contrast check above (6 runs).
+- Not run: the full suite, kit package tests (the fix did not touch the kits), database tests (none touched).
+
+Verdict: clean. No blocker or major left from round 2, and the fix brought in none.

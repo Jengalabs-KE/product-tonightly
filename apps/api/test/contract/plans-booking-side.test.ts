@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { markTableLost } from "../../src/modules/plans/booking-side";
 import { mountG4, ok } from "./bookings-self-helpers";
 
 let env: TestEnv;
@@ -188,7 +189,9 @@ describe("K8", () => {
     const refused = await expectApiError(p.org.client.call("updatePlan", { params: { planId }, body: { deadline: local(17, 40) } }), 409, "conflict");
     expect(refused.message).toContain("5:30pm");
     const kept = await p.org.client.call("getPlan", { params: { planId } });
-    expect(kept.plan.loop!.cutoff).toBe(local(17, 50)); // unchanged by the refusal
+    // The refusal changed nothing stored; the view shows the cutoff as K8 caps it for the live hold.
+    expect((await storedTimes(planId)).deadline).toBe(local(17, 50));
+    expect(kept.plan.loop!.cutoff).toBe(local(17, 30));
     const exact = await p.org.client.call("updatePlan", { params: { planId }, body: { deadline: local(17, 30) } });
     expect(exact.plan.loop!.cutoff).toBe(local(17, 30));
     // Earlier is always fine.
@@ -202,6 +205,96 @@ describe("K8", () => {
     await env.admin.sql`update public.bookings set state = 'released' where id = ${holdId}`;
     const ok2 = await p.org.client.call("updatePlan", { params: { planId: p.plan.id }, body: { deadline: local(17, 45) } });
     expect(ok2.plan.loop!.cutoff).toBe(local(17, 45));
+  });
+});
+
+/** The stored deadline and the open `plan_deadline` / `plan_lock_confirm` timers of a plan. */
+async function storedTimes(planId: string) {
+  const [p] = await env.admin.sql<{ deadline: Date | null }[]>`select deadline from public.plans where id = ${planId}`;
+  const timers = await env.admin.sql<{ kind: string; dueAt: Date }[]>`
+    select kind, due_at from public.job_timers where target_id = ${planId} and fired_at is null and kind in ('plan_deadline', 'plan_lock_confirm')`;
+  const due = (kind: string) => timers.find((t) => t.kind === kind)?.dueAt.toISOString() ?? null;
+  return { deadline: p!.deadline?.toISOString() ?? null, k1Timer: due("plan_deadline"), k2Timer: due("plan_lock_confirm") };
+}
+
+describe("K8 holds when the time moves", () => {
+  // Made 4pm for 8pm: K1 5:30pm, live hold K7 5:50pm, so the cutoff may not pass 5:30pm.
+  // Moving the table to 9pm would give K1 6:00pm (made 4pm: 2 hours after creation).
+  const nine = { start: local(21), end: local(23) };
+
+  async function withHold() {
+    const p = await planAt("4pm");
+    await insertBooking(p.plan.id, p.places[0]!, { state: "held", intent: "hold", confirmBy: local(17, 50) });
+    return p;
+  }
+
+  it("moving proposedWindow keeps the cutoff, stored deadline and timers at K7 minus 20 minutes", async () => {
+    const p = await withHold();
+    const r = await p.org.client.call("updatePlan", { params: { planId: p.plan.id }, body: { proposedWindow: nine } });
+    expect(r.plan.loop!.cutoff).toBe(local(17, 30));
+    expect(await storedTimes(p.plan.id)).toEqual({ deadline: local(17, 30), k1Timer: local(17, 30), k2Timer: new Date(Date.parse(local(17, 30)) + 15 * 60_000).toISOString() });
+  });
+
+  it("confirming a window keeps it", async () => {
+    const p = await withHold();
+    const r = await p.org.client.call("confirmWindow", { params: { planId: p.plan.id }, body: nine });
+    expect(r.plan.loop!.cutoff).toBe(local(17, 30));
+    const t = await storedTimes(p.plan.id);
+    expect(t.deadline).toBe(local(17, 30));
+    expect(t.k1Timer).toBe(local(17, 30));
+  });
+
+  it("setting slots keeps it", async () => {
+    const p = await withHold();
+    await env.admin.sql`update public.plans set shape = 'pick_time', mode = 'open', deadline = ${local(18)}::timestamptz,
+        proposed_window = tstzrange(${local(21)}::timestamptz, ${local(23)}::timestamptz, '[)') where id = ${p.plan.id}`;
+    const r = await p.org.client.call("updatePlan", { params: { planId: p.plan.id }, body: { slots: [local(20), local(21)] } });
+    expect(r.plan.loop!.cutoff).toBe(local(17, 30));
+    const t = await storedTimes(p.plan.id);
+    expect(t.deadline).toBe(local(17, 30));
+    expect(t.k1Timer).toBe(local(17, 30));
+  });
+
+  it("with no hold, or a released one, the cutoff follows the new time as before", async () => {
+    const p = await planAt("4pm");
+    const moved = await p.org.client.call("updatePlan", { params: { planId: p.plan.id }, body: { proposedWindow: nine } });
+    expect(moved.plan.loop!.cutoff).toBe(local(18));
+    expect((await storedTimes(p.plan.id)).deadline).toBe(local(18));
+
+    const q = await withHold();
+    await env.admin.sql`update public.bookings set state = 'released' where plan_id = ${q.plan.id}`;
+    const r = await q.org.client.call("confirmWindow", { params: { planId: q.plan.id }, body: nine });
+    expect(r.plan.loop!.cutoff).toBe(local(18));
+    expect((await storedTimes(q.plan.id)).k1Timer).toBe(local(18));
+  });
+});
+
+describe("hold offer closes", () => {
+  /** A shape D plan, table 6 hours from now, in a whole-hour zone where K7 is at local noon (inside K6). */
+  async function shapeD(rsvpByFromNowMin: number) {
+    const [placeId] = await seedPlaces(env, 1);
+    await confirmNumbers([placeId!]);
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [placeId!] } });
+    const now = Date.now();
+    const rsvpBy = now + rsvpByFromNowMin * 60_000;
+    let h = 12 - new Date(rsvpBy + 20 * 60_000).getUTCHours();
+    if (h < -12) h += 24;
+    if (h > 14) h -= 24;
+    const zone = h === 0 ? "Etc/GMT" : h > 0 ? `Etc/GMT-${h}` : `Etc/GMT+${-h}`;
+    await env.admin.sql`update public.plans set city_id = ${await ownCity(zone)}, rsvp_by = ${new Date(rsvpBy)},
+        proposed_window = tstzrange(${new Date(now + 6 * 3600_000)}::timestamptz, ${new Date(now + 8 * 3600_000)}::timestamptz, '[)') where id = ${plan.id}`;
+    return { org, plan, rsvpBy };
+  }
+
+  it("shape D still offers before K7, and offers none once K7 has passed", async () => {
+    const before = await shapeD(60);
+    expect(await holdOf(before.org, before.plan.id)).toEqual({ offered: true, reason: "offered", confirmBy: new Date(before.rsvpBy + 20 * 60_000).toISOString() });
+
+    // K7 was 10 minutes ago: the plan is still locked, but nobody can confirm by then.
+    const after = await shapeD(-30);
+    expect((await after.org.client.call("getPlan", { params: { planId: after.plan.id } })).plan.status).toBe("locked");
+    expect(await holdOf(after.org, after.plan.id)).toEqual({ offered: false, reason: "outside_window", confirmBy: null });
   });
 });
 
@@ -298,12 +391,25 @@ describe("head count", () => {
   });
 });
 
+/** A new city with its own clock, so a test can place K7 at a time of day it chooses. */
+async function ownCity(zone: string): Promise<string> {
+  const [c] = await env.admin.sql<{ id: string }[]>`
+    insert into public.cities (slug, name, country, time_zone, currency)
+    values (${`test-${randomUUID().slice(0, 8)}`}, 'Test city', 'KE', ${zone}, 'KES') returning id`;
+  return c!.id;
+}
+
 /** A booked plan: a confirmed table at the first place, plus walk-in places near it. */
 async function bookedPlan() {
   const p = await lockedPlan();
   const lostPlaceId = p.places[0]!;
   const bookingId = await insertBooking(p.plan.id, lostPlaceId, { state: "confirmed", partySize: 4 });
   await setStatus(p.plan.id, "booked");
+  // The plan and its places move to a city of their own, so walk-ins left by other tests never
+  // crowd the nearest five.
+  const cityId = await ownCity("Africa/Nairobi");
+  await env.admin.sql`update public.plans set city_id = ${cityId} where id = ${p.plan.id}`;
+  await env.admin.sql`update public.places set city_id = ${cityId} where id = ${lostPlaceId}`;
   // Two walk-in places at the lost place's own spot (nearest first), one place that is not walk-in.
   const walkIns: string[] = [];
   for (let i = 0; i < 2; i++) {
@@ -325,6 +431,35 @@ async function pushRows(planId: string) {
   return env.admin.sql<{ userId: string; payload: { planId: string; bookingId: string; cause: string } }[]>`
     select user_id, payload from public.notifications where type = 'plan_table_lost' and payload ->> 'planId' = ${planId}`;
 }
+
+async function walkInRows(planId: string) {
+  return env.admin.sql<{ userId: string; payload: { planId: string; placeIds: string[] } }[]>`
+    select user_id, payload from public.notifications where type = 'plan_walkin_offer' and payload ->> 'planId' = ${planId}`;
+}
+
+describe("walk-ins reach the hosts", () => {
+  it("after a member's \"Problem at the door\" the organiser and co-organiser each get the walk-in places", async () => {
+    const p = await bookedPlan();
+    const r = await p.member.client.call("tableLostAtDoor", { params: { planId: p.plan.id } });
+    const rows = await walkInRows(p.plan.id);
+    expect(rows.map((x) => x.userId).sort()).toEqual([p.org.userId, p.co.userId].sort());
+    for (const row of rows) {
+      expect(row.payload.placeIds).toEqual(r.walkInPlaceIds);
+      expect(row.payload.placeIds).toEqual(expect.arrayContaining(p.walkIns));
+    }
+    // The member who tapped is not one of the hosts, so gets no row of their own.
+    expect(rows.some((x) => x.userId === p.member.userId)).toBe(false);
+  });
+
+  it("after markTableLost with no person (G7, G8) the hosts see them too", async () => {
+    const p = await bookedPlan();
+    const lost = await env.deps.db.service(null, (tx) => markTableLost(tx, p.plan.id, { cause: "venue_cancelled", by: null }));
+    expect(lost.walkInPlaceIds).toEqual(expect.arrayContaining(p.walkIns));
+    const rows = await walkInRows(p.plan.id);
+    expect(rows.map((x) => x.userId).sort()).toEqual([p.org.userId, p.co.userId].sort());
+    expect(rows[0]!.payload.placeIds).toEqual(lost.walkInPlaceIds);
+  });
+});
 
 describe("table lost", () => {
   it("\"They cancelled on us\" on a booked plan ends locked, the booking is cancelled_by_venue with a log row, the card stops saying Booked", async () => {
@@ -361,8 +496,9 @@ describe("table lost", () => {
     // Walk-in places are offered, nearest the lost place, and never the lost place itself.
     expect(r.walkInPlaceIds).toEqual(expect.arrayContaining(p.walkIns));
     expect(r.walkInPlaceIds).not.toContain(p.lostPlaceId);
-    const methods = await env.admin.sql<{ booking_method: string }[]>`select booking_method from public.places where id = any(${r.walkInPlaceIds}::uuid[])`;
-    expect(methods.every((m) => m.booking_method === "walk_in")).toBe(true);
+    const methods = await env.admin.sql<{ bookingMethod: string }[]>`select booking_method from public.places where id = any(${r.walkInPlaceIds}::uuid[])`;
+    expect(methods).toHaveLength(r.walkInPlaceIds.length);
+    expect(methods.every((m) => m.bookingMethod === "walk_in")).toBe(true);
   });
 
   it("\"Problem at the door\" does the same, for anyone who is in", async () => {

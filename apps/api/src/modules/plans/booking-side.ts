@@ -92,7 +92,7 @@ async function numberConfirmed(tx: Tx, placeId: string): Promise<boolean> {
  * T22 and 2.3: may "Ask them to hold a table" be offered, and with what K7? The plan must be open
  * (or shape D, locked from the start), have no live hold, and no other plan of its crew (else its
  * organiser) may hold a table that night. K7 is K1 plus 20 minutes (shape D: K4) and must fall
- * inside K6; the venue's number must be confirmed by the desk.
+ * inside K6 and still ahead of the clock; the venue's number must be confirmed by the desk.
  */
 export async function holdOffer(tx: Tx, loop: Loop): Promise<HoldOffer> {
   const { row, plan } = loop;
@@ -107,6 +107,11 @@ export async function holdOffer(tx: Tx, loop: Loop): Promise<HoldOffer> {
   const base = row.shape === "rsvp" ? (row.rsvpBy?.getTime() ?? v2.rsvpByOf(plan)) : v2.cutoffOf(plan);
   const k7 = base === undefined ? undefined : v2.k7HoldConfirmBy(base, plan.tableTime, plan.utcOffsetMin);
   if (k7 === undefined) return { offered: false, reason: "outside_window", confirmBy: null };
+  // The clock: a K7 that has passed can't be confirmed by, and a request sent now must still be
+  // more than 2 hours before the table (the last part of K6). Shape D stays `locked` all evening,
+  // so without this the offer would never close.
+  const now = loop.input.now;
+  if (now >= k7 || now > v2.k6SendUntil(plan.tableTime)) return { offered: false, reason: "outside_window", confirmBy: null };
 
   const placeId = await holdPlaceId(tx, loop);
   if (!placeId) return { offered: false, reason: "no_place", confirmBy: null };
@@ -251,7 +256,14 @@ async function loseTable(tx: Tx, row: PlanRow, opts: { cause: TableLostCause; by
     await tx`insert into public.notifications (user_id, type, payload)
              values (${userId}, 'plan_table_lost', ${tx.json({ planId: row.id, bookingId: booking?.id ?? null, cause: opts.cause, urgent: true })})`;
   }
-  return { bookingId: booking?.id ?? null, walkInPlaceIds: await walkInPlaces(tx, row, lostPlaceId) };
+  // Walk-in places go to the hosts too, so they see them whoever tapped, or when the system called
+  // (G7, G8). TODO plg3n2: `plan_walkin_offer` is not in services/notify/src/catalogue.ts yet.
+  const walkInPlaceIds = await walkInPlaces(tx, row, lostPlaceId);
+  for (const userId of hosts) {
+    await tx`insert into public.notifications (user_id, type, payload)
+             values (${userId}, 'plan_walkin_offer', ${tx.json({ planId: row.id, bookingId: booking?.id ?? null, placeIds: walkInPlaceIds })})`;
+  }
+  return { bookingId: booking?.id ?? null, walkInPlaceIds };
 }
 
 async function placeOfPitch(tx: Tx, pitchId: string): Promise<string | null> {

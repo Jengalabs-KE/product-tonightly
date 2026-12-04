@@ -5,7 +5,7 @@ Every source named in plan section 2 has one row. The check fails when:
 - a row has no owner, or its owner cannot be resolved;
 - a row has no legal status, or a status outside the list below;
 - a row says terms were not read but its terms cell is not "[U]";
-- a row marked No or Never has switch "on";
+- a row has switch "on" unless its status is Clear or its id is in ON_EXCEPTIONS (Luma, src-027);
 - freshness is not a whole number of hours, or is 0 for a source that is still fetched;
 - health check or decision is empty.
 
@@ -24,8 +24,10 @@ from pathlib import Path
 # To change the curator, change this one line (and nothing else in the register).
 CURATOR_OWNER = "Nilay"
 
-LEGAL_STATUSES = {"Clear", "Feed terms [U]", "Ask Nilay", "No", "Never", "Paused"}
-NO_GO_STATUSES = {"No", "Never"}
+LEGAL_STATUSES = {"Clear", "Feed terms [U]", "Ask Nilay", "Unknown [U]", "No", "Never", "Paused"}
+# Plan 2a: only a Clear row may be "on". The one named exception is Luma Nairobi (src-027):
+# it is on today while decision 2 is open (plan 1a and 8a). Add to this set only on Nilay's word.
+ON_EXCEPTIONS = {"src-027"}
 SWITCHES = {"on", "off"}
 PLAN_REFS = {"2b", "2c", "2d", "2e", "2f", "2g", "2h"}
 REQUIRED_COLUMNS = [
@@ -88,8 +90,10 @@ def check_rows(header: list[str], rows: list[dict[str, str]]) -> list[str]:
             errs.append(f"{where}: legal_status {r['legal_status']!r} is not one of {sorted(LEGAL_STATUSES)}")
         if r["switch"] not in SWITCHES:
             errs.append(f"{where}: switch must be on or off")
-        if r["legal_status"] in NO_GO_STATUSES and r["switch"] == "on":
-            errs.append(f"{where}: legal_status {r['legal_status']} must not have switch on")
+        if (r["switch"] == "on" and r["legal_status"] in LEGAL_STATUSES
+                and r["legal_status"] != "Clear" and sid not in ON_EXCEPTIONS):
+            errs.append(f"{where}: legal_status {r['legal_status']} must not have switch on "
+                        "(only Clear rows may be on)")
         fresh = r["freshness_hours"]
         if not fresh.isdigit():
             errs.append(f"{where}: freshness_hours must be a whole number of hours")

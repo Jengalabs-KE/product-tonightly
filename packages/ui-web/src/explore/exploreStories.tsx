@@ -1,14 +1,14 @@
-// Stories for the Explore parts (pex40): every window, every chip state, the why line with 0, 1 and 2 reasons,
-// the why sheet and the source line with and without a check time. The snapshot tests draw each in light and dark.
-// All names, places and numbers are made up.
+// Stories for the Explore parts (pex40, on the v2 kit since pui30): every window, every chip state, the why line with
+// 0, 1 and 2 reasons, the why sheet and the source line with and without a check time, and the time switch with
+// fewer pills. The snapshot tests draw each in light and dark. All names, places and numbers are made up.
 import type { ReactNode } from "react";
-import type { Story } from "../gallery/stories";
+import type { Story } from "../v2/stories";
 import { EXPLORE_KINDS, EXPLORE_WINDOWS, type ExploreReason, type ExploreSource } from "./model";
 import { ExploreSourceLine, KindChips, TimeSwitch, WhyLine, WhySheet } from "./ExploreParts";
 
 const noop = () => undefined;
-const GROUP = "Explore";
-const story = (id: string, title: string, render: () => ReactNode, notes?: string): Story => ({ id, group: GROUP, title, notes, render });
+/** The v2 story shape: the part's name, then the state. `notes` rides in the state text. */
+const story = (id: string, title: string, render: () => ReactNode, notes?: string): Story => ({ id, component: "Explore", state: notes ? `${title}. ${notes}` : title, render });
 
 export const SAMPLE_REASONS: ExploreReason[] = [
   { code: "time.open_till", text: "Open till 23:00" },
@@ -25,6 +25,9 @@ export const exploreStories: Story[] = [
     story(`explore-time-${w.value}`, `Time switch: ${w.label}`, () => (
       <TimeSwitch value={w.value} onChange={noop} dayLabel={w.value === "day" ? "Sat 5 Dec" : undefined} />
     ), w.means)),
+  story("explore-time-three", "Time switch: three windows (Now, Tonight, This weekend)", () => (
+    <TimeSwitch value="tonight" onChange={noop} windows={["now", "tonight", "weekend"]} />
+  ), "The windows prop for a screen that shows fewer than six."),
   story("explore-kinds-all", "Kind chips: all kinds", () => <KindChips value={[]} onChange={noop} />),
   ...[0, 4, 7].map((i) => {
     const k = EXPLORE_KINDS[i]!;

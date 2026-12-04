@@ -1,15 +1,18 @@
-// pex40: the Explore parts. Every state in light and dark, behaviour, tap sizes, and the same exports as the web kit.
+// pex40: the Explore parts, on the v2 kit since pui30. Every state in light and dark, behaviour, tap sizes, the
+// `windows` prop, a scan that the parts draw from v2 tokens only, and the same exports as the native kit.
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  EXPLORE_KINDS, EXPLORE_WINDOWS, ExploreSourceLine, KindChips, MAX_CARD_REASONS, ThemeProvider, TimeSwitch, WhyLine, WhySheet,
+  EXPLORE_KINDS, EXPLORE_WINDOWS, ExploreSourceLine, KindChips, MAX_CARD_REASONS, TimeSwitch, WhyLine, WhySheet,
   PUBLIC_REASON_CODES, exploreStories, isPersonalReason, safeHref, shownReasons, sourceText,
 } from "../src";
-import { StoryFrame } from "../src/gallery/Gallery";
+import { ThemeProvider } from "../src/v2";
+import { StoryFrame } from "../src/v2/stories";
 import { SAMPLE_REASONS, SAMPLE_SOURCES } from "../src/explore/exploreStories";
 import { TAP_MIN } from "../src/explore/ExploreParts";
+import { shownWindows } from "../src/explore/model";
 
 const themed = (ui: React.ReactNode, theme: "light" | "dark" = "light") => render(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
 
@@ -19,7 +22,7 @@ describe("every state has a story, in light and dark", () => {
     for (const w of EXPLORE_WINDOWS) expect(ids).toContain(`explore-time-${w.value}`);
     expect(ids).toEqual(expect.arrayContaining([
       "explore-kinds-all", "explore-kinds-two", "explore-why-0", "explore-why-1", "explore-why-2", "explore-sheet",
-      "explore-source-checked", "explore-source-unchecked",
+      "explore-source-checked", "explore-source-unchecked", "explore-time-three",
     ]));
     expect(ids.filter((i) => i.startsWith("explore-kinds-") && !["all", "two"].some((x) => i.endsWith(x))).length).toBeGreaterThanOrEqual(1);
     expect(new Set(ids).size).toBe(ids.length);
@@ -68,6 +71,41 @@ describe("time switch", () => {
     themed(<TimeSwitch value="now" onChange={() => undefined} />);
     expect(screen.getByRole("radio", { name: /17:00 to 05:00/ })).toBeTruthy();
     expect(screen.getByRole("radio", { name: /Friday 17:00 to Sunday midnight/ })).toBeTruthy();
+  });
+});
+
+describe("time switch: the windows prop (pui30)", () => {
+  const names = () => screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label")!.split(".")[0]);
+  it("with Now, Tonight and This weekend, only those three pills show", () => {
+    themed(<TimeSwitch value="tonight" onChange={() => undefined} windows={["now", "tonight", "weekend"]} />);
+    expect(names()).toEqual(["Now", "Tonight", "This weekend"]);
+    expect(screen.queryByRole("radio", { name: /^Today\./ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Tomorrow\./ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Pick a day\./ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /^Tonight\./ }).getAttribute("aria-checked")).toBe("true");
+  });
+  it("the pills keep the spec's order and show each window once, whatever order the screen names them", () => {
+    themed(<TimeSwitch value="now" onChange={() => undefined} windows={["weekend", "now", "now", "tonight"]} />);
+    expect(names()).toEqual(["Now", "Tonight", "This weekend"]);
+  });
+  it("a tap on a shown pill picks that window", () => {
+    const onChange = vi.fn();
+    themed(<TimeSwitch value="now" onChange={onChange} windows={["now", "tonight", "weekend"]} />);
+    fireEvent.click(screen.getByRole("radio", { name: /^This weekend\./ }));
+    expect(onChange).toHaveBeenCalledWith("weekend");
+  });
+  it("left out, empty or with names it does not know, all six show", () => {
+    expect(shownWindows(undefined)).toHaveLength(6);
+    expect(shownWindows([])).toHaveLength(6);
+    expect(shownWindows(["nowhere"] as never)).toHaveLength(6);
+    expect(shownWindows("now" as never)).toHaveLength(6);
+    expect(shownWindows(["day"]).map((w) => w.value)).toEqual(["day"]);
+  });
+  it("Pick a day still opens the day picker when it is one of the pills", () => {
+    const onPickDay = vi.fn();
+    themed(<TimeSwitch value="now" onChange={() => undefined} onPickDay={onPickDay} windows={["now", "day"]} />);
+    fireEvent.click(screen.getByRole("radio", { name: /^Pick a day\./ }));
+    expect(onPickDay).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -291,25 +329,57 @@ describe("tap sizes (kit rule: controls 40 or more; small controls padded out to
     }
     return out;
   };
-  // Controls the kit already sizes and tests in kit.css (a11y.test.tsx): chips pad to 44, the icon button and the switch row are 44.
-  const KIT_SIZED = ["tn-chip", "tn-ibtn", "tn-toggle", "tn-btn"];
+  // Controls the v2 kit already sizes in v2.css: chips are 34 tall with a 5px margin and a 44px tap area, the switch row
+  // is 44, the buttons are 44 or more, and the sheet's close button is 36 inside a 44 glass button.
+  const KIT_SIZED = ["chip", "sw-row", "btn", "gb", "scrim-btn"];
   it("TAP_MIN is 44", () => expect(TAP_MIN).toBe(44));
-  it("every control is 44px tall in its own style, or uses a kit control with its own 44px test", () => {
+  it("every control is 44px tall in its own style, or uses a v2 kit control with its own 44px rule", () => {
     const list = controls();
     expect(list.length).toBeGreaterThan(40);
     for (const el of list) {
-      const own = parseFloat(el.style.minHeight || "0");
+      const own = el.style.minHeight === "var(--space-cell-min)";
       const kit = KIT_SIZED.some((c) => el.classList.contains(c));
-      expect(own >= TAP_MIN || kit, el.outerHTML.slice(0, 140)).toBe(true);
+      expect(own || kit, el.outerHTML.slice(0, 140)).toBe(true);
     }
   });
-  it("the kit controls these parts rely on keep their 44px rules in kit.css", () => {
-    const css = readFileSync(resolve(__dirname, "../src/styles/kit.css"), "utf8");
-    expect(css).toMatch(/\.tn-chip::after \{ content: ""; position: absolute; inset: -0\.25rem 0; \}/);
-    // A row that scrolls sideways clips up and down. It must keep room for the chips' tap padding, or a chip is 36 tall to tap.
-    expect(css).toMatch(/\.tn-chips-scroll \{[^}]*overflow-x: auto;[^}]*padding: 0\.4375rem 0; margin: -0\.4375rem 0; \}/);
-    expect(css).toMatch(/\.tn-toggle-wrap \{[^}]*min-height: 2\.75rem/);
-    expect(css).toMatch(/\.tn-btn \{[^}]*min-height: 3\.25rem/s);
+  it("the v2 controls these parts rely on keep their 44px rules in v2.css", () => {
+    const css = readFileSync(resolve(__dirname, "../src/v2/v2.css"), "utf8");
+    expect(css).toMatch(/\.p2 \.chip::after \{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px;/);
+    expect(css).toMatch(/\.p2 \.chip \{[^}]*height: 34px; margin: 5px 0;/);
+    expect(css).toMatch(/\.p2 \.sw-row \{[^}]*min-height: 44px;/);
+    expect(css).toMatch(/\.p2 \.btn \{[^}]*min-height: 44px;/);
+  });
+});
+
+describe("the parts draw from v2 tokens only (pui30)", () => {
+  const src = readFileSync(resolve(__dirname, "../src/explore/ExploreParts.tsx"), "utf8");
+  const stories = readFileSync(resolve(__dirname, "../src/explore/exploreStories.tsx"), "utf8");
+  it("imports only v2 kit parts, never the old kit's theme, components or styles", () => {
+    const imports = [...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]!);
+    for (const from of imports) expect(["react", "./model"].includes(from) || from.startsWith("../v2/"), from).toBe(true);
+    expect(src).not.toMatch(/from "\.\.\/(theme|components|gallery|styles)/);
+    expect(stories).not.toMatch(/gallery/);
+  });
+  it("writes no colour of its own, and uses none of the old kit's class names or variables", () => {
+    for (const text of [src, stories]) {
+      expect(text).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text).not.toMatch(/\b(?:rgba?|hsla?)\(/);
+      expect(text).not.toMatch(/\btn-[a-z]/);
+      expect(text).not.toMatch(/--font-body|--surface\)|--line\)|--on-primary\)/);
+    }
+    // Every var(--x) it uses is a variable the v2 token sheet or v2.css defines.
+    const css = readFileSync(resolve(__dirname, "../src/v2/tokens.css"), "utf8") + readFileSync(resolve(__dirname, "../src/v2/v2.css"), "utf8");
+    for (const m of src.matchAll(/var\((--[a-z0-9-]+)\)/g)) expect(css.includes(`${m[1]}:`), m[1]).toBe(true);
+  });
+  it("the drawn HTML has no inline colour or font: colour comes from classes and variables", () => {
+    for (const story of exploreStories) {
+      const { container, unmount } = render(<StoryFrame story={story} theme="light" />);
+      for (const el of container.querySelectorAll<HTMLElement>("[style]")) {
+        const style = el.getAttribute("style")!;
+        expect(style, `${story.id}: ${style}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+      }
+      unmount();
+    }
   });
 });
 

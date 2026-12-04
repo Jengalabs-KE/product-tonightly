@@ -179,6 +179,7 @@ export function windowLabel(window: WindowName, now: Date, opts: WindowOptions =
   const tz = s.timeZone;
   if (window === "weekend") return `${NAMES.weekend}, ${dayLabel(r.from, tz)} ${clock24(r.from, tz)} to ${dayLabel(r.to, tz)} ${clock24(r.to, tz)}`;
   // Name the city day the window belongs to: at 02:00 on Sunday, tonight is still Saturday's night.
-  const day = dayLabel(Date.parse(r.from) - s.dayStartHour * 3_600_000, tz);
+  // Now is the clock's own day: at 02:00 on Sunday it says Sunday.
+  const day = dayLabel(Date.parse(r.from) - (window === "now" ? 0 : s.dayStartHour * 3_600_000), tz);
   return [NAMES[window], day, `${clock24(r.from, tz)} to ${clock24(r.to, tz)}`].filter(Boolean).join(", ");
 }

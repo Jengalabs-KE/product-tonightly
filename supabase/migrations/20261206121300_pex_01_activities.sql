@@ -1036,8 +1036,8 @@ grant execute on function private.activity_has_source(uuid) to anon, authenticat
 -- Jobs for the service key (API and worker).
 grant execute on function
   private.activity_recompute_fields(uuid, text[], boolean),
-  private.admin_remove_activity(uuid, text),
   private.activity_remove_by_domain(text, uuid),
   private.activity_takedown(text, text, uuid),
   ranking.refresh_activities(uuid[])
   to service_role;
+-- private.admin_remove_activity gets no grant: only security definer functions call it.

@@ -17,36 +17,23 @@ import type { RouteDef } from "./routes";
  *    nothing. On a plan where the organiser approves joins, a link join is refused with
  *    409 join_needs_approval and writes nothing: no route lets the organiser approve a guest yet;
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
-<<<<<<< HEAD
- *    and moves it from any other option; a vote is In, Maybe or Pass only;
- *  - while a guest is out their votes do not count (in the totals, "N in" and the winner). While
- *    the vote is open, answer "out" also clears their pick, so saying "in" again keeps no old pick;
- *    after the lock the vote rows stay, as for a member's "Can't make it";
- *  - after the lock (locked, booking, booked) a guest can still say in or out and set a name, and a
- *    group-loop plan (an RSVP plan is one, locked from the start) takes a late joiner; votes are
- *    closed, and an RSVP plan never takes one; a happened plan takes no change;
- *  - totals per option are returned only after the guest's own vote; first names only to a guest
- *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
- *  - errors: 404 link_gone (no such link, link reset or switched off, plan ended), 401
- *    guest_token_invalid, 409 plan_closed (a vote after the lock, any change on a happened plan, or
- *    a join on a decided plan that is not a group-loop plan), 409 plan_full.
-=======
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
  *    that is still active; an out guest can vote In only (it brings them back);
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out, and are not shown back as theirs; saying "in" again keeps no
- *    old pick;
- *  - a decided plan is read-only (409 plan_closed), except an RSVP plan: it is locked from the
- *    moment it is shared, so join, answer and name keep working while it is locked, booking or
- *    booked. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
+ *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
+ *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
+ *    "in" again keeps no old pick;
+ *  - a plan that is locked, booking or booked (every plan the link opens is on the group loop, an
+ *    RSVP plan is locked from the moment it is shared) still takes a late join, in, out and a name,
+ *    as for members. Votes are closed (409 plan_closed) once it is decided, and always refused on
+ *    an RSVP or pick-a-time plan (409 conflict: "just say you're in"). A happened plan takes no
+ *    change (409 plan_closed);
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan,
- *    plan ended),
- *    401 guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full,
- *    409 join_needs_approval, 409 conflict, 429 rate_limited.
->>>>>>> origin/main
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
+ *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
+ *    change on a happened plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
+ *    429 rate_limited.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 

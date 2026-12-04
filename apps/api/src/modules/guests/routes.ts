@@ -12,13 +12,11 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { isLoop, isOpen } from "../plans/engine";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
 const votesClosed = () => new ApiError(409, "plan_closed", "This plan is decided. Votes are closed.");
 const over = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
-const noLateJoin = () => new ApiError(409, "plan_closed", "This plan is already decided. Ask the organiser.");
 
 /** A guest token is `gst_` and URL-safe characters (lib/crypto `token("gst", 24)`). */
 const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
@@ -47,19 +45,15 @@ interface PlanRow {
 }
 interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date }
 
-<<<<<<< HEAD
-=======
 const OPEN = ["gathering", "voting"];
->>>>>>> origin/main
 const DECIDED = ["locked", "booking", "booked"];
 
 /**
- * Can this plan still take a guest's join, answer or name? Open plans can. An RSVP plan is locked
- * from the moment it is shared and its whole job is the in or out, so it keeps taking those while
- * it is decided. Every other decided plan is read-only. Votes are open on OPEN only.
+ * Can this plan still take a guest's join, answer or name? Every plan that gets past `loadPlan` is
+ * on the group loop, so open plans and decided ones (locked, booking, booked) can, as for members.
+ * A happened plan takes none. Votes are open on OPEN only (and never on RSVP or pick-a-time plans).
  */
-const takesAnswers = (p: Pick<PlanRow, "status" | "shape">): boolean =>
-  OPEN.includes(p.status) || (p.shape === "rsvp" && DECIDED.includes(p.status));
+const takesAnswers = (p: Pick<PlanRow, "status">): boolean => OPEN.includes(p.status) || DECIDED.includes(p.status);
 
 /**
  * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
@@ -147,12 +141,8 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   }
 
   // Totals only after this guest's own vote, so the list is not read top-down. An out guest's own
-<<<<<<< HEAD
-  // pick is not counted and not shown as picked.
-=======
   // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
   // are not shown back as theirs while they are out: they stopped counting.
->>>>>>> origin/main
   const hasVoted = mineRows.length > 0;
   const out = g?.state === "out";
   const cardOpts = opts.map((o) => {
@@ -191,23 +181,9 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   };
 }
 
-<<<<<<< HEAD
-/** The token header: absent is fine on a read; on a change it must be there. */
-const headerToken = (h: string | undefined): string | null => (h && h.length >= 16 && h.length <= 200 ? h : null);
-
-/**
- * A change by a guest: the token is a guest of this plan and the plan has not happened. As for a
- * member (setMyState), in, out and a name stay open after the lock. Locks the guest row.
- */
-async function asGuest(tx: Tx, code: string, tok: string | null): Promise<{ p: PlanRow; g: GuestRow }> {
-  const p = await loadPlan(tx, code);
-  const g = await loadGuest(tx, p.id, tok);
-  if (!g) throw badToken();
-  if (p.status === "happened") throw over();
-=======
 /**
  * A change: the link works, the token is a guest of this plan, and the plan still takes it. A vote
- * needs the plan open; an answer or a name also works on a decided RSVP plan (see `takesAnswers`).
+ * needs the plan open; an answer or a name also works on a decided plan (see `takesAnswers`).
  * Locks the plan row, then the guest row.
  */
 async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer"): Promise<{ p: PlanRow; g: GuestRow }> {
@@ -216,9 +192,9 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   if (!g) throw badToken();
   if (what === "vote") {
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
-    if (!OPEN.includes(p.status)) throw closed();
-  } else if (!takesAnswers(p)) throw closed();
->>>>>>> origin/main
+    if (p.status === "happened") throw over();
+    if (!OPEN.includes(p.status)) throw votesClosed();
+  } else if (!takesAnswers(p)) throw over();
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
 }
@@ -233,22 +209,15 @@ export const guestHandlers: Handlers = {
 
   joinGuestPlan: handler("joinGuestPlan", ({ deps, params, body }) =>
     deps.db.service(null, async (tx) => {
-<<<<<<< HEAD
-      const p = await loadPlan(tx, params.linkCode);
-      if (p.settings.anyone_with_link !== true) throw gone();
-      // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
-      if (!isOpen(p.status) && !(isLoop(p) && DECIDED.includes(p.status))) throw p.status === "happened" ? over() : noLateJoin();
-      await tx`select 1 from public.plans where id = ${p.id} for update`;
-=======
       const p = await loadPlan(tx, params.linkCode, true);
-      if (!takesAnswers(p)) throw closed();
+      // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
+      if (!takesAnswers(p)) throw over();
       // No route lets an organiser approve a guest yet, so a held guest could never count: refuse first.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
       const [recent] = await tx<{ n: number }[]>`
         select count(*)::int as n from public.plan_guests
          where plan_id = ${p.id} and joined_via = 'link' and created_at > now() - interval '1 hour'`;
       if (recent!.n >= JOIN_PER_PLAN_HOUR) throw rateLimited(600);
->>>>>>> origin/main
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
@@ -263,15 +232,8 @@ export const guestHandlers: Handlers = {
 
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-<<<<<<< HEAD
-      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      // The vote closes at the lock; an RSVP plan never has one.
-      if (!isOpen(p.status) || p.shape === "rsvp") throw votesClosed();
-      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id}`;
-=======
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
       const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
->>>>>>> origin/main
       if (!pitch) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
       if (g.state === "out" && body.value !== "in") throw conflict("conflict", "You said you can't make it. Tap I'm in to vote.");
@@ -297,16 +259,9 @@ export const guestHandlers: Handlers = {
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
-<<<<<<< HEAD
-      const { p, g } = await asGuest(tx, params.linkCode, headerToken(c.req.header("x-guest-token")));
-      // While the vote is open, "out" clears the pick. After the lock the vote rows stay, as for a
-      // member's "Can't make it". Either way an out guest's votes are not counted (see buildCard).
-      if (body.state === "out" && isOpen(p.status)) await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
-=======
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
-      // "Out" clears the pick, and the counts leave out an out guest's votes (see buildCard).
+      // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
       if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
->>>>>>> origin/main
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);

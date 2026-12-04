@@ -88,7 +88,7 @@ function inCount(plan: Plan): number {
 function cardOf(plan: Plan, guest: Guest | null): GuestCard {
   const voted = guest !== null && (guest.pick !== null || guest.votes.size > 0);
   const options: GuestOption[] = plan.shape === "rsvp" ? [] : plan.places.map((p) => {
-    const mine = guest ? (plan.mode === "simple" ? (guest.pick === p.id ? "in" : null) : guest.votes.get(p.id) ?? null) : null;
+    const mine = guest && guest.state !== "out" ? (plan.mode === "simple" ? (guest.pick === p.id ? "in" : null) : guest.votes.get(p.id) ?? null) : null;
     return {
       pitchId: p.id, name: p.name, meta: p.meta, photoUrl: null,
       // Simple mode shows how many picked each place (prototype); the open vote only after your own vote (GD-10).
@@ -132,8 +132,9 @@ export function mockBackend(): GuestBackend {
       if (!f.ok) return f;
       const { plan, guest } = f.value;
       if (!guest) return fail("bad_token");
+      // As the API: an RSVP plan has one place (409 conflict, shown with the API's message); then the vote closes at the lock.
+      if (plan.shape === "rsvp") return fail("unavailable", "This plan has one place: just say you're in.");
       if (!isOpenStatus(plan.status)) return fail("closed");
-      if (plan.shape === "rsvp") return fail("closed");
       if (!plan.places.some((p) => p.id === pitchId) || !VOTE_VALUES.includes(value)) return fail("bad_request");
       if (plan.mode === "simple") {
         if (value !== "in") return fail("bad_request", "In Simple mode you pick one place with I'm in.");
@@ -151,8 +152,8 @@ export function mockBackend(): GuestBackend {
       if (!guest) return fail("bad_token");
       if (state !== "in" && state !== "out") return fail("bad_request");
       if (!takesPeople(plan.status)) return fail("closed");
-      // While the vote is open, out clears the pick. After the lock it is kept, and not counted while out.
-      if (state === "out" && isOpenStatus(plan.status)) guest.pick = null;
+      // Out clears the pick, also after the lock; the guest is not counted while out.
+      if (state === "out") guest.pick = null;
       guest.state = state;
       return ok(cardOf(plan, guest));
     },

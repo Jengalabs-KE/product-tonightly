@@ -105,7 +105,8 @@ describe("voting without signing up", () => {
   it("an RSVP plan is locked from the start: a friend joins and says in or out, and no vote is taken", async () => {
     expect((await card("RSVPNIGHT")).status).toBe("locked");
     const r = await join("RSVPNIGHT");
-    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, reason: "closed" });
+    // As the API (409 conflict): this plan has one place, so the vote is refused with that message.
+    expect(await be.vote("RSVPNIGHT", r.token, "p-thornhill", "in")).toMatchObject({ ok: false, message: "This plan has one place: just say you're in." });
     const i = await be.answer("RSVPNIGHT", r.token, "in");
     expect(i.ok && i.value.you?.state).toBe("in");
     const o = await be.answer("RSVPNIGHT", r.token, "out");
@@ -121,9 +122,9 @@ describe("voting without signing up", () => {
       const out = await be.answer("FRIDINNER", token, "out");
       expect(out.ok && out.value.you?.state).toBe("out");
       expect(out.ok && out.value.options[0]).toMatchObject({ picked: false, counts: { in: 3 } });
-      // The vote row is kept, as for a member: back in, the pick is there again.
+      // Out clears the pick, also after the lock: back in, there is no old pick.
       const back = await be.answer("FRIDINNER", token, "in");
-      expect(back.ok && back.value.options[0]!.picked).toBe(true);
+      expect(back.ok && back.value.options[0]).toMatchObject({ picked: false, mine: null });
       expect(await be.vote("FRIDINNER", token, "p-lantern", "in")).toMatchObject({ ok: false, reason: "closed" });
       const named = await be.rename("FRIDINNER", token, "Brian");
       expect(named.ok && named.value.you?.firstName).toBe("Brian");

@@ -41,9 +41,10 @@ export { linkoutRoutes } from "./contract";
  * API_HASH_KEY) of the day and a visitor id, and of the day and the network. The visitor id is the
  * account (Bearer, signed in), else a signed `v` token the API minted for the app, else a keyed hash
  * of the day, the network and the user agent (see visitor.ts: no cookie is set or read). The raw
- * IP, user agent, id and device id are never stored. The IP never counts as a person; one network may
- * have at most 20 distinct visitors per listing, target and day, and its taps beyond that count once
- * between them. A bad or expired token never blocks the link. HEAD requests and known link-preview
+ * IP, user agent, id and device id are never stored. The network HMAC and the cap apply to signed-out
+ * taps only (Bearer and `v` visitors carry no network key): the IP never counts as a person, and one
+ * network may have at most 20 distinct signed-out visitors per listing, target and day; its taps
+ * beyond that count once between them. A bad or expired token never blocks the link. HEAD requests and known link-preview
  * and crawler agents are redirected but not counted. The old rows are removed when a later tap
  * arrives; a daily clean-up is still to be set up (see the hand-over of plmin2-fix1).
  *
@@ -95,7 +96,7 @@ export function dbLinkoutRecords(deps: Deps): LinkoutRecords {
 
 /** Link previews in chat apps, search and social crawlers, and other bots. */
 const NOT_A_PERSON =
-  /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|slack|discord|twitter|linkedin|pinterest|skype|embedly|curl|wget|python-requests|headless/i;
+  /bot|crawl|spider|slurp|preview|linkedinbot|pinterestbot|twitterbot|telegrambot|slackbot|discordbot|skypeuripreview|facebookexternalhit|whatsapp\/|embedly|curl|wget|python-requests|headless/i;
 
 /** HEAD and prefetch are not a person's tap; nor are known preview and crawler agents. */
 export function countsAsPerson(c: Context): boolean {
@@ -124,12 +125,13 @@ export async function requireStaff(deps: Deps, c: Context): Promise<void> {
   if (!claims) throw unauthorised("Sign in with a staff account to read link-out numbers.");
   const secret = deps.config.staffGatewaySecret;
   if (secret && !safeEqual(c.req.header("x-staff-gateway") ?? "", secret)) throw forbidden("Staff tools open only through the staff gateway.");
-  // Same test as resolveAuth: a suspended or deleted account loses the session at once.
-  const [live] = await deps.db.service(null, (tx) => tx<{ ok: boolean }[]>`
-    select true as ok from public.api_sessions s join public.users u on u.id = s.user_id
+  // Same test as resolveAuth: a deleted account loses the session at once (401), a suspended one is told so (403).
+  const [live] = await deps.db.service(null, (tx) => tx<{ status: string }[]>`
+    select u.status from public.api_sessions s join public.users u on u.id = s.user_id
      where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null and s.expires_at > now()
-       and u.deleted_at is null and u.status <> 'suspended'`);
+       and u.deleted_at is null`);
   if (!live) throw unauthorised("You were signed out. Sign in again.");
+  if (live.status === "suspended") throw forbidden("This account is suspended.");
   if ((await staffRolesOf(deps, claims.sub)).length === 0) throw forbidden("Only staff can read link-out numbers.");
 }
 

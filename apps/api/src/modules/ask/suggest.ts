@@ -8,7 +8,7 @@
  */
 import { CONCIERGE, addPitch, checkPlace, inMemberIds, scoreAll, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
-import { conflict, notFound } from "../../lib/errors";
+import { conflict, forbidden, notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { suggestionsCloseAt } from "../plans/timers";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
@@ -115,6 +115,13 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         // K3: friends stop suggesting before the cutoff; Tilly's picks are no way round it.
         // The organiser and co-organiser can still ask for picks.
         const host = byUserId === state.row.organiserId || byUserId === state.row.coOrganiserId;
+        // Same host-only rules as createPitch: a friend adds no place in an RSVP or pick-a-time Plan,
+        // nor in Simple mode unless the organiser allowed suggestions.
+        if (!host) {
+          if (state.row.shape === "rsvp" || state.row.shape === "pick_time") throw conflict("conflict", "This plan's place is set by the organiser.");
+          if (state.row.mode === "simple" && state.row.settings.suggest_another !== true)
+            throw forbidden("In Simple mode the organiser offers the places. Pick one of them.");
+        }
         const closesAt = suggestionsCloseAt(state.row);
         if (!host && closesAt !== undefined && state.now >= closesAt)
           throw conflict("plan_closed", "Suggestions are closed. The organiser can still add a place.");

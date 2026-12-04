@@ -70,7 +70,7 @@ const ANY_STAFF: readonly StaffRole[] = StaffRole.options;
 export const linkoutRoutes = {
   linkOut: r({ method: "GET", path: "/out/:kind/:id/:target", access: "public", limit: "read", params: LinkOutParams,
     query: LinkOutQuery, redirect: true, status: 302,
-    summary: "Count the tap, then send the person to the link held on the place or event (ticket, venue site, directions, ride)." }),
+    summary: "Count a person's tap (not previews, crawlers, prefetch or HEAD), then send on to the link held on the place or event (ticket, venue site, directions, ride)." }),
   getPlaceLinkouts: r({ method: "GET", path: "/places/:placeId/linkouts", access: "staff", staffRoles: ANY_STAFF, limit: "read",
     params: z.strictObject({ placeId: Uuid }), query: LinkoutCountsQuery, response: LinkoutCounts, status: 200,
     summary: "Daily link-out counts for a live place, by target. Staff only." }),

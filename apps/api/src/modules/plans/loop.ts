@@ -14,7 +14,7 @@
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { holdOffer, liveHold, venueHeadCount } from "./booking-side";
+import { holdOffer, liveHold, venueHeadCount, walkInOffer } from "./booking-side";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -159,6 +159,12 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     now: state.now,
   };
   const held = await liveHold(tx, planId);
+  if (held) {
+    // K8: the engine's lock step reads the cutoff from the plan alone, so the capped cutoff goes on
+    // the plan itself. Shape D has no cutoff, so cutoffOf gives undefined and nothing is set.
+    const capped = v2.cutoffOf(plan, held.confirmBy.getTime());
+    if (capped !== undefined) plan.cutoffOverride = capped;
+  }
   return { state, row, plan, input, pitchName, ...(held ? { holdConfirmBy: held.confirmBy.getTime() } : {}) };
 }
 
@@ -424,5 +430,6 @@ export async function loopView(tx: Tx, planId: string) {
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
     hold: await holdOffer(tx, loop),
     venueHeadCount: await venueHeadCount(tx, loop),
+    walkIn: await walkInOffer(tx, planId, loop.row.status),
   };
 }

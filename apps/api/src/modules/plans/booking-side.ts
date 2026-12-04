@@ -266,6 +266,23 @@ async function loseTable(tx: Tx, row: PlanRow, opts: { cause: TableLostCause; by
   return { bookingId: booking?.id ?? null, walkInPlaceIds };
 }
 
+/**
+ * The walk-in places of the latest table loss, for the Plan view. Only while the plan is `locked`
+ * and no booking attempt has been made since the loss; otherwise null.
+ */
+export async function walkInOffer(tx: Tx, planId: string, status: string): Promise<{ placeIds: string[]; lostBookingId: string | null } | null> {
+  if (status !== "locked") return null;
+  const [offer] = await tx<{ payload: { placeIds?: string[]; bookingId?: string | null }; createdAt: Date }[]>`
+    select payload, created_at from public.notifications
+     where type = 'plan_walkin_offer' and payload ->> 'planId' = ${planId}
+     order by created_at desc, id desc limit 1`;
+  if (!offer) return null;
+  const [newer] = await tx<{ id: string }[]>`
+    select id from public.bookings where plan_id = ${planId} and created_at > ${offer.createdAt} limit 1`;
+  if (newer) return null;
+  return { placeIds: offer.payload.placeIds ?? [], lostBookingId: offer.payload.bookingId ?? null };
+}
+
 async function placeOfPitch(tx: Tx, pitchId: string): Promise<string | null> {
   const [p] = await tx<{ placeId: string | null }[]>`select place_id from public.pitches where id = ${pitchId}`;
   return p?.placeId ?? null;

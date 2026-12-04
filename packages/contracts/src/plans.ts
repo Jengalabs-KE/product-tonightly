@@ -112,6 +112,12 @@ export const PlanLoop = z.object({
   hold: HoldOffer.optional(),
   /** Null until a table has been asked for. */
   venueHeadCount: VenueHeadCount.nullable().optional(),
+  /**
+   * T25: while the Plan is `locked` after a lost table, the walk-in places offered with it, nearest
+   * the lost place first. `lostBookingId` is null when no confirmed booking was on record. Null
+   * otherwise, and once a newer booking attempt exists.
+   */
+  walkIn: z.object({ placeIds: z.array(Uuid), lostBookingId: Uuid.nullable() }).nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);

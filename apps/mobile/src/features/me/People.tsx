@@ -63,7 +63,7 @@ export function UserProfile({ userId }: { userId: string }) {
       await b17.call("blockUser", { params: { userId } });
       setBlockAsk(false);
       setBlocked(true);
-      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, comments or profile, and you can't add each other to plans. Undo it in Settings › Privacy › Blocked people." });
+      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, comments or profile, and you can't add each other to plans. They're out of plans and Crews you run. Undo it in Settings › Privacy › Blocked people." });
       await follows.reload();
     } catch (e) {
       setBlockAsk(false);
@@ -116,7 +116,7 @@ export function UserProfile({ userId }: { userId: string }) {
       </Sheet>
       <Sheet open={blockAsk} title={`Block ${name}?`} onClose={() => setBlockAsk(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">You won't see each other's Takes, comments or profile, and you can't add each other to plans. We don't tell them.</Text>
+          <Text variant="body" color="text-2">You won't see each other's Takes, comments or profile, and you can't add each other to plans. We take them out of plans and Crews you run, and you won't see each other's messages in plans you share. We don't send them a message, but they may notice.</Text>
           <Button variant="danger" full loading={busy} onPress={() => void block()} testID="block-confirm">Block</Button>
           <Button variant="ghost" full onPress={() => setBlockAsk(false)}>Cancel</Button>
         </View>

@@ -1,0 +1,38 @@
+-- plsblock 02: across a block, neither person reads the other's plan chat messages
+-- (made-up fixture people only). Plan P: Alice organises, Bob and Dave are in.
+begin;
+select * from no_plan();
+\ir _fixtures.psql
+
+insert into public.plan_messages (plan_id, author_id, author_kind, kind, body) values
+  (pg_temp.id('plan'), pg_temp.uid('alice'), 'user', 'text', 'Test message from Alice'),
+  (pg_temp.id('plan'), pg_temp.uid('bob'), 'user', 'text', 'Test message from Bob'),
+  (pg_temp.id('plan'), pg_temp.uid('dave'), 'user', 'text', 'Test message from Dave'),
+  (pg_temp.id('plan'), null, 'system', 'locked', 'Test system line');
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where plan_id = %L', pg_temp.id('plan'))), 4::bigint,
+          'before a block, a member sees all four messages');
+
+-- Dave blocks Bob. Both are still members of Alice's plan.
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('dave'), pg_temp.uid('bob'));
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('bob'))), 0::bigint,
+          'the person who blocked no longer sees the other''s message');
+select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('dave'))), 0::bigint,
+          'the blocked person no longer sees the blocker''s message');
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('dave'))), 1::bigint,
+          'each still sees their own message');
+select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('bob'))), 1::bigint,
+          '...both of them');
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where kind = %L', 'locked')), 1::bigint,
+          'a system message (no author) stays for the blocker');
+select is(pg_temp.rows('bob', format('select 1 from public.plan_messages where kind = %L', 'locked')), 1::bigint,
+          '...and for the blocked person');
+select is(pg_temp.rows('alice', format('select 1 from public.plan_messages where plan_id = %L', pg_temp.id('plan'))), 4::bigint,
+          'a third member (the organiser) still sees all four');
+select is(pg_temp.rows('dave', format('select 1 from public.plan_messages where author_id = %L', pg_temp.uid('alice'))), 1::bigint,
+          'the blocker still sees the third member''s message');
+
+-- The old rule stays: a person who is not in the plan sees nothing.
+select is(pg_temp.rows('carol', 'select 1 from public.plan_messages'), 0::bigint, 'a stranger still sees no plan messages');
+
+select * from finish();
+rollback;

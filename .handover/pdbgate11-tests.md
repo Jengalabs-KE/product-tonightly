@@ -75,6 +75,11 @@ Notes:
 | 40670832 | `... test-db.sh pgtap` (all 23 files) | pass | 2,735 ok, 0 not ok, 0 errors |
 Notes: the pgTAP run waited 4,185 s (70 min) for a heavy-gate slot. Other sessions' long vitest runs held both slots.
 
+## Main comparison (origin/main 328eac2b)
+| commit SHA | command | pass/fail | counts |
+|---|---|---|---|
+| 328eac2b | `vitest run test/plan.test.ts` in `packages/analytics` | pass | 10 of 10 |
+
 Summary:
 
 ## Founder said

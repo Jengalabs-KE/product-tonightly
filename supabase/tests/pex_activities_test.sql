@@ -286,5 +286,185 @@ select is(pg_temp.rows('anon', 'select 1 from public.activities'), 2::bigint, 'o
 select is((select array_agg(activity_id order by activity_id) from ranking.activity_docs),
           array[pg_temp.a('D1'), pg_temp.a('D3')]::uuid[], 'and only they have documents');
 
+-- Round 2 set-up: more made-up things to do, sources and requests ----------------------------------
+create or replace function pg_temp.n(i int) returns uuid language sql immutable as $$
+  select ('00000000-0000-4000-8000-0000000bb' || lpad(i::text, 3, '0'))::uuid
+$$;
+create or replace function pg_temp.sid(k text) returns uuid language sql as $$ select id from public.sources where key = k $$;
+create or replace function pg_temp.slink(p_activity uuid, p_source text, p_url text) returns void language sql as $$
+  insert into public.activity_sources (activity_id, source_id, url) values (p_activity, pg_temp.sid(p_source), p_url)
+$$;
+insert into public.sources (key, type, name, url_or_handle, licence_class, reliability) values
+  ('f1_v', 'site', 'Test vendor V', 'https://vendor1.example', 'vendor', 0.5),
+  ('f1_o', 'site', 'Test source O', 'https://other1.example', 'open', 0.7),
+  ('f1_k', 'site', 'Test vendor K', 'https://vendor2.example', 'vendor', 0.5),
+  ('f1_a', 'site', 'Test vendor A', 'https://vendor3.example', 'vendor', 0.5),
+  ('f1_p', 'site', 'Test vendor P', 'https://vendor4.example', 'vendor', 0.5),
+  ('f2_a', 'site', 'Test dom1 site', 'https://dom1.example', 'open', 0.6),
+  ('f2_b', 'site', 'Test other2 site', 'https://other2.example', 'open', 0.6);
+
+-- 13. A purge or a pause hides a card whose required fact came only from the stopped source -------
+-- T: title and point from vendor V, one link from O. K: kind only from K. A: area only from A.
+-- P: title from P (paused later). Q: title from V (wins) and from O (falls back).
+select pg_temp.mk(pg_temp.n(1), 'Test T row title', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(2), 'Test K row title', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(3), 'Test A row title', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(4), 'Test P row title', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(5), 'Test Q row title', 'outdoors', 'live');
+select pg_temp.slink(pg_temp.n(i), 'f1_o', 'https://other1.example/t' || i) from generate_series(1, 5) i;
+insert into public.activity_field_values (activity_id, field, value, source_id, licence_class) values
+  (pg_temp.n(1), 'title', '"Test Vendor Secret Title"', pg_temp.sid('f1_v'), 'vendor'),
+  (pg_temp.n(1), 'point', '{"type":"Point","coordinates":[36.91,-1.31]}', pg_temp.sid('f1_v'), 'vendor'),
+  (pg_temp.n(2), 'kind', '"wildlife"', pg_temp.sid('f1_k'), 'vendor'),
+  (pg_temp.n(3), 'area_id', to_jsonb((select id from public.areas where id <> (select area_id from pg_temp.ctx)
+                                       and city_id = (select city_id from pg_temp.ctx) order by slug limit 1)),
+   pg_temp.sid('f1_a'), 'vendor'),
+  (pg_temp.n(4), 'title', '"Test Paused Vendor Title"', pg_temp.sid('f1_p'), 'vendor'),
+  (pg_temp.n(5), 'title', '"Test Q Vendor Title"', pg_temp.sid('f1_v'), 'venue'),
+  (pg_temp.n(5), 'title', '"Test Q Other Title"', pg_temp.sid('f1_o'), 'open');
+select is((select title from public.activities where id = pg_temp.n(1)), 'Test Vendor Secret Title', 'T: the vendor''s title is served');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(1))), 1::bigint, 'T is read');
+select ok(exists (select 1 from ranking.activity_docs where activity_id = pg_temp.n(1) and doc @@ plainto_tsquery('simple', 'secret')),
+          'and its document holds the words');
+select is((select title from public.activities where id = pg_temp.n(5)), 'Test Q Vendor Title', 'Q: the vendor''s title wins');
+
+select lives_ok(format($$select private.purge_source(%L)$$, pg_temp.sid('f1_v')), 'purge vendor V');
+select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(1)), 'hidden:source_purged',
+          'T gave title and point and has another link: hidden and sent to a person');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(1))), 0::bigint, 'anon reads nothing of T');
+select ok(not exists (select 1 from ranking.activity_docs where doc @@ plainto_tsquery('simple', 'secret') or embed_text ilike '%secret%'),
+          'no search document holds the purged words');
+select is((select listing_status from public.activities where id = pg_temp.n(5)), 'live', 'Q has another title source and stays live');
+select is((select title from public.activities where id = pg_temp.n(5)), 'Test Q Other Title', 'with that source''s title');
+
+select lives_ok(format($$select private.purge_source(%L)$$, pg_temp.sid('f1_k')), 'purge the source that gave only the kind');
+select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(2)), 'hidden:source_purged',
+          'K is hidden, not left on the purged kind');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(2))), 0::bigint, 'anon reads nothing of K');
+select ok(not exists (select 1 from ranking.activity_docs where activity_id = pg_temp.n(2)), 'K has no document');
+
+select lives_ok(format($$select private.purge_source(%L)$$, pg_temp.sid('f1_a')), 'purge the source that gave only the area');
+select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(3)), 'hidden:source_purged',
+          'A is hidden, not left on the purged area');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(3))), 0::bigint, 'anon reads nothing of A');
+
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(4))), 1::bigint, 'P is read');
+update public.sources set paused = true where key = 'f1_p';
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(4))), 0::bigint,
+          'pausing the source that gave the title stops the card being served');
+select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(4)), 'hidden:source_paused',
+          'P is hidden and says why');
+select ok(not exists (select 1 from ranking.activity_docs where activity_id = pg_temp.n(4)), 'and has no document');
+update public.sources set paused = false where key = 'f1_p';
+select is((select listing_status || ':' || title from public.activities where id = pg_temp.n(4)), 'live:Test Paused Vendor Title',
+          'unpausing brings the card back with its title');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(4))), 1::bigint, 'and it is read again');
+
+-- 14. A removed domain cannot come back -------------------------------------------------------------
+select pg_temp.mk(pg_temp.n(10), 'Test dom1 and other2 walk', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(11), 'Test dom1 only walk', 'outdoors', 'live');
+select pg_temp.slink(pg_temp.n(10), 'f2_a', 'https://dom1.example/x');
+select pg_temp.slink(pg_temp.n(10), 'f2_b', 'https://other2.example/x');
+select pg_temp.slink(pg_temp.n(11), 'f2_a', 'https://www.dom1.example/y');
+select is(pg_temp.try('service', $$select private.activity_takedown('all_from_domain', 'dom1.example')$$), 'ok', 'remove the domain dom1.example');
+select is((select count(*)::int from public.source_optouts where pattern = 'dom1.example' and scope = 'domain'), 1,
+          'the domain is written to the opt-out list');
+select is((select paused from public.sources where key = 'f2_a'), true, 'the source on that domain is paused');
+select is((select paused from public.sources where key = 'f2_b'), false, 'an unrelated source is not');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://DOM1.example/a')$$, pg_temp.n(11), pg_temp.sid('f2_a'))), '55000', 'the same source cannot add a link on it, in any letter case');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://www.dom1.example/b')$$, pg_temp.n(10), pg_temp.sid('f2_b'))), '55000', 'another source cannot add a www link');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://Sub.DOM1.Example:8443/c')$$, pg_temp.n(10), pg_temp.sid('f2_b'))), '55000', 'nor a subdomain link, with a port');
+select is(pg_temp.try('service', format($$update public.activity_sources set url = 'https://dom1.example/moved'
+  where activity_id = %L and source_id = %L$$, pg_temp.n(10), pg_temp.sid('f2_b'))), '55000', 'a link cannot be moved onto the domain either');
+select is(pg_temp.try('service', format($$update public.activity_sources set url = 'https://other2.example/moved'
+  where activity_id = %L and source_id = %L$$, pg_temp.n(10), pg_temp.sid('f2_b'))), 'ok', 'but can be moved to another domain');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://other2.example/ok')$$, pg_temp.n(10), pg_temp.sid('f2_b'))), 'ok', 'an unrelated domain is still accepted');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://notdom1.example/ok')$$, pg_temp.n(10), pg_temp.sid('f2_b'))), 'ok', 'and so is a look-alike');
+select is(pg_temp.try('service', format($$insert into public.activity_sources (activity_id, source_id, url)
+  values (%L, %L, 'https://dom1.example.org/ok')$$, pg_temp.n(10), pg_temp.sid('f2_b'))), 'ok', 'and a longer domain');
+select is(pg_temp.try('service', format($$update public.activities set listing_status = 'live' where id = %L$$, pg_temp.n(11))), 'ok',
+          'a loader sets the hidden card live');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(11))), 0::bigint,
+          'but it has no readable source and anon reads nothing');
+
+select pg_temp.mk(pg_temp.n(12), 'Test dom2 walk', 'outdoors', 'live');
+select pg_temp.slink(pg_temp.n(12), 'f2_b', 'https://dom2.example/walk');
+insert into public.source_optouts (pattern, scope) values ('dom2.example', 'domain');
+select is((select count(*)::int from private.optout_violations() where kind = 'activity' and item_id = pg_temp.n(12)), 1,
+          'the opt-out check counts a live thing to do with a link on an opted-out domain');
+select is(pg_temp.try('service', $$select private.activity_takedown('all_from_domain', 'dom2.example')$$), 'ok', 'remove that domain');
+select is((select count(*)::int from private.optout_violations() where kind = 'activity'), 0, 'the check finds none after the removal');
+
+-- 15. The console's takedown tools take a thing to do ----------------------------------------------
+create or replace function pg_temp.req(i int, p_scope text, p_legal boolean default false) returns uuid language sql as $$
+  insert into public.takedown_requests (id, channel, scope, targets, legal_notice)
+  values (('00000000-0000-4000-8000-0000000cc' || lpad(i::text, 3, '0'))::uuid, 'email', p_scope, '[]', p_legal)
+  returning id
+$$;
+create or replace function pg_temp.act(p_who text, p_req int, p_action text, p_extra text default '') returns text language sql as $$
+  select pg_temp.try('service', format($q$select private.admin_takedown_act(%L, %L, %L %s)$q$, pg_temp.uid(p_who),
+         ('00000000-0000-4000-8000-0000000cc' || lpad(p_req::text, 3, '0'))::uuid, p_action, p_extra))
+$$;
+create or replace function pg_temp.tg(p_who text, p_req int, p_targets text) returns text language sql as $$
+  select pg_temp.try('service', format($q$select private.admin_takedown_targets(%L, %L, %L::jsonb)$q$, pg_temp.uid(p_who),
+         ('00000000-0000-4000-8000-0000000cc' || lpad(p_req::text, 3, '0'))::uuid, p_targets))
+$$;
+select pg_temp.mk(pg_temp.n(20), 'Test console hide then remove', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(21), 'Test console domain', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(22), 'Test console opt-out', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(23), 'Test console reject', 'outdoors', 'live');
+select pg_temp.mk(pg_temp.n(24), 'Test console domain target', 'outdoors', 'live');
+select pg_temp.slink(pg_temp.n(i), 'f2_b', 'https://other2.example/c' || i) from generate_series(20, 24) i where i <> 21;
+select pg_temp.slink(pg_temp.n(21), 'f2_b', 'https://dom3.example/z');
+select pg_temp.slink(pg_temp.n(22), 'f2_b', 'https://www.dom4.example/z');
+select pg_temp.req(1, 'item');
+select pg_temp.req(2, 'item');
+select pg_temp.req(3, 'all_from_domain');
+select pg_temp.req(4, 'item');
+select pg_temp.req(5, 'item');
+select pg_temp.req(6, 'venue');
+
+select is(pg_temp.tg('sam', 1, format('[{"table":"activities","id":"%s"}]', pg_temp.n(20))), 'ok', 'staff can name a thing to do as a target');
+select is(pg_temp.tg('sam', 2, format('[{"table":"users","id":"%s"}]', pg_temp.n(20))), '22023', 'another table is still refused');
+select is(pg_temp.act('mo', 1, 'hide'), '42501', 'a moderator is refused');
+select is(pg_temp.act('sam', 1, 'hide'), 'ok', 'a curator hides the thing to do');
+select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(20)), 'hidden:takedown', 'it is hidden');
+select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(20))), 0::bigint, 'and not read');
+select is(pg_temp.act('sam', 1, 'remove'), 'ok', 'then removes it');
+select is((select listing_status from public.activities where id = pg_temp.n(20)), 'removed', 'it is removed');
+select is((select count(*)::int from public.activity_sources where activity_id = pg_temp.n(20)), 0, 'with its links gone');
+
+select is(pg_temp.tg('sam', 3, format('["dom3.example", {"table":"activities","id":"%s"}]', pg_temp.n(24))), 'ok', 'a domain request: a domain and a thing to do');
+select is(pg_temp.act('sam', 3, 'remove'), '42501', 'a curator cannot close a domain request');
+select is(pg_temp.act('fran', 3, 'remove'), 'ok', 'the founder removes it');
+select is((select count(*)::int from public.activity_sources where url ilike '%dom3.example%'), 0, 'every activity link on the domain is gone');
+select is((select listing_status from public.activities where id = pg_temp.n(21)), 'hidden', 'a card that had only that link is hidden');
+select is((select listing_status from public.activities where id = pg_temp.n(24)), 'removed', 'and the named card is removed');
+select is((select count(*)::int from public.source_optouts where pattern = 'dom3.example'), 1, 'the domain is on the opt-out list');
+
+select is(pg_temp.tg('sam', 4, format('[{"table":"activities","id":"%s"}]', pg_temp.n(22))), 'ok', 'an item request for another card');
+select is(pg_temp.act('sam', 4, 'remove', $$, null, 'dom4.example', 'domain'$$), 'ok', 'removed with a domain opt-out');
+select is((select count(*)::int from public.activity_sources where url ilike '%dom4.example%'), 0, 'the opt-out removed the activity links on that domain');
+select is((select count(*)::int from public.source_optouts where pattern = 'dom4.example'), 1, 'and is on the list');
+
+select is(pg_temp.tg('sam', 5, format('[{"table":"activities","id":"%s"}]', pg_temp.n(23))), 'ok', 'a request that will be rejected');
+select is(pg_temp.act('sam', 5, 'hide'), 'ok', 'it hides the card first');
+select is(pg_temp.act('sam', 5, 'reject', $$, 'Test: the business is real and open'$$), 'ok', 'then is rejected');
+select is((select listing_status from public.activities where id = pg_temp.n(23)), 'live', 'the card is shown again');
+
+insert into public.places (id, name, category, location, listing_status, source_ids) values
+  ('00000000-0000-4000-8000-0000000ca003', 'Test Console Venue', 'family',
+   extensions.st_setsrid(extensions.st_makepoint(36.86, -1.27), 4326)::extensions.geography, 'live', '{}');
+select is(pg_temp.tg('sam', 6, '[{"table":"places","id":"00000000-0000-4000-8000-0000000ca003"}]'), 'ok', 'a venue target is still taken');
+select is(pg_temp.act('sam', 6, 'hide'), 'ok', 'a venue is still hidden');
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000ca003'), 'hidden', 'the place is hidden');
+select is(pg_temp.act('sam', 6, 'remove'), 'ok', 'and removed');
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000ca003'), 'removed', 'the place is removed');
+
 select * from finish();
 rollback;

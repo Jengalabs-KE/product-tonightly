@@ -43,9 +43,18 @@ pass on a database built from its migrations.
 ## (b) oracle/plg3k
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| ab475390 | `VENDOR_DB=tonightly_b27_pdbgate12 bash services/vendor-import/bin/test-db.sh` | pass | built from 62 migrations |
+| ab475390 | same, with `pgtap`: `plg3k_organiser_note_test.sql` | pass | 48 ok, 0 not ok, 0 errors |
+| ab475390 | same run: `001_coverage_test.sql` | pass | 1541 ok, 0 not ok, 0 errors |
+| ab475390 | same run: the other 27 `supabase/tests/*_test.sql` files | pass | all 0 not ok, 0 errors (script exit 0) |
+| ab475390 | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 62 migrations |
+| ab475390 | vitest (reuse `pdbgate12_api`): `test/contract/plans-cant.test.ts` (first run ever) | pass | 1 file, 14 of 14 tests |
 
-Notes:
-Summary:
+Notes: no failures, no skips. `plg3k_organiser_note_test.sql` uses `no_plan()`, so the 48 is the count of `ok`
+lines, not checked against a plan. Ran 18:19 to 18:20 EAT. Branch tip moved to 250383ac since the brief, by review
+notes only.
+Summary: safe to merge on this gate: the new migration builds, its pgTAP file and the coverage file pass with the
+whole suite, and the never-run `plans-cant` contract test passes.
 
 ## (c) oracle/pbp96m
 | commit SHA | command | pass/fail | counts |

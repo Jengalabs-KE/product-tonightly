@@ -30,6 +30,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
@@ -40,7 +41,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ..models import ItemKind, RawItem, SourceType, stable_id
 from ..sites import no_parser_site
 from .base import BaseAdapter
-from .feeds import FeedAdapter, parse_dt, parse_ics, first, short_text, text_flags, unescape
+from .feeds import FeedAdapter, parse_dt, parse_ics, first, short_text, text_flags, unescape, unfold
 
 #: our field names a feed column or key may be mapped to
 FIELD_NAMES = (
@@ -177,15 +178,49 @@ def _clean(v: Any) -> str | None:
     return s or None
 
 
-def _float(v: str | None) -> float | None:
+def _float(v: str | None, limit: float) -> float | None:
+    """A number between -limit and limit; "nan", "inf" and anything out of range give None."""
     try:
-        return float(v) if v else None
+        f = float(v) if v else None
     except ValueError:
         return None
+    if f is None or not math.isfinite(f) or abs(f) > limit:
+        return None
+    return f
 
 
 class _BadValue(ValueError):
     pass
+
+
+CSV_MAX_RECORD_LINES = 20  # a quoted field may run over this many lines; longer means a quote was never closed
+
+
+def _csv_records(text: str):
+    """Yield (row, None) for each CSV record, or (None, reason) for a broken one.
+
+    The text is cut into physical lines. A record's lines are joined only while a quote is open, up to
+    CSV_MAX_RECORD_LINES. A quote that never closes loses only its own line; the lines after it are read again.
+    """
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+", text)
+    i = 0
+    while i < len(lines):
+        j, buf = i, lines[i]
+        while buf.count('"') % 2 == 1 and j + 1 < len(lines) and j - i + 1 < CSV_MAX_RECORD_LINES:
+            j += 1
+            buf += lines[j]
+        if buf.count('"') % 2 == 1:
+            yield None, "unclosed quote"
+            i += 1  # read the lines after the broken one again
+            continue
+        try:
+            rows = list(csv.reader(io.StringIO(buf, newline=""), strict=True))
+        except csv.Error as e:
+            yield None, str(e)
+        else:
+            for r in rows:
+                yield r, None
+        i = j + 1
 
 
 def parse_when(value: str, tz: ZoneInfo, fmt: str | None = None) -> tuple[datetime, bool]:
@@ -243,7 +278,12 @@ class PartnerAdapter(BaseAdapter):
                 return []
         else:
             url = f"partner:{s.slug}"
-            feed_path = (s.base / s.feed) if not Path(s.feed).is_absolute() else Path(s.feed)
+            base = s.base.resolve()
+            feed_path = base / s.feed
+            # a file feed must sit inside the settings file's folder: no absolute path, no `..`, no symlink out
+            if Path(s.feed).is_absolute() or not feed_path.resolve().is_relative_to(base):
+                self._err(f"feed file {s.feed[:60]!r} must sit next to the settings file (no absolute path, no '..'); nothing read")
+                return []
             try:
                 text = feed_path.read_text(encoding="utf-8-sig")
             except FileNotFoundError:
@@ -295,11 +335,19 @@ class PartnerAdapter(BaseAdapter):
             except _BadValue as e:
                 self._err(f"row {n} ({title[:40]}): {e}; loaded without an end time")
         now = self.ctx.now
-        if (end or start) < now:
+        # an all-day row with no end lasts until the end of its day
+        last = end or (start + timedelta(days=1) if all_day else start)
+        if last < now:
             return None  # past events are left out, as in the other feeds
         if start > now + timedelta(days=s.horizon_days):
             return None
-        ext = _clean(get("id")) or stable_id("partner", s.slug, title, start.isoformat())
+        raw_id = get("id")
+        if isinstance(raw_id, bool):
+            self._err(f"row {n} ({title[:40]}): id must be text or a number, not true/false; skipped")
+            return None
+        if isinstance(raw_id, float) and raw_id.is_integer():
+            raw_id = int(raw_id)  # 7.0 and 7 are the same id
+        ext = _clean(raw_id) or stable_id("partner", s.slug, title, start.isoformat())
         if ext in seen:
             self._err(f"row {n} ({title[:40]}): id {ext[:40]!r} was already used by an earlier row; skipped")
             return None
@@ -310,6 +358,11 @@ class PartnerAdapter(BaseAdapter):
             self._err(f"row {n} ({title[:40]}): ticket link is not a web address; link left out")
             ticket = None
         description = _clean(get("description")) or ""
+        raw_lat, raw_lng = _clean(get("lat")), _clean(get("lng"))
+        lat, lng = _float(raw_lat, 90), _float(raw_lng, 180)
+        if (raw_lat and lat is None) or (raw_lng and lng is None):
+            self._err(f"row {n} ({title[:40]}): lat/lng are not a valid pair; coordinates left out")
+            lat = lng = None
         fields: dict[str, Any] = {
             "title": title,
             "start": start,
@@ -317,8 +370,8 @@ class PartnerAdapter(BaseAdapter):
             "all_day": all_day,
             "venue_name": venue,
             "address": address,
-            "lat": _float(_clean(get("lat"))),
-            "lng": _float(_clean(get("lng"))),
+            "lat": lat,
+            "lng": lng,
             "ticket_url": ticket,
             "organiser": _clean(get("organiser")),
             "price_text": _clean(get("price_text")),
@@ -349,7 +402,7 @@ class PartnerAdapter(BaseAdapter):
     # -- JSON
     def _from_json(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
         try:
-            data = json.loads(text)
+            data = json.loads(text.lstrip("﻿"))
         except json.JSONDecodeError as e:
             self._err(f"{url} is not valid JSON ({e.msg} at line {e.lineno}); nothing read")
             return []
@@ -379,15 +432,14 @@ class PartnerAdapter(BaseAdapter):
 
     # -- CSV
     def _from_csv(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
-        text = text.lstrip("﻿")
-        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        records = _csv_records(text.lstrip("﻿"))
         try:
-            header = next(reader)
+            header, bad = next(records)
         except StopIteration:
             self._err(f"{url} is empty; nothing read")
             return []
-        except csv.Error as e:
-            self._err(f"{url}: the header row is malformed ({e}); nothing read")
+        if header is None:
+            self._err(f"{url}: the header row is malformed ({bad}); nothing read")
             return []
         header = [h.strip() for h in header]
         for need in ("title", "start"):
@@ -398,14 +450,10 @@ class PartnerAdapter(BaseAdapter):
         items: list[RawItem] = []
         seen: set[str] = set()
         n = 0
-        while True:
-            try:
-                row = next(reader)
-            except StopIteration:
-                break
-            except csv.Error as e:
+        for row, bad in records:
+            if row is None:
                 n += 1
-                self._err(f"row {n}: malformed record ({e}); skipped")
+                self._err(f"row {n}: malformed record ({bad}); skipped")
                 continue
             if not any(c.strip() for c in row):
                 continue  # a blank line is not a row
@@ -435,7 +483,8 @@ class PartnerAdapter(BaseAdapter):
         good: list[str] = []
         block: list[str] | None = None
         n = 0
-        for line in re.split(r"\r\n|\n|\r", text):
+        seen: set[tuple[str, str]] = set()
+        for line in unfold(text):  # unfold first, as the shared parser does, so both agree where a VEVENT sits
             tag = line.strip().upper()
             if tag == "BEGIN:VEVENT":
                 if block is not None:
@@ -444,7 +493,7 @@ class PartnerAdapter(BaseAdapter):
                 block = [line]
             elif tag == "END:VEVENT" and block is not None:
                 block.append(line)
-                why = self._ical_problem(block, s)
+                why = self._ical_problem(block, s, seen)
                 if why:
                     self._err(f"row {n}: {why}; skipped")
                 else:
@@ -461,7 +510,7 @@ class PartnerAdapter(BaseAdapter):
         return items
 
     @staticmethod
-    def _ical_problem(block: list[str], s: PartnerSettings) -> str | None:
+    def _ical_problem(block: list[str], s: PartnerSettings, seen: set[tuple[str, str]]) -> str | None:
         try:
             _, events = parse_ics("BEGIN:VCALENDAR\r\n" + "\r\n".join(block) + "\r\nEND:VCALENDAR\r\n")
         except Exception:  # noqa: BLE001
@@ -477,6 +526,13 @@ class PartnerAdapter(BaseAdapter):
             return "no start time"
         if parse_dt(dtstart, s.tz)[0] is None:
             return f"cannot read the start time {dtstart.value[:30]!r}"
+        uid = first(ev, "UID")
+        if uid is not None and uid.value.strip():
+            rid = first(ev, "RECURRENCE-ID")  # an override of one date of a series shares its series' UID
+            key = (uid.value.strip(), rid.value.strip() if rid is not None else "")
+            if key in seen:
+                return f"id {key[0][:40]!r} was already used by an earlier row"
+            seen.add(key)
         return None
 
 

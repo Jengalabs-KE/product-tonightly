@@ -470,6 +470,28 @@ def test_a_vanished_place_is_sent_to_a_person_as_may_have_closed_and_nothing_is_
     assert first["place"] == "place-1"
 
 
+def test_the_mark_is_a_closure_the_console_can_publish():
+    """A venue_change / closure_permanent candidate: the console shows "Closed for good" with the sentence from
+    evidence.text, and publishing it closes the place. It is not a `place` candidate (publishing one of those
+    would fail, or make a second live copy of the place)."""
+    db = FakeDb(found=[("node/1003", "place-1", "Fixture Dance Club", ["overture"])])
+    refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r1", version="2026-12-08")
+    sql, params = next((s, p) for s, p in db.statements if s.startswith("INSERT INTO public.candidates"))
+    assert "'venue_change'" in sql and "'place'" not in sql
+    assert json.loads(params["fields"]) == {"place_id": "place-1", "type": "closure_permanent", "name": "Fixture Dance Club"}
+    evidence = json.loads(params["evidence"])
+    assert evidence["text"] == "Not in the new osm extract (2026-12-08). It may have closed."
+    assert params["place"] == "place-1" and params["src"] == "source-uuid"  # match_id is the place
+    waiting_sql = next(s for s, _ in db.statements if s.startswith("SELECT DISTINCT c.match_id"))
+    assert "c.kind = 'venue_change'" in waiting_sql and "closure_permanent" in waiting_sql
+
+
+def test_a_place_waiting_as_a_closure_is_not_marked_again():
+    db = FakeDb(found=[("node/1003", "place-1", "Fixture Dance Club", None)], waiting=["place-1"])
+    assert refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r2", version="v") == 0
+    assert not any(s.startswith("INSERT") for s, _ in db.statements)
+
+
 def test_a_place_already_waiting_is_not_sent_twice():
     db = FakeDb(found=[("node/1003", "place-1", "Fixture Dance Club", None)], waiting=["place-1"])
     assert refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r1", version="v") == 0

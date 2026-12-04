@@ -90,6 +90,81 @@ def test_a_place_already_waiting_is_not_marked_twice(src_con, db_conn):
         assert len(waiting_items(cur)) == 1
 
 
+STAFF = "00000000-0000-4000-8000-0000000b2301"
+
+
+def make_curator(conn):
+    """A made-up curator for the queue function (the same set-up the vendor-import tests use)."""
+    conn.execute("insert into auth.users (id, email) values (%s, 'pbp23s-curator@example.test') on conflict do nothing", (STAFF,))
+    conn.execute(
+        "insert into public.users (id, handle, first_name, city_id) "
+        "values (%s, 'test_pbp23s_curator', 'Test Curator', (select id from public.cities where slug = 'nairobi')) "
+        "on conflict do nothing", (STAFF,),
+    )
+    conn.execute("insert into public.staff_roles (user_id, role) values (%s, 'curator') on conflict do nothing", (STAFF,))
+    return STAFF
+
+
+def decide(conn, place, decision, reason=None):
+    item = conn.execute(
+        "select q.id from verification_queue q join candidates c on c.id = q.candidate_id "
+        "where c.match_id = %s and q.state <> 'decided'", (place,),
+    ).fetchone()[0]
+    return conn.execute(
+        "select private.admin_queue_decide(%s, %s, %s, null, null, %s)", (make_curator(conn), item, decision, reason)
+    ).fetchone()[0]
+
+
+def place_state(cur, place):
+    cur.execute("SELECT status, listing_status FROM places WHERE id = %s", (place,))
+    return cur.fetchone()
+
+
+def test_the_mark_is_a_closure_candidate_a_person_can_act_on(src_con, db_conn):
+    load_old_extracts(src_con, db_conn)
+    with db_conn.cursor() as cur:
+        club = place_id(cur, "osm", "node/1003")
+        refresh.mark_may_have_closed(db_conn, "osm", ["node/1003"], run_id="run-1", version="2026-12-08")
+        cur.execute("SELECT c.kind, c.fields, c.evidence ->> 'text', c.match_id::text FROM candidates c "
+                    "WHERE c.evidence ->> 'kind' = 'may_have_closed'")
+        kind, fields, text, match_id = cur.fetchone()
+        assert kind == "venue_change" and match_id == club
+        assert fields["place_id"] == club and fields["type"] == "closure_permanent" and fields["name"]
+        assert "may have closed" in text
+
+
+def test_publishing_the_mark_closes_the_place_and_makes_no_second_place(src_con, db_conn):
+    load_old_extracts(src_con, db_conn)
+    with db_conn.cursor() as cur:
+        club = place_id(cur, "osm", "node/1003")
+        refresh.mark_may_have_closed(db_conn, "osm", ["node/1003"], run_id="run-1", version="2026-12-08")
+        cur.execute("SELECT count(*) FROM places")
+        places_before = cur.fetchone()[0]
+        assert place_state(cur, club)[0] != "closed_permanently"
+
+        result = decide(db_conn, club, "publish")
+        assert result["decision"] == "publish" and result["record"]["table"] == "venue_changes"
+        assert place_state(cur, club)[0] == "closed_permanently"
+        cur.execute("SELECT count(*) FROM places")
+        assert cur.fetchone()[0] == places_before  # no second copy of the place
+        cur.execute("SELECT type FROM venue_changes WHERE place_id = %s", (club,))
+        assert cur.fetchall() == [("closure_permanent",)]
+
+
+def test_rejecting_the_mark_leaves_the_place_as_it_was(src_con, db_conn):
+    load_old_extracts(src_con, db_conn)
+    with db_conn.cursor() as cur:
+        club = place_id(cur, "osm", "node/1003")
+        refresh.mark_may_have_closed(db_conn, "osm", ["node/1003"], run_id="run-1", version="2026-12-08")
+        before = place_state(cur, club)
+        decide(db_conn, club, "reject", "Still open: the owner confirmed")
+        assert place_state(cur, club) == before
+        cur.execute("SELECT count(*) FROM venue_changes WHERE place_id = %s", (club,))
+        assert cur.fetchone()[0] == 0
+        # Decided, so a later run may send it again if it is still missing.
+        assert refresh.mark_may_have_closed(db_conn, "osm", ["node/1003"], run_id="run-2", version="v2") == 1
+
+
 def test_a_timetable_run_on_an_old_and_a_new_extract_marks_the_vanished_place(db_conn, tmp_path):
     def run(osm_input, **kwargs):
         pullers = refresh.make_pullers(NAIROBI, tmp_path, osm_input=str(osm_input), overture_input=str(OVERTURE_OLD))

@@ -292,13 +292,14 @@ WHERE s.source = %(source)s AND s.source_id = ANY(%(ids)s)
 ALREADY_WAITING = """
 SELECT DISTINCT c.match_id::text
 FROM public.candidates c JOIN public.verification_queue q ON q.candidate_id = c.id
-WHERE c.kind = 'place' AND c.evidence ->> 'kind' = 'may_have_closed'
+WHERE c.kind = 'venue_change' AND c.fields ->> 'type' = 'closure_permanent'
+  AND c.evidence ->> 'kind' = 'may_have_closed'
   AND c.match_id = ANY(%(places)s::uuid[]) AND q.state <> 'decided'
 """
 
 INSERT_MARK_CANDIDATE = """
 INSERT INTO public.candidates (kind, fields, evidence, source_id, match_id, decision)
-VALUES ('place', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s, %(place)s::uuid, 'queued')
+VALUES ('venue_change', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s, %(place)s::uuid, 'queued')
 RETURNING id
 """
 
@@ -329,14 +330,17 @@ def mark_may_have_closed(conn: Any, source: str, vanished: Sequence[str], *, run
         for source_id, place_id, name, others in found:
             if place_id in waiting:
                 continue
+            sentence = f"Not in the new {source} extract ({version}). It may have closed."
             evidence = {
                 "kind": "may_have_closed",
-                "note": f"Not in the new {source} extract ({version}). It may have closed.",
+                "text": sentence,  # the console reads evidence.text
+                "note": sentence,
                 "source": source, "source_id": source_id, "version": version, "run_id": run_id,
                 "other_sources": others or [],
             }
             cur.execute(INSERT_MARK_CANDIDATE, {
-                "fields": json.dumps({"name": name}), "evidence": json.dumps(evidence),
+                "fields": json.dumps({"place_id": place_id, "type": "closure_permanent", "name": name}),
+                "evidence": json.dumps(evidence),
                 "src": src_id, "place": place_id,
             })
             cur.execute(INSERT_MARK_QUEUE, {"cand": cur.fetchone()[0], "days": REVIEW_DAYS})

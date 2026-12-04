@@ -59,9 +59,19 @@ whole suite, and the never-run `plans-cant` contract test passes.
 ## (c) oracle/pbp96m
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 9e727f4b | `VENDOR_DB=tonightly_b27_pdbgate12 bash services/vendor-import/bin/test-db.sh` | pass | built from 60 migrations |
+| 9e727f4b | same, with `pgtap`: `pbp96_tracking_plan_test.sql` (first run ever) | pass | 87 ok, 0 not ok, 0 errors |
+| 9e727f4b | same run: `g3_pilot_events_test.sql` | pass | 71 ok, 0 not ok, 0 errors |
+| 9e727f4b | same run: `b32_warehouse_test.sql` | pass | 96 ok, 0 not ok, 0 errors |
+| 9e727f4b | same run: the other 25 `supabase/tests/*_test.sql` files (001_coverage 1498 ok) | pass | all 0 not ok, 0 errors (script exit 0) |
+| 9e727f4b | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 60 migrations |
 
-Notes:
-Summary:
+Notes: no failures. No apps/api test changed, so no vitest run. The branch is older than main (60 migrations, no
+`pex_activities_test.sql`); main's newer migrations were not part of this run, so the gate says nothing about the
+merged result's ordering. `pbp96_tracking_plan_test.sql` uses `no_plan()`; 87 is the count of `ok` lines. Ran 18:23
+to 18:25 EAT. Branch tip moved to 372b077c since the brief, by review notes only.
+Summary: safe to merge on this gate: the new migration builds and its pgTAP file passes, with g3 and b32 and the whole
+suite green.
 
 ## (d) oracle/pui41
 | commit SHA | command | pass/fail | counts |

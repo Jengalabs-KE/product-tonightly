@@ -47,10 +47,13 @@ describe("runTrendingHourly: guards", () => {
     expect(stored.queue.some((q) => q.jumpHeld)).toBe(false);
   });
 
-  it("holds nothing when the earlier scores are all 0", async () => {
-    const { db, stored } = fakeDb({ ...base, observations, scoresDayBefore: { "place:jumper": 0, "place:steady": 0 } });
-    await runTrendingHourly(db, HOUR);
-    expect(stored.lists.some((l) => l.jumpHeld)).toBe(false);
+  it("holds a burst on an item whose earlier score is 0 or missing", async () => {
+    const zero = fakeDb({ ...base, observations, scoresDayBefore: { "place:jumper": 0, "place:steady": 0 } });
+    await runTrendingHourly(zero.db, HOUR);
+    expect(zero.stored.lists.filter((l) => l.jumpHeld).map((l) => l.id).sort()).toEqual(["jumper", "steady"]);
+    const missing = fakeDb({ ...base, observations, scoresDayBefore: { "place:steady": 1 } });
+    await runTrendingHourly(missing.db, HOUR);
+    expect(missing.stored.lists.filter((l) => l.jumpHeld).map((l) => l.id)).toContain("jumper");
   });
 
   it("marks only the item that jumped ten times or more", async () => {
@@ -71,7 +74,7 @@ describe("runTrendingHourly: guards", () => {
     const first = fakeDb({ ...base, observations });
     await runTrendingHourly(first.db, HOUR);
     const score = first.stored.lists[0]!.score;
-    const { db, stored } = fakeDb({ ...base, observations, scoresDayBefore: { "place:jumper": score / 3 }, jumpFactor: 3 });
+    const { db, stored } = fakeDb({ ...base, observations, scoresDayBefore: { "place:jumper": score / 3, "place:steady": score / 2.9 }, jumpFactor: 3 });
     await runTrendingHourly(db, HOUR);
     expect(stored.lists.filter((l) => l.jumpHeld).map((l) => l.id)).toEqual(["jumper"]);
   });

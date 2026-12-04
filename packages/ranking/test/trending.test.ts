@@ -364,12 +364,17 @@ describe("jump hold: a ten-times jump waits for a person", () => {
     expect(jumpHeld(29, 10, 3)).toBe(false);
   });
 
-  it("with no earlier score above 0, nothing is held", () => {
-    expect(jumpHeld(500, 0)).toBe(false);
-    expect(jumpHeld(500, -1)).toBe(false);
-    expect(jumpHeld(500, null)).toBe(false);
-    expect(jumpHeld(500, undefined)).toBe(false);
-    expect(jumpHeld(500, Number.NaN)).toBe(false);
+  it("with no earlier score above 0, a burst is a jump from nothing and is held", () => {
+    expect(jumpHeld(500, 0)).toBe(true);
+    expect(jumpHeld(500, -1)).toBe(true);
+    expect(jumpHeld(500, null)).toBe(true);
+    expect(jumpHeld(500, undefined)).toBe(true);
+    expect(jumpHeld(500, Number.NaN)).toBe(true);
+  });
+
+  it("a score of 0 or not a number is never held", () => {
+    expect(jumpHeld(0, 0)).toBe(false);
+    expect(jumpHeld(Number.NaN, 5)).toBe(false);
   });
 
   const lists = scoreTrending(
@@ -383,14 +388,18 @@ describe("jump hold: a ten-times jump waits for a person", () => {
     expect([...held]).toEqual(["place:jumper"]);
   });
 
-  it("with no 24-hour-old scores nothing is held", () => {
+  it("with no 24-hour data at all (input absent) nothing is held", () => {
     expect(holdJumps(lists, undefined).size).toBe(0);
-    expect(holdJumps(lists, new Map()).size).toBe(0);
-    expect(holdJumps(lists, new Map([["place:jumper", 0]])).size).toBe(0);
+  });
+
+  it("an item missing from the 24-hour scores, or at 0, is held as a jump from nothing", () => {
+    expect([...holdJumps(lists, new Map([["place:steady", score / 2]]))]).toEqual(["place:jumper"]);
+    expect([...holdJumps(lists, new Map([["place:jumper", 0], ["place:steady", score / 2]]))]).toEqual(["place:jumper"]);
+    expect(holdJumps(lists, new Map()).size).toBe(2);
   });
 
   it("a held item cannot auto-publish even with the rule on", () => {
-    const held = holdJumps(lists, new Map([["place:jumper", score / 10]]));
+    const held = holdJumps(lists, new Map([["place:jumper", score / 10], ["place:steady", score / 2]]));
     const it = lists[0]!.items.find((i) => i.id === "jumper")!;
     expect(autoPublishAllowed(it.score, 1, held.has("place:jumper"))).toBe(false);
     expect(autoPublishAllowed(it.score, 1, held.has("place:steady"))).toBe(true);

@@ -252,6 +252,88 @@ describe("someone who is not the organiser leaves", () => {
   });
 });
 
+const openTimers = (planId: string) => env.admin.sql<{ kind: string; expectedVersion: number | null }[]>`
+  select kind, expected_version from public.job_timers
+   where target_id = ${planId} and fired_at is null and kind in ('plan_deadline', 'plan_lock_confirm') order by kind`;
+
+describe("the co-organiser leaves with open timers", () => {
+  it("the open deadline timers follow the plan's new version, and the plan still locks at its deadline", async () => {
+    const { org, friends, plan, places } = await planWith(2);
+    await makeCoOrganiser(plan.id, friends[0]!.userId);
+    const before = await planRow(plan.id);
+    expect((await openTimers(plan.id)).map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+
+    await leave(friends[0]!, plan.id);
+    const after = await planRow(plan.id);
+    expect(after.stateVersion).toBeGreaterThan(before.stateVersion);
+    const timers = await openTimers(plan.id);
+    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    for (const t of timers) expect(t.expectedVersion).toBe(after.stateVersion);
+
+    // One vote in, the deadline passes, then the confirm timer: the plan locks (a stale timer would not).
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const pitch = pitches.find((p) => p.placeId === places[1]!)!.id;
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: pitch }, body: { value: "in" } });
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute',
+                          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${plan.id} and kind = 'plan_deadline' and fired_at is null`;
+    await env.worker.tick();
+    await env.admin.sql`update public.plans set deadline = now() - interval '16 minutes' where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${plan.id} and kind = 'plan_lock_confirm' and fired_at is null`;
+    await env.worker.tick();
+    expect((await planRow(plan.id)).status).toBe("locked");
+  });
+
+  it("a timer that was already stale before the leave stays stale", async () => {
+    const { friends, plan } = await planWith(2);
+    await makeCoOrganiser(plan.id, friends[0]!.userId);
+    const { stateVersion } = await planRow(plan.id);
+    await env.admin.sql`update public.job_timers set expected_version = ${stateVersion - 1}
+                         where target_id = ${plan.id} and fired_at is null and kind = 'plan_lock_confirm'`;
+    await leave(friends[0]!, plan.id);
+    const after = await planRow(plan.id);
+    const timers = await openTimers(plan.id);
+    expect(timers.find((t) => t.kind === "plan_lock_confirm")!.expectedVersion).toBe(stateVersion - 1);
+    expect(timers.find((t) => t.kind === "plan_deadline")!.expectedVersion).toBe(after.stateVersion);
+  });
+});
+
+describe("standing approvals stop when the role changes hands", () => {
+  /** A held table on the plan, and a standing approval on it by `who` (made-up details). */
+  async function standing(planId: string, who: string, action: "hold_release" | "booking_cancel_on_swap") {
+    const placeId = (await seedPlaces(env, 1))[0]!;
+    const slot = new Date(Date.now() + 26 * 3600_000);
+    slot.setSeconds(0, 0);
+    const code = `TNL-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    const [b] = await env.admin.sql<{ id: string }[]>`
+      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, table_name, code, intent, confirm_by)
+      values (${planId}, ${placeId}, ${who}, 1, 'whatsapp', 'held', ${slot}, 4, 'Zuri', ${code}, 'hold', ${new Date(slot.getTime() - 4 * 3600_000)})
+      returning id`;
+    const details = { place_id: placeId, slot: slot.toISOString() };
+    const [a] = await env.admin.sql<{ id: string }[]>`
+      insert into public.user_approvals (user_id, action, target_table, target_id, details, expires_at)
+      values (${who}, ${action}, 'bookings', ${b!.id}, ${env.admin.sql.json(details as never)}, ${new Date(Date.now() + 20 * 60_000)})
+      returning id`;
+    return a!.id;
+  }
+  const stopped = async (id: string) =>
+    (await env.admin.sql<{ stoppedAt: Date | null }[]>`select stopped_at from public.user_approvals where id = ${id}`)[0]!.stoppedAt !== null;
+
+  it("the leaving organiser's and the promoted co-organiser's standing approvals stop", async () => {
+    const { org, friends, plan } = await planWith(2);
+    await makeCoOrganiser(plan.id, friends[1]!.userId);
+    const orgApproval = await standing(plan.id, org.userId, "hold_release");
+    const coApproval = await standing(plan.id, friends[1]!.userId, "booking_cancel_on_swap");
+    expect(await stopped(orgApproval)).toBe(false);
+    expect(await stopped(coApproval)).toBe(false);
+
+    await leave(org, plan.id);
+    expect((await planRow(plan.id)).organiserId).toBe(friends[1]!.userId);
+    expect(await stopped(orgApproval)).toBe(true);
+    expect(await stopped(coApproval)).toBe(true);
+  });
+});
+
 describe('"Leave the first plan?" by an organiser', () => {
   it("hands over to the co-organiser, by the same rule as Can't make it", async () => {
     const { org, friends, plan } = await planWith(3);

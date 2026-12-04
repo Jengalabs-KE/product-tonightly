@@ -120,6 +120,15 @@ export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string):
   }
   // The organiser left: the co-organiser takes over, else the member who joined first (plans/handover.ts).
   if (row.organiserId === leaverId) await handOverOrganiser(tx, row, leaverId);
+  // The database bumps the version when a co-organiser leaves. The Plan's open timers are for the same Plan,
+  // so they follow it (a stale deadline timer would never lock it). A timer already stale before the leave
+  // (version below the one read under the lock) stays stale.
+  const [now] = await tx<{ stateVersion: number }[]>`select state_version from public.plans where id = ${row.id}`;
+  if (now && now.stateVersion !== row.stateVersion) {
+    await tx`update public.job_timers set expected_version = ${now.stateVersion}, updated_at = now()
+              where target_id = ${row.id} and fired_at is null and expected_version is not null
+                and expected_version <> ${now.stateVersion} and expected_version >= ${row.stateVersion}`;
+  }
   if (isOpen(row.status)) await enqueue(tx, "plan.check_lock", { planId: row.id }, { dedupeKey: `plan.check_lock:${row.id}`, priority: 1 });
 }
 

@@ -22,14 +22,15 @@ import { CREW_ID, OTIENO, PLACES, WANJIRU } from "../../../plan/__tests__/fakePl
 import { planHarness } from "../../../plan/__tests__/harness";
 import { addDays, dayOf, isoAt } from "../../../plan/logic/time";
 import type { AskRequest, AskStreamEvent } from "../../model/contract";
+import { liveTilly } from "../../model/liveTilly";
 import type { TillyPort } from "../../model/port";
-import { askFor, contextFor, GENERAL_PROMPTS, promptsFor, type TillyContext } from "../context";
+import { askFor, contextFor, GENERAL_PROMPTS, promptsFor, SUBJECT_REACHES_TILLY, visibleContext, type TillyContext } from "../context";
 
 process.env.EXPO_PUBLIC_TILLY_FAST = "1";
 process.env.EXPO_PUBLIC_TILLY = "fixture";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
-const hold = vi.hoisted(() => ({ port: null as null | TillyPort, ask: null as null | ReturnType<typeof vi.fn> }));
+const hold = vi.hoisted(() => ({ port: null as null | TillyPort, ask: null as null | ReturnType<typeof vi.fn>, recorderAvailable: true }));
 
 vi.mock("expo-router", async () => {
   const React = await import("react");
@@ -44,6 +45,9 @@ vi.mock("expo-router", async () => {
     Stack: Object.assign(() => null, { Screen: () => null }),
   };
 });
+vi.mock("../../voice/recorder", () => ({
+  useRecorder: () => ({ available: hold.recorderAvailable, requestPermission: async () => false, start: async () => undefined, stop: async () => null, cancel: async () => undefined, discard: () => undefined }),
+}));
 vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
 vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getContactsAsync: vi.fn(async () => ({ data: [] })), Fields: { PhoneNumbers: "phoneNumbers" } }));
@@ -153,6 +157,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   env.params = {};
   env.net = { isConnected: true, isInternetReachable: true };
+  hold.recorderAvailable = true;
   saveStore.reset();
   useFixturePort();
 });
@@ -167,17 +172,14 @@ afterEach(() => {
 const button = () => screen.getByRole("button", { name: "Ask Tilly" });
 const openSheet = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Ask Tilly" }));
-  return screen.findByTestId("tilly-context");
+  return screen.findByTestId("tilly-tray");
 };
 const trayPrompts = () => within(screen.getByTestId("tilly-tray")).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
-const chipText = () => screen.getByTestId("tilly-context").textContent;
+const noChip = () => expect(screen.queryByTestId("tilly-context")).toBeNull();
 const sentTo = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.map((c) => c[0] as AskRequest & { subject?: unknown });
 
 const EXPLORE = [...GENERAL_PROMPTS];
-const PLACE_SET = ["Is it good for a group of 6?", "What's near it for after?", "Book for Friday 20:00"];
-const EVENT_SET = ["Who else is going?", "Something before it nearby", "Is it still on?"];
 const PLAN_SET = ["Pick for us", "Somewhere cheaper", "Closer to Kilimani"];
-const TALK_SET = ["Why is this busy?", "Is it worth the queue?", "Book before it fills"];
 
 async function seedPlan(h: Awaited<ReturnType<typeof planHarness>>) {
   const day = addDays(dayOf(new Date()), 7);
@@ -210,8 +212,8 @@ describe("opens from each screen", () => {
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
     await openSheet();
-    expect(chipText()).toContain(`About ${p.name}`);
-    expect(trayPrompts()).toEqual(PLACE_SET);
+    noChip();
+    expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
 
@@ -222,8 +224,8 @@ describe("opens from each screen", () => {
     render(s.wrap(<EventScreen />));
     await screen.findAllByText(e.title);
     await openSheet();
-    expect(chipText()).toContain(`About ${e.title}`);
-    expect(trayPrompts()).toEqual(EVENT_SET);
+    noChip();
+    expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
 
@@ -234,7 +236,7 @@ describe("opens from each screen", () => {
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("feed-item-0");
     await openSheet();
-    expect(chipText()).toContain(`About ${c.title}`);
+    noChip();
     expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
@@ -244,8 +246,8 @@ describe("opens from each screen", () => {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("talk", { name: "Sunset Deck", id: "5c0ffee0-0000-4000-8000-000000000001" })} />));
     await openSheet();
-    expect(chipText()).toContain("About Sunset Deck");
-    expect(trayPrompts()).toEqual(TALK_SET);
+    noChip();
+    expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
 
@@ -255,9 +257,8 @@ describe("opens from each screen", () => {
     env.params = { planId };
     render(h.wrap(<PlanScreen />));
     await openSheet();
-    expect(chipText()).toMatch(/^About .+/);
-    expect(chipText()).toContain("Dinner");
-    expect(trayPrompts()).toEqual(PLAN_SET);
+    noChip();
+    expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
 
@@ -267,7 +268,7 @@ describe("opens from each screen", () => {
     env.params = { planId };
     render(h.wrap(<PlanMembersScreen />));
     await openSheet();
-    expect(chipText()).toContain("About your crew");
+    noChip();
     expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
@@ -276,7 +277,7 @@ describe("opens from each screen", () => {
     const h = await planHarness();
     render(h.wrap(<ActivityScreen />));
     await openSheet();
-    expect(chipText()).toContain("About your Activity");
+    noChip();
     expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
@@ -287,7 +288,7 @@ describe("opens from each screen", () => {
     fireEvent.click(await screen.findByTestId("send-request"));
     await screen.findByTestId("preview-links");
     await openSheet();
-    expect(chipText()).toContain(`About your booking at ${PLACES[0]!.name}`);
+    noChip();
     expect(trayPrompts()).toEqual(EXPLORE);
     expect(hold.ask).not.toHaveBeenCalled();
   });
@@ -299,41 +300,43 @@ describe("prompt sends the Ask", () => {
   const PLACE_ID = "5c0ffee0-0000-4000-8000-0000000000a1";
   const PLAN_ID = "5c0ffee0-0000-4000-8000-0000000000b2";
 
-  it("a place prompt sends its words with the place's kind and id, and Tilly answers inside the sheet", async () => {
+  it("a place prompt is a general prompt with no subject, and Tilly answers inside the sheet", async () => {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
     await openSheet();
-    fireEvent.click(screen.getByRole("button", { name: "Is it good for a group of 6?" }));
+    fireEvent.click(screen.getByRole("button", { name: "What's on now near me" }));
     await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
     const req = sentTo(hold.ask!)[0]!;
-    expect(req).toMatchObject({ text: "Is it good for a group of 6?", mode: "text", channel: "app", subject: { kind: "place", id: PLACE_ID } });
+    expect(req).toMatchObject({ text: "What's on now near me", mode: "text", channel: "app" });
+    expect("subject" in req).toBe(false);
     expect(typeof req.conversationId).toBe("string");
-    // Only the prompt's words, the kind and the id: not the place's name, nothing about the person.
     expect(JSON.stringify(req)).not.toContain("Lantern");
     // The answer is drawn inside the sheet, not on a new page.
     const answers = await screen.findByTestId("tilly-answers");
     await within(answers).findByTestId("turn-done");
     expect(router.push).not.toHaveBeenCalled();
-    expect(screen.getByTestId("tilly-asked").textContent).toBe("Is it good for a group of 6?");
+    expect(screen.getByTestId("tilly-asked").textContent).toBe("What's on now near me");
   });
 
-  it("a plan prompt sends the plan's kind and id", async () => {
+  it("a plan prompt is general too: no subject, no 'Pick for us'", async () => {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("plan", { name: "Friday dinner", id: PLAN_ID })} />));
     await openSheet();
-    fireEvent.click(screen.getByRole("button", { name: "Pick for us" }));
+    expect(screen.queryByRole("button", { name: "Pick for us" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Date idea under 3,000" }));
     await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
-    expect(sentTo(hold.ask!)[0]).toMatchObject({ text: "Pick for us", subject: { kind: "plan", id: PLAN_ID } });
+    expect("subject" in sentTo(hold.ask!)[0]!).toBe(false);
   });
 
-  it("a typed message sends the same way, with the subject", async () => {
+  it("a typed message sends the words only", async () => {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("event", { name: "Rooftop Jazz", id: PLACE_ID })} />));
     await openSheet();
     fireEvent.change(screen.getByRole("textbox", { name: "Ask Tilly" }), { target: { value: "Is there parking?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
-    expect(sentTo(hold.ask!)[0]).toMatchObject({ text: "Is there parking?", subject: { kind: "event", id: PLACE_ID } });
+    expect(sentTo(hold.ask!)[0]).toMatchObject({ text: "Is there parking?" });
+    expect("subject" in sentTo(hold.ask!)[0]!).toBe(false);
     // The field is emptied once sent.
     expect((screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement).value).toBe("");
   });
@@ -380,7 +383,7 @@ describe("prompt sends the Ask", () => {
 
 describe("states", () => {
   const PLACE_ID = "5c0ffee0-0000-4000-8000-0000000000a1";
-  const tapFirst = () => fireEvent.click(screen.getByRole("button", { name: "Is it good for a group of 6?" }));
+  const tapFirst = () => fireEvent.click(screen.getByRole("button", { name: "What's on now near me" }));
   async function openOnPlace() {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
@@ -435,7 +438,7 @@ describe("states", () => {
     expect(state.textContent).not.toContain("boom");
     fireEvent.click(within(state).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(sentTo(spy)[1]!.text).toBe("Is it good for a group of 6?");
+    expect(sentTo(spy)[1]!.text).toBe("What's on now near me");
   });
 
   it("an Ask that ends with no answer is an error too", async () => {
@@ -447,15 +450,18 @@ describe("states", () => {
 
   it("offline: says You're offline, hides the suggestions, and sends nothing", async () => {
     env.net = { isConnected: false, isInternetReachable: false };
-    await openOnPlace();
+    const s = await hostSetup();
+    render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask Tilly" }));
+    await screen.findByRole("textbox", { name: "Ask Tilly" });
     expect(screen.getByTestId("tilly-answers").textContent).toContain("You're offline");
     expect(screen.queryByTestId("tilly-tray")).toBeNull();
-    fireEvent.change(screen.getByRole("textbox", { name: "Ask Tilly" }), { target: { value: "Is it good for a group of 6?" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask Tilly" }), { target: { value: "Rooftops in Westlands" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await act(async () => new Promise((r) => setTimeout(r, 30)));
     expect(hold.ask).not.toHaveBeenCalled();
     // The words stay in the field, so nothing is lost; no turn, no answer.
-    expect((screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement).value).toBe("Is it good for a group of 6?");
+    expect((screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement).value).toBe("Rooftops in Westlands");
     expect(screen.queryByTestId("turn-done")).toBeNull();
   });
 
@@ -470,16 +476,16 @@ describe("states", () => {
 
 /* ---------------- 4. clear context ---------------- */
 
-describe("clear context", () => {
+describe("no chip while the subject cannot reach Tilly", () => {
   const PLACE_ID = "5c0ffee0-0000-4000-8000-0000000000a1";
 
-  it("× on the chip clears it, shows the general set, and the next Ask carries no subject", async () => {
+  it("the switch is off, so there is no chip and no ×, the general set shows, and no Ask carries a subject", async () => {
+    expect(SUBJECT_REACHES_TILLY).toBe(false);
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
     await openSheet();
-    expect(trayPrompts()).toEqual(PLACE_SET);
-    fireEvent.click(screen.getByRole("button", { name: "Ask about anything instead" }));
-    expect(screen.queryByTestId("tilly-context")).toBeNull();
+    noChip();
+    expect(screen.queryByRole("button", { name: "Ask about anything instead" })).toBeNull();
     expect(trayPrompts()).toEqual(EXPLORE);
     fireEvent.click(screen.getByRole("button", { name: "What's on now near me" }));
     await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
@@ -493,15 +499,14 @@ describe("clear context", () => {
     expect("subject" in sentTo(hold.ask!)[1]!).toBe(false);
   });
 
-  it("closing and opening the sheet again brings the chip back", async () => {
+  it("closing and opening the sheet again still shows no chip", async () => {
     const s = await hostSetup();
     render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
     await openSheet();
-    fireEvent.click(screen.getByRole("button", { name: "Ask about anything instead" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
-    await waitFor(() => expect(screen.queryByTestId("tilly-context")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("tilly-tray")).toBeNull());
     await openSheet();
-    expect(chipText()).toContain("About Lantern House");
+    noChip();
   });
 });
 
@@ -514,7 +519,7 @@ describe("focus", () => {
     const opener = button();
     await openSheet();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
-    await waitFor(() => expect(screen.queryByTestId("tilly-context")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("tilly-tray")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
@@ -620,11 +625,71 @@ describe("kit only", () => {
   });
 });
 
+/* ---------------- 8b. what goes on the wire ---------------- */
+
+describe("the wire body of an Ask from the sheet", () => {
+  const ID = "5c0ffee0-0000-4000-8000-0000000000a1";
+  const contexts: [string, TillyContext][] = [
+    ["place", contextFor("place", { name: "Lantern House", id: ID })],
+    ["event", contextFor("event", { name: "Rooftop Jazz", id: ID })],
+    ["plan", contextFor("plan", { name: "Friday dinner", id: ID })],
+    ["talk", contextFor("talk", { name: "Sunset Deck", id: ID })],
+    ["collection", contextFor("collection", { name: "Best brunch", id: ID })],
+    ["tracker", contextFor("tracker", { name: "Lantern House", id: ID })],
+  ];
+
+  it.each(contexts)("%s: every prompt shown goes out as a sentence that stands alone, in a body with no subject", async (_name, ctx) => {
+    const posted: Record<string, unknown>[] = [];
+    const stub = (async (_url: string, init?: RequestInit) => {
+      posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response("", { status: 200 });
+    }) as unknown as typeof fetch;
+    hold.port = liveTilly({ baseUrl: "https://api.test", getToken: async () => null, deviceId: "d", fetch: stub });
+    const s = await hostSetup();
+    render(s.wrap(<Host context={ctx} />));
+    await openSheet();
+    const shown = trayPrompts();
+    expect(shown).toHaveLength(3);
+    // No prompt leans on a subject Tilly was never told about.
+    for (const p of shown) expect(p, p!).not.toMatch(/\b(it|this|that|here)\b/i);
+    fireEvent.click(screen.getByRole("button", { name: shown[0]! }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    const body = posted[0]!;
+    expect(body.text).toBe(shown[0]);
+    // The body is built from named fields: this is the whole of what Tilly gets.
+    expect(Object.keys(body).sort()).toEqual(["channel", "conversationId", "mode", "text"]);
+    expect(JSON.stringify(body)).not.toMatch(/subject|Lantern|Rooftop|Sunset|Friday dinner|Best brunch/);
+  });
+});
+
+/* ---------------- 8c. the mic ---------------- */
+
+describe("the mic", () => {
+  it("shows when the device can record", async () => {
+    hold.recorderAvailable = true;
+    const s = await hostSetup();
+    render(s.wrap(<Host context={contextFor("activity")} />));
+    await openSheet();
+    expect(screen.getByTestId("tilly-mic")).toBeTruthy();
+  });
+
+  it("is absent when the device cannot record", async () => {
+    hold.recorderAvailable = false;
+    const s = await hostSetup();
+    render(s.wrap(<Host context={contextFor("activity")} />));
+    await openSheet();
+    expect(screen.queryByTestId("tilly-mic")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask by voice" })).toBeNull();
+  });
+});
+
 /* ---------------- 9. the same set from the rules ---------------- */
 
 describe("the rules the sheet uses", () => {
   it("promptsFor and askFor are the ones the sheet sends", () => {
+    // The per-screen rules stay (the switch is off); the sheet just does not use them yet.
     expect(promptsFor(contextFor("plan"))).toEqual(PLAN_SET);
     expect(askFor(contextFor("plan", { id: "x" }), "Pick for us").subject).toEqual({ kind: "plan", id: "x" });
+    expect(promptsFor(visibleContext(contextFor("plan", { id: "x" })))).toEqual(EXPLORE);
   });
 });

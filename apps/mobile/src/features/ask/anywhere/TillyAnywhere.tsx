@@ -17,7 +17,8 @@ import { failureOf } from "../model/errors";
 import { uuid } from "../model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "../model/thread";
 import { useTilly } from "../model/useTilly";
-import { askFor, promptsFor, type TillyContext } from "./context";
+import { askFor, promptsFor, visibleContext, type TillyContext } from "./context";
+import { useRecorder } from "../voice/recorder";
 
 /** The words the sheet says itself (the Ask feature's turns keep their own). */
 export const WORDS = {
@@ -68,6 +69,8 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   const api = useApi();
   const session = useSession();
   const tilly = useTilly();
+  // The mic shows only on a device that can record (decision 29); the kit hides it for "unavailable".
+  const recorder = useRecorder();
   const offline = useOffline();
   const offlineRef = useRef(offline);
   useEffect(() => {
@@ -75,7 +78,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   }, [offline]);
 
   /** The chip. Its "×" clears it: Tilly then answers as "ask about anything", with no subject. */
-  const [ctx, setCtx] = useState<TillyContext | null>(context);
+  const [ctx, setCtx] = useState<TillyContext | null>(() => visibleContext(context));
   const [text, setText] = useState("");
   const [thread, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
   // The Ask reads the latest chip and turns from these, so a tap never sees a stale one.
@@ -200,7 +203,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
           setText("");
           void ask(t, { followUp: turns.length > 0 });
         }}
-        voice="available"
+        voice={recorder.available ? "available" : "unavailable"}
         onMic={() => leave("/ask?voice=1")}
         onPhoto={() => leave("/ask?poster=1")}
       >

@@ -1,8 +1,9 @@
 # Tilly anywhere (UI plan row pui10)
 
 Tilly is one tap away from every screen that has no Tilly bar. A Tilly button sits top right in the
-nav bar. It opens the kit's Tilly sheet with a chip for what you are looking at ("About Lantern House")
-and three questions made for that screen. Tap one, or type, and the answer shows inside the sheet.
+nav bar. It opens the kit's Tilly sheet with three general questions. (When the subject can reach Tilly,
+it also shows a chip such as "About Lantern House" and questions made for that screen: see the switch below.)
+Tap one, or type, and the answer shows inside the sheet.
 
 Today and Explore keep their Tilly bar and have no button.
 
@@ -34,10 +35,20 @@ Today and Explore keep their Tilly bar and have no button.
   keeps the microphone consent and the poster flow. A pasted link is only passed on, never fetched.
 - Closing the sheet puts focus back on the button.
 
+## The switch (`SUBJECT_REACHES_TILLY` in `context.ts`)
+
+The Ask contract has no `subject` field, and `liveTilly` builds the POST /ask body from named fields, so a
+subject never reaches Tilly. Until it does, the switch is **off**: the sheet shows no chip and only the
+general prompts (none says "it" or "this"). The per-screen rules above stay, with their tests. `visibleContext`
+is the one place the switch is read. The mic shows only when `useRecorder().available` is true.
+
+Follow-up that turns it on: add `subject?: { kind, id }` to `AskRequest`; send it from `liveTilly`; make the
+Ask route accept and use it (`apps/api/src/modules/ask/contract.ts` `AskBody` is strict) and narrow its search;
+then set the switch to `true`.
+
 ## Not done here
 
-- The Ask contract has no `subject` field yet. The sheet sends it; the fixture and live ports ignore
-  it until the route accepts it.
+- The shots in the build hand-over show the chip and per-screen prompts. They are out of date and not retaken.
 - The kit's sheet has one height (medium) and a composer that cannot be switched off, so "pull the sheet
   up for the full chat" and a disabled composer need a kit change. Offline is handled in the sheet.
 

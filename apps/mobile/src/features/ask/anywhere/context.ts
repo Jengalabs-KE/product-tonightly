@@ -74,6 +74,18 @@ export function promptsFor(context: Pick<TillyContext, "screen"> | null | undefi
   return (context ? PROMPTS[context.screen] : undefined) ?? GENERAL_PROMPTS;
 }
 
+/**
+ * THE SWITCH. Off while `AskRequest` has no `subject` field: `liveTilly` builds the POST /ask body from named
+ * fields, so a subject never reaches Tilly. With it off the sheet shows no chip and only the general prompts,
+ * so nothing on screen claims Tilly knows what you are looking at. The contract follow-up turns it on (README).
+ */
+export const SUBJECT_REACHES_TILLY = false;
+
+/** The context the sheet may show and use: the screen's own while the subject reaches Tilly, otherwise none. */
+export function visibleContext(context: TillyContext | null | undefined, reaches: boolean = SUBJECT_REACHES_TILLY): TillyContext | null {
+  return reaches && context ? context : null;
+}
+
 /** The Ask to send for a prompt or a typed message. With no context (the chip's "×"), no subject. */
 export function askFor(context: Pick<TillyContext, "subject"> | null | undefined, prompt: string): TillyAsk {
   const text = prompt.replace(/\s+/g, " ").trim().slice(0, ASK_MAX);

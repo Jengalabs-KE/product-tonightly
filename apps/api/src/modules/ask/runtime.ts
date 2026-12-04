@@ -160,7 +160,7 @@ export function setAskRuntime(deps: Deps, opts: AskRuntimeOptions): Promise<AskR
 async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const env = o.env ?? process.env;
   const clock = o.clock ?? systemClock;
-  const catalog = new DbCatalog(deps, { embedder: HttpEmbeddingProvider.fromEnv(env) ?? undefined });
+  const catalog = new DbCatalog(deps, { embedder: HttpEmbeddingProvider.fromEnv(env) ?? undefined, clock });
   const live = liveFromEnv(env, { isOptedOut: (host, url) => isOptedOut(deps, host, url) });
   const usage = new DbUsage(deps, clock);
   const budget = new DbBudget(deps, clock, o.onAlert);
@@ -197,6 +197,8 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
       ...mock,
       places: catalog,
       events: eventsOf(catalog),
+      // find_things answers from our own places and events, never from the made-up fixture list.
+      things: catalog,
       queue: catalog,
       maps: linkMaps,
       web: web ?? mock.web,

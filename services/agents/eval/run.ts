@@ -14,7 +14,7 @@ import { Finder } from '../src/finder/router.js';
 import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider, type RecordingSet } from '../src/model/fixture-provider.js';
 import type { ModelProvider, ModelRequest, ModelResponse } from '../src/model/provider.js';
-import { createMockTools, type MockTools } from '../src/tools/mocks/index.js';
+import { THINGS_TO_DO, createMockTools, type MockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type HardLimits, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
 import { CounterIds } from '../src/util/ids.js';
@@ -197,7 +197,12 @@ function universalChecks(
     if (o.origin === 'database') {
       const place = PLACES.find((p) => p.id === o.refId);
       const event = EVENTS.find((x) => x.id === o.refId);
-      if (!place && !event) fail(`${o.refId}: not a database record (invented)`);
+      // A thing to do from find_things is a record too, and it must have come with a source.
+      const thing = THINGS_TO_DO.find((x) => x.id === o.refId);
+      if (!place && !event && !thing) fail(`${o.refId}: not a database record (invented)`);
+      if (thing && !thing.sources.length) fail(`${o.refId}: a thing to do with no source was shown`);
+      if (thing && limits.budgetMaxKes !== undefined && thing.pricePerHeadKes !== undefined && thing.pricePerHeadKes > limits.budgetMaxKes) fail(`${o.refId}: breaks a hard limit`);
+      if (thing && limits.ageYears !== undefined && thing.ageMin !== undefined && limits.ageYears < thing.ageMin) fail(`${o.refId}: breaks a hard limit`);
       if (place && !checkPlace(place, limits).ok) fail(`${o.refId}: breaks a hard limit`);
       if (event) {
         const venue = PLACES.find((p) => p.id === event.venueId);

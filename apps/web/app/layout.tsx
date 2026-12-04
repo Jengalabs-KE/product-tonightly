@@ -22,17 +22,17 @@ const body = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Tonightly: tonight, sorted", template: "%s · Tonightly" },
+  title: { default: "Plansy: plans with your people", template: "%s · Plansy" },
   description: "Find what's on in Nairobi tonight, then decide with your crew: suggest, vote, go.",
-  applicationName: "Tonightly",
-  openGraph: { siteName: "Tonightly", type: "website", locale: "en_KE", images: [{ url: "/cards/site", width: 1200, height: 630, alt: "Tonightly" }] },
+  applicationName: "Plansy",
+  openGraph: { siteName: "Plansy", type: "website", locale: "en_KE", images: [{ url: "/cards/site", width: 1200, height: 630, alt: "Plansy" }] },
   twitter: { card: "summary_large_image", images: ["/cards/site"] },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF7F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#1C1A21" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F6F8" },
+    { media: "(prefers-color-scheme: dark)", color: "#17181C" },
   ],
 };
 

@@ -16,5 +16,5 @@
       "@tonightly/fixtures": ["../packages/fixtures/src/index.ts"]
     }
   },
-  "include": ["fakes", "e2e", "unit", "scenarios", "vitest.config.ts"]
+  "include": ["fakes", "e2e", "unit", "fake-venues", "scenarios", "vitest.config.ts"]
 }

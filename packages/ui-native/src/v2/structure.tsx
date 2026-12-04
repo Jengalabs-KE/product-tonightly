@@ -122,17 +122,26 @@ export function LargeTitleHeader({ title, subtitle, onSubtitlePress, right, coll
   );
 }
 
-/** "Ask Plansy" field (system search style). */
+/**
+ * "Ask Plansy" field (system search style). Both tap targets meet the 44 by 44 rule with their own
+ * boxes: the field and the text button are 44 high, the mic is a 44 by 44 box (a touch margin does
+ * nothing on web). The mic box replaces the right padding, so the mic icon sits where it did.
+ * The line stays on one line and shortens with "…" on a narrow phone.
+ */
 export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { placeholder?: string; onPress?: () => void; onMic?: () => void }) {
   const theme = useTheme();
   const c = theme.colors;
   return (
-    <View style={{ height: 40, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 8 }}>
-      <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 }}>
+    <View style={{ height: 44, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: onMic ? 0 : 12 }}>
+      <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
         <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
-        <Text variant="body-lg" color="text-muted">{placeholder}</Text>
+        <Text variant="body-lg" color="text-muted" lines={1} style={{ flexShrink: 1 }}>{placeholder}</Text>
       </Pressable>
-      {onMic ? <Pressable role="button" aria-label="Ask by voice" onPress={onMic} hitSlop={8}><Icon name="microphone" size={18} color={c["text-muted"]} /></Pressable> : null}
+      {onMic ? (
+        <Pressable role="button" aria-label="Ask by voice" onPress={onMic} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="microphone" size={18} color={c["text-muted"]} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

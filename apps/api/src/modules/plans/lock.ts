@@ -19,6 +19,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
 import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { nudgeLoop } from "./notices";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
 
@@ -170,8 +171,9 @@ export async function evaluatePlan(
 /** The nudge timer: tell each member what they still owe (answer the time, pitch, vote). */
 export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { skipped: string }> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
-  // Group-loop nudges follow the message cap of plan/12 1.7, a later part.
-  if (isLoop(state.row)) return { skipped: "group_loop" };
+  // The group loop (plan/12 1.7): one reminder to each friend who still owes an answer, with
+  // everything they owe, and never a second one. It uses none of the capped slots.
+  if (isLoop(state.row)) return nudgeLoop(tx, await loadLoop(tx, planId, { forUpdate: true }), expectedVersion, isOpen);
   if (!isOpen(state.row.status)) return { skipped: "closed" };
   if (expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
   await maybeAutoConfirm(tx, state);

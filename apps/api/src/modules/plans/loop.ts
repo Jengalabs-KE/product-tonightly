@@ -16,6 +16,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { afterVote, postLines, raiseLockPrompt, tellLock } from "./notices";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -260,11 +261,9 @@ export async function lockLoop(
            values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},
                    ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)}, clock_timestamp())`;
   await message(tx, row.id, changed ? "repicked" : "locked", pick.why.line);
-  // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
-  await tx`insert into public.notifications (user_id, type, payload)
-           select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
-             from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in'
-              and user_id is distinct from ${pick.by}`;
+  // "It's on" (or the one push for a changed place) for every reachable friend. People we cannot
+  // reach get the organiser's line to post (`postLines`, plan/12 1.7).
+  await tellLock(tx, row.id, { pitchId: pick.pitchId, reason: pick.reason, changed, by: pick.by });
 }
 
 const nothingPasses = () =>
@@ -365,10 +364,14 @@ export async function evaluateLoop(
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
   if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
-  // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
-  if (opts.trigger === "vote") return { locked: false, action: "open" };
   const { place } = decideLoop(loop);
   const step = v2.lockStep(loop.input, place);
+  // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock). It can
+  // raise the lock prompt, tell the organiser of the first reply and tell voters of new places.
+  if (opts.trigger === "vote") {
+    const { prompted } = await afterVote(tx, loop, step);
+    return { locked: false, action: prompted ? "prompt" : "open" };
+  }
   if (step.action === "lock" && step.placeId !== undefined) {
     const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
     const c = v2.confirmLeader(place, organiserName, step.reason);
@@ -378,8 +381,8 @@ export async function evaluateLoop(
     }
   }
   if (step.action === "prompt" && loop.row.organiserId) {
-    await tx`insert into public.notifications (user_id, type, payload)
-             values (${loop.row.organiserId}, 'plan_lock_prompt', ${tx.json({ planId, prompt: step.prompt, pitchId: step.placeId ?? null })})`;
+    // Once for each kind of prompt: a repeat of the timer never asks the organiser twice.
+    await raiseLockPrompt(tx, planId, loop.row.organiserId, step.prompt, step.placeId ?? null);
     return { locked: false, action: "prompt" };
   }
   return { locked: false, action: "open" };
@@ -427,5 +430,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
     card: await planCard(tx, loop.row, callerId),
+    // Lines to post for people we cannot reach: for the organiser and co-organiser only.
+    postLines: await postLines(tx, loop, callerId),
   };
 }

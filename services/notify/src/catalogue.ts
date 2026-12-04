@@ -114,9 +114,9 @@ export const CATALOGUE: readonly TypeDef[] = [
   // A changed place or time reaches friends (their one extra message) and the organiser (a change). It fits an open plan too (a move).
   T({ type: "plan_place_changed", label: "The place changed", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: { counts: ["friend", "organiser"], change: true } }),
   // The first friend to reply, told to the organiser once. Counted for the organiser.
-  T({ type: "plan_first_reply", label: "A friend replied", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 6 * 60, planCap: { counts: ["organiser"] }, later: true }),
+  T({ type: "plan_first_reply", label: "A friend replied", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 6 * 60, planCap: { counts: ["organiser"] } }),
   // New places for the plan, one grouped notice. In-app only.
-  T({ type: "plan_new_places", label: "New places for your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true, later: true }),
+  T({ type: "plan_new_places", label: "New places for your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // K4, RSVP by (shape D). Written by the timers part (plg3t).
   T({ type: "plan_rsvp_prompt", label: "Give the venue the final number", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["organiser"] } }),
   // K13, no table yet: walk-in places. In-app only, so it takes no cap slot. Written by plg3t.
@@ -138,7 +138,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   // K23, the weekly prompt to repeat last week's plan. Not a plan message: the daily rules apply, no cap, no live plan.
   T({ type: "crew_weekly_prompt", label: "Same again this week?", group: "plans", base: "plan", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 }, canBeTonight: false, later: true }),
   // K20, "We're here" at the table time. The night itself, so outside the cap.
-  T({ type: "plan_checkin", label: "We're here", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside", later: true }),
+  T({ type: "plan_checkin", label: "We're here", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, switchable: false, later: true, planCap: { counts: ["organiser"] } }),

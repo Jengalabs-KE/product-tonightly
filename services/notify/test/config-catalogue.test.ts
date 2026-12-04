@@ -109,11 +109,14 @@ describe("the catalogue", () => {
       PLAN_NOTIFICATION_TYPES.filter((t) => TABLE[t].inApp).sort(),
     );
   });
-  it("types nothing produces yet are marked later; the three written today are not", () => {
-    for (const t of ["plan_helper_request", "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "crew_weekly_prompt", "plan_checkin", "plan_first_reply"]) {
+  it("types nothing produces yet are marked later; the ones written today are not", () => {
+    for (const t of ["plan_helper_request", "plan_repick_answer", "plan_quick_repick", "plan_table_lost", "crew_weekly_prompt"]) {
       expect(typeDef(t)!.later, t).toBe(true);
     }
-    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_walkin_offer"]) expect(typeDef(t)!.later, t).toBeUndefined();
+    // plg3n2: the lock prompt, the first reply, new places and K20's "We're here" are written now.
+    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_walkin_offer", "plan_first_reply", "plan_new_places", "plan_checkin"]) {
+      expect(typeDef(t)!.later, t).toBeUndefined();
+    }
   });
   it("the lock prompt fits open plans; a place change fits open and decided ones", () => {
     expect(typeDef("plan_lock_prompt")!.liveStates).toEqual(["draft", "gathering", "voting"]);

@@ -118,6 +118,49 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
       }
     }
   }
+  return queued + (await produceCheckins(tx, env));
+}
+
+// K20: "We're here" at the table time -----------------------------------------------------------------
+
+/** The check-in is queued from the table time to this long after it (the run is every 5 minutes). */
+export const CHECKIN_WINDOW_MIN = 30;
+/** The message is of no use this long after the table time (the catalogue's own limit is 90). */
+export const CHECKIN_USEFUL_MIN = 60;
+
+/**
+ * K20 (plan/12 1.6): at the table time each person who is in gets one "We're here" reminder. It is
+ * outside the per-plan cap (the person needs it). Only "in": a person who is out, maybe or still
+ * invited gets none, and nobody gets it twice (the dedupe key names the plan and the table time, so
+ * a Plan that moves to a new time is asked again for the new time). Parties have their own reminders.
+ */
+export async function produceCheckins(tx: Tx, env: ProducerEnv): Promise<number> {
+  const { now } = env;
+  const plans = await tx<{ id: string; start: Date }[]>`
+    select p.id, coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start
+      from public.plans p
+      left join lateral (select bk.confirmed_slot from public.bookings bk
+                          where bk.plan_id = p.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
+                          order by bk.updated_at desc limit 1) b on true
+     where p.kind = 'plan' and p.status in ('locked', 'booking', 'booked')
+       and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window))
+           between ${new Date(now.getTime() - CHECKIN_WINDOW_MIN * M)} and ${now}`;
+  let queued = 0;
+  for (const p of plans) {
+    const people = await tx<{ userId: string }[]>`
+      select m.user_id from public.plan_members m
+       where m.plan_id = ${p.id} and m.join_approved and m.state = 'in'
+         and (${env.onlyUserId ?? null}::uuid is null or m.user_id = ${env.onlyUserId ?? null}::uuid)`;
+    for (const person of people) {
+      const id = await queueNotification(tx, {
+        userId: person.userId,
+        type: "plan_checkin",
+        payload: { planId: p.id, start: p.start.toISOString(), expiresAt: new Date(p.start.getTime() + CHECKIN_USEFUL_MIN * M).toISOString() },
+        dedupeKey: `plan_checkin:${p.id}:${p.start.toISOString()}`,
+      }, now);
+      if (id) queued++;
+    }
+  }
   return queued;
 }
 

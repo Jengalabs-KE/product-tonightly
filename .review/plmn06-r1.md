@@ -24,5 +24,12 @@ The ten fix findings:
 
 Round 1 earned: yes. The fix brief has a "Done when"; the builder pasted test and typecheck output and wrote a self-check and known limits.
 
-Tests: pending
+Test runs (each under `timeout 900`, after `pnpm install` and building `@tonightly/ui-web`, `@tonightly/fixtures`, `@tonightly/geo` and `@tonightly/payments` with their own `build` scripts; `turbo run build` could not spawn here):
+- `tests`: `pnpm exec vitest run unit/guest-page-fix1.test.ts` -> Test Files 1 passed (1), Tests 6 passed (6).
+- `apps/web`: `pnpm exec vitest run "app/(guest)"` -> Test Files 14 passed (14), Tests 147 passed (147). Before the packages were built, the same 3 files the builder named (consent, party, party/pages) could not load; that was the unbuilt packages, not this diff.
+- `apps/web`: `pnpm exec tsc --noEmit` -> no errors once the four packages were built.
+- NOT RUN: the Playwright e2e specs in `app/(guest)/_e2e/` (not in this brief's list; no browser stack wired here). No database test is touched by this diff.
+- Checked by reading, not by running: present.ts `takesAnswers` is unchanged from `main`, so the finding 8 test passes without the fix (finding 4).
+
+Tests: pass
 Verdict: fix needed

@@ -265,6 +265,12 @@ in the venue note (it needs the deletion and export jobs first), and the logging
 - **Purge, takedown and removal.** A purged source loses its evidence and every level that rested on it is hidden until
   the next refresh. Removing an item takes its evidence, reports, samples and levels. A deleted Take, or a tag taken off a
   Take, takes its evidence.
+- **Domain and URL opt-outs.** A row in `public.source_optouts` (scope `domain` or `url`, written by
+  `private.admin_add_optout`, which every takedown path calls) deletes the evidence whose link is on the domain or a
+  subdomain (lower case, `www.` ignored, no wildcards) or is the page, and hides the levels it touched. From then on a link
+  under it is refused on insert and update (55000). Opt-outs that exist when the migration runs are applied at once.
+- **No person on the public read.** The browser roles read named columns of `good_for_levels`; `decided_by`, `held_voices`
+  and `held_until` are not among them, so a `select *` from the browser fails. Name the columns.
 - **Accounts.** Reports are exported with the person and go when the account goes. With "keep my Takes" the evidence on a
   kept Take stays, re-keyed to the Take; with "delete my Takes" it goes with them. Reports older than 180 days are removed
   by the nightly sweep.

@@ -302,7 +302,13 @@ alter table public.good_for_samples enable row level security;
 
 revoke all on public.good_for_tags, public.good_for_evidence, public.good_for_levels,
               public.good_for_reports, public.good_for_samples from public, anon, authenticated;
-grant select on public.good_for_tags, public.good_for_levels to anon, authenticated;
+grant select on public.good_for_tags to anon, authenticated;
+-- Levels: named columns only. decided_by (the curator's account) and the curator's working data
+-- (held_voices, held_until) are never readable by the browser roles: no public read returns a person
+-- (doc 21 part 9; as b08_21 does for venue_changes.checked_by). The service key reads them all.
+grant select (id, kind, item_id, tag_key, level, confidence, voices, families, share_against, state,
+              decided_at, worked_out_at, created_at, updated_at)
+  on public.good_for_levels to anon, authenticated;
 grant select on public.good_for_reports to authenticated;
 grant select, insert, update, delete on public.good_for_tags, public.good_for_evidence, public.good_for_levels,
   public.good_for_reports, public.good_for_samples to service_role;
@@ -682,6 +688,95 @@ end $$;
 create trigger pbp41_purge_goodfor after insert on public.purge_runs
   for each row execute function ranking.on_purge_run_goodfor();
 
+-- Takedown and opt-out by domain or URL. Every path that records one writes public.source_optouts
+-- (private.admin_add_optout, which main's private.activity_takedown('all_from_domain', ...) also calls),
+-- so that table is the hook. Same matching rules as main's activity_host_in_domain: lower case, www.
+-- stripped, a plain-text suffix compare on the host, no wildcards. Defined here under good-for names.
+
+-- The host of a link ("https://www.Example.com:8080/a?b" gives "www.example.com").
+create or replace function ranking.goodfor_link_host(u text) returns text
+language sql immutable set search_path = '' as $$
+  select lower(substring(u from '^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/@?#]*@)?([^/:?#]+)'))
+$$;
+
+-- Is this host the domain or a subdomain of it? The domain may be given as a link or with www.
+create or replace function ranking.goodfor_host_in_domain(h text, dom text) returns boolean
+language sql immutable set search_path = '' as $$
+  select h is not null and d <> '' and (h = d or right(h, length(d) + 1) = '.' || d)
+    from (select regexp_replace(regexp_replace(lower(btrim(dom)), '^(https?://)?(www\.)?', ''), '[/:?#].*$', '') as d) x
+$$;
+
+-- One page, compared as plain text: no scheme, no www., no query, no fragment, no closing slash, lower case.
+create or replace function ranking.goodfor_url_key(u text) returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(regexp_replace(regexp_replace(lower(btrim(u)), '^https?://(www\.)?', ''), '[?#].*$', ''), '/+$', '')
+$$;
+
+-- Does this link fall under a domain or URL opt-out? Returns the pattern, or null.
+create or replace function ranking.goodfor_link_optout(p_link text) returns text
+language sql stable security definer set search_path = '' as $$
+  select o.pattern
+    from public.source_optouts o
+   where p_link is not null
+     and ((o.scope = 'domain' and ranking.goodfor_host_in_domain(ranking.goodfor_link_host(p_link), o.pattern))
+       or (o.scope = 'url' and ranking.goodfor_url_key(p_link) = ranking.goodfor_url_key(o.pattern)))
+   limit 1
+$$;
+
+-- Delete the evidence whose link falls under one opt-out, and hide the levels it touched (as a purge does).
+create or replace function ranking.goodfor_apply_optout(p_scope text, p_pattern text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  n integer := 0;
+  r record;
+begin
+  if p_scope not in ('domain', 'url') then
+    return 0;
+  end if;
+  for r in
+    with gone as (
+      delete from public.good_for_evidence e
+       where e.link is not null
+         and case p_scope when 'domain' then ranking.goodfor_host_in_domain(ranking.goodfor_link_host(e.link), p_pattern)
+                          else ranking.goodfor_url_key(e.link) = ranking.goodfor_url_key(p_pattern) end
+      returning e.kind, e.item_id, e.tag_key)
+    select kind, item_id, array_agg(distinct tag_key) as tags, count(*) as c from gone group by kind, item_id
+  loop
+    perform ranking.goodfor_hide_levels(r.kind, r.item_id, r.tags);
+    n := n + r.c;
+  end loop;
+  return n;
+end $$;
+
+create or replace function ranking.goodfor_on_optout() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform ranking.goodfor_apply_optout(new.scope, new.pattern);
+  return null;
+end $$;
+create trigger pbp41_optout_goodfor after insert or update of pattern, scope on public.source_optouts
+  for each row when (new.scope in ('domain', 'url'))
+  execute function ranking.goodfor_on_optout();
+
+-- No link on an opted-out domain or URL may be written, by any source, insert or update (55000).
+create or replace function ranking.goodfor_refuse_optout_link() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  hit text;
+begin
+  hit := ranking.goodfor_link_optout(new.link);
+  if hit is not null then
+    raise exception 'the link is under a removal (%): it cannot be added', hit using errcode = 'object_not_in_prerequisite_state';
+  end if;
+  return new;
+end $$;
+create trigger good_for_evidence_link_optout before insert or update of link on public.good_for_evidence
+  for each row when (new.link is not null)
+  execute function ranking.goodfor_refuse_optout_link();
+
+-- Opt-outs that exist already take effect now.
+select ranking.goodfor_apply_optout(o.scope, o.pattern) from public.source_optouts o where o.scope in ('domain', 'url');
+
 -- Removing (or deleting) a place or an event deletes its evidence, reports, samples and levels.
 create or replace function ranking.goodfor_item_removed() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -900,6 +995,9 @@ revoke execute on function
   ranking.goodfor_reports_sweep(), ranking.goodfor_hide_levels(text, uuid, text[]),
   ranking.on_purge_run_goodfor(), ranking.goodfor_item_removed(), ranking.goodfor_take_changed(),
   ranking.goodfor_takes_audience(), ranking.goodfor_user_deleted(),
+  ranking.goodfor_link_host(text), ranking.goodfor_host_in_domain(text, text), ranking.goodfor_url_key(text),
+  ranking.goodfor_link_optout(text), ranking.goodfor_apply_optout(text, text), ranking.goodfor_on_optout(),
+  ranking.goodfor_refuse_optout_link(),
   private.admin_goodfor_decide(uuid, uuid, text, text), private.admin_goodfor_list(uuid, text, integer),
   private.admin_goodfor_sample(uuid, uuid, text, date), private.retention_sweep()
   from public, anon, authenticated, service_role;

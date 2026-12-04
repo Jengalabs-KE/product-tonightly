@@ -17,7 +17,7 @@ Majors: 0
    - The notify catalogue on main gives this type `staleAfterMin: 12 * 60` and suppresses it when the type is off. A row that was suppressed, failed or went stale before the person saw it still blocks every later ask on that Plan.
    - Together with "once per Plan" (a cap loosened and later re-tightened is never asked again, a known limit), the private ask can be lost for good.
    - Suggested fix: count only rows that were delivered or are still queued (`state in ('queued','sending','sent','delivered','opened')`, or suppressed with `channel = 'in_app'`), with a test that a stale or failed ask is asked again on the next add.
-4. [low] apps/api/test/contract/plans-list.test.ts:189-190 The "with no concierge pick free" test assumes `active(plan.id)[0]` is the organiser's oldest place. It is, because `active` orders by `created_at, id` and the organiser's three places are made at create. But the swap is never checked against a concierge pick created in the same instant. Suggested fix: assert the withdrawn pitch's `pitched_by` is the organiser, not only its position.
+4. [low] apps/api/test/contract/plans-list.test.ts:199-201 The "with no concierge pick free" test assumes `active(plan.id)[0]` is the organiser's oldest place. It is, because `active` orders by `created_at, id` and the organiser's three places are made at create. But the swap is never checked against a concierge pick created in the same instant. Suggested fix: assert the withdrawn pitch's `pitched_by` is the organiser, not only its position.
 Tests: pass
 Verdict: minors only
 

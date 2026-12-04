@@ -72,6 +72,7 @@ describe("the catalogue", () => {
       expect(typeDef(t), t).toBeDefined();
     }
   });
+<<<<<<< HEAD
   it("the shared list is walked: every id has a catalogue row, and the cap flag, in-app flag and live states are the table's", () => {
     for (const id of PLAN_NOTIFICATION_TYPES) {
       const want = TABLE[id];
@@ -121,6 +122,18 @@ describe("the catalogue", () => {
   });
   it("the cap numbers are 2, or 3 with a change, for a friend and 5 for the organiser", () => {
     expect(DEFAULT_CONFIG.planCap).toEqual({ friend: 2, friendWithChange: 3, organiser: 5 });
+=======
+  it("the night route's queued type is known: a friend got home safe", () => {
+    const d = typeDef("night_home_safe");
+    expect(d).toBeDefined();
+    expect(d).toMatchObject({ planBound: true, base: "plan", group: "safety", whatsapp: "day_of", switchable: true });
+    expect(d!.later).toBeFalsy();
+    expect(d!.liveStates).toEqual(["locked", "booking", "booked", "happened"]);
+    expect(d!.staleAfterMin).toBeLessThanOrEqual(120);
+    expect(settingsTypes().map((x) => x.type)).toContain("night_home_safe");
+    // The reminder to the person who went home is a different message, and stays as it was.
+    expect(typeDef("home_safe")).toMatchObject({ label: "Home safe check", switchable: false, later: true, staleAfterMin: 90 });
+>>>>>>> origin/main
   });
   it("only sign-in codes may use SMS", () => {
     expect(CATALOGUE.filter((d) => d.sms).map((d) => d.type)).toEqual(["sign_in_code"]);

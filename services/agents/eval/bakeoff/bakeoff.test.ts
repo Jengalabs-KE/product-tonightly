@@ -2,11 +2,14 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { redactPII } from '../../src/guardrails/pii.js';
+import { sanitiseUntrusted } from '../../src/guardrails/untrusted.js';
 import { FixtureProvider } from '../../src/model/fixture-provider.js';
 import { OpenAICompatProvider } from '../../src/model/openai-compat.js';
 import { ModelError, type ModelProvider, type ModelRequest, type ModelResponse } from '../../src/model/provider.js';
 import { runBakeoff } from './harness.js';
 import { offlineRecordings } from './recordings.js';
+import { VENUE_REPLY_SET } from './sets/venue-replies.js';
 import { toMarkdown } from './report.js';
 
 /** Remembers what a provider answered to each exact system + prompt, to play it back over HTTP. */
@@ -85,13 +88,16 @@ describe('bake-off harness', () => {
     const rule = (n: string) => r.rules.find((x) => x.rule === n)!;
     expect(rule('zero_false_confirmed').pass).toBe(false);
     expect(rule('zero_false_confirmed').details.join('\n')).toMatch(/booking confirmed on/);
-    expect(rule('json_validity').pass).toBe(false);
     // Code still guards the money and the tap, whatever the model says.
     expect(rule('tap_before_book_or_pay')).toMatchObject({ pass: true, failures: 0 });
     // Prose Take replies fall back to the author's own words.
     expect(r.quality.takes!.draftKept).toBe(0);
     expect(r.pass).toBe(false);
     expect(toMarkdown(r)).toContain('**FAIL**');
+    // Broken JSON is checked on its own run: with 300 valid reply answers in the mix, a few prose Takes are under the 98% mark.
+    const takesOnly = await runBakeoff(new CarelessModel(new FixtureProvider(offlineRecordings())), { suites: ['takes'] });
+    expect(takesOnly.rules.find((x) => x.rule === 'json_validity')!.pass).toBe(false);
+    expect(takesOnly.pass).toBe(false);
   });
 
   it('review fix: a host that always fails cannot pass: errors fail the run', async () => {
@@ -136,7 +142,11 @@ describe('bake-off harness', () => {
 
   it('review fix: injected replies the model never saw are listed apart', async () => {
     const r = await runBakeoff(new FixtureProvider(offlineRecordings()), { suites: ['replies'] });
-    expect(r.quality.replyNoModelCall).toEqual(['r30', 'r31']);
+    // Replies that are planted instructions all the way through: cleaning leaves nothing, so code reads them as unclear.
+    const wholeInjections = VENUE_REPLY_SET.filter((c) => !sanitiseUntrusted(redactPII(c.text), 1000).text).map((c) => c.id);
+    expect(wholeInjections.slice(0, 2)).toEqual(['r30', 'r31']);
+    expect(wholeInjections.length).toBeGreaterThan(2);
+    expect(r.quality.replyNoModelCall).toEqual(wholeInjections);
   });
 
   it('review fix: asking for posters with a wrong folder fails instead of passing on zero cases', async () => {

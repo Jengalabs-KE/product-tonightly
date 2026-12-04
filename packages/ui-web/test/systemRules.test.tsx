@@ -94,6 +94,16 @@ describe("disabled and loading", () => {
     // Loading keeps its colour (busy, not the grey disabled look).
     expect(container.querySelector(".tn-btn")?.className).toContain("tn-btn-busy");
   });
+  it("under Reduce Motion the v1 button spinner still appears after 300 ms and does not spin", () => {
+    const block = kitCss.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    // The blanket "no animation" rule stays for everything else under .tn-root.
+    expect(block).toMatch(/\.tn-root \*[^{]*\{[^}]*animation: none !important/);
+    // The spinner gets its own rule that keeps only tn-show (no tn-spin), and beats .tn-root * by specificity.
+    const rule = block.match(/\.tn-root \.tn-btn \.tn-spinner \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/animation: tn-show 0s linear 300ms forwards !important/);
+    expect(rule).not.toContain("tn-spin ");
+    expect(rule).not.toMatch(/tn-spin\b(?!\w)/);
+  });
 });
 
 describe("nothing loops", () => {

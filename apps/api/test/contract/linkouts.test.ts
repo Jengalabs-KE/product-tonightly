@@ -3,10 +3,12 @@
  * event records come from a stub, the counts from the in-memory store. The database read of live
  * listings is covered in linkouts-db.test.ts.
  */
+import { StaffRole } from "@tonightly/contracts";
 import { Hono, type Context } from "hono";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { MemoryLinkoutStore, type LinkoutStore } from "../../../../packages/analytics/src/linkouts";
+import { LINKOUT_SUBJECTS, LINKOUT_TARGETS, MemoryLinkoutStore, type LinkoutStore } from "../../../../packages/analytics/src/linkouts";
 import { loadConfig } from "../../src/config";
 import { makeDeps, type Deps } from "../../src/deps";
 import type { Db } from "../../src/lib/db";
@@ -14,7 +16,10 @@ import { unauthorised } from "../../src/lib/errors";
 import { errorResponse } from "../../src/lib/http";
 import { MemoryStorage, MockSmsProvider, silentLogger, type IdTokenVerifier } from "../../src/lib/providers";
 import { signAccessToken } from "../../src/modules/auth/tokens";
-import { mintVisitorToken, mountLinkouts, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
+import { MAP_PROVIDERS, mintVisitorToken as mintAt, mountLinkouts, RIDE_PROVIDERS, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
+import {
+  LinkoutCounts, LinkoutCountsQuery, LinkoutKind, LinkoutMap, LinkoutRide, linkoutRoutes, LinkoutTargetName, type LinkoutRouteDef,
+} from "../../src/modules/linkouts/contract";
 
 const PLACE = randomUUID();
 const EVENT = randomUUID();
@@ -41,6 +46,8 @@ let deps: Deps;
 let store: MemoryLinkoutStore;
 let app: Hono;
 let clock: Date;
+/** Mints at the test clock, so a token is never "too far ahead" of it whatever today's date is. */
+const mintVisitorToken = (d: Deps, userId: string, nowMs = clock.getTime()) => mintAt(d, userId, nowMs);
 
 function build(over: { store?: LinkoutStore; staffCheck?: boolean } = {}) {
   const config = loadConfig({ TONIGHTLY_ENV: "test", TRUST_PROXY: "1" });
@@ -99,38 +106,42 @@ describe("the redirect", () => {
     expect((await tap(`/out/place/${PLACE}/directions?map=evil.example`)).status).toBe(400);
   });
 
-  it("open redirect: a link to a domain not on the record is refused and not counted", async () => {
-    const refused = [
+  it("no `to`: any value, even the record's own link or an empty one, answers 400 on every target and counts nothing", async () => {
+    const tos = [
       "https://evil.example/",
-      "https://venue.example.evil.example/",
-      "https://evil.example/?https://venue.example/",
-      "https://venue.example@evil.example/",
+      "https://venue.example/other-page", // another page on the record's host
+      "https://tickets.example/e/999", // another seller's page on the ticket host
+      "https://venue.example/home", // the record's own link
+      "https://tickets.example/e/123", // the record's own ticket link
+      "https://www.google.com/maps",
       "//evil.example/",
-      "/relative/path",
       "javascript:alert(1)",
-      "data:text/html,hi",
-      "http://venue.example/home", // https on the record: no downgrade
-      "https://venue.example:8443/", // another port is another site
+      "",
     ];
-    for (const to of refused) {
-      const r = await tap(`/out/place/${PLACE}/venue_site?to=${encodeURIComponent(to)}`);
-      expect(r.status, to).toBe(400);
-      expect(r.headers.get("location"), to).toBeNull();
-      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("bad_request");
+    const paths = [
+      `/out/place/${PLACE}/venue_site`,
+      `/out/event/${EVENT}/venue_site`,
+      `/out/event/${EVENT}/ticket`,
+      `/out/place/${PLACE}/directions`,
+      `/out/place/${PLACE}/ride`,
+    ];
+    for (const path of paths) {
+      for (const to of tos) {
+        const r = await tap(`${path}?to=${encodeURIComponent(to)}`);
+        expect(r.status, `${path} ${to}`).toBe(400);
+        expect(r.headers.get("location"), `${path} ${to}`).toBeNull();
+        expect(((await r.json()) as { error: { code: string } }).error.code).toBe("bad_request");
+      }
     }
-    // A ticket link must be on the ticket site, not the venue's.
-    expect((await tap(`/out/event/${EVENT}/ticket?to=${encodeURIComponent("https://venue.example/")}`)).status).toBe(400);
-    // Directions never take a destination from the request.
-    expect((await tap(`/out/place/${PLACE}/directions?to=${encodeURIComponent("https://www.google.com/maps")}`)).status).toBe(400);
     expect(await store.daily({ kind: "place", id: PLACE }, "2000-01-01", "2100-01-01")).toEqual([]);
+    expect(await store.daily({ kind: "event", id: EVENT }, "2000-01-01", "2100-01-01")).toEqual([]);
   });
 
-  it("a deeper link on the record's own site is allowed", async () => {
-    const r = await tap(`/out/event/${EVENT}/ticket?to=${encodeURIComponent("https://tickets.example/e/123/seats?tier=vip")}`);
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("https://tickets.example/e/123/seats?tier=vip");
-    const www = await tap(`/out/place/${PLACE}/venue_site?to=${encodeURIComponent("https://www.venue.example/menu")}`);
-    expect(www.headers.get("location")).toBe("https://www.venue.example/menu");
+  it("without `to`, each target still goes to the record's link or the fixed map or ride link", async () => {
+    expect((await tap(`/out/place/${PLACE}/venue_site`)).headers.get("location")).toBe("https://venue.example/home");
+    expect((await tap(`/out/event/${EVENT}/ticket`)).headers.get("location")).toBe("https://tickets.example/e/123");
+    expect((await tap(`/out/place/${PLACE}/directions`)).headers.get("location")).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.29,36.78");
+    expect(new URL((await tap(`/out/place/${PLACE}/ride`)).headers.get("location")!).host).toBe("m.uber.com");
   });
 
   it("unknown, hidden or link-less listings are not found; a bad stored link is never followed", async () => {
@@ -177,55 +188,78 @@ describe("counting once per user per target per day", () => {
     expect(out.totals).toEqual({ ticket: 3, venue_site: 1, directions: 0, ride: 0 });
   });
 
-  it("signed out: a cookie /out sets on the first tap counts the person once a day", async () => {
-    const first = await tap(`/out/place/${PLACE}/venue_site`);
-    const cookie = first.headers.get("set-cookie")!;
-    expect(cookie).toMatch(/^lo_v=/);
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Lax/i);
-    const jar = { cookie: cookie.split(";")[0]! };
-    for (let i = 0; i < 3; i++) {
-      const again = await tap(`/out/place/${PLACE}/venue_site`, jar);
-      expect(again.headers.get("set-cookie")).toBeNull(); // a known visitor is not given a new cookie
+  const UA = { "user-agent": "TestBrowser/1.0 (A)" };
+
+  it("signed out, Bearer and `v` taps all answer 302 and never set a cookie", async () => {
+    const v = mintVisitorToken(deps, randomUUID());
+    const bearer = { authorization: `Bearer ${await tokenFor(randomUUID())}` };
+    for (const [path, headers] of [
+      [`/out/place/${PLACE}/venue_site`, UA],
+      [`/out/place/${PLACE}/venue_site`, bearer],
+      [`/out/place/${PLACE}/venue_site?v=${v}`, UA],
+    ] as const) {
+      const r = await tap(path, headers);
+      expect(r.status).toBe(302);
+      expect(r.headers.get("set-cookie")).toBeNull();
     }
+  });
+
+  it("signed out: the same network and user agent count once a day; another user agent or network counts again", async () => {
+    for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
+    await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": "TestBrowser/1.0 (B)" });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(2);
+    await tap(`/out/place/${PLACE}/venue_site`, { ...UA, "x-forwarded-for": "198.51.100.9" });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(3);
+    // Another listing and another day count again for the same person.
+    await tap(`/out/event/${EVENT}/venue_site`, UA);
+    expect((await counts("events", EVENT)).totals.venue_site).toBe(1);
+    clock = new Date("2026-12-03T18:00:00.000Z");
+    await tap(`/out/place/${PLACE}/venue_site`, UA);
+    expect((await counts("places", PLACE, "?days=2")).totals.venue_site).toBe(4);
+  });
+
+  it("a sent `lo_v` cookie changes no count and nothing is set back", async () => {
+    const r1 = await tap(`/out/place/${PLACE}/venue_site`, UA);
+    for (const cookie of ["lo_v=abc", `lo_v=${"a".repeat(32)}.9999999999.1.${"0".repeat(32)}`, `lo_v=${randomUUID().replace(/-/g, "")}`]) {
+      const r = await tap(`/out/place/${PLACE}/venue_site`, { ...UA, cookie });
+      expect(r.status).toBe(302);
+      expect(r.headers.get("set-cookie")).toBeNull();
+    }
+    expect(r1.headers.get("set-cookie")).toBeNull();
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
   });
 
-  it("4 different people on one IP, each with their own id, count 4 (not 1)", async () => {
-    // Plain taps from one network: the first tap of each person gets its own cookie.
-    const jars: string[] = [];
-    for (let i = 0; i < 4; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!);
-    for (const jar of jars) await tap(`/out/event/${EVENT}/ticket`, { cookie: jar }); // second taps are not counted
-    // Two more people open links the app signed for them (?v=), same IP, no cookie jar.
+  it("Bearer and `v` visitors count once each, are not capped, and mix with signed-out ones", async () => {
     const vA = mintVisitorToken(deps, randomUUID());
     const vB = mintVisitorToken(deps, randomUUID());
     await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
     await tap(`/out/event/${EVENT}/ticket?v=${vB}`);
     await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
-    expect((await counts("events", EVENT)).totals.ticket).toBe(6);
+    await tap(`/out/event/${EVENT}/ticket`, UA);
+    await tap(`/out/event/${EVENT}/ticket`, UA);
+    expect((await counts("events", EVENT)).totals.ticket).toBe(3);
   });
 
-  it("a forged id is not trusted: x-device-id is ignored, a bad cookie or v token is a new visitor", async () => {
-    for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "device-one" }); // header ignored: 3 new visitors
-    const real = (await tap(`/out/place/${PLACE}/venue_site`)).headers.get("set-cookie")!.split(";")[0]!;
-    const [id, exp] = real.slice("lo_v=".length).split(".");
-    const forged = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${id}.${exp}.${"0".repeat(32)}` });
-    expect(forged.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
+  it("a forged id is not trusted: x-device-id is ignored, a bad v token or Bearer is a signed-out visitor", async () => {
+    for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, { ...UA, "x-device-id": `device-${i}` }); // header ignored: one person
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
     const expired = mintVisitorToken(deps, randomUUID(), Date.parse("2026-12-01T00:00:00Z"));
-    expect((await tap(`/out/place/${PLACE}/venue_site?v=${expired}`)).status).toBe(302); // still reaches the link
-    expect((await tap(`/out/place/${PLACE}/venue_site`, { authorization: "Bearer not-a-token" })).status).toBe(302);
+    expect((await tap(`/out/place/${PLACE}/venue_site?v=${expired}`, UA)).status).toBe(302); // still reaches the link, counted as the signed-out person
+    expect((await tap(`/out/place/${PLACE}/venue_site?v=junk`, UA)).status).toBe(302);
+    expect((await tap(`/out/place/${PLACE}/venue_site`, { ...UA, authorization: "Bearer not-a-token" })).status).toBe(302);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
   });
 
-  it("one network can't make up visitors: after 20 cookie-less taps from one IP they share one count", async () => {
-    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site`); // each tap is a new visitor
+  it("one network can't make up visitors: made-up user agents from one IP stay at 20 plus 1", async () => {
+    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": `Made-Up/${i}` });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21); // 20 distinct + the rest counted once
     // Another network is not held back by it.
-    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99" });
+    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99", "user-agent": "Made-Up/0" });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(22);
     // A visitor already counted from that network still counts once, not as overflow.
-    const jar = (await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99" })).headers.get("set-cookie")!.split(";")[0]!;
-    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99", cookie: jar });
-    expect((await counts("places", PLACE)).totals.venue_site).toBe(23);
+    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99", "user-agent": "Made-Up/0" });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(22);
   });
 
   it("people who can't be made up are not capped: 30 `v` people and 30 signed-in people on one IP count 30 each", async () => {
@@ -235,53 +269,24 @@ describe("counting once per user per target per day", () => {
     expect((await counts("events", EVENT)).totals.ticket).toBe(30);
   });
 
-  it("friends with their own cookies on a shared `v` link count separately; a `v` tap then a plain tap is one person", async () => {
+  it("friends on a shared `v` link count as the sharer (one `v`, one person); a plain tap from another network is another person", async () => {
     const v = mintVisitorToken(deps, randomUUID());
-    await tap(`/out/event/${EVENT}/ticket?v=${v}`); // the sharer
-    for (let i = 0; i < 3; i++) {
-      const ip = { "x-forwarded-for": `198.51.100.${i + 1}` };
-      const jar = (await tap(`/out/event/${EVENT}/ticket`, ip)).headers.get("set-cookie")!.split(";")[0]!;
-      await tap(`/out/event/${EVENT}/ticket?v=${v}`, { cookie: jar, ...ip });
-    }
-    expect((await counts("events", EVENT)).totals.ticket).toBe(4); // sharer + 3 friends, the repeat taps not counted
-    const w = await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
-    const jar = w.headers.get("set-cookie")!.split(";")[0]!;
-    expect(jar).toMatch(/^lo_v=/);
-    await tap(`/out/place/${PLACE}/venue_site`, { cookie: jar });
-    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
+    for (let i = 0; i < 4; i++) await tap(`/out/event/${EVENT}/ticket?v=${v}`, { "x-forwarded-for": `198.51.100.${i + 1}` });
+    expect((await counts("events", EVENT)).totals.ticket).toBe(1);
+    await tap(`/out/event/${EVENT}/ticket`, { ...UA, "x-forwarded-for": "198.51.100.50" });
+    expect((await counts("events", EVENT)).totals.ticket).toBe(2);
   });
 
-  it("25 `v` people on one IP, each with the cookie an earlier `v` tap set, still count in full on a second listing (with and without `v`)", async () => {
-    const people: { v: string; jar: string }[] = [];
-    for (let i = 0; i < 25; i++) {
-      const v = mintVisitorToken(deps, randomUUID());
-      const jar = (await tap(`/out/event/${EVENT}/ticket?v=${v}`)).headers.get("set-cookie")!.split(";")[0]!;
-      people.push({ v, jar });
-    }
+  it("25 `v` people on one IP count in full on two listings", async () => {
+    const vs = Array.from({ length: 25 }, () => mintVisitorToken(deps, randomUUID()));
+    for (const v of vs) await tap(`/out/event/${EVENT}/ticket?v=${v}`);
     expect((await counts("events", EVENT)).totals.ticket).toBe(25);
-    for (const [i, p] of people.entries()) await tap(`/out/place/${PLACE}/venue_site${i % 2 ? `?v=${p.v}` : ""}`, { cookie: p.jar });
+    for (const v of vs) await tap(`/out/place/${PLACE}/venue_site?v=${v}`);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(25);
   });
 
-  it("a cookie value replayed as `?v=` is not a valid `v`: 50 cookie-less taps replayed still count 21", async () => {
-    const jars: string[] = [];
-    for (let i = 0; i < 50; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!.slice("lo_v=".length));
-    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
-    for (const j of jars) await tap(`/out/place/${PLACE}/venue_site?v=${j}`);
-    expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
-    // and the same link: replaying a cookie value as `v` adds nothing beyond the cap
-    for (const j of jars) await tap(`/out/event/${EVENT}/ticket?v=${j}`);
-    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
-  });
-
-  it("a `v` token is not a valid cookie value either", async () => {
-    const v = mintVisitorToken(deps, randomUUID());
-    const r = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${v}` });
-    expect(r.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
-  });
-
   it("IPv6 networks are capped per /48, not per /64", async () => {
-    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": `2001:db8:1:${i.toString(16)}::1` });
+    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": `2001:db8:1:${i.toString(16)}::1`, "user-agent": `Made-Up/${i}` });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
   });
 });
@@ -306,7 +311,6 @@ describe("rides", () => {
     expect(u.host).toBe("m.uber.com");
     expect(u.searchParams.get("dropoff[latitude]")).toBe("-1.29");
     expect(u.searchParams.get("dropoff[longitude]")).toBe("36.78");
-    expect((await tap(`/out/place/${PLACE}/ride?to=${encodeURIComponent("https://evil.example/")}`)).status).toBe(400);
     expect((await tap(`/out/place/${BARE}/ride`)).status).toBe(404); // no location, no ride link
     expect((await counts("places", PLACE)).totals.ride).toBe(1);
   });
@@ -368,6 +372,55 @@ describe("the read route", () => {
     await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "d1" });
     expect((await counts("places", PLACE, "?days=1")).totals.venue_site).toBe(1);
     expect((await counts("places", PLACE, "?days=90")).totals.venue_site).toBe(2);
+  });
+});
+
+describe("the wiring: migration and contract table", () => {
+  const MIGRATIONS = new URL("../../../../supabase/migrations/", import.meta.url);
+  const MIGRATION = "20261206121100_lo_01_linkout_counts.sql";
+
+  it("the migration holds the same SQL as the module's linkouts.sql", () => {
+    const moduleSql = readFileSync(new URL("../../src/modules/linkouts/linkouts.sql", import.meta.url), "utf8");
+    const migrationSql = readFileSync(new URL(MIGRATION, MIGRATIONS), "utf8");
+    expect(migrationSql).toBe(moduleSql);
+    expect(moduleSql).toContain("create table if not exists public.linkout_daily");
+    expect(moduleSql).toContain("create table if not exists public.linkout_seen");
+    // One migration only makes these tables.
+    const makes = /create table[^;]*public\.linkout_(daily|seen)/i;
+    const makers = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql") && makes.test(readFileSync(new URL(f, MIGRATIONS), "utf8")));
+    expect(makers).toEqual([MIGRATION]);
+  });
+
+  it("the contract table names the values the code takes", () => {
+    expect(LinkoutKind.options).toEqual([...LINKOUT_SUBJECTS]);
+    expect(LinkoutTargetName.options).toEqual([...LINKOUT_TARGETS]);
+    expect(LinkoutMap.options).toEqual(Object.keys(MAP_PROVIDERS));
+    expect(LinkoutRide.options).toEqual(Object.keys(RIDE_PROVIDERS));
+    expect(LinkoutCountsQuery.parse({}).days).toBe(30);
+    expect(LinkoutCountsQuery.safeParse({ days: "91" }).success).toBe(false);
+  });
+
+  it("the contract table says what the routes do: one public redirect on the read limit, two reads for any staff role", () => {
+    const table: Record<string, LinkoutRouteDef> = linkoutRoutes;
+    expect(Object.values(table).map((d) => `${d.method} ${d.path} ${d.access} ${d.limit} ${d.status}`)).toEqual([
+      "GET /out/:kind/:id/:target public read 302",
+      "GET /places/:placeId/linkouts staff read 200",
+      "GET /events/:eventId/linkouts staff read 200",
+    ]);
+    expect(linkoutRoutes.getPlaceLinkouts.staffRoles).toEqual(StaffRole.options);
+    expect(linkoutRoutes.getEventLinkouts.staffRoles).toEqual(StaffRole.options);
+  });
+
+  it("every route in the table is served, and the answers fit it", async () => {
+    const mounted = app.routes.map((r) => `${r.method} ${r.path}`).sort();
+    expect(mounted).toEqual(Object.values(linkoutRoutes).map((d) => `${d.method} ${d.path}`).sort());
+    const out = await tap(`/out/place/${PLACE}/venue_site`);
+    expect(out.status).toBe(linkoutRoutes.linkOut.status);
+    for (const path of [`/places/${PLACE}/linkouts`, `/events/${EVENT}/linkouts`]) {
+      const r = await app.request(path, { headers: STAFF });
+      expect(r.status).toBe(200);
+      expect(LinkoutCounts.safeParse(await r.json()).success, path).toBe(true);
+    }
   });
 });
 

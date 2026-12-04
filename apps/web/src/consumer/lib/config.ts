@@ -10,5 +10,14 @@ export const API_URL_SERVER = process.env.TONIGHTLY_API_URL || process.env.API_U
 /** This site's public address, for canonical links, share cards and structured data. */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:5180").replace(/\/$/, "");
 
+/**
+ * Where /explore reads from. A server setting, unset by default: /explore is then the place search it has
+ * always been. TONIGHTLY_EXPLORE=fixtures turns on the new Explore (time switch, kinds, why lines) on a
+ * fixture reply, until the real Explore route exists. Read on each request, so no rebuild is needed.
+ */
+export function exploreSource(): "fixtures" | null {
+  return process.env.TONIGHTLY_EXPLORE === "fixtures" ? "fixtures" : null;
+}
+
 /** Launch city. The web app works for any city the API lists; Nairobi is the default. */
 export const DEFAULT_CITY = { slug: "nairobi", name: "Nairobi", centre: { lat: -1.2864, lng: 36.8172 } } as const;

@@ -14,6 +14,7 @@
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
@@ -252,9 +253,11 @@ export async function lockLoop(
   // K13 (walk-in offer) and K22 (expiry) start at the lock; a re-pick replaces them with fresh ones.
   await scheduleNightTimers(tx, row.id, "locked", tableTime(row), loop.state.now, row.stateVersion + 1);
   const name = loop.pitchName.get(pick.pitchId) ?? "the place";
-  await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary)
+  // clock_timestamp(): a Plan made on shape D logs "mode" and then "lock" in one transaction, and the
+  // card shows the latest, so the lock must sort after the line written a moment before it.
+  await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary, created_at)
            values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},
-                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)})`;
+                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)}, clock_timestamp())`;
   await message(tx, row.id, changed ? "repicked" : "locked", pick.why.line);
   // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
   await tx`insert into public.notifications (user_id, type, payload)
@@ -403,8 +406,8 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
   }
 }
 
-/** The group-loop block of the Plan view. */
-export async function loopView(tx: Tx, planId: string) {
+/** The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller). */
+export async function loopView(tx: Tx, planId: string, callerId: string) {
   const loop = await loadLoop(tx, planId);
   const t = loopTimes(loop.plan);
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
@@ -420,5 +423,6 @@ export async function loopView(tx: Tx, planId: string) {
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
+    card: await planCard(tx, loop.row, callerId),
   };
 }

@@ -63,6 +63,26 @@ export const LockReason = z.enum([
   "repick_vote",
 ]);
 export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+/**
+ * The card lines of the group loop. Counts and the organiser only: a line never names a friend
+ * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
+ * names. `yourSay` is about the caller's own votes.
+ */
+export const PlanCard = z.object({
+  whatChanged: z.object({ what: z.string(), summary: z.string(), at: IsoTime }).nullable(),
+  waiting: z
+    .object({ on: z.enum(["replies", "organiser", "venue"]), count: z.number().int().nullable(), line: z.string() })
+    .nullable(),
+  yourSay: z.object({ kind: z.enum(["pick", "vote"]), places: z.number().int(), line: z.string() }).nullable(),
+  headCount: z.object({
+    members: z.number().int(),
+    lightGuests: z.number().int(),
+    namedGuests: z.number().int(),
+    total: z.number().int(),
+    setByHand: z.boolean(),
+    line: z.string(),
+  }),
+});
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -78,6 +98,8 @@ export const PlanLoop = z.object({
   lockReason: LockReason.nullable(),
   decidedPitchId: Uuid.nullable(),
   slots: z.array(PlanSlot),
+  /** The four card lines (plan/12 5.3), as the caller may see them. */
+  card: PlanCard.optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -201,6 +223,59 @@ export const UpdatePlanBody = z
   .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
     message: "lock and repick go alone",
   });
+
+// "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
+//
+// The organiser taps "Let Tilly pick" and sees one place; one more tap shares it as a locked RSVP
+// plan (shape D) with lock reason `concierge_pick`. Nothing is stored until that second tap: the
+// proposal comes back with a short-lived token signed by the API, and the tap posts the token back.
+
+/** What the organiser has set so far. The place, the shape and the cutoff are not theirs to send. */
+export const TillyPickBody = z.strictObject({
+  title: z.string().trim().min(1).max(80).optional(),
+  occasion: Occasion,
+  crewId: Uuid.optional(),
+  cityId: Uuid.optional(),
+  areaId: Uuid.optional(),
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  settings: PlanSettingsInput.optional(),
+  memberIds: z.array(Uuid).max(39).optional(),
+  headCount: z.number().int().min(1).max(40).optional(),
+});
+
+/** One place for the organiser to confirm. Names no member and no limit. */
+export const TillyPickProposal = z.object({
+  kind: z.literal("proposal"),
+  place: z.object({
+    id: Uuid,
+    name: z.string(),
+    area: z.string().nullable(),
+    category: z.string().nullable(),
+    pricePerHeadKes: z.number().int().nullable(),
+  }),
+  /** The time the plan will have (its window). */
+  time: TimeRange,
+  /** Why Tilly picked it, in words that name nobody's needs. */
+  why: z.string(),
+  /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
+  token: z.string(),
+  expiresAt: IsoTime,
+});
+/** Nothing fits everyone. No plan was made. */
+export const TillyPickNothing = z.object({ kind: z.literal("nothing"), message: z.string() });
+export const TillyPickResponse = z.discriminatedUnion("kind", [TillyPickProposal, TillyPickNothing]);
+
+export const TillyPickConfirmBody = z.strictObject({ token: z.string().min(20).max(6000) });
+/**
+ * `created`: the plan is made, locked as `concierge_pick`. An expired or already used token never
+ * locks anything: it comes back as a fresh `proposal` (or `nothing`), to be confirmed again.
+ */
+export const TillyPickConfirmResponse = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), plan: Plan }),
+  TillyPickProposal,
+  TillyPickNothing,
+]);
 
 export const PlanPreview = z.object({
   title: z.string().nullable(),

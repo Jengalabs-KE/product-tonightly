@@ -21,7 +21,7 @@ import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
 import { whatsappToUrl, whatsappShareUrl } from "../../plan/logic/invite";
 import { useNightPorts } from "../data/ports";
-import { onHomeSafeTold } from "../data/homeSafeTell";
+import { homeSafeRefusal, onHomeSafeTold } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
@@ -314,7 +314,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
           <SectionLabel>After</SectionLabel>
           <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
-            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
             onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
           <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
             onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />

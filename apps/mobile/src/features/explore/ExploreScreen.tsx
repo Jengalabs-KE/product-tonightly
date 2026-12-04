@@ -2,15 +2,15 @@
  * Explore (screens 10, 11, 13): search, category chips, the filters sheet, the feeds list, and
  * results as a list or on the map with a card carousel. `?feed=` opens one feed (FeedScreen).
  */
-import { Badge, Chip, Icon, IconButton, SegmentedControl, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, ScrollView, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
+import { Chip, ChipRow, Field, Icon, IconButton, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName } from "@/src/ui";
 import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
-import { ItemRow, ItemTile } from "./components/ItemCard";
+import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
 import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
@@ -96,10 +96,10 @@ function ExploreHome() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="explore">
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 20, gap: 10, paddingBottom: 10, zIndex: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ paddingTop: insets.top + space[2], gap: space[2], paddingBottom: space[2], zIndex: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space.gutter }}>
           <View style={{ flex: 1 }}>
-            <TextField
+            <Field
               label="Search places, events, areas"
               hideLabel
               icon="magnifying-glass"
@@ -110,22 +110,22 @@ function ExploreHome() {
               returnKeyType="search"
               autoCorrect={false}
               testID="explore-search"
-              trailing={typed ? <IconButton icon="x" label="Clear search" size={36} onPress={() => { setTyped(""); setQ(""); }} /> : undefined}
+              trailing={typed ? <IconButton icon="x" label="Clear search" onPress={() => { setTyped(""); setQ(""); }} /> : undefined}
             />
           </View>
           <View>
             <IconButton icon="sliders-horizontal" label={n ? `Filters, ${n} on` : "Filters"} onPress={() => setSheet(true)} selected={n > 0} />
-            {n ? <View pointerEvents="none" style={{ position: "absolute", right: -4, top: -4 }}><Badge tone="new">{String(n)}</Badge></View> : null}
+            {n ? <View pointerEvents="none" style={{ position: "absolute", right: -space[1], top: -space[1] }}><Tag kind="new">{String(n)}</Tag></View> : null}
           </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} aria-label="Kind of night" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+        <ChipRow scroll label="Kind of night">
           <Chip icon="compass" selected={nothing} onPress={() => setFilters((f) => ({ ...f, categories: undefined, kinds: undefined }))}>All</Chip>
           {CATEGORIES.map((k) => <Chip key={k.key} icon={CHIP_ICONS[k.key]} selected={category === k.key} onPress={() => setCategory(category === k.key ? null : k.key)}>{k.label}</Chip>)}
-        </ScrollView>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        </ChipRow>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3], paddingHorizontal: space.gutter }}>
           <WhereChip />
-          <View style={{ width: 168 }}>
-            <SegmentedControl label="Show as" value={view} onChange={(v) => { setView(v as "list" | "map"); if (v === "map") analytics.track("map_opened", {}); }} options={[{ value: "list", label: "List" }, { value: "map", label: "Map" }]} />
+          <View style={{ width: space[16] * 3 }}>
+            <Segmented label="Show as" value={view} onChange={(v) => { setView(v); if (v === "map") analytics.track("map_opened", {}); }} options={[{ value: "list", label: "List" }, { value: "map", label: "Map" }]} />
           </View>
         </View>
       </View>
@@ -148,11 +148,10 @@ function ExploreHome() {
 
 /** The feeds list: one carousel per feed, each with See all. */
 function Browse() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const pull = usePullRefresh();
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse" refreshControl={pull}>
+    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
       <TrendingNow />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
@@ -161,14 +160,16 @@ function Browse() {
 }
 
 function RightNowLink({ onPress }: { onPress: () => void }) {
-  const c = useTheme().colors;
   return (
-    <View style={{ marginTop: 8 }}>
-      <Chip icon="timer" onPress={onPress} variant="soft">Right now: walk in within the hour</Chip>
-      <Text variant="caption" color="muted" style={{ marginTop: 6, color: c["text-muted"] }}>Uses your location or the area you pick.</Text>
+    <View style={{ marginTop: space[2], paddingHorizontal: space.gutter }}>
+      <Chip icon="timer" selected onPress={onPress}>Right now: walk in within the hour</Chip>
+      <Text variant="footnote" color="text-muted" style={{ marginTop: space[1] }}>Uses your location or the area you pick.</Text>
     </View>
   );
 }
+
+/** Card width in a row: events and collections are wider, the way the prototype's shelves are. */
+const tileWidth = (feed: FeedLink["feed"]) => (feed === "collections" || feed === "events_tonight" || feed === "this_weekend" ? EVENT_TILE_WIDTH : TILE_WIDTH);
 
 export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const src = useHubSource();
@@ -184,7 +185,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: link.feed === "collections" ? 12 : 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
-    width: link.feed === "collections" ? 200 : 250,
+    width: tileWidth(link.feed),
     onOpen: (item, i) => openItem(router, analytics, item, link.feed, i),
     saved: (item) => (item.kind === "place" ? saves.isSaved({ placeId: item.id }) : item.kind === "event" ? saves.isSaved({ eventId: item.id }) : undefined),
     onSave: (item) => {
@@ -196,17 +197,25 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const nothing = data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0);
   if (nothing && meta.quietWhenEmpty) return null;
   const rowId = testID ?? `row-${link.feed}`;
+  const seeAll = () => router.push(feedHref(link) as never);
   return (
     <View testID={rowId}>
-      <SectionHead title={meta.title} icon={meta.icon} action="See all" onAction={() => router.push(feedHref(link) as never)} />
       {data.status === "error" && !data.data ? (
-        <LoadError error={data.error} onRetry={data.reload} />
+        <>
+          <SectionHead title={meta.title} action="See all" onAction={seeAll} />
+          <LoadError error={data.error} onRetry={data.reload} />
+        </>
       ) : !data.data ? (
-        <Loading label={`Loading ${meta.title}`} height={link.feed === "collections" ? 200 : 300} />
+        <Shelf title={meta.title} loading skeleton={{ width: tileWidth(link.feed), height: tileWidth(link.feed) }} onSeeAll={seeAll} />
       ) : nothing ? (
-        <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
+        <>
+          <SectionHead title={meta.title} action="See all" onAction={seeAll} />
+          <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
+        </>
       ) : (
-        <Carousel items={data.data.items} render={render} width={link.feed === "collections" ? 200 : 250} label={meta.title} />
+        <Shelf title={meta.title} layout="stack" onSeeAll={seeAll}>
+          <Carousel items={data.data.items} render={render} width={tileWidth(link.feed)} label={meta.title} />
+        </Shelf>
       )}
     </View>
   );
@@ -223,7 +232,7 @@ function BrowseMap() {
     const [near, tonight] = await Promise.all([loadFeed(src, "nearby", loc.where, { pageSize: 20 }), loadFeed(src, "events_tonight", loc.where)]);
     return { items: [...near.items, ...tonight.items], mode: near.mode };
   });
-  if (data.status === "error" && !data.data) return <View style={{ padding: 20 }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (data.status === "error" && !data.data) return <View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View>;
   if (!data.data) return <Loading label="Loading the map" />;
   return <MapView items={data.data.items} title={`${pinsFor(data.data.items).length} near ${loc.label === "Near you" ? "you" : loc.label}`} />;
 }
@@ -236,7 +245,6 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const analytics = useAnalytics();
   const saves = useSaves();
   const lowData = useLowData();
-  const insets = useSafeAreaInsets();
   // Search answers carry the asker's own limits (allergy flags): they belong to that person.
   const who = useWho();
   const key = JSON.stringify([who, q, filters, loc.where.lat, loc.where.lng]);
@@ -267,7 +275,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     return (
-      <View style={{ marginBottom: 12 }}>
+      <View style={{ marginBottom: space[3] }}>
         <ItemRow item={item} lowData={lowData} testID={`result-${index}`} onPress={() => openItem(router, analytics, item, "search", index)}
           saved={target ? saves.isSaved(target) : undefined}
           onSave={target ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined} />
@@ -276,11 +284,11 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [analytics, lowData, router, saves.version, saves.canSave]);
 
-  if (!data.data && data.status === "error") return <View style={{ padding: 20 }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (!data.data && data.status === "error") return <View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View>;
   if (data.status !== "ready") return <Loading label="Searching" />;
   if (data.data.filtersNotApplied) {
     return (
-      <View style={{ paddingHorizontal: 20 }}>
+      <View>
         <Empty title="These filters need our new search." body="It's switching on soon. Until then we only search by name and one kind of night, and we won't show places that might not fit what you picked." action="Clear filters" onAction={onClear} />
       </View>
     );
@@ -294,12 +302,12 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       keyExtractor={(i) => i.key}
       renderItem={renderItem}
       extraData={saves.version}
-      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
+      contentContainerStyle={{ paddingBottom: space[8] }}
       ListHeaderComponent={
-        <View style={{ gap: 6, marginBottom: 12 }} accessible role="status">
-          <Text variant="label" heading>{items.length ? `${items.length}${more0.hasMore ? "+" : ""} results` : ""}</Text>
-          {understood.length ? <Text variant="caption" color="muted">{`Looking for: ${understood.join(", ")}`}</Text> : null}
-          {u?.corrections.length ? <Text variant="caption" color="muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
+        <View style={{ gap: space[1], marginBottom: space[3], paddingHorizontal: space.gutter }} accessible role="status">
+          <Text variant="headline" heading>{items.length ? `${items.length}${more0.hasMore ? "+" : ""} results` : ""}</Text>
+          {understood.length ? <Text variant="footnote" color="text-muted">{`Looking for: ${understood.join(", ")}`}</Text> : null}
+          {u?.corrections.length ? <Text variant="footnote" color="text-muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
         </View>
       }
       ListEmptyComponent={<Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear search and filters" onAction={onClear} />}
@@ -313,6 +321,9 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
     />
   );
 }
+
+/** A card under the map: wide enough for a name and the proof line. */
+const MAP_CARD = EVENT_TILE_WIDTH + space[8] + space[2];
 
 /** Map with pins and a card carousel that follows the selected pin (screen 13). */
 function MapView({ items, title }: { items: HubItem[]; title: string }) {
@@ -341,12 +352,12 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
       <View style={{ flex: 1, minHeight: 120, overflow: "hidden" }} onLayout={(e) => setRoom(e.nativeEvent.layout.height + 24)}>
         <AreaMap pins={pins} me={me} selected={selected} onSelect={select} width={width} height={mapH || 300} />
       </View>
-      <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -24, paddingTop: 14 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 10 }}>
+      <View style={{ backgroundColor: c.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, marginTop: -space[6], paddingTop: space[3] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.gutter, marginBottom: space[3] }}>
           <Text variant="title-3" heading>{title}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
             <Icon name="map-pin" size={14} color={c["text-muted"]} />
-            <Text variant="caption" color="muted">Tap a pin</Text>
+            <Text variant="footnote" color="text-muted">Tap a pin</Text>
           </View>
         </View>
         <FlatList
@@ -355,21 +366,21 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
           data={pins}
           keyExtractor={(p) => p.item.key}
           renderItem={({ item: p, index }) => (
-            <View style={{ width: 250 }}>
+            <View style={{ width: MAP_CARD }}>
               {/* Compact cards, so the whole card (proof line included) fits under the map on any phone. */}
-              <ItemTile item={p.item} width={250} lowData onPress={() => openItem(router, analytics, p.item, null, index, "map")} />
+              <ItemTile item={p.item} width={MAP_CARD} lowData onPress={() => openItem(router, analytics, p.item, null, index, "map")} />
             </View>
           )}
-          getItemLayout={(_, index) => ({ length: 262, offset: 20 + 262 * index, index })}
+          getItemLayout={(_, index) => ({ length: MAP_CARD + space[3], offset: space.gutter + (MAP_CARD + space[3]) * index, index })}
           // The tab bar below already makes room for the home indicator.
-          contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 16, alignItems: "flex-start" }}
+          contentContainerStyle={{ paddingHorizontal: space.gutter, gap: space[3], paddingBottom: space[4], alignItems: "flex-start" }}
           showsHorizontalScrollIndicator={false}
-          snapToInterval={262}
+          snapToInterval={MAP_CARD + space[3]}
           decelerationRate="fast"
           initialNumToRender={3}
           windowSize={3}
           onMomentumScrollEnd={(e) => {
-            const i = Math.round(e.nativeEvent.contentOffset.x / 262);
+            const i = Math.round(e.nativeEvent.contentOffset.x / (MAP_CARD + space[3]));
             const p = pins[Math.max(0, Math.min(pins.length - 1, i))];
             if (p) setSelected(p.item.key);
           }}

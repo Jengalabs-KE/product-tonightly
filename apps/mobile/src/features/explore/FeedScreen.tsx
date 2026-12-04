@@ -2,14 +2,13 @@
  * Screens 14 and 15: one feed as a list (New this week, Opening soon, This weekend, Business this
  * month, Deals, a collection, Events tonight, For you, Near you, Seen by friends) and Right Now.
  */
-import { Button, IconButton, Notice, Text, type IconName } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "@tonightly/ui-native";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics } from "@/src/shell/Shell";
+import { Button, IconButton, Notice, Text, space, useTheme, type IconName } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Parts";
@@ -102,7 +101,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     const notify = feed === "opening_soon" && item.kind === "place";
     return (
-      <View style={{ marginBottom: 12 }}>
+      <View style={{ marginBottom: space[3] }}>
         <ItemRow
           item={item}
           lowData={lowData}
@@ -112,10 +111,10 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
           onSave={target && !notify ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined}
           extra={
             <>
-              {item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet. Call ahead if it matters.</Text> : null}
+              {item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="text-muted">No live space info yet. Call ahead if it matters.</Text> : null}
               {notify && target ? (
-                <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
-                  <Button size="xs" variant={saves.isSaved(target) ? "secondary" : "primary"} icon="bell" onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}>
+                <View style={{ marginTop: space[1], alignSelf: "flex-start" }}>
+                  <Button size="sm" kind={saves.isSaved(target) ? "tinted" : "filled"} icon="bell" onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}>
                     {saves.isSaved(target) ? "We'll tell you when it opens" : "Notify me"}
                   </Button>
                 </View>
@@ -130,26 +129,28 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   }, [analytics, feed, lowData, router, saves.version, saves.canSave]);
 
   const header = (
-    <View style={{ paddingTop: insets.top + 6, paddingBottom: 12, gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    <View style={{ paddingTop: insets.top + space[2], paddingBottom: space[3], gap: space[2] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space.gutter }}>
         <IconButton icon="caret-left" label="Back" onPress={onBack} />
         <View style={{ flex: 1 }}>
-          <Text variant="title-2" heading>{title ?? meta.title}</Text>
+          <Text variant="title-1" heading>{title ?? meta.title}</Text>
         </View>
         {feed === "collections" ? <TillyHeaderButton context={contextFor("collection", { name: title ?? meta.title, id: collectionId ?? occasion })} /> : null}
       </View>
-      {feed === "right_now" && mode === "basic" ? (
-        <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
-      ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
-      {meta.usesLocation ? <WhereChip /> : null}
-      {meta.asksLocation && loc.shouldAsk ? <LocationAsk /> : null}
+      <View style={{ gap: space[2], paddingHorizontal: space.gutter }}>
+        {feed === "right_now" && mode === "basic" ? (
+          <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
+        ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
+        {meta.usesLocation ? <WhereChip /> : null}
+      </View>
+      {meta.asksLocation && loc.shouldAsk ? <View style={{ paddingHorizontal: space.gutter }}><LocationAsk /></View> : null}
       {meta.usesLocation ? <PickAreaHint /> : null}
-      {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
-      {first.refreshError ? <Notice tone="error" icon="warning-circle">{"Couldn't refresh. This is the list we had."}</Notice> : null}
+      {saves.error ? <View style={{ paddingHorizontal: space.gutter }}><Notice tone="error" icon="warning-circle">{saves.error}</Notice></View> : null}
+      {first.refreshError ? <View style={{ paddingHorizontal: space.gutter }}><Notice tone="error" icon="warning-circle">{"Couldn't refresh. This is the list we had."}</Notice></View> : null}
       {noFollows ? (
         <>
           <FollowCrew onAction={() => router.push(nav.people("following") as never)} />
-          {items.length ? <Text variant="body" color="text-2">Meanwhile, here's what trusted locals say.</Text> : null}
+          {items.length ? <Text variant="body" color="text-2" style={{ paddingHorizontal: space.gutter }}>Meanwhile, here's what trusted locals say.</Text> : null}
         </>
       ) : null}
     </View>
@@ -181,7 +182,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         refreshControl={pull}
         ListEmptyComponent={empty}
         ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ paddingBottom: space[8] }}
         onEndReached={() => void more()}
         onEndReachedThreshold={0.6}
         initialNumToRender={6}

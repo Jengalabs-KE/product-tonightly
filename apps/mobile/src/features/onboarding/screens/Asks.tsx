@@ -1,4 +1,4 @@
-import { Button, Notice } from "@tonightly/ui-native";
+import { Button, Notice, space } from "../../me/kit";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -63,7 +63,7 @@ export function AsksScreen() {
         </Button>
       }
     >
-      <View style={{ gap: 12 }}>
+      <View style={{ gap: space[3] }}>
         <ConsentCard words={C_PER} icon="sparkle" answer={answer} busy={busy} onAnswer={(y) => onAnswer(y)} />
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Notice tone="dusk" icon="seal-check">{DPA_RIGHTS}</Notice>

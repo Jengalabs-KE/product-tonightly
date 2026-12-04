@@ -1,6 +1,28 @@
 # pdbgate2: server database test results
 
 Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:54422), own databases only.
+No product code or test was changed. No branch tip moved from the SHA tested.
+
+## Summary
+
+| target | result |
+|---|---|
+| item 0: main b31b48f3, then 86ccbc8f | all passed |
+| 1. plb43 | passed, 0 skipped |
+| 2. plself2 | passed |
+| 3. pguest | passed (API, real-API browser, mock browser) |
+| 4. pltrend | migrations apply after main; trending tests pass; **1 known pgTAP failure** (015, 6 jobs against 5 expected) |
+| 5. pladmin | passed, no conflict markers |
+| item 6: plg3t merged onto main 86ccbc8f | **1 failure that the merge causes** ("Let Tilly pick" timers); pgTAP passes |
+
+**Needs action before merging plg3t:** merged onto main, locking a "Let Tilly pick" plan also schedules `plan_expire`
+and `walkin_offer` (from plg3t's new `apps/api/src/modules/plans/timers.ts`). Main's test expects only
+`plan_rsvp_by`. Plain main passes. Whether the test or the code should change was not decided here.
+
+**Needs action before merging pltrend:** update the job count in `supabase/tests/015_b09_api_test.sql`, and see the
+migration report (`pltrend_01` sorts before main's latest).
+
+## Results
 
 | branch | SHA | command | passed / failed / skipped | first failure lines |
 |---|---|---|---|---|
@@ -42,3 +64,105 @@ Run on jenga-cloud, 4 Dec 2026, against the local Supabase Postgres (127.0.0.1:5
 | oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | rerun alone: plans-lifecycle | **21 / 1** / 0 | same failure, so not a flake |
 | main (comparison) | 86ccbc8f | the same file on plain main | 22 / 0 / 0 | none |
 | oracle/plg3t (item 6) | 33c15097 + 86ccbc8f | whole `supabase test db --remote=…/pdbgate2_plg3t` | 2873 / 0 / 0 (26 files, PASS) | none |
+
+## Notes
+
+1. **Ingest tests did not run in a venv.** This server has no pip or `ensurepip`, and running the downloaded pip
+   installer was refused by the session's permission check. The local `tonightly-ingest:dev` image already holds the
+   pinned versions of `requirements-dev.txt` (pytest 9.2.0, duckdb 2.0.1, psycopg 3.3.9, Python 3.12.16), so the
+   tests ran there: `docker run --rm --network host`, worktree mounted read-only, `PYTHONPATH=services/ingest`.
+2. The ranking scripts only accept `tonightly_b25*` names and the notify tests only `tonightly_b24*`. Own names
+   `tonightly_b25_pdbgate2` and `tonightly_b24_pdbgate2` were used. pgTAP was added to the first by hand.
+3. No test file is named `loop`. All plans files were run, plus `worker.test.ts`, which plg3t also changes. The whole
+   API suite was not run on the merged tree.
+4. Main's expected buzz analytics failure did not appear in any suite item 0 names. Buzz tests in
+   `packages/ranking` and `services/warehouse` are not in those suites and were not run on main.
+5. The apps/mobile shell-walk flake was not part of any run.
+6. Gate 1's 3 `linkouts.test.ts` failures on plain main did not appear: the whole API suite passed on b31b48f3.
+7. plb43, plself2 and pguest were tested on their own migrations (48 files), without main's later ones
+   (`g2_04_review_fixes`, `pex_02_dayparts`, `lo_01_linkout_counts`, `g3_01_pilot_events`), and not merged with
+   newest main. pladmin had 49 (up to `g2_04`).
+
+## pltrend: migrations after main (log)
+
+Main-only build from `origin/main` 5f50a40d: `Built pdbgate2_pltrend_after from 52 migrations.`
+Then the three files, in order, each exit code 0. Last lines of each log:
+
+```
+20261205160000_pltrend_01_trending_now          (19 lines)   CREATE FUNCTION ×4, REVOKE, GRANT
+20261206160000_pltrend_02_trending_schedule     (1 line)     INSERT 0 1
+20261206160100_pltrend_03_inputs_people_rsvp    (1 line)     CREATE FUNCTION
+```
+
+Merged folder in name order: `Built pdbgate2_pltrend_merged from 55 migrations.` Last lines of its log:
+
+```
+NOTICE:  view "admin_queue" does not exist, skipping
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "service_role" has already been granted membership in role "tonightly_discovery" by role "postgres"
+```
+
+## Migration report
+
+Checked against `origin/main` 5f50a40d (latest migration `20261206121200_g3_01_pilot_events.sql`) and all 282
+`origin/oracle/*` refs.
+
+**Migrations added** (`git diff --name-only --diff-filter=AR origin/main...<SHA> -- supabase/migrations`):
+
+| branch | added |
+|---|---|
+| plb43, plself2, pguest, pladmin, plg3t | none |
+| pltrend | `20261205160000_pltrend_01_trending_now`, `20261206160000_pltrend_02_trending_schedule`, `20261206160100_pltrend_03_inputs_people_rsvp` |
+
+**Clashes and order for pltrend**
+
+- None of its three numbers is used by a file on main, or by a different file name on any `origin/oracle/*` ref.
+- `20261205160000_pltrend_01` **sorts before main's latest**, so it would apply out of order on a database that
+  already has main. The other two sort after. It applied on top of main with `psql`; how the Supabase migration tool
+  treats the order was not tested.
+- `origin/oracle/merge-pltrend-mac` (older, tip 7f822daf) holds an earlier copy: `pltrend_01` as `20261204130000`
+  (the number of main's `g2_01_group_loop`) and a different `pltrend_03`. It should not be merged.
+
+**`20261205140000`**: not on main. Five different files use it:
+
+| file | held by | state |
+|---|---|---|
+| `b29_booking_agent` | oracle/p10b29-part3-mac | not on main; sorts before main's latest |
+| `b44v_01_venue_routes` | oracle/b44v | not on main; sorts before main's latest |
+| `plsblock_01_comment_blocks` | oracle/plsblock | not on main; sorts before main's latest |
+| `g3_01_pilot_events` | oracle/plg3p1, oracle/plg3p1-rev1-mac | main holds it renumbered as `20261206121200` |
+| `lo_01_linkout_counts` | oracle/pllomount | main holds it renumbered as `20261206121100` |
+
+So `b29`, `b44v` and `plsblock` still need new numbers after `20261206121200` before they merge. `schema_migrations`
+has the version as its primary key.
+
+**`git ls-tree -r --name-only <ref> supabase/migrations/`**, lines with the numbers above (main has none):
+
+```
+origin/oracle/b44v: supabase/migrations/20261205140000_b44v_01_venue_routes.sql
+origin/oracle/merge-pltrend-mac: supabase/migrations/20261206160000_pltrend_02_trending_schedule.sql
+origin/oracle/merge-pltrend-mac: supabase/migrations/20261206160100_pltrend_03_inputs_people_rsvp.sql
+origin/oracle/p10b29-part3-mac: supabase/migrations/20261205140000_b29_booking_agent.sql
+origin/oracle/plg3p1: supabase/migrations/20261205140000_g3_01_pilot_events.sql
+origin/oracle/plg3p1-rev1-mac: supabase/migrations/20261205140000_g3_01_pilot_events.sql
+origin/oracle/pllomount: supabase/migrations/20261205140000_lo_01_linkout_counts.sql
+origin/oracle/plsblock: supabase/migrations/20261205140000_plsblock_01_comment_blocks.sql
+origin/oracle/pltrend: supabase/migrations/20261205160000_pltrend_01_trending_now.sql
+origin/oracle/pltrend: supabase/migrations/20261206160000_pltrend_02_trending_schedule.sql
+origin/oracle/pltrend: supabase/migrations/20261206160100_pltrend_03_inputs_people_rsvp.sql
+```
+
+**Other duplicate numbers seen on old branches** (not part of this gate): `20261201130000` (tonightly-whatsapp-live,
+tonightly-parties), `20261203140000` (plmon-fixe-mac `b46_04_buzz_tracking_plan`, against `g2_01` copies on
+p11schema, plg3g-dbtest-a2, plg3g-fix1-mac), `20261204130000` (main `g2_01`, against files on plg3c, plg3c-fix1-a2,
+plfeeds, merge-pltrend-mac). `plmon-fixe-mac`'s file also sorts before main's latest and may need a new number.
+
+## Left out
+
+- The `apps/admin/test/collections` database tests (own vitest config, not picked up by the named command).
+- Full repository run, CI and GitHub Actions.
+
+## Clean-up
+
+All 11 databases made for this run were dropped (9 `pdbgate2_*`, plus `tonightly_b24_pdbgate2` and
+`tonightly_b25_pdbgate2`). A `pg_database` query for names like `pdbgate2%` or `%pdbgate2` returns 0.

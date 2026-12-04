@@ -11,7 +11,7 @@ import * as S from "./system";
 import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
-import { guestRoutes } from "./guests";
+import { guestAdminRoutes, guestRoutes } from "./guests";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 
@@ -295,6 +295,7 @@ export const routes = {
 
   // Parties and submissions (B31: packages/contracts/src/parties.ts, submissions.ts) ---------------
   ...guestRoutes,
+  ...guestAdminRoutes,
   ...partyRoutes,
   ...submissionRoutes,
 

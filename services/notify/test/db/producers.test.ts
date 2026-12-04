@@ -248,6 +248,29 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
   }
   const save = (p: Person, placeId: string) => owner()`insert into public.saves (user_id, place_id) values (${p.id}, ${placeId})`;
 
+  it("often visited: a recorded yes alerts, no answer or a later no does not, a save still does", async () => {
+    const yes = await person("Amani");
+    const none = await person("Otieno");
+    const later = await person("Wanjiru");
+    const saver = await person("Kevin");
+    const consent = (p: Person, g: boolean) =>
+      owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.id}, 'personalisation', ${g}, 'C-1', 'settings')`;
+    await consent(yes, true);
+    await consent(later, true);
+    await consent(later, false);
+    const venue = await place("Hornbill Taproom");
+    for (const p of [yes, none, later, saver]) {
+      await owner()`insert into public.visits (user_id, place_id, visit_date, evidence) values (${p.id}, ${venue}, '2027-01-10'::date, 'self'), (${p.id}, ${venue}, '2027-01-20'::date, 'self')`;
+    }
+    await save(saver, venue);
+    const ok = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-08") });
+    for (const p of [yes, none, later, saver]) await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now: at("11:00"), onlyUserId: p.id });
+    expect((await rows(yes.id)).map((r) => r.payload.eventId)).toEqual([ok]);
+    expect(await rows(none.id)).toEqual([]);
+    expect(await rows(later.id)).toEqual([]);
+    expect((await rows(saver.id)).map((r) => r.payload.eventId)).toEqual([ok]);
+  });
+
   it("a new verified event at a saved place, but not 18+ for someone under 18", async () => {
     const amani = await person("Amani");
     const tumaini = await person("Tumaini", { declared18: false, dateOfBirth: "2010-05-01" });
@@ -291,6 +314,9 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     const optedOut = await person("Imani");
     for (const p of [nyokabi, noArea, optedOut]) {
       await owner()`insert into public.taste_profiles (user_id, category_weights, personalisation) values (${p.id}, '{"drinks": 0.9}', true)`;
+    }
+    for (const p of [nyokabi, noArea]) {
+      await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.id}, 'personalisation', true, 'C-1', 'settings')`;
     }
     await owner()`insert into public.user_profiles (user_id, home_area_id) values (${nyokabi.id}, ${await area("westlands")}), (${optedOut.id}, ${await area("westlands")})`;
     await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${optedOut.id}, 'personalisation', false, 'C-1', 'settings')`;

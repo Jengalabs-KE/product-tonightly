@@ -244,6 +244,9 @@ describe("Right Now and location (C-LOC in context)", () => {
     // The consent was sent before the phone was asked.
     expect(os.order).toEqual(["os:location after consent"]);
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803"))).toBe(true));
+    // The device reading is marked `device`, never as an area or a pin.
+    expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803&pointFrom=device"))).toBe(true);
+    expect(s.api.hits.some((h) => h.includes("pointFrom=area") || h.includes("pointFrom=map_pick"))).toBe(false);
     expect(screen.getByText("Near you")).toBeTruthy();
   });
 
@@ -293,6 +296,9 @@ describe("Right Now and location (C-LOC in context)", () => {
     expect(screen.queryByTestId("use-my-location")).toBeNull();
     expect(screen.getAllByText(/You said no to location/).length).toBeGreaterThan(0);
     expect(os.asked).toBe(0);
+    // The picked area is sent with its centre, marked `area`; no device marker goes with it.
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=") && h.includes("pointFrom=area"))).toBe(true));
+    expect(s.api.hits.some((h) => h.includes("pointFrom=device"))).toBe(false);
   });
 
   it("signed out: areas only, no consent card, no device", async () => {

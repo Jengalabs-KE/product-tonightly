@@ -13,11 +13,13 @@ export const takesAnswers = (c: Pick<GuestCard, "status">): boolean =>
   isOpenStatus(c.status) || (isDecidedStatus(c.status) && c.status !== "happened");
 
 /**
- * Does this plan show only "Are you coming?" and no choices? An RSVP plan always does. The "when?"
- * shapes (pick_time, pick_both) have time slots the page cannot show yet, so until it can, a guest
- * answers in or out and does not see an empty "Which works for you?".
+ * Does this plan show only "Are you coming?" and no choices? An RSVP plan always does. A pick_time
+ * plan has a fixed place and time slots the page cannot show yet, so until it can, a guest answers
+ * in or out and does not see an empty "Which works for you?". A pick_both plan has places open in
+ * the same round, so it keeps the place options (its time slots are still not shown). A pick_place
+ * plan keeps its options.
  */
-export const asksComingOnly = (c: Pick<GuestCard, "shape">): boolean => c.shape !== "pick_place";
+export const asksComingOnly = (c: Pick<GuestCard, "shape">): boolean => c.shape === "rsvp" || c.shape === "pick_time";
 
 /** The line on a plan that takes no more answers: the guest's own answer, kept, with no buttons. */
 export function answerLine(c: Pick<GuestCard, "you" | "organiser">): string {

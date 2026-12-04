@@ -8,8 +8,8 @@ import { Avatar, AvatarStack, Button, Icon, Photo, Skeleton, Tag, Text, type Ico
 import { EmptyState, GroupedList } from "./structure";
 import type { Person } from "./feed";
 import {
-  LEVELS, PLAY_COPY, REACTIONS, clamp01, confettiPieces, countdownText, levelProgress, motion, reactionLine, sortBoard,
-  type BoardRow, type Challenge, type CrewStreak, type Drop, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
+  LEVELS, PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motion, playsOnMount, popShape, reactionLine, sortBoard,
+  type BoardRow, type Challenge, type PopShape, type CrewStreak, type Drop, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
   type StampEarnedData, type StampKind, type StreakWeek,
 } from "./play";
 
@@ -40,18 +40,23 @@ export function useReducedMotion(override?: boolean): boolean {
 }
 
 /**
- * Plays one of the 14 motions on its child when `trigger` changes (not on the first render). The key change
- * remounts the wrapper, which restarts its CSS animation; durations and easing come from the motion table.
+ * Plays one of the 14 motions on its child when `trigger` changes (a Stamp also on mount). The key change
+ * remounts the wrapper, which restarts its CSS animation; durations and easing come from the motion table and
+ * the shape from `popShape` (rule 10): a reaction goes 1 to 1.2 to 1, a vote 1 to 1.12 to 1, a Stamp lands
+ * 1.12 to 1 with a fade, the flame grows 0.92 to 1, a count rolls, the rest rise.
  * Reduce Motion (the prop, or the browser setting in v2.css): a short fade instead.
  */
-export function Pop({ motionId, trigger, reduceMotion, className, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; className?: string; children: ReactNode }) {
+export function Pop({ motionId, trigger, reduceMotion, className, shape: shapeProp, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; className?: string; shape?: PopShape; children: ReactNode }) {
   const reduced = useReducedMotion(reduceMotion);
   const [first] = useState(() => trigger);
   const m = motion(motionId);
-  const played = trigger !== first;
-  const style = { "--pl-dur": `${reduced ? m.reduced.fadeMs : m.duration}ms` } as CSSProperties;
+  const shape = shapeProp ?? popShape(motionId);
+  const played = playsOnMount(motionId) || trigger !== first;
+  const anim = shape.kind === "pop" ? "pl-bounce" : shape.kind === "land" ? "pl-land" : shape.kind === "grow" ? "pl-grow" : shape.kind === "roll" ? "pl-roll" : "pl-rise";
+  const dur = reduced ? m.reduced.fadeMs : shape.kind === "roll" ? 180 : m.duration;
+  const style = { "--pl-dur": `${dur}ms`, ...(shape.kind === "pop" ? { "--pl-peak": String(shape.peak) } : {}) } as CSSProperties;
   return (
-    <span key={String(trigger)} className={cx("pl-pop", played && (reduced ? "pl-fade" : m.pop ? "pl-bounce" : "pl-rise"), className)} style={style} data-motion={motionId}>
+    <span key={String(trigger)} className={cx("pl-pop", played && (reduced ? "pl-fade" : anim), className)} style={style} data-motion={motionId}>
       {children}
     </span>
   );
@@ -86,7 +91,7 @@ export function Flame({ size = 20, muted, live }: { size?: number; muted?: boole
 }
 
 export function XPChip({ children, glass }: { children: string; glass?: boolean }) {
-  return <span className={cx("pl-xp", glass && "glass")} aria-label={children.replace(/^\+/, "plus ")}><Icon name="lightning" size={13} fill />{children}</span>;
+  return <span className={cx("pl-xp", glass && "glass")} aria-label={children.replace(/^\+/, "plus ")}>{children}</span>;
 }
 
 /** A round Stamp: earned (prim), earned dark (ink) or still to earn (lock). */
@@ -119,17 +124,9 @@ export function WeekDots({ weeks }: { weeks: StreakWeek[] }) {
   );
 }
 
-/** Brand-colour confetti, frozen mid-fall in shots, falling live. Twice only: "Everyone's in." and a new Stamp. Reduce Motion: none. */
-export function Confetti({ count = 34, seed = 7, height = 330, reduceMotion }: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
-  const reduced = useReducedMotion(reduceMotion);
-  if (reduced) return null;
-  return (
-    <div className="pl-confetti" aria-hidden style={{ height }}>
-      {confettiPieces(count, seed).map((p, i) => (
-        <i key={i} className={`k${p.shape} c${p.colour}`} style={{ left: `${p.left}%`, top: `${p.top}%`, transform: `rotate(${p.rotate}deg)`, animationDelay: `${p.delay}ms` }} />
-      ))}
-    </div>
-  );
+/** Confetti is retired (Nilay, 4 Dec: no confetti; design fix spec rule 10). A no-op so callers keep compiling. */
+export function Confetti(_props: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
+  return null;
 }
 
 /* ---------------- crew streak (streak) ---------------- */
@@ -150,11 +147,11 @@ export function StreakCard({ streak, loading, reduceMotion, onPlan }: StreakCard
         <div>
           <Text variant="footnote" color="muted" as="div">{streak.crew} · {paused ? "paused" : "streak"}</Text>
           <div className="pl-row" style={{ marginTop: 6, gap: 8 }}>
-            <Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}><span className="t-display pl-big">{streak.count}</span></Pop>
+            <Pop motionId="streak-grow" shape={{ kind: "roll" }} trigger={streak.count} reduceMotion={reduceMotion}><span className="t-display pl-big">{streak.count}</span></Pop>
             <span className="t-title-3" style={{ lineHeight: 1.1 }}>{streak.unit}<br />in a row</span>
           </div>
         </div>
-        <div className={cx("pl-flame-wrap", paused && "muted")}><Flame size={64} muted={paused} live={!paused && !reduceMotion} /></div>
+        <div className={cx("pl-flame-wrap", paused && "muted")}><Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}><Flame size={64} muted={paused} live={!paused && !reduceMotion} /></Pop></div>
       </div>
       <div className="pl-row" style={{ marginTop: 12, gap: 8 }}>
         <AvatarStack people={streak.people} size={26} />
@@ -193,11 +190,11 @@ export function StampEarned({ stamp, loading, reduceMotion, total, onShare, onSe
     <div className="pl-moment">
       <Confetti seed={11} reduceMotion={reduceMotion} />
       <div className="pl-center" style={{ paddingTop: 24 }}>
-        <div className={cx("pl-stamp-stage", !reduced && "drop", reduced && "pl-fade")} style={{ "--pl-dur": `${reduced ? motion("stamp-earned").reduced.fadeMs : motion("stamp-earned").duration}ms` } as CSSProperties}>
+        <div className={cx("pl-stamp-stage", !reduced && "land", reduced && "pl-fade")} style={{ "--pl-dur": `${reduced ? motion("stamp-earned").reduced.fadeMs : motion("stamp-earned").duration}ms` } as CSSProperties}>
           <span className="ring" aria-hidden />
           <StampBadge icon={stamp.icon} size={132} label={`${stamp.name} Stamp`} shine={!reduced} />
         </div>
-        <div className="pl-row" style={{ gap: 6, marginTop: 18 }}><Tag kind="live" icon="seal-check">New Stamp</Tag><XPChip>{stamp.xp}</XPChip></div>
+        <div className="pl-row" style={{ gap: 6, marginTop: 18 }}><Tag kind="new">New Stamp</Tag><XPChip>{stamp.xp}</XPChip></div>
         <Text variant="display" as="h2" style={{ marginTop: 8 }}>{stamp.name}</Text>
         <Text variant="body" color="2" as="p" style={{ marginTop: 4, maxWidth: 300 }}>{stamp.detail}</Text>
       </div>
@@ -250,7 +247,7 @@ export function ChallengeCard({ challenge, loading, onClick }: ChallengeCardProp
   return (
     <button type="button" className="pl-chbig" aria-label={`${ch.title}. ${ch.done} of ${ch.of} done. Reward: ${ch.reward.label}`} onClick={onClick}>
       <Photo uri={ch.photo} height={236} radius={24} scrim quiet>
-        <div className="tl"><Tag kind="glass" icon="fire">This month's big one</Tag></div>
+        <div className="tl"><Tag kind="glass">This month's big one</Tag></div>
         {ch.xp ? <div className="tr"><XPChip glass>{ch.xp}</XPChip></div> : null}
         <div className="ov" style={{ bottom: 16 }}>
           <div className="pl-row" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -421,7 +418,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
     <Pop motionId="drop-reveal" trigger={drop.state} reduceMotion={reduceMotion} className="pl-block">
       <div className="pl-dropcard">
         <Photo uri={p.photo} height={variant === "full" ? 220 : 176} radius={0} scrim quiet>
-          <div className="tl"><Tag kind="glass" icon="sparkle">Picked for you</Tag></div>
+          <div className="tl"><Tag kind="glass">Picked for you</Tag></div>
           <div className="ov">
             <Text variant="title-2" color={p.photo ? "on-photo" : "text"} as="div">{p.title}</Text>
             <Text variant="footnote" color={p.photo ? "on-photo-2" : "muted"} as="div">{p.meta}</Text>
@@ -464,7 +461,6 @@ export type ReactionBarProps = {
 
 /** Yummy, Helpful, Found it. A tap fills the icon, pops it with a small burst and ticks the count. Real counts only. */
 export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", loading, reduceMotion }: ReactionBarProps) {
-  const reduced = useReducedMotion(reduceMotion);
   const [state, setState] = useState(reactions);
   const [burst, setBurst] = useState<{ key: ReactionKey; n: number } | null>(null);
   const [seen, setSeen] = useState(reactions);
@@ -479,7 +475,6 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
       {REACTIONS.map((def) => {
         const r = state.find((x) => x.key === def.key) ?? { key: def.key, count: 0 };
         const on = !!r.on;
-        const bursting = !reduced && burst?.key === def.key;
         return (
           <button key={def.key} type="button" className={cx("pl-react", on && "on")} aria-pressed={on} aria-label={`${def.label}, ${r.count}`}
             onClick={() => {
@@ -491,10 +486,9 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
               if (next) setBurst((b) => ({ key: def.key, n: (b?.n ?? 0) + 1 }));
               onToggle?.(def.key, next);
             }}>
-            {bursting ? <span key={burst!.n} className="pts" aria-hidden>{Array.from({ length: 10 }, (_, i) => <b key={i} style={{ "--a": `${i * 36}deg` } as CSSProperties} className={`k${i % 4}`} />)}</span> : null}
             <Pop motionId="reaction-burst" trigger={burst?.key === def.key ? burst.n : 0} reduceMotion={reduceMotion}><Icon name={def.icon} size={size === "sm" ? 16 : 18} fill={on} /></Pop>
             <span>{def.label}</span>
-            {r.count > 0 ? <b className="tnum">{r.count}</b> : null}
+            {r.count > 0 ? <Pop motionId="count-tick" trigger={r.count} reduceMotion={reduceMotion}><b className="tnum">{r.count}</b></Pop> : null}
           </button>
         );
       })}

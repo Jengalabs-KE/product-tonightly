@@ -136,7 +136,7 @@ export const stories: Story[] = [
   /* ---------- actions ---------- */
   {
     id: "buttons", group: "Actions", title: "Buttons",
-    notes: "52px primary; small sizes keep a 44px hit area. Glow is for the one main action on a screen. White text never sits on Glow.",
+    notes: "52px primary: Cobalt with white text in light and dark. Small sizes keep a 44px hit area. Disabled is grey with a muted label; a spinner shows only after 300 ms. The old glow variant draws as primary.",
     render: () => (
       <Col>
         <Row>

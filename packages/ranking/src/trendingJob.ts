@@ -1,5 +1,6 @@
 import type { Queryable } from "./db.js";
 import {
+  holdJumps,
   queueEntries,
   scoreTrending,
   type PreviousRank,
@@ -29,6 +30,12 @@ interface Inputs {
   /** Different people or sources behind each item (`kind:id`), and the least an item needs to trend. */
   people?: Record<string, number>;
   minPeople?: number;
+  /** The most one signal may give of a score (default 0.6 in scoreTrending). */
+  maxSignalShare?: number;
+  /** Each item's score 24 hours before (`kind:id`). Without it, nothing is held. */
+  scoresDayBefore?: Record<string, number>;
+  /** A score this many times its score 24 hours before is held for a person (default 10). */
+  jumpFactor?: number;
   /** The confidence rule in app_config (null: off). The database applies it when it stores the queue. */
   autoPublishScore: number | null;
 }
@@ -63,13 +70,27 @@ export async function runTrendingHourly(db: Queryable, at: Date = new Date()): P
     .map((o) => ({ kind: o.kind, id: o.id, cityId: o.cityId as string, signal: o.signal, count: o.count, at: o.at }));
   const events = new Map<string, TrendingEventFacts>(Object.entries(inputs.events));
   const people = inputs.people ? new Map<string, number>(Object.entries(inputs.people)) : undefined;
-  const lists = scoreTrending(observations, { now: hour, windowHours: inputs.windowHours, people, minPeople: inputs.minPeople }, events);
-  const queue = queueEntries(lists, new Map(Object.entries(inputs.previous)), { alreadyQueued: new Set(inputs.queued) });
-
-  const listRows = lists.flatMap((l) =>
-    l.items.map((it) => ({ kind: it.kind, id: it.id, cityId: it.cityId, rank: it.rank, score: it.score, reasons: it.reasons, total: it.total, last24h: it.last24h, isNew: it.isNew })),
+  const lists = scoreTrending(
+    observations,
+    { now: hour, windowHours: inputs.windowHours, people, minPeople: inputs.minPeople, maxSignalShare: inputs.maxSignalShare },
+    events,
   );
-  const queueRows = queue.map((q) => ({ kind: q.kind, id: q.id, why: q.why, reasonText: q.reasonText }));
+  const queue = queueEntries(lists, new Map(Object.entries(inputs.previous)), { alreadyQueued: new Set(inputs.queued) });
+  // A ten-times jump waits for a person. Without 24-hour-old scores nothing is held.
+  const held = holdJumps(lists, inputs.scoresDayBefore ? new Map(Object.entries(inputs.scoresDayBefore)) : undefined, inputs.jumpFactor);
+  const isHeld = (kind: string, id: string) => held.has(`${kind}:${id}`);
+
+  // `jumpHeld` is stored only once the database has its column (row pbp33); until then the extra key is ignored.
+  const listRows = lists.flatMap((l) =>
+    l.items.map((it) => ({
+      kind: it.kind, id: it.id, cityId: it.cityId, rank: it.rank, score: it.score, reasons: it.reasons, total: it.total, last24h: it.last24h, isNew: it.isNew,
+      ...(isHeld(it.kind, it.id) ? { jumpHeld: true } : {}),
+    })),
+  );
+  const queueRows = queue.map((q) => ({
+    kind: q.kind, id: q.id, why: q.why, reasonText: q.reasonText,
+    ...(isHeld(q.kind, q.id) ? { jumpHeld: true } : {}),
+  }));
   const stored = await db.query<{ result: unknown }>("select ranking.store_trending($1::timestamptz, $2::jsonb, $3::jsonb) as result", [
     hour.toISOString(),
     JSON.stringify(listRows),

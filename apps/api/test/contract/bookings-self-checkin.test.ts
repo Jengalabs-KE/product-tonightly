@@ -131,10 +131,18 @@ describe("check-in: the time window (60 minutes before the table to 4 hours afte
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { route: "message" }), 201);
     const id = r.booking.id as string;
-    // The table was asked for in 10 minutes; the venue offered 3 hours from now, and the organiser accepted it.
-    await env.admin.sql`update public.bookings set requested_slot = now() + interval '10 minutes' where id = ${id}`;
+    // The venue offered 3 hours from now, and the organiser accepted it (this sets both times to it).
     await ok(c.org, "POST", `${base(c.planId)}/${id}/answer`, { answer: "another_time", slot: new Date(Date.now() + 180 * MIN).toISOString() });
+    // Now make the two times differ: the requested time is inside the window, the confirmed time is not.
+    // Only a route that reads the confirmed time first refuses.
+    await env.admin.sql`update public.bookings set requested_slot = now() + interval '10 minutes' where id = ${id}`;
+    const [b] = await env.admin.sql<{ differ: boolean }[]>`select confirmed_slot <> requested_slot as differ from public.bookings where id = ${id}`;
+    expect(b!.differ).toBe(true);
     await refused(c.member, "POST", `${base(c.planId)}/${id}/check-in`, 409, "conflict");
+    // And the other way round: confirmed time inside the window, requested time far away, is allowed.
+    await env.admin.sql`update public.bookings set requested_slot = now() + interval '3 hours', confirmed_slot = now() + interval '10 minutes' where id = ${id}`;
+    const x = await ok(c.member, "POST", `${base(c.planId)}/${id}/check-in`);
+    expect(x.booking.state).toBe("completed");
   });
 });
 

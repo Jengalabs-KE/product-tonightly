@@ -11,6 +11,7 @@ import { localBookings } from "../../plan/data/booking";
 import { forgetPlanMemory } from "../../plan/data/usePlan";
 import { addDays, dayOf, isoAt } from "../../plan/logic/time";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakePlanApi";
+import { acceptRulesFor } from "../../rules-gate/testing";
 import { fakeNightApi } from "./fakeNightApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
@@ -72,6 +73,8 @@ async function decidedPlan(o: { book?: boolean } = {}) {
   const start = Date.parse(isoAt(day, 20 * 60));
   const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO] });
   nights.set(h, night);
+  // These tests are about the night, not the community rules: this account has said yes already.
+  await acceptRulesFor(h.deps);
   return { h, planId, day, start, bookings, venue: PLACES[0]!.name, night };
 }
 

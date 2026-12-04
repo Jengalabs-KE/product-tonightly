@@ -8,6 +8,7 @@ import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
 import { SettingsPageView as SettingsScreen } from "../../settings";
 import { resetLowData, setLowData } from "../../settings/lowData";
+import { acceptRulesFor } from "../../rules-gate/testing";
 import { Composer } from "../../takes/Composer";
 import { TakeBlock } from "../../takes/TakeBlock";
 import { TakeView } from "../../takes/TakeView";
@@ -50,6 +51,7 @@ afterEach(() => {
 describe("Take composer", () => {
   it("posts stars, a tag, a detail and words, then opens the new Take", async () => {
     const h = await b17Harness();
+    await acceptRulesFor(h.deps);
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     expect(await screen.findByText("How was Saffron Yard?")).toBeTruthy();
     expect(disabled(tid("post-take"))).toBe(true);
@@ -82,6 +84,7 @@ describe("Take composer", () => {
 
   it("a voice note becomes Tilly's draft beside the transcript; her stars are offered, not applied", async () => {
     const h = await b17Harness();
+    await acceptRulesFor(h.deps);
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     press(tid("voice"));
@@ -169,6 +172,7 @@ describe("Take composer", () => {
 
   it("From a Plan's \"How was it?\" link, the composer opens on the place the Plan chose", async () => {
     const h = await b17Harness();
+    await acceptRulesFor(h.deps);
     render(h.wrap(<PlanTake planId={PLAN} />));
     expect(await screen.findByText("How was Saffron Yard?")).toBeTruthy();
     press(tid("star-4"));
@@ -289,6 +293,7 @@ describe("a Take and its comments", () => {
 
   it("on your own Take: only you reply to a comment, and you can delete the Take", async () => {
     const h = await b17Harness();
+    await acceptRulesFor(h.deps);
     render(h.wrap(<TakeView takeId={MY_TAKE} />));
     expect(await screen.findByText("Was the band on?")).toBeTruthy();
     press(screen.getByText("Reply"));

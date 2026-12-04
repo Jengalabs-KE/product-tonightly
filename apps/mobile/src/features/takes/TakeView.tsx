@@ -17,6 +17,7 @@ import { useFollows } from "../me/data/social";
 import type { Comment, ReactionKind, ReportTargetType, Take } from "../me/data/types";
 import { nav } from "../me/nav";
 import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row } from "../me/ui";
+import { useRulesGate } from "../rules-gate";
 import { ReportSheet } from "./Report";
 import { TakeBlock } from "./TakeBlock";
 
@@ -29,6 +30,7 @@ export function TakeView({ takeId }: { takeId: string }) {
   const c = useTheme().colors;
   const me = session.status === "signedIn" ? session.user : null;
   const follows = useFollows();
+  const gate = useRulesGate();
 
   const take = useLoad(() => b17.call("getTake", { params: { takeId } }), `take:${takeId}`, true, { onFocus: true });
   const t = take.data?.take ?? null;
@@ -80,7 +82,12 @@ export function TakeView({ takeId }: { takeId: string }) {
   };
 
   const sending = useRef(false);
+  // Nothing is sent until this account has said yes to the community rules (docs/legal/04).
   const send = async () => {
+    if (!text.trim() || sending.current || !t) return;
+    await gate.guard(sendComment);
+  };
+  const sendComment = async () => {
     const body = text.trim();
     // A ref, not state: two taps in one frame must not send twice.
     if (!body || sending.current || !t) return;
@@ -259,6 +266,8 @@ export function TakeView({ takeId }: { takeId: string }) {
           <Button variant="ghost" full onPress={() => setConfirmDelete(false)}>Keep it</Button>
         </View>
       </Sheet>
+
+      {gate.sheet}
 
       {report ? <ReportSheet open targetType={report.type} targetId={report.id} onClose={() => setReport(null)} /> : null}
     </Screen>

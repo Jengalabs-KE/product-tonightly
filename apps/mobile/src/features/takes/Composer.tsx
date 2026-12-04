@@ -17,6 +17,7 @@ import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
 import { artFor, LoadError, Loading, OpensSoon, variantFor } from "../me/ui";
+import { useRulesGate } from "../rules-gate";
 import { ASKS, C_MIC, latestConsents } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
@@ -35,6 +36,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const analytics = useAnalytics();
   const session = useSession();
   const media = useMedia();
+  const gate = useRulesGate();
   const c = useTheme().colors;
   const userId = session.status === "signedIn" ? session.user.id : null;
 
@@ -320,7 +322,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   // Post -------------------------------------------------------------------------------------------
   const why = blocker(d);
   const postingRef = useRef(false);
+  // Nothing is posted until this account has said yes to the community rules (docs/legal/04).
   const post = async () => {
+    if (why || postingRef.current) return;
+    await gate.guard(sendTake);
+  };
+  const sendTake = async () => {
     // A ref, not state: two taps in one frame must not post twice.
     if (why || postingRef.current) return;
     postingRef.current = true;
@@ -560,6 +567,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {note ? <View style={{ marginTop: 12 }}><Notice tone="plain">{note}</Notice></View> : null}
       {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+
+      {gate.sheet}
 
       <Sheet open={discardAsk} title={editId ? "Drop your changes?" : "Drop this Take?"} onClose={() => setDiscardAsk(false)}>
         <View style={{ gap: 12 }}>

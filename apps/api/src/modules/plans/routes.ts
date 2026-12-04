@@ -10,6 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { guestAdminHandlers } from "./guests-admin";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -94,6 +95,7 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
+  ...guestAdminHandlers,
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||

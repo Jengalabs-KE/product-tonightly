@@ -1,11 +1,6 @@
 # pdbgate12: batched database gate for seven branches (round 1)
 
-Status: blocked
-Blocked because: the server's heavy-test gate has had both slots held since 14:20 and 15:11 EAT by two other
-sessions' full vitest runs (pid 113820 in `tosrc0-wrk-a1/wrk-wt`, pid 489836 in `ctrmain-fix1-a1`, the latter
-started by `/tmp/claude-1001/s/007779227822/scratchpad/runs2.sh`). Both are alive and slowly using CPU. No test of
-this gate has run. My jobs stay queued and start by themselves when a slot frees; I will set the status back and go
-on. To unblock: the owners of those two runs end them, or the orchestrator frees a slot.
+Status: started
 Model and effort I ran as: Opus 5.5 (claude-opus-5-5), high
 
 Report only: no code changed. Each branch tested at the tip named in the brief, in a detached worktree under
@@ -25,14 +20,25 @@ Report only: no code changed. Each branch tested at the tip named in the brief, 
 - Per the session brief I commit and do not push (the orchestrator reads this folder).
 - 16:55 EAT: still no slot. The same two holders (`tosrc0-wrk-a1` vitest since 14:20, `ctrmain-fix1-a1` vitest since
   15:11) are alive and slowly using CPU. They belong to other sessions; I do not stop them. My two jobs stay queued.
-- 17:28 EAT: still no slot after about 2 h 50 min of queueing. Status set to blocked (see top).
+- 17:28 EAT: still no slot after about 2 h 50 min of queueing. Status set to blocked (both slots held by other
+  sessions' full vitest runs: pid 113820 in `tosrc0-wrk-a1/wrk-wt` since 14:20, pid 489836 in `ctrmain-fix1-a1`
+  since 15:11).
+- 18:11 EAT: a slot freed; (a) ran. Status back to started.
 
 ## (a) oracle/plg3i
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 25f7a2fc | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 61 migrations |
+| 25f7a2fc | vitest (reuse `pdbgate12_api`), 11 files: `test/contract/plans-happened`, `bookings-self`, `wiring2`, `test/guests/guest-routes`, `test/scenarios/shipped-app`, `sc-01`, `sc-04`, `sc-05`, `sc-06`, `sc-19`, `shapes-bc` | pass | 11 of 11 files; 115 tests: 102 passed, 13 expected fail (`it.fails` markers for known gaps), 0 failed |
 
-Notes:
-Summary:
+Per file (tests): bookings-self 23, plans-happened 17, wiring2 19, guest-routes 14, sc-01 6, sc-04 5, sc-05 5,
+sc-06 3, sc-19 4, shapes-bc 16, shipped-app 3.
+
+Notes: no failures, no skips. The 13 expected-fail tests are `it.fails` markers in the scenario files (gaps the
+scenarios document); they count as "expected fail" and would turn red if the gap were closed. Ran 18:11 to 18:13 EAT.
+Branch tip moved to 29d4ccf3 since the brief, by review notes only.
+Summary: safe to merge on this gate: the branch's own tests and every scenario that uses the changed `driver.ts`
+pass on a database built from its migrations.
 
 ## (b) oracle/plg3k
 | commit SHA | command | pass/fail | counts |

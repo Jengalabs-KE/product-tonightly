@@ -106,7 +106,11 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
     sink.beforeRevert?.();
     // Undoing the first write after the confirmed one puts back the value the server confirmed.
     chain[confirmed + 1]!.revert();
-    show({ text: SAVE_FAILED, action: TRY_AGAIN, icon: "warning-circle", kind: "failed", onAction: () => run(last.arg) });
+    show({ text: SAVE_FAILED, action: TRY_AGAIN, icon: "warning-circle", kind: "failed", onAction: () => {
+      // The failure toast goes at once; a second failure then shows a new toast with its own timer.
+      show(null);
+      run(last.arg);
+    } });
   }
 
   function settle(key: string, op: Op<A>, ok: boolean) {
@@ -156,7 +160,18 @@ export function createOptimistic<A>(patch: Patch<A>, call: Call<A>, options: () 
           chain.splice(at, 1);
           if (chain.length === 0) chains.delete(key);
         }
-        op.revert();
+        const next = chain && at >= 0 ? chain[at] : undefined;
+        if (next) {
+          // A newer write on this key came after this one: the screen shows the newer value, so do not put the start
+          // value back. If the newer write fails, its revert goes on to the value before this undone write.
+          const newerRevert = next.revert;
+          next.revert = () => {
+            newerRevert();
+            op.revert();
+          };
+        } else {
+          op.revert();
+        }
         resolve(key);
       },
     });

@@ -51,6 +51,11 @@ The test is simple:
 - It is somewhere you go only to eat, such as a restaurant or café: it is a **place**.
 - It is a bar, rooftop bar, lounge or club (Nilay's answer, 4 Dec 2026: "Yes, add bars and clubs"): the venue is a **thing to do**, of kind `Bars and clubs`. It is the venue as a standing night out, with its regular hours. A club night with a fixed date ("Amapiano night, Saturday 12 Dec, 22:00") stays an **event**.
 
+**One bar, one card.** Bars and clubs are already `places` (built categories `drinks-bars`, `drinks-rooftops`, `nightlife-clubs`). The place row stays. A place with a live `Bars and clubs` thing to do is shown only as that thing to do in Explore, so "Sky Deck" is one card and the mix rule counts it once. The place page, booking and reviews stay on the place; the thing to do links to it. A bar with no live thing to do shows as a place, as before. How the filters treat bars:
+- `kinds: [place]` never returns a bar that has a live `Bars and clubs` thing to do. It leaves it out. Ask for `kinds: [activity]` to get bars and clubs.
+- `categories`: the place categories `drinks-bars`, `drinks-rooftops` and `nightlife-clubs` (and the Explore name `rooftop_bar`) match the `Bars and clubs` thing to do. They never match the place, so a bar is never returned twice.
+- All kinds returns the bar once, as a thing to do.
+
 One place can offer several things to do. Karura Forest offers a walk, a cycle and a waterfall picnic. A thing to do can also have no place row, only an area or a point (a hike that starts at a gate).
 
 ### The three kinds side by side
@@ -159,7 +164,7 @@ Rules:
 | --- | --- | --- |
 | Now | Open or on now, or starting within 2 hours, and reachable (an estimated 45 minutes of travel at most, when there is a starting point) | Time fit, travel |
 | Today | From now to 17:00: day things | Day-part fit, weather, travel |
-| Tonight | 17:00 to 05:00 | Events first (nothing is left out for its score), then places, then things to do |
+| Tonight | 17:00 to 05:00 | Events first (nothing is left out for its score), then places and things to do together by score (not a strict order, so a bar or club can lead a restaurant) |
 | A picked day | That city day, split into day (05:00 to 17:00) and night (17:00 to 05:00 the next morning) | As Today and Tonight |
 | This weekend | Friday 17:00 to Monday 05:00, the end of Sunday's city day; a public holiday beside it joins | A mix across kinds and areas |
 
@@ -676,7 +681,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** "tonight in westlands, 4 of us, under 2k"
 - **Request:** `window: tonight`, `where: { areas: [westlands] }`, all kinds, `filters: { groupSize: 4, pricePerHeadMax: 2000 }`, `for: me`.
 - **Tools:** `find_things`; `check_fresh` on the top 4.
-- **Reply:** "Tonight in Westlands for 4, under KES 2,000 a head. Events first." Cards in order: a comedy night (event, 20:00); a live band night (event, 21:30); "Mama Grill" (place); bowling at "Strike Lanes" (thing to do). The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00".
+- **Reply:** "Tonight in Westlands for 4, under KES 2,000 a head. Events first, then the rest by score." Cards in order: a comedy night (event, 20:00); a live band night (event, 21:30); bowling at "Strike Lanes" (thing to do); "Mama Grill" (place). Places and things to do are ranked together, so bowling can lead a restaurant. The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00".
 - **Reasons:**
   - Comedy night: "Starts at 20:00" · "Under your KES 2,000 a head".
   - Live band night: "Starts at 21:30" · "Under your KES 2,000 a head". In the sheet also: "Selling fast · Mookh" (the buzz label, last in the order).
@@ -728,7 +733,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 
 - **Who and when:** a member who withdrew personalisation on 1 Dec, location on, Friday 4 Dec, 19:30. They had saved 5 rooftop bars.
 - **Words:** "rooftop bars tonight"
-- **Request:** `window: tonight`, `kinds: [place]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
+- **Request:** `window: tonight`, `kinds: [activity]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
 - **Tools:** `find_things`.
 - **Reply:** `personalised: false`. The order is the non-personal one. Cards: "Sky Deck"; "Level 9"; "Cloud Lounge".
 - **Reasons:**

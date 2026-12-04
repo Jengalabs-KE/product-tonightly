@@ -336,6 +336,135 @@ def test_the_partner_timezone_is_used_for_times_with_no_zone(ctx, tmp_path):
     assert res.items[0].fields["start"].isoformat() == "2026-12-10T20:00:00+00:00"
 
 
+# ---------------------------------------------------------------- review round 1 fixes
+
+
+def _tiny(ctx, tmp_path, fmt, feed_name, body, **extra):
+    ctx.data_dir = tmp_path
+    (tmp_path / feed_name).write_text(body, encoding="utf-8")
+    write_settings(tmp_path, {"partner": "Tiny", "format": fmt, "feed": feed_name, **extra})
+    return run(source("s.json", "partner:tiny"), ctx)
+
+
+ONE_EVENT = json.dumps([{"title": "Read from outside", "start": "2026-12-10T20:00:00"}])
+
+
+def test_a_feed_that_is_an_absolute_path_is_refused(ctx, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "x.json").write_text(ONE_EVENT)
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    ctx.data_dir = inside
+    write_settings(inside, {**GOOD, "feed": str(outside / "x.json")})
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert res.items == [] and "must sit next to the settings file" in res.errors[0]
+
+
+def test_a_feed_that_climbs_out_with_dots_is_refused(ctx, tmp_path):
+    (tmp_path / "x.json").write_text(ONE_EVENT)
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    ctx.data_dir = inside
+    write_settings(inside, {**GOOD, "feed": "../x.json"})
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert res.items == [] and "must sit next to the settings file" in res.errors[0]
+
+
+def test_a_feed_that_is_a_symlink_out_is_refused(ctx, tmp_path):
+    (tmp_path / "x.json").write_text(ONE_EVENT)
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    (inside / "f.json").symlink_to(tmp_path / "x.json")
+    ctx.data_dir = inside
+    write_settings(inside, GOOD)
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert res.items == [] and "must sit next to the settings file" in res.errors[0]
+
+
+def test_a_plain_file_beside_the_settings_file_still_loads(ctx, tmp_path):
+    res = _tiny(ctx, tmp_path, "json", "f.json", ONE_EVENT)
+    assert [i.fields["title"] for i in res.items] == ["Read from outside"] and not res.errors
+
+
+CSV_HEAD = "title,start,description\n"
+
+
+def test_an_unclosed_quote_loses_only_its_own_row_and_is_reported(ctx, tmp_path):
+    body = CSV_HEAD + 'One,2026-12-10T10:00:00,a\n"Two,2026-12-10T11:00:00,b\nThree,2026-12-10T12:00:00,c\nFour,2026-12-10T13:00:00,d\n'
+    res = _tiny(ctx, tmp_path, "csv", "f.csv", body)
+    assert sorted(by_title(res.items)) == ["Four", "One", "Three"]
+    assert len(res.errors) == 1 and "row 2: malformed record (unclosed quote); skipped" in res.errors[0]
+
+
+def test_a_valid_quoted_field_over_two_lines_still_loads(ctx, tmp_path):
+    body = CSV_HEAD + 'One,2026-12-10T10:00:00,"line one\nline two, with a comma"\nTwo,2026-12-10T11:00:00,"say ""hi"""\n'
+    res = _tiny(ctx, tmp_path, "csv", "f.csv", body)
+    assert sorted(by_title(res.items)) == ["One", "Two"] and not res.errors
+
+
+def test_a_duplicate_ical_uid_is_reported_and_skipped(ctx, tmp_path):
+    ev = "BEGIN:VEVENT\nUID:same@x\nSUMMARY:{}\nDTSTART:20261210T100000Z\nEND:VEVENT\n"
+    body = "BEGIN:VCALENDAR\n" + ev.format("First") + ev.format("Second") + "END:VCALENDAR\n"
+    res = _tiny(ctx, tmp_path, "ical", "f.ics", body)
+    assert [i.fields["title"] for i in res.items] == ["First"]
+    assert any("row 2: id 'same@x' was already used" in e for e in res.errors)
+
+
+def test_an_all_day_row_with_no_end_is_still_on_today(ctx, tmp_path):
+    body = json.dumps([
+        {"title": "Market today", "start": "2026-12-03"},
+        {"title": "Market yesterday", "start": "2026-12-02"},
+    ])
+    res = _tiny(ctx, tmp_path, "json", "f.json", body)
+    assert [i.fields["title"] for i in res.items] == ["Market today"]
+
+
+def test_a_folded_begin_vevent_line_does_not_start_a_vevent(ctx, tmp_path):
+    body = (
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Real\nDTSTART:20261210T100000Z\n"
+        "DESCRIPTION:x\n BEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR\n"
+    )
+    res = _tiny(ctx, tmp_path, "ical", "f.ics", body)
+    assert [i.fields["title"] for i in res.items] == ["Real"]
+    assert not res.errors
+
+
+def test_a_feed_fetched_with_a_byte_order_mark_is_read(ctx, tmp_path):
+    ctx.data_dir = tmp_path
+    adapter = PartnerAdapter(source(write_settings(tmp_path, GOOD), "partner:tiny"), ctx)
+    s = load_settings(tmp_path / "s.json", ctx.city.tz, "x")
+    items = adapter._parse(s, "https://feeds.partner.example/e.json", "﻿" + ONE_EVENT)
+    assert [i.fields["title"] for i in items] == ["Read from outside"]
+
+
+@pytest.mark.parametrize("lat, lng", [("nan", "36.8"), ("-1.2", "inf"), ("91", "36.8"), ("-1.2", "181")])
+def test_bad_coordinates_are_left_out_and_reported(ctx, tmp_path, lat, lng):
+    body = CSV_HEAD.strip() + ",lat,lng\nJazz,2026-12-10T10:00:00,x," + lat + "," + lng + "\n"
+    res = _tiny(ctx, tmp_path, "csv", "f.csv", body)
+    assert res.items[0].fields["lat"] is None and res.items[0].fields["lng"] is None
+    assert any("lat/lng" in e for e in res.errors)
+
+
+def test_good_coordinates_are_kept(ctx, tmp_path):
+    body = json.dumps([{"title": "Jazz", "start": "2026-12-10T10:00:00", "lat": -1.29, "lng": 36.82}])
+    res = _tiny(ctx, tmp_path, "json", "f.json", body)
+    assert (res.items[0].fields["lat"], res.items[0].fields["lng"]) == (-1.29, 36.82)
+
+
+def test_ids_are_not_booleans_and_whole_floats_match_ints(ctx, tmp_path):
+    body = json.dumps([
+        {"id": True, "title": "Bool", "start": "2026-12-10T10:00:00"},
+        {"id": 7.0, "title": "Float", "start": "2026-12-10T11:00:00"},
+        {"id": 7, "title": "Int", "start": "2026-12-10T12:00:00"},
+    ])
+    res = _tiny(ctx, tmp_path, "json", "f.json", body)
+    assert [i.fields["title"] for i in res.items] == ["Float"] and res.items[0].external_id == "7"
+    text = "\n".join(res.errors)
+    assert "row 1 (Bool): id must be text or a number" in text
+    assert "row 3 (Int): id '7' was already used" in text
+
+
 def test_no_test_here_reaches_the_network():
     import socket
     with pytest.raises(Exception):

@@ -168,6 +168,33 @@ describe("card words", () => {
   });
 });
 
+describe("after pictures are on the branch (pdes02 fix2)", () => {
+  const dir = join(REPO, "docs", "design", "fix-2026-12-04", "pdes02");
+  const expected = [
+    "card-live-site", "card-live-place-fallback", "card-live-event-fallback", "card-live-plan-invite-fallback", "card-live-party-invite-fallback",
+    "card-render-place-no-photo", "card-render-place-60-char-name", "card-render-invite-60-char-name", "card-render-event-with-photo",
+    "card-render-plan-invite", "card-render-party-invite",
+    "page-live-home-1440x900-light", "page-live-home-1440x900-dark", "page-live-home-390-light",
+    "page-live-home-393x852-light", "page-live-home-393x852-dark", "page-live-home-320x640-light",
+    "icon-preview-ios-light", "icon-preview-ios-dark", "icon-preview-android-adaptive",
+    "splash-preview-light-393x852", "splash-preview-dark-393x852",
+  ].map((n) => `${n}.jpg`);
+  it("every expected picture and the README exist", () => {
+    for (const f of [...expected, "README.md"]) expect(existsSync(join(dir, f)), f).toBe(true);
+  });
+  it("every picture is a JPEG under 150 KB", () => {
+    for (const f of expected) {
+      const b = readFileSync(join(dir, f));
+      expect(b.subarray(0, 3).toString("hex"), f).toBe("ffd8ff");
+      expect(b.length, f).toBeLessThan(150 * 1024);
+    }
+  });
+  it("the README names every picture", () => {
+    const r = readFileSync(join(dir, "README.md"), "utf8");
+    for (const f of expected) expect(r, f).toContain(f);
+  });
+});
+
 describe("the share card is drawn at 1200 × 630", () => {
   const out = process.env.CARD_OUT;
   async function draw(name: string, res: Response) {

@@ -20,7 +20,24 @@ Reviewed: only the fix diff, `git diff 7c233978 cdcbd0e2 -- docs tests` (the spe
 5. [minor] .handover/pexspec-fix2.md:19 The definition of done lists round 1's edge cases but none that the fix itself added: `kinds: [place]`, a bar category with no live thing to do, all kinds, a thing to do that stops being live, and a sundowner rooftop bar. The "Rooftop bar that sells the sunset" row points at the sunset reason and Ask 6, which do not say which kind such a bar gets. The four new tests only look for fixed strings, so they passed while finding 1's conflict stood. The pasted vitest output is cut down to the summary lines. Suggested fix: add these cases, each with the spec line that answers it, and paste the full vitest output.
 6. [low] docs/product/20-explore-and-things-to-do.md:684 Ask 3's spoken reply now says "then the rest by score". That shows the ranking method in the product reply, where line 289 keeps scores out of the reply. Suggested fix: "Events first, then the best of the rest", or drop the clause.
 
-Tests run by this review: see below.
+Tests run by this review (only these; not the full suite, no GitHub Actions). Dependencies installed first with `pnpm install --frozen-lockfile --filter @tonightly/tests... --filter .` (exit 0).
 
-Tests: pending
+`cd tests && timeout 900 pnpm exec vitest run unit/explore-spec-bars.test.ts`:
+
+```
+ RUN  v5.1.2 /home/user/product-tonightly/tests
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  10:12:42
+   Duration  210ms (transform 62%, import 20%, tests 9%, worker 8%)
+```
+
+`pnpm exec tsc --noEmit` in `tests/`: no output, exit 0.
+`pnpm exec eslint unit/explore-spec-bars.test.ts` in `tests/`: no output, exit 0.
+
+The tests pass, but they check fixed strings only, so they do not catch finding 1 (see finding 5).
+
+Tests: pass
 Verdict: fix needed

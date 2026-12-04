@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
-import { mountG4, ok, planStatus, record, type Crew } from "./bookings-self-helpers";
+import { lockedPlan, mountG4, ok, planStatus, record, refused, type Crew } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -75,6 +75,12 @@ async function notes(planId: string, type?: string) {
        and (${type ?? null}::text is null or type = ${type ?? null}) order by created_at, id`;
 }
 
+async function dedupeKeys(planId: string, type: string): Promise<(string | null)[]> {
+  const rows = await env.admin.sql<{ dedupeKey: string | null }[]>`
+    select dedupe_key from public.notifications where payload ->> 'planId' = ${planId} and type = ${type}`;
+  return rows.map((r) => r.dedupeKey);
+}
+
 async function snapshot(planId: string) {
   const [r] = await env.admin.sql<{ status: string; version: number }[]>`select status, state_version as version from public.plans where id = ${planId}`;
   return r!;
@@ -123,9 +129,11 @@ describe("K13 walk-in offer", () => {
     expect(n[0]).toMatchObject({ userId: org.userId, payload: { planId: plan.id } });
     expect(await snapshot(plan.id)).toEqual(before);
     // A second timer finds the offer already made.
+    expect(await dedupeKeys(plan.id, "plan_walkin_offer")).toEqual([`plan_walkin_offer:${plan.id}`]);
     await dueTimer(plan.id, "walkin_offer");
     await env.worker.tick();
     expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(1);
+    expect(await lastResult("plan.walkin_offer")).toMatchObject({ action: "already_sent" });
   });
 
   it("fires from booking, and not from booked, happened or cancelled", async () => {
@@ -221,6 +229,55 @@ describe("K22 plan expires", () => {
     void friends;
   });
 
+  /** A real standing approval (up to 6 people, a window around the slot) set through the route. */
+  async function waitingCrew() {
+    const c = await lockedPlan(env, { priceMinor: 200_000 });
+    const at = (h: number) => new Date(Date.parse(c.slot) + h * HOUR).toISOString();
+    await ok(c.org, "PUT", `/plans/${c.planId}/standing-approval`,
+      { maxPartySize: 6, maxSpendPerHeadMinor: 250_000, currency: "KES", earliest: at(-1), latest: at(2) });
+    return { c, at };
+  }
+
+  async function expireNow(planId: string): Promise<void> {
+    await setTable(planId, Date.now() - 49 * HOUR);
+    await dueTimer(planId, "plan_expire");
+    await env.worker.tick();
+  }
+
+  async function bookingRow(id: string) {
+    const [b] = await env.admin.sql<{ state: string; awaitingApproval: string | null; approvalReasons: string[] | null }[]>`
+      select state, awaiting_approval, approval_reasons from public.bookings where id = ${id}`;
+    return b!;
+  }
+
+  it("a draft waiting for the organiser's OK ends expired, with both approval columns cleared, and approve is then refused", async () => {
+    const { c } = await waitingCrew();
+    const r = await ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, record(c, { partySize: 7, saidYes: true }), 201);
+    expect(r.booking.state).toBe("draft");
+    expect(await bookingRow(r.booking.id)).toMatchObject({ state: "draft", awaitingApproval: "confirmed", approvalReasons: ["party_size"] });
+    await expireNow(c.planId);
+    expect(await planStatus(env, c.planId)).toBe("expired");
+    expect(await bookingRow(r.booking.id)).toEqual({ state: "expired", awaitingApproval: null, approvalReasons: null });
+    const log = await env.admin.sql<{ fromState: string; toState: string; what: string }[]>`
+      select from_state, to_state, detail ->> 'what' as what from public.booking_events where booking_id = ${r.booking.id} order by seq`;
+    expect(log.at(-1)).toEqual({ fromState: "draft", toState: "expired", what: "plan_expired" });
+    await refused(c.org, "POST", `/plans/${c.planId}/bookings/${r.booking.id}/approve`, 409, "plan_closed");
+  });
+
+  it("a counter-offer waiting for the organiser's OK ends expired, with both approval columns cleared", async () => {
+    const { c, at } = await waitingCrew();
+    const r = await ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, record(c, { route: "message" }), 201);
+    expect(r.booking.state).toBe("handed_off");
+    // The venue offers a time outside the standing approval's window.
+    const o = await ok(c.org, "POST", `/plans/${c.planId}/bookings/${r.booking.id}/answer`, { answer: "another_time", slot: at(5) });
+    expect(o.booking.state).toBe("counter_offered");
+    expect(await bookingRow(r.booking.id)).toMatchObject({ state: "counter_offered", awaitingApproval: "confirmed" });
+    await expireNow(c.planId);
+    expect(await planStatus(env, c.planId)).toBe("expired");
+    expect(await bookingRow(r.booking.id)).toEqual({ state: "expired", awaitingApproval: null, approvalReasons: null });
+    await refused(c.org, "POST", `/plans/${c.planId}/bookings/${r.booking.id}/approve`, 409, "plan_closed");
+  });
+
   it("leaves a confirmed table alone but still expires the plan", async () => {
     const { org, plan, places } = await loopPlan();
     await lock(org, plan.id);
@@ -271,9 +328,11 @@ describe("K4 RSVP by (shape D)", () => {
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ userId: org.userId, payload: { planId: plan.id } });
     expect(await snapshot(plan.id)).toEqual(before);
+    expect(await dedupeKeys(plan.id, "plan_rsvp_prompt")).toEqual([`plan_rsvp_prompt:${plan.id}`]);
     await dueTimer(plan.id, "plan_rsvp_by");
     await env.worker.tick();
     expect(await notes(plan.id, "plan_rsvp_prompt")).toHaveLength(1);
+    expect(await lastResult("plan.rsvp_by")).toMatchObject({ action: "already_sent" });
   });
 
   it("is not sent for a closed plan", async () => {

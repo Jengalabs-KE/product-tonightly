@@ -23,7 +23,8 @@ Reading the code: `decideClaim` revalidates the page, the status is no longer `p
 The staff member sees "This claim is rejected. It cannot be decided again." and no confirmation.
 
 The rejection itself worked: the screen showed status `rejected` and the audit row with role `curator`
-and the reason. The assertions after the failed line (reload, audit trail, audit counts) did not run.
+and the reason. The approval also reached the database (audit row `admin.claim.verify` with its reason).
+The assertions after each failed line (reload, audit trail, audit counts) did not run.
 
 ## Fix (not made here)
 

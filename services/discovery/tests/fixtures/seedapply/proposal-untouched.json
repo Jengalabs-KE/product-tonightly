@@ -1,0 +1,15 @@
+{
+  "kind": "seed-proposal",
+  "version": 1,
+  "generated_at": "2026-12-04T02:00:00+03:00",
+  "note": "Proposals only. No source is enabled by this file: every row has switch 'off' and approved false. A person or a rule approves each seed. Social handles are text only and are never fetched.",
+  "enabled_sources": [],
+  "row_columns": ["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status", "checked_on", "switch", "notes", "approved"],
+  "rows": [
+    {"source_name": "Untouched Rss", "kind": "venue", "site_url": "https://untouched-one.example", "feed_url": "https://untouched-one.example/feed/", "feed_type": "rss", "found_on_url": "https://untouched-one.example/", "robots_status": "allowed", "checked_on": "2026-12-04", "switch": "off", "notes": "found by the seed finder (link-alternate)", "approved": false},
+    {"source_name": "Untouched Ical", "kind": "venue", "site_url": "https://untouched-one.example", "feed_url": "https://untouched-one.example/events.ics", "feed_type": "ical", "found_on_url": "https://untouched-one.example/", "robots_status": "allowed", "checked_on": "2026-12-04", "switch": "off", "notes": "found by the seed finder (anchor)", "approved": false},
+    {"source_name": "Untouched Markup", "kind": "venue", "site_url": "https://untouched-two.example", "feed_url": "https://untouched-two.example/", "feed_type": "schema_org", "found_on_url": "https://untouched-two.example/", "robots_status": "allowed", "checked_on": "2026-12-04", "switch": "off", "notes": "found by the seed finder (2 event blocks: jsonld)", "approved": false},
+    {"source_name": "Untouched Sitemap", "kind": "venue", "site_url": "https://untouched-two.example", "feed_url": "https://untouched-two.example/event-sitemap.xml", "feed_type": "sitemap", "found_on_url": "https://untouched-two.example/", "robots_status": "allowed", "checked_on": "2026-12-04", "switch": "off", "notes": "found by the seed finder (robots.txt)", "approved": false},
+    {"source_name": "Untouched Other Host", "kind": "venue", "site_url": "https://untouched-three.example", "feed_url": "https://cdn.untouched-three.example/feed/", "feed_type": "rss", "found_on_url": "https://untouched-three.example/", "robots_status": "not checked (another host)", "checked_on": "2026-12-04", "switch": "off", "notes": "found by the seed finder (anchor)", "approved": false}
+  ]
+}

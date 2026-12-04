@@ -28,8 +28,12 @@ check 5 "backup limited to app schemas" "$HERE/deploy.sh" 'pg_dump -U postgres -
 check 5 "backup written as .partial" "$HERE/deploy.sh" '> "$f.partial"'
 check 5 "restore limited to app schemas" "$HERE/deploy.sh" 'pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}"'
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
-check 3 "runbook states sign-in is not possible yet" "$ROOT/docs/ops/STAGING.md" 'Sign-in does not work on staging yet'
-absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
+check F2 "runbook explains how a tester signs in (seeded switch)" "$ROOT/docs/ops/STAGING.md" '**How a tester signs in.**'
+check F2 "runbook names the seeded sign-in setting" "$ROOT/docs/ops/STAGING.md" '`STAGING_SEED_SIGNIN`'
+absent F2 "runbook no longer says sign-in does not work" "$ROOT/docs/ops/STAGING.md" 'Sign-in does not work on staging yet'
+absent F2 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log|code is printed in the API log'
+absent F2 "env example no longer says the code is printed in the API log" "$HERE/staging.env.example" 'prints the code in the API log'
+check F2 "compose passes the seeded sign-in setting to the API" "$HERE/compose.yaml" 'STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
 check r2-1 "web image keeps the brand v2 tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/v2/tokens.json'
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..." --filter "@tonightly/ranking..."'
@@ -87,7 +91,7 @@ restore_setup; FAKE_RESTORE_OUT="$SB/restore-bad.txt" FAKE_RESTORE_RC=1 fake_run
 # F3: no .partial backup file is left behind.
 fake_reset; FAKE_PGDUMP=fail fake_run deploy --apply
 [ "$RC" -ne 0 ] && [ -z "$(find "$SB/backups" -name '*.partial')" ] && [ -z "$(find "$SB/backups" -name '*.dump')" ]; expect F3 "a failed dump leaves no .partial and no .dump" $?
-fake_reset; FAKE_PGDUMP=kill fake_run deploy --apply
+fake_reset; FAKE_PGDUMP="kill" fake_run deploy --apply
 [ "$RC" -ne 0 ] && [ -z "$(find "$SB/backups" -name '*.partial')" ]; expect F3 "a dump cut off by a kill signal leaves no .partial" $?
 fake_reset; echo stale > "$SB/backups/tonightly_staging-20200101T000000Z.dump.partial"
 fake_run deploy --apply

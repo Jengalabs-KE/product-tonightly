@@ -13,7 +13,7 @@ Nothing in this page has been run yet. Every step that changes something waits f
 | Web app (guest pages, consumer web, venue pages) | One container (`next start`) | $0 |
 | Front door | One Caddy container on `127.0.0.1:5188`. `/_api/*` goes to the API, everything else to the web app | $0 |
 | Reaching it | From the Mac: an SSH tunnel (no account). For Nilay's phone: optional quick tunnel, step 7 | $0 |
-| Sign-in codes | The mock provider: only fake numbers `+254 000 ...`, the code is printed in the API log | $0 |
+| Sign-in | No SMS is sent and no code is printed. Testers use the seeded sign-in switch (see "How a tester signs in", step 6) | $0 |
 
 **Total: $0 a month.** Every cost cap is zero. No paid hosting, database, key, model host or vendor.
 
@@ -86,6 +86,7 @@ Git ignores this file. It never leaves the server.
 | `SMS_PROVIDER` | `mock` |
 | `SMS_COUNTRIES` | `254` |
 | `SMS_MAX_PER_HOUR`, `SMS_MAX_PER_DAY` | Low caps (template: 50 and 200) |
+| `STAGING_SEED_SIGNIN` | Empty (off) by default. The word `on`, exactly, switches the seeded sign-in on (see "How a tester signs in") |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
 | `STAFF_GATEWAY_SECRET` | Empty on staging |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
@@ -123,7 +124,15 @@ ssh -N -L 5188:127.0.0.1:5188 jenga-cloud
 
 Then open `http://127.0.0.1:5188` on the Mac.
 
-**Sign-in does not work on staging yet.** The API shows mock sign-in codes only when `TONIGHTLY_ENV=local` (`apps/api/src/runtime.ts:13`). Staging runs as `staging`, and Google and Apple sign-in are off. So nobody can sign in, and plans, votes and crews cannot be reached. Do not switch staging to `local`: that switches off the demo-secret refusal in `config.ts`. This needs Nilay's call and a change in the API, which is outside this set-up. Options: (a) a staging-only way to read codes for the fake `+254 000` range; (b) a seeded test sign-in. Until one is chosen, only the signed-out pages can be tried.
+**How a tester signs in.** Staging sends no SMS and prints no code in the API log (the API logs mock codes only when `TONIGHTLY_ENV=local`, and staging runs as `staging`). Google and Apple sign-in are off. The way in is the seeded sign-in switch, `STAGING_SEED_SIGNIN` (task p2seed, decision 44). It is off by default.
+
+- To switch it on: set `STAGING_SEED_SIGNIN` to the word `on`, exactly, in `infra/staging/.env.staging` on the server. Then run `bash infra/staging/deploy.sh deploy --apply` so the API picks it up. Any other value, or empty, leaves it off. The API says in its log whether it is on, or set but ignored.
+- Then a tester opens the app, types any phone number, and types any 6 digits as the code. No SMS is sent and no code is checked. The account is made on first use and marked as a staging test account, so it can be found and cleared before any real launch.
+- It does nothing outside staging, and the API refuses to start if the variable is set at all while `TONIGHTLY_ENV=production`. Sign-in attempts are still counted per IP address.
+- While it is on, anyone who can reach the staging address can sign in as any number. Staging is only on `127.0.0.1` through an SSH tunnel, but if step 7 (the phone link) is also on, switch the seeded sign-in off when you are not testing, or close the link.
+- To switch it off: empty the variable and deploy again.
+
+This is read from the API code on `main` (`apps/api/src/config.ts`, `modules/auth/otp.ts`, `runtime.ts`) and has not been run against this staging set-up yet. Also, `compose.yaml` did not pass the variable to the API container until this fix, so it is the first thing to check on the first real deploy.
 
 Check health with `bash infra/staging/deploy.sh status`, and the API at `http://127.0.0.1:5188/_api/health`.
 

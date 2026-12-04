@@ -20,6 +20,8 @@ x-api-env: &api-env
   SMS_COUNTRIES: ${SMS_COUNTRIES:-254}
   SMS_MAX_PER_HOUR: ${SMS_MAX_PER_HOUR:-50}
   SMS_MAX_PER_DAY: ${SMS_MAX_PER_DAY:-200}
+  # Staging seeded sign-in: only the exact word "on" switches it on. Empty (the default) means off.
+  STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
   APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
   STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}

@@ -1,6 +1,7 @@
 import type { Deps } from "../deps";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
+import { weeklyPrompt } from "../modules/plans/repeat";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -39,6 +40,13 @@ export const jobHandlers: Record<string, JobHandler> = {
 
   /** After a vote or a "can't make it": lock if everyone in has voted on every pitch. */
   "plan.check_lock": (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "vote" })),
+
+  /**
+   * K23: 18:00 the day before a Crew's usual day. The timer's target is the Crew (the sweep names it
+   * `planId` in the payload), and the version it carries is the usual day it was set for.
+   */
+  "crew.weekly_prompt": (deps, job) =>
+    deps.db.service(null, (tx) => weeklyPrompt(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
 
   /** Nightly: every retention rule in plan/02, account deletions that are due, then the file queue. */
   "system.retention_sweep": async (deps) => {
@@ -112,4 +120,5 @@ export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
   plan_lock_confirm: "plan.lock_confirm",
+  weekly_prompt: "crew.weekly_prompt",
 };

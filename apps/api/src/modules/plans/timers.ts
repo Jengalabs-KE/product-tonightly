@@ -152,9 +152,9 @@ export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string
     return { action: "early" };
   }
   if (!row.organiserId) return { action: "no_organiser" };
-  if (await alreadySent(tx, planId, "plan_walk_in")) return { action: "already_sent" };
+  if (await alreadySent(tx, planId, "plan_walkin_offer")) return { action: "already_sent" };
   await tx`insert into public.notifications (user_id, type, payload)
-           values (${row.organiserId}, 'plan_walk_in', ${tx.json({ planId } as never)})`;
+           values (${row.organiserId}, 'plan_walkin_offer', ${tx.json({ planId } as never)})`;
   return { action: "offered" };
 }
 

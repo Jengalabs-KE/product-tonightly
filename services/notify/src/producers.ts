@@ -100,9 +100,11 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
         if (env.onlyUserId && person.userId !== env.onlyUserId) continue;
         if (person.state === "maybe" && !d.maybeToo) continue;
         if (d.when === "leave_now") {
+          // (A dry run keeps its own copy of the key under a "dry:" prefix, see queueNotification.)
+          const dayBeforeKey = `${type}:day_before:${p.id}:${p.start.toISOString()}`;
           const [had] = await tx<{ n: number }[]>`
             select count(*)::int as n from public.notifications
-             where user_id = ${person.userId} and dedupe_key = ${`${type}:day_before:${p.id}:${p.start.toISOString()}`}
+             where user_id = ${person.userId} and dedupe_key in (${dayBeforeKey}, ${`dry:${dayBeforeKey}`})
                and state not in ('suppressed', 'failed')`;
           if (had && had.n > 0) continue;
         }

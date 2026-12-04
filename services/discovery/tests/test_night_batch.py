@@ -31,7 +31,7 @@ from conftest import FIXTURES, NAIROBI
 
 LOCAL = FIXTURES / "local_reader"
 ENDPOINT = "http://127.0.0.1:8089/v1/chat/completions"
-EVENING = datetime(2026, 12, 3, 22, 30, tzinfo=NAIROBI)   # inside the window
+EVENING = datetime(2026, 12, 3, 22, 32, tzinfo=NAIROBI)   # inside the window, and not on a tick slot (:00 :15 :30 :45)
 BIG_USAGE = {"prompt_tokens": 9_000_000, "completion_tokens": 4_000_000, "total_tokens": 13_000_000}
 PAGE_SECONDS = 30.0
 
@@ -178,7 +178,7 @@ def test_window_follows_the_server_zone_not_the_clocks_zone(store, tmp_path):
     model = FakeModel(clock)
     w = worker(store, model, clock, tmp_path)
     assert w.step().kind == "outside" and model.calls == []
-    clock.t = datetime(2026, 12, 3, 19, 0, tzinfo=timezone.utc)
+    clock.t = datetime(2026, 12, 3, 19, 2, tzinfo=timezone.utc)   # 22:02 there: 22:00 is a tick slot, passed over
     assert w.step().kind == "sent" and len(model.calls) == 1
 
 
@@ -198,7 +198,8 @@ def test_a_run_stops_when_the_window_closes(store, tmp_path):
     end = datetime(2026, 12, 4, 6, 0, tzinfo=NAIROBI)
     assert s.stopped.startswith("outside") and clock.t <= end        # it stopped by itself, not after 06:00
     assert clock.t + timedelta(seconds=PAGE_SECONDS) >= end          # no page of 30 seconds would have fitted
-    assert len(model.calls) == 210 and count(store, "pending") == 90 # 7 hours of 120-second pages
+    # 7 hours of 120-second pages; 210 before the yield rule, 196 now (a page waits out each tick slot's minute)
+    assert len(model.calls) == 196 and count(store, "pending") == 104
 
 
 # ------------------------------------------------------------------ end of window
@@ -761,8 +762,9 @@ def test_the_worker_rests_after_each_page_and_the_ticks_share_does_not_end_the_n
     clock = Clock(EVENING)
     model = FakeModel(clock, page_takes=25.0)
     s = worker(store, model, clock, tmp_path, cap=40, rest=20.0).run()
-    assert s.sent == 40 and clock.slept == [20.0] * 40
-    assert (clock.t - EVENING).total_seconds() == 40 * 45      # 30 minutes: three times the tick's 600 seconds
+    assert s.sent == 40 and [x for x in clock.slept if x == 20.0] == [20.0] * 40
+    assert s.waits_for_tick == 2 and len(clock.slept) == 42     # two waits so a tick slot stays free (the yield rule)
+    assert (clock.t - EVENING).total_seconds() > 40 * 45        # over 30 minutes: three times the tick's 600 seconds
 
 
 def test_the_summary_says_what_happened(store, tmp_path):

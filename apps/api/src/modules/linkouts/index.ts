@@ -22,19 +22,21 @@ import { identify } from "./visitor";
 export { resolveLinkout, safeStoredUrl, MAP_PROVIDERS, RIDE_PROVIDERS, type LinkoutRecord } from "./targets";
 export { mintVisitorToken } from "./visitor";
 export { PgLinkoutStore } from "./pg-store";
+export { linkoutRoutes } from "./contract";
 
 /**
  * Link-out tracking (plan/13 row LO).
  *
- *   GET /out/:kind/:id/:target[?to=<link on the same site>&map=google|apple|osm&ride=uber&v=<visitor token>]
+ *   GET /out/:kind/:id/:target[?map=google|apple|osm&ride=uber&v=<visitor token>]
  *       kind: place | event; target: ticket | venue_site | directions | ride.
  *       Counts the tap, then answers 302 to the link held on the record. 404 if the listing is not
- *       live or has no such link; 400 if `to` is not on the record's site (no open redirect).
+ *       live or has no such link; 400 if a `to` is sent at all (the destination is never the caller's: no open redirect).
  *   GET /places/:placeId/linkouts?days=30   and   GET /events/:eventId/linkouts?days=30
  *       Daily counts for the place or event page: { subject, from, to, days: [{day, target, clicks}], totals }.
  *
- * What is stored (database tables in linkouts.sql; the integrator copies that file into
- * supabase/migrations): place or event, target type, day, a count. To count a person once per target
+ * What is stored (database tables in linkouts.sql; the migration
+ * supabase/migrations/20261206121100_lo_01_linkout_counts.sql holds the same SQL, and a test keeps the
+ * two equal): place or event, target type, day, a count. To count a person once per target
  * per day the store also keeps, for two days only, an HMAC (salted with API_HASH_KEY) of the day and
  * a visitor id, and of the day and the network. The visitor id is the account (signed in), else a
  * signed `v` token the API minted for the app, else a signed first-party cookie /out sets on the first
@@ -42,8 +44,8 @@ export { PgLinkoutStore } from "./pg-store";
  * visitors per listing, target and day, and its taps beyond that count once between them. The raw
  * id, device id and IP are never stored. A bad or expired token never blocks the link.
  *
- * The integrator adds one line inside buildApp in app.ts, before mountRoutes:
- *   mountLinkouts(app, deps);
+ * Mounted: buildApp in app.ts calls `mountLinkouts(app, deps)` before mountRoutes, and the route
+ * table is `linkoutRoutes` in contract.ts (`extraRouteTables.linkouts`). Mounting touches no database.
  */
 
 export interface LinkoutRecords {
@@ -126,7 +128,7 @@ export function mountLinkouts(app: Hono, deps: Deps, opts: LinkoutOptions = {}):
   app.get("/out/:kind/:id/:target", async (c) => {
     const { kind, id, target } = c.req.param();
     if (!isLinkoutSubject(kind) || !isLinkoutTarget(target) || !Uuid.safeParse(id).success) throw notFound("No such link.");
-    const to = c.req.query("to");
+    if (c.req.query("to") !== undefined) throw bad("This link takes no destination.");
     const mapQ = c.req.query("map");
     const rideQ = c.req.query("ride");
     if (mapQ !== undefined && !Object.hasOwn(MAP_PROVIDERS, mapQ)) throw bad("Pick a map: google, apple or osm.");
@@ -135,9 +137,8 @@ export function mountLinkouts(app: Hono, deps: Deps, opts: LinkoutOptions = {}):
 
     const rec = await records.find({ kind, id });
     if (!rec) throw notFound(kind === "place" ? "That place isn't listed." : "That event isn't listed.");
-    const r = resolveLinkout(rec, target, { to, map: mapQ as MapProvider | undefined, ride: rideQ as RideProvider | undefined });
+    const r = resolveLinkout(rec, target, { map: mapQ as MapProvider | undefined, ride: rideQ as RideProvider | undefined });
     if (!r.ok) {
-      if (r.reason === "off_record") throw bad("That link isn't on this listing.");
       throw notFound("This listing has no such link.");
     }
 

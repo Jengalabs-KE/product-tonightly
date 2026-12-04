@@ -8,7 +8,7 @@ import pytest
 from tonightly_ingest import osm
 from tonightly_ingest.areas import AREAS
 from tonightly_ingest.load import load_places
-from tonightly_ingest.overture import transform
+from tonightly_ingest.overture import PlaceRow, transform
 
 NAIROBI = AREAS["nairobi"]
 FIXTURE = Path(__file__).parent / "fixtures" / "osm_overpass_sample.json"
@@ -253,3 +253,214 @@ def test_paused_osm_source_stops_the_load(db_conn):
         cur.execute("UPDATE sources SET paused = true WHERE key = 'osm'")
     with pytest.raises(RuntimeError, match="paused or opted out"):
         osm.load_osm(db_conn, places, NAIROBI, version)
+
+
+# Final fix (3 Dec): the two majors left open by the targeted check -------------------------------
+# Made-up places on an empty spot of the Nairobi box. 0.001 degrees of latitude is about 111 m.
+
+LAT, LNG = -1.2600, 36.7600
+M220, M2500, M421, M180, M190 = 0.00198, 0.0225, 0.003786, 0.001619, 0.001709
+VERSION = "2026-12-03T00:00:00Z"
+KFC_SITE = "https://www.kfc.co.ke"
+
+
+def overture_place(oid, name, dlat=0.0, *, phone=None, website=None):
+    return PlaceRow(oid, name, "food", "fast_food_restaurant", LNG, round(LAT + dlat, 7), None, None, "KE",
+                    phone, website, 0.9, "open", "CDLA-Permissive-2.0", "Overture Maps Foundation", {})
+
+
+def osm_venue(num, name, dlat=0.0, **tags):
+    """One OSM node shaped the way a real extract is. No `brand` tag unless the test passes one."""
+    el = {"type": "node", "id": num, "lat": round(LAT + dlat, 7), "lon": LNG,
+          "tags": {"amenity": "fast_food", "name": name, **tags}}
+    return next(osm.shape([el], NAIROBI, VERSION))
+
+
+def place_by_overture_id(cur, oid):
+    cur.execute("SELECT id::text FROM places WHERE source_ids ->> 'overture' = %s", (oid,))
+    return cur.fetchone()[0]
+
+
+def osm_link(cur, osm_id):
+    """The place an OSM ID is pinned to (place_external_ids), or None."""
+    cur.execute("SELECT place_id::text FROM place_external_ids WHERE system = 'osm' AND external_id = %s", (osm_id,))
+    row = cur.fetchone()
+    return row and row[0]
+
+
+def osm_traces(cur, place_id):
+    """How many OSM sources and OSM field values sit on a place."""
+    cur.execute("SELECT count(*) FROM place_sources WHERE place_id = %s AND source = 'osm'", (place_id,))
+    sources = cur.fetchone()[0]
+    cur.execute("SELECT count(*) FROM place_field_values v JOIN sources s ON s.id = v.source_id "
+                "WHERE v.place_id = %s AND s.key = 'osm'", (place_id,))
+    return sources, cur.fetchone()[0]
+
+
+def review_entries(cur, osm_id):
+    cur.execute(
+        "SELECT c.match_id::text, c.evidence -> 'possible_place', c.evidence -> 'match', q.state "
+        "FROM candidates c JOIN verification_queue q ON q.candidate_id = c.id "
+        "JOIN sources s ON s.id = c.source_id AND s.key = 'osm' WHERE c.evidence ->> 'osm_id' = %s", (osm_id,))
+    return cur.fetchall()
+
+
+def counts(report):
+    """The counts of a run that are not zero, without `loaded`."""
+    return {k: v for k, v in report.__dict__.items() if v and k != "loaded"}
+
+
+def test_branch_suffix_with_a_shared_site_is_not_merged(db_conn):
+    """Probe p_major_single_run: OSM "KFC" (no brand tag) and Overture "KFC Sarit Centre", 220 m apart,
+    the site held once on each side. Never merged: the names do not match."""
+    load_places(db_conn, [overture_place("probe-k3", "KFC Sarit Centre", M220, website="kfc.co.ke")], "probe")
+    branch = [osm_venue(8001, "KFC", website=KFC_SITE)]
+
+    report, _ = osm.load_osm(db_conn, branch, NAIROBI, VERSION)
+
+    assert counts(report) == {"unsure": 1}
+    with db_conn.cursor() as cur:
+        sarit = place_by_overture_id(cur, "probe-k3")
+        assert place_of(cur, "node/8001") is None and osm_link(cur, "node/8001") is None
+        assert osm_traces(cur, sarit) == (0, 0)
+        [(match_id, possible, evidence, state)] = review_entries(cur, "node/8001")
+        assert (match_id, possible["name"], state) == (sarit, "KFC Sarit Centre", "open")
+        assert evidence["shared_contact"] is True and evidence["reason"] == "weak_match"
+    again, _ = osm.load_osm(db_conn, branch, NAIROBI, VERSION)
+    assert counts(again) == {"waiting": 1}
+
+
+def test_later_run_does_not_merge_a_new_branch_on_the_chain_site(db_conn):
+    """Probe p_major_rerun: two Overture branches hold kfc.co.ke. Run 1 joins OSM "KFC" to Overture "KFC"
+    2.5 km away. Run 2 brings a third branch 220 m from "KFC Sarit Centre": it must not be merged into it."""
+    load_places(db_conn, [overture_place("probe-k2", "KFC", M2500, website="kfc.co.ke"),
+                          overture_place("probe-k3", "KFC Sarit Centre", M220, website="kfc.co.ke")], "probe")
+    first = osm_venue(8002, "KFC", M2500, website=KFC_SITE)
+    run1, _ = osm.load_osm(db_conn, [first], NAIROBI, VERSION)
+    assert counts(run1) == {"matched": 1}
+
+    third = osm_venue(8003, "KFC", website=KFC_SITE)
+    run2, _ = osm.load_osm(db_conn, [first, third], NAIROBI, VERSION)
+
+    assert run2.matched == 0 and run2.refreshed == 1
+    assert counts(run2) == {"refreshed": 1, "new": 1}  # 220 m and no proof: its own place
+    with db_conn.cursor() as cur:
+        sarit = place_by_overture_id(cur, "probe-k3")
+        assert osm_traces(cur, sarit) == (0, 0)
+        assert str(place_of(cur, "node/8002")) == osm_link(cur, "node/8002") == place_by_overture_id(cur, "probe-k2")
+        assert osm_link(cur, "node/8003") not in (None, sarit)  # the new place's own ID, from source_ids
+        cur.execute("SELECT count(*) FROM places WHERE name LIKE 'KFC%'")
+        assert cur.fetchone()[0] == 3
+
+
+# The run-wide count on its own: these names pass the names-match rule (a spelling variant), so only
+# the count over every place and every OSM venue keeps the branches apart.
+PHONE = "+254 700 111 222"
+
+
+def test_unique_phone_joins_a_spelling_variant(db_conn):
+    """The control for the two tests below: with the phone held once on each side, the venue is joined."""
+    load_places(db_conn, [overture_place("probe-f2", "Fixture Fried Chicken", M220, phone=PHONE)], "probe")
+    report, result = osm.load_osm(db_conn, [osm_venue(8102, "Fixture Fryd Chikn", phone=PHONE)], NAIROBI, VERSION)
+    assert counts(report) == {"matched": 1}
+    assert result.matched[0].contact
+
+
+def test_phone_held_by_a_joined_place_is_no_proof_on_a_later_run(db_conn):
+    load_places(db_conn, [overture_place("probe-f1", "Fixture Fried Chicken", M2500, phone=PHONE),
+                          overture_place("probe-f2", "Fixture Fried Chicken", M220, phone=PHONE)], "probe")
+    first = osm_venue(8101, "Fixture Fried Chicken", M2500)  # no phone on the OSM side
+    run1, _ = osm.load_osm(db_conn, [first], NAIROBI, VERSION)
+    assert counts(run1) == {"matched": 1}
+
+    run2, _ = osm.load_osm(db_conn, [first, osm_venue(8102, "Fixture Fryd Chikn", phone=PHONE)], NAIROBI, VERSION)
+
+    assert run2.matched == 0
+    with db_conn.cursor() as cur:
+        assert osm_traces(cur, place_by_overture_id(cur, "probe-f2")) == (0, 0)
+
+
+def test_phone_held_by_a_linked_osm_venue_is_no_proof_on_a_later_run(db_conn):
+    # Overture gives the far branch another number, so only the OSM side shows the phone is shared.
+    load_places(db_conn, [overture_place("probe-f1", "Fixture Fried Chicken", M2500, phone="+254 700 999 888"),
+                          overture_place("probe-f2", "Fixture Fried Chicken", M220, phone=PHONE)], "probe")
+    first = osm_venue(8101, "Fixture Fried Chicken", M2500, phone=PHONE)
+    run1, _ = osm.load_osm(db_conn, [first], NAIROBI, VERSION)
+    assert counts(run1) == {"matched": 1}
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM places WHERE phone = %s", (PHONE,))
+        assert cur.fetchone()[0] == 1  # the joined place still shows Overture's number
+
+    run2, _ = osm.load_osm(db_conn, [first, osm_venue(8102, "Fixture Fryd Chikn", phone=PHONE)], NAIROBI, VERSION)
+
+    assert run2.matched == 0
+    with db_conn.cursor() as cur:
+        assert osm_traces(cur, place_by_overture_id(cur, "probe-f2")) == (0, 0)
+
+
+@pytest.mark.parametrize("dlat", [M421, M190], ids=["421m", "190m"])
+def test_unsure_twin_of_removed_place_goes_to_review_and_is_not_pinned(db_conn, dlat):
+    """Probe p_swallow_same_name_branch: "Java House" near a removed "Java House" may be another branch.
+    It goes to review on the first run and waits there on the next; its OSM ID is never pinned."""
+    load_places(db_conn, [overture_place("probe-o2", "Java House")], "probe")
+    with db_conn.cursor() as cur:
+        removed = place_by_overture_id(cur, "probe-o2")
+    remove_place(db_conn, removed)
+    branch = [osm_venue(7002, "Java House", dlat)]
+
+    report, _ = osm.load_osm(db_conn, branch, NAIROBI, VERSION)
+
+    assert counts(report) == {"unsure": 1}
+    with db_conn.cursor() as cur:
+        assert osm_link(cur, "node/7002") is None
+        [(match_id, possible, evidence, state)] = review_entries(cur, "node/7002")
+        assert match_id is None  # a removed place is no merge target
+        assert possible == {"id": removed, "name": "Java House", "removed_or_held": True}
+        assert (evidence["reason"], state) == ("weak_match_blocked", "open")
+
+    again, _ = osm.load_osm(db_conn, branch, NAIROBI, "2026-12-04T00:00:00Z")
+
+    assert counts(again) == {"waiting": 1}
+    with db_conn.cursor() as cur:
+        assert osm_link(cur, "node/7002") is None
+        assert len(review_entries(cur, "node/7002")) == 1
+        assert count_places(cur, "Java House") == 1
+        cur.execute("SELECT listing_status FROM places WHERE id = %s", (removed,))
+        assert cur.fetchone()[0] == "removed"
+
+
+def test_unsure_twin_of_held_place_is_not_merged_after_the_hold_lifts(db_conn):
+    """Probe p_swallow_suffix_branch_then_hold_lifted: "Chicken Inn Yaya Centre" 180 m from a held
+    "Chicken Inn". Not pinned while held, so not merged once the takedown is rejected."""
+    load_places(db_conn, [overture_place("probe-o3", "Chicken Inn")], "probe")
+    with db_conn.cursor() as cur:
+        held = place_by_overture_id(cur, "probe-o3")
+        cur.execute(
+            "INSERT INTO takedown_requests (channel, scope, targets, due_at) VALUES "
+            "('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)), "
+            "now() + interval '24 hours') RETURNING id", (held,))
+        takedown = cur.fetchone()[0]
+    branch = [osm_venue(7003, "Chicken Inn Yaya Centre", M180)]
+
+    report, _ = osm.load_osm(db_conn, branch, NAIROBI, VERSION)
+
+    assert counts(report) == {"unsure": 1}
+    with db_conn.cursor() as cur:
+        assert osm_link(cur, "node/7003") is None
+        [(match_id, possible, evidence, _)] = review_entries(cur, "node/7003")
+        assert match_id is None and possible["removed_or_held"] is True
+        assert evidence["reason"] == "weak_match_blocked"
+        cur.execute("UPDATE takedown_requests SET state = 'rejected', decision_reason = 'test' WHERE id = %s",
+                    (takedown,))
+        cur.execute("SELECT private.admin_takedown_hold('places', %s::uuid)", (held,))
+        assert cur.fetchone()[0] is None  # the hold is lifted
+
+    after, _ = osm.load_osm(db_conn, branch, NAIROBI, "2026-12-04T00:00:00Z")
+
+    assert counts(after) == {"waiting": 1}
+    with db_conn.cursor() as cur:
+        assert osm_link(cur, "node/7003") is None
+        assert osm_traces(cur, held) == (0, 0)
+        cur.execute("SELECT name, listing_status FROM places WHERE id = %s", (held,))
+        assert cur.fetchone() == ("Chicken Inn", "live")
+        assert len(review_entries(cur, "node/7003")) == 1

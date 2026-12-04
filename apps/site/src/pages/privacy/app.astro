@@ -1,0 +1,293 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+// Source: docs/legal/01-privacy-notice.md (Kenya Data Protection Act 2019 wording), cut down to what the
+// app does today. Every row below has a "collected today" line in .handover/plspriv-build.md.
+// Add a row here only when the feature ships; take one out when it goes.
+const email = import.meta.env.PUBLIC_CONTACT_EMAIL as string | undefined;
+const updated = '3 December 2026';
+const version = 'App notice, draft 0.1';
+
+// Anything not decided yet. While this list has an entry the page shows the "draft" line.
+const open: string[] = [
+  'the company name, registration number and address',
+  'our ODPC registration number',
+  'our data protection officer',
+  'the AI model provider',
+  'the speech-to-text provider',
+  'the SMS provider',
+  'the database and file hosting provider and region',
+  'how long backups last',
+  ...(email ? [] : ['the privacy contact email']),
+];
+const draft = open.length > 0;
+---
+<Base title="Privacy in the Plansy app" description="What the Plansy app collects, why, who gets it, how long we keep it, how to delete your account, and your rights under Kenya's Data Protection Act 2019, in plain words.">
+  <PageIntro overline="Privacy" title="Your details in the app, in plain words." lead={`This is the privacy notice for the Plansy app on iPhone and Android. Last updated ${updated}.`}>
+    <p class="lead">Our website has a separate notice for its forms: <a href="/privacy/">privacy on the website</a>.</p>
+  </PageIntro>
+
+  <section class="section prose-section">
+    <div class="container prose">
+      {draft && (
+        <div class="draft" role="note" data-draft-notice>
+          <p><strong>Draft, waiting for a lawyer to read it.</strong> Parts marked <span class="tbc">[to be confirmed]</span> are not decided yet. They are: {open.join('; ')}. We will fill them in before the app is in the app stores.</p>
+        </div>
+      )}
+
+      <h2 id="short">The short version</h2>
+      <ul>
+        <li>The app asks before it uses your location, your contacts or your microphone. It asks the first time you use that feature. You can say no and still use the rest of the app.</li>
+        <li>We never sell your data and we never use it for ads. The app has no ad tools and sends nothing to outside analytics tools.</li>
+        <li>Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.</li>
+        <li>Plansy is for people aged 18 and over.</li>
+        <li>You can delete your account. If the app can't do it yet, email us and we will do it within 14 days.</li>
+      </ul>
+
+      <h2 id="who">Who we are</h2>
+      <p>
+        Plansy is run by <span class="tbc">[to be confirmed: company name]</span>, a company registered in Kenya
+        (number <span class="tbc">[to be confirmed]</span>), <span class="tbc">[to be confirmed: address]</span>.
+        We are the data controller for your data under Kenya's Data Protection Act 2019 ("the Act"). Our ODPC
+        registration number is <span class="tbc">[to be confirmed]</span>. Our data protection officer is
+        <span class="tbc">[to be confirmed]</span>.
+      </p>
+      <p>
+        Privacy contact:
+        {email ? <a href={`mailto:${email}`}>{email}</a> : <span class="tbc">[to be confirmed: privacy email]</span>}.
+      </p>
+
+      <h2 id="permissions">What the app asks your phone for</h2>
+      <p>Each one is optional. We ask in the app first, in our own words, and your phone asks only after you say yes.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="What the app asks your phone for">
+        <table>
+          <thead><tr><th scope="col">Permission</th><th scope="col">What we use it for</th><th scope="col">What leaves your phone</th><th scope="col">If you say no</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Contacts</td>
+              <td>To find friends who already use Plansy.</td>
+              <td>Nothing today. The app reads the numbers on your phone and scrambles each one on the phone. Matching them with Plansy users is not switched on yet. When it is, only the scrambled codes will be sent, and we will throw away every code that does not match a Plansy user. We never message anyone unless you pick them and tap Send.</td>
+              <td>Share a plan link instead.</td>
+            </tr>
+            <tr>
+              <td>Location, while the app is open</td>
+              <td>To show what is near you, to find places that are fair for everyone in your plan, and to check you are at a place before you review it.</td>
+              <td>Your position, rounded to about 100 metres, goes with the request. We do not keep it. We never track you in the background and we keep no history of where you have been. For a visit check we keep only that you were at that place, and when, for 7 days.</td>
+              <td>Type an area instead, like "Westlands".</td>
+            </tr>
+            <tr>
+              <td>Microphone</td>
+              <td>For a voice note of up to 60 seconds: a spoken question to Tilly, or a spoken review.</td>
+              <td>The recording is sent to us and turned into text by a speech-to-text provider (<span class="tbc">[to be confirmed]</span>). We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
+              <td>Type instead.</td>
+            </tr>
+            <tr>
+              <td>Photos</td>
+              <td>To add photos to your reviews and to send us a poster of an event.</td>
+              <td>Only the pictures you choose. The app opens your photo library, never the camera. It redraws each review photo before sending, which removes the place and camera details hidden inside the file.</td>
+              <td>Post without photos.</td>
+            </tr>
+            <tr>
+              <td>Notifications</td>
+              <td>To tell you when friends vote, when a plan is locked, and before you head out.</td>
+              <td>A push address for your phone, your phone type and the app version. Apple or Google, and Expo's push service, carry the message.</td>
+              <td>You still see everything in the app.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The app does not use your camera, does not follow your location in the background, and does not change your contacts.</p>
+
+      <h2 id="collect">What we collect and why</h2>
+      <p>Only what the features you use need.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="What we collect and why">
+        <table>
+          <thead><tr><th scope="col">What</th><th scope="col">Why we need it</th><th scope="col">Our reason under the Act</th><th scope="col">Can you say no?</th></tr></thead>
+          <tbody>
+            <tr><td>Phone number and sign-in codes</td><td>To create your account, send you a sign-in code by SMS and keep your account secure. We never show your number on your profile.</td><td>Our contract with you</td><td>You can look around as a guest. You need a number to join plans.</td></tr>
+            <tr><td>Profile: first name, photo (optional), home area, bio, favourite food, how you like to go out</td><td>So friends know who you are and so we can suggest places.</td><td>Our contract with you</td><td>Yes. Add only what you want to.</td></tr>
+            <tr><td>Who sees what</td><td>Your choices about who sees your reviews, visits and plans.</td><td>Our contract with you</td><td>You set them.</td></tr>
+            <tr><td>Allergies, diet and faith</td><td>To filter places and flag dishes. This can be sensitive information about health or beliefs.</td><td>Your explicit consent (a separate tick box)</td><td>Yes. Skip it and filter by hand each time.</td></tr>
+            <tr><td>Your crews and plans: availability, pitches, votes, plan chat, who is in</td><td>To run plans with your friends.</td><td>Our contract with you</td><td>Not if you use plans. You can leave a plan.</td></tr>
+            <tr><td>Private plan answers: budget, "not tonight" items, rough start area</td><td>To find a fair place for everyone without showing others your answer.</td><td>Our contract with you</td><td>Yes. Skip the question.</td></tr>
+            <tr><td>Reviews (Takes), photos, comments, reactions, saves and who you follow</td><td>To share your view and to rank places.</td><td>Our contract with you. You choose what to post.</td><td>Yes. You post only what you choose.</td></tr>
+            <tr><td>Parties and event posters, links or messages you send us</td><td>To list events and run parties you set up.</td><td>Our contract with you</td><td>Yes.</td></tr>
+            <tr><td>Questions to Tilly (text, or text from a voice note)</td><td>To find answers in our own places and events and, if needed, on the public web.</td><td>Our contract with you</td><td>Yes. Browse instead.</td></tr>
+            <tr><td>Your position, for near-me and visit checks</td><td>See the permissions table above.</td><td>Your consent</td><td>Yes.</td></tr>
+            <tr><td>"We're here", "I'm home safe" and "Did you go?" taps</td><td>So the people in your plan can see you got there and got home. Words and times only. No location is sent or kept.</td><td>Our contract with you</td><td>Yes. Just don't tap.</td></tr>
+            <tr><td>Bill split ("Square up"): amounts, who owes whom, paid marks, and the M-Pesa number of the person who paid</td><td>To work out shares. Plansy does not take or move any money. The payer's number is shown to the plan while the split is open and cleared once it is settled or dropped.</td><td>Our contract with you</td><td>Yes. Settle up outside the app.</td></tr>
+            <tr><td>Picks made for you: what you open, save, vote for and book</td><td>To personalise your feed and suggestions.</td><td>Your consent (its own screen)</td><td>Yes. You see popular picks instead.</td></tr>
+            <tr><td>Push address, phone type, app version</td><td>To send notifications.</td><td>Your consent</td><td>Yes.</td></tr>
+            <tr><td>Random device ID (kept scrambled) and your internet address</td><td>To keep the app working and stop fraud, spam and abuse. The device ID is random. It is not a hardware ID and says nothing about you.</td><td>Our legitimate interest in a safe, working service</td><td>No, while you use the app.</td></tr>
+            <tr><td>App use events: which screens and actions, with a random ID and the area you pick, never free text</td><td>To fix and improve the app. They go to our own servers only.</td><td>Our legitimate interest. Using them to build your profile needs your picks-made-for-you consent.</td><td>No for the basic count. Yes for your profile.</td></tr>
+            <tr><td>Reports you make, and people you block</td><td>To keep the community safe.</td><td>Our legitimate interest; legal duty</td><td>Yes.</td></tr>
+            <tr><td>Your consent answers (what you agreed to, which words, when)</td><td>To prove you agreed, or took it back.</td><td>Legal duty</td><td>No.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="not-today">What the app does not do today</h2>
+      <ul>
+        <li>It does not take payments or card details, and it never sees your M-Pesa PIN.</li>
+        <li>It does not share your live location with anyone.</li>
+        <li>It does not ask for your date of birth.</li>
+        <li>It does not offer sign-in with Google or Apple yet.</li>
+        <li>It does not use advertising or cross-site tracking.</li>
+      </ul>
+      <p>If any of this changes, we update this notice and ask for your consent first where the Act needs it.</p>
+
+      <h2 id="people">People who are not users</h2>
+      <ul>
+        <li><b>Your contacts.</b> Today the app does not send them to us. See the permissions table.</li>
+        <li><b>People in listings.</b> Plansy lists places and events from venues, open data and public sources. We keep business facts only: venue names, dates, prices and links. If you find your personal details in a listing, use the <a href="/takedown/">removal page</a> and we will act within 24 hours.</li>
+        <li><b>Guests you add to a plan or party.</b> Only the names you choose to share, used only for that plan or party.</li>
+      </ul>
+
+      <h2 id="ai">Tilly and AI</h2>
+      <ul>
+        <li>Tilly suggests places and drafts replies. These are suggestions. They are not decisions about you.</li>
+        <li>Your questions, and the text from your voice notes, are processed by an AI model provider: <span class="tbc">[to be confirmed: provider name]</span>. We will only use a provider whose contract forbids training its models on your data.</li>
+        <li>When we can't answer from our own places and events, Tilly can search the public web. We send the search words only, never your name or number. The search provider is Brave Search, when live search is switched on.</li>
+        <li>You can ask a person to review any automated result that affects you. Email us.</li>
+      </ul>
+
+      <h2 id="share">Who else gets your data</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Who else gets your data">
+        <table>
+          <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">Why</th></tr></thead>
+          <tbody>
+            <tr><td>Friends in your plan</td><td>Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td>To plan together. Everyone sees live vote totals for each place. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
+            <tr><td>People who see your reviews</td><td>Your review, your name and the photos you posted</td><td>You choose who: everyone, friends or only you.</td></tr>
+            <tr><td>Database and file hosting</td><td>All app data</td><td>To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr><td>SMS provider</td><td>Your phone number and the sign-in code</td><td>To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr><td>AI model provider</td><td>Your questions to Tilly, with no phone number</td><td>To answer them. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr><td>Speech-to-text provider</td><td>Your voice note audio</td><td>To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr><td>Brave Search</td><td>Search words only, when live web search is on</td><td>To answer questions we can't answer ourselves.</td></tr>
+            <tr><td>Expo, Apple and Google push services</td><td>Your push address and the notification</td><td>To deliver notifications.</td></tr>
+            <tr><td>Authorities</td><td>Only what the law requires</td><td>When a court order or the law requires it. We tell you unless the law forbids it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        We never sell your personal data and never share it with advertisers. Links in the app can open maps, calendars
+        or other apps when you tap them. Those apps then get what you chose to send.
+      </p>
+
+      <h2 id="abroad">Where your data is stored</h2>
+      <p>
+        Our servers are in <span class="tbc">[to be confirmed: region and country]</span>. Some of the services above are
+        in other countries, such as Apple, Google and Expo's push services. Sending data out of Kenya is called a
+        cross-border transfer under the Act. We only use providers who sign data protection terms with safeguards the ODPC
+        accepts. Ask us for a copy of the safeguards.
+      </p>
+
+      <h2 id="keep">How long we keep data</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="How long we keep data">
+        <table>
+          <thead><tr><th scope="col">Data</th><th scope="col">Kept for</th></tr></thead>
+          <tbody>
+            <tr><td>Account and profile</td><td>Until you delete your account</td></tr>
+            <tr><td>Allergies, diet and faith</td><td>Until you delete them or take back your consent. It is cleared at once.</td></tr>
+            <tr><td>Private plan answers</td><td>30 days after the plan date</td></tr>
+            <tr><td>Plans and plan chat</td><td>12 months after the plan date, unless you save the plan as a memory</td></tr>
+            <tr><td>Party guest answers</td><td>90 days after the party</td></tr>
+            <tr><td>Your position</td><td>Not kept</td></tr>
+            <tr><td>Visit checks (that you were at a place)</td><td>7 days. Only the place and the time.</td></tr>
+            <tr><td>Voice note audio</td><td>Deleted once your review is posted, or after 7 days at most</td></tr>
+            <tr><td>Your questions to Tilly (the words)</td><td>90 days</td></tr>
+            <tr><td>Bill splits</td><td>24 months</td></tr>
+            <tr><td>Proof of your consents</td><td>7 years</td></tr>
+            <tr><td>Notifications</td><td>90 days</td></tr>
+            <tr><td>App use events</td><td>30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
+            <tr><td>Device records</td><td>90 days after the device was last used</td></tr>
+            <tr><td>Reports and blocks</td><td>3 years</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="rights">Your rights</h2>
+      <p>Kenya's Data Protection Act 2019 gives you these rights. We may ask you to prove who you are first. We don't charge for requests.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Your rights and how to use them">
+        <table>
+          <thead><tr><th scope="col">Your right</th><th scope="col">How</th><th scope="col">How fast</th></tr></thead>
+          <tbody>
+            <tr><td>Know what we hold and why</td><td>This notice</td><td>Now</td></tr>
+            <tr><td>Get a copy of your data</td><td>Email us. The app has a "Download my data" screen under Settings, but it is not connected yet.</td><td>Within 7 days</td></tr>
+            <tr><td>Move your data to another service</td><td>Email us</td><td>Within 30 days</td></tr>
+            <tr><td>Correct it</td><td>In the app, under Settings, "Correct my details". For anything else, email us.</td><td>Within 14 days for email requests</td></tr>
+            <tr><td>Delete your account</td><td>See the next section</td><td>Within 14 days</td></tr>
+            <tr><td>Restrict how we use it while a correction or complaint is checked</td><td>Email us</td><td>We pause that use while we check</td></tr>
+            <tr><td>Take back a consent</td><td>In the app, under Settings, "Permissions". Each switch turns one use off.</td><td>At once</td></tr>
+            <tr><td>Object to picks made for you</td><td>Turn off "Personalised picks" in Settings, "Permissions"</td><td>At once</td></tr>
+            <tr><td>Not be subject to a purely automated decision</td><td>Email us and a person will review it</td><td>Within 14 days</td></tr>
+            <tr><td>Complain</td><td>To us first. You can also complain to the Office of the Data Protection Commissioner (ODPC) at any time.</td><td>None set</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        To use a right by email, write to
+        {email ? <a href={`mailto:${email}`}>{email}</a> : <span class="tbc">[to be confirmed: privacy email]</span>}
+        from the phone number or email you use with Plansy, so we can find your account.
+      </p>
+      <p>
+        <b>Complaints to the regulator.</b> If you are not happy with our answer, you can complain to the Office of the Data
+        Protection Commissioner (ODPC), Kenya's data protection regulator: <a href="https://www.odpc.go.ke" rel="noopener">odpc.go.ke</a>.
+      </p>
+
+      <h2 id="delete">How to delete your account</h2>
+      <ul>
+        <li><b>In the app:</b> open your profile, then Settings, then "Delete my account". Type DELETE to confirm. If that screen says deleting from the app "opens soon", it is not connected yet: use the email route below.</li>
+        <li><b>Without the app:</b> email us from the phone number or email you use with Plansy and ask us to delete your account. We will do it within 14 days and tell you when it is done.</li>
+      </ul>
+      <p>
+        What happens: you are signed out and your profile is hidden at once. Within 14 days we delete your account, profile,
+        plans you organised (the members are told), saves, private answers, and your allergies, diet and faith. Your reviews
+        are deleted too, unless you choose to keep them public as "Former user" with no name or photo.
+      </p>
+      <p>
+        We keep a few records the law or our safety needs: proof of your consents (7 years), and reports of abuse (3 years).
+        Backups clear within <span class="tbc">[to be confirmed]</span> days. Counts that can't identify you stay in our statistics.
+      </p>
+
+      <h2 id="age">Age: 18 and over</h2>
+      <p>
+        Plansy is for people aged 18 and over. The app tells you this when you give your number. If we learn that someone
+        under 18 has an account, we close it and delete their data. A parent or guardian who thinks this has happened can
+        email us.
+      </p>
+
+      <h2 id="security">Security</h2>
+      <p>
+        The app talks to our servers over encrypted connections. Your sign-in is kept in your phone's secure storage.
+        Allergies, diet, faith and private plan answers sit in separate tables that only you can read. If a breach puts you
+        at risk, we tell the ODPC within 72 hours and tell you without undue delay, with what happened and what to do.
+      </p>
+
+      <h2 id="changes">Changes</h2>
+      <p>
+        If we change this notice in a way that matters, we tell you in the app before it takes effect. If a change needs
+        new consent, we ask for it first. This is {version}, dated {updated}.
+      </p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .prose-section { padding-top: clamp(40px, 6vw, 72px); }
+  .prose { max-width: 760px; }
+  .prose h2 { font-family: var(--font-display); font-size: clamp(1.375rem, 2.4vw, 1.75rem); line-height: 1.2; letter-spacing: -0.015em; margin: 44px 0 14px; scroll-margin-top: 90px; }
+  .prose h2:first-child { margin-top: 0; }
+  .prose p, .prose li { color: var(--text-2); font-size: 1.0625rem; }
+  .prose ul { padding-left: 1.25em; display: grid; gap: 8px; margin-bottom: 1em; }
+  .draft { border: 2px solid var(--line); background: var(--surface-2); border-radius: var(--radius-lg); padding: 16px 20px; margin: 0 0 32px; }
+  .draft p { margin: 0; color: var(--text); font-size: 1rem; }
+  .tbc { background: var(--surface-2); border-radius: 4px; padding: 0 4px; font-weight: 600; color: var(--text); }
+  .draft .tbc { background: var(--surface); }
+  .table-wrap { overflow-x: auto; margin: 0 0 1.25em; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child td { border-bottom: 0; }
+  th { background: var(--surface-2); font-weight: 700; }
+  td:first-child { font-weight: 700; }
+  td { color: var(--text-2); }
+</style>

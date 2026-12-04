@@ -103,7 +103,7 @@ describe("K13 walk-in offer", () => {
     await setTable(plan.id, Date.now() + 90 * 60_000);
     await dueTimer(plan.id, "walkin_offer");
     await env.worker.tick();
-    expect(await notes(plan.id, "plan_walk_in")).toHaveLength(0);
+    expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(0);
     expect(await lastResult("plan.walkin_offer")).toMatchObject({ action: "not_applicable" });
     expect(await pending(plan.id, ["walkin_offer"])).toHaveLength(0);
     expect((await snapshot(plan.id)).status).toBe("voting");
@@ -118,14 +118,14 @@ describe("K13 walk-in offer", () => {
     await makeDue(plan.id, ["walkin_offer"]);
     const before = await snapshot(plan.id);
     await env.worker.tick();
-    const n = await notes(plan.id, "plan_walk_in");
+    const n = await notes(plan.id, "plan_walkin_offer");
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ userId: org.userId, payload: { planId: plan.id } });
     expect(await snapshot(plan.id)).toEqual(before);
     // A second timer finds the offer already made.
     await dueTimer(plan.id, "walkin_offer");
     await env.worker.tick();
-    expect(await notes(plan.id, "plan_walk_in")).toHaveLength(1);
+    expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(1);
   });
 
   it("fires from booking, and not from booked, happened or cancelled", async () => {
@@ -136,7 +136,7 @@ describe("K13 walk-in offer", () => {
       await env.admin.sql`update public.plans set status = ${status} where id = ${plan.id}`;
       await makeDue(plan.id, ["walkin_offer"]);
       await env.worker.tick();
-      expect(await notes(plan.id, "plan_walk_in"), status).toHaveLength(offered);
+      expect(await notes(plan.id, "plan_walkin_offer"), status).toHaveLength(offered);
       expect(await pending(plan.id, ["walkin_offer"]), status).toHaveLength(0);
     }
   });
@@ -152,7 +152,7 @@ describe("K13 walk-in offer", () => {
     expect(walk).toBeDefined(); // a due time of "now" is not skipped
     expect(walk!.dueAt.getTime()).toBeLessThanOrEqual(Date.now());
     await env.worker.tick();
-    expect(await notes(plan.id, "plan_walk_in")).toHaveLength(1);
+    expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(1);
   });
 
   it("a table that moved later is not offered early, and the right timer is armed", async () => {
@@ -160,7 +160,7 @@ describe("K13 walk-in offer", () => {
     await lock(org, plan.id);
     await makeDue(plan.id, ["walkin_offer"]); // due now, but the table is still tomorrow evening
     await env.worker.tick();
-    expect(await notes(plan.id, "plan_walk_in")).toHaveLength(0);
+    expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(0);
     expect(await lastResult("plan.walkin_offer")).toMatchObject({ action: "early" });
     const table = await tableOf(plan.id);
     const t = await pending(plan.id, NIGHT);

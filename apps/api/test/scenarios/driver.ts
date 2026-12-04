@@ -374,7 +374,7 @@ export class ApiWalk {
     expect(this.walk.state).toBe("booked");
     await this.fire("K13");
     expect(await this.jobResult("plan.walkin_offer")).toMatchObject({ action: "not_applicable", status: "booked" });
-    expect(await this.notes("plan_walk_in")).toBe(0);
+    expect(await this.notes("plan_walkin_offer")).toBe(0);
     await this.check();
     await this.advanceTo(await this.tableTime());
     const r = await raw<BookingReply>(by, "POST", `/plans/${this.c.planId}/bookings/${this.bookingId}/check-in`, 200);

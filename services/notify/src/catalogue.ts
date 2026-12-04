@@ -120,7 +120,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   // K4, RSVP by (shape D). Written by the timers part (plg3t).
   T({ type: "plan_rsvp_prompt", label: "Give the venue the final number", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["organiser"] } }),
   // K13, no table yet: walk-in places. In-app only, so it takes no cap slot. Written by plg3t.
-  T({ type: "plan_walkin_offer", label: "Walk-in places", group: "plans", base: "plan", planBound: true, liveStates: ["locked", "booking"], whatsapp: "never", staleAfterMin: 3 * 60, inApp: true, later: true }),
+  T({ type: "plan_walkin_offer", label: "Walk-in places", group: "plans", base: "plan", planBound: true, liveStates: ["locked", "booking"], whatsapp: "never", staleAfterMin: 3 * 60, inApp: true }),
   // Keep or cancel? In-app only.
   T({ type: "plan_keep_or_cancel", label: "Keep or cancel?", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true, later: true }),
   // The private limit ask. In-app only.

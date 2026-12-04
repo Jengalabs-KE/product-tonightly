@@ -10,6 +10,7 @@ Standard library only (Python 3.11+). Nothing here writes to the database or cal
     python3 ops/tools/opscheck.py series ops/events/recurring-2027.csv > series.json
     python3 ops/tools/opscheck.py collections ops/venues/top500-checklist.csv
     python3 ops/tools/opscheck.py offers ops/partners/hotel-offers.csv
+    python3 ops/tools/opscheck.py source-health
 
 Each command prints plain text (or JSON for `series`) and exits 1 when something needs fixing.
 """
@@ -26,6 +27,7 @@ import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 OPS = Path(__file__).resolve().parent.parent
 
@@ -837,6 +839,340 @@ def cmd_offers(path: Path, today: dt.date) -> int:
 
 
 # ---------------------------------------------------------------------------------------------
+# source-health: the source list, the database's sources and the city config must agree (pex17)
+# ---------------------------------------------------------------------------------------------
+#
+# Three places name our sources, each in its own words:
+#   the list        ops/sources/sources.csv (what we plan; `switch` says on, waiting or off)
+#   the database    the rows migrations put in `public.sources` (key, type, licence class, risk tier)
+#   the config      services/discovery/config/cities/*.toml (what the night run reads; `enabled = false` is off)
+# The keys differ (`luma-nairobi`, `luma:nairobi`), so the two tables below say which list row each config
+# source and each database seed stands for. A source the tables do not name fails the check: whoever adds a
+# source to the config or a migration adds its list row and its line here.
+
+CONFIG_TO_LIST: dict[str, str] = {
+    "luma:nairobi": "luma-nairobi",
+    "ticketing:ticketsasa": "ticketsasa",
+    "ticketing:mookh": "mookh",
+    "ticketing:quicket": "quicket",
+    "ig:business_discovery": "ig-business-discovery",
+    "ig:connected": "venue-connected",
+    "fb_page_connected:nairobi": "venue-connected",
+    "tiktok_connected:nairobi": "venue-connected",
+    "ical:venues": "ical-venues",
+    "rss:organisers": "ical-venues",
+    "jsonld:seeds": "jsonld-seeds",
+    "vendor:apify": "fr-a-vendor-google",
+    "poster:whatsapp": "submissions",
+    "poster:inbox": "submissions",
+    "submissions:form": "submissions",
+}
+
+DB_TO_LIST: dict[str, str] = {
+    "overture": "overture",
+    "osm": "osm",
+    "google": "google-places-ids",
+    "venue": "claims",
+    "user": "user-signals",
+    "staff": "staff",
+    "submissions": "submissions",
+    "vendor.apify": "fr-a-vendor-google",
+}
+
+# Mismatches this tool's own files cannot fix (the list, the config and the migrations are owned elsewhere).
+# Each is printed on every run with its reason and does not fail the check. When one is fixed, the check fails
+# until its line is removed here, so this list cannot go stale. Keys are the problem ids the check prints.
+KNOWN_GAPS: dict[str, str] = {
+    "db-no-list-row:partner": (
+        "migration b08_03 seeds a catch-all 'partner' source (partner feeds, unspecified). The list has no row for "
+        "it; partner-hotels is not the same thing. Fix: add a sources.csv row, then map it in DB_TO_LIST"),
+    "db-no-list-row:tilly_finder": (
+        "migration b28_01 seeds 'tilly_finder' (live finds from Tilly's web reads). The list has no row for it. "
+        "Fix: add a sources.csv row, then map it in DB_TO_LIST"),
+    "db-differs:submissions:licence_class": (
+        "migration b31_02 files submissions as public_page on purpose (one user's word must not outrank open "
+        "data); the list says venue. Fix: change the sources.csv row to public_page"),
+    "db-differs:submissions:risk_tier": (
+        "migration b31_02 gives submissions risk tier 2; the list says 1. Fix: change the sources.csv row to 2"),
+    "spelling:vendor.apify:vendor:apify": (
+        "the vendor importer and migration b27_01 use 'vendor.apify'; the discovery config and its purge command "
+        "use 'vendor:apify', so the writer would make a second row. Fix: one spelling in the config and its CLI help"),
+}
+
+FEED_ADAPTERS = {"ical", "rss"}
+RISK_WORDS = {"low": 1, "low-medium": 2, "medium": 3, "high": 4}
+
+
+def _sql_without_comments(sql: str) -> str:
+    """The SQL with `--` and `/* */` comments removed (quotes respected, so a dash inside a name stays)."""
+    out: list[str] = []
+    i, n, quoted = 0, len(sql), False
+    while i < n:
+        c = sql[i]
+        if quoted:
+            out.append(c)
+            if c == "'":
+                if i + 1 < n and sql[i + 1] == "'":
+                    out.append("'")
+                    i += 1
+                else:
+                    quoted = False
+        elif c == "'":
+            quoted = True
+            out.append(c)
+        elif sql.startswith("--", i):
+            while i < n and sql[i] != "\n":
+                i += 1
+            continue
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def _sql_item(s: str, i: int) -> tuple[str, int]:
+    """One value of a `values (...)` tuple, from s[i] to the next top-level comma or closing bracket."""
+    start, depth, quoted = i, 0, False
+    while i < len(s):
+        c = s[i]
+        if quoted:
+            if c == "'":
+                if s[i + 1:i + 2] == "'":
+                    i += 1
+                else:
+                    quoted = False
+        elif c == "'":
+            quoted = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        elif c == "," and depth == 0:
+            break
+        i += 1
+    raw = s[start:i].strip()
+    m = re.fullmatch(r"'((?:[^']|'')*)'", raw, re.S)
+    return (m.group(1).replace("''", "'") if m else raw), i
+
+
+def parse_db_sources(migrations: Path) -> dict[str, dict[str, str]]:
+    """The rows every `insert into [public.]sources (...) values (...), (...)` in the migrations seeds, by key.
+    Only inserts are read; a later `update sources` would not show here (none exists today)."""
+    seeds: dict[str, dict[str, str]] = {}
+    head = re.compile(r"insert\s+into\s+(?:public\.)?sources\s*\(([^)]*)\)\s*values\s*", re.I)
+    for path in sorted(migrations.glob("*.sql")):
+        sql = _sql_without_comments(path.read_text(encoding="utf-8"))
+        for m in head.finditer(sql):
+            cols = [c.strip().lower() for c in m.group(1).split(",")]
+            i = m.end()
+            while i < len(sql) and sql[i] == "(":
+                vals, i = [], i + 1
+                while True:
+                    v, i = _sql_item(sql, i)
+                    vals.append(v)
+                    if sql[i:i + 1] == ",":
+                        i += 1
+                        continue
+                    i += 1                      # the closing bracket
+                    break
+                row = dict(zip(cols, vals))
+                if row.get("key"):
+                    seeds[row["key"]] = row
+                while i < len(sql) and sql[i] in " \t\r\n":
+                    i += 1
+                if sql[i:i + 1] != ",":
+                    break
+                i += 1
+                while i < len(sql) and sql[i] in " \t\r\n":
+                    i += 1
+    return seeds
+
+
+def _load_config_sources(cities: Path) -> dict[str, dict]:
+    """Every [[sources]] block of every city file, by id."""
+    out: dict[str, dict] = {}
+    for p in sorted(cities.glob("*.toml")):
+        for s in tomllib.loads(p.read_text(encoding="utf-8")).get("sources", []):
+            out[s["id"]] = s
+    return out
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url.strip()).hostname or "").removeprefix("www.")
+
+
+def _config_reads(disc: Path, sources: dict[str, dict]) -> tuple[dict[str, str], set[str]]:
+    """What the enabled config sources read: (feed address -> source id for iCal and RSS, hosts of the JSON-LD seeds)."""
+    feeds: dict[str, str] = {}
+    hosts: set[str] = set()
+    for sid, s in sources.items():
+        if not s.get("enabled", True):
+            continue
+        if s.get("adapter") in FEED_ADAPTERS:
+            for u in list(s.get("urls") or []) + ([s["url"]] if s.get("url") else []):
+                feeds.setdefault(_bare_url(u), sid)
+        if s.get("adapter") == "jsonld":
+            seeds = list(s.get("seeds") or [])
+            if s.get("seeds_file") and (disc / s["seeds_file"]).exists():
+                seeds += [x.strip() for x in (disc / s["seeds_file"]).read_text(encoding="utf-8").splitlines()
+                          if x.strip() and not x.strip().startswith("#")]
+            hosts |= {_host(u) for u in seeds if _host(u)}
+    return feeds, hosts
+
+
+def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
+                           db_map: dict[str, str] | None = None) -> list[tuple[str, str]]:
+    """Every disagreement as (problem id, plain message). The id is what KNOWN_GAPS names."""
+    config_map = CONFIG_TO_LIST if config_map is None else config_map
+    db_map = DB_TO_LIST if db_map is None else db_map
+    disc = repo / "services/discovery"
+    out: list[tuple[str, str]] = []
+    listed = {r["key"]: r for r in read_csv(ops / "sources/sources.csv")[1]}
+    config = _load_config_sources(disc / "config/cities")
+    seeds = parse_db_sources(repo / "supabase/migrations")
+
+    # 1. Each side is named in the crosswalk, and the crosswalk names only what exists.
+    for sid in config:
+        if sid not in config_map:
+            out.append((f"config-no-list-row:{sid}",
+                        f"config source {sid!r} has no row in the source list: add its row to ops/sources/sources.csv "
+                        "and its line to CONFIG_TO_LIST in ops/tools/opscheck.py"))
+    for sid in config_map:
+        if sid not in config:
+            out.append((f"config-stale-map:{sid}", f"the crosswalk names config source {sid!r}, which is no longer "
+                                                   "in any city file: remove its line from CONFIG_TO_LIST"))
+    for key in seeds:
+        if key not in db_map:
+            out.append((f"db-no-list-row:{key}",
+                        f"database source {key!r} (seeded by a migration) has no row in the source list: add its row "
+                        "to ops/sources/sources.csv and its line to DB_TO_LIST in ops/tools/opscheck.py"))
+    for key in db_map:
+        if key not in seeds:
+            out.append((f"db-stale-map:{key}", f"the crosswalk names database source {key!r}, which is no longer "
+                                               "seeded by any migration: remove its line from DB_TO_LIST"))
+    for src, target in [*config_map.items(), *db_map.items()]:
+        if target not in listed:
+            out.append((f"map-target-missing:{src}", f"the crosswalk maps {src!r} to {target!r}, which is not in "
+                                                     "sources.csv"))
+
+    # 2. The list's switch against the config's `enabled`.
+    by_list: dict[str, list[str]] = {}
+    for sid, target in config_map.items():
+        if sid in config and target in listed:
+            by_list.setdefault(target, []).append(sid)
+    for target, ids in sorted(by_list.items()):
+        switch = listed[target]["switch"]
+        on = [i for i in ids if config[i].get("enabled", True)]
+        if switch == "on" and not on:
+            out.append((f"switch:{target}", f"sources.csv says {target!r} is on, but every config source for it is "
+                                            f"off ({', '.join(sorted(ids))}): the night reads nothing from it"))
+        if switch != "on" and on:
+            out.append((f"switch:{target}", f"sources.csv says {target!r} is {switch}, but the config has "
+                                            f"{', '.join(sorted(on))} switched on: the night would read it"))
+
+    # 3. The config may be stricter about risk than the list, never softer.
+    for sid, s in sorted(config.items()):
+        target = config_map.get(sid)
+        if target not in listed:
+            continue
+        word = str(s.get("risk_tier", "")).split(" ")[0].lower()
+        if word not in RISK_WORDS:
+            out.append((f"config-risk:{sid}", f"config source {sid!r} has risk_tier {s.get('risk_tier')!r}; "
+                                              f"use one of {sorted(RISK_WORDS)}"))
+        elif RISK_WORDS[word] < int(listed[target]["risk_tier"]):
+            out.append((f"config-risk:{sid}", f"config source {sid!r} calls itself risk {word} "
+                                              f"(tier {RISK_WORDS[word]}), softer than tier {listed[target]['risk_tier']} "
+                                              f"on the list row {target!r}"))
+
+    # 4. The database's seeds against the list row they stand for.
+    for key, row in sorted(seeds.items()):
+        target = db_map.get(key)
+        if target not in listed:
+            continue
+        for col, theirs in (("db_type", row.get("type", "")), ("licence_class", row.get("licence_class", "")),
+                            ("risk_tier", row.get("risk_tier", ""))):
+            ours = listed[target][col]
+            if theirs != ours:
+                out.append((f"db-differs:{key}:{col}",
+                            f"database source {key!r} has {col} {theirs!r}, the list row {target!r} has {ours!r}"))
+
+    # 5. One source, one spelling: the writer makes a database row for each config id, so a seed that spells the
+    #    same source differently (vendor.acme and vendor:acme) leaves two rows.
+    for sid, target in config_map.items():
+        for key, t2 in db_map.items():
+            if t2 == target and key != sid and re.sub(r"[.:_-]", "", key) == re.sub(r"[.:_-]", "", sid):
+                out.append((f"spelling:{key}:{sid}", f"database source {key!r} and config source {sid!r} are the same "
+                                                     "source spelled two ways: the writer will make a second row"))
+
+    # 6. Feed seeds (event-feeds.csv) against what the enabled config sources read.
+    feeds_path = ops / "sources/event-feeds.csv"
+    rows = read_csv(feeds_path)[1] if feeds_path.exists() else []
+    reads, hosts = _config_reads(disc, config)
+    by_feed = {_bare_url(r["feed_url"]): r for r in rows if r.get("feed_url")}
+    for addr, sid in sorted(reads.items()):
+        r = by_feed.get(addr)
+        if r is None:
+            out.append((f"feed:{addr}", f"config source {sid!r} reads {addr}, which has no row in event-feeds.csv"))
+        elif r["robots_status"] != "allowed":
+            out.append((f"feed:{addr}", f"config source {sid!r} reads {addr}, but its robots.txt result is "
+                                        f"{r['robots_status']!r}: it must not be read"))
+        elif r["switch"] != "on":
+            out.append((f"feed:{addr}", f"config source {sid!r} reads {addr}, but its switch is 'off' in "
+                                        "event-feeds.csv"))
+    for r in rows:
+        if r["switch"] != "on":
+            continue
+        if r["feed_type"] in FEED_ADAPTERS and _bare_url(r["feed_url"]) not in reads:
+            out.append((f"feed:{_bare_url(r['feed_url'])}", f"{r['feed_url']} is switched on in event-feeds.csv, but "
+                                                            "no enabled config source reads it"))
+        if r["feed_type"] == "schema_org" and _host(r["site_url"]) not in hosts:
+            out.append((f"feed:{_bare_url(r['site_url'])}", f"{r['site_url']} is switched on in event-feeds.csv "
+                                                            "(schema.org markup), but no enabled config source reads it"))
+    return out
+
+
+def source_health(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
+                  db_map: dict[str, str] | None = None,
+                  known: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
+    """(errors, notes). A problem named in `known` is a note with its reason; a name that matches no problem is an error."""
+    known = KNOWN_GAPS if known is None else known
+    errors: list[str] = []
+    notes: list[str] = []
+    seen: set[str] = set()
+    for gid, msg in source_health_problems(repo, ops, config_map, db_map):
+        seen.add(gid)
+        if gid in known:
+            notes.append(f"known gap {gid}: {msg} ({known[gid]})")
+        else:
+            errors.append(f"{gid}: {msg}")
+    for gid in sorted(set(known) - seen):
+        errors.append(f"{gid}: KNOWN_GAPS names this, but it no longer happens: remove it from KNOWN_GAPS in "
+                      "ops/tools/opscheck.py")
+    return errors, notes
+
+
+def cmd_source_health(ops: Path, repo: Path) -> int:
+    errors, notes = source_health(repo, ops)
+    for n in notes:
+        print(n)
+    for e in errors:
+        print(e)
+    listed = len(read_csv(ops / "sources/sources.csv")[1])
+    config = len(_load_config_sources(repo / "services/discovery/config/cities"))
+    seeds = len(parse_db_sources(repo / "supabase/migrations"))
+    print(f"{'OK' if not errors else 'FIX'}: {listed} list rows, {config} config sources, {seeds} database sources "
+          f"checked, {len(errors)} problem(s), {len(notes)} known gap(s)")
+    return 1 if errors else 0
+
+
+# ---------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -861,6 +1197,9 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--collections", type=Path, default=OPS / "collections/collections.toml")
     o = sub.add_parser("offers", help="hotel offers to expire or re-check")
     o.add_argument("offers", type=Path)
+    h = sub.add_parser("source-health", help="the source list, the database's sources and the city config must agree")
+    h.add_argument("--root", type=Path, default=OPS, help="the ops folder")
+    h.add_argument("--repo", type=Path, default=OPS.parent, help="the repository root (config and migrations)")
     a = ap.parse_args(argv)
     if a.cmd == "validate":
         return cmd_validate(a.root)
@@ -876,6 +1215,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_collections(a.checklist, a.collections, a.today)
     if a.cmd == "offers":
         return cmd_offers(a.offers, a.today)
+    if a.cmd == "source-health":
+        return cmd_source_health(a.root, a.repo)
     return 2
 
 

@@ -1,0 +1,345 @@
+"""Tests for `opscheck.py source-health`: the source list, the database's sources and the city config must agree.
+Run: python3 -m unittest discover -s ops/tools/tests -v
+Everything here is made up (repo rule 2): made-up sources, made-up sites, no real people."""
+
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import opscheck as oc  # noqa: E402
+
+LIST_HEADER = ",".join(oc.SOURCES.columns)
+
+
+def list_row(key, db_type="site", tier="2", licence="public_page", switch="on", founders="no"):
+    return ",".join([key, f"Made-up {key}", db_type, "", "", tier, "low", licence, "daily", switch, founders,
+                     "", "agents", "plan/10"])
+
+
+FEED_HEADER = ",".join(oc.EVENT_FEEDS.columns)
+
+
+def feed_row(site, feed, ftype="rss", robots="allowed", switch="off"):
+    return ",".join(["Made-up " + site, "venue", f"https://{site}", feed, ftype, f"https://{site}/events",
+                     robots, "2026-12-03", switch, "events"])
+
+
+CITY = """
+[city]
+id = "madeup"
+
+[[sources]]
+id = "feed:hall"
+adapter = "rss"
+source_type = "calendar_feed"
+risk_tier = "low"
+urls = []
+
+[[sources]]
+id = "page:walls"
+adapter = "jsonld"
+source_type = "structured_markup"
+risk_tier = "low-medium"
+seeds_file = "config/seeds/madeup.txt"
+
+[[sources]]
+id = "tix:hub"
+adapter = "ticketing"
+source_type = "ticketing"
+risk_tier = "medium"
+enabled = false
+site = "hub"
+
+[[sources]]
+id = "vendor:acme"
+adapter = "vendor"
+source_type = "vendor"
+risk_tier = "high (founder's risk)"
+enabled = false
+"""
+
+MIGRATION = """
+-- made-up seeds
+insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability) values
+  ('feeds', 'feed', 'Made-up feeds', 'feeds', 'public_page', 1, 0.8),
+  ('walls', 'site', 'Walls, with a ''quote'' and a -- dash', 'walls', 'public_page', 2, 0.5);
+
+insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability)
+-- a comment between the header and the values
+values ('vendor:acme', 'vendor', 'Acme export', 'https://acme.example.org', 'vendor', 4, 0.75)
+on conflict (key) do nothing;
+"""
+
+LIST = [list_row("feeds-list", "feed", "1", "public_page", "on"),
+        list_row("walls-list", "site", "2", "public_page", "on"),
+        list_row("hub-list", "site", "3", "public_page", "waiting"),
+        list_row("acme-list", "vendor", "4", "vendor", "off", "yes")]
+
+CONFIG_MAP = {"feed:hall": "feeds-list", "page:walls": "walls-list", "tix:hub": "hub-list",
+              "vendor:acme": "acme-list"}
+DB_MAP = {"feeds": "feeds-list", "walls": "walls-list", "vendor:acme": "acme-list"}
+
+
+class Tree:
+    """A made-up repo: ops/sources, the discovery config and the migrations, in a temp folder."""
+
+    def __init__(self, test: unittest.TestCase):
+        tmp = tempfile.TemporaryDirectory()
+        test.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        self.ops = self.repo / "ops"
+        self.put("ops/sources/sources.csv", LIST_HEADER + "\n" + "\n".join(LIST) + "\n")
+        self.put("ops/sources/event-feeds.csv", FEED_HEADER + "\n")
+        self.put("services/discovery/config/cities/madeup.toml", CITY)
+        self.put("services/discovery/config/seeds/madeup.txt", "# seeds\nhttps://walls.example.org/events\n")
+        self.put("supabase/migrations/20261201000000_seed.sql", MIGRATION)
+
+    def put(self, rel, text):
+        p = self.repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def edit(self, rel, old, new):
+        p = self.repo / rel
+        text = p.read_text(encoding="utf-8")
+        assert old in text, (rel, old)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def check(self, known=None, config_map=None, db_map=None):
+        return oc.source_health(self.repo, self.ops, config_map or CONFIG_MAP, db_map or DB_MAP, known or {})
+
+    def errors(self, **kw):
+        return self.check(**kw)[0]
+
+
+class SourceHealthAgree(unittest.TestCase):
+    def test_clean_tree_passes(self):
+        errs, notes = Tree(self).check()
+        self.assertEqual(errs, [])
+        self.assertEqual(notes, [])
+
+    def test_parser_reads_every_insert_form(self):
+        seeds = oc.parse_db_sources(Tree(self).repo / "supabase/migrations")
+        self.assertEqual(sorted(seeds), ["feeds", "vendor:acme", "walls"])
+        self.assertEqual(seeds["walls"]["name"], "Walls, with a 'quote' and a -- dash")
+        self.assertEqual(seeds["vendor:acme"]["risk_tier"], "4")
+        self.assertEqual(seeds["feeds"]["type"], "feed")
+
+
+class PlantedMismatches(unittest.TestCase):
+    """Each test changes one thing in a clean tree; the check must name it."""
+
+    def test_config_source_missing_from_the_list(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'id = "tix:hub"', 'id = "tix:other"')
+        errs = t.errors()
+        self.assertTrue(any("tix:other" in e and "no row" in e for e in errs), errs)
+        self.assertTrue(any("tix:hub" in e and "no longer" in e for e in errs), errs)   # the stale crosswalk entry
+
+    def test_config_source_on_while_the_list_says_waiting(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", "enabled = false\nsite = \"hub\"", "site = \"hub\"")
+        errs = t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("hub-list", errs[0])
+        self.assertIn("waiting", errs[0])
+
+    def test_founders_risk_source_on_in_the_config(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'risk_tier = "high (founder\'s risk)"\nenabled = false',
+               'risk_tier = "high (founder\'s risk)"')
+        errs = t.errors()
+        self.assertTrue(any("acme-list" in e and "off" in e for e in errs), errs)
+
+    def test_list_says_on_but_the_config_is_all_off(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'urls = []', 'urls = []\nenabled = false')
+        errs = t.errors()
+        self.assertTrue(any("feeds-list" in e and "every config source" in e for e in errs), errs)
+
+    def test_config_calls_a_source_safer_than_the_list(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'risk_tier = "medium"', 'risk_tier = "low"')
+        errs = t.errors()
+        self.assertTrue(any("tix:hub" in e and "risk" in e for e in errs), errs)
+
+    def test_config_may_be_stricter_than_the_list(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'risk_tier = "low"\nurls', 'risk_tier = "medium"\nurls')
+        self.assertEqual(t.errors(), [])
+
+    def test_unknown_risk_word_in_the_config(self):
+        t = Tree(self)
+        t.edit("services/discovery/config/cities/madeup.toml", 'risk_tier = "medium"', 'risk_tier = "scary"')
+        self.assertTrue(any("scary" in e for e in t.errors()))
+
+    def test_crosswalk_target_missing_from_the_list(self):
+        t = Tree(self)
+        t.edit("ops/sources/sources.csv", "hub-list,", "hub-renamed,")
+        errs = t.errors()
+        self.assertTrue(any("hub-list" in e and "not in sources.csv" in e for e in errs), errs)
+
+    def test_database_source_with_no_list_row(self):
+        t = Tree(self)
+        t.edit("supabase/migrations/20261201000000_seed.sql", "'walls', 'site'", "'walls2', 'site'")
+        errs = t.errors()
+        self.assertTrue(any("walls2" in e and "no row" in e for e in errs), errs)
+        self.assertTrue(any("'walls'" in e and "no longer" in e for e in errs), errs)
+
+    def test_database_type_differs_from_the_list(self):
+        t = Tree(self)
+        t.edit("supabase/migrations/20261201000000_seed.sql", "'walls', 'site'", "'walls', 'partner'")
+        errs = t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("db_type", errs[0])
+        self.assertIn("partner", errs[0])
+
+    def test_database_licence_and_tier_differ_from_the_list(self):
+        t = Tree(self)
+        t.edit("supabase/migrations/20261201000000_seed.sql", "'public_page', 1, 0.8", "'venue', 3, 0.8")
+        errs = t.errors()
+        self.assertTrue(any("licence_class" in e for e in errs), errs)
+        self.assertTrue(any("risk_tier" in e for e in errs), errs)
+
+    def test_same_source_spelled_two_ways(self):
+        t = Tree(self)
+        t.edit("supabase/migrations/20261201000000_seed.sql", "vendor:acme", "vendor.acme")
+        errs = t.errors(db_map={"feeds": "feeds-list", "walls": "walls-list", "vendor.acme": "acme-list"})
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("vendor.acme", errs[0])
+        self.assertIn("vendor:acme", errs[0])
+
+
+class Feeds(unittest.TestCase):
+    URL = "https://hall.example.org/feed/"
+
+    def setUp(self):
+        self.t = Tree(self)
+        self.t.put("ops/sources/event-feeds.csv",
+                   FEED_HEADER + "\n" + feed_row("hall.example.org", self.URL, "rss", "allowed", "off") + "\n")
+
+    def set_feed(self, switch="on", robots="allowed", ftype="rss", feed=None, site="hall.example.org"):
+        self.t.put("ops/sources/event-feeds.csv",
+                   FEED_HEADER + "\n" + feed_row(site, self.URL if feed is None else feed, ftype, robots, switch) + "\n")
+
+    def read(self, urls):
+        self.t.edit("services/discovery/config/cities/madeup.toml", "urls = []", f'urls = ["{urls}"]')
+
+    def test_feed_row_off_and_unread_is_fine(self):
+        self.assertEqual(self.t.errors(), [])
+
+    def test_feed_row_on_but_nothing_reads_it(self):
+        self.set_feed("on")
+        errs = self.t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn(self.URL, errs[0])
+        self.assertIn("no enabled config source reads it", errs[0])
+
+    def test_feed_row_on_and_read_is_fine(self):
+        self.set_feed("on")
+        self.read(self.URL)
+        self.assertEqual(self.t.errors(), [])
+
+    def test_config_reads_a_feed_that_is_off(self):
+        self.read(self.URL)
+        errs = self.t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("switch is 'off'", errs[0])
+
+    def test_config_reads_a_feed_with_no_row(self):
+        self.read("https://other.example.org/feed/")
+        errs = self.t.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("no row in event-feeds.csv", errs[0])
+
+    def test_config_reads_a_feed_robots_refuses(self):
+        self.set_feed("off", robots="disallowed")
+        self.read(self.URL)
+        errs = self.t.errors()
+        self.assertTrue(any("robots" in e for e in errs), errs)
+
+    def test_a_disabled_config_source_reads_nothing(self):
+        self.set_feed("on")
+        self.t.edit("services/discovery/config/cities/madeup.toml", "urls = []",
+                    f'urls = ["{self.URL}"]\nenabled = false')
+        errs = self.t.errors()
+        self.assertTrue(any("no enabled config source reads it" in e for e in errs), errs)
+
+    def test_markup_row_on_needs_a_seed(self):
+        self.set_feed("on", ftype="schema_org", feed="", site="walls.example.org")
+        self.assertEqual(self.t.errors(), [])                      # the seed file names walls.example.org/events
+        self.set_feed("on", ftype="schema_org", feed="", site="elsewhere.example.org")
+        errs = self.t.errors()
+        self.assertTrue(any("elsewhere.example.org" in e for e in errs), errs)
+
+
+class KnownGaps(unittest.TestCase):
+    """A mismatch we cannot fix from this file can be named in KNOWN_GAPS: it is printed, not failed. A named gap
+    that has been fixed fails, so the list cannot rot."""
+
+    def planted(self):
+        t = Tree(self)
+        t.edit("supabase/migrations/20261201000000_seed.sql", "'walls', 'site'", "'walls', 'partner'")
+        return t
+
+    def test_a_named_gap_is_a_note_not_an_error(self):
+        t = self.planted()
+        gid = next(g for g, _ in oc.source_health_problems(t.repo, t.ops, CONFIG_MAP, DB_MAP))
+        errs, notes = t.check(known={gid: "kept on purpose in a made-up test"})
+        self.assertEqual(errs, [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("kept on purpose", notes[0])
+
+    def test_a_named_gap_that_is_fixed_fails(self):
+        errs = Tree(self).errors(known={"db-differs:walls:db_type": "made-up reason"})
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("db-differs:walls:db_type", errs[0])
+        self.assertIn("remove it", errs[0])
+
+
+class RealTree(unittest.TestCase):
+    def test_passes_on_main(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = oc.cmd_source_health(oc.OPS, oc.OPS.parent)
+        self.assertEqual(code, 0, buf.getvalue())
+        self.assertIn("OK", buf.getvalue())
+
+    def test_every_known_gap_has_a_reason(self):
+        for gid, why in oc.KNOWN_GAPS.items():
+            self.assertGreater(len(why), 30, gid)
+
+    def test_command_is_wired(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(oc.main(["source-health"]), 0)
+
+    def test_planted_mismatch_in_a_copy_of_main_fails(self):
+        """The real files, with one planted change: the config switches Ticketsasa on while the list says waiting."""
+        t = Tree(self)
+        for rel in ("ops/sources/sources.csv", "ops/sources/event-feeds.csv"):
+            t.put(rel, (oc.OPS.parent / rel).read_text(encoding="utf-8"))
+        cfg = (oc.OPS.parent / "services/discovery/config/cities/nairobi.toml").read_text(encoding="utf-8")
+        t.put("services/discovery/config/cities/nairobi.toml", cfg)
+        (t.repo / "services/discovery/config/cities/madeup.toml").unlink()
+        for p in (oc.OPS.parent / "services/discovery/config/seeds").glob("*.txt"):
+            t.put(f"services/discovery/config/seeds/{p.name}", p.read_text(encoding="utf-8"))
+        for p in (oc.OPS.parent / "supabase/migrations").glob("*.sql"):
+            t.put(f"supabase/migrations/{p.name}", p.read_text(encoding="utf-8"))
+        (t.repo / "supabase/migrations/20261201000000_seed.sql").unlink()
+        self.assertEqual(oc.source_health(t.repo, t.ops)[0], [])           # the copy of main is clean
+        old = 'id = "ticketing:ticketsasa"'
+        text = (t.repo / "services/discovery/config/cities/nairobi.toml").read_text(encoding="utf-8")
+        i = text.index(old)
+        j = text.index("enabled = false\n", i)
+        t.put("services/discovery/config/cities/nairobi.toml", text[:j] + text[j + len("enabled = false\n"):])
+        errs = oc.source_health(t.repo, t.ops)[0]
+        self.assertTrue(any("ticketsasa" in e and "waiting" in e for e in errs), errs)
+
+
+if __name__ == "__main__":
+    unittest.main()

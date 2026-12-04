@@ -1,0 +1,16 @@
+{
+  "partner": "Brewhouse Example",
+  "format": "csv",
+  "feed": "brewhouse-events.csv",
+  "licence": "partner-written-yes",
+  "datetime_format": "%d/%m/%Y %H:%M",
+  "fields": {
+    "id": "event_id",
+    "title": "event",
+    "start": "begins",
+    "end": "finishes",
+    "venue": "place",
+    "address": "street",
+    "ticket_url": "link"
+  }
+}

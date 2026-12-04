@@ -1,0 +1,18 @@
+{
+  "partner": "Skyline Rooftop Example",
+  "format": "json",
+  "feed": "rooftop-events.json",
+  "licence": "partner-written-yes",
+  "records": "data.events",
+  "fields": {
+    "id": "ref",
+    "title": "name",
+    "start": "starts_at",
+    "end": "ends_at",
+    "venue": "venue.name",
+    "address": "venue.address",
+    "ticket_url": "tickets",
+    "description": "blurb",
+    "price_text": "price"
+  }
+}

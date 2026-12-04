@@ -1,0 +1,7 @@
+event_id,event,begins,finishes,place,street,link,notes
+bh-1,Craft Beer Tasting,06/12/2026 16:00,06/12/2026 19:00,Brewhouse Example,"Sample Road, Kilimani, Nairobi",https://brewhouse.example/tasting,Flights of six beers
+bh-2,Open Mic Night,11/12/2026 19:00,11/12/2026 22:30,Brewhouse Example,"Sample Road, Kilimani, Nairobi",https://brewhouse.example/open-mic,
+bh-3,Broken Row,12/12/2026 19:00
+bh-4,No Start Time,,,Brewhouse Example,"Sample Road, Kilimani, Nairobi",https://brewhouse.example/x,
+bh-5,Old Pub Quiz,01/10/2026 19:00,01/10/2026 21:00,Brewhouse Example,"Sample Road, Kilimani, Nairobi",https://brewhouse.example/old,
+bh-6,Oktoberfest Weekend,19/12/2026 12:00,19/12/2026 23:00,Brewhouse Example,"Sample Road, Kilimani, Nairobi",https://brewhouse.example/oktoberfest,

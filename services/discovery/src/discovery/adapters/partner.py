@@ -1,0 +1,489 @@
+"""Partner feeds: the cleanest events and offers, from a feed a partner sends us or lets us read.
+
+A partner feed is described by a small settings file (JSON). The source in the city config only points
+at that file (`settings = "partner/rooftop.settings.json"`). The settings file says:
+
+    {
+      "partner": "Skyline Rooftop",          the name used in the credit: "via Skyline Rooftop"
+      "format": "json" | "csv" | "ical",
+      "feed": "rooftop-events.json",         a file next to this one, or an https address
+      "licence": "partner-written-yes",      the licence class stored on every item
+      "timezone": "Africa/Nairobi",          optional; times with no zone use it (default: the city's)
+      "horizon_days": 365,                   optional; later events are left out (default 365)
+      "records": "data.events",              optional (json); where the list of events sits
+      "datetime_format": "%d/%m/%Y %H:%M",   optional; when the feed does not use ISO times
+      "fields": {"title": "name", "start": "starts_at"}   optional (json, csv); our name -> their name
+    }
+
+The credit is exactly "via <partner>" and sits on every item, in `fields["credit"]` and in
+`evidence["credit"]`. Trust comes from the source type: a partner source must be `partner_feed`
+(reliability 1.0); any other type is refused. Nothing here contacts a partner: a feed given as a
+file is read from disk, and a feed given as an address goes through the normal polite fetcher.
+
+Facts only. The description column is read once to spot price, age limit and scam signals, then
+dropped; it is never stored. A broken record (no title, no or bad start, malformed) is reported with
+its number and skipped; the other records still load.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+from dataclasses import dataclass, field, replace
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from ..models import ItemKind, RawItem, SourceType, stable_id
+from ..sites import no_parser_site
+from .base import BaseAdapter
+from .feeds import FeedAdapter, parse_dt, parse_ics, first, short_text, text_flags, unescape
+
+#: our field names a feed column or key may be mapped to
+FIELD_NAMES = (
+    "id", "title", "start", "end", "venue", "address", "ticket_url", "description",
+    "organiser", "category", "lat", "lng", "price_text", "age_limit",
+)
+FORMATS = ("json", "csv", "ical")
+SETTINGS_KEYS = {"partner", "format", "feed", "licence", "timezone", "horizon_days", "records", "datetime_format", "fields"}
+DEFAULT_HORIZON_DAYS = 365
+NAME_MAX = 80
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class PartnerSettingsError(ValueError):
+    """The settings file is missing or wrong. Nothing is loaded from this partner."""
+
+
+@dataclass
+class PartnerSettings:
+    partner: str
+    format: str
+    feed: str
+    licence: str
+    tz: ZoneInfo
+    horizon_days: int = DEFAULT_HORIZON_DAYS
+    records: str | None = None
+    datetime_format: str | None = None
+    fields: dict[str, str] = field(default_factory=dict)  # our name -> their name, filled for every name
+    base: Path = Path(".")
+
+    @property
+    def credit(self) -> str:
+        return f"via {self.partner}"
+
+    @property
+    def feed_is_url(self) -> bool:
+        return self.feed.lower().startswith(("http://", "https://"))
+
+    @property
+    def slug(self) -> str:
+        return re.sub(r"[^a-z0-9]+", "-", self.partner.lower()).strip("-") or "partner"
+
+
+def load_settings(path: Path, default_tz: ZoneInfo, default_licence: str) -> PartnerSettings:
+    """Read and check a settings file. Raises PartnerSettingsError with a plain reason."""
+    try:
+        raw = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise PartnerSettingsError(f"settings file {path.name} not found") from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise PartnerSettingsError(f"settings file {path.name} cannot be read ({type(e).__name__})") from None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise PartnerSettingsError(f"settings file {path.name} is not valid JSON ({e.msg} at line {e.lineno})") from None
+    if not isinstance(data, dict):
+        raise PartnerSettingsError(f"settings file {path.name} must be one JSON object")
+    unknown = sorted(set(data) - SETTINGS_KEYS)
+    if unknown:
+        raise PartnerSettingsError(f"settings file {path.name} has unknown keys: {', '.join(map(str, unknown))}")
+
+    def text(key: str, required: bool = True) -> str | None:
+        v = data.get(key)
+        if v is None or (isinstance(v, str) and not v.strip()):
+            if required:
+                raise PartnerSettingsError(f"settings file {path.name} has no '{key}'")
+            return None
+        if not isinstance(v, str):
+            raise PartnerSettingsError(f"settings file {path.name}: '{key}' must be text")
+        return v.strip()
+
+    partner = " ".join((text("partner") or "").split())
+    if _CONTROL.search(text("partner") or "") or len(partner) > NAME_MAX:
+        raise PartnerSettingsError(f"settings file {path.name}: 'partner' must be a short plain name")
+    fmt = (text("format") or "").lower()
+    if fmt not in FORMATS:
+        raise PartnerSettingsError(f"settings file {path.name}: 'format' must be one of {', '.join(FORMATS)}")
+    feed = text("feed") or ""
+    if "://" in feed and not feed.lower().startswith(("http://", "https://")):
+        raise PartnerSettingsError(f"settings file {path.name}: 'feed' must be a file or an http(s) address")
+    licence = text("licence", required=False) or default_licence
+    tz = default_tz
+    tz_name = text("timezone", required=False)
+    if tz_name:
+        try:
+            tz = ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise PartnerSettingsError(f"settings file {path.name}: unknown timezone {tz_name!r}") from None
+    horizon = data.get("horizon_days", DEFAULT_HORIZON_DAYS)
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or not 1 <= horizon <= 3650:
+        raise PartnerSettingsError(f"settings file {path.name}: 'horizon_days' must be a whole number from 1 to 3650")
+    mapping = data.get("fields", {})
+    if not isinstance(mapping, dict):
+        raise PartnerSettingsError(f"settings file {path.name}: 'fields' must be an object")
+    bad = sorted(set(mapping) - set(FIELD_NAMES))
+    if bad:
+        raise PartnerSettingsError(f"settings file {path.name}: 'fields' names unknown field(s): {', '.join(map(str, bad))}")
+    if fmt == "ical" and mapping:
+        raise PartnerSettingsError(f"settings file {path.name}: 'fields' is for json and csv; an iCal feed has fixed fields")
+    full = {}
+    for name in FIELD_NAMES:
+        v = mapping.get(name, name)
+        if not isinstance(v, str) or not v.strip():
+            raise PartnerSettingsError(f"settings file {path.name}: 'fields.{name}' must be the feed's name for it")
+        full[name] = v.strip()
+    return PartnerSettings(
+        partner=partner, format=fmt, feed=feed, licence=licence, tz=tz, horizon_days=horizon,
+        records=text("records", required=False), datetime_format=text("datetime_format", required=False),
+        fields=full, base=path.parent,
+    )
+
+
+# ---------------------------------------------------------------- reading values
+
+
+def _dig(record: Any, name: str) -> Any:
+    """A value from a JSON record; a dotted name reaches into nested objects ("venue.name")."""
+    if not isinstance(record, dict):
+        return None
+    if name in record:
+        return record[name]
+    cur: Any = record
+    for part in name.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return None
+        cur = cur[part]
+    return cur
+
+
+def _clean(v: Any) -> str | None:
+    if v is None or isinstance(v, (dict, list)):
+        return None
+    s = str(v).strip()
+    return s or None
+
+
+def _float(v: str | None) -> float | None:
+    try:
+        return float(v) if v else None
+    except ValueError:
+        return None
+
+
+class _BadValue(ValueError):
+    pass
+
+
+def parse_when(value: str, tz: ZoneInfo, fmt: str | None = None) -> tuple[datetime, bool]:
+    """(datetime, all_day). Times with no zone use `tz`. A date with no time is an all-day event."""
+    v = value.strip()
+    try:
+        if fmt:
+            d = datetime.strptime(v, fmt)
+            all_day = "%H" not in fmt and "%I" not in fmt
+            return d.replace(tzinfo=d.tzinfo or tz), all_day
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            return datetime.combine(datetime.fromisoformat(v).date(), time(0), tzinfo=tz), True
+        d = datetime.fromisoformat(v.replace("Z", "+00:00").replace("z", "+00:00"))
+        return (d if d.tzinfo else d.replace(tzinfo=tz)), False
+    except ValueError:
+        raise _BadValue(f"cannot read the time {value[:40]!r}") from None
+
+
+# ---------------------------------------------------------------- the adapter
+
+
+class PartnerAdapter(BaseAdapter):
+    """A partner's feed (JSON, CSV or iCal) described by a settings file. Source options: `settings`."""
+
+    name = "partner"
+    default_licence = "partner-feed"
+
+    # -- entry
+    def fetch(self) -> list[RawItem]:
+        sid = self.source.id
+        if self.source.source_type != SourceType.PARTNER_FEED:
+            self.errors.append(
+                f"{sid}: a partner source must have source_type 'partner_feed' (it has '{self.source.source_type}'); nothing read"
+            )
+            return []
+        ref = self.opt.get("settings")
+        if not isinstance(ref, str) or not ref.strip():
+            self.errors.append(f"{sid}: no 'settings' file named for this partner source; nothing read")
+            return []
+        try:
+            s = load_settings(self.path(ref.strip()), self.ctx.city.tz, self.source.licence or self.default_licence)
+        except PartnerSettingsError as e:
+            self.errors.append(f"{sid}: {e}; nothing read")
+            return []
+        if s.feed_is_url:
+            blocked = no_parser_site(s.feed)
+            if blocked is not None:
+                self.errors.append(f"{sid}: {s.feed} is on {blocked.name}, which we never read; nothing read")
+                return []
+            url = s.feed
+            try:
+                items = self.read(url, lambda resp: self._parse(s, url, resp.text))
+            except Exception as e:  # noqa: BLE001 (a feed that cannot be fetched is reported, not raised)
+                self.errors.append(f"{sid}: {url} could not be read ({type(e).__name__}: {e})")
+                return []
+        else:
+            url = f"partner:{s.slug}"
+            feed_path = (s.base / s.feed) if not Path(s.feed).is_absolute() else Path(s.feed)
+            try:
+                text = feed_path.read_text(encoding="utf-8-sig")
+            except FileNotFoundError:
+                self.errors.append(f"{sid}: feed file {feed_path.name} not found; nothing read")
+                return []
+            except (OSError, UnicodeDecodeError) as e:
+                self.errors.append(f"{sid}: feed file {feed_path.name} cannot be read ({type(e).__name__}); nothing read")
+                return []
+            items = self._parse(s, url, text)
+        return [self._credit(s, i) for i in items]
+
+    def _credit(self, s: PartnerSettings, item: RawItem) -> RawItem:
+        item.fields["credit"] = s.credit
+        item.evidence["credit"] = s.credit
+        item.licence = s.licence
+        return item
+
+    def _parse(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
+        if s.format == "json":
+            return self._from_json(s, url, text)
+        if s.format == "csv":
+            return self._from_csv(s, url, text)
+        return self._from_ical(s, url, text)
+
+    def _err(self, msg: str) -> None:
+        self.errors.append(f"{self.source.id}: {msg}")
+
+    # -- one row (json record or csv row) -> one item
+    def _item(self, s: PartnerSettings, url: str, n: int, get, seen: set[str], fmt_label: str) -> RawItem | None:
+        """`get(our_name)` returns the feed's value for a field, or None. Reports and returns None when broken."""
+        title = _clean(get("title"))
+        if not title:
+            self._err(f"row {n}: no title; skipped")
+            return None
+        raw_start = _clean(get("start"))
+        if not raw_start:
+            self._err(f"row {n} ({title[:40]}): no start time; skipped")
+            return None
+        try:
+            start, all_day = parse_when(raw_start, s.tz, s.datetime_format)
+        except _BadValue as e:
+            self._err(f"row {n} ({title[:40]}): {e}; skipped")
+            return None
+        end = None
+        raw_end = _clean(get("end"))
+        if raw_end:
+            try:
+                end, _ = parse_when(raw_end, s.tz, s.datetime_format)
+            except _BadValue as e:
+                self._err(f"row {n} ({title[:40]}): {e}; loaded without an end time")
+        now = self.ctx.now
+        if (end or start) < now:
+            return None  # past events are left out, as in the other feeds
+        if start > now + timedelta(days=s.horizon_days):
+            return None
+        ext = _clean(get("id")) or stable_id("partner", s.slug, title, start.isoformat())
+        if ext in seen:
+            self._err(f"row {n} ({title[:40]}): id {ext[:40]!r} was already used by an earlier row; skipped")
+            return None
+        seen.add(ext)
+        venue, address = _clean(get("venue")), _clean(get("address"))
+        ticket = _clean(get("ticket_url"))
+        if ticket and not ticket.lower().startswith(("http://", "https://")):
+            self._err(f"row {n} ({title[:40]}): ticket link is not a web address; link left out")
+            ticket = None
+        description = _clean(get("description")) or ""
+        fields: dict[str, Any] = {
+            "title": title,
+            "start": start,
+            "end": end,
+            "all_day": all_day,
+            "venue_name": venue,
+            "address": address,
+            "lat": _float(_clean(get("lat"))),
+            "lng": _float(_clean(get("lng"))),
+            "ticket_url": ticket,
+            "organiser": _clean(get("organiser")),
+            "price_text": _clean(get("price_text")),
+            "age_limit": _clean(get("age_limit")),
+            "location_hidden": not (venue or address),
+            "_text": short_text(description),
+        }
+        category = _clean(get("category"))
+        if category:
+            fields["category"] = category
+        evidence = {k: f"{fmt_label}:{s.fields[src]}" for k, src in (
+            ("title", "title"), ("start", "start"), ("end", "end"), ("venue_name", "venue"), ("address", "address"),
+            ("ticket_url", "ticket_url"), ("organiser", "organiser"), ("price_text", "price_text"),
+        )}
+        return RawItem(
+            source=self.source.id,
+            source_type=self.source.source_type,
+            url=url,
+            licence=s.licence,
+            fetched_at=self.ctx.now,
+            kind=ItemKind.EVENT,
+            fields=fields,
+            evidence=evidence,
+            flags=text_flags(title, description),
+            external_id=ext,
+        )
+
+    # -- JSON
+    def _from_json(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as e:
+            self._err(f"{url} is not valid JSON ({e.msg} at line {e.lineno}); nothing read")
+            return []
+        records: Any = data
+        if s.records:
+            records = _dig(data, s.records)
+        elif isinstance(data, dict):
+            records = data.get("events")
+        if not isinstance(records, list):
+            where = f"'{s.records}'" if s.records else "a top-level list or an 'events' list"
+            self._err(f"the JSON feed has no list of events at {where}; nothing read")
+            return []
+        items: list[RawItem] = []
+        seen: set[str] = set()
+        for n, rec in enumerate(records, start=1):
+            if not isinstance(rec, dict):
+                self._err(f"row {n}: not a record (found {type(rec).__name__}); skipped")
+                continue
+            try:
+                item = self._item(s, url, n, lambda name, rec=rec: _dig(rec, s.fields[name]), seen, "json")
+            except Exception as e:  # noqa: BLE001 (one bad record must not stop the others)
+                self._err(f"row {n}: could not be read ({type(e).__name__}); skipped")
+                continue
+            if item:
+                items.append(item)
+        return items
+
+    # -- CSV
+    def _from_csv(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
+        text = text.lstrip("﻿")
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        try:
+            header = next(reader)
+        except StopIteration:
+            self._err(f"{url} is empty; nothing read")
+            return []
+        except csv.Error as e:
+            self._err(f"{url}: the header row is malformed ({e}); nothing read")
+            return []
+        header = [h.strip() for h in header]
+        for need in ("title", "start"):
+            if s.fields[need] not in header:
+                self._err(f"the CSV feed has no column '{s.fields[need]}' (the {need}); nothing read")
+                return []
+        index = {h: i for i, h in enumerate(header) if h}
+        items: list[RawItem] = []
+        seen: set[str] = set()
+        n = 0
+        while True:
+            try:
+                row = next(reader)
+            except StopIteration:
+                break
+            except csv.Error as e:
+                n += 1
+                self._err(f"row {n}: malformed record ({e}); skipped")
+                continue
+            if not any(c.strip() for c in row):
+                continue  # a blank line is not a row
+            n += 1
+            if len(row) != len(header):
+                self._err(f"row {n}: has {len(row)} columns, the header has {len(header)}; skipped")
+                continue
+
+            def get(name: str, row=row) -> str | None:
+                i = index.get(s.fields[name])
+                return row[i] if i is not None else None
+
+            try:
+                item = self._item(s, url, n, get, seen, "csv")
+            except Exception as e:  # noqa: BLE001
+                self._err(f"row {n}: could not be read ({type(e).__name__}); skipped")
+                continue
+            if item:
+                items.append(item)
+        return items
+
+    # -- iCal: the shared parser (feeds.py) does the reading; this only numbers and checks each VEVENT
+    def _from_ical(self, s: PartnerSettings, url: str, text: str) -> list[RawItem]:
+        if "BEGIN:VCALENDAR" not in text.upper():
+            self._err(f"{url} is not an iCal file; nothing read")
+            return []
+        good: list[str] = []
+        block: list[str] | None = None
+        n = 0
+        for line in re.split(r"\r\n|\n|\r", text):
+            tag = line.strip().upper()
+            if tag == "BEGIN:VEVENT":
+                if block is not None:
+                    self._err(f"row {n}: VEVENT is not closed before the next one; skipped")
+                n += 1
+                block = [line]
+            elif tag == "END:VEVENT" and block is not None:
+                block.append(line)
+                why = self._ical_problem(block, s)
+                if why:
+                    self._err(f"row {n}: {why}; skipped")
+                else:
+                    good.extend(block)
+                block = None
+            elif block is not None:
+                block.append(line)
+        if block is not None:
+            self._err(f"row {n}: VEVENT is not closed; skipped")
+        helper_source = replace(self.source, licence=s.licence, options={**self.source.options, "horizon_days": s.horizon_days})
+        helper = FeedAdapter(helper_source, replace_ctx_tz(self.ctx, s.tz))
+        items = helper.from_ics(url, "BEGIN:VCALENDAR\r\n" + "\r\n".join(good) + "\r\nEND:VCALENDAR\r\n")
+        self.errors.extend(helper.errors)
+        return items
+
+    @staticmethod
+    def _ical_problem(block: list[str], s: PartnerSettings) -> str | None:
+        try:
+            _, events = parse_ics("BEGIN:VCALENDAR\r\n" + "\r\n".join(block) + "\r\nEND:VCALENDAR\r\n")
+        except Exception:  # noqa: BLE001
+            return "malformed record"
+        if len(events) != 1:
+            return "malformed record"
+        ev = events[0]
+        summary = first(ev, "SUMMARY")
+        if not summary or not unescape(summary.value).strip():
+            return "no title"
+        dtstart = first(ev, "DTSTART")
+        if dtstart is None or not dtstart.value.strip():
+            return "no start time"
+        if parse_dt(dtstart, s.tz)[0] is None:
+            return f"cannot read the start time {dtstart.value[:30]!r}"
+        return None
+
+
+def replace_ctx_tz(ctx, tz: ZoneInfo):
+    """The shared iCal reader takes its default time zone from the city; give it the partner's."""
+    city = replace(ctx.city, timezone=str(tz.key)) if getattr(tz, "key", None) else ctx.city
+    return replace(ctx, city=city)
+
+
+__all__ = ["PartnerAdapter", "PartnerSettings", "PartnerSettingsError", "load_settings", "parse_when"]

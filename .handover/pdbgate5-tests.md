@@ -10,10 +10,10 @@ Started: 2026-12-04 05:15 EAT
 
 | Step | Command (database) | Result | Counts (passed, failed, skipped; files) | First failures | Start (EAT) |
 |---|---|---|---|---|---|
-| 3a | `test-db.sh` (pdbgate5_tap) | not run yet | | | |
-| 3b | `test-db.sh` (pdbgate5_api) | not run yet | | | |
-| 3c | `test-db.sh` (pdbgate5_admin) | not run yet | | | |
-| 4 | pgTAP `supabase/tests/*_test.sql` (pdbgate5_tap) | not run yet | | | |
+| 3a | `TEST_DB_NAME=pdbgate5_tap bash apps/api/scripts/test-db.sh` | pass | `Built pdbgate5_tap from 56 migrations.` | none | 05:15 |
+| 3b | `TEST_DB_NAME=pdbgate5_api bash apps/api/scripts/test-db.sh` | pass | `Built pdbgate5_api from 56 migrations.` | none | 05:15 |
+| 3c | `TEST_DB_NAME=pdbgate5_admin bash apps/api/scripts/test-db.sh` | pass | `Built pdbgate5_admin from 56 migrations.` | none | 05:16 |
+| 4 | `supabase test db --remote=postgresql://postgres:postgres@127.0.0.1:54422/pdbgate5_tap` (pdbgate5_tap) | pass | 2873 passed, 0 failed, 0 skipped; 26 files. `All tests successful. Files=26, Tests=2873 ... Result: PASS` | none (one harmless NOTICE in 005: `relation "b27_purge_touched" already exists, skipping`) | 05:16 |
 | 5 | apps/api `vitest run` (pdbgate5_api) | not run yet | | | |
 | 6 | apps/admin `vitest run --project db` (pdbgate5_admin) | not run yet | | | |
 | 7 | services/notify `pnpm test:db` (tonightly_b24_pdbgate5) | not run yet | | | |

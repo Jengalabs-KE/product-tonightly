@@ -267,8 +267,21 @@ in the venue note (it needs the deletion and export jobs first), and the logging
   Take, takes its evidence.
 - **Domain and URL opt-outs.** A row in `public.source_optouts` (scope `domain` or `url`, written by
   `private.admin_add_optout`, which every takedown path calls) deletes the evidence whose link is on the domain or a
-  subdomain (lower case, `www.` ignored, no wildcards) or is the page, and hides the levels it touched. From then on a link
-  under it is refused on insert and update (55000). Opt-outs that exist when the migration runs are applied at once.
+  subdomain, or is the page, and hides the levels it touched. From then on a link under it is refused on insert and update
+  (55000). Opt-outs that exist when the migration runs are applied at once. The matching rules:
+  - **Domain:** the host is the domain or ends with `.domain`. Lower case, `www.` and any scheme or path typed with the
+    domain ignored, no wildcards. `notguide.example` is not `guide.example`.
+  - **Page (URL):** compared as text after these steps: lower case; scheme optional (`www.press.example/best` matches
+    `https://www.press.example/best`); `www.` dropped; a `:80` or `:443` port dropped; fragment (`#...`) dropped; closing
+    slash dropped. The **query stays**, because it names the page: an opt-out of `blog.example/?p=1` leaves `?p=2` alone.
+    Only tracking parameters (`utm_*`, `fbclid`, `gclid`) are dropped, and the other parameters are sorted, so their order
+    does not matter. An opt-out typed without a query matches only a link without a real parameter; it does not match the
+    pages below it. Add the exact address, with its query, for each address that must go.
+  - **Link check:** a link host is letters, digits, dots and hyphens, ends with a letter or digit, and may have a port.
+    A trailing dot, `%` escapes, a backslash and non-ASCII (write punycode) are refused (23514), so they cannot dodge a
+    domain opt-out.
+  - **Left open:** a domain opt-out of a public suffix (`co.ke`) is not blocked here; the nightly opt-out check does not
+    yet look at `good_for_evidence`; an opt-out that already exists under another scope inserts nothing, so its links stay.
 - **No person on the public read.** The browser roles read named columns of `good_for_levels`; `decided_by`, `held_voices`
   and `held_until` are not among them, so a `select *` from the browser fails. Name the columns.
 - **Accounts.** Reports are exported with the person and go when the account goes. With "keep my Takes" the evidence on a

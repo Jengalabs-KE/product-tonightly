@@ -787,7 +787,7 @@ select pg_temp.lv(pg_temp.g('41'), 'cheap_eats', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('41'), 'quiet_talk', 'strong', 'shown');
 insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at) values
   ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u1'), pg_temp.g('52'), 'https://press.example/best-of-nairobi', now() - interval '2 days'),
-  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u2'), pg_temp.g('52'), 'https://www.Press.example/Best-Of-Nairobi/?utm=x#top', now() - interval '2 days'),
+  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u2'), pg_temp.g('52'), 'https://www.Press.example/Best-Of-Nairobi/?utm_source=x#top', now() - interval '2 days'),
   ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u3'), pg_temp.g('56'), 'https://press.example/other-page', now() - interval '2 days'),
   ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u4'), pg_temp.g('56'), 'https://press.example/best-of-nairobi-2', now() - interval '2 days');
 select isnt(private.admin_add_optout('https://press.example/best-of-nairobi/', 'url', null), null, 'fix1: the URL is opted out');
@@ -796,11 +796,95 @@ select is(pg_temp.n_ev($$item_id = pg_temp.g('41') and link ~* 'press\.example/(
 select is((select level from public.good_for_levels where item_id = pg_temp.g('41') and tag_key = 'cheap_eats'), 'hidden', 'fix1: the touched level is hidden');
 select is((select level from public.good_for_levels where item_id = pg_temp.g('41') and tag_key = 'quiet_talk'), 'strong', 'fix1: the level on other pages stays');
 select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('41'), 'source_id', pg_temp.g('52'),
-  'voice_fp', pg_temp.fp('n5'), 'link', 'https://PRESS.example/best-of-nairobi?x=1')))), '55000', 'fix1: a new link to the opted-out URL is refused (55000)');
+  'voice_fp', pg_temp.fp('n5'), 'link', 'https://PRESS.example/best-of-nairobi?utm_source=x')))), '55000', 'fix1: a new link to the opted-out URL is refused (55000)');
 select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('41'), 'source_id', pg_temp.g('52'),
   'voice_fp', pg_temp.fp('n6'), 'link', 'https://press.example/third-page')))), 'ok', 'fix1: another page on that host is accepted');
 select is(pg_temp.try('service', format($$update public.good_for_evidence set link = 'https://press.example/best-of-nairobi' where item_id = %L and tag_key = 'quiet_talk' and voice_fp = %L$$,
   pg_temp.g('41'), pg_temp.fp('u3'))), '55000', 'fix1: an update to the opted-out URL is refused (55000)');
+
+-- 16. Review fixes (fix2): URL matching (scheme-less www., default port, query, tracking parameters, fragment) and host forms ----
+insert into public.places (id, name, category, location, listing_status, source_ids) values
+  (pg_temp.g('61'), 'Test Fix2 Grill', 'food', extensions.st_setsrid(extensions.st_makepoint(36.86, -1.32), 4326)::extensions.geography, 'live', '{}'),
+  (pg_temp.g('62'), 'Test Fix2 Cafe', 'food', extensions.st_setsrid(extensions.st_makepoint(36.87, -1.33), 4326)::extensions.geography, 'live', '{}'),
+  (pg_temp.g('63'), 'Test Fix2 Lounge', 'drinks', extensions.st_setsrid(extensions.st_makepoint(36.88, -1.34), 4326)::extensions.geography, 'live', '{}');
+create or replace function pg_temp.addev(p_item text, p_tag text, p_voice text, p_link text) returns text language sql as $$
+  select pg_temp.try('service', format($q$insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at)
+    values ('place', %L, %L, 8, %L, %L, %L, now() - interval '2 days')$q$, pg_temp.g(p_item), p_tag, pg_temp.fp(p_voice), pg_temp.g('52'), p_link)) $$;
+create or replace function pg_temp.wlink(p_item text, p_voice text, p_link text) returns text language sql as $$
+  select pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g(p_item), 'source_id', pg_temp.g('52'),
+    'voice_fp', pg_temp.fp(p_voice), 'link', p_link)))) $$;
+create or replace function pg_temp.glink(p_item text, p_tag text) returns bigint language sql as $$
+  select count(*) from public.good_for_evidence where item_id = pg_temp.g(p_item) and tag_key = p_tag $$;
+
+-- (1) A page typed with www. and no scheme, and a default port.
+select pg_temp.lv(pg_temp.g('61'), 'cheap_eats', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('61'), 'quiet_talk', 'strong', 'shown');
+select pg_temp.addev('61', 'cheap_eats', 'w1', 'https://www.press2.example/best');
+select pg_temp.addev('61', 'cheap_eats', 'w2', 'https://press2.example:443/best/');
+select pg_temp.addev('61', 'cheap_eats', 'w3', 'http://press2.example:80/best?utm_source=x#top');
+select pg_temp.addev('61', 'quiet_talk', 'w4', 'https://press2.example/best2');
+select pg_temp.addev('61', 'quiet_talk', 'w5', 'https://press2.example:8443/best');
+select isnt(private.admin_add_optout('www.press2.example/best', 'url', null), null, 'fix2: a URL typed with www. and no scheme is opted out');
+select is(pg_temp.glink('61', 'cheap_eats'), 0::bigint, 'fix2: the https://www. link, the :443 link and the :80 link are all gone');
+select is(pg_temp.glink('61', 'quiet_talk'), 2::bigint, 'fix2: another page and another port (8443) on the host stay');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('61') and tag_key = 'cheap_eats'), 'hidden', 'fix2: the touched level is hidden');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('61') and tag_key = 'quiet_talk'), 'strong', 'fix2: the other level stays');
+select is(pg_temp.wlink('61', 'w6', 'https://www.press2.example/best'), '55000', 'fix2: a new https://www. link to that page is refused (55000)');
+select is(pg_temp.wlink('61', 'w7', 'https://press2.example:443/best'), '55000', 'fix2: a new :443 link to that page is refused (55000)');
+select is(pg_temp.wlink('61', 'w8', 'http://PRESS2.example:80/best/'), '55000', 'fix2: a new :80 link to that page is refused (55000)');
+select is(pg_temp.wlink('61', 'w9', 'https://press2.example/best3'), 'ok', 'fix2: another page is accepted');
+-- A pattern typed with a port matches the link without it.
+select pg_temp.addev('61', 'work_drinks', 'w10', 'https://press3.example/page');
+select isnt(private.admin_add_optout('https://press3.example:443/page', 'url', null), null, 'fix2: a URL typed with :443 is opted out');
+select is(pg_temp.glink('61', 'work_drinks'), 0::bigint, 'fix2: the link without the port is gone');
+
+-- (2) The query is part of the page; tracking parameters and the fragment are not.
+select pg_temp.lv(pg_temp.g('62'), 'cheap_eats', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('62'), 'quiet_talk', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('62'), 'outdoor', 'strong', 'shown');
+select pg_temp.addev('62', 'cheap_eats', 'q1', 'https://blog.example/?p=1');
+select pg_temp.addev('62', 'cheap_eats', 'q2', 'https://www.blog.example/?utm_source=a&p=1&gclid=z#frag');
+select pg_temp.addev('62', 'quiet_talk', 'q3', 'https://blog.example/?p=2');
+select pg_temp.addev('62', 'quiet_talk', 'q4', 'https://blog.example/article.php?id=5');
+select pg_temp.addev('62', 'quiet_talk', 'q5', 'https://blog.example/article.php?id=6');
+select pg_temp.addev('62', 'outdoor', 'q6', 'https://blog.example/list?a=1&b=2');
+select pg_temp.addev('62', 'outdoor', 'q7', 'https://blog.example/list?b=2&a=1&fbclid=y');
+select isnt(private.admin_add_optout('https://blog.example/?p=1', 'url', null), null, 'fix2: ?p=1 is opted out');
+select is(pg_temp.glink('62', 'cheap_eats'), 0::bigint, 'fix2: ?p=1 goes, also with tracking parameters, www. and a fragment around it');
+select is(pg_temp.glink('62', 'quiet_talk'), 3::bigint, 'fix2: ?p=2 and the article.php pages stay');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('62') and tag_key = 'quiet_talk'), 'strong', 'fix2: the chip on ?p=2 stays shown');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('62') and tag_key = 'cheap_eats'), 'hidden', 'fix2: the chip on ?p=1 is hidden');
+select is(pg_temp.wlink('62', 'q8', 'https://blog.example/?p=3'), 'ok', 'fix2: a later ?p=3 is accepted');
+select is(pg_temp.wlink('62', 'q9', 'https://blog.example/?p=1'), '55000', 'fix2: a later ?p=1 is refused (55000)');
+select is(pg_temp.wlink('62', 'q10', 'https://blog.example/?fbclid=y&p=1&utm_campaign=c#z'), '55000', 'fix2: ?p=1 with tracking parameters and a fragment is refused (55000)');
+select is(pg_temp.wlink('62', 'q11', 'https://blog.example/?p=1&other=2'), 'ok', 'fix2: ?p=1 with a real extra parameter is another page, accepted');
+select isnt(private.admin_add_optout('https://blog.example/article.php?id=5', 'url', null), null, 'fix2: article.php?id=5 is opted out');
+select is(pg_temp.glink('62', 'quiet_talk'), 2::bigint, 'fix2: id=5 goes, id=6 and ?p=2 stay');
+select isnt(private.admin_add_optout('https://blog.example/list?a=1&b=2', 'url', null), null, 'fix2: a query with two parameters is opted out');
+select is(pg_temp.glink('62', 'outdoor'), 0::bigint, 'fix2: the same parameters in another order, with a tracking parameter, go too');
+-- A page with no query: tracking parameters and the fragment do not hide it.
+select pg_temp.lv(pg_temp.g('63'), 'date_night', 'strong', 'shown');
+select pg_temp.addev('63', 'date_night', 'r1', 'https://news2.example/story?utm_source=x');
+select pg_temp.addev('63', 'date_night', 'r2', 'https://news2.example/story?fbclid=y');
+select pg_temp.addev('63', 'date_night', 'r3', 'https://news2.example/story#z');
+select pg_temp.addev('63', 'date_night', 'r4', 'https://news2.example/story?utm_medium=m&gclid=g#z');
+select pg_temp.addev('63', 'date_night', 'r5', 'https://news2.example/story?id=7');
+select isnt(private.admin_add_optout('https://news2.example/story', 'url', null), null, 'fix2: a page with no query is opted out');
+select is(pg_temp.glink('63', 'date_night'), 1::bigint, 'fix2: utm_*, fbclid, gclid and the fragment match; a real parameter (?id=7) is another page');
+select is(pg_temp.wlink('63', 'r6', 'https://news2.example/story?utm_source=x&fbclid=y'), '55000', 'fix2: a new link with only tracking parameters is refused (55000)');
+
+-- (3) Host forms a browser reads as another host are refused at the door.
+select is(pg_temp.addev('63', 'outdoor', 'h1', 'https://guide.example./x'), '23514', 'fix2: a trailing-dot host is refused');
+select is(pg_temp.addev('63', 'outdoor', 'h2', 'https://guide%2Eexample/x'), '23514', 'fix2: a percent-encoded host is refused');
+select is(pg_temp.addev('63', 'outdoor', 'h3', E'https://guide.example\\x'), '23514', 'fix2: a backslash after the host is refused');
+select is(pg_temp.wlink('63', 'h4', 'https://guide.example./x'), '23514', 'fix2: a trailing-dot host is refused by the write door');
+select is(pg_temp.wlink('63', 'h5', 'https://guide%2Eexample/x'), '23514', 'fix2: a percent-encoded host is refused by the write door');
+select is(pg_temp.wlink('63', 'h6', E'https://guide.example\\x'), '23514', 'fix2: a backslash host is refused by the write door');
+select is(pg_temp.wlink('63', 'h7', 'https://guide.example/x'), '55000', 'fix2: the plain form is still caught by the domain opt-out (55000)');
+select is(pg_temp.addev('63', 'outdoor', 'h8', 'https://lounge2.example:8080/x'), 'ok', 'fix2: a host with a port is accepted');
+select is(pg_temp.addev('63', 'outdoor', 'h9', 'https://lounge2.example?a=b'), 'ok', 'fix2: a query straight after the host is accepted');
+select is(pg_temp.addev('63', 'outdoor', 'h10', 'https://lounge2.example#f'), 'ok', 'fix2: a fragment straight after the host is accepted');
+select is(pg_temp.addev('63', 'outdoor', 'h11', 'https://lounge2.example'), 'ok', 'fix2: a bare host is accepted');
 
 select * from finish();
 rollback;

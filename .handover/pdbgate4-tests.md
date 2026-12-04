@@ -1,4 +1,4 @@
-Status: finished
+Status: started (item 2 running; item 1 below is complete)
 Model and effort I ran as: Sonnet 5.5 (claude-sonnet-5-5), high
 What I did: trial-merged 1bbd07b7 (oracle/plg3t) onto main dc508680 in a local throwaway branch. It conflicts in one file, so I aborted the merge and ran no tests, as the brief says. Report only.
 Files changed: .handover/pdbgate4-tests.md
@@ -51,6 +51,10 @@ Self-check against the brief:
 Known limits: nothing is known about whether the merged code builds or passes tests. `oracle/plg3t` was still at 1bbd07b7 after `git fetch origin`.
 
 What is left or risky: someone needs to resolve `handlers.ts` (merge main into plg3t), then run the database gate again on the new SHA. The local branch `pdbgate4-merge` is left in place (it equals dc508680), because the brief says never delete branches.
+
+## Item 2 (added in this session, marked "Orchestrator", 4 Dec 2026 about 04:31 Nairobi time)
+
+Word for word: "Orchestrator: add item 2, after plg3t: one full DB pass on Plansy main e7010886 (pltrend and plmon landed together, first run of the two together): database build, whole pgTAP suite, apps/api vitest (all), apps/admin --project db, notify db tests. Known time-of-day faults: api wiring.test.ts 'Events tonight' (04:00-05:00 EAT) and mobile plan/screens.test.tsx 'starts a plan with the crew' (around 04:30 EAT): report, do not chase."
 
 ## Founder said
 nothing

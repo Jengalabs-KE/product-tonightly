@@ -1,9 +1,10 @@
 /**
- * The Me tab (prototype "Profile with Stamps"; docs/product/11 F-9 and screens 40 to 42): who you
- * are, your numbers, Seen and Crews, then tabs for your Takes, Spots (saves), Lists (saves in
- * folders) and About. Settings and privacy sit behind the top-right button.
+ * The Me tab (prototype v2 "me"; docs/product/11 F-9 and screens 40 to 42): a large title, a profile
+ * card (who you are, your numbers), then grouped rows: Seen, Your Takes, Saved places, Lists, Crews
+ * and About me. Takes, Saved places and Lists open inside Me. Settings and privacy sit behind the
+ * top-right button. Stamps, badges and an area line wait for data the app does not hold yet.
  */
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, SegmentedControl, Sheet, space, Stars, TAP, Text, TextField, Thumb } from "./kit";
+import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, Sheet, space, Stars, TAP, Text, TextField, Thumb } from "./kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -21,8 +22,6 @@ export const PERSONA_LABEL: Record<string, string> = {
   student: "Student", young_professional: "Professional", founder_exec: "Founder", family: "Family", visitor: "Visiting Nairobi",
 };
 
-type Tab = "takes" | "spots" | "lists" | "about";
-
 /** "street-food" → "Street food". */
 export function humanise(slug: string | null | undefined): string | null {
   if (!slug) return null;
@@ -36,7 +35,7 @@ export function MeProfile() {
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
   const member = me?.kind === "member";
-  const [tab, setTab] = useState<Tab>("takes");
+  const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile", !!me);
   const follows = useFollows();
@@ -57,57 +56,72 @@ export function MeProfile() {
   const joined = new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
   const plansCount = plans.data?.plans.length;
 
+  // Takes, Spots and Lists open inside Me (no new route): a back button returns to the grouped list.
+  if (view) {
+    return (
+      <Screen testID={`me-${view}`}>
+        <View style={{ marginTop: space[1], marginBottom: space[3] }}>
+          <View style={{ flexDirection: "row", alignItems: "center", minHeight: TAP }}>
+            <IconButton icon="caret-left" label="Back to Me" onPress={() => setView(null)} />
+          </View>
+          <Text variant="title-1" heading style={{ marginTop: space[1] }}>{VIEW_TITLE[view]}</Text>
+        </View>
+        {view === "takes" ? <MyTakes /> : null}
+        {view === "spots" ? <Spots /> : null}
+        {view === "lists" ? <Spots asLists /> : null}
+      </Screen>
+    );
+  }
+
   return (
     <Screen testID="me">
-      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space[2], marginTop: space[1] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[1] }}>
+        <Text variant="large-title" heading>Me</Text>
         <IconButton icon="sliders-horizontal" label="Settings and privacy" onPress={() => router.push(nav.settings())} />
       </View>
-      <View style={{ alignItems: "center", marginTop: -space[2] }}>
-        <Avatar name={name} size={space[16] + space[4]} decorative />
-        <Text variant="title-1" heading style={{ marginTop: space[3] }} testID="me-name">{name}</Text>
-        {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
-        <Text variant="caption" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
-        <View style={{ flexDirection: "row", gap: space[6], marginTop: space[4] }}>
+
+      <Card flat testID="me-card" style={{ marginTop: space[3], padding: space[4], gap: space[4] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[4] }}>
+          <Avatar name={name} size={space[16]} decorative />
+          <View style={{ flex: 1 }}>
+            <Text variant="title-3" heading testID="me-name">{name}</Text>
+            <Text variant="footnote" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
+            {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
+          </View>
+        </View>
+        <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
           <Stat n={follows.lists.followers.data ? String(follows.followers.size) : "–"} label="Followers" onPress={member ? () => router.push(nav.people("followers") as never) : undefined} />
           <Stat n={follows.lists.following.data ? String(follows.following.size) : "–"} label="Following" onPress={member ? () => router.push(nav.people("following") as never) : undefined} />
           <Stat n={plansCount === undefined ? "–" : String(plansCount)} label="Plans" onPress={() => router.push("/plans")} />
         </View>
-      </View>
+      </Card>
 
-      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[5] }}>
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full icon="eyes" onPress={() => router.push(nav.seen())} testID="open-seen">Seen</Button>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full icon="users-three" onPress={() => router.push(nav.crews() as never)} testID="open-crews">Crews</Button>
-        </View>
-      </View>
+      <Section>
+        <Row icon="eyes" label="Seen" detail="Friends' visits and Takes" onPress={() => router.push(nav.seen())} testID="open-seen" />
+        <Row icon="pencil-simple-line" label="Your Takes" onPress={() => setView("takes")} testID="open-takes" last />
+      </Section>
 
-      <View style={{ marginTop: space[5] }}>
-        <SegmentedControl label="Your profile" value={tab} onChange={(v) => setTab(v as Tab)}
-          options={[{ value: "takes", label: "Takes" }, { value: "spots", label: "Spots" }, { value: "lists", label: "Lists" }, { value: "about", label: "About" }]} />
-      </View>
-      <View style={{ marginTop: space[3] }}>
-        {tab === "takes" ? <MyTakes /> : null}
-        {tab === "spots" ? <Spots /> : null}
-        {tab === "lists" ? <Spots asLists /> : null}
-        {tab === "about" ? (
-          profile.loading ? <Loading /> : profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : (
-            <View>
-              <Section>
-                <Row label="About me" detail={profile.data?.bio ?? "Nothing yet"} />
-                <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
-                <Row label="I'm mostly" detail={persona ?? "Not set"} last />
-              </Section>
-              <Button variant="ghost" size="sm" icon="pencil-simple-line" style={{ marginTop: space[3], alignSelf: "flex-start" }} onPress={() => router.push(nav.settings("account") as never)}>Edit profile</Button>
-              <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>Stamps and your year in nights out come later.</Text>
-            </View>
-          )
-        ) : null}
-      </View>
+      <Section title="Saved and crews">
+        <Row icon="bookmark-simple" label="Saved places" onPress={() => setView("spots")} testID="open-spots" />
+        <Row icon="list-bullets" label="Lists" onPress={() => setView("lists")} testID="open-lists" />
+        <Row icon="users-three" label="Crews" onPress={() => router.push(nav.crews() as never)} testID="open-crews" last />
+      </Section>
+
+      <Section title="About me">
+        {profile.loading ? <Loading /> : profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : (
+          <>
+            <Row label="About me" detail={profile.data?.bio ?? "Nothing yet"} />
+            <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
+            <Row label="I'm mostly" detail={persona ?? "Not set"} />
+            <Row icon="pencil-simple-line" label="Edit profile" onPress={() => router.push(nav.settings("account") as never)} testID="edit-profile" last />
+          </>
+        )}
+      </Section>
     </Screen>
   );
 }
+
+const VIEW_TITLE: Record<"takes" | "spots" | "lists", string> = { takes: "Your Takes", spots: "Saved places", lists: "Lists" };
 
 function Stat({ n, label, onPress }: { n: string; label: string; onPress?: () => void }) {
   return (

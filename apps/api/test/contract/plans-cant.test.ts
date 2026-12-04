@@ -1,0 +1,296 @@
+/**
+ * Contract tests: Can't in the open vote (plan/12 1.5 and row 42; task plg3k).
+ * Needs the database: run with `pnpm --filter api test:db` first, then this file.
+ * Every name, reason and place here is made up.
+ *
+ * Covered: a member's Can't removes the place and the organiser sees a count, never who or why; a
+ * guest's Can't flags the place ("A guest can't do this one") with Keep and Remove; Keep puts the
+ * line on the decided card; the floor of 2; a profile limit cannot be kept; shape D and Simple mode
+ * refuse Can't; one Can't per person; no reason reaches the database.
+ *
+ * The note "None of these work for me" is not built in this part (see .handover/plg3k-build.md).
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+
+let env: TestEnv;
+beforeAll(async () => {
+  env = await testEnv();
+});
+afterAll(async () => env.close());
+
+type Who = Awaited<ReturnType<typeof signIn>>;
+
+/** An organiser and friends who joined by the link, all in; an open-vote plan with these places. */
+async function openPlan(opts: { friends?: number; places?: number; mode?: "simple" | "open" } = {}) {
+  const places = await seedPlaces(env, opts.places ?? 4);
+  const org = await signIn(env);
+  const { plan } = await org.client.call("createPlan", {
+    body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode: opts.mode ?? "open", options: places },
+  });
+  const friends: Who[] = [];
+  for (let i = 0; i < (opts.friends ?? 3); i++) {
+    const f = await signIn(env);
+    await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    friends.push(f);
+  }
+  await env.admin.sql`update public.plan_members set state = 'in' where plan_id = ${plan.id}`;
+  const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+  const pitch = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
+  return { org, friends, plan, places, pitch };
+}
+
+const cant = (who: Who, planId: string, pitchId: string, reason?: string) =>
+  who.client.call("castCant", { params: { planId, pitchId }, body: reason === undefined ? {} : { reason } });
+const view = (who: Who, planId: string) => who.client.call("getCants", { params: { planId } });
+const vote = (who: Who, planId: string, pitchId: string, value: "in" | "maybe" | "pass") =>
+  who.client.call("castVote", { params: { planId, pitchId }, body: { value } });
+const decide = (org: Who, planId: string, pitchId: string, choice: "keep" | "remove") =>
+  org.client.call("overrideCant", { params: { planId, pitchId }, body: { choice } });
+
+async function joinGuest(linkCode: string, firstName: string) {
+  const res = await caller(env).client.call("joinGuestPlan", { params: { linkCode }, body: { firstName } });
+  return { ...res, who: caller(env, { headers: { "x-guest-token": res.token } }) };
+}
+const guestCant = (g: Awaited<ReturnType<typeof joinGuest>>, linkCode: string, pitchId: string, reason?: string) =>
+  g.who.client.call("cantGuestPlan", { params: { linkCode }, body: reason === undefined ? { pitchId } : { pitchId, reason } });
+
+describe("a member's Can't", () => {
+  it("removes the place; the organiser sees a count and never who or why", async () => {
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 3 });
+    const [b, c, d] = friends;
+    const A = pitch(places[0]!);
+    // The organiser and c would carry A.
+    await vote(org, plan.id, A, "in");
+    await vote(c!, plan.id, A, "in");
+    await vote(d!, plan.id, pitch(places[1]!), "in");
+
+    const answer = await cant(b!, plan.id, A, "too far for me");
+    expect(answer).toMatchObject({ pitchId: A, removed: true });
+
+    const seen = await view(org, plan.id);
+    expect(seen.floor).toBe(2);
+    expect(seen.places).toHaveLength(1);
+    expect(seen.places[0]).toMatchObject({ pitchId: A, memberCants: 1, guestCants: 0, removed: true, line: "1 person can't do this one" });
+    // Counts only: nothing in the answer names the person or the reason.
+    const text = JSON.stringify(seen);
+    expect(text).not.toContain(b!.userId);
+    expect(text).not.toContain("too far");
+
+    // Only the organiser and co-organiser see the counts; a plain member does not.
+    await expectApiError(view(d!, plan.id), 403);
+    await expectApiError(view(await signIn(env), plan.id), 404);
+
+    // The removed place cannot win, even with more In votes than any other.
+    const locked = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(locked.result.winningPitchId).not.toBe(A);
+  });
+
+  it("is one per person per plan", async () => {
+    const { friends, plan, places, pitch } = await openPlan({ friends: 2 });
+    const [b] = friends;
+    await cant(b!, plan.id, pitch(places[0]!));
+    await expectApiError(cant(b!, plan.id, pitch(places[1]!)), 409, "conflict");
+    await expectApiError(cant(b!, plan.id, pitch(places[0]!)), 409, "conflict");
+    const rows = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_cants where plan_id = ${plan.id}`;
+    expect(rows[0]!.n).toBe(1);
+  });
+
+  it("is refused for a stranger, a person who is not in, an unknown place and a decided plan", async () => {
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 2 });
+    const [b, c] = friends;
+    await expectApiError(cant(await signIn(env), plan.id, pitch(places[0]!)), 404);
+    await env.admin.sql`update public.plan_members set state = 'invited' where plan_id = ${plan.id} and user_id = ${c!.userId}`;
+    await expectApiError(cant(c!, plan.id, pitch(places[0]!)), 409, "conflict");
+    await expectApiError(cant(b!, plan.id, "11111111-1111-4111-8111-111111111111"), 404);
+    await vote(b!, plan.id, pitch(places[1]!), "in");
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    await expectApiError(cant(b!, plan.id, pitch(places[0]!)), 409, "plan_closed");
+  });
+});
+
+describe("no reason is stored", () => {
+  it("a Can't sent with a reason stores an empty reason, for a member and for a guest", async () => {
+    const { friends, plan, places, pitch } = await openPlan({ friends: 1 });
+    const [b] = friends;
+    await cant(b!, plan.id, pitch(places[0]!), "I'm vegetarian and this is a steakhouse");
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+    await guestCant(g, plan.linkCode!, pitch(places[1]!), "my ex works there");
+    const rows = await env.admin.sql<{ source: string; reason: string | null }[]>`
+      select source, reason from public.plan_cants where plan_id = ${plan.id} order by source`;
+    expect(rows).toEqual([{ source: "guest", reason: null }, { source: "member", reason: null }]);
+    // Nothing of either sentence reached any column of the table.
+    const [leak] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.plan_cants c where plan_id = ${plan.id} and c::text ~* '(vegetarian|steakhouse|works there)'`;
+    expect(leak!.n).toBe(0);
+  });
+});
+
+describe("a guest's Can't", () => {
+  it("flags the place: \"A guest can't do this one\", with Keep and Remove, and the place stays", async () => {
+    const { org, plan, places, pitch } = await openPlan({ friends: 1 });
+    const A = pitch(places[0]!);
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+    await vote(org, plan.id, A, "in");
+    const card = await guestCant(g, plan.linkCode!, A);
+    expect(card.options.map((o) => o.pitchId)).toContain(A);
+
+    const seen = await view(org, plan.id);
+    expect(seen.places).toEqual([
+      expect.objectContaining({ pitchId: A, memberCants: 0, guestCants: 1, removed: false, line: "A guest can't do this one", canKeep: true, canRemove: true }),
+    ]);
+    expect(JSON.stringify(seen)).not.toContain("Chebet");
+    // A guest's Can't alone does not remove: A still leads and wins.
+    const locked = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(locked.result.winningPitchId).toBe(A);
+  });
+
+  it("Remove takes the place out; Keep puts the line on the decided card", async () => {
+    // Remove
+    const r = await openPlan({ friends: 1 });
+    const RA = r.pitch(r.places[0]!);
+    const g1 = await joinGuest(r.plan.linkCode!, "Chebet");
+    await vote(r.org, r.plan.id, RA, "in");
+    await vote(r.friends[0]!, r.plan.id, r.pitch(r.places[1]!), "in");
+    await guestCant(g1, r.plan.linkCode!, RA);
+    const removed = await decide(r.org, r.plan.id, RA, "remove");
+    expect(removed.places[0]).toMatchObject({ pitchId: RA, removed: true, override: "remove" });
+    expect((await r.org.client.call("lockPlan", { params: { planId: r.plan.id } })).result.winningPitchId).not.toBe(RA);
+
+    // Keep, on a place a member and a guest both tapped Can't on: the decided card owns up to it.
+    const k = await openPlan({ friends: 2 });
+    const [b, c] = k.friends;
+    const KA = k.pitch(k.places[0]!);
+    const g2 = await joinGuest(k.plan.linkCode!, "Chebet");
+    await vote(k.org, k.plan.id, KA, "in");
+    await vote(c!, k.plan.id, KA, "in");
+    await cant(b!, k.plan.id, KA);
+    await guestCant(g2, k.plan.linkCode!, KA);
+    const kept = await decide(k.org, k.plan.id, KA, "keep");
+    expect(kept.places[0]).toMatchObject({ pitchId: KA, removed: false, override: "keep" });
+    const done = await k.org.client.call("lockPlan", { params: { planId: k.plan.id } });
+    expect(done.result.winningPitchId).toBe(KA);
+    const line = (await k.org.client.call("getResult", { params: { planId: k.plan.id } })).result.why!.line;
+    expect(line).toMatch(/ kept this place although 1 person said they can't\./);
+    // The organiser's own id is on the row (G2's trigger checks `tonightly.actor`).
+    const [row] = await env.admin.sql<{ by: string }[]>`
+      select overridden_by as by from public.plan_cants where plan_id = ${k.plan.id} and pitch_id = ${KA} and override = 'keep' limit 1`;
+    expect(row!.by).toBe(k.org.userId);
+  });
+
+  it("is refused in Simple mode, after \"out\", and on a second tap", async () => {
+    const s = await openPlan({ friends: 0, places: 3, mode: "simple" });
+    const sg = await joinGuest(s.plan.linkCode!, "Chebet");
+    await expectApiError(guestCant(sg, s.plan.linkCode!, s.pitch(s.places[0]!)), 409, "conflict");
+
+    const { plan, places, pitch } = await openPlan({ friends: 0 });
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+    await guestCant(g, plan.linkCode!, pitch(places[0]!));
+    await expectApiError(guestCant(g, plan.linkCode!, pitch(places[1]!)), 409, "conflict");
+
+    const o = await openPlan({ friends: 0 });
+    const og = await joinGuest(o.plan.linkCode!, "Chebet");
+    await og.who.client.call("answerGuestPlan", { params: { linkCode: o.plan.linkCode! }, body: { state: "out" } });
+    await expectApiError(guestCant(og, o.plan.linkCode!, o.pitch(o.places[0]!)), 409, "conflict");
+    // A visitor with no token cannot tap it at all.
+    await expectApiError(
+      caller(env).client.call("cantGuestPlan", { params: { linkCode: o.plan.linkCode! }, body: { pitchId: o.pitch(o.places[0]!) } }),
+      401,
+      "guest_token_invalid",
+    );
+  });
+});
+
+describe("the floor of 2", () => {
+  it("holds: a Can't past it stays on the list and becomes a note to the organiser", async () => {
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 2, places: 3 });
+    const [b, c] = friends;
+    const [A, B, C] = places.map(pitch) as [string, string, string];
+    expect(await cant(b!, plan.id, A)).toMatchObject({ removed: true });
+    // Only B and C are left: the next Can't cannot take the list to 1.
+    const held = await cant(c!, plan.id, B);
+    expect(held).toMatchObject({ pitchId: B, removed: false });
+    expect(held.line).toMatch(/stays/);
+
+    const seen = await view(org, plan.id);
+    expect(seen.notes).toHaveLength(1);
+    expect(seen.notes[0]).toMatch(/list is already at 2 places, so it stays/);
+    expect(seen.places.find((p) => p.pitchId === B)).toMatchObject({ removed: false, canRemove: false });
+    // The organiser cannot remove it either: the list stays at 2.
+    const after = await decide(org, plan.id, B, "remove");
+    expect(after.places.find((p) => p.pitchId === B)).toMatchObject({ removed: false });
+    // Both B and C are still there to win.
+    await vote(org, plan.id, B, "in");
+    await vote(b!, plan.id, C, "in");
+    await vote(c!, plan.id, C, "in");
+    const done = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect([B, C]).toContain(done.result.winningPitchId);
+  });
+});
+
+describe("a profile limit", () => {
+  it("cannot be kept, whoever tapped Can't; the organiser may still remove it", async () => {
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 2, places: 4 });
+    const [b, c] = friends;
+    const A = pitch(places[0]!);
+    // A costs more than c's private budget cap: it breaks c's limit, and nobody is told whose.
+    await env.admin.sql`update public.places set price_per_head_minor = 500000 where id = ${places[0]!}`;
+    await c!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 200000 } });
+    await cant(b!, plan.id, A);
+
+    const seen = await view(org, plan.id);
+    expect(seen.places[0]).toMatchObject({ pitchId: A, breaksLimit: true, canKeep: false });
+    await expectApiError(decide(org, plan.id, A, "keep"), 409, "conflict");
+    const gone = await decide(org, plan.id, A, "remove");
+    expect(gone.places[0]).toMatchObject({ pitchId: A, breaksLimit: true, override: "remove" });
+    expect(JSON.stringify(gone)).not.toContain(c!.userId);
+  });
+});
+
+describe("who may keep or remove", () => {
+  it("the organiser alone; a place nobody tapped Can't on is refused; a decided plan is closed", async () => {
+    const { org, friends, plan, places, pitch } = await openPlan({ friends: 2 });
+    const [b, c] = friends;
+    const A = pitch(places[0]!);
+    const B = pitch(places[1]!);
+    await env.admin.sql`update public.plans set co_organiser_id = ${c!.userId} where id = ${plan.id}`;
+    await cant(b!, plan.id, A);
+
+    await expectApiError(decide(b!, plan.id, A, "keep"), 403);
+    await expectApiError(decide(c!, plan.id, A, "keep"), 403);
+    await expectApiError(decide(await signIn(env), plan.id, A, "keep"), 404);
+    await expectApiError(decide(org, plan.id, B, "keep"), 409, "conflict");
+    // The co-organiser may read the counts, never change them.
+    expect((await view(c!, plan.id)).places).toHaveLength(1);
+
+    await vote(b!, plan.id, B, "in");
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    await expectApiError(decide(org, plan.id, A, "keep"), 409, "plan_closed");
+  });
+});
+
+describe("shape D and Simple mode", () => {
+  it("refuse Can't", async () => {
+    // Simple mode: friends use \"None of these work for me\" instead (not built here).
+    const s = await openPlan({ friends: 1, places: 3, mode: "simple" });
+    await expectApiError(cant(s.friends[0]!, s.plan.id, s.pitch(s.places[0]!)), 409, "conflict");
+    await expectApiError(cant(s.org, s.plan.id, s.pitch(s.places[0]!)), 409, "conflict");
+    // Nothing was stored.
+    const [stored] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_cants where plan_id = ${s.plan.id}`;
+    expect(stored!.n).toBe(0);
+
+    // Shape D: an RSVP plan on one place, locked from the start. No votes, no Can't.
+    const places = await seedPlaces(env, 1);
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", {
+      body: { ...tomorrowEvening(), occasion: "birthday", preset: "picked", options: [places[0]!] },
+    });
+    const f = await signIn(env);
+    await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await env.admin.sql`update public.plan_members set state = 'in' where plan_id = ${plan.id}`;
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    await expectApiError(cant(f, plan.id, pitches[0]!.id), 409);
+    const g = await joinGuest(plan.linkCode!, "Chebet");
+    await expectApiError(guestCant(g, plan.linkCode!, pitches[0]!.id), 409, "conflict");
+  });
+});

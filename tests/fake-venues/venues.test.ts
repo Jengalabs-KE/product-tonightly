@@ -3,12 +3,9 @@
  * kind of plan/03 8.5 at least twice and every behaviour the brief asks for, and replays each script
  * through the pure booking state machine on a fake clock to its expected outcome.
  *
-<<<<<<< HEAD
-=======
  * Seven of them are also asked to hold a table (plan/12 2.3): confirmed at the lock, released at K7, released by the
  * Plan moving on, released by K14, confirmed at K7 with a deposit paid, and a refusal.
  *
->>>>>>> origin/main
  * Parts 2 and 3 replay the same scripts over the WhatsApp gateway simulator (see the booking DESIGN.md).
  */
 import { readFileSync } from 'node:fs';
@@ -19,10 +16,7 @@ import {
   TERMINAL_STATES,
   VENUE_ANSWERS,
   createBooking,
-<<<<<<< HEAD
-=======
   holdApprovalDetails,
->>>>>>> origin/main
   next,
   requestApprovalDetails,
   type Action,
@@ -48,9 +42,6 @@ type Step =
   | { at: number; venue: { text: string; expect: Expect } }
   | {
       at: number;
-<<<<<<< HEAD
-      organiser: 'accept_counter' | 'decline_counter' | 'deposit_paid' | 'answer' | 'keep_waiting' | 'withdraw' | 'cancel' | 'change' | 'size_note' | 'running_late';
-=======
       organiser:
         | 'accept_counter'
         | 'decline_counter'
@@ -67,7 +58,6 @@ type Step =
         | 'delivered'
         | 'still_on'
         | 'still_on_lapsed';
->>>>>>> origin/main
       text?: string;
       /** change and size_note: the new size. */
       partySize?: number;
@@ -75,9 +65,6 @@ type Step =
       time?: string;
       /** running_late: minutes. */
       minutes?: number;
-<<<<<<< HEAD
-    };
-=======
       /** lock and still_on_lapsed: how many are in. */
       peopleIn?: number;
       /** lock: the organiser or co-organiser tapped the lock or opened the plan in the last 3 hours. */
@@ -90,7 +77,6 @@ interface HoldScript {
   script: Step[];
   outcome: BookingState;
 }
->>>>>>> origin/main
 interface Venue {
   id: string;
   name: string;
@@ -104,31 +90,21 @@ interface Venue {
   outcome: BookingState;
   /** After confirmation steps: the table the venue holds at the end (size, local time HH:MM). */
   expectConfirmed?: { partySize?: number; time?: string };
-<<<<<<< HEAD
-=======
   /** The same venue asked to hold a table instead (plan/12 2.3). */
   hold?: HoldScript;
->>>>>>> origin/main
 }
 interface VenuesFile {
   about: string;
   version: number;
   request: { utcOffsetMinutes: number; sentAtLocal: string; slotLocal: string; windowMinutes: number; partySize: number; tableName: string; notes: string | null };
-<<<<<<< HEAD
-=======
   holdRequest: { confirmByLocal: string; about: string };
->>>>>>> origin/main
   replyKinds: VenueAnswer[];
   venues: Venue[];
 }
 
 const file = JSON.parse(readFileSync(fileURLToPath(new URL('./venues.json', import.meta.url)), 'utf8')) as VenuesFile;
 const venues = file.venues;
-<<<<<<< HEAD
-const replies = venues.flatMap((v) => v.script.flatMap((s) => ('venue' in s ? [{ v, ...s.venue }] : [])));
-=======
 const replies = venues.flatMap((v) => [...v.script, ...(v.hold?.script ?? [])].flatMap((s) => ('venue' in s ? [{ v, ...s.venue }] : [])));
->>>>>>> origin/main
 
 const eat = (local: string) => new Date(`${local}:00+03:00`);
 const MIN = 60_000;
@@ -160,14 +136,6 @@ describe('the 40 fake venues load', () => {
 
   it('every script is in time order with a known outcome state', () => {
     for (const v of venues) {
-<<<<<<< HEAD
-      const times = v.script.map((s) => s.at);
-      expect([...times].sort((a, b) => a - b), v.id).toEqual(times);
-      expect(BOOKING_STATES, v.id).toContain(v.outcome);
-    }
-  });
-
-=======
       for (const sc of [v, ...(v.hold ? [v.hold] : [])]) {
         const times = sc.script.map((s) => s.at);
         expect([...times].sort((a, b) => a - b), v.id).toEqual(times);
@@ -186,7 +154,6 @@ describe('the 40 fake venues load', () => {
     expect(outcomes.filter((o) => o === 'released').length).toBeGreaterThanOrEqual(3);
   });
 
->>>>>>> origin/main
   it('every reply kind of 8.5 appears at least twice', () => {
     expect(file.replyKinds).toEqual([...VENUE_ANSWERS]);
     for (const kind of VENUE_ANSWERS) {
@@ -230,14 +197,6 @@ function tap(b: Booking, action: ApprovalRecord['action'], details: ApprovalDeta
   return { id: `ap-fv-${apSeq}`, userId: b.organiserId, action, targetTable: 'bookings', targetId: b.id, details, expiresAt: new Date(now.getTime() + 30 * MIN).toISOString(), usedAt: null };
 }
 
-<<<<<<< HEAD
-function replay(v: Venue) {
-  const r = file.request;
-  const day = r.slotLocal.slice(0, 10);
-  const slot = eat(r.slotLocal);
-  let b = createBooking({
-    id: `bk-${v.id}`,
-=======
 function replay(v: Venue, asHold = false) {
   const r = file.request;
   const day = r.slotLocal.slice(0, 10);
@@ -245,16 +204,12 @@ function replay(v: Venue, asHold = false) {
   const script = asHold ? v.hold!.script : v.script;
   let b = createBooking({
     id: `bk-${v.id}${asHold ? '-hold' : ''}`,
->>>>>>> origin/main
     planId: `plan-${v.id}`,
     organiserId: 'user-fake-organiser',
     attempt: 1,
     utcOffsetMinutes: r.utcOffsetMinutes,
     details: { placeId: `place-${v.id}`, slot: slot.toISOString(), windowFrom: slot.toISOString(), windowTo: new Date(slot.getTime() + r.windowMinutes * MIN).toISOString(), partySize: r.partySize, tableName: r.tableName, notes: r.notes },
-<<<<<<< HEAD
-=======
     ...(asHold ? { hold: { confirmBy: eat(file.holdRequest.confirmByLocal).toISOString() } } : {}),
->>>>>>> origin/main
   });
   const t0 = eat(r.sentAtLocal);
   const actions: Action[] = [];
@@ -276,12 +231,6 @@ function replay(v: Venue, asHold = false) {
     }
   };
 
-<<<<<<< HEAD
-  apply({ type: 'approve', approval: tap(b, 'booking_send', requestApprovalDetails(b), t0), ctx }, t0);
-  apply({ type: 'send_started', key: b.requestKey! }, t0);
-  apply({ type: 'send_accepted', key: b.requestKey! }, t0);
-  const steps: Step[] = [...v.script];
-=======
   // A hold tap also makes the two standing approvals (plan/12 2.4): the confirm until K7, the release until the table.
   const place = { placeId: b.details.placeId, slot: b.details.slot };
   const standing = asHold
@@ -292,7 +241,6 @@ function replay(v: Venue, asHold = false) {
   apply({ type: 'send_started', key: b.requestKey! }, t0);
   apply({ type: 'send_accepted', key: b.requestKey! }, t0);
   const steps: Step[] = [...script];
->>>>>>> origin/main
   if (v.delivery !== 'none') {
     const status = { at: 1, status: v.delivery } as const;
     const at1 = new Date(t0.getTime() + MIN);
@@ -363,8 +311,6 @@ function replay(v: Venue, asHold = false) {
       case 'running_late':
         apply({ type: 'running_late', approval: tap(b, 'venue_message', { placeId: b.details.placeId, kind: 'running_late', minutes: s.minutes! }, now), minutes: s.minutes! }, now);
         break;
-<<<<<<< HEAD
-=======
       case 'lock':
         apply({ type: 'hold_confirm', approval: standing!.confirm, slot: b.details.slot, partySize: b.details.partySize, peopleIn: s.peopleIn!, organiserActive: !!s.organiserActive, ...(s.tapped ? { tapped: true } : {}) }, now);
         break;
@@ -377,7 +323,6 @@ function replay(v: Venue, asHold = false) {
       case 'still_on_lapsed':
         apply({ type: 'still_on_lapsed', peopleIn: s.peopleIn! }, now);
         break;
->>>>>>> origin/main
     }
   }
   // Run the clock to the table time.
@@ -406,11 +351,8 @@ describe('each venue script replays to its outcome on a fake clock', () => {
       // Changes, size notes and running late: the venue's answer to that message decides the table, nothing else.
       if (v.expectConfirmed?.partySize) expect(booking.confirmed?.partySize, v.id).toBe(v.expectConfirmed.partySize);
       if (v.expectConfirmed?.time) expect(booking.confirmed?.slot, v.id).toBe(eat(`${file.request.slotLocal.slice(0, 10)}T${v.expectConfirmed.time}`).toISOString());
-<<<<<<< HEAD
-=======
       // plan/12 1.4: a head-count change of 1 is never sent.
       expect(sends.some((x) => x.step === 'size_change_small'), v.id).toBe(false);
->>>>>>> origin/main
       // A cancel reaches the venue.
       if (booking.state === 'cancelled_by_user') expect(sends.some((x) => x.step === 'cancel'), v.id).toBe(true);
     });
@@ -439,8 +381,6 @@ describe('each venue script replays to its outcome on a fake clock', () => {
     }
   });
 
-<<<<<<< HEAD
-=======
   for (const v of venues.filter((x) => x.hold)) {
     const h = v.hold!;
     it(`${v.id} ${v.name}, asked to hold (${h.tags.join(', ')}) ends ${h.outcome}`, () => {
@@ -467,7 +407,6 @@ describe('each venue script replays to its outcome on a fake clock', () => {
     });
   }
 
->>>>>>> origin/main
   it('outcomes are spread: confirmed, declined, expired, opted out and withdrawn all occur', () => {
     const outcomes = new Set(venues.map((v) => v.outcome));
     for (const o of ['confirmed', 'declined', 'expired', 'venue_opted_out', 'withdrawn']) expect(outcomes).toContain(o);

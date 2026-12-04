@@ -147,11 +147,7 @@
       ],
       "outcome": "confirmed",
       "expectConfirmed": {
-<<<<<<< HEAD
-        "partySize": 7
-=======
         "partySize": 6
->>>>>>> origin/main
       }
     },
     {
@@ -182,8 +178,6 @@
           "at": 60,
           "organiser": "size_note",
           "partySize": 8
-<<<<<<< HEAD
-=======
         },
         {
           "at": 61,
@@ -199,7 +193,6 @@
               "confidence": 0.9
             }
           }
->>>>>>> origin/main
         }
       ],
       "outcome": "confirmed",
@@ -230,9 +223,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "declined"
-=======
       "outcome": "declined",
       "hold": {
         "tags": [
@@ -253,7 +243,6 @@
         ],
         "outcome": "declined"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-06",
@@ -654,9 +643,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "confirmed"
-=======
       "outcome": "confirmed",
       "hold": {
         "tags": [
@@ -695,7 +681,6 @@
         ],
         "outcome": "confirmed"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-17",
@@ -751,9 +736,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "confirmed"
-=======
       "outcome": "confirmed",
       "hold": {
         "tags": [
@@ -789,7 +771,6 @@
         ],
         "outcome": "confirmed"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-19",
@@ -819,9 +800,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "confirmed"
-=======
       "outcome": "confirmed",
       "hold": {
         "tags": [
@@ -842,7 +820,6 @@
         ],
         "outcome": "released"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-20",
@@ -915,9 +892,6 @@
           "organiser": "withdraw"
         }
       ],
-<<<<<<< HEAD
-      "outcome": "withdrawn"
-=======
       "outcome": "withdrawn",
       "hold": {
         "tags": [
@@ -942,7 +916,6 @@
         ],
         "outcome": "released"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-24",
@@ -1104,9 +1077,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "confirmed"
-=======
       "outcome": "confirmed",
       "hold": {
         "tags": [
@@ -1150,7 +1120,6 @@
         ],
         "outcome": "confirmed"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-28",
@@ -1293,9 +1262,6 @@
           }
         }
       ],
-<<<<<<< HEAD
-      "outcome": "confirmed"
-=======
       "outcome": "confirmed",
       "hold": {
         "tags": [
@@ -1332,7 +1298,6 @@
         ],
         "outcome": "released"
       }
->>>>>>> origin/main
     },
     {
       "id": "fv-33",
@@ -1593,13 +1558,9 @@
       ],
       "outcome": "declined"
     }
-<<<<<<< HEAD
-  ]
-=======
   ],
   "holdRequest": {
     "confirmByLocal": "2026-12-04T15:20",
     "about": "The same venues asked to hold a table (plan/12 2.3) instead of booking it: sent at 12:00, confirm by 15:20 (K7), table at 20:00."
   }
->>>>>>> origin/main
 }

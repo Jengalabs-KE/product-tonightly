@@ -114,10 +114,18 @@ async function dbNow(tx: Tx): Promise<number> {
   return r!.now;
 }
 
-async function alreadySent(tx: Tx, planId: string, type: string): Promise<boolean> {
-  const [r] = await tx<{ n: number }[]>`
-    select count(*)::int as n from public.notifications where type = ${type} and payload ->> 'planId' = ${planId}`;
-  return r!.n > 0;
+/**
+ * Writes the once-per-plan notification to the organiser. The `dedupe_key` and the unique index
+ * `notifications_dedupe_idx (user_id, dedupe_key)` make a second send a no-op, with no table scan.
+ * True when this call wrote it.
+ */
+async function sendOnce(tx: Tx, userId: string, type: string, planId: string): Promise<boolean> {
+  const rows = await tx`
+    insert into public.notifications (user_id, type, payload, dedupe_key)
+    values (${userId}, ${type}, ${tx.json({ planId } as never)}, ${`${type}:${planId}`})
+    on conflict (user_id, dedupe_key) where dedupe_key is not null do nothing
+    returning 1`;
+  return rows.length > 0;
 }
 
 /**
@@ -129,9 +137,7 @@ export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string,
   if (!row) return { action: "gone" };
   if (row.shape !== "rsvp" || CLOSED.includes(row.status)) return { action: "not_applicable", status: row.status };
   if (!row.organiserId) return { action: "no_organiser" };
-  if (await alreadySent(tx, planId, "plan_rsvp_prompt")) return { action: "already_sent" };
-  await tx`insert into public.notifications (user_id, type, payload)
-           values (${row.organiserId}, 'plan_rsvp_prompt', ${tx.json({ planId } as never)})`;
+  if (!(await sendOnce(tx, row.organiserId, "plan_rsvp_prompt", planId))) return { action: "already_sent" };
   return { action: "prompted" };
 }
 
@@ -152,9 +158,7 @@ export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string
     return { action: "early" };
   }
   if (!row.organiserId) return { action: "no_organiser" };
-  if (await alreadySent(tx, planId, "plan_walkin_offer")) return { action: "already_sent" };
-  await tx`insert into public.notifications (user_id, type, payload)
-           values (${row.organiserId}, 'plan_walkin_offer', ${tx.json({ planId } as never)})`;
+  if (!(await sendOnce(tx, row.organiserId, "plan_walkin_offer", planId))) return { action: "already_sent" };
   return { action: "offered" };
 }
 
@@ -179,12 +183,14 @@ export async function expirePlan(tx: Tx, planId: string): Promise<Record<string,
   }
   const unanswered = await tx<BookingRow[]>`
     select * from public.bookings
-     where plan_id = ${planId} and state = 'handed_off' and awaiting_approval is null and arrived_at is null
+     where plan_id = ${planId} and state = 'handed_off' and arrived_at is null
        and route in ('call_self', 'self_whatsapp', 'walk_in')
      for update`;
   for (const b of unanswered) {
     await stopSelfChecks(tx, b.id, "expired");
-    await changeBooking(tx, b, { state: "expired" }, "plan_expired");
+    // A booking still waiting for the organiser's OK ends expired too; both approval columns are
+    // cleared together (the table's check ties them).
+    await changeBooking(tx, b, { state: "expired", awaitingApproval: null, approvalReasons: null }, "plan_expired");
   }
   await tx`update public.plans set status = 'expired', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
   await tx`update public.job_timers set fired_at = now(), result = 'expired', updated_at = now()

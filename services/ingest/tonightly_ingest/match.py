@@ -197,21 +197,62 @@ def _phone_key(p: str | None) -> str | None:
     return digits[-9:] if len(digits) >= 9 else None
 
 
-def _site_key(w: str | None) -> str | None:
+# Social, messaging, booking, review, maps and short-link hosts. Many venues share each one, so a
+# page on them says nothing about which venue it is. A host and all its subdomains are refused.
+SHARED_HOSTS = (
+    "facebook.com", "fb.com", "fb.me", "fb.watch", "instagram.com", "linktr.ee", "linktree.com",
+    "google.com", "goo.gl", "g.page", "g.co", "wa.me", "whatsapp.com", "t.me", "telegram.me",
+    "x.com", "twitter.com", "t.co", "tiktok.com", "youtube.com", "youtu.be", "linkedin.com",
+    "pinterest.com", "snapchat.com", "tripadvisor.com", "tripadvisor.co.ke", "booking.com",
+    "opentable.com", "resy.com", "yelp.com", "foursquare.com", "ubereats.com", "glovoapp.com",
+    "bolt.eu", "airbnb.com", "eventbrite.com", "ticketmaster.com", "bit.ly", "tinyurl.com",
+    "goo.su", "ow.ly", "is.gd", "rb.gy", "cutt.ly", "lnkd.in", "linkin.bio", "beacons.ai",
+    "wixsite.com", "business.site", "square.site", "weebly.com", "wordpress.com", "blogspot.com",
+    "gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
+)
+
+
+def _host(w: str | None) -> str | None:
+    """The bare host of a website value, or None for an empty value or an email address."""
     if not w:
         return None
-    w = re.sub(r"^[a-z][a-z0-9+.-]*://", "", w.strip().lower())
-    w = re.split(r"[/?#]", w, maxsplit=1)[0].rpartition("@")[2]  # the host only: one site, however it is written
-    w = re.sub(r":\d*$", "", w)
-    w = re.sub(r"^www\.", "", w).rstrip(".")
-    if not w or any(s in w for s in ("facebook.com", "instagram.com", "linktr.ee", "google.com")):
+    w = w.strip().lower()
+    if w.startswith("mailto:"):
+        return None
+    has_scheme = re.match(r"^[a-z][a-z0-9+.-]*://", w) is not None
+    w = re.sub(r"^[a-z][a-z0-9+.-]*://", "", w)
+    first = re.split(r"[/?#]", w, maxsplit=1)[0]
+    if "@" in first and not has_scheme:
+        return None  # an email address, not a site
+    first = first.rpartition("@")[2]  # user@host inside a URL
+    first = re.sub(r":\d*$", "", first)
+    first = re.sub(r"^www\.", "", first).rstrip(".")
+    return first or None
+
+
+def _is_shared_host(h: str) -> bool:
+    return any(h == s or h.endswith("." + s) for s in SHARED_HOSTS)
+
+
+def _site_key(w: str | None) -> str | None:
+    h = _host(w)
+    if not h or _is_shared_host(h):
         return None  # shared hosts say nothing about which venue it is
-    return w
+    return h
+
+
+def _wa_phone_key(w: str | None) -> str | None:
+    """wa.me/<number> is a phone number, so it counts the way a phone does."""
+    m = re.match(r"^(?:[a-z][a-z0-9+.-]*://)?(?:www\.)?wa\.me/\+?([\d\s-]+)", (w or "").strip().lower())
+    return _phone_key(m.group(1)) if m else None
+
+
+def _phone_keys(v: Venue) -> set[str]:
+    return {k for k in (_phone_key(v.phone), _wa_phone_key(v.website)) if k}
 
 
 def shared_contact(a: Venue, b: Venue) -> bool:
-    pa, pb = _phone_key(a.phone), _phone_key(b.phone)
-    if pa and pa == pb:
+    if _phone_keys(a) & _phone_keys(b):
         return True
     sa, sb = _site_key(a.website), _site_key(b.website)
     return bool(sa and sa == sb)
@@ -220,7 +261,7 @@ def shared_contact(a: Venue, b: Venue) -> bool:
 def _contact_keys(v: Venue) -> set[str]:
     if v.brand:
         return set()
-    keys = {f"p:{k}" for k in [_phone_key(v.phone)] if k}
+    keys = {f"p:{k}" for k in _phone_keys(v)}
     keys |= {f"w:{k}" for k in [_site_key(v.website)] if k}
     return keys
 

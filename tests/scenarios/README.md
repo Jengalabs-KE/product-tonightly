@@ -45,7 +45,7 @@ catalogue.test.ts     keeps the catalogue in step with plan/12 and this table; t
 
 ## Coverage
 
-Status today: every row's engine checks and walk **pass**; three rows (6, 19, 20) carry `it.fails` tests for engine output that differs from the spec (see Findings for builders); the end-to-end part of every row is **pending**, because each row's "Who is told" column needs the plan lifecycle API (G3) or the booking side. The table is built from `harness/rows.ts`; `catalogue.test.ts` fails if they differ.
+Status today: every row's engine checks and walk **pass**; one row (6) carries an `it.fails` test for engine output that differs from the spec (see Findings for builders; rows 19 and 20 are fixed in the API and are plain tests now); the end-to-end part of every row is **pending**, because each row's "Who is told" column needs the plan lifecycle API (G3) or the booking side. The table is built from `harness/rows.ts`; `catalogue.test.ts` fails if they differ.
 
 | Row | Outcome | Test | Runs now (passes) | End to end |
 | --- | --- | --- | --- | --- |
@@ -99,12 +99,12 @@ Workstreams named above: G2 schema (B51), G3 plan lifecycle API (B52), G4 hand-o
 
 ## Findings for builders
 
-Engine output that differs from the spec is written as an expected-fail test (`it.fails`) next to the row, so it turns red the day a builder fixes it and the test is then switched to a plain `it`. Today four tests are expected to fail (rows 6, 19 and 20). Two small things were seen as well:
+Engine output that differs from the spec is written as an expected-fail test (`it.fails`) next to the row, so it turns red the day a builder fixes it and the test is then switched to a plain `it`. Today one test is expected to fail (row 6). Rows 19 and 20 were fixed by G3 in the API (findings 3 and 4 below), so their tests are plain `it`. Two small things were seen as well:
 
 1. **Low, G1 engine.** "Just pick" in Simple mode with one pick reads "Wanjiru picked this. It was also leading, 1 picks." (`packages/huddle-engine/src/v2/plan.ts`, `justPick`): the unit is not made singular.
 2. **Minor, G1 or G6.** Row 6 says the organiser's lone pick is "shown as their pick". The engine's line is "Baobab Terrace won. 1 of 5 picked it.", which does not say whose pick it was. Either the engine adds a line for this case or the decided card (G6) shows it. SC-6 checks the result and the lock reason; the wording is an `it.fails` test.
-3. **Minor, G1 or G3.** Row 19: the line is "None of these places works for everyone. Plansy will offer 2 new options." It does not say which shared setting to loosen (04: "Tilly says which shared setting to loosen"). Test: `it.fails` in SC-19.
-4. **Minor, G1 or G3.** Row 20, only the organiser in: at K1 `lockStep` gives the plain "cutoff" prompt, not "go anyway, move, or cancel?", and at K2 it locks as `default_pick`, which takes the organiser's choice away. Tests: two `it.fails` in SC-20.
+3. **Fixed by G3 (plg3f).** Row 19: the engine's line is "None of these places works for everyone. Plansy will offer 2 new options." It does not say which shared setting to loosen (04: "Tilly says which shared setting to loosen"). The API now adds `limitsLine` (`apps/api/src/modules/plans/limits-line.ts`) to the organiser's lock prompt; the engine's line is unchanged. Tests: plain `it` in SC-19 here, and in `apps/api/test/scenarios/sc-19.test.ts`.
+4. **Fixed by G3 (plg3f).** Row 20, only the organiser in: at K1 `lockStep` gives the plain "cutoff" prompt, not "go anyway, move, or cancel?", and at K2 it locks as `default_pick`, which takes the organiser's choice away. The API now puts `tooFewGate` (same file) in front of the engine: K1 asks the question, K2 locks nothing (decision D3: wait for the organiser). The engine is unchanged. Tests: plain `it` in SC-20.
 
 ## Known limits
 

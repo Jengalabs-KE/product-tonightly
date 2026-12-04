@@ -33,9 +33,12 @@ export const jobHandlers: Record<string, JobHandler> = {
   "plan.deadline": (deps, job) =>
     deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
 
-  /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
+  /**
+   * K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied).
+   * With fewer than 2 people in it locks nothing: the plan waits for the organiser (row 20, D3).
+   */
   "plan.lock_confirm": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "lock_confirm", expectedVersion: num(job.payload.expectedVersion) })),
 
   /** K4 of a shape D plan: prompt the organiser for the final number. No state change. */
   "plan.rsvp_by": (deps, job) => deps.db.service(null, (tx) => rsvpPrompt(tx, str(job.payload.planId))),

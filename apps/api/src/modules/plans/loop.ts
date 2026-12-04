@@ -16,6 +16,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { limitsLine, tooFewGate, TOO_FEW_BELOW, type LimitKind } from "./limits-line";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -31,6 +32,8 @@ export interface Loop {
   input: v2.PlanInput;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
+  /** One entry per place that breaks a limit: the kinds of limit that rule it out. Never who. */
+  limitKinds: LimitKind[][];
 }
 
 function loopState(status: string): v2.PlanState {
@@ -80,6 +83,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
   // are left out on purpose: the count decides, the fit only orders and breaks ties.
   const fitOf = new Map<string, { fit: number; eligible: boolean; name: string }>();
+  const limitKinds: LimitKind[][] = [];
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
       plan: state.plan,
@@ -90,7 +94,10 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       now: state.now,
       config: v2.V2_FIT_CONFIG,
     });
-    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
+    for (const s of scored.scores) {
+      fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
+      if (!s.eligible) limitKinds.push(s.failures.map((f) => f.kind));
+    }
   }
   const targetNames = await tx<{ id: string; name: string | null }[]>`
     select x.id, coalesce(p.name, e.title) as name from public.pitches x
@@ -158,7 +165,25 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, pitchName };
+  return { state, row, plan, input, pitchName, limitKinds };
+}
+
+/**
+ * Row 20: fewer than 2 people are in. Counted the way the engine counts the head count, so a head
+ * count the organiser typed in (people who answer in WhatsApp, row 16) is respected.
+ */
+export function tooFewIn(loop: Loop): boolean {
+  return v2.headCount(loop.plan, loop.input.people) < TOO_FEW_BELOW;
+}
+
+/**
+ * Row 19: every place on the list breaks a limit, so the organiser is told which shared setting to
+ * loosen. Undefined when some place still fits, or the list is empty.
+ */
+export function limitsLineOf(loop: Loop): string | undefined {
+  const { options } = loop.input;
+  if (options.length === 0 || !options.every((o) => o.breaksLimit)) return undefined;
+  return limitsLine(loop.limitKinds);
 }
 
 /** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
@@ -283,6 +308,8 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
   if (step.action === "lock") reason = step.reason;
   else if (step.action === "prompt") reason = step.prompt === "cutoff" ? "deadline" : "early_agree";
   else reason = "organiser_pick";
+  // Row 20: "go anyway" is the organiser's own choice, never the engine's `default_pick` or a deadline lock.
+  if (tooFewIn(loop)) reason = "organiser_pick";
   // Locking on the leader keeps the vote's own "why" line (the step that decided it).
   const c = v2.confirmLeader(place, organiserName, reason);
   if (!c) throw nothingPasses();
@@ -353,9 +380,33 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
   await settleLoop(tx, planId);
 }
 
+/** Asks the organiser (the one `plan_lock_prompt` the cap counts for them). Never names who voted. */
+async function askOrganiser(tx: Tx, loop: Loop, extra: Record<string, unknown>): Promise<void> {
+  if (!loop.row.organiserId) return;
+  await tx`insert into public.notifications (user_id, type, payload)
+           values (${loop.row.organiserId}, 'plan_lock_prompt', ${tx.json({ planId: loop.row.id, ...extra } as never)})`;
+}
+
+/** True when the organiser has already been asked the too-few question on this plan. */
+async function askedTooFew(tx: Tx, loop: Loop): Promise<boolean> {
+  const rows = await tx<{ one: number }[]>`
+    select 1 as one from public.notifications
+     where user_id = ${loop.row.organiserId} and type = 'plan_lock_prompt'
+       and payload ->> 'planId' = ${loop.row.id} and payload ->> 'tooFew' = 'true' limit 1`;
+  return rows.length > 0;
+}
+
 /**
  * The timer (K1, K2) or a change: at K2 lock on the leader; at K1 ask the organiser
  * ("Lock on X? Yes / Pick another"). Nothing passes: ask the organiser, never lock.
+ *
+ * Row 20 (decision D3, answered 4 Dec: wait for the organiser). With fewer than 2 people in, K1
+ * asks "Go anyway, move or cancel?" and K2 does nothing on its own: the plan stays open until the
+ * organiser taps "go anyway" (a lock on the leader), moves it, or cancels it. The engine's
+ * `default_pick` lock is not used then. If the K1 prompt was missed (a late worker), K2 asks once.
+ *
+ * Row 19: when every place is ruled out the prompt carries one line naming the shared setting to
+ * loosen. The line goes to the organiser only, never to the group's chat.
  */
 export async function evaluateLoop(
   tx: Tx,
@@ -369,6 +420,29 @@ export async function evaluateLoop(
   if (opts.trigger === "vote") return { locked: false, action: "open" };
   const { place } = decideLoop(loop);
   const step = v2.lockStep(loop.input, place);
+  const line = limitsLineOf(loop);
+  // Row 20: with fewer than 2 in, K1 asks and K2 never locks (see the header above).
+  const gateIn = {
+    headCount: v2.headCount(loop.plan, loop.input.people),
+    now: loop.state.now,
+    cutoff: v2.cutoffOf(loop.plan),
+    trigger: opts.trigger,
+  };
+  let gate = tooFewGate({ ...gateIn, asked: true });
+  // A look after K1 asks once if the K1 question never went out (a late worker).
+  if (gate?.action === "wait" && !(await askedTooFew(tx, loop))) gate = tooFewGate({ ...gateIn, asked: false });
+  if (gate && loop.row.organiserId) {
+    if (gate.action === "wait") return { locked: false, action: "open" };
+    await askOrganiser(tx, loop, {
+      prompt: "cutoff",
+      pitchId: step.action === "none" ? null : (step.placeId ?? null),
+      tooFew: true,
+      question: gate.question,
+      inCount: loop.input.people.filter((p) => p.in).length,
+      ...(line ? { line } : {}),
+    });
+    return { locked: false, action: "prompt" };
+  }
   if (step.action === "lock" && step.placeId !== undefined) {
     const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
     const c = v2.confirmLeader(place, organiserName, step.reason);
@@ -378,8 +452,7 @@ export async function evaluateLoop(
     }
   }
   if (step.action === "prompt" && loop.row.organiserId) {
-    await tx`insert into public.notifications (user_id, type, payload)
-             values (${loop.row.organiserId}, 'plan_lock_prompt', ${tx.json({ planId, prompt: step.prompt, pitchId: step.placeId ?? null })})`;
+    await askOrganiser(tx, loop, { prompt: step.prompt, pitchId: step.placeId ?? null, ...(line ? { line } : {}) });
     return { locked: false, action: "prompt" };
   }
   return { locked: false, action: "open" };

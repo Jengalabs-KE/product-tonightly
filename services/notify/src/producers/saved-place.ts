@@ -50,8 +50,7 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
              select v.user_id, v.place_id, 'visits' as via from public.visits v
               where v.place_id is not null and v.visit_date >= ($1::date - 90)
                 and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
-                               order by c.at desc, c.created_at desc limit 1), true)
-                and coalesce((select tp.personalisation from public.taste_profiles tp where tp.user_id = v.user_id), true)
+                               order by c.at desc, c.created_at desc limit 1), false)
               group by v.user_id, v.place_id having count(*) >= 2) s
        join public.events e on e.place_id = s.place_id
        join public.places pl on pl.id = e.place_id and pl.listing_status = 'live'

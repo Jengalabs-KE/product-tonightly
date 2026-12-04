@@ -21,10 +21,69 @@ Majors: 2
 11. [low] apps/api/src/modules/plans/guests-admin.ts:120 The reset changes `link_code` but not `plans.keycode`, so a member can still join with the old keycode. (Old finding 12, still holds.) Fix: reset the keycode too, or say in plan/12 1.10 that the reset covers the link only.
 12. [low] packages/contracts/src/guests.ts:100 `PlanGuest.guestId` is `z.string()`; every other id in the file is a UUID. (Old finding 13, still holds.) Fix: use `Uuid`.
 13. [low] apps/api/src/modules/plans/routes.ts:96 (merge) The trial merge with main conflicts here only: main adds `...tillyPickHandlers(createLoopPlan)` and its import on the same lines as this branch's `...guestAdminHandlers`. Fix at the merge: keep both spreads and both imports; then run route-table and coverage tests, which on main list the two Tilly routes.
-Tests: pending
+Tests: pass
+DB tests: pending
 Verdict: fix needed
 
-(Draft: tests not yet run. Updated below as they run.)
+## Tests (detached worktree of `4bf4ec11`)
+
+Run, all passing:
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done.
+- `pnpm --filter @tonightly/geo build`, `pnpm --filter @tonightly/huddle-engine build`: built.
+- `packages/contracts`: `timeout 900 pnpm exec vitest run`: Test Files 2 passed (2), Tests 13 passed (13).
+- `apps/api`: `TEST_DB_REUSE=1 timeout 900 pnpm exec vitest run test/route-table.test.ts test/coverage.test.ts test/guests/window.test.ts`:
+  Test Files 3 passed (3), Tests 12 passed (12).
+- `pnpm --filter @tonightly/api typecheck`, `pnpm --filter @tonightly/contracts typecheck`: clean.
+
+NOT RUN:
+- DB tests `test/contract/plans-guests.test.ts`, `test/contract/plans-lifecycle.test.ts`, `test/guests/guest-routes.test.ts`,
+  `test/guests/guest-rules.test.ts`. Why: this cloud box has the Docker client and a daemon could be started, but the
+  test database script (`apps/api/scripts/test-db.sh`) needs the running local Supabase stack (`supabase_db_tonightly`,
+  with the realtime service's `realtime.messages` and `realtime.send`, which the migrations use). The Supabase CLI is not
+  installed and the stack is about ten images; that does not fit the 15-minute test cap. I stopped the daemon I started.
+  So `DB tests: pending`, and none is counted as passed. The new SQL has still never run anywhere.
+- Lint: not asked for by the brief; not run.
+
+### Reading the never-run DB tests against the migrations
+
+I read every new DB test against `20261204130000_g2_01_group_loop.sql` and the handlers. I found no SQL or expectation
+error:
+- `plan_cants` insert in the reset test (`plan_id, pitch_id, guest_id, source 'guest'`) passes the table checks and the
+  `g2_cant_guard` trigger (simple pick-place plan, no override).
+- The "they know" check `kind = 'light' or token_hash is null or they_know` holds on untick: `unclaim` nulls the token
+  first.
+- The approval trigger only checks false-to-true, so the test's admin `join_approved = false` works, and
+  `approveGuest` runs with `service(user.userId)`, which names the organiser.
+- The late-join test's limits add up: 1 member + 2 guests hits `max_members = 3`; 2 + 18 link joins hit the 20-per-hour
+  limit; approval and link-off are checked before the limit, in that order.
+- The claimed-pick test: in Simple mode `castLoopVote` makes the organiser's In a pick, so the lock compares 1 pick on A
+  with 2 claimed picks on B; before fix 1 it would lock on A.
+- Card fields come back camelCase (`id as chip_id` gives `chipId`), so `toEqual` on chips matches the contract.
+
+## Round 1 was earned (decision 144 (6))
+
+- A Done when with a test per edge case: yes (the build brief; checked line by line in the earlier rev1 report).
+- The builder's tests and lint output in the hand-over: yes, as count lines (build: typecheck, lint, contracts 13 tests,
+  API no-DB 12 tests; fix1: the same, with the "Test Files ... Tests ..." lines).
+- The builder's self-check with known limits: yes, in both hand-overs.
+- The DB tests: never run, by the builder, the fixer or either reviewer. That is honest in every hand-over and is not
+  a missing round-1 item, but it means fix1's four fixes and their tests are checked by reading only. A clean verdict on
+  this part needs the four DB files to run on the server with Docker.
+
+## What the merge with main must take care of
+
+- `apps/api/src/modules/plans/routes.ts`: the only conflict. Keep both `...guestAdminHandlers` and
+  `...tillyPickHandlers(createLoopPlan)` and both imports (finding 13).
+- `plans/loop.ts`: main changed `lockLoop` and `loopView`, not `loadLoop`; the trial merge applies both sides cleanly.
+  The claimed-name rule in `loadLoop` must survive.
+- `packages/contracts/src/routes.ts`: merges cleanly (main adds the two Tilly routes, this branch the guest admin
+  spread).
+- Main's new card (`plans/card.ts`): counts `invited` guests as pending replies (finding 2) and a claimed name as
+  "added by" (finding 3). Main's Tilly pick path makes an RSVP plan locked at once, so a reset on it hits finding 1.
+- Main's new migrations (`g2_04` and others): nothing in them changes `plan_guests`, `votes`, `plan_cants`,
+  `plan_slot_answers` or the approval trigger. The co-organiser trigger only clears `co_organiser_id` when it equals the
+  organiser, so the "only the organiser" test's admin update still works.
+- After the merge, run route-table and coverage tests and the four DB files.
 
 ## The four old majors (fix1)
 

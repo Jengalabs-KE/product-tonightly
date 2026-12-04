@@ -91,6 +91,8 @@ describe("the sheet opens filled in", () => {
   it("from a place page: the venue, the card's two reasons, a day and a time, and nothing sent", async () => {
     const bookings = localBookings();
     const asked: string[] = [];
+    // Before 6pm in Nairobi the sheet starts on tonight; pin the clock so the test does not depend on the hour it runs.
+    clockIs(new Date("2026-12-04T09:00:00Z"));
     await open(bookings, item({ onPlan: () => asked.push("plan") }));
     expect(screen.getByText("Test Grill")).toBeTruthy();
     expect(screen.getAllByTestId("booking-reason").map((e) => e.textContent)).toEqual(["Open till 11pm", "Takes groups of up to 8"]);

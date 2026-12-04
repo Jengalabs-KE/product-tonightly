@@ -72,9 +72,8 @@ Notes:
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
 | 40670832 | `VENDOR_DB=tonightly_b27_pdbgate11 bash services/vendor-import/bin/test-db.sh` | pass | built from 48 migrations (this branch adds none) |
-Notes: (13:50 EAT) the next steps are queued on the heavy gate. Both slots have been held for a long time by other
-sessions' vitest runs: `ctrmain-tests-a1` since 12:24 and `tosrc0-l2-a1` since 13:07. Both are still using CPU,
-so they are slow, not dead. I am waiting and not going around the gate.
+| 40670832 | `... test-db.sh pgtap` (all 23 files) | pass | 2,735 ok, 0 not ok, 0 errors |
+Notes: the pgTAP run waited 4,185 s (70 min) for a heavy-gate slot. Other sessions' long vitest runs held both slots.
 
 Summary:
 

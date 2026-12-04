@@ -144,7 +144,7 @@ describe("re-learn: each signal with a table", () => {
       const rows = await stored(me);
       expect(result).toEqual({ written: rows.length });
       expect(rows.map((r) => `${r.kind}:${r.key}`)).toEqual([
-        `area:${w.area}`, "category:nightlife", `place:${place}`, "tag:live music", "tag:lounge",
+        `area:${w.area}`, "category:nightlife", `place:${place}`, "tag:live music",
       ]);
       for (const r of rows) expect(Math.sign(r.score)).toBe(sign);
     });
@@ -239,9 +239,9 @@ describe("nothing sensitive is learned", () => {
       const w = await world();
       const me = await w.person();
       await w.event("Test Worship Night", { organiser: "Test Mixed Co" });
-      await save(me, { event: await w.event("Test Quiz Night", { subcategories: ["quiz"], organiser: "Test Mixed Co" }) });
+      await save(me, { event: await w.event("Test Quiz Night", { organiser: "Test Mixed Co" }) });
       await relearnAffinity(db, me, new Date(Date.now() + 60_000));
-      expect(await keys(me)).toEqual(["category:nightlife", "tag:quiz"]);
+      expect(await keys(me)).toEqual(["category:nightlife", "tag:live music"]);
     });
   });
 
@@ -252,9 +252,9 @@ describe("nothing sensitive is learned", () => {
       const me = await w.person();
       const old = await w.event("Test Worship Night", { organiser: "Test Past Co" });
       await db.query("update public.events set listing_status = 'hidden' where id = $1", [old]);
-      await save(me, { event: await w.event("Test Quiz Night", { subcategories: ["quiz"], organiser: "Test Past Co" }) });
+      await save(me, { event: await w.event("Test Quiz Night", { organiser: "Test Past Co" }) });
       await relearnAffinity(db, me, new Date(Date.now() + 60_000));
-      expect(await keys(me)).toEqual(["category:nightlife", "tag:quiz"]);
+      expect(await keys(me)).toEqual(["category:nightlife", "tag:live music"]);
     });
   });
 
@@ -270,10 +270,10 @@ describe("nothing sensitive is learned", () => {
         { kind: "tag", key: "gay bar", score: 1 },
         { kind: "place", key: halal, score: 1 },
         { kind: "organiser", key: "test church trust", score: 1 },
-        { kind: "tag", key: "jazz", score: 1 },
+        { kind: "tag", key: "live music", score: 1 },
       ];
       await db.query("select ranking.replace_affinity($1, $2::jsonb)", [me, JSON.stringify(targets)]);
-      expect(await keys(me)).toEqual(["tag:jazz"]);
+      expect(await keys(me)).toEqual(["tag:live music"]);
     });
   });
 
@@ -285,6 +285,79 @@ describe("nothing sensitive is learned", () => {
       const me = await w.person();
       await save(me, { place: await w.place("Test Any Bar") });
       expect(await relearnAffinity(db, me, new Date(Date.now() + 60_000))).toEqual({ written: 0 });
+    });
+  });
+});
+
+describe("sensitive targets from ordinary Nairobi listings", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  /** Saves what `list` makes, re-learns, then hands the database the target anyway. */
+  async function refused(target: AffinityScore, list: (w: World) => Promise<string>) {
+    await inTx(db, async () => {
+      await switchOn();
+      const w = await world();
+      const me = await w.person();
+      await save(me, { event: await list(w) });
+      await relearnAffinity(db, me, new Date(Date.now() + 60_000));
+      expect(await keys(me)).not.toContain(`${target.kind}:${target.key}`);
+      const r = await one<{ written: number }>("select ranking.replace_affinity($1, $2::jsonb) as written", [me, JSON.stringify([target])]);
+      expect(r.written).toBe(0);
+    });
+  }
+  const organiser = (key: string): AffinityScore => ({ kind: "organiser", key, score: 1 });
+  const tag = (key: string): AffinityScore => ({ kind: "tag", key, score: 1 });
+
+  it("a community organiser", () =>
+    refused(organiser("test luo union"), (w) => w.event("Test Evening", { organiser: "Test Luo Union" })));
+  it("a party organiser", () =>
+    refused(organiser("test odm youth league"), (w) => w.event("Test Evening", { organiser: "Test ODM Youth League" })));
+  it("a church-run crew, known only by another listing of theirs", () =>
+    refused(organiser("test mavuno crew"), async (w) => {
+      await w.event("Test Jesus Fest", { organiser: "Test Mavuno Crew" });
+      return w.event("Test Games Evening", { organiser: "Test Mavuno Crew" });
+    }));
+  it.each(["praise", "maandamano"])('the subcategory "%s"', (word) =>
+    refused(tag(word), (w) => w.event("Test Evening", { subcategories: [word] })));
+
+  it.each([
+    ["faith", "Test Kingdom Hall Friends"],
+    ["health", "Test Westlands Chemist"],
+    ["sex or sexual orientation", "Test Nairobi Nonbinary Collective"],
+    ["ethnic or community", "Test Kalenjin Cultural Night Co"],
+    ["politics", "Test Azimio Volunteers"],
+  ])("%s: %s is refused", (_group, name) =>
+    refused(organiser(name.toLowerCase()), (w) => w.event("Test Evening", { organiser: name })));
+
+  it("an unknown free-text subcategory is not a tag, whoever writes it", () =>
+    refused(tag("test secret word"), (w) => w.event("Test Evening", { subcategories: ["test-secret-word"] })));
+
+  it("a pending tag is not learned", async () => {
+    await inTx(db, async () => {
+      await switchOn();
+      const w = await world();
+      const me = await w.person();
+      await db.query("insert into public.tags (slug, label, tag_group, status) values ('test-pending', 'Test pending', 'other', 'pending')");
+      await save(me, { place: await w.place("Test Pending Room", { tags: ["test-pending"] }) });
+      await relearnAffinity(db, me, new Date(Date.now() + 60_000));
+      expect(await keys(me)).not.toContain("tag:test pending");
+      const r = await one<{ written: number }>("select ranking.replace_affinity($1, $2::jsonb) as written", [me, JSON.stringify([tag("test pending")])]);
+      expect(r.written).toBe(0);
+    });
+  });
+
+  it("an ordinary live-music listing and organiser are still learned, and fragments of listed words do not block", async () => {
+    await inTx(db, async () => {
+      await switchOn();
+      const w = await world();
+      const me = await w.person();
+      const name = "Test Transport Massive Christopher Co";
+      await save(me, { event: await w.event("Test Live Set", { organiser: name }) });
+      await relearnAffinity(db, me, new Date(Date.now() + 60_000));
+      expect(await keys(me)).toEqual(["category:nightlife", `organiser:${name.toLowerCase()}`, "tag:live music"]);
+      const r = await one<{ written: number }>("select ranking.replace_affinity($1, $2::jsonb) as written", [
+        me, JSON.stringify([organiser(name.toLowerCase()), tag("live music"), tag("nightlife")]),
+      ]);
+      expect(r.written).toBe(3);
     });
   });
 });
@@ -356,7 +429,7 @@ describe("the switch and the consent", () => {
       await answer(me, true, 0);
       const later = new Date(Date.now() + 60_000);
       const first = await relearnAffinity(db, me, later);
-      expect(first.written).toBe(4);
+      expect(first.written).toBe(3);
       await db.query("delete from public.saves where user_id = $1", [me]);
       expect(await relearnAffinity(db, me, later)).toEqual({ written: 0 });
       expect(await keys(me)).toEqual([]);

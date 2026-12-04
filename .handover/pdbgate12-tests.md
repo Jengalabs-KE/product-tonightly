@@ -1,6 +1,6 @@
 # pdbgate12: batched database gate for seven branches (round 1)
 
-Status: started
+Status: finished
 Model and effort I ran as: Opus 5.5 (claude-opus-5-5), high
 
 Report only: no code changed. Each branch tested at the tip named in the brief, in a detached worktree under
@@ -135,9 +135,37 @@ repeats cleanly.
 ## (g) oracle/plg3s1
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| db4fc47c | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 61 migrations |
+| db4fc47c | vitest (reuse `pdbgate12_api`): `test/contract/plans-slots.test.ts` (first run ever) | pass | 1 file, 19 of 19 tests |
 
-Notes:
-Summary:
+Notes: no failures, no skips. No test asserts an old refusal message that has changed since the conflicts were
+resolved (all 19 pass). Ran 18:45 to 18:46 EAT.
+Summary: safe to merge on this gate: the never-run slots contract test passes after the conflict resolution.
+
+## Clean-up
+- Every `tmp-gate/<name>` worktree removed with `git worktree remove --force`; `tmp-gate/venv` and the empty
+  `tmp-gate/` folder removed. `git worktree list` shows none of them.
+- Databases dropped: `tonightly_b27_pdbgate12` and `pdbgate12_api`; no `%pdbgate12%` database is left.
+- One slip, no harm done: I first ran `bash services/vendor-import/bin/test-db.sh drop` without `VENDOR_DB`, so it
+  aimed at the default `tonightly_b27`. That database did not exist ("does not exist, skipping"), so nothing was
+  dropped. I then ran the right command.
+- Only this hand-over is committed. Nothing pushed (the session brief says commit only; the orchestrator reads this
+  folder).
+
+## Overall
+| branch | SHA tested | result | safe to merge on this gate |
+|---|---|---|---|
+| (a) plg3i | 25f7a2fc | 11 files, 102 passed + 13 expected fail | yes |
+| (b) plg3k | ab475390 | pgTAP 48 + 1541 ok (whole suite green); plans-cant 14/14 | yes |
+| (c) pbp96m | 9e727f4b | pgTAP pbp96 87 ok, g3 71, b32 96 (whole suite green) | yes |
+| (d) pui41 | dbf780ff | buzz.test 13/14 (1 fail), buzz-map 16/16 | **no**: sheet link times always empty (branch-caused) |
+| (e) pbp23s | 35ad5d13 | 4/4 database tests passed, none skipped | yes |
+| (f) pltdrn | fd5879ee | drain + sc-19 pass; sc-19 stable over 5 repeats | yes |
+| (g) plg3s1 | db4fc47c | plans-slots 19/19 | yes |
+
+Server notes for whoever runs the next gate: the heavy gate was held for about 3 h 30 min (14:20 to about 18:10 EAT)
+by two other sessions' full Transport OS vitest runs; and the server's `python3` cannot make a venv (no `ensurepip`),
+so a `uv` binary is needed for Python gates.
 
 ## Founder said
 - 2026-12-04 16:05 EAT: "No commit for 60+ min: if tests are still running, commit a progress note and push; if

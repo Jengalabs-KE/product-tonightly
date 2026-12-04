@@ -85,7 +85,7 @@ export const ALLOWED_CONSOLE_ERRORS = [
   /^Release build is missing EXPO_PUBLIC_/,
 ];
 
-/** The preview server's port range (CLAUDE.md rule 6). */
+/** The preview server's port range (repo rule 6). */
 export const PORT_RANGE = [5180, 5189];
 export const DEFAULT_PORT = 5188;
 

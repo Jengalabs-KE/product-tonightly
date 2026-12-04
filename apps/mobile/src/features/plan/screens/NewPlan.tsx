@@ -13,7 +13,7 @@ import { useApi, useAnalytics, useSession } from "@/src/shell/Shell";
 import { COPY } from "../logic/copy";
 import { inviteMessage, whatsappShareUrl } from "../logic/invite";
 import { OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
-import { optionsReady, simpleBody, type CreateBody, simpleShareMessage, STEP_LABELS, tillyBody, type SimpleInput, type SimpleStep } from "../logic/simple";
+import { optionsReady, simpleBody, type CreateBody, rsvpShareMessage, simpleShareMessage, STEP_LABELS, tillyBody, type SimpleInput, type SimpleStep } from "../logic/simple";
 import { addDays, clockShort, dayChoices, dayOf, isoAt, minutesOf, windowText } from "../logic/time";
 import type { Crew, CrewSummary, PlaceCard, Plan } from "../logic/types";
 import { NotifyAsk } from "../ui/NotifyAsk";
@@ -141,6 +141,8 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStar
   const message = plan
     ? shareNames.length === 0
       ? inviteMessage({ organiser, occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode, keycode: plan.keycode })
+      : isRsvp && tillyPick
+      ? rsvpShareMessage({ organiser, occasion: plan.occasion, day: plan.planDate ?? day, window: plan.agreedWindow ?? plan.proposedWindow, place: tillyPick.name, linkCode: plan.linkCode, keycode: plan.keycode })
       : simpleShareMessage({ organiser, occasion: plan.occasion, day: plan.planDate ?? day, window: isRsvp ? plan.agreedWindow ?? plan.proposedWindow : plan.proposedWindow, options: shareNames, linkCode: plan.linkCode, keycode: plan.keycode })
     : "";
   const shareWhatsApp = async () => {

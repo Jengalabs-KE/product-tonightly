@@ -380,13 +380,13 @@ describe("Seen, Me and people", () => {
     expect(screen.queryByTestId("follow")).toBeNull();
   });
 
-  it("blocking says only what the server does: Takes, comments, profile, no adding to plans; nobody is told", async () => {
+  it("blocking says only what the server does: Takes, comments, profile, no adding to plans, out of my plans and Crews; no message is sent", async () => {
     const h = await b17Harness();
     render(h.wrap(<UserProfile userId={FRIEND} />));
     await screen.findByTestId("follow");
     press(screen.getByLabelText("More"));
     press(await screen.findByTestId("user-block"));
-    expect(await screen.findByText(/You won't see each other's Takes, comments or profile, and you can't add each other to plans\. We don't tell them\./)).toBeTruthy();
+    expect(await screen.findByText(/You won't see each other's Takes, comments or profile, and you can't add each other to plans\. We take them out of plans and Crews you run, and you won't see each other's messages in plans you share\. We don't send them a message, but they may notice\./)).toBeTruthy();
     press(await screen.findByTestId("block-confirm"));
     expect(await screen.findByText(/Blocked\. You won't see each other's Takes, comments or profile/)).toBeTruthy();
     expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(1);

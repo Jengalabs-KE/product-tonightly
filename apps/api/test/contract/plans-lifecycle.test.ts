@@ -367,8 +367,9 @@ describe("re-pick", () => {
 describe("Let Tilly pick (plg3d)", () => {
   /**
    * An organiser (declared 18+, first name Wanjiru) and a friend who follows them (so they can be
-   * invited, not declared 18+), and five made-up places in one area. Each test uses its own area, so
-   * places made by another test are never candidates (the proposal keeps to the chosen area).
+   * invited, not declared 18+), and five made-up places in one area. They are the only live places:
+   * every place left by another test or file (some are inside these areas) is hidden first, so none
+   * is a candidate and none can crowd these five out of the search's first page.
    */
   async function pickWorld(area: string, opts: { adultsOnly?: number } = {}) {
     const org = await signIn(env);
@@ -376,6 +377,7 @@ describe("Let Tilly pick (plg3d)", () => {
     await friend.client.call("follow", { params: { userId: org.userId } });
     await env.admin.sql`update public.users set first_name = 'Wanjiru', declared_18_plus = true where id = ${org.userId}`;
     const [a] = await env.admin.sql<{ id: string }[]>`select id from public.areas where name = ${area} limit 1`;
+    await env.admin.sql`update public.places set listing_status = 'hidden' where listing_status = 'live'`;
     const places = await seedTagged(env, { area, tag: `pick-${area.toLowerCase()}`, category: "food", n: 5 });
     const adults = places.slice(0, opts.adultsOnly ?? 0);
     if (adults.length) {

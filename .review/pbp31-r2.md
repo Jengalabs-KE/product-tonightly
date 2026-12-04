@@ -86,4 +86,15 @@ committed).
 
 ## Tests run
 
-(pending)
+- `timeout 900 uv run --directory services/discovery pytest tests/test_night_batch.py tests/test_schedule.py tests/test_extract_local.py`:
+  `186 passed, 10 skipped in 5.26s` (the same count as the fix hand-over).
+- Not run (skipped, no database in this session; they need `DISCOVERY_TEST_DATABASE_URL`, i.e. Postgres):
+  `tests/test_schedule.py` tests at lines 89, 121, 130, 140, 152, 172, 192, 209 and 226, and
+  `tests/test_extract_local.py:1153`.
+- Throwaway probes (outside the repo, not committed): 11 passed for findings 1 and 2 and the page-limit sweep; 4 passed
+  showing the fix's new tests fail with the fix switched off (`tick_wait` forced to 0; `since` dropped).
+- Not run: the full discovery suite (the brief says only the diff's tests and neighbours); no lint or typecheck (the
+  package has none set up).
+
+Tests: pass
+Verdict: fix needed

@@ -66,7 +66,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
           <div className="panel">
             <h3>Listings this covers</h3>
             <form className="inline-form" style={{ marginBottom: 8 }}>
-              <div className="field">
+              <div className="admin-field">
                 <input name="q" defaultValue={q ?? ""} placeholder="Find a place or event by name" aria-label="Find a listing" />
               </div>
               <button type="submit">Find</button>
@@ -91,7 +91,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
                 <h3>Act</h3>
                 <p className="small muted">Hide takes it out of feeds, search, Ask and share pages at once. Remove is final. Add &ldquo;never read me&rdquo; to stop future reads.</p>
                 <ActionForm action="takedown.act" fixed={{ requestId: id }} submit="Do it" testId="takedown-act">
-                  <div className="field">
+                  <div className="admin-field">
                     <label htmlFor="ta-action">Action</label>
                     <select id="ta-action" name="action" defaultValue={t.state === "received" ? "hide" : "remove"}>
                       {t.state === "received" || t.state === "escalated" ? <option value="hide">Hide now</option> : null}
@@ -101,15 +101,15 @@ export default async function TakedownPage({ params, searchParams }: { params: P
                       <option value="escalate">Escalate to the founder</option>
                     </select>
                   </div>
-                  <div className="field">
+                  <div className="admin-field">
                     <label htmlFor="ta-reason">Reason (needed to reject or escalate)</label>
                     <input id="ta-reason" name="reason" />
                   </div>
-                  <div className="field">
+                  <div className="admin-field">
                     <label htmlFor="ta-opt">Never read again (optional)</label>
                     <input id="ta-opt" name="optoutPattern" placeholder="domain, handle, venue or link" />
                   </div>
-                  <div className="field">
+                  <div className="admin-field">
                     <label htmlFor="ta-scope">Opt-out scope</label>
                     <select id="ta-scope" name="optoutScope" defaultValue="">
                       <option value="">—</option>

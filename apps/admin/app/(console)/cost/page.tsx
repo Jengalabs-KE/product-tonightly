@@ -49,10 +49,10 @@ export default async function Cost() {
                 {isFounder ? (
                   <td>
                     <ActionForm action="budget.cap" fixed={{ day: today, service: b.service }} submit="Set cap" variant="plain" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="capMicroUsd" data-type="usd" placeholder="New cap in dollars, e.g. 15" aria-label="New cap in dollars" required />
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
                       </div>
                     </ActionForm>

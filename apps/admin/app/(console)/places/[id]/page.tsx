@@ -123,12 +123,12 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
             <p className="small muted">Fill only what is wrong. Saved as our own check, which beats every source except the venue&apos;s own answer.</p>
             <ActionForm action="place.edit" fixed={{ placeId: id }} submit="Save corrections" testId="place-edit">
               {EDIT_FIELDS.map((f) => (
-                <div className="field" key={f.key}>
+                <div className="admin-field" key={f.key}>
                   <label htmlFor={`f-${f.key}`}>{f.label}</label>
                   <input id={`f-${f.key}`} name={`changes.${f.key}`} data-type={f.type} placeholder={f.key === "price_per_head_minor" ? money(p[f.key] as number) : show(p[f.key])} />
                 </div>
               ))}
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="f-reason">Why (optional)</label>
                 <input id="f-reason" name="reason" placeholder="For example: called the venue" />
               </div>
@@ -138,11 +138,11 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Merge a duplicate into this place</h3>
             <ActionForm action="merge.create" fixed={{ kind: "place", keptId: id }} submit="Merge into this one" confirm="Merge the other place into this one? It will be hidden.">
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="m-id">ID of the duplicate</label>
                 <input id="m-id" name="mergedId" required pattern="[0-9a-fA-F-]{36}" />
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <label htmlFor="m-reason">Why</label>
                 <input id="m-reason" name="reason" required minLength={3} />
               </div>
@@ -163,7 +163,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
                   </div>
                   {!m.undone_at ? (
                     <ActionForm action="merge.undo" fixed={{ mergeId: m.id }} submit="Split" variant="danger" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Why split (required)" aria-label="Why split" required minLength={3} />
                       </div>
                     </ActionForm>
@@ -176,14 +176,14 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           <div className="panel">
             <h3>Listing</h3>
             <ActionForm action="listing.status" fixed={{ table: "places", id }} submit="Change listing" inline>
-              <div className="field">
+              <div className="admin-field">
                 <select name="status" aria-label="Listing" defaultValue={p.listing_status === "live" ? "hidden" : "live"}>
                   <option value="live">Live</option>
                   <option value="hidden">Hidden (page kept, out of feeds and search)</option>
                   <option value="removed">Removed (fake or takedown)</option>
                 </select>
               </div>
-              <div className="field">
+              <div className="admin-field">
                 <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
               </div>
             </ActionForm>

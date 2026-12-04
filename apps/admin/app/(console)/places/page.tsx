@@ -16,11 +16,11 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
       <h1>Places</h1>
       <p className="muted">Find a place to correct a field, see where each value came from, merge two records or split a wrong merge.</p>
       <form className="inline-form" style={{ margin: "12px 0" }}>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="q">Name</label>
           <input id="q" name="q" defaultValue={sp.q ?? ""} placeholder="Type part of the name" autoFocus />
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="listing">Listing</label>
           <select id="listing" name="listing" defaultValue={sp.listing ?? ""}>
             <option value="">Any</option>

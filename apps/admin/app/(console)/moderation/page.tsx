@@ -115,7 +115,7 @@ export default async function Moderation() {
                   <td className="small">{formatTime(r.created_at as string)}</td>
                   <td>
                     <ActionForm action="report.decide" fixed={{ reportId: r.id }} submit="Decide" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <select name="action" aria-label="Action" defaultValue="dismiss">
                           {(ACTIONS[t] ?? ACTIONS.party_details!).map((a) => (
                             <option key={a.value} value={a.value}>
@@ -124,7 +124,7 @@ export default async function Moderation() {
                           ))}
                         </select>
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Reason (required)" aria-label="Reason" required minLength={3} />
                       </div>
                     </ActionForm>
@@ -152,13 +152,13 @@ export default async function Moderation() {
                   <td>Decision: {show(r.decision)}</td>
                   <td>
                     <ActionForm action="report.appeal" fixed={{ reportId: r.id }} submit="Judge" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <select name="outcome" aria-label="Outcome" defaultValue="upheld">
                           <option value="upheld">Uphold the decision</option>
                           <option value="overturned">Overturn (put it back)</option>
                         </select>
                       </div>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="reason" placeholder="Reason (required)" aria-label="Reason" required minLength={3} />
                       </div>
                     </ActionForm>

@@ -41,7 +41,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
         <kbd>h</kbd> hold, <kbd>j</kbd>/<kbd>k</kbd> next and previous.
       </p>
       <form className="inline-form toolbar" style={{ margin: "12px 0" }}>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="kind">Kind</label>
           <select id="kind" name="kind" defaultValue={sp.kind ?? ""}>
             <option value="">All</option>
@@ -51,11 +51,11 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
             <option value="deal">Deals</option>
           </select>
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="category">Category</label>
           <input id="category" name="category" defaultValue={sp.category ?? ""} placeholder="nightlife, food…" />
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="reason">Reason</label>
           <select id="reason" name="reason" defaultValue={sp.reason ?? ""}>
             <option value="">All</option>
@@ -66,7 +66,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
             ))}
           </select>
         </div>
-        <div className="field check">
+        <div className="admin-field check">
           <input id="mine" type="checkbox" name="mine" value="1" defaultChecked={sp.mine === "1"} />
           <label htmlFor="mine">Mine</label>
         </div>
@@ -142,7 +142,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
                   <div className="row">
                     <ActionForm action="queue.spotCheck" fixed={{ checkId: s.id, correct: true }} submit="Correct" variant="plain" />
                     <ActionForm action="queue.spotCheck" fixed={{ checkId: s.id, correct: false }} submit="Wrong" variant="danger" inline>
-                      <div className="field">
+                      <div className="admin-field">
                         <input name="errorType" placeholder="What was wrong" aria-label="What was wrong" required />
                       </div>
                     </ActionForm>

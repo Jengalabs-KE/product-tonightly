@@ -7,7 +7,7 @@ export function TwoFactorForm() {
   const [state, act, pending] = useActionState<FormState, FormData>(verifySecondFactor, {});
   return (
     <form action={act} className="panel stack">
-      <div className="field">
+      <div className="admin-field">
         <label htmlFor="code">Authenticator code</label>
         <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus />
       </div>

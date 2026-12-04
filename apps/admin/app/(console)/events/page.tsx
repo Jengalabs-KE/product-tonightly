@@ -20,11 +20,11 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
       </div>
       <p className="muted">Upcoming first. An event in the next 3 days that nobody re-checked for 48 hours is marked.</p>
       <form className="inline-form" style={{ margin: "12px 0" }}>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="q">Title</label>
           <input id="q" name="q" defaultValue={sp.q ?? ""} />
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="status">Status</label>
           <select id="status" name="status" defaultValue={sp.status ?? ""}>
             <option value="">Any</option>
@@ -33,7 +33,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
             ))}
           </select>
         </div>
-        <div className="field">
+        <div className="admin-field">
           <label htmlFor="listing">Listing</label>
           <select id="listing" name="listing" defaultValue={sp.listing ?? ""}>
             <option value="">Any</option>
@@ -43,7 +43,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
             <option value="removed">Removed</option>
           </select>
         </div>
-        <div className="field check">
+        <div className="admin-field check">
           <input id="past" type="checkbox" name="past" value="1" defaultChecked={sp.past === "1"} />
           <label htmlFor="past">Past</label>
         </div>

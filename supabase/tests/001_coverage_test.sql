@@ -232,6 +232,10 @@ select ok(not has_function_privilege('authenticated', 'private.activity_takedown
           and not has_function_privilege('authenticated', 'ranking.refresh_activities(uuid[])', 'EXECUTE')
           and has_function_privilege('service_role', 'private.activity_takedown(text, text, uuid)', 'EXECUTE'),
   'activity takedown and purge functions are for the service key only');
+select ok(not has_function_privilege('service_role', 'private.admin_remove_activity(uuid, text)', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.admin_remove_activity(uuid, text)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.admin_remove_activity(uuid, text)', 'EXECUTE'),
+  'the service key cannot call the admin_ remove function directly (it uses activity_takedown)');
 
 select * from finish();
 rollback;

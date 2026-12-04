@@ -1,6 +1,6 @@
 # Reviewer login: how an app store reviewer signs in
 
-Apple and Google reviewers must be able to sign in to Plansy from anywhere. They cannot receive a Kenyan SMS. So the API has one fixed phone number with one fixed code, for them only. This page says how to switch it on, fill the demo account, hand the details to the stores, and switch it off.
+Apple and Google reviewers must be able to sign in to Plansy from anywhere. They cannot receive a Kenyan SMS. So the API has one fixed phone number with one fixed code, for them only. This page says how to switch it on, fill the demo account (on staging, never on production), hand the details to the stores, and switch it off.
 
 It is off unless you set two settings. Nothing here has been run on staging or production yet. Every step that changes a live system waits for Nilay's yes.
 
@@ -25,22 +25,46 @@ It is off unless you set two settings. Nothing here has been run on staging or p
 ## Switch it on
 
 1. Nilay chooses the number and the code. The number is `+254 000` followed by six digits he picks. The code is six random digits, not a run or a repeat. Write neither in git, in a chat, or in this page.
-2. Put both in the host's secret store as `REVIEWER_LOGIN_PHONE` and `REVIEWER_LOGIN_CODE`. The names are listed (with nothing after them) in `apps/api/.env.example`.
+2. Put both in the host's secret store as `REVIEWER_LOGIN_PHONE` and `REVIEWER_LOGIN_CODE`. The names are listed (with nothing after them) in `apps/api/.env.example` and `infra/staging/staging.env.example`.
 3. Restart the API. If it does not start, read the message: it says which setting is wrong.
-4. Fill the demo account (next section).
+4. Fill the demo account on staging (next section).
 5. Sign in once yourself with the number and code, and look at the crew, the plans and Saved.
 
 To switch it off, empty both settings and restart the API. The account stays; it just has no way in. To change the number or code, set new values and restart. The old values stop working at once.
 
 ## Fill the demo account
 
-Run this from the repo folder, with the same settings the API runs with and the database address:
+**Decision (Nilay, 4 December 2026): the demo data goes on staging and test databases only. Never on production.** The seed script refuses to run anywhere else. It checks the real name of the database it is connected to, not the address, and writes nothing if the check fails. `--confirm` does not override a refusal.
+
+| Where | `TONIGHTLY_ENV` | Database | `--confirm` |
+| --- | --- | --- | --- |
+| Staging (jenga-cloud) | `staging` | `tonightly_staging` | Required |
+| Tests | `test` | a name ending in `_test` | Not needed |
+
+Everything else is refused: `production`, `TONIGHTLY_ENV` unset, `local`, any other value, an env that does not match the database, and the shared `postgres` database. `TONIGHTLY_ENV` no longer defaults to `local` for this script, and `DATABASE_URL` has no default either.
+
+### Run it on staging (on jenga-cloud, after Nilay's yes)
+
+The staging database has no address outside the server's Docker network, so run the seed inside the API image, which is on that network and already holds `DATABASE_URL`, `TONIGHTLY_ENV=staging` and the two reviewer settings (all read from `infra/staging/.env.staging`). From the repo folder on the server:
 
 ```bash
-pnpm --filter @tonightly/api exec tsx scripts/seed-reviewer.ts
+docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging \
+  run --rm --no-deps -w /repo/apps/api api ./node_modules/.bin/tsx scripts/seed-reviewer.ts --confirm
 ```
 
-On staging or production the script stops and asks for `--confirm`. Add it only when Nilay has said yes to writing demo data there.
+This has not been run yet. It assumes the API image from `deploy.sh deploy` exists and still carries `tsx` (the image installs dev tools at build time). If `tsx` is missing there, say so and stop; do not work around the guard.
+
+Set `REVIEWER_LOGIN_PHONE` and `REVIEWER_LOGIN_CODE` in `infra/staging/.env.staging` first. The compose file passes them to the API by name. Restart the API after you change them.
+
+### Run it against a test database
+
+```bash
+TONIGHTLY_ENV=test DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test \
+REVIEWER_LOGIN_PHONE=+254000999001 REVIEWER_LOGIN_CODE=<six random digits> \
+  pnpm --filter @tonightly/api exec tsx scripts/seed-reviewer.ts
+```
+
+Build the database first with `bash apps/api/scripts/test-db.sh`. Use made-up values only.
 
 - **Safe to run twice.** Every row has a fixed ID, so a second run finds the same rows and puts them back as they were, with the dates moved to this week.
 - **Use it to reset the demo** after a reviewer has played with it.
@@ -48,24 +72,25 @@ On staging or production the script stops and asks for `--confirm`. Add it only 
 - **It writes nothing if something is wrong.** It runs as one transaction. It refuses if the account holds a staff or venue role.
 - **It holds no real name or number.** The five friends are made-up first names with `demo_` handles and no phone or email. The places are called "Demo ...". The reviewer's number comes from the settings, never from the script.
 
-## Decide before you seed production
+## Why staging, and what follows from it
 
-The reviewers test the same build that real users get, so it normally talks to production. Seeding production has two side effects you should know about:
+The demo places, plans and reviews are made up. On production they would show in search and feeds for every real user in Nairobi, and the next seed run would put them back after any clean-up. So the demo lives on staging only.
 
-- The eight "Demo ..." places are live in Nairobi like any place. Real users can find them in search and feeds. Hide them after the stores approve the app, or whenever Nilay says:
+That has a cost: **the demo account is seen only by someone using a build that points at staging.** Store reviewers normally test the same build real users get, which points at production. So:
 
-  ```sql
-  update public.places set listing_status = 'hidden' where source_ids ? 'seed';
-  ```
+- The store review notes, and the build the reviewers test, must point at staging. If they point at production, the reviewer signs in and sees an empty app.
+- The fixed number and code must also be set on the staging API (above). On production they are not needed for the demo.
 
-  Running the seed again makes them live again.
-- The reviewer is a real member of the production app. Reviews they write are public by default. A moderator can remove them.
+### Still open (nobody has done these)
 
-If Nilay would rather keep demo data out of production, the stores can be pointed at staging instead. That is his decision.
+- A public link for staging that reviewers can reach. Today staging answers on `127.0.0.1` of the server only; the optional public tunnel link is off and changes on every restart (`docs/ops/STAGING.md`, step 7). Needs Nilay's yes.
+- A reviewer build setting that points the app at the staging API, and the store review notes saying how to use it.
+- Sign-in on staging itself: `STAGING.md` says sign-in does not work there yet. Check the fixed-number login works on `TONIGHTLY_ENV=staging` before sending anything to the stores.
+- Run the seed on staging once all of the above is decided.
 
 ## What to write in the store review notes
 
-Put this in App Store Connect (App Review Information, Sign-in required) and Google Play Console (App access). Fill in the two values there, not in git.
+The reviewers must be using a build that points at staging (see above). Put this in App Store Connect (App Review Information, Sign-in required) and Google Play Console (App access). Fill in the two values there, not in git.
 
 > Sign in with a phone number. Enter the number below, tap Send code, then enter the code below. No text message is sent for this number.
 >

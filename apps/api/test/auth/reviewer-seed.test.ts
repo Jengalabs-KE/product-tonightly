@@ -127,7 +127,7 @@ describe("the seed holds no real name or number", () => {
   });
 
   it("stores no phone and no email for any made-up person, and a number only for the reviewer", async () => {
-    await seedReviewer(env.admin, { phone: PHONE });
+    await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const crew = await env.admin.sql<{ handle: string; phoneHash: string | null; phoneEnc: Buffer | null; email: string | null }[]>`
       select handle, phone_hash, phone_enc, email from public.users where handle like 'demo\\_%'`;
     expect(crew).toHaveLength(SEED_CREW.length);
@@ -146,7 +146,7 @@ describe("the seed holds no real name or number", () => {
 
 describe("the seed runs twice cleanly", () => {
   it("makes the world once, and the second run changes no count", async () => {
-    const first = await seedReviewer(env.admin, { phone: PHONE });
+    const first = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const afterFirst = await counts();
     // (The connection turns column names into camelCase.)
     expect(afterFirst).toEqual({
@@ -166,7 +166,7 @@ describe("the seed runs twice cleanly", () => {
     });
 
     const [authBefore] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from auth.users`;
-    const second = await seedReviewer(env.admin, { phone: PHONE });
+    const second = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     expect(second.createdReviewerAccount).toBe(false);
     expect(second.reviewerId).toBe(first.reviewerId);
     expect(await counts()).toEqual(afterFirst);
@@ -175,7 +175,7 @@ describe("the seed runs twice cleanly", () => {
 
     // A third run, a week later, still finds the same rows and moves the dates on.
     const week = new Date(Date.now() + 7 * 86_400_000);
-    const third = await seedReviewer(env.admin, { phone: PHONE, now: week });
+    const third = await seedReviewer(env.admin, { phone: PHONE, env: "test", now: week });
     expect(third.reviewerId).toBe(first.reviewerId);
     expect(await counts()).toEqual(afterFirst);
     const [plan] = await env.admin.sql<{ planDate: string }[]>`
@@ -184,7 +184,7 @@ describe("the seed runs twice cleanly", () => {
   });
 
   it("puts the demo back as it was after a reviewer has played with it", async () => {
-    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE });
+    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const planId = seedId("plan:friday-dinner");
     const reviewerVote = await env.admin.sql<{ value: string }[]>`
       select v.value from public.votes v join public.pitches p on p.id = v.pitch_id
@@ -195,7 +195,7 @@ describe("the seed runs twice cleanly", () => {
     await env.admin.sql`update public.plans set title = 'Renamed by a reviewer', status = 'cancelled' where id = ${planId}`;
     await env.admin.sql`delete from public.takes where id = ${seedId("take:brunch-amara")}`;
     await env.admin.sql`update public.votes set value = 'pass' where plan_id = ${planId} and user_id = ${seedId("user:zuri")}`;
-    await seedReviewer(env.admin, { phone: PHONE });
+    await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const [p] = await env.admin.sql<{ title: string; status: string }[]>`select title, status from public.plans where id = ${planId}`;
     expect(p).toEqual({ title: "Friday dinner (demo)", status: "voting" });
     const [t] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.takes where id = ${seedId("take:brunch-amara")}`;
@@ -209,7 +209,7 @@ describe("the seed runs twice cleanly", () => {
   it("leaves other people's rows alone", async () => {
     const [stranger] = await seedPlaces(env, 1);
     const [u] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users where handle is null`;
-    await seedReviewer(env.admin, { phone: PHONE });
+    await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const [s] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.places where id = ${stranger!}`;
     expect(s!.n).toBe(1);
     const [u2] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users where handle is null`;
@@ -217,23 +217,23 @@ describe("the seed runs twice cleanly", () => {
   });
 
   it("makes the reviewer account when it does not exist yet, and finds it by number when it does", async () => {
-    await seedReviewer(env.admin, { phone: PHONE }); // the first number takes the reviewer handle
+    await seedReviewer(env.admin, { phone: PHONE, env: "test" }); // the first number takes the reviewer handle
     const fresh = FRESH_PHONE;
     const before = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users where phone_hash = private.phone_hash(${fresh})`;
     expect(before[0]!.n).toBe(0);
-    const r = await seedReviewer(env.admin, { phone: fresh });
+    const r = await seedReviewer(env.admin, { phone: fresh, env: "test" });
     expect(r.createdReviewerAccount).toBe(true);
     // The first number keeps the reviewer handle; the new one is made without it rather than failing.
     const [u] = await env.admin.sql<{ handle: string | null; firstName: string }[]>`select handle, first_name from public.users where id = ${r.reviewerId}`;
     expect(u!.firstName).toBe("Reviewer");
     expect(u!.handle).toBeNull();
-    expect((await seedReviewer(env.admin, { phone: fresh })).createdReviewerAccount).toBe(false);
+    expect((await seedReviewer(env.admin, { phone: fresh, env: "test" })).createdReviewerAccount).toBe(false);
   });
 });
 
 describe("the reviewer account holds no staff or venue role", () => {
   it("has none after the seed, and none after signing in with the fixed code", async () => {
-    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE });
+    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     expect(await reviewerRoles(reviewerId)).toEqual({ staff: 0, venue: 0, claims: 0, claimed: 0 });
     await env.admin.sql`delete from public.rate_limits`;
     const c = caller(env);
@@ -247,7 +247,7 @@ describe("the reviewer account holds no staff or venue role", () => {
   });
 
   it("shows a lived-in app to the reviewer: the crew, the plans and the friends' Takes", async () => {
-    await seedReviewer(env.admin, { phone: PHONE });
+    await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     await env.admin.sql`delete from public.rate_limits`;
     const c = caller(env);
     await c.client.call("otpStart", { body: { phone: PHONE } });
@@ -274,12 +274,12 @@ describe("the reviewer account holds no staff or venue role", () => {
   });
 
   it("refuses to seed an account that holds a staff role, and writes nothing", async () => {
-    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE });
+    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const [before] = await env.admin.sql<{ t: string }[]>`select updated_at::text as t from public.crews where name = ${SEED_CREW_NAME}`;
     const counted = await counts();
     await env.admin.sql`insert into public.staff_roles (user_id, role) values (${reviewerId}, 'curator')`;
     try {
-      await expect(seedReviewer(env.admin, { phone: PHONE })).rejects.toThrow(/holds a staff or venue role/);
+      await expect(seedReviewer(env.admin, { phone: PHONE, env: "test" })).rejects.toThrow(/holds a staff or venue role/);
     } finally {
       await env.admin.sql`delete from public.staff_roles where user_id = ${reviewerId}`;
     }
@@ -289,7 +289,7 @@ describe("the reviewer account holds no staff or venue role", () => {
   });
 
   it("refuses to seed an account that holds a venue role, claim or claimed place", async () => {
-    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE });
+    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     const [placeId, otherId] = await seedPlaces(env, 2);
     const grants: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
       [
@@ -311,7 +311,7 @@ describe("the reviewer account holds no staff or venue role", () => {
     for (const [name, add, remove] of grants) {
       await add();
       try {
-        await expect(seedReviewer(env.admin, { phone: PHONE }), name).rejects.toThrow(/holds a staff or venue role/);
+        await expect(seedReviewer(env.admin, { phone: PHONE, env: "test" }), name).rejects.toThrow(/holds a staff or venue role/);
       } finally {
         await remove();
       }
@@ -320,13 +320,40 @@ describe("the reviewer account holds no staff or venue role", () => {
   });
 
   it("refuses an account that is being deleted", async () => {
-    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE });
+    const { reviewerId } = await seedReviewer(env.admin, { phone: PHONE, env: "test" });
     await env.admin.sql`update public.users set status = 'deletion_pending' where id = ${reviewerId}`;
     try {
-      await expect(seedReviewer(env.admin, { phone: PHONE })).rejects.toThrow(/deletion_pending/);
+      await expect(seedReviewer(env.admin, { phone: PHONE, env: "test" })).rejects.toThrow(/deletion_pending/);
     } finally {
       await env.admin.sql`update public.users set status = 'active' where id = ${reviewerId}`;
     }
-    await expect(seedReviewer(env.admin, { phone: PHONE })).resolves.toMatchObject({ reviewerId });
+    await expect(seedReviewer(env.admin, { phone: PHONE, env: "test" })).resolves.toMatchObject({ reviewerId });
+  });
+});
+
+describe("the guard sits on the write path", () => {
+  it("writes nothing when called directly in a refused case, with or without confirm", async () => {
+    await resetDemoWorld();
+    const before = await counts();
+    const usersBefore = (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users`)[0]!.n;
+    // The connected database is the test one, so these are env and database mismatches or unsafe envs.
+    const refused: Array<string | undefined> = ["production", undefined, "local", "dev", "staging"];
+    for (const e of refused) {
+      for (const confirm of [false, true]) {
+        await expect(seedReviewer(env.admin, { phone: PHONE, env: e, confirm }), `${e} ${confirm}`).rejects.toThrow(/refused/);
+      }
+    }
+    expect(await counts()).toEqual(before);
+    const usersAfter = (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.users`)[0]!.n;
+    expect(usersAfter).toBe(usersBefore);
+    const reviewerRows = (await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.users where phone_hash = private.phone_hash(${PHONE})`)[0]!.n;
+    expect(reviewerRows).toBe(0);
+  });
+
+  it("allows the test env on this _test database, with or without confirm", async () => {
+    await resetDemoWorld();
+    await expect(seedReviewer(env.admin, { phone: PHONE, env: "test", confirm: true })).resolves.toMatchObject({ places: SEED_PLACES.length });
+    await expect(seedReviewer(env.admin, { phone: PHONE, env: "test" })).resolves.toMatchObject({ places: SEED_PLACES.length });
   });
 });

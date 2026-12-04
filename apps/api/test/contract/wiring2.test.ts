@@ -255,6 +255,65 @@ describe("Square up", () => {
     const open = await planWith(a, [b], "voting");
     await expectApiError(a.client.call("createSquareUp", { params: { planId: open }, body }), 409);
   });
+
+  const rowOf = async () => {
+    const [r] = await env.admin.sql<{ id: string; status: string; n: string | null }[]>`
+      select id, status, pay_to_number as n from public.square_ups where plan_id = ${planId} order by created_at desc limit 1`;
+    return r!;
+  };
+
+  it("collector leaves: the Square up is cancelled, the number cleared, and members see none", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    await env.admin.sql`delete from public.plan_members where plan_id = ${planId} and user_id = ${b.userId}`;
+    const r = await rowOf();
+    expect(r.status).toBe("cancelled");
+    expect(r.n).toBeNull();
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+  });
+
+  it("collector removed by the organiser: the same", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    await a.client.call("removeMember", { params: { planId, userId: b.userId } });
+    const r = await rowOf();
+    expect(r.status).toBe("cancelled");
+    expect(r.n).toBeNull();
+    expect((await c.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+  });
+
+  it("collector deletes account: number null, row cancelled, getSquareUp answers 200", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    await env.admin.sql`select private.delete_account(${b.userId}::uuid, true)`;
+    const r = await rowOf();
+    expect(r.status).toBe("cancelled");
+    expect(r.n).toBeNull();
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+  });
+
+  it("deleted collector, settled: getSquareUp answers 200 with null, not 500", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId]) });
+    await a.client.call("squareUpShare", { params: { planId, userId: a.userId }, body: { action: "mark_paid" } });
+    await b.client.call("squareUpShare", { params: { planId, userId: a.userId }, body: { action: "confirm" } });
+    expect((await rowOf()).status).toBe("settled");
+    await env.admin.sql`select private.delete_account(${b.userId}::uuid, true)`;
+    expect((await rowOf()).status).toBe("settled");
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+  });
+
+  it("new Square up after the collector leaves", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    await env.admin.sql`delete from public.plan_members where plan_id = ${planId} and user_id = ${b.userId}`;
+    const r = await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, c.userId]) });
+    expect(r.squareUp!.collectorId).toBe(a.userId);
+    expect(r.squareUp!.status).toBe("open");
+  });
+
+  it("payer leaves: the Square up stays open and the number stays", async () => {
+    await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId, c.userId]) });
+    await env.admin.sql`delete from public.plan_members where plan_id = ${planId} and user_id = ${c.userId}`;
+    const r = await rowOf();
+    expect(r.status).toBe("open");
+    expect(r.n).toBe(NUMBER);
+  });
 });
 
 // Upload links and the private buckets ---------------------------------------------------------------

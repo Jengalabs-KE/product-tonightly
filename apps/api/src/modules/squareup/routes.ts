@@ -11,7 +11,9 @@
  *   someone off or sends a reminder (two at most per person);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
- *   once it is settled or dropped.
+ *   once it is settled or dropped;
+ * - a Square up is dropped when its collector leaves the Plan, is removed or deletes their account (database
+ *   triggers, migration plpayfx_01); a settled one whose collector is gone is not shown.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -60,7 +62,7 @@ interface ShareRow {
 async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
   const [r] = await tx<Row[]>`
     select id, plan_id, created_by, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
-      from public.square_ups where plan_id = ${planId} and status <> 'cancelled'
+      from public.square_ups where plan_id = ${planId} and status <> 'cancelled' and created_by is not null
      order by (status = 'open') desc, created_at desc limit 1 ${forUpdate ? tx`for update` : tx``}`;
   return r ?? null;
 }

@@ -56,7 +56,17 @@ Notes:
 ## (d) oracle/plg3v2
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 01aeb58b | `VENDOR_DB=tonightly_b27_pdbgate11 bash services/vendor-import/bin/test-db.sh` | pass | built from 48 migrations (this branch adds none) |
+| 01aeb58b | `... test-db.sh pgtap` (all 23 files) | pass | 2,735 ok, 0 not ok, 0 errors |
+| 01aeb58b | `TEST_DB_NAME=pdbgate11_api bash apps/api/scripts/test-db.sh` | pass | built from 48 migrations |
+| 01aeb58b | `TEST_DB_REUSE=1 ... npx vitest run` in `apps/api` (after `turbo run build --filter=@tonightly/api^...`) | fail | 30 files: 29 passed, 1 failed; 340 tests: 337 passed, 3 failed |
+
 Notes:
+- API: the same 3 `test/contract/linkouts.test.ts` per-IP failures as (c), with the same numbers (7 vs 6, 21 vs 30,
+  21 vs 25). This branch changes the plan card (`plans/card.ts`, `loop.ts`, `read.ts`, `contracts/plans.ts`), not
+  link-outs. Base comparison: see "Main comparison" below.
+- The branch's new `test/contract/plans-card.test.ts` also ran alone (`... npx vitest run --reporter=verbose
+  test/contract/plans-card.test.ts`): pass, 13 of 13.
 
 ## (e) oracle/plg3d
 | commit SHA | command | pass/fail | counts |

@@ -252,6 +252,52 @@ describe("remove, reset and approve", () => {
     expect(r.result.winningPitchId).toBe(pitchIds[1]);
   });
 
+  it("unticking 'they know' undoes a claim: the token dies, what the claimant said goes, the chip stays", async () => {
+    const { org, plan, code, pitchIds } = await newPlan();
+    const { guests } = await org.client.call("addNamedGuest", { params: { planId: plan.id }, body: { firstName: "Baraka", theyKnow: true } });
+    const chipId = guests.find((g) => g.kind === "named")!.guestId;
+    const claimed = await caller(env).client.call("claimGuestName", { params: { linkCode: code }, body: { chipId } });
+    const who = caller(env, { headers: { "x-guest-token": claimed.token } });
+    await who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitchIds[0]!, value: "in" } });
+    expect((await org.client.call("listPlanGuests", { params: { planId: plan.id } })).guests.find((g) => g.guestId === chipId)).toMatchObject({ claimed: true, theyKnow: true });
+    const after = await org.client.call("setGuestTheyKnow", { params: { planId: plan.id, guestId: chipId }, body: { theyKnow: false } });
+    expect(after.guests.find((g) => g.guestId === chipId)).toMatchObject({ claimed: false, theyKnow: false, state: "in" });
+    expect((await who.raw("GET", `/guest/plans/${code}`)).status).toBe(401);
+    const [row] = await env.admin.sql<{ tokenHash: string | null; n: number }[]>`
+      select g.token_hash, (select count(*) from public.votes where guest_id = g.id)::int as n
+        from public.plan_guests g where g.id = ${chipId}`;
+    expect(row).toEqual({ tokenHash: null, n: 0 });
+  });
+
+  it("a name chip can be claimed on a locked plan (late claim)", async () => {
+    const { org, plan, code, pitchIds } = await newPlan();
+    const { guests } = await org.client.call("addNamedGuest", { params: { planId: plan.id }, body: { firstName: "Baraka", theyKnow: true } });
+    const chipId = guests.find((g) => g.kind === "named")!.guestId;
+    await lockIt(plan.id, pitchIds[0]!);
+    const claimed = await caller(env).client.call("claimGuestName", { params: { linkCode: code }, body: { chipId } });
+    expect(claimed.card.you).toMatchObject({ firstName: "Baraka", state: "in" });
+    const card2 = await card(caller(env, { headers: { "x-guest-token": claimed.token } }), code);
+    expect(card2.you!.firstName).toBe("Baraka");
+    expect((await org.client.call("listPlanGuests", { params: { planId: plan.id } })).guests.find((g) => g.guestId === chipId)!.claimed).toBe(true);
+  });
+
+  it("a guest id from another plan gives 404 on each organiser route", async () => {
+    const mine = await newPlan();
+    const other = await newPlan();
+    const { guests } = await other.org.client.call("addNamedGuest", { params: { planId: other.plan.id }, body: { firstName: "Baraka", theyKnow: true } });
+    const foreign = guests[0]!.guestId;
+    const base = `/plans/${mine.plan.id}/guests/${foreign}`;
+    const calls: [string, string, object?][] = [
+      ["PUT", `${base}/they-know`, { theyKnow: false }],
+      ["DELETE", `${base}/claim`],
+      ["POST", `${base}/approve`],
+      ["DELETE", base],
+    ];
+    for (const [method, path, body] of calls) expect((await mine.org.raw(method, path, body)).status, `${method} ${path}`).toBe(404);
+    // The other plan's guest is untouched.
+    expect((await other.org.client.call("listPlanGuests", { params: { planId: other.plan.id } })).guests).toEqual(guests);
+  });
+
   it("an approved guest then counts", async () => {
     const { org, plan, code } = await newPlan();
     await join(code, "Held");

@@ -159,21 +159,31 @@ export function spokenLine(parts: ReadonlyArray<string | null | undefined | fals
 
 /* ---------------- the why-line and the sheets' reasons ---------------- */
 
-/** The reason codes anyone may see on a trending or good-for screen (doc 21, part 4: "Personal?" is No). */
+/** The reason codes anyone may see on a card, a row or a sheet (doc 21, part 4: "Personal?" is No). */
 export const TREND_PUBLIC_CODES: ReadonlySet<string> = new Set([
   "trend.on_list", "trend.booked_out", "trend.sold_out_last", "trend.booked", "trend.going", "trend.saved", "trend.social", "trend.press", "trend.rising",
-  "goodfor.tag", "goodfor.may_suit", "goodfor.venue_says",
+  "goodfor.tag",
 ]);
+
+/**
+ * Reasons that belong on an item's own page only (doc 21, part 4): "May suit {tag}" and "The venue says: {fact}".
+ * They are never a card reason, a row reason or a line of these sheets, whoever is looking.
+ */
+export const PAGE_ONLY_CODES: ReadonlySet<string> = new Set(["goodfor.may_suit", "goodfor.venue_says"]);
+
+const codeOf = (r: ExploreReason) => (typeof r.code === "string" ? r.code.trim().toLowerCase() : "");
 
 export type ReasonAudience = { shared?: boolean; personalised?: boolean; locationOn?: boolean };
 
 /**
- * May this reason be drawn for this audience? The trend and good-for codes are public. Every other code follows
- * shownReasons() (explore/model.ts), which fails closed: friends, taste, distance and any unknown code need a
- * screen that is not shared and personalisation on. A reason flagged personal or sensitive never gets the public pass.
+ * May this reason be drawn for this audience? The trend codes and "Good for {tag}" are public. Page-only codes are
+ * never drawn here. Every other code follows shownReasons() (explore/model.ts), which fails closed: friends, taste,
+ * distance and any unknown code need a screen that is not shared and personalisation on. A reason flagged personal
+ * or sensitive never gets the public pass.
  */
 function reasonAllowed(r: ExploreReason, audience: ReasonAudience): boolean {
   if (!r || typeof r.text !== "string" || r.text.trim() === "" || r.sensitive) return false;
+  if (PAGE_ONLY_CODES.has(codeOf(r))) return false;
   if (!r.personal && typeof r.code === "string" && TREND_PUBLIC_CODES.has(r.code)) return true;
   return shownReasons([r], audience).length === 1;
 }
@@ -189,20 +199,32 @@ function saysThePill(r: ExploreReason, pill: OnePill | null | undefined): boolea
   return r.text.trim().toLowerCase() === pill.text.trim().toLowerCase();
 }
 
-/** A card marked with a warning shows no trend, good-for or buzz reason (doc 21, part 4: "Warnings win"). */
-const isTrendFamily = (r: ExploreReason) => typeof r.code === "string" && (r.code.startsWith("trend.") || r.code.startsWith("goodfor.") || r.code === "buzz.label");
+/**
+ * Does this warning switch off the trend, good-for and buzz reasons? Sold out, Cancelled and Not re-checked yet do
+ * (doc 21, part 4: "Warnings win"; the same three as buzzAllowedWith() in ranking). "Hours may be out of date" is a
+ * pill but does not. A warning this build has no words for counts as one that does: it fails closed.
+ */
+export function warnsOffReasons(warning: unknown): boolean {
+  return !!warning && warning !== "hours-stale";
+}
+
+const isTrendFamily = (r: ExploreReason) => {
+  const code = codeOf(r);
+  return code.startsWith("trend.") || code.startsWith("goodfor.") || code === "buzz.label";
+};
 
 /**
  * The why-line: at most MAX_CARD_REASONS reasons, in the order given. Drops a reason the audience may not see,
  * the reason the pill already says, and, on a warned card, every trend, good-for and buzz reason.
+ * `trendTab` is for a row of the Trending tab, where the list already says "Trending {window}": `trend.on_list` is not used.
  */
 export function lineReasons(
   reasons: readonly ExploreReason[] | undefined,
-  opts: ReasonAudience & { warned?: boolean; pill?: OnePill | null } = {},
+  opts: ReasonAudience & { warned?: boolean; pill?: OnePill | null; trendTab?: boolean } = {},
 ): ExploreReason[] {
-  const { warned, pill, ...audience } = opts;
+  const { warned, pill, trendTab, ...audience } = opts;
   return (reasons ?? [])
-    .filter((r) => reasonAllowed(r, audience) && !(warned && isTrendFamily(r)) && !saysThePill(r, pill))
+    .filter((r) => reasonAllowed(r, audience) && !(warned && isTrendFamily(r)) && !(trendTab && codeOf(r) === "trend.on_list") && !saysThePill(r, pill))
     .slice(0, MAX_CARD_REASONS);
 }
 

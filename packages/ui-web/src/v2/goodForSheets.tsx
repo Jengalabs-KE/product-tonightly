@@ -93,7 +93,7 @@ export function GoodForPicker({ open, onClose, value, onChange, includeLikely, o
           </ChipRow>
         </div>
         <div className="gp-pad">
-          <Switch label="Include likely" description="Also show places we think may suit. We haven't confirmed these yet." checked={includeLikely} onChange={onIncludeLikely} testID="gf-include-likely" />
+          <Switch label="Include likely" description="Also show ones we think may suit. We haven't confirmed these yet." checked={includeLikely} onChange={onIncludeLikely} testID="gf-include-likely" />
         </div>
         <div className="gp-pad" aria-live="polite" data-testid="gf-count">
           {countError ? (

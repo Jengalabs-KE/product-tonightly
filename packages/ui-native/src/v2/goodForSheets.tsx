@@ -104,7 +104,7 @@ export function GoodForPicker({ open, onClose, value, onChange, includeLikely, o
           </ChipRow>
         </View>
         <View style={pad}>
-          <Switch label="Include likely" description="Also show places we think may suit. We haven't confirmed these yet." checked={includeLikely} onChange={onIncludeLikely} testID="gf-include-likely" />
+          <Switch label="Include likely" description="Also show ones we think may suit. We haven't confirmed these yet." checked={includeLikely} onChange={onIncludeLikely} testID="gf-include-likely" />
         </View>
         <View accessible={false} aria-live="polite" style={[pad, { gap: 8 }]} testID="gf-count">
           {countError ? (

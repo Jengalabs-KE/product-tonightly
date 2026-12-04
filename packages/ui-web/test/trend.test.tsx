@@ -3,9 +3,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import * as v2 from "../src/v2";
 import {
-  GOOD_FOR_MAX, GOOD_FOR_TAGS, GOOD_FOR_WHY_FOOTER, GoodForPicker, GoodForWhySheet, OnePillTag, TREND_LIST_STATES, TREND_PUBLIC_CODES, TREND_SAMPLE_ROWS, TREND_WHY_FOOTER,
+  GOOD_FOR_MAX, GOOD_FOR_TAGS, GOOD_FOR_WHY_FOOTER, GoodForPicker, GoodForWhySheet, OnePillTag, PAGE_ONLY_CODES, TREND_LIST_STATES, TREND_PUBLIC_CODES, TREND_SAMPLE_ROWS, TREND_WHY_FOOTER,
   TrendLine, TrendList, TrendPill, TrendRow, TrendWhySheet, TrendWindowSwitch, cleanPicks, lineReasons, matchText, onePill, sheetReasons, spokenLine,
-  togglePick, trendOnListText, trendStories, wholeCount,
+  togglePick, trendOnListText, trendStories, warnsOffReasons, wholeCount,
   type ExploreReason, type GoodForTagKey, type OnePillInput, type TrendWindow, type TrendWhyReason,
 } from "../src/v2";
 import { StoryFrame, type Story } from "../src/v2/stories";
@@ -166,6 +166,27 @@ describe("the why-line and the sheets' reasons", () => {
     const rs = [R("trend.booked", "6 crews booked here this week"), R("goodfor.tag", "Good for big groups"), R("buzz.label", "120+ this week"), R("new.this_week", "New this week")];
     expect(lineReasons(rs, { warned: true }).map((r) => r.code)).toEqual(["new.this_week"]);
     expect(lineReasons(rs, {}).map((r) => r.code)).toHaveLength(2);
+  });
+
+  it("only Sold out, Cancelled, Not re-checked yet and a warning with no words switch the reasons off; Hours may be out of date does not", () => {
+    for (const w of ["sold-out", "cancelled", "not-rechecked", "something-new"]) expect(warnsOffReasons(w), w).toBe(true);
+    for (const w of ["hours-stale", undefined, ""]) expect(warnsOffReasons(w), String(w)).toBe(false);
+  });
+
+  it("page-only reasons (May suit, The venue says) are never drawn on a card, a row or a sheet, whoever is looking", () => {
+    const rs = [R("goodfor.may_suit", "May suit date night"), R("goodfor.venue_says", "The venue says: groups up to 20"), R(" GoodFor.May_Suit ", "May suit families"), R("trend.booked", "6 crews booked here this week")];
+    for (const who of [{}, { personalised: true, shared: false }]) {
+      expect(lineReasons(rs, who).map((r) => r.code)).toEqual(["trend.booked"]);
+      expect(sheetReasons(rs, who).map((r) => r.code)).toEqual(["trend.booked"]);
+    }
+    expect([...PAGE_ONLY_CODES].sort()).toEqual(["goodfor.may_suit", "goodfor.venue_says"]);
+    expect([...TREND_PUBLIC_CODES].some((c) => PAGE_ONLY_CODES.has(c))).toBe(false);
+  });
+
+  it("on the Trending tab the row does not use trend.on_list, but a card still may", () => {
+    const rs = [R("trend.on_list", "Trending tonight"), R("trend.booked", "6 crews booked here this week")];
+    expect(lineReasons(rs, { trendTab: true }).map((r) => r.code)).toEqual(["trend.booked"]);
+    expect(lineReasons(rs, {}).map((r) => r.code)).toEqual(["trend.on_list", "trend.booked"]);
   });
 
   it("a sheet lists every allowed reason (no limit of two) and keeps the extra fields", () => {
@@ -508,10 +529,20 @@ describe("the parts", () => {
     expect(document.querySelector(".tr-rank")?.textContent).toBe("");
   });
 
-  it("a row never shows the trend pill, even when a reason says the same", () => {
+  it("a row never shows the trend pill or the trend.on_list reason: the list already says it", () => {
     render(<TrendRow rank={1} title="A" reasons={[R("trend.on_list", "Trending tonight")]} />);
-    expect(screen.getByRole("group").getAttribute("aria-label")).toBe("Number 1. A. Trending tonight.");
+    expect(screen.getByRole("group").getAttribute("aria-label")).toBe("Number 1. A.");
     expect(screen.queryByTestId("trend-row-pill")).toBeNull();
+  });
+
+  it("a row with Hours may be out of date shows that pill and keeps its trend reasons; Sold out drops them", () => {
+    const reasons = [R("trend.booked", "6 crews booked here this week")];
+    const { rerender } = render(<TrendRow rank={1} title="A" warning="hours-stale" reasons={reasons} />);
+    expect(screen.getByTestId("trend-row-pill").textContent).toBe("Hours may be out of date");
+    expect(screen.getByText("6 crews booked here this week")).toBeTruthy();
+    rerender(<TrendRow rank={1} title="A" warning="sold-out" reasons={reasons} />);
+    expect(screen.getByTestId("trend-row-pill").textContent).toBe("Sold out");
+    expect(screen.queryByText("6 crews booked here this week")).toBeNull();
   });
 
   it("the list is told its state; it does not guess it from the number of rows", () => {

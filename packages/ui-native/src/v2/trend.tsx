@@ -8,7 +8,7 @@ import { EmptyState, SectionHeader } from "./structure";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
 import {
-  TREND_WINDOWS, lineReasons, onePill, spokenLine, trendOnListText, trendWindowWords,
+  TREND_WINDOWS, lineReasons, onePill, spokenLine, trendOnListText, trendWindowWords, warnsOffReasons,
   type OnePill, type OnePillSource, type TrendWindow,
 } from "./trendRules";
 
@@ -135,7 +135,7 @@ const PHOTO = 64;
 export function TrendRow({ rank, title, photo, meta, warning, unconfirmed, buzz, goodFor, reasons, shared, personalised, locationOn, onPress, onWhy, testID }: TrendRowProps) {
   const c = useTheme().colors;
   const pill = onePill({ warning, unconfirmed, buzz, goodFor }, { skipTrend: true });
-  const lines = lineReasons(reasons, { shared, personalised, locationOn, warned: !!(warning || unconfirmed), pill });
+  const lines = lineReasons(reasons, { shared, personalised, locationOn, warned: warnsOffReasons(warning), trendTab: true, pill });
   const number = Number.isInteger(rank) && rank >= 1 ? String(rank) : "";
   const label = spokenLine([number ? `Number ${number}` : "", title, meta, pill?.spoken, ...lines.map((r) => r.text)]);
   const body = (

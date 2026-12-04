@@ -39,8 +39,8 @@ export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, t
 export { goodForBuzzStories } from "./goodForBuzzStories";
 // trending and good-for parts (build-plan row pbp54); same names in both kits
 export {
-  GOOD_FOR_MAX, GOOD_FOR_TAGS, GOOD_FOR_WHY_FOOTER, TREND_PUBLIC_CODES, TREND_WHY_FOOTER, TREND_WINDOWS, cleanPicks, countDigits, goodForLabel, lineReasons, matchText,
-  onePill, sheetReasons, spokenLine, togglePick, trendOnListText, trendWindowWords, wholeCount,
+  GOOD_FOR_MAX, GOOD_FOR_TAGS, GOOD_FOR_WHY_FOOTER, PAGE_ONLY_CODES, TREND_PUBLIC_CODES, TREND_WHY_FOOTER, TREND_WINDOWS, cleanPicks, countDigits, goodForLabel, lineReasons, matchText,
+  onePill, sheetReasons, spokenLine, togglePick, trendOnListText, trendWindowWords, warnsOffReasons, wholeCount,
   type GoodForTagKey, type OnePill, type OnePillInput, type OnePillSource, type ReasonAudience, type TrendWindow,
 } from "./trendRules";
 export {

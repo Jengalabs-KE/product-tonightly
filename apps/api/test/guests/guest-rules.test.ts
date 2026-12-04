@@ -268,7 +268,7 @@ describe("decided plans", () => {
     expect(await guestVotes(plan.id)).toBe(1);
     // A late join, out (clears the pick) and a name are taken, as for members.
     const late = await caller(env).raw("POST", `${base}/join`, { firstName: "Late" });
-    expect(late.status).toBe(200);
+    expect(late.status).toBe(201);
     const out = await g.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } });
     expect(out.you!.state).toBe("out");
     expect(out.options.every((o) => o.mine === null && !o.picked)).toBe(true);

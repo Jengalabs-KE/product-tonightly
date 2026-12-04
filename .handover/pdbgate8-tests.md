@@ -11,7 +11,7 @@ Push: this session's header says "never push (the orchestrator reads your folder
 
 | step | command (database) | result | counts | first failures | start (EAT) |
 |---|---|---|---|---|---|
-| 3 | test-db.sh (pdbgate8_tap, pdbgate8_api, pdbgate8_admin) | not run yet | | | |
+| 3 | `TEST_DB_NAME=<db> bash apps/api/scripts/test-db.sh` (pdbgate8_tap, pdbgate8_api, pdbgate8_admin) | pass | 3 of 3 built; "Built pdbgate8_tap from 59 migrations." "Built pdbgate8_api from 59 migrations." "Built pdbgate8_admin from 59 migrations." | none | 09:39 |
 | 4 | pgTAP supabase/tests (pdbgate8_tap) | not run yet | | | |
 | 5 | apps/api vitest (pdbgate8_api) | not run yet | | | |
 | 6 | apps/admin vitest --project db (pdbgate8_admin) | not run yet | | | |

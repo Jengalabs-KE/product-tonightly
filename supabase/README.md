@@ -175,6 +175,7 @@ made-up people (`_fixtures.psql`):
   the source switch after a purge, field provenance, deletion (files, warehouse, one failure, the
   14-day clock), payment guards and the smaller guards.
 - `g2_group_loop_test.sql` and `g2_holds_approvals_test.sql`: the group loop (G2) rules above.
+- `pbp_good_for_test.sql`: the good-for tables (see "Good-for" below).
 
 The tests expect an empty database (`pnpm db:reset` first). pgTAP runs in one session, so it cannot
 test two requests at once. `bash supabase/scripts/concurrency-check.sh` does that with 20 real
@@ -243,6 +244,34 @@ Rules the database holds:
 
 Left for G3 and G4: totals only after your own vote (GD-10), hold counts per venue, the contact's name
 in the venue note (it needs the deletion and export jobs first), and the logging of each standing use.
+
+### Good-for (pbp41)
+
+`20261208123000_pbp41b_01_good_for.sql` holds the schema for the ten "good for" tags (doc 21).
+
+| Table | Who reads it |
+|---|---|
+| `good_for_tags` | everyone (the ten tags; staff also see a tag that is switched off) |
+| `good_for_levels` | everyone, only a **shown** Fact, Checked, Strong or Likely of a live item and an enabled tag |
+| `good_for_evidence` | nobody in the app. The service key writes it through `ranking.goodfor_evidence_write` |
+| `good_for_samples` | nobody in the app. Staff read and mark it through `private.admin_goodfor_sample` |
+| `good_for_reports` | the person who made the report, and curators, ops and the founder |
+
+- **No voice in the database.** Evidence is a count, a link and a date. A voice is a keyed fingerprint, never a name or text.
+  The write function refuses any row that carries text, a Google source or link, a paused or opted-out source, and a
+  family that is switched off. A fact line is ours, short and plain.
+- **The public sheet** is `ranking.goodfor_evidence_public(kind, item, tag)` (service key). It returns counts, links and
+  dates, and nothing for a tag that is Hidden, waiting, rejected or hidden on reports.
+- **Purge, takedown and removal.** A purged source loses its evidence and every level that rested on it is hidden until
+  the next refresh. Removing an item takes its evidence, reports, samples and levels. A deleted Take, or a tag taken off a
+  Take, takes its evidence.
+- **Accounts.** Reports are exported with the person and go when the account goes. With "keep my Takes" the evidence on a
+  kept Take stays, re-keyed to the Take; with "delete my Takes" it goes with them. Reports older than 180 days are removed
+  by the nightly sweep.
+- **Staff.** `private.admin_goodfor_decide`, `admin_goodfor_list` and `admin_goodfor_sample` are service-key only, check the
+  role (curator, ops, founder) and write one audit row for each action.
+- The nightly `retention_sweep` is redefined in this file (one step added). A later migration that redefines it again must
+  keep the `good_for_reports` step.
 
 ### For later workstreams
 

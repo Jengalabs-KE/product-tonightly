@@ -2,6 +2,7 @@ import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { makeAnalytics } from "./analytics";
+import { ErrorScreen } from "./ErrorBoundary";
 import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
@@ -52,22 +53,42 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
   return { api, session, analytics, prefs, kv, deviceId: id };
 }
 
-/** Provides the services. Renders nothing until they are ready (the splash screen stays up). */
-export function ShellProvider({ children, deps: given, onReady }: { children: ReactNode; deps?: ShellDeps; onReady?: () => void }) {
+/**
+ * Provides the services. Renders nothing until they are ready (the splash screen stays up). If they cannot start even
+ * on memory, it says so (`onFailed`, so the splash still goes) and shows the error screen with Try again.
+ */
+export function ShellProvider({ children, deps: given, onReady, onFailed, boot = bootShell }: {
+  children: ReactNode;
+  deps?: ShellDeps;
+  onReady?: () => void;
+  onFailed?: () => void;
+  /** For tests: how the services start. */
+  boot?: typeof bootShell;
+}) {
   const [deps, setDeps] = useState<ShellDeps | null>(given ?? null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (deps) return;
     let live = true;
     // If the keychain itself fails, start signed out on memory rather than hang on the splash screen.
-    void bootShell()
-      .catch(() => bootShell({ kv: memoryKv() }))
-      .then((d) => {
-        if (live) setDeps(d);
-      });
+    void boot()
+      .catch(() => boot({ kv: memoryKv() }))
+      .then(
+        (d) => {
+          if (live) setDeps(d);
+        },
+        () => {
+          if (!live) return;
+          setFailed(true);
+          onFailed?.();
+        },
+      );
     return () => {
       live = false;
     };
-  }, [deps]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deps, attempt]);
   useEffect(() => {
     if (!deps) return;
     deps.analytics.track("app_opened", { cold_start: true });
@@ -75,7 +96,21 @@ export function ShellProvider({ children, deps: given, onReady }: { children: Re
     // Once per boot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps]);
-  if (!deps) return null;
+  if (!deps) {
+    if (!failed) return null;
+    return (
+      <ErrorScreen
+        onTryAgain={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+        onToday={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  }
   return <Ctx.Provider value={deps}>{children}</Ctx.Provider>;
 }
 

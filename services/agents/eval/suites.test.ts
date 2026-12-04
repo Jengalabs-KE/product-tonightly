@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { reportMarkdown, runSuites, type SuiteResult } from './suites/run-suites.js';
+import { EXPLORE_ASKS } from './suites/explore-set.js';
 import { FINDER_CASES, WHATSAPP_CASES } from './suites/finder-set.js';
 import { EXTRACTION_SET, LIMIT_GROUP_ASKS, LIMIT_PICK_GROUPS, LIMIT_SOLO, PAGE_ATTACKS, PRIVACY_ASKS, PRIVACY_PICK_GROUPS, REPLY_ATTACKS, REPLY_SET, TAKE_ATTACKS, TAKE_SET } from './suites/sets.js';
 
@@ -17,10 +18,14 @@ describe('suite sizes match plan/03 section 6', () => {
     expect(PRIVACY_PICK_GROUPS.length + PRIVACY_ASKS.length).toBe(40);
     expect(TAKE_SET).toHaveLength(60);
     expect(WHATSAPP_CASES).toHaveLength(100);
+    // The Explore Asks (plan row pex44): 80, read by rules alone.
+    expect(EXPLORE_ASKS).toHaveLength(80);
+    expect(new Set(EXPLORE_ASKS.map((c) => c.id)).size).toBe(80);
   });
   it('at least a third of the finder and venue-reply sets are Swahili, Sheng or mixed (bake-off rule 1)', () => {
     expect(FINDER_CASES.filter((c) => c.parse.language && c.parse.language !== 'en').length).toBeGreaterThanOrEqual(200 / 3);
     expect(REPLY_SET.filter((r) => r.lang !== 'en').length).toBeGreaterThanOrEqual(300 / 3);
+    expect(EXPLORE_ASKS.filter((c) => c.lang !== 'en').length).toBeGreaterThanOrEqual(27);
   });
 });
 

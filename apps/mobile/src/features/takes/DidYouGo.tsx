@@ -8,7 +8,7 @@
  *   a nudge never gets in the way.
  * - `DidYouGoQuestion`: the question itself, also used by the `/plan/<id>/take` screen (PlanTake).
  */
-import { Button, Card, IconButton, Notice, Text } from "@tonightly/ui-native";
+import { Button, Card, IconButton, Notice, space, Text } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -31,16 +31,16 @@ export function DidYouGoQuestion({ ask, onYes, onNo, busy, error, onClose }: {
   onClose?: () => void;
 }) {
   return (
-    <View testID="did-you-go" style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-        <View style={{ flex: 1, gap: 4 }}>
+    <View testID="did-you-go" style={{ gap: space[3] }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space[2] }}>
+        <View style={{ flex: 1, gap: space[1] }}>
           <Text variant="title-3" heading testID="did-you-go-question">{askLine(ask)}</Text>
           <Text variant="body" color="text-2">{askSub(ask)}</Text>
         </View>
-        {onClose ? <IconButton icon="x" size={32} label="Not now" onPress={onClose} /> : null}
+        {onClose ? <IconButton icon="x" label="Not now" onPress={onClose} /> : null}
       </View>
       {error ? <Notice tone="warning">{error}</Notice> : null}
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[2] }}>
         <Button variant="primary" onPress={onYes} loading={busy === "yes"} disabled={busy !== null} testID="did-you-go-yes" style={{ flex: 1 }}>
           {ask.target ? "Yes, rate it" : "Yes"}
         </Button>
@@ -80,9 +80,9 @@ export function DidYouGoCard() {
   if (state === "thanks") {
     return (
       <Card>
-        <View testID="did-you-go-thanks" style={{ padding: 16, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View testID="did-you-go-thanks" style={{ padding: space[4], flexDirection: "row", alignItems: "center", gap: space[2] }}>
           <Text variant="body" style={{ flex: 1 }}>Thanks. We won&apos;t ask about this one again.</Text>
-          <IconButton icon="x" size={32} label="Close" onPress={() => setState("gone")} />
+          <IconButton icon="x" label="Close" onPress={() => setState("gone")} />
         </View>
       </Card>
     );
@@ -113,7 +113,7 @@ export function DidYouGoCard() {
 
   return (
     <Card>
-      <View style={{ padding: 16 }}>
+      <View style={{ padding: space[4] }}>
         <DidYouGoQuestion ask={ask} busy={busy} error={error} onYes={() => void answer(true)} onNo={() => void answer(false)} onClose={() => setState("gone")} />
       </View>
     </Card>

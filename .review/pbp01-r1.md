@@ -14,8 +14,27 @@ Majors: 3
 10. [minor] ops/tools/tests/test_register_check.py:121 The planted-row tests miss edge cases this review found by hand: space-only owner read through the file reader, case variants of "on", extra or repeated columns, duplicate names by case, Paused or Ask Nilay rows switched on, placeholder owners. The builder also says the tests were written after the code. The section 2 name list (EXPECTED) was made by the builder from the same reading as the register, so it cannot catch a missed source; this review counted section 2 independently and found none missing (2b 12, 2c 10, 2d 8, 2e 20, 2f 47, 2g 20, 2h 8 = 125). Fix: add the tests named in findings 2, 5 and 6.
 11. [low] ops/sources/source-register.csv:19 The things-to-do list (src-018) has legal status "Ask Nilay" and decision "pex05 check"; plan 2c says "In check", and pex05 is a check, not a Nilay decision. Fix: say in notes that the plan's status is "In check" and each row's source site must be Clear or approved.
 12. [low] merge commit 136de0b The orchestrator's merge subject names the build branch, whose name starts with the AI vendor's name (rule 8). Not the builder's doing. Fix: the orchestrator's merge subjects name the part only.
-Tests: pending (report pushed before the test run, as the brief asks)
+Tests: pass
 Verdict: fix needed
+
+## Test output (run in this review, 4 Dec 2026, each under `timeout 900`)
+
+```
+$ python3 -m unittest discover -s ops/tools/tests -p test_register_check.py -v
+... 18 lines "... ok" (12 planted-row tests, 6 real-file tests) ...
+Ran 18 tests in 0.088s
+OK
+
+$ python3 ops/sources/register_check.py
+OK: 125 sources checked, 0 problem(s)
+exit 0
+
+$ python3 ops/tools/opscheck.py validate
+OK: 10 data files checked, 0 problem(s)
+exit 0
+```
+
+The tests pass, but they pass on a register with the wrong statuses and switches in findings 1 and 3, so a passing run does not clear those.
 
 ## Was the round earned?
 

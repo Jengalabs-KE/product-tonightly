@@ -59,7 +59,6 @@ export const FIXTURE_CARDS: readonly PicksCard[] = [
     trust: "Found",
     flags: [],
     buzz: null,
-    isNew: true,
     reasons: [
       { code: "time.open_till", text: "Open till 22:00" },
       { code: "taste.games", text: "Like the games nights you saved", personal: true },

@@ -114,7 +114,13 @@ describe("the shelf", () => {
     expect(within(cards[0]!).getByTestId("xc-seal")).toBeTruthy();
     expect(within(cards[1]!).getByText("Sat 20:00 · Lantern House · KSh 1,000")).toBeTruthy();
     expect(within(cards[1]!).getByTestId("xc-tag").textContent).toBe("Selling fast");
-    expect(within(cards[2]!).getByTestId("xc-tag").textContent).toBe("New this week");
+    // At most one tag a card; the third has none.
+    expect(within(cards[2]!).queryByTestId("xc-tag")).toBeNull();
+    expect(screen.getAllByTestId("xc-tag")).toHaveLength(1);
+    // A card marked New draws that tag when nothing outranks it.
+    cleanup();
+    view({ cards: [{ ...FIXTURE_CARDS[2]!, isNew: true }] });
+    expect(screen.getByTestId("xc-tag").textContent).toBe("New this week");
     expect(metaLine(FIXTURE_CARDS[2]!)).toBe("About 45 minutes · Kilimani · KSh 2,000 a head");
   });
 
@@ -480,7 +486,11 @@ describe("how it is built", () => {
   });
 
   it("is drawn from kit parts only: ExploreCard for every card, no local colour or card styling", () => {
-    const src = readFileSync(join(process.cwd(), "src/features/tonight/TillyPicks.tsx"), "utf8");
+    for (const file of ["TillyPicks.tsx", "picks/TillyPicksView.tsx", "picks/PicksWhy.tsx"]) {
+      const src = readFileSync(join(process.cwd(), "src/features/tonight", file), "utf8");
+      expect(src, file).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|StyleSheet|fontSize|fontFamily|borderRadius:\s*\d/);
+    }
+    const src = readFileSync(join(process.cwd(), "src/features/tonight/picks/TillyPicksView.tsx"), "utf8");
     expect(src).toMatch(/<ExploreCard/);
     expect(src).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|StyleSheet|fontSize|fontFamily|borderRadius:\s*\d/);
   });

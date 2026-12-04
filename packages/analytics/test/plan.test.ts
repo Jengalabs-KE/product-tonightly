@@ -99,7 +99,7 @@ describe("trending feed name (pbp32)", () => {
   it("the newest plan migration accepts it as a feed name", () => {
     const files = readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()
       .filter((f) => readFileSync(join(migrations, f), "utf8").includes(SQL_BEGIN));
-    expect(readFileSync(join(migrations, files[files.length - 1]!), "utf8")).toContain('"search","trending"]');
+    expect(readFileSync(join(migrations, files[files.length - 1]!), "utf8")).toContain('"search","explore","trending"]');
   });
 });
 

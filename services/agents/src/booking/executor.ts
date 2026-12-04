@@ -20,7 +20,7 @@
  * ports on Postgres in one transaction per event.
  */
 import { guardSend, PLAN03_RULES, type ApprovalAction, type ApprovalRecord, type BookingRulesConfig, type Pauses, type SendContext, type VenueOptIn } from './rules.js';
-import { next, requestCover, TERMINAL_STATES, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
+import { next, replyWindowMinutes, requestCover, TERMINAL_STATES, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
 import { composeVenueMessage, readButtonPayload, type ComposeContext, type GatewayEvent, type GatewayPort, type InboundContent, type VenueMessage } from './gateway-port.js';
 import { isStopText, type ReadBy, type ReadResult } from './read-reply.js';
 
@@ -101,15 +101,17 @@ export interface UnroutedRow {
 
 /**
  * - `several_live_bookings`: more than one live booking at the place, and no button or reply context.
+ * - `live_and_recently_closed`: one live booking and one or more bookings that closed, or were written to, within their
+ *   reply window (N1): the venue's words may be about the closed one, so they are not put on the live one.
  * - `several_closed_bookings`: no live booking, and more than one finished one.
  * - `no_booking_at_place`: the place has no booking whose request went out.
  * - `not_this_place`: the button or reply context names a booking at another place (or none we know).
  */
-export type UnroutedReason = 'several_live_bookings' | 'several_closed_bookings' | 'no_booking_at_place' | 'not_this_place';
+export type UnroutedReason = 'several_live_bookings' | 'live_and_recently_closed' | 'several_closed_bookings' | 'no_booking_at_place' | 'not_this_place';
 
 export interface AgentActionRow {
   bookingId: string;
-  kind: 'send' | 'refusal';
+  kind: 'send' | 'refusal' | 'desk_override';
   key?: string;
   step?: SendStep;
   approvalId: string | null;
@@ -135,6 +137,8 @@ export interface BookingStorePort {
   save(next: Booking, expectedVersion: number): Awaitable<void>;
   /** Bookings for a place, newest first (to find the booking a venue message is about). */
   forPlace(placeId: string): Awaitable<Booking[]>;
+  /** When we last wrote to the venue about this booking (the latest outbound row), or null. */
+  lastOutboundAt(bookingId: string): Awaitable<string | null>;
   addEvent(row: BookingEventRow): Awaitable<void>;
   addOutbound(row: OutboundRow): Awaitable<void>;
   updateOutbound(key: string, patch: Partial<Pick<OutboundRow, 'waMessageId' | 'status'>>): Awaitable<void>;
@@ -248,7 +252,7 @@ export class BookingExecutor {
     }
     if (await store.inbound(ev.messageId)) return [];
     if (await store.unrouted(ev.messageId)) return [];
-    const route = await this.route(ev);
+    const route = await this.route(ev, now);
     if (route.kind === 'unknown') return [];
     if (route.kind === 'booking') return this.readAndApply(route.booking, ev, now, body, route.by);
 
@@ -279,10 +283,18 @@ export class BookingExecutor {
    * The desk picked the booking for a venue message that was not routed (or a person routes one by hand): read it
    * for that booking and apply it. A message already applied is not read again.
    */
-  async deliverTo(bookingId: string, ev: Extract<GatewayEvent, { kind: 'message' }>, now: Date, body = ''): Promise<StepReport[]> {
+  async deliverTo(bookingId: string, ev: Extract<GatewayEvent, { kind: 'message' }>, now: Date, body = '', override?: { reason: string }): Promise<StepReport[]> {
     if (await this.ports.store.inbound(ev.messageId)) return [];
     const b = await this.ports.store.load(bookingId);
     if (!b) throw new Error(`no booking ${bookingId}`);
+    // N4: only a message the executor itself left for the desk, at this booking's place, for one of its candidates.
+    const row = await this.ports.store.unrouted(ev.messageId);
+    if (!row) throw new Error(`message ${ev.messageId} was not left for the desk`);
+    if (row.placeId !== b.details.placeId) throw new Error(`message ${ev.messageId} is from another place than booking ${bookingId}`);
+    if (!row.candidates.includes(bookingId)) {
+      if (!override?.reason.trim()) throw new Error(`booking ${bookingId} is not a candidate for message ${ev.messageId}; a desk override needs a reason`);
+      await this.ports.store.addAgentAction({ bookingId, kind: 'desk_override', reason: `override: ${override.reason.trim()} (message ${ev.messageId})`, approvalId: null, at: now.toISOString() });
+    }
     return this.readAndApply(b, ev, now, body, 'desk');
   }
 
@@ -308,7 +320,7 @@ export class BookingExecutor {
   }
 
   /** Which booking a venue message is about (see `RouteBy`). Never a guess between two bookings. */
-  private async route(ev: Extract<GatewayEvent, { kind: 'message' }>): Promise<Route> {
+  private async route(ev: Extract<GatewayEvent, { kind: 'message' }>, now: Date): Promise<Route> {
     const { store } = this.ports;
     // A number that is no venue we know: not a booking message.
     if (!ev.placeId) return { kind: 'unknown' };
@@ -335,11 +347,26 @@ export class BookingExecutor {
     // No context (a typed reply normally has none): only a booking that is the only one it can be.
     const asked = (await store.forPlace(placeId)).filter((b) => b.firstSentAt !== null);
     const live = asked.filter(isLive);
-    if (live.length === 1) return { kind: 'booking', booking: live[0]!, by: 'only_live' };
     if (live.length > 1) return { kind: 'unrouted', placeId, reason: 'several_live_bookings', candidates: live };
+    if (live.length === 1) {
+      // N1: a booking we wrote to the venue about (or the venue answered) within its reply window may be what the
+      // venue is answering now. Then it is not a guess to put the words on the live booking: the desk decides.
+      const recent: Booking[] = [];
+      for (const b of asked) if (!isLive(b) && (await this.touchedRecently(b, now))) recent.push(b);
+      if (recent.length) return { kind: 'unrouted', placeId, reason: 'live_and_recently_closed', candidates: [live[0]!, ...recent] };
+      return { kind: 'booking', booking: live[0]!, by: 'only_live' };
+    }
     if (asked.length === 1) return { kind: 'booking', booking: asked[0]!, by: 'only_booking' };
     if (asked.length > 1) return { kind: 'unrouted', placeId, reason: 'several_closed_bookings', candidates: asked };
     return { kind: 'unrouted', placeId, reason: 'no_booking_at_place', candidates: [] };
+  }
+
+  /** N1: the last thing between us and the venue about this closed booking is inside its reply window (the machine's own window). */
+  private async touchedRecently(b: Booking, now: Date): Promise<boolean> {
+    const last = [await this.ports.store.lastOutboundAt(b.id), b.lastVenueReplyAt].filter((x): x is string => !!x).sort().pop();
+    if (!last) return false;
+    const at = new Date(last);
+    return now.getTime() - at.getTime() <= replyWindowMinutes(at, b) * 60_000;
   }
 
   private async run(queue: Work[], now: Date): Promise<StepReport[]> {
@@ -534,6 +561,9 @@ export class MemoryBookingStore implements BookingStorePort {
     const cur = this.bookings.get(next.id);
     if (!cur || cur.version !== expectedVersion) throw new VersionConflict(`booking ${next.id}: version ${cur?.version} is not ${expectedVersion}`);
     this.bookings.set(next.id, structuredClone(next));
+  }
+  lastOutboundAt(bookingId: string): string | null {
+    return this.outboundRows.filter((r) => r.bookingId === bookingId && r.status !== 'refused').map((r) => r.at).sort().pop() ?? null;
   }
   forPlace(placeId: string): Booking[] {
     return this.order.map((id) => this.bookings.get(id)!).filter((b) => b.details.placeId === placeId).map((b) => structuredClone(b));

@@ -443,12 +443,34 @@ describe('two bookings at one venue, typed replies with no reply context (r1 fin
     expect(s.sim.graph.sent).toHaveLength(2);
   });
 
-  it('(c) B declined, then a typed yes with no context: A, the only live booking, is confirmed', async () => {
+  it('(c) B declined by a No tap, then a typed yes with no context: it may be about B, so A (the live one) does not move and nothing is sent (N1)', async () => {
     const s = await two();
     await s.tapped(s.idB, 'no');
-    await s.typed('Yes, confirmed!');
-    expect([s.state(s.idA), s.state(s.idB)]).toEqual(['confirmed', 'declined']);
+    const [vA, sent] = [s.store.load(s.idA)!.version, s.sim.graph.sent.length];
+    await s.typed('Yes, confirmed.');
+    expect([s.state(s.idA), s.state(s.idB)]).toEqual(['sent', 'declined']);
+    expect(s.store.load(s.idA)!.version).toBe(vA);
+    expect(s.sim.graph.sent).toHaveLength(sent);
+    expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'live_and_recently_closed', candidates: [s.idA, s.idB], appliedTo: [] })]);
   });
+
+  for (const text of ['Noted 👍', 'Ok, cancelled. Thanks']) {
+    it(`A is withdrawn (closing note goes out), then the venue types "${text}": B does not move and nothing is sent about it (N1)`, async () => {
+      const s = await two();
+      const closeAt = new Date(s.t0.getTime() + 2 * MIN);
+      s.sim.clock.set(closeAt);
+      await s.executor.dispatch(s.idA, { type: 'withdraw', reason: 'plan_moved_on' }, closeAt);
+      expect(s.state(s.idA)).toBe('withdrawn');
+      s.sim.clock.set(new Date(s.t0.getTime() + 5 * MIN));
+      const [vB, sent] = [s.store.load(s.idB)!.version, s.sim.graph.sent.length];
+      expect(sent).toBe(3);
+      await s.typed(text);
+      expect(s.state(s.idB)).toBe('sent');
+      expect(s.store.load(s.idB)!.version).toBe(vB);
+      expect(s.sim.graph.sent).toHaveLength(sent);
+      expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'live_and_recently_closed', candidates: [s.idB, s.idA] })]);
+    });
+  }
 });
 
 describe('repeats change nothing', () => {

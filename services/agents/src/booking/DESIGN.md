@@ -449,18 +449,27 @@ Deviations and open points:
   alone, with punctuation or "please/sending/...", so "Stop by at 8" is not an opt-out), bare acknowledgements, and
   one guard where the rules read a yes as a no: a "No problem" or "No worries" opener, or an explicit yes word
   (yes, yeah, yep, ndio, ndiyo) after the "no/sorry/hapana", goes to the model; nothing else undoes a rules no
-  (r1 finding 3). A reply with instruction-like lines or markup is flagged: the rules read it without its markup and
+  (r1 finding 3). "Hapana shida" and "Hakuna shida" are yes openers like "No problem". An apology for the delay
+  ("Sorry for the late reply", "Sorry for the delay", "Sorry, just saw this") is taken off first and the rest is
+  read: a clear no or full in the rest stays a no, anything else goes to the model, or is Unclear when the model is
+  down; an apology is never a sure no (N2). STOP also follows the gateway's own edge rule (`STOP_EDGE` and
+  `NOT_A_STOP` of `scope-guard.ts`, copied into the reader and pinned equal by a test): "STOP 🙏", "stop
+  messages", "Stop asap", "Please stop" are STOP by rules; "Stop by at 8" is not (N3). A reply with instruction-like lines or markup is flagged: the rules read it without its markup and
   instruction-like sentences, nothing from it is surer than 0.70 (STOP excepted), and from the model it can only be
   a yes (never sure), a no or Unclear. A time must be a real 24-hour time, and an after-midnight offer for an evening
   request goes on the next day. A button that is not ours is Unclear. The model call is tier L (`medium`), as
   written above; `reply.ts` uses `small`.
 - **Which booking a venue message is for** (r1 finding 1). In order: our button's payload (its booking, checked
   against the sender's place); WhatsApp's reply context (our message to that place); with no context, the only live
-  booking at the place (request out, not finished, not `send_failed`); with none live, the only booking that ever
-  had its request out. Anything else is not guessed: two or more live bookings and no context, or context that
+  booking at the place (request out, not finished, not `send_failed`) unless a booking that closed has been written to
+  or answered inside its reply window (`replyWindowMinutes`, the machine's own 20 or 30 minutes): then the words may
+  be about that one, so they go to the desk as `live_and_recently_closed` and nothing is read or sent (N1); with none
+  live, the only booking that ever had its request out. Anything else is not guessed: two or more live bookings and no context, or context that
   names another place, goes to the desk as an unrouted message (`UnroutedRow`, listing the candidates); nothing is
   read, nothing is sent. Plan/03 8.5 and 8.7 do not cover this case; the desk is the safe owner, and
-  `BookingExecutor.deliverTo` applies the message once the desk picks the booking. A STOP is the exception: it is
+  `BookingExecutor.deliverTo` applies the message once the desk picks the booking. It refuses a message that is not
+  left for the desk, one from another place, and a booking that is not one of the candidates unless the desk gives a
+  reason, which is logged as a `desk_override` action (N4). A STOP is the exception: it is
   applied at once to every candidate (8.5 "at once"). The simulator's typed replies carry no reply context.
 - **A send is written, and its approval spent, before the gateway call.** If the gateway then refuses it for good,
   the approval stays spent (the message was handed over). A guard refusal or a failed covered check happens before

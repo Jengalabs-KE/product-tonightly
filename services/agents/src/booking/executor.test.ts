@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureProvider } from '../model/fixture-provider.js';
 import { BookingExecutor, MemoryApprovals, MemoryBookingStore, MemoryEffects, MemoryTimers, VersionConflict } from './executor.js';
 import { composeVenueMessage, type GatewayPort, type GatewaySendResult, type OutboundRequest } from './gateway-port.js';
-import { readVenueReply } from './read-reply.js';
+import { readVenueReply, readerRecordKey } from './read-reply.js';
 import type { ApprovalRecord, SendContext } from './rules.js';
 import { createBooking, requestApprovalDetails, type Booking } from './state-machine.js';
 
@@ -241,7 +241,7 @@ describe('which booking a venue message is for (r1 finding 1: two bookings at on
     expect([A().state, B().state]).toEqual(['sent', 'sent']);
     expect(s.gateway.sent.map((x) => x.key)).toEqual([A().requestKey, B().requestKey]);
     const at = new Date(t0.getTime() + 5 * MIN);
-    const typed = (id: string, text: string, replyTo?: string) => s.executor.onGatewayEvent({ kind: 'message', messageId: id, placeId: 'place-ex', ...(replyTo ? { replyTo } : {}), content: { type: 'text', text } }, at, text);
+    const typed = (id: string, text: string, replyTo?: string, when = at) => s.executor.onGatewayEvent({ kind: 'message', messageId: id, placeId: 'place-ex', ...(replyTo ? { replyTo } : {}), content: { type: 'text', text } }, when, text);
     const button = (id: string, payload: string, placeId = 'place-ex') => s.executor.onGatewayEvent({ kind: 'message', messageId: id, placeId, content: { type: 'button', id: payload, title: 'Yes' } }, at, 'Yes');
     return { ...s, A, B, at, typed, button };
   }
@@ -274,16 +274,139 @@ describe('which booking a venue message is for (r1 finding 1: two bookings at on
     expect(s.store.inboundRows).toEqual([expect.objectContaining({ bookingId: 'bk-ex-1', parsedAnswer: 'YES', routedBy: 'desk' })]);
   });
 
-  it('(c) B declined, then a typed yes with no context: it is for the only live booking, A', async () => {
+  it('(c) B declined by a No tap, then a typed yes a few minutes later: it may be about B, so it is not put on A (N1)', async () => {
     const s = await twoBookings();
     await s.button('wamid.INc1', 'v1:bk:bk-ex-2:no');
     expect(s.B().state).toBe('declined');
+    const vA = s.A().version;
     await s.typed('wamid.INc2', 'Yes, confirmed!');
+    expect(s.A()).toMatchObject({ state: 'sent', version: vA });
+    expect(s.store.inboundRows.map((r) => [r.bookingId, r.parsedAnswer, r.routedBy])).toEqual([['bk-ex-2', 'NO', 'button']]);
+    expect(s.store.unroutedRows).toEqual([expect.objectContaining({ waMessageId: 'wamid.INc2', reason: 'live_and_recently_closed', candidates: ['bk-ex-1', 'bk-ex-2'], appliedTo: [] })]);
+  });
+
+  it('(c2) the same typed yes after the reply window has passed is for the only live booking, A', async () => {
+    const s = await twoBookings();
+    await s.button('wamid.INc3', 'v1:bk:bk-ex-2:no');
+    await s.typed('wamid.INc4', 'Yes, confirmed!', undefined, new Date(t0.getTime() + 3 * 60 * MIN));
     expect(s.A().state).toBe('confirmed');
     expect(s.store.inboundRows.map((r) => [r.bookingId, r.parsedAnswer, r.routedBy])).toEqual([
       ['bk-ex-2', 'NO', 'button'],
       ['bk-ex-1', 'YES', 'only_live'],
     ]);
+  });
+
+  describe('a venue answers a booking that has just closed, with a second live booking at the venue (N1)', () => {
+    /** The same executor and stores, with a reader on a model that answers `kind`, and a count of its calls. */
+    function withModel(s: Awaited<ReturnType<typeof twoBookings>>, kind: 'yes' | 'no') {
+      const recordings: Record<string, { reply: { kind: string; confidence: number } }> = {};
+      const model = new FixtureProvider(recordings);
+      const executor = new BookingExecutor({ store: s.store, approvals: s.approvals, gateway: s.gateway, timers: s.timers, effects: s.effects, facts: { sendFacts: () => s.facts, sendContext: () => s.ctx }, reader: (i) => readVenueReply(model, i) });
+      const say = (id: string, text: string) => {
+        recordings[readerRecordKey(text)] = { reply: { kind, confidence: 0.95 } };
+        return executor.onGatewayEvent({ kind: 'message', messageId: id, placeId: 'place-ex', content: { type: 'text', text } }, s.at, text);
+      };
+      return { model, say };
+    }
+    const unmoved = (s: Awaited<ReturnType<typeof twoBookings>>, before: { version: number; sent: number }) => {
+      expect(s.B()).toMatchObject({ state: 'sent', version: before.version });
+      expect(s.gateway.sent).toHaveLength(before.sent);
+    };
+
+    it('a withdraw (closing note to the venue), then "Noted 👍": B does not move and nothing is sent about it', async () => {
+      const s = await twoBookings();
+      await s.executor.dispatch('bk-ex-1', { type: 'withdraw', reason: 'organiser' }, new Date(t0.getTime() + 2 * MIN));
+      expect(s.A().state).toBe('withdrawn');
+      expect(s.gateway.sent.map((x) => x.step)).toEqual(['request', 'request', 'closing']);
+      const before = { version: s.B().version, sent: s.gateway.sent.length };
+      const m = withModel(s, 'yes');
+      await m.say('wamid.INn1', 'Noted 👍');
+      unmoved(s, before);
+      expect(m.model.calls).toHaveLength(0);
+      expect(s.store.inboundRows).toEqual([]);
+      expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'live_and_recently_closed', candidates: ['bk-ex-2', 'bk-ex-1'], appliedTo: [] })]);
+    });
+
+    it('a withdraw, then "Ok, cancelled. Thanks" with a model that answers no: B is not declined', async () => {
+      const s = await twoBookings();
+      await s.executor.dispatch('bk-ex-1', { type: 'withdraw', reason: 'organiser' }, new Date(t0.getTime() + 2 * MIN));
+      const before = { version: s.B().version, sent: s.gateway.sent.length };
+      const m = withModel(s, 'no');
+      await m.say('wamid.INn2', 'Ok, cancelled. Thanks');
+      unmoved(s, before);
+      expect(m.model.calls).toHaveLength(0);
+      expect(s.effects.rows.filter((r) => r.bookingId === 'bk-ex-2' && r.action.type === 'replan')).toEqual([]);
+    });
+
+    it('a No tap, then a typed "Yes, confirmed." with a model that answers yes: B is not confirmed', async () => {
+      const s = await twoBookings();
+      await s.button('wamid.INn3', 'v1:bk:bk-ex-1:no');
+      expect(s.A().state).toBe('declined');
+      const before = { version: s.B().version, sent: s.gateway.sent.length };
+      const m = withModel(s, 'yes');
+      await m.say('wamid.INn4', 'Yes, confirmed.');
+      unmoved(s, before);
+      expect(m.model.calls).toHaveLength(0);
+    });
+
+    it('a STOP is still honoured on the live booking and on the one that just closed', async () => {
+      const s = await twoBookings();
+      await s.executor.dispatch('bk-ex-1', { type: 'withdraw', reason: 'organiser' }, new Date(t0.getTime() + 2 * MIN));
+      await s.typed('wamid.INn5', 'STOP');
+      expect(s.B().state).toBe('venue_opted_out');
+      expect(s.store.unroutedRows[0]).toMatchObject({ reason: 'live_and_recently_closed', appliedTo: ['bk-ex-2', 'bk-ex-1'] });
+    });
+
+    it('a message whose only candidate is a closed booking is applied to no live booking (no live one: the old rule, shown not acted on)', async () => {
+      const s = setup();
+      await s.approve();
+      await s.executor.dispatch('bk-ex-1', { type: 'withdraw', reason: 'organiser' }, new Date(t0.getTime() + 2 * MIN));
+      await s.executor.onGatewayEvent({ kind: 'message', messageId: 'wamid.INn6', placeId: 'place-ex', content: { type: 'text', text: 'Noted 👍' } }, new Date(t0.getTime() + 4 * MIN), 'Noted 👍');
+      expect(s.load().state).toBe('withdrawn');
+      expect(s.store.inboundRows[0]).toMatchObject({ bookingId: 'bk-ex-1', routedBy: 'only_booking' });
+    });
+
+    it('after the reply window the closing note no longer counts: the message goes to the live booking', async () => {
+      const s = await twoBookings();
+      await s.executor.dispatch('bk-ex-1', { type: 'withdraw', reason: 'organiser' }, new Date(t0.getTime() + 2 * MIN));
+      await s.typed('wamid.INn7', 'Yes, confirmed!', undefined, new Date(t0.getTime() + 3 * 60 * MIN));
+      expect(s.B().state).toBe('confirmed');
+      expect(s.store.inboundRows[0]).toMatchObject({ bookingId: 'bk-ex-2', routedBy: 'only_live' });
+    });
+  });
+
+  describe('deliverTo, the desk\'s choice (N4)', () => {
+    it("refuses a message from another place's venue, a message that was not left for the desk, and a booking that is not a candidate", async () => {
+      const s = await twoBookings();
+      const other = createBooking({ id: 'bk-other', planId: 'plan-other', organiserId: 'user-ex', attempt: 1, details: { ...s.b.details, placeId: 'place-other' } });
+      s.store.insert(other);
+      const ev = (id: string) => ({ kind: 'message' as const, messageId: id, placeId: 'place-ex', content: { type: 'text' as const, text: 'Yes, confirmed!' } });
+      await s.typed('wamid.INo1', 'Yes, confirmed!');
+      expect(s.store.unroutedRows).toHaveLength(1);
+      const versions = [s.A().version, s.B().version, s.store.load('bk-other')!.version];
+      // Another place's booking.
+      await expect(s.executor.deliverTo('bk-other', ev('wamid.INo1'), s.at, 'Yes, confirmed!')).rejects.toThrow(/another place/);
+      // Even with an override: the place never matches.
+      await expect(s.executor.deliverTo('bk-other', ev('wamid.INo1'), s.at, 'Yes, confirmed!', { reason: 'desk slip' })).rejects.toThrow(/another place/);
+      // A message nobody left for the desk.
+      await expect(s.executor.deliverTo('bk-ex-1', ev('wamid.INo2'), s.at, 'Yes')).rejects.toThrow(/not left for the desk/);
+      expect([s.A().version, s.B().version, s.store.load('bk-other')!.version]).toEqual(versions);
+      expect(s.store.inboundRows).toEqual([]);
+    });
+
+    it('a booking that is not among the candidates needs a reason from the desk, which is logged', async () => {
+      const s = await twoBookings();
+      const b3 = createBooking({ id: 'bk-ex-3', planId: 'plan-ex-3', organiserId: 'user-ex', attempt: 1, details: s.b.details });
+      s.store.insert(b3);
+      const ev = { kind: 'message' as const, messageId: 'wamid.INo3', placeId: 'place-ex', content: { type: 'text' as const, text: 'Yes, confirmed!' } };
+      await s.typed('wamid.INo3', 'Yes, confirmed!');
+      await expect(s.executor.deliverTo('bk-ex-3', ev, s.at, 'Yes, confirmed!')).rejects.toThrow(/not a candidate/);
+      await expect(s.executor.deliverTo('bk-ex-3', ev, s.at, 'Yes, confirmed!', { reason: '  ' })).rejects.toThrow(/needs a reason/);
+      expect(s.store.agentActions.filter((a) => a.kind === 'desk_override')).toEqual([]);
+      await s.executor.deliverTo('bk-ex-3', ev, s.at, 'Yes, confirmed!', { reason: 'venue phoned: it is the 3rd booking' });
+      expect(s.store.agentActions.filter((a) => a.kind === 'desk_override')).toEqual([expect.objectContaining({ bookingId: 'bk-ex-3', reason: expect.stringContaining('venue phoned') })]);
+      expect(s.store.inboundRows[0]).toMatchObject({ bookingId: 'bk-ex-3', routedBy: 'desk' });
+    });
   });
 
   it("a typed reply that quotes B's request goes to B", async () => {

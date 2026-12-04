@@ -8,7 +8,7 @@ import { AREA_ATTRIBUTION, AREAS_GEOJSON } from "@tonightly/geo";
 import { memo, useMemo } from "react";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
-import { Icon, Text, radius, space, tokens, useTheme } from "@/src/shell/ui";
+import { Icon, Text, radius, space, tokens, useTheme } from "@/src/ui";
 import type { HubItem } from "../hub/cards";
 import { brandWords } from "../hub/words";
 

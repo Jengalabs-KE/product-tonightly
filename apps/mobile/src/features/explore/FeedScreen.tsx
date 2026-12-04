@@ -6,13 +6,9 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-<<<<<<< HEAD
-=======
-import { useTheme } from "@tonightly/ui-native";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
->>>>>>> origin/main
 import { useAnalytics } from "@/src/shell/Shell";
-import { Button, IconButton, Notice, Text, space, useTheme, type IconName } from "@/src/shell/ui";
+import { Button, IconButton, Notice, Text, space, useTheme, type IconName } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Parts";

@@ -15,11 +15,7 @@ import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-<<<<<<< HEAD
-import { useEffect } from "react";
-=======
 import { useCallback, useEffect, useState } from "react";
->>>>>>> origin/main
 import { View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppTheme } from "./AppTheme";
@@ -42,11 +38,7 @@ import { ShellProvider, useSession, useShell } from "./Shell";
 
 holdSplash();
 
-<<<<<<< HEAD
-/** The app's root: fonts, themes, services, error boundary, offline banner, notification taps. */
-=======
 /** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
->>>>>>> origin/main
 export function RootLayout() {
   const [loaded, error] = useFonts({
     BricolageGrotesque_600SemiBold,
@@ -66,11 +58,7 @@ export function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppTheme theme="system">
-<<<<<<< HEAD
-        <ShellProvider onReady={() => SplashScreen.hideAsync().catch(() => undefined)}>
-=======
         <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
->>>>>>> origin/main
           <ErrorBoundary>
             <AppStack />
           </ErrorBoundary>

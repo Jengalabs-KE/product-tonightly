@@ -9,9 +9,9 @@ import { Pressable, ScrollView, Text as RNText, View, ActivityIndicator, type Di
 import {
   Avatar as KitAvatar, EmptyCopy, TillyAvatar as ShellTillyAvatar, Icon as ShellIcon, Notice as ShellNotice, Photo, Segmented, Sheet as KitSheet, Stars, Field, radius, space, typeStyle, useTheme, TAP,
   type IconName as ShellIconName, type NoticeTone,
-} from "@/src/shell/ui";
+} from "@/src/ui";
 import type { Colors, TypeStyle } from "@tonightly/ui-native/v2";
-import type { EmptyKind } from "@/src/shell/ui";
+import type { EmptyKind } from "@/src/ui";
 
 export { Stars, radius, space, useTheme, TAP };
 /** The shell's icons, and Tilly's sparkle under her old name. */

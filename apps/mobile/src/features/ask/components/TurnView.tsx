@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
-import { Button, Chip, ChipRow, Icon, MyBubble, Notice, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Icon, MyBubble, Notice, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/ui";
 import type { AskOption, AskQuota } from "../model/contract";
 import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";

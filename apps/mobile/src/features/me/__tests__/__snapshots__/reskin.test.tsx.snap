@@ -2,6 +2,10 @@
 
 exports[`each screen renders in light and dark > Activity: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=activity bg=rgb(23,24,28)
+  id=screen-header
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-sparkle-fill
   role=heading ink=rgb(243,244,246) "Activity"
   role=button id=mark-read name="Mark all read" bg=rgba(0,0,0,0)
     ink=rgb(147,178,255) "Mark all read"
@@ -35,6 +39,10 @@ exports[`each screen renders in light and dark > Activity: a snapshot in each th
 
 exports[`each screen renders in light and dark > Activity: a snapshot in each theme, and the two differ > light 1`] = `
 "id=activity bg=rgb(245,246,248)
+  id=screen-header
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-sparkle-fill
   role=heading ink=rgb(23,24,28) "Activity"
   role=button id=mark-read name="Mark all read" bg=rgba(0,0,0,0)
     ink=rgb(27,70,209) "Mark all read"

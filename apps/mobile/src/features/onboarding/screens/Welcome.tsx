@@ -1,5 +1,5 @@
 import { Button, Notice, radius, space, TAP, Text, useTheme } from "../../me/kit";
-import { themeColors } from "@/src/shell/ui";
+import { themeColors } from "@/src/ui";
 import { PlansyWordmark } from "@/src/shell/brand";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";

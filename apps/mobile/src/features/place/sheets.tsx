@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
-import { Button, Chip, ChipRow, Field, Notice, Sheet, Text, space } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Field, Notice, Sheet, Text, space } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
 import type { ListingReportReason } from "../explore/hub/routes";
 import { useHubSource } from "../explore/hub/useHub";

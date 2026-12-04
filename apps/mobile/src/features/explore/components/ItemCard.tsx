@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/shell/ui";
+import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
 import { listCountText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";

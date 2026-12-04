@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { Button, Icon, IconButton, Photo, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/shell/ui";
+import { Button, Icon, IconButton, Photo, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import type { AskOption } from "../model/contract";
 import { isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";

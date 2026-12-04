@@ -1,7 +1,7 @@
 /** Screen 12: every filter, in a bottom sheet. Nothing applies until "Show results". */
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { Button, Chip, ChipRow, Sheet, Switch, Text, space } from "@/src/shell/ui";
+import { Button, Chip, ChipRow, Sheet, Switch, Text, space } from "@/src/ui";
 import type { Filters } from "../hub/feeds";
 import { AREA_CHOICES } from "../hub/location";
 

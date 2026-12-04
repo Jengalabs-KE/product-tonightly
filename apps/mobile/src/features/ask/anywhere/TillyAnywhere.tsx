@@ -5,7 +5,7 @@
  */
 import { Button, Notice, Text, TillyButton, TillySheet, useTheme } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
-import { Fragment, useCallback, useEffect, useReducer, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, View, findNodeHandle } from "react-native";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -213,21 +213,18 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         onMic={() => leave("/ask?voice=1")}
         onPhoto={shared.onPhoto}
         onPasteLink={(url) => {
-          shared.onPasteLink(url);
-          setText((t) => shared.fieldAfterPaste(t, url));
+          // Offline no card is made, so the link stays in the field.
+          if (shared.onPasteLink(url)) setText((t) => shared.fieldAfterPaste(t, url));
         }}
       >
         {offline || notice || turns.length || shared.any ? (
           <View style={{ gap: 12 }} testID="tilly-answers">
             {offline ? <Notice tone="warning" icon="wifi-slash">{WORDS.offline}</Notice> : null}
             {notice ? <Notice tone="warning">{notice}</Notice> : null}
-            {turns.map((t, i) => (
-              <Fragment key={t.id}>
-                {shared.before(i)}
-                <TurnBlock turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} />
-              </Fragment>
-            ))}
-            {shared.tail}
+            {shared.interleave(turns.map((t, i) => ({
+              key: t.id,
+              node: <TurnBlock turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} />,
+            })))}
           </View>
         ) : null}
       </TillySheet>

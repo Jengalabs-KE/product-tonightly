@@ -219,13 +219,54 @@ describe("a photo in the sheet", () => {
     await screen.findByTestId("poster-sent");
   });
 
-  it("signed in, a photo the fixture cannot read: the honest line, no field", async () => {
+  it("signed in, a photo the fixture cannot read: the honest line and an empty form to type into", async () => {
     hold.pick = vi.fn(async () => picked("holiday.png"));
     const s = await setup({ signedIn: true });
     render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
     await open();
     fireEvent.click(camera());
-    expect((await screen.findByTestId("poster-cant-read")).textContent).toBe("I can't read images yet. A person on our team will look at it.");
-    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+    expect((await screen.findByTestId("poster-cant-read")).textContent).toBe("I can't read images yet. Add the details and a person on our team will check them.");
+    expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("cards keep their edits when Tilly gets a new turn", () => {
+  it("a poster card keeps its edits and rights switch across an Ask, and it is read once", async () => {
+    hold.pick = vi.fn(async () => picked("amapiano-friday.png"));
+    const s = await setup({ signedIn: true });
+    const calls = () => s.api.calls.filter((c) => /submission|poster/i.test(JSON.stringify(c)));
+    render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
+    await open();
+    fireEvent.click(camera());
+    await screen.findByTestId("poster-check");
+    const name = () => screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+    fireEvent.change(name(), { target: { value: "Edited name" } });
+    fireEvent.click(screen.getByRole("switch", { name: "I made this, or it's public" }));
+    const callsBefore = calls().length;
+
+    // A new Ask: the card moves from the tail into place among the turns, and must not remount.
+    paste("Rooftops in Westlands");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("turn-done");
+    paste("Any parking?");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(2));
+    await tick();
+    expect(name().value).toBe("Edited name");
+    expect(screen.getByRole("switch", { name: "I made this, or it's public" }).getAttribute("aria-checked")).toBe("true");
+    expect(calls()).toHaveLength(callsBefore);
+  });
+
+  it("a link card is read once across an Ask", async () => {
+    const s = await setup({ signedIn: false });
+    render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
+    await open();
+    paste("https://www.lantern-house.example/menu");
+    const answer = await screen.findByTestId("link-answer");
+    paste("Rooftops in Westlands");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("turn-done");
+    // The very same node: it was not rebuilt.
+    expect(screen.getByTestId("link-answer")).toBe(answer);
   });
 });

@@ -457,7 +457,8 @@ describe("poster", () => {
 });
 
 describe("poster, no reader", () => {
-  const CANT = "I can't read images yet. A person on our team will look at it.";
+  const CANT = "I can't read images yet. Add the details and a person on our team will check them.";
+  const NO_PORT = "I can't read images yet, and sending isn't switched on in this version.";
   const noFields = () => {
     expect(screen.queryByTestId("poster-check")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
@@ -467,31 +468,60 @@ describe("poster, no reader", () => {
     expect(screen.queryByText("Check what we read")).toBeNull();
   };
 
-  it("no port: the one honest line, and no field", async () => {
+  it("no port: the card promises nothing that will not happen, and shows no form", async () => {
     show({ posters: null, pick: async () => picked() });
     fireEvent.click(camera());
     const card = await screen.findByTestId("poster-cant-read");
-    expect(card.textContent).toBe(CANT);
-    expect(CANT).toBe(POSTER_WORDS.cantRead);
+    expect(card.textContent).toBe(NO_PORT);
+    expect(NO_PORT).toBe(POSTER_WORDS.noPort);
+    expect(card.textContent).not.toMatch(/person on our team/);
     noFields();
   });
 
-  it("a reader that reads nothing ('nothing', or only a default kind of event): the same line, and no made-up field", async () => {
+  it("a live-shaped port that reads nothing: an empty form with a true line, and the typed details can be sent", async () => {
+    const posters = posterSpy();
+    // The live server has no image reader: it answers with a draft and `readFrom: "nothing"`.
+    const nothing: PosterPort = { ...posters.port, mode: "live", readPoster: async () => ({ ...(await posters.port.readPoster(png("x.png"))), readFrom: "nothing", confidence: null, fields: { title: "Made up" } }) };
+    const confirm = vi.spyOn(nothing, "confirm");
+    show({ posters: nothing, pick: async () => picked("x.png") });
+    fireEvent.click(camera());
+    const check = await screen.findByTestId("poster-check");
+    expect(CANT).toBe(POSTER_WORDS.cantRead);
+    expect(within(check).getByTestId("poster-cant-read").textContent).toBe(CANT);
+    expect(within(check).getByRole("heading", { name: "Check what we read" })).toBeTruthy();
+    // No made-up field: every box is empty.
+    expect(screen.queryByDisplayValue("Made up")).toBeNull();
+    expect(box("Name").value).toBe("");
+    expect(box("Place").value).toBe("");
+    expect(box("Starts at (24-hour, like 21:00)").value).toBe("");
+    // The kind of event is the person's to pick.
+    expect(within(check).getByRole("button", { name: "Night out" })).toBeTruthy();
+    // Nothing is sent before the tap; Send stays off while details or the rights switch are missing.
+    const send = () => screen.getByRole("button", { name: "Send to Plansy" });
+    expect(send().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.change(box("Name"), { target: { value: "Rooftop night" } });
+    fireEvent.change(box("Place"), { target: { value: "Lantern House" } });
+    fireEvent.change(box("Starts at (24-hour, like 21:00)"), { target: { value: "21:00" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Day" })).getAllByRole("button")[2]!);
+    fireEvent.click(within(check).getByRole("button", { name: "Night out" }));
+    expect(send().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("switch", { name: "I made this, or it's public" }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(send().getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(send());
+    await screen.findByTestId("poster-sent");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0]![1]).toMatchObject({ title: "Rooftop night", venueName: "Lantern House", category: "nightlife" });
+  });
+
+  it("the fixture's default kind of event is not a reading: the same empty form", async () => {
     const posters = posterSpy();
     // The fixture does not know this file: it gives back only the default kind of event.
     show({ posters: posters.port, pick: async () => picked("my-photo.png") });
     fireEvent.click(camera());
     expect((await screen.findByTestId("poster-cant-read")).textContent).toBe(CANT);
-    noFields();
+    expect(box("Name").value).toBe("");
     expect(posters.confirm).not.toHaveBeenCalled();
-    cleanup();
-
-    const nothing: PosterPort = { ...posters.port, readPoster: async () => ({ ...(await posters.port.readPoster(png("x.png"))), readFrom: "nothing", confidence: null, fields: { title: "Made up" } }) };
-    show({ posters: nothing, pick: async () => picked("x.png") });
-    fireEvent.click(camera());
-    expect((await screen.findByTestId("poster-cant-read")).textContent).toBe(CANT);
-    expect(screen.queryByDisplayValue("Made up")).toBeNull();
-    noFields();
   });
 
   it("a read that breaks does not claim a person will look at it: it says so and offers another photo", async () => {

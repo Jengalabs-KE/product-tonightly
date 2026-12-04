@@ -253,6 +253,11 @@ describe("channel: push first, WhatsApp on the day, SMS only for sign-in", () =>
   it("push when the person has a phone; WhatsApp kept as the fallback on the day", () => {
     expect(decide(facts("plan_reminder", { plan: tonightPlan("booked") }), cfg)).toMatchObject({ channel: "push", fallback: "whatsapp" });
   });
+  it("a home-safe notice is push only: never WhatsApp, first or as fallback", () => {
+    const plan = tonightPlan("booked");
+    expect(decide(facts("night_home_safe", { plan }), cfg)).toMatchObject({ action: "send", channel: "push", fallback: null });
+    expect(reason(facts("night_home_safe", { devices: 0, plan }))).toBe("no_channel");
+  });
   it("no fallback when it is not the day", () => {
     expect(decide(facts("plan_reminder"), cfg)).toMatchObject({ channel: "push", fallback: null });
   });

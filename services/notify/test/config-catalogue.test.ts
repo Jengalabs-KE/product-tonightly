@@ -125,7 +125,7 @@ describe("the catalogue", () => {
   it("the night route's queued type is known: a friend got home safe", () => {
     const d = typeDef("night_home_safe");
     expect(d).toBeDefined();
-    expect(d).toMatchObject({ planBound: true, base: "plan", group: "safety", whatsapp: "day_of", switchable: true });
+    expect(d).toMatchObject({ planBound: true, base: "plan", group: "safety", whatsapp: "never", switchable: true });
     expect(d!.later).toBeFalsy();
     expect(d!.liveStates).toEqual(["locked", "booking", "booked", "happened"]);
     expect(d!.staleAfterMin).toBeLessThanOrEqual(120);

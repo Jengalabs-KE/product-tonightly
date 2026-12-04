@@ -388,8 +388,8 @@ describe("re-open the vote (T10)", () => {
   it("from booked with an agent booking: refuses and nothing changes", async () => {
     const p = await lockedLoop();
     await env.admin.sql`
-      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
-      values (${p.planId}, ${p.places[0]!}, ${p.org.userId}, 1, 'whatsapp', 'confirmed', ${p.slot}, 4, ${testCode()})`;
+      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, confirmed_by, confirmed_slot)
+      values (${p.planId}, ${p.places[0]!}, ${p.org.userId}, 1, 'whatsapp', 'confirmed', ${p.slot}, 4, ${testCode()}, 'venue', ${p.slot})`;
     await env.admin.sql`update public.plans set status = 'booked' where id = ${p.planId}`;
     const snap = async () => ({
       plan: (await env.admin.sql`select status, state_version from public.plans where id = ${p.planId}`)[0],

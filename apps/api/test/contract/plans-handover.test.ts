@@ -305,9 +305,12 @@ describe("standing approvals stop when the role changes hands", () => {
     const slot = new Date(Date.now() + 26 * 3600_000);
     slot.setSeconds(0, 0);
     const code = `TNL-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    // A swap approval sits on an ordinary booking, a hold approval on a hold (one live hold per plan).
+    const hold = action === "hold_release";
     const [b] = await env.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, table_name, code, intent, confirm_by)
-      values (${planId}, ${placeId}, ${who}, 1, 'whatsapp', 'held', ${slot}, 4, 'Zuri', ${code}, 'hold', ${new Date(slot.getTime() - 4 * 3600_000)})
+      values (${planId}, ${placeId}, ${who}, 1, 'whatsapp', ${hold ? "held" : "sent"}, ${slot}, 4, 'Zuri', ${code},
+              ${hold ? "hold" : "request"}, ${hold ? new Date(slot.getTime() - 4 * 3600_000) : null})
       returning id`;
     const details = { place_id: placeId, slot: slot.toISOString() };
     const [a] = await env.admin.sql<{ id: string }[]>`

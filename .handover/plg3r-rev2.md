@@ -30,8 +30,8 @@ Branch: claude/plg3r-rev2-a1-s8el51, from origin/oracle/plg3r 7f2d264
   rev1's `signIn` stop came from this container's own `TEST_DATABASE_URL`, which points at a server that is not
   running. Passing the repo's default URL fixes it.
 - GitHub Actions: none run, none changed. Nothing deployed or sent.
-- The local database container and Docker daemon are still running in this container; the container is reclaimed
-  with the session.
+- The Docker daemon started for the tests was stopped at its time limit after every run above had finished. A fix
+  session must start Docker and the database again.
 
 ## For the fix part
 

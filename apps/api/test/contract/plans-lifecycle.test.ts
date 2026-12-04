@@ -412,7 +412,8 @@ describe("Let Tilly pick (plg3d)", () => {
   };
 
   it("\"Let Tilly pick\" shows one place, stores nothing, and one tap makes a locked shape D plan", async () => {
-    const w = await pickWorld("Kilimani");
+    // Karen: the plain test places other tests seed fall in Kilimani, and the search covers the whole area.
+    const w = await pickWorld("Karen");
     const before = await plansOf(w.org.userId);
     const p = await propose(w);
     expect(w.places).toContain(p.place.id);

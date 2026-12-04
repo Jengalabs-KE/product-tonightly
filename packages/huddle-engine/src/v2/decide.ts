@@ -148,17 +148,27 @@ export function applyStep1(
   }
 
   const counts = new Map<PlaceId, { member: number; guest: number }>();
+  // When a place would come off the list: its first member Can't, or the organiser's Remove,
+  // whichever is first. A guest flag alone never moves a place earlier in the queue.
   const firstAt = new Map<PlaceId, number>();
+  const guestAt = new Map<PlaceId, number>();
   for (const c of latest.values()) {
     const n = counts.get(c.placeId) ?? { member: 0, guest: 0 };
-    if (c.source === "member") n.member++;
-    else n.guest++;
+    if (c.source === "member") {
+      n.member++;
+      firstAt.set(c.placeId, Math.min(firstAt.get(c.placeId) ?? Infinity, c.at));
+    } else {
+      n.guest++;
+      guestAt.set(c.placeId, Math.min(guestAt.get(c.placeId) ?? Infinity, c.at));
+    }
     counts.set(c.placeId, n);
-    firstAt.set(c.placeId, Math.min(firstAt.get(c.placeId) ?? Infinity, c.at));
+    if (c.removedAt != null) firstAt.set(c.placeId, Math.min(firstAt.get(c.placeId) ?? Infinity, c.removedAt));
   }
+  // A "remove" with no recorded time falls back to the first guest flag.
+  for (const [placeId, at] of guestAt) if (!firstAt.has(placeId)) firstAt.set(placeId, at);
 
   const overridden = new Map<PlaceId, number>();
-  // Removals in the order the first Can't arrived, so the floor is fair to time.
+  // Removals in the order the place's removal time arrived, so the floor is fair to time.
   const order = [...counts.keys()].sort((a, b) => (firstAt.get(a) ?? 0) - (firstAt.get(b) ?? 0) || a.localeCompare(b));
   for (const placeId of order) {
     const n = counts.get(placeId);

@@ -90,6 +90,8 @@ export interface Cant {
   /** A member's Can't removes the place; a light guest's does not. */
   source: "member" | "guest";
   at: EpochMs;
+  /** When the organiser chose "remove" on this place, if they did. Orders the removal in the queue. */
+  removedAt?: EpochMs;
 }
 
 /** The organiser's answer to a tapped Can't on a place. */

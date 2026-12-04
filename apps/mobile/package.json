@@ -11,6 +11,7 @@
     "android": "EXPO_NO_TELEMETRY=1 expo start --localhost --android --port 5181",
     "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web --output-dir dist",
     "build:android:apk": "EXPO_NO_TELEMETRY=1 expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
+    "build:android:test-apk": "node scripts/test-apk/cli.mjs",
     "build:android:aab": "EXPO_NO_TELEMETRY=1 expo prebuild --platform android --clean && cd android && ./gradlew bundleRelease",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",

@@ -98,9 +98,46 @@ Set these in the shell (or in EAS) when you build. They are read at build time a
 A release APK only talks to `https://` addresses (Android blocks plain HTTP in release builds). For the
 local API on an emulator, use the dev build instead: `pnpm --filter @tonightly/mobile android`.
 
+### One command: a TEST APK for your own phone
+
+This is a **test build only**. It is signed with the debug key, so it is not for the Play Store and not for
+anyone else's phone. Nothing is uploaded or published, and it makes no new keys.
+
+```bash
+cd apps/mobile
+export EXPO_PUBLIC_API_URL=https://<staging-api>
+export EXPO_PUBLIC_WEB_URL=https://<site>
+export EXPO_PUBLIC_PRIVACY_URL=https://<site>/privacy
+export ANDROID_HOME=<the Android SDK folder>       # Android Studio: Settings, Android SDK shows the path
+pnpm build:android:test-apk --dry-run              # prints the settings and commands, runs nothing
+pnpm build:android:test-apk
+```
+
+- **The three settings are required.** Each must be a public `https://` address. A missing one, an `http://`
+  one, or one that points at this computer (`localhost`, `127.x`) stops the script before anything is built:
+  a phone could not reach it. The script prints only each address's host name, never the whole address.
+- **The machine needs JDK 17 and the Android SDK.** If `java -version` is not 17 (or `JAVA_HOME` has no
+  Java), or `ANDROID_HOME` is unset or not a folder, the script says which in plain words and builds nothing.
+  Install them yourself from Android Studio (free); the script installs nothing.
+- **What it runs**, in order: `pnpm install --frozen-lockfile`, `pnpm --filter "@tonightly/mobile^..." build`,
+  `expo prebuild --platform android --clean --no-install`, then Gradle `assembleRelease` for arm64 only
+  (`-PreactNativeArchitectures=arm64-v8a --max-workers=3`).
+- **The result** is `apps/mobile/dist-apk/plansy-TEST-<version>-<yyyymmdd>.apk`. The script prints its path,
+  size and SHA-256. `dist-apk/` holds its own ignore rule, so the APK never shows up in git.
+
+Install it on your phone:
+
+1. Copy the APK to the phone (USB cable, or a file you send to yourself), or run
+   `adb install -r apps/mobile/dist-apk/plansy-TEST-<version>-<yyyymmdd>.apk` with the phone on USB.
+2. If you copied it, open the file on the phone. Android asks to allow installs from that app (Files,
+   Chrome): allow it for this one install.
+3. Open **Plansy**. To check you have the file you built, compare its SHA-256 with the one the script printed.
+4. Remove the APK when you are done testing. A later test build normally installs over it; if Android refuses, uninstall Plansy first.
+
 ### Path A: local Gradle build on the Mac (no account, no cost)
 
-Needs Android Studio (free) with its SDK, and Java 17 or 21. Accept the SDK licences yourself in Android Studio.
+The same build by hand. Needs Android Studio (free) with its SDK, and Java 17 (what the one-command script
+requires). Accept the SDK licences yourself in Android Studio.
 
 ```bash
 pnpm install

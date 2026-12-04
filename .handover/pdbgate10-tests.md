@@ -12,7 +12,7 @@ Report only. No product code or tests changed.
 | step | command (database) | result | counts (passed, failed, expected fail, skipped; files) | failures | start (EAT) |
 |---|---|---|---|---|---|
 | 2 | pnpm install --frozen-lockfile; pnpm --filter "@tonightly/api^..." --filter "@tonightly/admin^..." build | pass | install: 1192 packages linked; build: 3 packages (geo, fixtures, huddle-engine) Done | none (install ended with the known `ERR_PNPM_IGNORED_BUILDS` for esbuild x3 and sharp; packages linked). The brace form `"@tonightly/{api,admin}^..."` matched no project in pnpm ("No projects matched the filters"), so I passed the two filters separately: same packages, set-up only. | 11:55 |
-| 3 | test-db.sh x3 (pdbgate10_tap, pdbgate10_api, pdbgate10_admin) | not run yet | | | |
+| 3 | TEST_DB_NAME=<db> bash apps/api/scripts/test-db.sh x3 (pdbgate10_tap, pdbgate10_api, pdbgate10_admin) | pass | `Built pdbgate10_tap from 60 migrations.` `Built pdbgate10_api from 60 migrations.` `Built pdbgate10_admin from 60 migrations.` (60 = main's 59 + pex_01) | none; `.test-db.log` holds only NOTICEs (extension/role/trigger/view already exists or does not exist, skipping) | 11:58 |
 | 4 | supabase test db (pdbgate10_tap) | not run yet | | | |
 | 5 | admin vitest --project db (pdbgate10_admin) | not run yet | | | |
 | 5r | admin test/db/rights.test.ts (pdbgate10_admin) | not run yet | | | |

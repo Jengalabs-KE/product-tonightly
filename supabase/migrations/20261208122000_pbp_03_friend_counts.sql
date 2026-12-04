@@ -14,15 +14,30 @@
 --     account's own rows leave every count when it is deleted (all the tables cascade).
 --   * Never a blocked pair, in either direction, and never the viewer themself.
 --   * Each friend's own sharing setting (public.user_profiles.privacy), the same rule as
---     ranking.can_see / private.audience_allows but for the viewer given here instead of auth.uid():
+--     ranking.can_see / private.audience_allows but for the viewer given here instead of auth.uid()
+--     (and with the follow age below, which can_see does not have, so it is repeated here):
 --       going  -> the friend's `plans` setting allows the viewer
 --       saved  -> the friend's `visits` setting allows the viewer (docs/product/21, open point 2: there is
 --                 no sharing setting for saves, so the visits setting is the nearest one)
 --     'everyone' allows; 'friends' needs the two to follow each other; 'only_me' and any value we do not
 --     know do not. No profile row means the default, 'friends'.
 --   * One friend counts once per item, however many plans or saves they have.
---   * A count under 2 is nothing, going and saved on their own. 2 is the stricter of doc 20 (from 1) and
---     the plan row (under 2 gives nothing). A row comes back only when at least one side reaches 2.
+--
+-- Hardening (review pbp36 round 1, finding 1). A viewer who sees "friends who saved this" can try to work out
+-- WHO: unfollow or block one friend and ask again, or follow only one real friend and some accounts of
+-- their own. Four rules make that hard. They make it hard, not impossible: see "Known limits" at the end.
+--   1. Pool floor. No `going` number unless the viewer has at least 5 countable friends who share `plans`
+--      with them; no `saved` number unless at least 5 who share `visits`. A countable friend is followed,
+--      an active member, not blocked, and followed for at least 7 days (rule 3). Each side on its own.
+--   2. Bands, never exact numbers. A real count under 2 gives 0, 2 to 4 gives 2, 5 or more gives 5. The type
+--      stays integer. A 2 means "at least 2" and a 5 means "at least 5". The exact number never leaves.
+--   3. Follow age. A follow counts, for the pool and for the counts, only when `follows.created_at` is at
+--      least 7 days old. With the `friends` setting the follow back must be that old too. So a new account
+--      or a new follow cannot be used at once to split a count.
+--   4. Narrow window. `as_of` is not trusted: it may differ from now() by 15 minutes at most. Anything
+--      further out is read as now(), so a past evening, a far-future day or -infinity cannot bring back
+--      finished nights or split a group. A null `as_of` is still refused.
+-- A row comes back only when at least one side is above 0.
 --
 -- Going: a friend who is "in" (and approved) on a Plan whose decision is the item. The decision is the one
 -- that stands now: the Plan is locked, booking or booked (not reopened, cancelled, expired or past), its
@@ -48,10 +63,22 @@ returns table (kind text, id uuid, going integer, saved integer)
 language plpgsql stable security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
-  min_count constant integer := 2;
+  band_low constant integer := 2;          -- a real count of 2 to 4 shows as 2 ("at least 2")
+  band_high constant integer := 5;         -- a real count of 5 or more shows as 5 ("at least 5")
+  pool_min constant integer := 5;          -- countable friends who share, before any number shows
+  follow_age constant interval := interval '7 days';
+  slack constant interval := interval '15 minutes';
+  at_ timestamptz;
 begin
   if as_of is null then
     raise exception 'friend_counts needs a time' using errcode = '22023';
+  end if;
+  -- Not trusted: the moment is now, give or take the slack. A time outside that window (a past evening,
+  -- a far-future day, -infinity, infinity) is read as now(), so it gives exactly the answer for now().
+  if as_of between now() - slack and now() + slack then
+    at_ := as_of;
+  else
+    at_ := now();
   end if;
   if viewer is null or items is null or jsonb_typeof(items) <> 'array' or jsonb_array_length(items) = 0 then
     return;
@@ -81,13 +108,26 @@ begin
   -- The people the viewer follows who may be counted, and what each lets the viewer see.
   friends as (
     select f.followed_id as fid,
-           ranking.can_see(viewer, f.followed_id, 'plans') as sees_plans,
-           ranking.can_see(viewer, f.followed_id, 'visits') as sees_visits
+           case coalesce(pr.privacy ->> 'plans', 'friends')
+                when 'everyone' then true when 'friends' then coalesce(bk.ok, false) else false end as sees_plans,
+           case coalesce(pr.privacy ->> 'visits', 'friends')
+                when 'everyone' then true when 'friends' then coalesce(bk.ok, false) else false end as sees_visits
       from public.follows f
       join public.users u on u.id = f.followed_id
+      left join public.user_profiles pr on pr.user_id = f.followed_id
+      left join lateral (select true as ok from public.follows b
+                          where b.follower_id = f.followed_id and b.followed_id = viewer
+                            and b.created_at <= now() - follow_age) bk on true
      where f.follower_id = viewer and f.followed_id <> viewer
+       and f.created_at <= now() - follow_age
        and u.status = 'active' and u.deleted_at is null and u.kind = 'member'
        and not private.is_blocked_between(f.followed_id, viewer)
+  ),
+  -- How many countable friends share each setting with the viewer: the pool floor, for each side on its own.
+  pool as (
+    select (count(*) filter (where fr.sees_plans))::integer as plans_n,
+           (count(*) filter (where fr.sees_visits))::integer as visits_n
+      from friends fr
   ),
   going_rows as (
     select distinct w.kind, w.id, fr.fid
@@ -110,8 +150,8 @@ begin
      where fr.sees_plans
        and exists (select 1 from public.plan_results r where r.plan_id = p.id and r.winning_pitch_id = pi.id)
        and (case when pi.event_id is not null
-                 then ev.status in ('scheduled', 'sold_out') and t.event_end > as_of and (t.plan_end is null or t.plan_end > as_of)
-                 else t.plan_end > as_of end)
+                 then ev.status in ('scheduled', 'sold_out') and t.event_end > at_ and (t.plan_end is null or t.plan_end > at_)
+                 else t.plan_end > at_ end)
   ),
   saved_rows as (
     select distinct w.kind, w.id, fr.fid
@@ -122,16 +162,43 @@ begin
      where fr.sees_visits and num_nonnulls(s.place_id, s.event_id) = 1
   ),
   going_n as (select g.kind, g.id, count(*)::integer as n from going_rows g group by g.kind, g.id),
-  saved_n as (select v.kind, v.id, count(*)::integer as n from saved_rows v group by v.kind, v.id)
-  select w.kind, w.id,
-         case when coalesce(g.n, 0) >= min_count then g.n else 0 end,
-         case when coalesce(v.n, 0) >= min_count then v.n else 0 end
-    from wanted w
-    left join going_n g on g.kind = w.kind and g.id = w.id
-    left join saved_n v on v.kind = w.kind and v.id = w.id
-   where coalesce(g.n, 0) >= min_count or coalesce(v.n, 0) >= min_count
-   order by w.kind, w.id;
+  saved_n as (select v.kind, v.id, count(*)::integer as n from saved_rows v group by v.kind, v.id),
+  -- Bands: under the pool floor nothing shows; otherwise 0 (under 2), 2 (2 to 4) or 5 (5 or more).
+  shown as (
+    select w.kind, w.id,
+           case when po.plans_n < pool_min then 0
+                when coalesce(g.n, 0) >= band_high then band_high
+                when coalesce(g.n, 0) >= band_low then band_low
+                else 0 end as going_b,
+           case when po.visits_n < pool_min then 0
+                when coalesce(v.n, 0) >= band_high then band_high
+                when coalesce(v.n, 0) >= band_low then band_low
+                else 0 end as saved_b
+      from wanted w
+      cross join pool po
+      left join going_n g on g.kind = w.kind and g.id = w.id
+      left join saved_n v on v.kind = w.kind and v.id = w.id
+  )
+  select s.kind, s.id, s.going_b, s.saved_b
+    from shown s
+   where s.going_b > 0 or s.saved_b > 0
+   order by s.kind, s.id;
 end $$;
+
+-- Known limits (written down on purpose; never read this function as "the friend cannot be found"):
+--   * A viewer who has 6 or more sharing friends, one of them A, and an item with exactly 2 real savers can
+--     unfollow A (or block A) and ask again. If the row disappears, A is one of the two. The pool stays at 5
+--     or more, so the floor does not stop it. It costs the viewer that friendship (a new follow only counts
+--     after 7 days).
+--   * A viewer who runs 5 or more accounts of their own, each followed for 7 days and each sharing with
+--     everyone, can save one item with one account: if the row then shows 2 and no other friend of the viewer
+--     could have saved it, the one real friend did. Bands and the pool floor do not stop this.
+--   * Inside the 15 minute window an `as_of` is used as given, so a night that ended a few minutes ago can
+--     still show. It names no one.
+--   The tests in sql-tests/pbp36_001 run each of these and keep them as "known limit" cases.
+--   The honest answer to both is the product rule: a friend who shares `plans` or `visits` with someone
+--   accepts that this person can sometimes tell it was them. Closing it would take a per-friend consent
+--   for counts (docs/product/20 line 311), which is Nilay's call.
 
 -- Rights: the service key only. Nothing the app roles hold can call it, because it answers for any viewer.
 revoke execute on function ranking.friend_counts(uuid, jsonb, timestamptz) from public, anon, authenticated, service_role;

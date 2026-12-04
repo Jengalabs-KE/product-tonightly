@@ -39,7 +39,13 @@ Reviewer: opus, effort high. A fresh session that did not write this code.
 
 ## Tests
 
-Pending: written before the test run, as the brief asks. Updated below once run.
+I ran these here on the reviewed commit, after `pnpm install --frozen-lockfile --config.strict-dep-builds=false`. Each ran under `timeout 900`.
 
-Tests: pending
+- `pnpm --dir apps/mobile exec vitest run src/features/suggest/afterSave/__tests__/controller.test.ts src/features/suggest/afterSave/__tests__/screen.test.tsx`. The first run failed to load `screen.test.tsx` because the workspace package `@tonightly/analytics` was not built. That is a setup step, not a code fault. After building `analytics`, `fixtures`, `geo` and `huddle-engine` (`pnpm --filter ... run build`), the second run gave:
+  `Test Files  2 passed (2)` / `Tests  32 passed (32)`
+- `pnpm --dir apps/mobile run typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): pass, no errors.
+- `pnpm --dir apps/mobile run lint` (`eslint .`): pass, no output.
+- Not run: the full apps/mobile suite, which the brief says not to run. No test here needs a database or a browser.
+
+Tests: pass
 Verdict: fix needed

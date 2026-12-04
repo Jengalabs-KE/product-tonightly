@@ -87,23 +87,16 @@ describe("rights", () => {
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'private' and p.proname like 'admin\\_%'`);
     const actionFns = new Set<string>(Object.values(adminActions).map((a) => a.sql.fn));
-<<<<<<< HEAD
     // Trending now (pltrend) has its own two doors, called by the API's /staff/trending routes and by
     // src/server/trending.ts. Like the actions, they take the staff ID and check the role themselves
     // (test/db/trending.test.ts).
     const trendingFns = new Set(["admin_trending_decide", "admin_trending_list"]);
-    expect(fns.length).toBeGreaterThan(actionFns.size);
-    for (const f of fns) {
-      expect(f.app, f.sig).toBe(false);
-      expect(f.service, f.sig).toBe(actionFns.has(f.name) || trendingFns.has(f.name));
-=======
     // The collections SQL is a separate file; once it is loaded, the service key may also run its six actions.
     const collectionFns = new Set<string>(Object.values(collectionActions).map((a) => a.sql.fn));
     expect(fns.length).toBeGreaterThan(actionFns.size);
     for (const f of fns) {
       expect(f.app, f.sig).toBe(false);
-      expect(f.service, f.sig).toBe(actionFns.has(f.name) || collectionFns.has(f.name));
->>>>>>> origin/main
+      expect(f.service, f.sig).toBe(actionFns.has(f.name) || trendingFns.has(f.name) || collectionFns.has(f.name));
     }
     for (const fn of trendingFns) expect(fns.some((f) => f.name === fn), fn).toBe(true);
     for (const fn of actionFns) expect(fns.some((f) => f.name === fn), fn).toBe(true);

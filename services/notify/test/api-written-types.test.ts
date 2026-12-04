@@ -85,8 +85,12 @@ describe("every type the API writes is known to notify", () => {
     }
   });
 
-  it("the lock prompt and the place change are known, with words", () => {
-    for (const t of ["plan_lock_prompt", "plan_place_changed"]) {
+  it("the scan finds the two re-pick types (plg3s2b: the ask and its answer)", () => {
+    for (const t of ["plan_repick_ask", "plan_repick_answer"]) expect(written.has(t), t).toBe(true);
+  });
+
+  it("the lock prompt, the place change and the two re-pick types are known, with words", () => {
+    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_repick_ask", "plan_repick_answer"]) {
       expect(isKnownType(t), t).toBe(true);
       expect(hasTemplate(t), t).toBe(true);
     }

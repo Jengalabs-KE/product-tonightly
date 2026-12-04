@@ -128,9 +128,9 @@ export const CATALOGUE: readonly TypeDef[] = [
   // K9, a reachable friend is asked to help book. They need it, so it is outside the cap.
   T({ type: "plan_helper_request", label: "Help book the table", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, "locked"], whatsapp: "never", staleAfterMin: 60, planCap: "outside", later: true }),
   // Someone asks for another place: the organiser and co-organiser see it in the app. In-app only.
-  T({ type: "plan_repick_ask", label: "Someone wants another place", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true, later: true }),
+  T({ type: "plan_repick_ask", label: "Someone wants another place", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // The answer to your own re-pick ask (1.8). You asked for it, so it is outside the cap.
-  T({ type: "plan_repick_answer", label: "Your ask for another place", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", later: true }),
+  T({ type: "plan_repick_answer", label: "Your ask for another place", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside" }),
   // A quick re-pick starts: one push to friends, and it opens their third slot.
   T({ type: "plan_quick_repick", label: "A quick re-pick", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 20, planCap: { counts: ["friend"], change: true }, later: true }),
   // T25: the table is lost. Organiser and co-organiser are pushed at once, outside the cap and quiet hours.

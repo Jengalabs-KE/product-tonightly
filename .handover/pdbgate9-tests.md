@@ -8,11 +8,19 @@ Started: 4 Dec 2026, 11:18 EAT
 Push: not done. The session header says "Commit there; never push"; the brief says a header that forbids push wins
 for this step. All work is committed only; the orchestrator reads the folder.
 
+## Set-up
+
+- Step 1: origin main is still e5260c04 (fetched 11:19 EAT). `git diff --name-only e5260c04...HEAD` lists only this
+  hand-over. None of the six database names existed before the build. pnpm 12.23.0, container supabase_db_tonightly.
+- Step 2: `pnpm install --frozen-lockfile` linked 1192 packages and ended with the known `ERR_PNPM_IGNORED_BUILDS`
+  (esbuild, sharp). `pnpm --filter "@tonightly/{api,admin,notify,ranking,agents}^..." build` built geo, fixtures and
+  huddle-engine.
+
 ## Results
 
 | step | command (database) | result | counts | first failures | start (EAT) |
 |---|---|---|---|---|---|
-| 3 | test-db.sh (pdbgate9_tap, pdbgate9_api, pdbgate9_ask, pdbgate9_admin) | not run yet | | | |
+| 3 | `TEST_DB_NAME=<name> bash apps/api/scripts/test-db.sh` for pdbgate9_tap, pdbgate9_api, pdbgate9_ask, pdbgate9_admin | pass | 4 databases, 59 migrations each (expected 59): `Built pdbgate9_tap from 59 migrations.` `Built pdbgate9_api from 59 migrations.` `Built pdbgate9_ask from 59 migrations.` `Built pdbgate9_admin from 59 migrations.` | none | 11:21 |
 | 4 | supabase test db (pdbgate9_tap) | not run yet | | | |
 | 5a | apps/api vitest run (pdbgate9_api, reuse) | not run yet | | | |
 | 5b | apps/api vitest run again (pdbgate9_api, same database) | not run yet | | | |

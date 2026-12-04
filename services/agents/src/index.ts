@@ -147,6 +147,8 @@ export { createMockTools } from './tools/mocks/index.js';
 export { ManualClock, NAIROBI, systemClock, localDayKey, type Clock, type CityTime } from './util/clock.js';
 export { CounterIds, RandomIds, type IdMaker } from './util/ids.js';
 export { BookingAgent, type Booking, type BookingEvent, type BookingRequest, type BookingState } from './booking/agent.js';
+/** The plan/03 section 8 booking machine and its executor (B29). Separate names from the doc-07 agent above. */
+export * as bookingMachine from './booking/machine.js';
 export { PlanManager, type Plan, type PlanEvent, type PlanMember } from './plan/manager.js';
 export { ReviewHelper, lightClean, type TakeDraft, type PostedTake } from './review/helper.js';
 export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './guardrails/approval.js';

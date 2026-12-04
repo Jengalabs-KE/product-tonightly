@@ -10,6 +10,9 @@ import { useSyncExternalStore } from "react";
 import type { Window } from "../logic/time";
 import type { Place } from "../logic/types";
 
+/** A reason as a sentence, or with a flag when it is about one person. */
+export type BookingReason = string | { text: string; personal?: boolean };
+
 export type BookingFrom = "place" | "tilly" | "its_on" | "weekend" | "card";
 
 /** The plan a booking belongs to. Absent when the person is booking on their own. */
@@ -34,8 +37,11 @@ export interface BookingItem {
   place?: Place | null;
   /** Picks the picture: "food", "drinks", "nightlife"... */
   category?: string;
-  /** The same reasons the card showed, at most 2 are drawn. The caller has already removed personal ones from a shared screen (`reasonsFor`). */
-  reasons?: readonly string[];
+  /**
+   * The same reasons the card showed, at most 2 are drawn. A reason that is about the person ("You liked it
+   * last time") is passed as `{ text, personal: true }`: it is dropped whenever the sheet belongs to a plan.
+   */
+  reasons?: readonly BookingReason[];
   plan?: BookingPlanItem | null;
   /** A day ("2026-12-05") and a time (minutes after midnight) to start from, such as a weekend slot's. */
   day?: string | null;
@@ -46,6 +52,19 @@ export interface BookingItem {
   self?: boolean;
   /** "Plan this with friends", offered when there is no plan. */
   onPlan?: () => void;
+}
+
+/**
+ * The reasons the sheet may draw: at most 2, no empty ones, and from a plan (other people see it) no personal one.
+ * This is the one place the rule is kept, so every entry gets it.
+ */
+export function visibleReasons(item: Pick<BookingItem, "reasons" | "plan">): string[] {
+  const shared = !!item.plan;
+  return (item.reasons ?? [])
+    .filter((r) => !(typeof r !== "string" && r.personal && shared))
+    .map((r) => (typeof r === "string" ? r : r.text))
+    .filter((t) => t.trim() !== "")
+    .slice(0, 2);
 }
 
 /** The card's reasons as sentences. A personal one never reaches a shared screen (`shared: true`). */

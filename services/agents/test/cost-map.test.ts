@@ -11,7 +11,10 @@ import { describe, expect, it } from 'vitest';
 import { STEP_ESTIMATE, MVP_LIMITS, SERVICES } from '../src/finder/limits.js';
 import { serviceForTier } from '../src/guardrails/cost.js';
 import {
+  DISCOVERY_READERS,
+  FREE_COST_FUNCTIONS,
   FREE_TOOLS,
+  PYTHON_NETWORK_FILES,
   MODEL_ADAPTER_FILES,
   MODEL_TASKS,
   PASS_THROUGH_FILES,
@@ -34,29 +37,56 @@ interface SourceFile {
 const AGENTS = 'services/agents';
 const AGENTS_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'reports', 'sets', 'fixtures', 'recordings', 'test', 'tests', '__tests__']);
+// Only test folders and build output are skipped, at any depth. A folder named `sets`, `fixtures`,
+// `reports` or `recordings` is read like any other: code hiding there is still code.
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.expo', 'test', 'tests', '__tests__']);
+const CODE_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
 
 function walk(dir: string, out: SourceFile[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, e.name);
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name)) walk(full, out);
-    } else if (e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !e.name.endsWith('.d.ts')) {
+    } else if (CODE_FILE.test(e.name) && !/\.(?:test|spec)\.\w+$/.test(e.name) && !e.name.endsWith('.d.ts')) {
       out.push({ path: relative(ROOT, full).split(sep).join('/'), text: readFileSync(full, 'utf8') });
     }
   }
 }
 
-/** The folders that hold TypeScript code which can spend money, relative to the repo root. */
-function codeFolders(): string[] {
+function subdirs(rel: string): string[] {
+  return existsSync(join(ROOT, rel)) ? readdirSync(join(ROOT, rel), { withFileTypes: true }).filter((s) => s.isDirectory()).map((s) => s.name) : [];
+}
+
+/**
+ * The folders whose package carries the wiring test (see the lean-command tests below): the agents
+ * package, `apps/api/src` and each `services/*\/src`.
+ */
+function wiredFolders(): string[] {
   const dirs = [`${AGENTS}/src`, `${AGENTS}/eval`, 'apps/api/src'];
-  for (const s of readdirSync(join(ROOT, 'services'), { withFileTypes: true })) {
-    if (s.isDirectory() && s.name !== 'agents' && existsSync(join(ROOT, 'services', s.name, 'src'))) dirs.push(`services/${s.name}/src`);
-  }
+  for (const s of subdirs('services')) if (s !== 'agents') dirs.push(`services/${s}/src`);
   return dirs.filter((d) => existsSync(join(ROOT, d)));
 }
 
-/** Every non-test source file in the agents package, `apps/api/src` and each `services/*\/src`. */
+/**
+ * Folders that are read too but have no wiring test yet (the other apps and the shared packages):
+ * a change only there is checked by the agents package's own run, not by the lean command.
+ */
+function extraFolders(): string[] {
+  const dirs: string[] = [];
+  for (const a of subdirs('apps')) {
+    if (a === 'api') continue;
+    dirs.push(`apps/${a}/src`, `apps/${a}/app`);
+  }
+  for (const p of subdirs('packages')) dirs.push(`packages/${p}/src`);
+  return dirs.filter((d) => existsSync(join(ROOT, d)));
+}
+
+/** The folders that hold code which can spend money, relative to the repo root. */
+function codeFolders(): string[] {
+  return [...wiredFolders(), ...extraFolders()];
+}
+
+/** Every non-test source file in the folders above. */
 function readCode(): SourceFile[] {
   const out: SourceFile[] = [];
   for (const d of codeFolders()) walk(join(ROOT, d), out);
@@ -73,11 +103,22 @@ interface ModelCall {
   via?: string; // the helper the call goes through, when it is not a direct `.complete(`
 }
 
-/** The text of one `.complete(...)` call: up to the first line that is only `})`. */
-function callWindow(text: string, from: number): string {
-  const rest = text.slice(from, from + 3000);
-  const end = rest.search(/\n\s*\}\)/);
-  return end < 0 ? rest : rest.slice(0, end);
+/**
+ * The text of the object a `.complete(` call passes: from its `{` to the matching `}`. Quoted text
+ * is skipped, so a brace inside a string does not count. Returns undefined when no match is found.
+ */
+function callWindow(text: string, from: number): string | undefined {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === "'" || c === '"' || c === '`') {
+      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
+      continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return text.slice(from, i + 1);
+  }
+  return undefined;
 }
 
 function scanModelCalls(files: SourceFile[]): { calls: ModelCall[]; problems: string[] } {
@@ -92,6 +133,10 @@ function scanModelCalls(files: SourceFile[]): { calls: ModelCall[]; problems: st
         continue;
       }
       const w = callWindow(f.text, at);
+      if (w === undefined) {
+        problems.push(`${f.path}: a model call has no closing brace the check can find`);
+        continue;
+      }
       const task = /\btask:\s*'([^']+)'/.exec(w)?.[1];
       const tier = /\btier:\s*'(\w+)'/.exec(w)?.[1];
       const out = /\bmaxOutputTokens:\s*(\d+)/.exec(w)?.[1];
@@ -107,18 +152,42 @@ function scanModelCalls(files: SourceFile[]): { calls: ModelCall[]; problems: st
  * one runs. Code outside the agents package reaches a model step through these (for example
  * `extractFromText`), not through `.complete(`.
  */
-function modelHelpers(files: SourceFile[]): { name: string; task: string; kind: 'function' | 'class' }[] {
-  const out: { name: string; task: string; kind: 'function' | 'class' }[] = [];
+function modelHelpers(files: SourceFile[]): { name: string; task: string; kind: 'function' | 'class'; file: string }[] {
+  const out: { name: string; task: string; kind: 'function' | 'class'; file: string }[] = [];
+  const known = (name: string, task: string) => out.some((h) => h.name === name && h.task === task);
+  const chunks: { name: string; kind: 'function' | 'class'; text: string; file: string }[] = [];
   for (const f of files) {
     if (!f.path.startsWith(`${AGENTS}/src/`)) continue;
     const decls = [...f.text.matchAll(/^export\s+(?:async\s+)?(function|class)\s+(\w+)/gm)];
     decls.forEach((d, i) => {
-      const chunk = f.text.slice(d.index ?? 0, decls[i + 1]?.index ?? f.text.length);
-      if (!chunk.includes('.complete(')) return;
-      for (const t of chunk.matchAll(/\btask:\s*'([^']+)'/g)) out.push({ name: d[2]!, task: t[1]!, kind: d[1] as 'function' | 'class' });
+      const text = f.text.slice(d.index ?? 0, decls[i + 1]?.index ?? f.text.length);
+      chunks.push({ name: d[2]!, kind: d[1] as 'function' | 'class', text, file: f.path });
+      if (!text.includes('.complete(')) return;
+      for (const t of text.matchAll(/\btask:\s*'([^']+)'/g)) out.push({ name: d[2]!, task: t[1]!, kind: d[1] as 'function' | 'class', file: f.path });
     });
   }
+  // An exported function that calls a helper in the same file runs that helper's step too
+  // (`readReply` runs `readReplyByModel`). Follow the chain until no new helper turns up. A factory
+  // in another file that only builds the pieces (`createTilly`) is not followed.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of chunks) {
+      for (const h of [...out]) {
+        if (h.name === c.name || c.file !== h.file) continue;
+        if (!new RegExp(`(?<![.\\w])${h.name}\\(|\\bnew\\s+${h.name}\\(`).test(c.text)) continue;
+        if (!known(c.name, h.task)) {
+          out.push({ name: c.name, task: h.task, kind: c.kind, file: c.file });
+          grew = true;
+        }
+      }
+    }
+  }
   return out;
+}
+
+/** True when the file declares its own function, class or constant with this name (so a call to it is not ours). */
+function declaresLocally(text: string, name: string): boolean {
+  return new RegExp(`\\b(?:function|class)\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\s*=`).test(text);
 }
 
 /** Calls, from code outside the agents package, to a helper that runs a model step. */
@@ -129,7 +198,7 @@ function scanHelperCalls(files: SourceFile[]): ModelCall[] {
     if (f.path.startsWith(`${AGENTS}/`)) continue;
     for (const h of helpers) {
       const re = h.kind === 'function' ? new RegExp(`(?<![.\\w])${h.name}\\(`) : new RegExp(`\\bnew\\s+${h.name}\\(`);
-      if (re.test(f.text)) calls.push({ file: f.path, task: h.task, via: h.name });
+      if (re.test(f.text) && !declaresLocally(f.text, h.name)) calls.push({ file: f.path, task: h.task, via: h.name });
     }
   }
   return calls;
@@ -160,6 +229,25 @@ function scanCostedMethods(files: SourceFile[]): CostedMethod[] {
   return out;
 }
 
+/**
+ * Every `Promise<Costed<` the interface scan did not attribute: a method in a `type X = { ... }`, a
+ * class with no interface, or a plain function. It passes only when the method it sits in has the
+ * name of a method the map lists (a class that implements a listed interface); otherwise it is
+ * a paid-looking method with no map line.
+ */
+function unattributedCosted(files: SourceFile[], listedMethods: Set<string>): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    const total = [...f.text.matchAll(/Promise<Costed</g)].length;
+    if (total === 0) continue;
+    // Methods and functions declared with a return type of `Promise<Costed<...>>`, by name.
+    const named = [...f.text.matchAll(/(\w+)\s*\((?:[^()]|\([^()]*\))*\)\s*:\s*Promise<Costed</g)].map((m) => m[1]!);
+    if (total > named.length) out.push(`${f.path}: a Promise<Costed<...>> return the check cannot attribute to a method`);
+    for (const n of new Set(named)) if (!listedMethods.has(n)) out.push(`${f.path}: ${n} returns a cost and is not a method the cost map lists`);
+  }
+  return out;
+}
+
 /** `web: WebSearch;` in the `Tools` interface gives WebSearch -> "web". */
 function beltKeys(files: SourceFile[]): Map<string, string> {
   const keys = new Map<string, string>();
@@ -171,8 +259,29 @@ function beltKeys(files: SourceFile[]): Map<string, string> {
   return keys;
 }
 
-const NETWORK =
-  /\bfetchImpl\b|\bawait\s+fetch\(|\breturn\s+fetch\(|(?:=>|[=(,:])\s*fetch\(|\bopts\.fetch\(|\?\?\s*fetch\b|\bglobalThis\.fetch\b|from ['"](?:node:)?(?:https?|net|dgram|tls)['"]|from ['"]undici['"]/;
+// A bare `fetch` that is called or passed on (not `.fetch` of an object, not a word that ends in
+// fetch, not a property name), `require(` and dynamic `import(` of any module, the Node network
+// modules, and the common provider and HTTP libraries.
+const NETWORK = new RegExp(
+  [
+    String.raw`\bfetchImpl\b`,
+    // A bare `fetch(` call is read by `hasBareFetchCall` below (it must tell a call from a method named fetch).
+    String.raw`(?<![.\w$])fetch\b\s*(?=[;,)\]}]|$)`,
+    String.raw`(?:=|\?\?|\|\||&&)\s*fetch\b(?!\s*:)`,
+    String.raw`\bopts\.fetch\(`,
+    String.raw`\bglobalThis\.fetch\b`,
+    String.raw`\brequire\s*\(`,
+    String.raw`\bimport\s*\(`,
+    String.raw`from ['"](?:node:)?(?:https?|http2|net|dgram|tls|dns)['"]`,
+    String.raw`from ['"](?:undici|axios|got|ky|node-fetch|superagent|ws|openai|@anthropic-ai/sdk|@google/generative-ai|@google-cloud/[\w-]+|cohere-ai|@mistralai/mistralai|groq-sdk|@aws-sdk/[\w-]+)['"]`,
+  ].join('|'),
+  'm',
+);
+
+/** The text with `/* ... *\/` and whole-line or trailing `//` comments taken out, so a word in a comment is not a call. */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}()])\/\/.*$/gm, '$1');
+}
 
 /**
  * A static named import from `net` or `node:net` whose names are all address checkers (`isIP`,
@@ -183,8 +292,35 @@ const NETWORK =
 const ADDRESS_ONLY_NET_IMPORT =
   /\bimport\s*\{\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?(?:\s*,\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*from\s*['"](?:node:)?net['"]\s*;?/g;
 
-function makesOutboundCalls(text: string): boolean {
-  return NETWORK.test(text.replace(ADDRESS_ONLY_NET_IMPORT, ''));
+/**
+ * True when the text calls a bare `fetch(...)`: `void fetch(u)`, `fetch(u).then(...)` at the start
+ * of a line, `await fetch(u)`. A method declared with the name `fetch` (`async fetch(url): Promise<X>`,
+ * `fetch(url) {`) is not a call.
+ */
+function hasBareFetchCall(text: string): boolean {
+  for (const m of text.matchAll(/(?<![.\w$])fetch\s*\(/g)) {
+    const open = (m.index ?? 0) + m[0].length - 1;
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')' && --depth === 0) {
+        close = i;
+        break;
+      }
+    }
+    const after = close < 0 ? '' : (/^\s*(\S)/.exec(text.slice(close + 1))?.[1] ?? '');
+    const lineStart = text.lastIndexOf('\n', m.index ?? 0) + 1;
+    const before = text.slice(lineStart, m.index ?? 0).trim();
+    const declaration = (after === ':' || after === '{') && /^(?:(?:async|public|private|protected|readonly|static)\s*)*$/.test(before);
+    if (!declaration) return true;
+  }
+  return false;
+}
+
+function makesOutboundCalls(raw: string): boolean {
+  const text = withoutComments(raw).replace(ADDRESS_ONLY_NET_IMPORT, '');
+  return NETWORK.test(text) || hasBareFetchCall(text);
 }
 
 /**
@@ -193,7 +329,17 @@ function makesOutboundCalls(text: string): boolean {
  * `transport.request({ method: 'POST'`, and `new FetchTransport(` builds the live transport.
  */
 const EXTRA_CALL_PATTERNS: Record<string, string[]> = {
-  'WhatsAppSend.send': ['\\bsender\\.send\\(', "\\btransport\\.request\\(\\s*\\{\\s*method:\\s*['\"]POST['\"]", '\\bnew\\s+FetchTransport\\('],
+  'WhatsAppSend.send': [
+    // Any name that ends in `sender` (`ctx.sender`, `waSender`), with optional chaining or a line
+    // break before `.send(`.
+    String.raw`\b\w*[sS]ender\s*\??\.\s*send\s*\(`,
+    // Any call to a transport's `request`, whatever order its options come in, and whether the
+    // method is a literal or a variable. Only the listed sender and adapter may talk to the transport.
+    String.raw`\b\w*[tT]ransport\s*\??\.\s*request\s*\(`,
+    // The live transport, built directly or under another name.
+    String.raw`\bnew\s+\w*FetchTransport\w*\s*\(`,
+    String.raw`\bFetchTransport\s+as\s+\w+`,
+  ],
 };
 
 // ---------- the check ----------
@@ -251,6 +397,10 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
     if (inPaid && inFree) problems.push(`${m.id} is listed as both paid and free`);
   }
   for (const id of [...Object.keys(map.paid), ...Object.keys(map.free)]) if (!seen.has(id)) problems.push(`cost map lists tool ${id} but no interface declares it`);
+  // A cost-returning method that no interface declares (a type, a class, a plain function) must
+  // carry the name of a listed method.
+  const listedMethods = new Set([...Object.keys(map.paid), ...Object.keys(map.free)].map((id) => id.split('.')[1]!).concat(Object.keys(FREE_COST_FUNCTIONS)));
+  problems.push(...unattributedCosted(files, listedMethods));
 
   const calledFilesSkipped = new Set([...PASS_THROUGH_FILES, ...networkFiles(map.paid)]);
   for (const [id, entry] of Object.entries(map.paid)) {
@@ -261,7 +411,12 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
     // (`rt.stt.transcribe(`), so the method name alone is matched when the belt has no key for it.
     const direct = key ? `\\.${key}\\.${m.method}\\(` : `\\.${m.method}\\(`;
     const call = new RegExp([direct, ...(EXTRA_CALL_PATTERNS[id] ?? [])].join('|'));
-    const callers = files.filter((f) => !f.path.startsWith(`${AGENTS}/src/tools/mocks/`) && !calledFilesSkipped.has(f.path) && call.test(f.text)).map((f) => f.path);
+    // A tool taken out of the belt first (`const { web } = tools; web.search(...)`).
+    const destructured = (text: string) =>
+      key !== undefined && new RegExp(`\\{[^}]*\\b${key}\\b[^}]*\\}\\s*=`).test(text) && new RegExp(`(?<![.\\w])${key}\\.${m.method}\\(`).test(text);
+    const callers = files
+      .filter((f) => !f.path.startsWith(`${AGENTS}/src/tools/mocks/`) && !calledFilesSkipped.has(f.path) && (call.test(f.text) || destructured(f.text)))
+      .map((f) => f.path);
     for (const f of callers) if (!entry.calledFrom.includes(f)) problems.push(`${f}: calls paid tool ${id}, which the cost map lists only for ${entry.calledFrom.join(', ')}`);
     for (const f of entry.calledFrom) if (!callers.includes(f)) problems.push(`cost map says ${f} calls ${id} but it does not`);
     if (entry.breaker === 'none' && !entry.noBreakerReason) problems.push(`${id}: no breaker service and no reason`);
@@ -269,8 +424,12 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
   }
 
   // Outbound network calls come only from files the map lists.
+  // The other apps and the shared packages are read for model and tool calls, but not for outbound
+  // calls: they reach our own API by design.
+  const wired = wiredFolders().map((d) => `${d}/`);
   const listed = new Set(networkFiles(map.paid));
   for (const f of files) {
+    if (!wired.some((d) => f.path.startsWith(d))) continue;
     if (makesOutboundCalls(f.text) && !listed.has(f.path)) problems.push(`${f.path}: makes outbound calls and is not a listed adapter in the cost map`);
   }
   for (const f of listed) if (!files.some((x) => x.path === f && makesOutboundCalls(x.text))) problems.push(`cost map lists adapter ${f} but it makes no outbound call`);
@@ -395,7 +554,7 @@ function unwiredFolders(folders: string[], has: (rel: string) => boolean, read: 
 
 /** The scanned folders that hold TypeScript (a Python-only service has a `src` folder but nothing to scan). */
 function foldersWithCode(): string[] {
-  return codeFolders().filter((d) => code.some((f) => f.path.startsWith(`${d}/`)));
+  return wiredFolders().filter((d) => code.some((f) => f.path.startsWith(`${d}/`)));
 }
 
 describe('cost map: the check runs for every scanned package under the lean command', () => {

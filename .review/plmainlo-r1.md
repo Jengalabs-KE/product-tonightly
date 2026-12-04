@@ -15,5 +15,12 @@ What the change does: the old test froze the app clock at 2 Dec 2026 18:00Z but 
 
 Not findings, noted for the orchestrator: no code in `apps/` or `packages/` calls `mintVisitorToken` outside tests, so the app does not send `v` yet. That is product scope, not this fix. Production signs and checks the token on the same real clock, so the bug was only in the test.
 
-Tests: pending
+What this review ran (on ac714b35, from this folder):
+- `timeout 900 pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done (esbuild and sharp builds await approval, as before; no tracked file changed).
+- `timeout 900 heavy -- pnpm -C apps/api exec vitest run test/contract/linkouts.test.ts`: "Test Files 1 passed (1); Tests 25 passed (25)". The test was run on 4 Dec 2026, after the date when the old test began to fail.
+- `timeout 900 heavy -- pnpm --filter @tonightly/api typecheck`: the first run failed only because `@tonightly/huddle-engine` and `@tonightly/geo` were not built (set-up). After `heavy -- pnpm turbo run build --filter=@tonightly/api^...`, `tsc --noEmit` passed with no errors.
+- `timeout 900 pnpm -C apps/api exec eslint test/contract/linkouts.test.ts`: no problems (exit 0). This does not catch finding 2.
+- Not run: `test/contract/linkouts-db.test.ts`. It is not in this diff, and it needs a database. The builder's pasted run (33 of 33 passed) covers it.
+
+Tests: pass
 Verdict: minors only

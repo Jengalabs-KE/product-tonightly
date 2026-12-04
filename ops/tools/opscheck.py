@@ -220,6 +220,17 @@ SPECS: dict[str, Spec] = {
     "partners/hotel-offers.csv": OFFERS,
 }
 
+# CSVs that carry their own check (the row that adds the file adds its check). They are not in SPECS,
+# so `validate` does not check their columns here. Each may be missing. When one is there, it is still
+# read for personal data. Any CSV on neither list fails as unknown.
+SELF_CHECKED: tuple[str, ...] = (
+    "sources/source-register.csv",
+    "events/weekly-programmes.csv",
+    "goodfor/lexicon.csv",
+    "goodfor/nairobi-seed.csv",
+    "tools/copylint-words.csv",
+)
+
 # Personal data guard (repo rule 2). Business facts go in the admin console, not in git.
 PHONE = re.compile(r"(?<![\w/=.-])(?:\+?254|0)[\s-]?[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -513,8 +524,12 @@ def cmd_validate(root: Path) -> int:
         errs += check_rows(rel, spec, header, rows)
     for p in sorted(root.rglob("*.csv")):
         rel = p.relative_to(root).as_posix()
-        if rel not in SPECS and "/tests/" not in f"/{rel}":
-            errs.append(f"{rel}: unknown CSV (add it to SPECS in ops/tools/opscheck.py)")
+        if rel in SELF_CHECKED:
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1):
+                for prob in personal_data_problems(line):
+                    errs.append(f"{rel}:{n}: {prob}")
+        elif rel not in SPECS and "/tests/" not in f"/{rel}":
+            errs.append(f"{rel}: unknown CSV (add it to SPECS or SELF_CHECKED in ops/tools/opscheck.py)")
     for p in sorted(list(root.rglob("*.toml")) + list(root.rglob("*.md"))):
         if "/tests/" in p.as_posix():
             continue

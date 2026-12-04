@@ -217,10 +217,7 @@ from unnest(array['plans', 'plan_members', 'votes', 'plan_private_needs', 'pitch
                   'user_approvals', 'visits', 'venue_claims', 'data_requests', 'reports', 'notifications',
                   'notification_prefs', 'devices', 'follows', 'blocks', 'contact_matches', 'take_drafts', 'take_reactions',
                   'usage_counters', 'saves', 'taste_profiles', 'consents', 'field_reports', 'event_submissions',
-<<<<<<< HEAD
-                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users', 'good_for_reports']) as name;
-=======
-                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users',
+                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users', 'good_for_reports',
                   'activities', 'activity_sources', 'activity_field_values']) as name;
 
 -- pex20: the new tables are in the check above, and nothing around them is open to the app roles.
@@ -246,7 +243,6 @@ select ok(not has_function_privilege('service_role', 'private.admin_remove_activ
           and not has_function_privilege('anon', 'private.admin_remove_activity(uuid, text)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.admin_remove_activity(uuid, text)', 'EXECUTE'),
   'the service key cannot call the admin_ remove function directly (it uses activity_takedown)');
->>>>>>> 69504b0edfff6a0436e87cb09d3d997f684c65f6
 
 select * from finish();
 rollback;

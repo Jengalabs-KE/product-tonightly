@@ -121,4 +121,21 @@ neither touches slots, votes on B, or the timers. The vote refusal on B and both
 
 ## Tests
 
-Tests: (filled in after the runs)
+Run in this session, on the branch tip (bd6e7d51):
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done (exit 0).
+- `pnpm --filter @tonightly/geo build` and `pnpm --filter @tonightly/huddle-engine build`: done (`tsc`, no errors).
+- `pnpm --filter @tonightly/api typecheck`: pass (`tsc --noEmit`, no errors).
+- `pnpm exec eslint test/scenarios` in `apps/api`: pass (exit 0, no output).
+- The same build, typecheck and lint on a scratch trial merge of the tip with main 5f50a40d (merge clean, not
+  committed, scratch copy removed afterwards): pass.
+
+Tests: pass
+
+NOT RUN: `timeout 900 pnpm exec vitest run test/scenarios`. The global setup needs the Supabase Postgres container
+("Container supabase_db_tonightly is not running. Run pnpm db:start."); this session has a Docker client but no
+daemon. Result: `Test Files  no tests` / `Errors  1 error`. So no scenario test counts as passed here, and
+`shapes-bc.test.ts` has now been run by nobody. Findings 1 and 3 come from reading the code; finding 1 is certain
+by reading (the 409 is the first thing those two tests hit).
+
+Verdict: fix needed

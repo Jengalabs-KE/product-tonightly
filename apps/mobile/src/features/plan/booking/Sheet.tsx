@@ -26,8 +26,8 @@ import { closeBookingSheet, registerBookingHost, useBookingSnap, type BookingIte
 import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRules } from "./logic";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
 
-/** Every half hour from noon to 10:30pm, for a booking made outside a plan (no window to stay inside). */
-const SOLO_TIMES = Array.from({ length: 22 }, (_, i) => 12 * 60 + i * 30);
+/** Every half hour from 5:00pm to 10:30pm, for a booking made outside a plan (no window to stay inside). */
+const SOLO_TIMES = Array.from({ length: 12 }, (_, i) => 17 * 60 + i * 30);
 
 /** Tonight until 6:00pm, then tomorrow: the day a booking from a place page starts on. */
 function startDay(now: number): string {
@@ -80,7 +80,8 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
   const [done, setDone] = useState<"yes" | "no" | null>(null);
   const plan = item.plan ?? null;
   const me = s.status === "signedIn" ? s.user : null;
-  const day = plan?.day ?? item.day ?? startDay(Date.now());
+  const [today] = useState(() => startDay(Date.now()));
+  const day = plan?.day ?? item.day ?? today;
   const f = useBookingForm({
     place, venue: item.venue, day, window: plan?.window ?? null, planId: plan?.id ?? null, pitchId: plan?.pitchId ?? null, decision: plan?.decision ?? null,
     size0: plan?.size ?? item.size ?? 2, name0: plan?.name ?? item.name ?? me?.firstName ?? "", self: !!item.self,
@@ -132,7 +133,7 @@ function RowBox({ children }: { children: ReactNode }) {
 /* ---------------- the form ---------------- */
 
 function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f: BookingForm; onClose: () => void }) {
-  const { details, route, size, time, times, day, name } = f;
+  const { route, size, time, times, day, name } = f;
   const hasPlan = f.hasPlan;
   const venue = item.venue;
   const today = dayOf(new Date());
@@ -160,14 +161,14 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
           {!hasPlan ? (
             <RowBox>
               <Text variant="body-lg">Day</Text>
-              <ChipRow scroll label="Day">
+              <ChipRow label="Day">
                 {dayChoices(today).map((o) => <Chip key={o.day} size="sm" selected={o.day === day} onPress={() => f.setDay(o.day)}>{o.label}</Chip>)}
               </ChipRow>
             </RowBox>
           ) : null}
           <RowBox>
             <Text variant="body-lg">{`Time, ${dayText(day)}`}</Text>
-            <ChipRow scroll label="Time">
+            <ChipRow scroll={hasPlan} label="Time">
               {times.map((t) => <Chip key={t} size="sm" selected={t === time} onPress={() => f.setTime(t)}>{formatClock(t)}</Chip>)}
             </ChipRow>
           </RowBox>

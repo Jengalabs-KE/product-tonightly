@@ -18,6 +18,9 @@ import { isoAt, type Window } from "../logic/time";
 import type { Place } from "../logic/types";
 import { BOOKING_RULES, TWO_HOURS, plainTooSoon, queuedAt, routeFor, tillyBlock, tooClose, whyRoute, type Block, type BookingRules } from "./logic";
 
+/** The clock, read at the moment of a tap (never while drawing). */
+const nowMs = (): number => Date.now();
+
 export interface FormInput {
   /** The venue's record; null when it has none (the form then offers no route). */
   place: Place | null;
@@ -94,9 +97,10 @@ export function useBookingForm(i: FormInput) {
     setErr(null);
     try {
       // Checked again at the tap: the sheet may have stayed open past the 2-hour line.
-      if (i.strict ? tillyBlock({ day, time, now: Date.now(), optedIn, rules }) !== null : Date.parse(isoAt(day, time)) - Date.now() < TWO_HOURS) {
+      const tap = nowMs();
+      if (i.strict ? tillyBlock({ day, time, now: tap, optedIn, rules }) !== null : Date.parse(isoAt(day, time)) - tap < TWO_HOURS) {
         // The sheet moves to the call route with its own words.
-        setNow(Date.now());
+        setNow(tap);
         return false;
       }
       await port.send(i.planId!, i.pitchId!, details, i.decision);

@@ -3,11 +3,38 @@
 import { useActionState } from "react";
 import { decideClaim, type DecisionState } from "./actions.ts";
 
-/** Approve or reject one claim. A reason is needed either way; it goes in the audit trail. */
-export function DecisionForm(props: { claimId: string; needsPlace: boolean }) {
-  const [state, act, pending] = useActionState<DecisionState, FormData>(decideClaim, {});
+function Message({ state }: { state: DecisionState }) {
+  if (!state.message) return null;
   return (
-    <form action={act} data-testid="claim-decision" className="stack">
+    <div className={`msg ${state.ok ? "ok" : "bad"}`} role={state.ok ? "status" : "alert"}>
+      {state.message}
+    </div>
+  );
+}
+
+/**
+ * What the curator sees. A pending claim shows the form. A decided claim shows no form, only that it
+ * cannot be decided again, and the message from the decision just made (none after a reload).
+ */
+export function DecisionView(props: {
+  claimId: string;
+  needsPlace: boolean;
+  status: string;
+  state: DecisionState;
+  pending: boolean;
+  action: (formData: FormData) => void;
+}) {
+  const { state, pending } = props;
+  if (props.status !== "pending") {
+    return (
+      <div className="stack">
+        <p>This claim is {props.status}. It cannot be decided again.</p>
+        <Message state={state} />
+      </div>
+    );
+  }
+  return (
+    <form action={props.action} data-testid="claim-decision" className="stack">
       <input type="hidden" name="claimId" value={props.claimId} />
       <div className="field">
         <label htmlFor="claim-reason">Reason (required, kept in the audit trail)</label>
@@ -27,11 +54,17 @@ export function DecisionForm(props: { claimId: string; needsPlace: boolean }) {
           Reject
         </button>
       </div>
-      {state.message ? (
-        <div className={`msg ${state.ok ? "ok" : "bad"}`} role={state.ok ? "status" : "alert"}>
-          {state.message}
-        </div>
-      ) : null}
+      <Message state={state} />
     </form>
   );
+}
+
+/**
+ * Approve or reject one claim. A reason is needed either way; it goes in the audit trail.
+ * The page always renders this component in the same place, so its state (the confirmation) survives
+ * the page refresh that follows a decision, when the status is no longer pending.
+ */
+export function DecisionForm(props: { claimId: string; needsPlace: boolean; status: string }) {
+  const [state, act, pending] = useActionState<DecisionState, FormData>(decideClaim, {});
+  return <DecisionView {...props} state={state} pending={pending} action={act} />;
 }

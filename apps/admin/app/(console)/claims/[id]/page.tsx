@@ -94,7 +94,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
       </dl>
 
       <h2>Decision</h2>
-      {c.status === "pending" ? <DecisionForm claimId={c.id} needsPlace={!c.place} /> : <p>This claim is {c.status}. It cannot be decided again.</p>}
+      <DecisionForm claimId={c.id} needsPlace={!c.place} status={c.status} />
 
       <h2>Audit trail</h2>
       {decisions.length === 0 ? (

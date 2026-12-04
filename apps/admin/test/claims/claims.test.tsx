@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FORBIDDEN_COLUMNS } from "../../src/lib/columns.ts";
@@ -103,6 +104,7 @@ import { PENDING_LIMIT, claimDetail, claimQueue } from "../../app/(console)/clai
 import { CLAIM_COLUMNS, oldestFirst, parseDecision, toClaimView } from "../../app/(console)/claims/model.ts";
 import Claims from "../../app/(console)/claims/page.tsx";
 import ClaimPage from "../../app/(console)/claims/[id]/page.tsx";
+import { DecisionForm, DecisionView } from "../../app/(console)/claims/DecisionForm.tsx";
 
 const place = { id: "00000000-0000-4000-8000-0000000000f1", name: "Fixture Grill", address: "1 Test Road", locality: "Westlands", website: "https://grill.example.test", is_claimed: false };
 
@@ -355,6 +357,68 @@ describe("the claimant's contact is never shown", () => {
     for (const c of state.calls) if (c.table === "venue_claims") expect(c.select).not.toMatch(/(^|[ ,(])\*/);
     const src = ["data.ts", "actions.ts", "model.ts"].map((f) => readFileSync(join(import.meta.dirname, "../../app/(console)/claims", f), "utf8")).join("\n");
     expect(src).not.toMatch(/\.select\(\s*["'`]\*/);
+  });
+});
+
+describe("the decision view keeps the confirmation after the claim is decided", () => {
+  const view = (status: string, st: { ok?: boolean; message?: string }) =>
+    renderToStaticMarkup(
+      <DecisionView claimId={ID_A} needsPlace={false} status={status} state={st} pending={false} action={() => {}} />,
+    );
+  const noForm = (html: string) => {
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain('data-testid="claim-decision"');
+    expect(html).toContain("It cannot be decided again.");
+  };
+
+  it.each([
+    ["rejected", "Claim rejected."],
+    ["verified", "Claim approved."],
+  ])("a %s claim whose action state is ok shows %s with role=status and no form", (status, message) => {
+    const html = view(status, { ok: true, message });
+    expect(html).toContain(message);
+    expect(html).toContain('role="status"');
+    noForm(html);
+  });
+
+  it("a decided claim after a reload (empty action state) shows no confirmation", () => {
+    for (const status of ["rejected", "verified"]) {
+      const html = view(status, {});
+      expect(html).not.toContain("Claim rejected.");
+      expect(html).not.toContain("Claim approved.");
+      expect(html).not.toContain('role="status"');
+      noForm(html);
+    }
+  });
+
+  it("a pending claim still shows the form, and a refused decision shows role=alert", () => {
+    const html = view("pending", { ok: false, message: "Give a reason." });
+    expect(html).toContain('data-testid="claim-decision"');
+    expect(html).toContain("Approve");
+    expect(html).toContain("Reject");
+    expect(html).toContain("Give a reason.");
+    expect(html).toContain('role="alert"');
+  });
+
+  it("the page renders a decided claim through DecisionForm's view", async () => {
+    state.data.venue_claims = [row({ id: ID_A, status: "rejected", ended_at: "2026-12-02T09:00:00Z" })];
+    const tree = (await ClaimPage({ params: Promise.resolve({ id: ID_A }) })) as ReactElement<{ children: ReactNode }>;
+    const found: Array<{ status?: string }> = [];
+    const walk = (n: ReactNode): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (!isValidElement(n)) return;
+      const el = n as ReactElement<{ children?: ReactNode; status?: string }>;
+      if (el.type === DecisionForm) found.push(el.props);
+      walk(el.props.children);
+    };
+    walk(tree);
+    expect(found).toHaveLength(1); // always mounted, so its state survives the refresh
+    expect(found[0]!.status).toBe("rejected");
+    const html = renderToStaticMarkup(tree);
+    expect(html).toContain("This claim is rejected. It cannot be decided again.");
+    expect(html).not.toContain('data-testid="claim-decision"');
   });
 });
 

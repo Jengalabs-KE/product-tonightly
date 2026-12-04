@@ -17,7 +17,7 @@ Report only. No product code or tests changed.
 | 5 | apps/admin: ADMIN_TEST_DB_URL=<url of pdbgate10_admin> npx vitest run --project db | pass | `Test Files 5 passed (5)` `Tests 111 passed (111)` (0 failed, 0 skipped; baseline 110, so +1: actions.test "a thing to do can be a target ... (pex20)") | none | 11:58 |
 | 5b | same command again with `--reporter=verbose`, only to get per-file counts (same database, not rebuilt) | pass | `Test Files 5 passed (5)` `Tests 111 passed (111)`; per file: review-fixes 34, queue 13, rights 31, actions 22, trending 11 | none | 11:58 |
 | 5r | apps/admin test/db/rights.test.ts (from run 5b, pdbgate10_admin) | pass, 100% | 31 passed, 0 failed, 0 skipped (25 action role gates + 2 actor checks + 3 rights + 1 audit) | none | 11:58 |
-| 6 | api vitest run, TEST_DB_REUSE=1 (pdbgate10_api) | not run yet | | | |
+| 6 | apps/api: TEST_DB_NAME=pdbgate10_api TEST_DATABASE_URL=<url of pdbgate10_api> TEST_DB_REUSE=1 npx vitest run | pass | `Test Files 49 passed (49)` `Tests 524 passed \| 15 expected fail (539)` (0 failed, 0 skipped; same as baseline). `Duration 511.80s` (baseline 270 to 290 s: the server was busy, two other sessions held the heavy slots just before; load only, nothing failed) | none. Clock: ran 11:59 to about 12:08 EAT, outside the 04:00 to 05:00 window; approvals-standing passed at hour 11/12 EAT | 11:59 (vitest `Start at 11:59:16`) |
 
 ## Founder said
 

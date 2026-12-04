@@ -6,6 +6,9 @@ Overture places already loaded. It prints the counts: loaded, matched, new and u
 And for opening hours: python -m tonightly_ingest.cli hours
 It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
 OSM source and credit kept. It reads the database only (no network) and prints the counts.
+
+And for things to do: python -m tonightly_ingest.cli activities --area nairobi
+It reads the same OpenStreetMap extract and writes public.activities with the OSM credit.
 """
 
 from __future__ import annotations
@@ -21,9 +24,9 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture
+from . import activities, hours, match, osm, overture
 from .areas import AREAS
-from .categories import PLACE_CATEGORIES
+from .categories import ACTIVITY_KINDS, PLACE_CATEGORIES
 from .load import category_counts
 
 DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
@@ -72,20 +75,24 @@ def write_review(path: Path, result: match.MatchResult) -> None:
     print(f"Review list: {len(result.unsure):,} unsure matches -> {path}")
 
 
+def osm_extract(args: argparse.Namespace) -> Path:
+    """The Overpass JSON file to read: --input, else the cached extract, else one pull."""
+    if args.input:
+        return Path(args.input)
+    path = DATA_DIR / f"osm-{args.area}.json"
+    if path.exists() and not args.refresh:
+        print(f"Using cached extract {path}")
+    else:
+        print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
+        t = time.time()
+        osm.fetch_overpass(AREAS[args.area], path)
+        print(f"  done in {time.time() - t:.0f}s -> {path}")
+    return path
+
+
 def cmd_osm(args: argparse.Namespace) -> int:
     bbox = AREAS[args.area]
-    if args.input:
-        path = Path(args.input)
-    else:
-        path = DATA_DIR / f"osm-{args.area}.json"
-        if path.exists() and not args.refresh:
-            print(f"Using cached extract {path}")
-        else:
-            print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
-            t = time.time()
-            osm.fetch_overpass(bbox, path)
-            print(f"  done in {time.time() - t:.0f}s -> {path}")
-
+    path = osm_extract(args)
     elements, version = osm.read_elements(path)
     places = list(osm.shape(elements, bbox, version))
     print_categories(
@@ -145,6 +152,31 @@ def cmd_hours(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_activities(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    elements, version = osm.read_elements(osm_extract(args))
+    places = list(osm.shape(elements, bbox, version))
+    found = [a for a in activities.select(places) if not a.hit.closed]
+    print_counts(
+        f"{len(found):,} open activity records in OpenStreetMap {version} ({args.area}), by kind",
+        {k: sum(a.hit.kind == k for a in found) for k in ACTIVITY_KINDS},
+    )
+    if args.dry_run:
+        print("\nDry run: nothing written to the database.")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        report = activities.load_activities(conn, places, bbox, version)
+        conn.commit()
+    print_counts(f"Things to do load ({args.area})", report.__dict__)
+    print(f"\nEvery value is filed under the OpenStreetMap source. Credit: {osm.ATTRIBUTION}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -165,6 +197,14 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
     h.set_defaults(func=cmd_hours)
+
+    a = sub.add_parser("activities", help="Load things to do from the OpenStreetMap extract (run after osm)")
+    a.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    a.add_argument("--input", help="Use a local Overpass JSON file instead of pulling the area")
+    a.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    a.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    a.add_argument("--dry-run", action="store_true", help="Print the counts by kind, but write nothing")
+    a.set_defaults(func=cmd_activities)
 
     args = parser.parse_args(argv)
     return args.func(args)

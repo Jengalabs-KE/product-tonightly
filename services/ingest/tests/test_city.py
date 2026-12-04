@@ -20,7 +20,7 @@ FIXTURES = HERE / "fixtures"
 CITY_FIXTURES = FIXTURES / "city"
 MOMBASA_OSM = CITY_FIXTURES / "mombasa_overpass_sample.json"
 MOMBASA_OVERTURE = CITY_FIXTURES / "mombasa_overture_sample.ndjson"
-REPO = HERE.parents[2]
+REPO = HERE.parents[2] if len(HERE.parents) > 2 else HERE  # the worker image holds only services/ingest
 MIGRATION = REPO / "supabase" / "migrations" / "20261207122000_pex_25_city_pack.sql"
 DISCOVERY_CITY = REPO / "services" / "discovery" / "config" / "cities" / "nairobi.toml"
 DISCOVERY_FIXTURE = REPO / "services" / "discovery" / "tests" / "fixtures" / "config" / "cities" / "nairobi.toml"
@@ -392,6 +392,10 @@ def test_fixtures_are_made_up():
     assert "http" not in city.render_discovery_config(city.load_pack("mombasa"))
 
 
+needs_repo = pytest.mark.skipif(not MIGRATION.exists(), reason="the migrations are not in the worker image")
+
+
+@needs_repo
 def test_migration_refuses_overlap_and_orders_the_place_choice():
     sql = MIGRATION.read_text()
     assert "create or replace function private.city_bbox_no_overlap()" in sql
@@ -405,6 +409,7 @@ def test_migration_refuses_overlap_and_orders_the_place_choice():
     assert "order by a.priority limit 1" in place_fn
 
 
+@needs_repo
 def test_migration_shape():
     sql = MIGRATION.read_text()
     assert "create or replace function private.city_pack_register(" in sql

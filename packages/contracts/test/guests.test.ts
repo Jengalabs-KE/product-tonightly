@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes } from "../src";
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
+
+describe("pointFrom marker (pex31)", () => {
+  it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
+    for (const pointFrom of ["device", "area", "map_pick"]) {
+      expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(true);
+      expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(true);
+    }
+    expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8" }).success).toBe(true);
+    expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8" }).success).toBe(true);
+    expect(SearchQuery.parse({ lat: "-1.2", lng: "36.8" }).pointFrom).toBeUndefined();
+  });
+  it("refuses any other value", () => {
+    for (const pointFrom of ["", "gps", "named_place", "DEVICE", "home", "1"]) {
+      expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(false);
+      expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(false);
+    }
+  });
+  it("a date `from` still means a date on search", () => {
+    expect(SearchQuery.safeParse({ from: "2026-12-05T18:00:00Z" }).success).toBe(true);
+    expect(SearchQuery.safeParse({ from: "device" }).success).toBe(false);
+  });
+});
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {

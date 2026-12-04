@@ -17,5 +17,13 @@ The four fix findings:
 
 Round 1 was earned: the fix hand-over has what was done, tests run, a self-check and known limits; output is summed up rather than pasted (finding 6).
 
-Tests: pending
+Tests run in this session (tip e64b649, after `pnpm install --frozen-lockfile`, building `@tonightly/geo` and `@tonightly/ui-web` with its workspace dependencies):
+- tests: `pnpm exec vitest run unit/plmn07-fix1.test.ts`: `Test Files  1 passed (1)`, `Tests  4 passed (4)`. The four checks match the fix lines word for word, so each fails if its fix is removed (see finding 4 for what they miss).
+- apps/web: `pnpm exec vitest run src/consumer/test/optimistic.test.ts`: `Test Files  1 passed (1)`, `Tests  17 passed (17)`.
+- apps/web: `pnpm exec vitest run --config src/consumer/plan/vitest.config.ts kit-only` (the 44 by 44 test; the default config does not pick up `plan/_tests`): `Test Files  1 passed (1)`, `Tests  54 passed (54)`.
+- apps/web: `pnpm exec vitest run "app/(consumer)/search/search.test.tsx"`: `Test Files  1 passed (1)`, `Tests  20 passed (20)`. It also needs `@tonightly/ui-web` built, not only `@tonightly/geo`.
+- apps/web: `pnpm exec tsc --noEmit`: 33 errors, none in the changed files. All are unrelated: `@tonightly/fixtures` and `@tonightly/payments` not built (TS2307), and the implicit-any errors that follow from them (TS7006, TS18046) in `src/consumer/e2e/**`, `src/consumer/plan/squareup-action.ts`, `app/(guest)` and `app/(venue)`.
+- NOT RUN: none needed a database or a browser. Dark and light look not checked in a browser.
+
+Tests: pass
 Verdict: minors only

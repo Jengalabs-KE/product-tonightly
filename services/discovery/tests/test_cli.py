@@ -185,14 +185,49 @@ def test_a_page_the_tick_stopped_on_is_put_back_not_failed(monkeypatch, tmp_path
 
 
 def test_a_page_the_server_never_finishes_fails_after_five_no_answers_and_stops_being_sent(monkeypatch, tmp_path, city, src):
+    # Set-up changed from the first version: the server is up and answers a new page every tick; only two
+    # pages time out. (A server that is down no longer counts against a page.)
+    bad = tel.many_pages(2)
+    endpoint = tel.FakeEndpoint({tel.data_of(p[2]): tel._raise(TimeoutError()) for p in bad})
+    s, clock = tel.night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
+    s.extractor = s._make_extractor(tel.CompanyBudget(tel.NOW.date(), 0))
+    tel.queue_pages(s, src, bad, tel.NOW)
+    for i in range(8):
+        at = tel.NOW + timedelta(minutes=15 * i)
+        tel.queue_pages(s, src, [("", f"https://g.example/{i}", f"Open mic every Thursday 9pm, entry KES {900 + i}", None)], at)
+        tel.tick(s, clock, at)
+    sent_bad = [m for m in tel.asked(endpoint) if any(f"KES {500 + k}" in m for k in range(2))]
+    assert len(sent_bad) == 10  # 2 pages, 5 sends each, then none
+    assert tel.count(s.store, "failed") == 2 and tel.count(s.store, "pending") == 0
+
+
+def test_a_server_that_is_down_for_ten_ticks_fails_no_page_and_reads_all_when_it_returns(monkeypatch, tmp_path, city, src):
     endpoint = tel.Down()
     s, clock = tel.night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
     s.extractor = s._make_extractor(tel.CompanyBudget(tel.NOW.date(), 0))
-    tel.queue_pages(s, src, tel.many_pages(2), tel.NOW)
-    for i in range(8):
+    tel.queue_pages(s, src, tel.many_pages(5), tel.NOW)
+    for i in range(10):
         tel.tick(s, clock, tel.NOW + timedelta(minutes=15 * i))
-    assert len(endpoint.calls) == 10  # 2 pages, 5 sends each, then none
-    assert tel.count(s.store, "failed") == 2 and tel.count(s.store, "pending") == 0
+    assert tel.count(s.store, "failed") == 0 and tel.count(s.store, "pending") == 5
+    endpoint.down = False
+    for i in range(10, 14):
+        tel.tick(s, clock, tel.NOW + timedelta(minutes=15 * i))
+    assert tel.count(s.store, "failed") == 0 and tel.count(s.store, "done") == 5
+
+
+def test_a_page_killed_mid_read_keeps_its_no_answer_count(monkeypatch, tmp_path, city, src):
+    pages = tel.many_pages(2)
+    endpoint = tel.FakeEndpoint({tel.data_of(pages[0][2]): tel._raise(TimeoutError())})
+    s, clock = tel.night_scheduler(monkeypatch, tmp_path, city, endpoint, cap=20)
+    s.extractor = s._make_extractor(tel.CompanyBudget(tel.NOW.date(), 0))
+    tel.queue_pages(s, src, pages, tel.NOW)
+    # page 0 had four no-answers, then the tick was stopped while it was being read
+    s.db.execute("update discovery_extractions set status = 'submitted', batch_id = ?, error = ? where url = ?",
+                 (tel.LOCAL_BATCH_PREFIX + "abc", "local reader: no answer (no answer in 4 ticks)", pages[0][1]))
+    s.db.commit()
+    tel.tick(s, clock, tel.NOW + timedelta(minutes=15))  # page 1 is answered, page 0 gets its fifth no-answer
+    row = s.db.execute("select status, error from discovery_extractions where url = ?", (pages[0][1],)).fetchone()
+    assert row["status"] == "failed" and "5 ticks" in row["error"], tuple(row)
 
 
 def test_no_alert_when_the_server_answered_other_pages_in_the_tick(monkeypatch, tmp_path, city, src):

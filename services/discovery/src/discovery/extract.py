@@ -650,9 +650,12 @@ class Extractor:
         mark = LOCAL_BATCH_PREFIX + "%"
         # A page marked as sent whose answer was never kept (the tick stopped mid-page): put back to pending,
         # its text kept. `updated_at` is left alone, so it still counts against the night it was sent in.
-        self.db.execute(
-            """update discovery_extractions set status = 'pending', error = 'the tick stopped before an answer was kept'
-                where status = 'submitted' and batch_id like ?""", (mark,))
+        # The page keeps its "no answer in N ticks" count, so a killed tick cannot reset it.
+        for k in self.db.execute("select key, error from discovery_extractions where status = 'submitted' and batch_id like ?",
+                                 (mark,)).fetchall():
+            kept = re.search(r"no answer in (\d+) ticks", str(k["error"] or ""))
+            text = "the tick stopped before an answer was kept" + (f" (no answer in {kept.group(1)} ticks)" if kept else "")
+            self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?", (text, k["key"]))
         pending = self.db.execute(
             """select key, source_id, url, input, batch_id, updated_at, error from discovery_extractions
                 where status = 'pending' order by created_at""").fetchall()
@@ -668,6 +671,7 @@ class Extractor:
         # back on an earlier night, goes by age, so an old put-back page is not starved by new ones. A stable sort.
         pending = sorted(pending, key=lambda r: (1, r["updated_at"]) if r["key"] in counted else (0,))
         out["no_answer"] = out["answered"] = in_a_row = 0
+        no_answer_pages: dict[str, tuple[int, str]] = {}
         why = None
         for r in pending:
             again = r["key"] in counted
@@ -687,7 +691,7 @@ class Extractor:
                 break
             req = ExtractionRequest(r["key"], "S", r["source_id"], r["url"], r["input"] or "")
             self.db.execute(
-                """update discovery_extractions set status = 'submitted', batch_id = ?, error = null, updated_at = ?
+                """update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ?
                     where key = ?""", (LOCAL_BATCH_PREFIX + req.key[:16], now.isoformat(), req.key))
             self.db.commit()
             if not again:
@@ -701,18 +705,13 @@ class Extractor:
                 ExtractionResult(req.key, False, error="local reader: no answer", zero_cost=True)]
             if mine[0].no_answer:
                 # The text and the mark stay on the row: it is asked again, and it still counts for tonight.
-                # Each tick adds one to the page's own count; after LOCAL_PAGE_NO_ANSWERS it fails (and waits
-                # for its 14 days to run out), so a page the server cannot finish does not take every night.
+                # The page's own count goes up by one only in a tick where the server answered another page
+                # (settled after the loop); a server that is down fails no page. The count is kept in the text.
                 n_prev = re.search(r"no answer in (\d+) ticks", str(r["error"] or ""))
-                n = (int(n_prev.group(1)) if n_prev else 0) + 1
-                note = f"{mine[0].error} (no answer in {n} ticks)"[:300]
-                if n >= LOCAL_PAGE_NO_ANSWERS:
-                    self.db.execute("update discovery_extractions set status = 'failed', error = ?, input = null where key = ?",
-                                    (note + ": given up", req.key))
-                    out["no_reading"] = out.get("no_reading", 0) + 1
-                else:
-                    self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?",
-                                    (note, req.key))
+                n = int(n_prev.group(1)) if n_prev else 0
+                no_answer_pages[req.key] = (n, str(mine[0].error))
+                self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?",
+                                (f"{mine[0].error} (no answer in {n} ticks)"[:300] if n else str(mine[0].error), req.key))
                 self.db.commit()
                 out["no_answer"] += 1
                 in_a_row += 1
@@ -728,6 +727,17 @@ class Extractor:
             in_a_row = 0
             out["answered"] += 1
             self._take_one(mine[0], now, tz, out, {})
+            self.db.commit()
+        if out["answered"]:  # the server is up: each page it gave no answer for this tick has one more
+            for key, (n, err) in no_answer_pages.items():
+                n += 1
+                note = f"{err} (no answer in {n} ticks)"[:300]
+                if n >= LOCAL_PAGE_NO_ANSWERS:
+                    self.db.execute("update discovery_extractions set status = 'failed', error = ?, input = null where key = ?",
+                                    (note + ": given up", key))
+                    out["no_reading"] = out.get("no_reading", 0) + 1
+                else:
+                    self.db.execute("update discovery_extractions set error = ? where key = ?", (note, key))
             self.db.commit()
         left = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
         if left and why:

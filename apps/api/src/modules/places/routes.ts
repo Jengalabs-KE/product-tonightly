@@ -1,6 +1,9 @@
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { eventFlags } from "../buzz/map";
+import { buzzForDetail } from "../buzz/read";
+import { trendingHandlers } from "./trending";
 
 /**
  * Places and events are read as the caller (signed out: anon), so only live listings come back
@@ -62,6 +65,9 @@ interface EventRow {
 const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) });
 
 export const placeHandlers: Handlers = {
+  // Trending now (pltrend): the feed and the staff queue.
+  ...trendingHandlers,
+
   searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
       const near = query.near ? point(tx, query.near) : null;
@@ -100,9 +106,11 @@ export const placeHandlers: Handlers = {
     const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
       select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
+    const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
     return {
       place: {
         ...card(p),
+        buzz,
         address, cityId, phone, whatsapp, website, instagram, bookingMethod, groupCapacity, ageLimit, description, opensOn,
         // Loader data that is not an object is shown as unknown hours, never as an error.
         hours: hours && typeof hours === "object" && !Array.isArray(hours) ? hours : null,
@@ -133,6 +141,7 @@ export const placeHandlers: Handlers = {
              e.city_id, e.time_zone
         from public.events e where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");
-    return { event: eventCard(e) as never };
+    const buzz = await buzzForDetail(deps, "event", e.id, eventFlags(e, new Date())); // pui41: the same for everyone
+    return { event: { ...eventCard(e), buzz } as never };
   }),
 };

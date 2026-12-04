@@ -1,4 +1,4 @@
-/* Generated from brand/v2/tokens.json and src/tokens/extra.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
+/* Generated from brand/tokens.json and src/tokens/extra.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
 export const tokens = {
   "color": {
     "brand": {
@@ -31,7 +31,7 @@ export const tokens = {
       "glow-300": "#93B2FF",
       "glow-200": "#6690FF",
       "glow-700": "#1B46D1",
-      "flare": "#D585F5",
+      "flare": "#9B3CD9",
       "flare-300": "#D585F5",
       "flare-600": "#8230BD",
       "night": "#17181C",
@@ -100,11 +100,11 @@ export const tokens = {
       ],
       "moon": [
         {
-          "color": "#6690FF",
+          "color": "#4F7DFF",
           "position": 0
         },
         {
-          "color": "#4F7DFF",
+          "color": "#1E4FE6",
           "position": 1
         }
       ],
@@ -209,36 +209,21 @@ export const tokens = {
   "font": {
     "family": {
       "display": [
-        "Figtree",
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
+        "Bricolage Grotesque",
+        "Plus Jakarta Sans",
         "system-ui",
         "sans-serif"
       ],
       "body": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
-        "sans-serif"
-      ],
-      "ui-title": [
         "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
         "Roboto",
-        "system-ui",
         "sans-serif"
       ],
       "mono": [
+        "JetBrains Mono",
         "ui-monospace",
-        "SF Mono",
-        "Roboto Mono",
         "Menlo",
         "monospace"
       ]
@@ -254,227 +239,131 @@ export const tokens = {
   "typography": {
     "display-xl": {
       "fontFamily": [
-        "Figtree",
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
+        "Bricolage Grotesque",
+        "Plus Jakarta Sans",
         "system-ui",
         "sans-serif"
       ],
       "fontWeight": 800,
       "fontSize": 48,
       "lineHeight": 52,
-      "letterSpacing": -1.4
+      "letterSpacing": -1.2
     },
     "display": {
       "fontFamily": [
-        "Figtree",
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
+        "Bricolage Grotesque",
+        "Plus Jakarta Sans",
         "system-ui",
         "sans-serif"
       ],
       "fontWeight": 800,
-      "fontSize": 34,
+      "fontSize": 36,
       "lineHeight": 40,
       "letterSpacing": -0.8
     },
-    "large-title": {
-      "fontFamily": [
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
-        "Roboto",
-        "system-ui",
-        "sans-serif"
-      ],
-      "fontWeight": 700,
-      "fontSize": 34,
-      "lineHeight": 41,
-      "letterSpacing": 0.4
-    },
     "title-1": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
-        "Roboto",
+        "Bricolage Grotesque",
+        "Plus Jakarta Sans",
         "system-ui",
         "sans-serif"
       ],
       "fontWeight": 700,
       "fontSize": 28,
-      "lineHeight": 34,
-      "letterSpacing": 0.36
+      "lineHeight": 32,
+      "letterSpacing": -0.5
     },
     "title-2": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Display",
-        "Roboto Flex",
-        "Roboto",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
       "fontWeight": 700,
       "fontSize": 22,
       "lineHeight": 28,
-      "letterSpacing": 0.35
+      "letterSpacing": -0.3
     },
     "title-3": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
-      "fontWeight": 600,
-      "fontSize": 20,
-      "lineHeight": 25,
-      "letterSpacing": 0.38
-    },
-    "headline": {
-      "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
-        "system-ui",
-        "sans-serif"
-      ],
-      "fontWeight": 600,
-      "fontSize": 17,
-      "lineHeight": 22,
-      "letterSpacing": -0.43
+      "fontWeight": 700,
+      "fontSize": 18,
+      "lineHeight": 24,
+      "letterSpacing": -0.2
     },
     "body-lg": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
-      "fontWeight": 400,
+      "fontWeight": 500,
       "fontSize": 17,
-      "lineHeight": 22,
-      "letterSpacing": -0.43
-    },
-    "callout": {
-      "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
-        "system-ui",
-        "sans-serif"
-      ],
-      "fontWeight": 400,
-      "fontSize": 16,
-      "lineHeight": 21,
-      "letterSpacing": -0.31
+      "lineHeight": 24,
+      "letterSpacing": 0
     },
     "body": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
       "fontWeight": 400,
       "fontSize": 15,
-      "lineHeight": 20,
-      "letterSpacing": -0.23
+      "lineHeight": 22,
+      "letterSpacing": 0
     },
     "label": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
       "fontWeight": 600,
-      "fontSize": 15,
-      "lineHeight": 20,
-      "letterSpacing": -0.23
-    },
-    "footnote": {
-      "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
-        "system-ui",
-        "sans-serif"
-      ],
-      "fontWeight": 400,
-      "fontSize": 13,
+      "fontSize": 14,
       "lineHeight": 18,
-      "letterSpacing": -0.08
+      "letterSpacing": 0
     },
     "caption": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
-      "fontWeight": 400,
+      "fontWeight": 500,
       "fontSize": 12,
       "lineHeight": 16,
-      "letterSpacing": 0
+      "letterSpacing": 0.1
     },
     "overline": {
       "fontFamily": [
-        "-apple-system",
-        "SF Pro Text",
-        "BlinkMacSystemFont",
-        "Roboto Flex",
-        "Roboto",
-        "Segoe UI",
-        "Figtree",
+        "Plus Jakarta Sans",
         "system-ui",
+        "-apple-system",
+        "Roboto",
         "sans-serif"
       ],
-      "fontWeight": 600,
-      "fontSize": 13,
-      "lineHeight": 18,
-      "letterSpacing": -0.08,
-      "textTransform": "none"
+      "fontWeight": 700,
+      "fontSize": 11,
+      "lineHeight": 14,
+      "letterSpacing": 1.2,
+      "textTransform": "uppercase"
     }
   },
   "space": {
@@ -489,47 +378,45 @@ export const tokens = {
     "10": 40,
     "12": 48,
     "16": 64,
-    "gutter": 16,
-    "cell-min": 44,
-    "section": 32
+    "gutter": 16
   },
   "radius": {
     "xs": 6,
     "sm": 10,
-    "md": 12,
-    "lg": 16,
-    "xl": 24,
+    "md": 14,
+    "lg": 20,
+    "xl": 28,
     "pill": 999,
-    "icon": 229
+    "icon": 228
   },
   "shadow": {
     "sm": {
-      "color": "#17181C0F",
+      "color": "#2A21401A",
       "offsetX": 0,
       "offsetY": 1,
       "blur": 2,
       "spread": 0
     },
     "md": {
-      "color": "#17181C14",
+      "color": "#2A21401F",
       "offsetX": 0,
-      "offsetY": 4,
+      "offsetY": 6,
       "blur": 16,
-      "spread": -2
+      "spread": -4
     },
     "lg": {
-      "color": "#17181C24",
+      "color": "#2A214029",
       "offsetX": 0,
-      "offsetY": 12,
+      "offsetY": 16,
       "blur": 40,
       "spread": -8
     },
     "glow": {
-      "color": "#00000000",
+      "color": "#FF8A4C59",
       "offsetX": 0,
-      "offsetY": 0,
-      "blur": 0,
-      "spread": 0
+      "offsetY": 8,
+      "blur": 24,
+      "spread": -6
     },
     "dark-note": {
       "color": "#00000000",
@@ -537,59 +424,62 @@ export const tokens = {
       "offsetY": 0,
       "blur": 0,
       "spread": 0
-    },
-    "knob": {
-      "color": "#0000001F",
-      "offsetX": 0,
-      "offsetY": 3,
-      "blur": 8,
-      "spread": 0
     }
   },
   "motion": {
     "duration": {
-      "instant": "100ms",
-      "fast": "200ms",
-      "base": "300ms",
-      "slow": "450ms",
-      "celebrate": "700ms"
+      "press": "120ms",
+      "state": "180ms",
+      "move": "240ms",
+      "reduced": "150ms",
+      "instant": "120ms",
+      "fast": "180ms",
+      "base": "240ms",
+      "slow": "240ms",
+      "celebrate": "240ms"
     },
     "easing": {
       "standard": [
-        0.25,
-        0.1,
-        0.25,
+        0.32,
+        0.72,
+        0,
         1
       ],
       "enter": [
+        0.32,
+        0.72,
         0,
-        0,
-        0.2,
         1
       ],
       "exit": [
-        0.4,
+        0.32,
+        0.72,
         0,
-        1,
+        1
+      ],
+      "pop": [
+        0.34,
+        1.2,
+        0.64,
         1
       ],
       "bounce": [
         0.34,
-        1.36,
+        1.2,
         0.64,
         1
       ]
     },
     "spring": {
       "gentle": {
-        "damping": 26,
-        "stiffness": 220,
+        "damping": 42,
+        "stiffness": 440,
         "mass": 1
       },
       "pop": {
-        "damping": 15,
-        "stiffness": 300,
-        "mass": 0.8
+        "damping": 31,
+        "stiffness": 440,
+        "mass": 1
       }
     }
   }
@@ -597,15 +487,16 @@ export const tokens = {
 
 export const extra = {
   "light": {
-    "success": "#136B3A",
     "primary-text": "#2457F5",
     "success-soft": "#DFF3E7",
     "warning-soft": "#FFF0D9",
     "error-soft": "#FFE3E4",
     "error-strong": "#BE2836",
     "glow-text": "#1B46D1",
-    "glow-soft": "#FFEBDD",
-    "flare-soft": "#FFE3EE",
+    "glow-soft": "#DFE8FF",
+    "flare-soft": "#F5EAFC",
+    "ink-fill": "#17181C",
+    "on-ink-fill": "#FFFFFF",
     "badge-glow": "#93B2FF",
     "on-badge-glow": "#17181C",
     "on-success": "#FFFFFF",
@@ -624,8 +515,10 @@ export const extra = {
     "error-soft": "#45222A",
     "error-strong": "#FF6B70",
     "glow-text": "#93B2FF",
-    "glow-soft": "#3E2C22",
-    "flare-soft": "#432435",
+    "glow-soft": "#1D2747",
+    "flare-soft": "#2E2240",
+    "ink-fill": "#2A2C32",
+    "on-ink-fill": "#F3F4F6",
     "badge-glow": "#93B2FF",
     "on-badge-glow": "#17181C",
     "on-success": "#17181C",

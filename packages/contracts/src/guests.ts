@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Uuid } from "./common";
 import type { RouteDef } from "./routes";
 
 /**
@@ -19,19 +20,35 @@ import type { RouteDef } from "./routes";
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
  *    that is still active; an out guest can vote In only (it brings them back);
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out, and are not shown back as theirs; saying "in" again keeps no
- *    old pick;
- *  - a decided plan is read-only (409 plan_closed), except an RSVP plan: it is locked from the
- *    moment it is shared, so join, answer and name keep working while it is locked, booking or
- *    booked. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
+ *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
+ *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
+ *    "in" again keeps no old pick; it clears their time-slot taps too;
+ *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
+ *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
+ *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
+ *    count per slot shows only after the guest's own tap, and counts people who are in;
+ *  - a plan that is locked, booking or booked (every plan the link opens is on the group loop, an
+ *    RSVP plan is locked from the moment it is shared) still takes a late join, a name chip claim,
+ *    in, out and a name, as for members. Votes are closed (409 plan_closed) once it is decided, and
+ *    always refused on an RSVP or pick-a-time plan (409 conflict: "just say you're in"). A happened
+ *    plan takes no change (409 plan_closed);
+ *  - name chips: a visitor with no token sees the named guests the organiser ticked "they know"
+ *    that nobody has claimed (none on an approval-needed plan). A claim gives a token and puts the
+ *    visitor in, never out. A claimed name cannot be claimed again until the organiser undoes it;
+ *  - the organiser alone adds, ticks, undoes, approves and removes guests and resets the link.
+ *    A reset gives the plan a new link code, refuses old tokens and frees claims. On a plan that
+ *    is not over it deletes the light guests (their picks go with them), so friends rejoin by
+ *    the new link and nobody is counted twice. On a locked, booking or booked plan with a light
+ *    guest in, it first needs `{ confirm: true }`: without it the answer is 409 and nothing
+ *    changes, and the message says how many will rejoin and what the head count goes to. On a plan
+ *    that is over the light guests stay as the record of who came;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan,
- *    plan ended),
- *    401 guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full,
- *    409 join_needs_approval, 409 conflict, 429 rate_limited.
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
+ *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
+ *    change on a happened plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
+ *    429 rate_limited.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
@@ -47,6 +64,17 @@ const GuestOption = z.strictObject({
   counts: z.strictObject({ in: Count, maybe: Count, pass: Count }).nullable(),
   mine: GuestVoteValue.nullable(),
   picked: z.boolean(),
+});
+
+/**
+ * A time slot on a "when?" plan (shapes B and C). `works` is the count of people who are in and said
+ * it works, shown only after the guest's own answer (null before), like the option totals.
+ */
+export const GuestSlot = z.strictObject({
+  slotId: z.string(),
+  startsAt: z.string(),
+  works: Count.nullable(),
+  mine: z.boolean(),
 });
 
 export const GuestCard = z.strictObject({
@@ -68,6 +96,10 @@ export const GuestCard = z.strictObject({
   you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
+  /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
+  slots: z.array(GuestSlot).optional(),
+  /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
+  chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 
@@ -79,6 +111,34 @@ export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card:
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
+/** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
+export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
+
+export const GuestClaimBody = z.strictObject({ chipId: z.uuid() });
+
+export const PlanGuestsParams = z.strictObject({ planId: Uuid });
+export const PlanGuestParams = z.strictObject({ planId: Uuid, guestId: Uuid });
+export const AddNamedGuestBody = z.strictObject({ firstName: GuestFirstName, theyKnow: z.boolean().optional() });
+export const TheyKnowBody = z.strictObject({ theyKnow: z.boolean() });
+/** A guest as the organiser sees them. `claimed`: a named guest who joined from their name chip. */
+export const PlanGuest = z.strictObject({
+  guestId: z.string(),
+  kind: z.enum(["light", "named"]),
+  firstName: z.string(),
+  state: z.enum(["invited", "in", "out"]),
+  theyKnow: z.boolean(),
+  claimed: z.boolean(),
+  approved: z.boolean(),
+});
+export type PlanGuest = z.infer<typeof PlanGuest>;
+export const PlanGuestList = z.strictObject({ guests: z.array(PlanGuest) });
+export const PlanLinkResult = z.strictObject({ linkCode: z.string() });
+/**
+ * The reset's optional query. No query means `{}`. On a decided plan with light guests who are in,
+ * a reset without `confirm=true` is refused (409 conflict) and changes nothing. It is a query, not
+ * a body, so a call with nothing keeps working and the typed client can send `?confirm=true`.
+ */
+export const ResetPlanLinkQuery = z.strictObject({ confirm: z.enum(["true"]).optional() });
 
 const r = <const T extends RouteDef>(def: T): T => def;
 
@@ -91,6 +151,30 @@ export const guestRoutes = {
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
+  answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
+    body: GuestSlotsBody, response: GuestCard, status: 200,
+    summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
+  claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestClaimBody, response: GuestJoinResult, status: 201, summary: "Claim a name chip: returns the guest token (shown once) and the card." }),
+} as const;
+
+/** The organiser's guest routes (group loop). Every one is the organiser's alone. */
+export const guestAdminRoutes = {
+  listPlanGuests: r({ method: "GET", path: "/plans/:planId/guests", access: "user", limit: "read", params: PlanGuestsParams,
+    response: PlanGuestList, status: 200, summary: "The plan's guests, by name (organiser)." }),
+  addNamedGuest: r({ method: "POST", path: "/plans/:planId/guests", access: "user", limit: "write", params: PlanGuestsParams,
+    body: AddNamedGuestBody, response: PlanGuestList, status: 201, summary: "Add a named guest (organiser)." }),
+  setGuestTheyKnow: r({ method: "PUT", path: "/plans/:planId/guests/:guestId/they-know", access: "user", limit: "write",
+    params: PlanGuestParams, body: TheyKnowBody, response: PlanGuestList, status: 200,
+    summary: "Tick or untick \"they know\" on a named guest (organiser). Unticking undoes a claim." }),
+  undoGuestClaim: r({ method: "DELETE", path: "/plans/:planId/guests/:guestId/claim", access: "user", limit: "write",
+    params: PlanGuestParams, response: PlanGuestList, status: 200, summary: "Undo a name chip claim (organiser)." }),
+  approveGuest: r({ method: "POST", path: "/plans/:planId/guests/:guestId/approve", access: "user", limit: "write",
+    params: PlanGuestParams, response: PlanGuestList, status: 200, summary: "Approve a guest waiting to join (organiser)." }),
+  removeGuest: r({ method: "DELETE", path: "/plans/:planId/guests/:guestId", access: "user", limit: "write",
+    params: PlanGuestParams, response: PlanGuestList, status: 200, summary: "Remove a guest and their votes (organiser)." }),
+  resetPlanLink: r({ method: "POST", path: "/plans/:planId/link/reset", access: "user", limit: "write", params: PlanGuestsParams,
+    query: ResetPlanLinkQuery, response: PlanLinkResult, status: 200, summary: "A new plan link; the old one stops working (organiser). Optional query confirm=true, needed on a decided plan with guests in." }),
 } as const;

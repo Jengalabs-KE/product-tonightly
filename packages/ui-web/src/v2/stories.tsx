@@ -4,9 +4,11 @@ import { Avatar, AvatarStack, Button, Tag, Text } from "./base";
 import { CollectionTile, EventCard, FeedRow, PlaceCard, PlanCard, TakeCard, TrendingCard } from "./cards";
 import { EmptyState, GroupedList, LargeTitleHeader, LoadingState, SearchField, SectionHeader, Sheet, Shelf, TabBar, TABS } from "./structure";
 import { TodayFeed, TodayScreen } from "./today";
+import { TillyLayout, TillyLine, TillyPanel, type TillyPanelProps } from "./tilly";
 import { emptyFeed, loadingFeed, type TrendingItem } from "./feed";
 import { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PLAN } from "./sample";
 import { playStories } from "./playStories";
+import { MotionStory } from "./motionStory";
 
 export type StoryState = "default" | "empty" | "loading" | string;
 export type Story = { id: string; component: string; state: StoryState; render: () => ReactNode };
@@ -15,9 +17,10 @@ export type Story = { id: string; component: string; state: StoryState; render: 
  * Stand-in for the buzz label in stories only. The real label and its sheet are built in their own
  * component; the trending card and the Today feed take it through the `buzz` / `renderBuzz` slot.
  */
-export const storyBuzz = (item: TrendingItem) => (item.buzz ? <Tag kind="glass" icon="trend-up">{item.buzz}</Tag> : null);
+export const storyBuzz = (item: TrendingItem) => (item.buzz ? <Tag kind="glass">{item.buzz}</Tag> : null);
 
 const noop = () => undefined;
+const BUTTON_KINDS = [["filled", "Book it"], ["tinted", "Share"], ["plain", "Not now"]] as const;
 const take = SAMPLE_FEED.friends.takes[0]!;
 const row = SAMPLE_FEED.friends.rows[0]!;
 const trend = SAMPLE_FEED.trending.items[0]!;
@@ -26,6 +29,47 @@ const event = SAMPLE_FEED.weekend.items[0]!;
 const coll = SAMPLE_FEED.collections.items[0]!;
 
 const s = (component: string, state: StoryState, render: () => ReactNode): Story => ({ id: `${component}-${state}`, component, state, render });
+
+/* Tilly panel (row pui06): every state as the side panel at 1440 and as the sheet at 390. The place is made up. */
+export const TILLY_STORY_PROMPTS = ["Is it good for a group of 6?", "What's near it for after?", "Book for Friday 20:00"];
+const tillyPage = (
+  <div style={{ padding: "24px 0" }}>
+    <div style={{ padding: "0 16px" }}>
+      <Text variant="large-title" as="h1">Lantern House</Text>
+      <Text variant="body" color="muted" as="p">Rooftop grill · Westlands · Open till 11pm</Text>
+      <div style={{ marginTop: 16 }}><Button kind="tinted" onClick={noop}>Ask Tilly</Button></div>
+    </div>
+    <SectionHeader title="From your friends" />
+    <GroupedList>{SAMPLE_FEED.friends.rows.map((r) => <FeedRow key={r.id} person={r.person} action={r.action} sub={r.sub} />)}</GroupedList>
+  </div>
+);
+const TILLY_STATES: Array<[state: string, props: Partial<TillyPanelProps>]> = [
+  ["closed", { open: false }],
+  ["context", { context: "Lantern House" }],
+  ["no-context", { context: null }],
+  ["tray", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS }],
+  ["typing", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "typing", value: "Is there parking nearby?", children: <TillyLine>Lantern House has a table for 6 on Friday at 20:00.</TillyLine> }],
+  ["listening", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "listening" }],
+  ["no-voice", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, onMic: undefined }],
+  ["offline", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "offline" }],
+];
+const tillyStories: Story[] = ([1440, 390] as const).flatMap((width) =>
+  TILLY_STATES.map(([state, props]) =>
+    s("TillyPanel", `${width}-${state}`, () => (
+      <div style={{ maxWidth: width }}>
+        <TillyLayout
+          height={width === 1440 ? 720 : 844}
+          panel={
+            <TillyPanel open onClose={noop} onClearContext={noop} onPrompt={noop} value="" onChange={noop} onSend={noop} onMic={noop} onPhoto={noop}
+              layout={width === 1440 ? "panel" : "sheet"} inline {...props} />
+          }
+        >
+          {tillyPage}
+        </TillyLayout>
+      </div>
+    )),
+  ),
+);
 
 export const stories: Story[] = [
   // tab bar: decision 41's five tabs
@@ -82,10 +126,16 @@ export const stories: Story[] = [
   s("Shelf", "empty", () => <Shelf title="This weekend" emptyText="Nothing listed for this weekend yet." />),
   s("Shelf", "loading", () => <Shelf title="This weekend" loading />),
 
-  s("EmptyState", "default", () => <EmptyState title="Nothing on tonight. Yet." action="Start a plan" onAction={noop} />),
+  s("EmptyState", "default", () => <EmptyState title="Nothing on tonight. Yet." body="Start a plan and your friends can vote." action="Start a plan" onAction={noop} />),
   s("LoadingState", "default", () => <LoadingState label="Loading plans" />),
   s("SearchField", "default", () => <SearchField onClick={noop} onMic={noop} />),
   s("Button", "default", () => <div style={{ display: "grid", gap: 8 }}><Button full>Pick your spot</Button><Button kind="tinted">Share</Button><Button kind="plain">Book a table for me</Button><Button size="sm" icon="plus">New plan</Button></div>),
+  // Every kind unpressed, held down (the press values: scale 0.97, opacity 0.85) and disabled.
+  s("Button", "pressed", () => <div style={{ display: "grid", gap: 8 }}>{BUTTON_KINDS.map(([kind, label]) => <div key={kind} style={{ display: "flex", gap: 12, alignItems: "center" }}><Button kind={kind}>{label}</Button><span style={{ display: "inline-block", transform: "scale(0.97)", opacity: 0.85 }}><Button kind={kind}>{label}</Button></span></div>)}</div>),
+  s("Button", "disabled", () => <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>{BUTTON_KINDS.map(([kind, label]) => <Button key={kind} kind={kind} disabled>{label}</Button>)}<Button size="sm" icon="plus" disabled>New plan</Button></div>),
+  s("Button", "loading", () => <div style={{ display: "grid", gap: 8, justifyItems: "start" }}><Button loading>Sending</Button><Button kind="tinted" loading>Paying</Button></div>),
+  s("Motion", "default", () => <MotionStory reduceMotion={false} />),
+  s("Motion", "reduced-motion", () => <MotionStory reduceMotion />),
   s("Tag", "default", () => <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Tag kind="live">Live</Tag><Tag kind="new">New</Tag><Tag kind="tilly">Tilly's pick</Tag><Tag>Sat 6 Dec</Tag></div>),
   s("AvatarStack", "default", () => <AvatarStack people={[...SAMPLE_CREW, { name: "Otieno" }, { name: "Zara" }]} />),
 
@@ -97,6 +147,8 @@ export const stories: Story[] = [
   s("TodayScreen", "loading", () => <TodayScreen areaLoading plan={undefined} data={loadingFeed()} />),
   // play and rewards (decision 43)
   ...playStories,
+  // Tilly panel (row pui06)
+  ...tillyStories,
 ];
 
 /** One story in one theme (snapshots, the gallery). */

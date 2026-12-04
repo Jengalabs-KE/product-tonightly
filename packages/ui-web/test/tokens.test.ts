@@ -7,7 +7,7 @@ import { tokens, extra } from "../src/tokens/generated";
 
 const pkg = resolve(__dirname, "..");
 
-describe("tokens come from brand/v2/tokens.json", () => {
+describe("tokens come from brand/tokens.json, colours bridged to brand/v2", () => {
   const raw = loadTokens();
   const t = resolveTokens(raw);
   const x = resolveExtra(raw, loadTokens(resolve(pkg, "src/tokens/extra.json")));
@@ -25,7 +25,7 @@ describe("tokens come from brand/v2/tokens.json", () => {
   it("light and dark name the same colours", () => {
     expect(Object.keys(tokens.theme.dark).sort()).toEqual(Object.keys(tokens.theme.light).sort());
   });
-  it("dark button: light keeps ink and white, dark lifts to grey-200 with grey-950 text", () => {
+  it("dark button reference fill: light keeps ink and white, dark lifts to grey-200 with grey-950 text", () => {
     expect(extra.light["button-dark"]).toBe("#17181C");
     expect(extra.light["on-button-dark"]).toBe("#FFFFFF");
     expect(extra.dark["button-dark"]).toBe("#D3D6DC");

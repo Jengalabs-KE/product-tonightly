@@ -7,7 +7,7 @@ export type ButtonSize = "lg" | "sm" | "xs";
 
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   children: ReactNode;
-  /** primary (Dusk), glow (the one main action, moon gradient, ink text), secondary, ghost, dark, white, whatsapp (WhatsApp and M-Pesa), danger. */
+  /** primary (Cobalt, white text, light and dark), glow (retired: draws exactly as primary), secondary, ghost, dark, white, whatsapp (WhatsApp and M-Pesa), danger. */
   variant?: ButtonVariant;
   /** lg is 52px (sticky bottom actions); sm and xs keep a 44px hit area. */
   size?: ButtonSize;
@@ -21,15 +21,17 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "childre
 
 export function Button({ children, variant = "primary", size = "lg", icon, iconWeight = "fill", iconRight, full, loading, disabled, className, type = "button", ...rest }: ButtonProps) {
   const iconSize = size === "xs" ? 16 : 20;
+  // The spinner is hidden by CSS until the work has run 300 ms (no hook, so this runs as a server component).
+  const spin = !!loading;
   return (
     <button
       type={type}
-      className={cx("tn-btn", variant !== "primary" && `tn-btn-${variant}`, size !== "lg" && `tn-btn-${size}`, full && "tn-btn-full", className)}
+      className={cx("tn-btn", loading && !disabled && "tn-btn-busy", variant !== "primary" && `tn-btn-${variant}`, size !== "lg" && `tn-btn-${size}`, full && "tn-btn-full", className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
     >
-      {loading ? <span className="tn-spinner" aria-hidden /> : icon ? <Icon name={icon} weight={iconWeight} size={iconSize} /> : null}
+      {spin ? <span className="tn-spinner" aria-hidden /> : icon ? <Icon name={icon} weight={iconWeight} size={iconSize} /> : null}
       <span>{children}</span>
       {iconRight && !loading ? <Icon name={iconRight} size={iconSize} /> : null}
     </button>

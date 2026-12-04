@@ -1,9 +1,71 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The incoming request's headers (the browser's address arrives in x-forwarded-for).
+const h = vi.hoisted(() => ({ headers: new Map<string, string>() }));
+vi.mock("next/headers", () => ({ headers: async () => ({ get: (n: string) => h.headers.get(n) ?? null }) }));
+
 import { apiBackend } from "../_lib/guest/backend";
 import { mockBackend, resetMock } from "../_lib/guest/mock";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); h.headers.clear(); });
+
+const TOKEN = "gst_fake_api_token_0123456789abcdef";
+/** The headers this site's server sends to the API on one guest call. */
+async function sentHeaders(): Promise<Record<string, string>> {
+  let seen: Record<string, string> = {};
+  const f = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+    seen = (init?.headers ?? {}) as Record<string, string>;
+    return json(404, { error: { code: "link_gone", message: "m" } });
+  });
+  await apiBackend(f as unknown as typeof fetch).card("ABCDEFGHJK", TOKEN);
+  return seen;
+}
+
+describe("the guest's address for the API's rate limit (GUEST_GATEWAY_SECRET)", () => {
+  it("forwards the secret and the browser's address (the right-most x-forwarded-for entry) when both exist", async () => {
+    vi.stubEnv("GUEST_GATEWAY_SECRET", "shared-secret-for-test");
+    h.headers.set("x-forwarded-for", "203.0.113.7, 198.51.100.1");
+    const a = await sentHeaders();
+    h.headers.set("x-forwarded-for", "203.0.113.7, 198.51.100.2");
+    const b = await sentHeaders();
+    expect(a["x-guest-gateway"]).toBe("shared-secret-for-test");
+    expect(a["x-guest-client-ip"]).toBe("198.51.100.1");
+    expect(b["x-guest-client-ip"]).toBe("198.51.100.2");
+    expect(a["x-guest-token"]).toBe(TOKEN);
+  });
+  it("forwards neither header without the setting, even when there is an address", async () => {
+    h.headers.set("x-forwarded-for", "198.51.100.1");
+    const a = await sentHeaders();
+    expect(a["x-guest-gateway"]).toBeUndefined();
+    expect(a["x-guest-client-ip"]).toBeUndefined();
+    expect(a["x-guest-token"]).toBe(TOKEN);
+  });
+  it("forwards neither header without an address, even when the setting is there", async () => {
+    vi.stubEnv("GUEST_GATEWAY_SECRET", "shared-secret-for-test");
+    const none = await sentHeaders();
+    expect(none["x-guest-gateway"]).toBeUndefined();
+    expect(none["x-guest-client-ip"]).toBeUndefined();
+    h.headers.set("x-forwarded-for", "  ");
+    const blank = await sentHeaders();
+    expect(blank["x-guest-gateway"]).toBeUndefined();
+    expect(blank["x-guest-client-ip"]).toBeUndefined();
+  });
+});
+
+describe("a refusal the page has no words for", () => {
+  const be = (status: number, code: string, message: string) => apiBackend((async () => json(status, { error: { code, message } })) as unknown as typeof fetch);
+  it("shows the API's own message for a 409 it does not map (conflict)", async () => {
+    const said = "You said you can't make it, so a Maybe is not counted.";
+    expect(await be(409, "conflict", said).vote("FRIDINNER", "t".repeat(30), "p", "maybe")).toEqual({ ok: false, reason: "unavailable", message: said });
+    expect(await be(403, "forbidden", "The organiser has not let you in yet.").answer("FRIDINNER", "t".repeat(30), "in")).toMatchObject({ ok: false, message: "The organiser has not let you in yet." });
+  });
+  it("keeps its own words for a mapped code, an outage and a refusal with no message", async () => {
+    expect(await be(409, "plan_closed", "This plan is decided. Answers are closed.").answer("FRIDINNER", "t".repeat(30), "out")).toEqual({ ok: false, reason: "closed", message: "This plan is locked, so votes are closed." });
+    expect(await be(503, "unavailable", "Database down at 10.0.0.4.").card("FRIDINNER", null)).toEqual({ ok: false, reason: "unavailable", message: "That didn't work on our side. Try again in a moment." });
+    expect(await be(409, "conflict", "  ").card("FRIDINNER", null)).toEqual({ ok: false, reason: "unavailable", message: "That didn't work on our side. Try again in a moment." });
+  });
+});
 
 async function aCard() {
   resetMock();

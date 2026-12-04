@@ -2,7 +2,7 @@
  * Find friends (plan/13 V13): people from your crews and plans, and your own invite link.
  * Plansy never reads the phone's contacts here: contact matching waits for the advocate's review.
  */
-import { Button, Card, EmptyState, Notice, Text } from "@tonightly/ui-native";
+import { Button, Card, EmptyState, Notice, space, Text } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Share, View } from "react-native";
@@ -82,16 +82,16 @@ export function FindFriendsScreen() {
   return (
     <Screen testID="find-friends">
       <PageHeader title="Find friends" sub="From your crews and plans, or by link" />
-      <View style={{ gap: 18 }}>
+      <View style={{ gap: space[4] }}>
         <Section title="People you plan with">
           {people.loading ? <Loading /> : people.notServed ? <OpensSoon what="People you plan with" /> : people.error ? <LoadError message={people.error} onRetry={() => void people.reload()} /> : list.length === 0 ? (
             <EmptyState kind="quiet-feed" title="No crew-mates yet." body="Start a plan or a crew: the people in it show up here to follow." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : (
-            <Card flat style={{ paddingHorizontal: 14 }}>
+            <Card flat style={{ paddingHorizontal: space[3] }}>
               {list.map((p, i) => (
                 <Row key={p.userId} label={nameOf(p)} detail={sharedLine(p) || (p.handle ? `@${p.handle}` : null)} last={i === list.length - 1} testID={`friend-${p.userId}`}
                   onPress={() => router.push(nav.user(p.userId) as never)}
-                  right={p.following ? <Text variant="caption" color="muted">Following</Text> : (
+                  right={p.following ? <Text variant="footnote" color="muted">Following</Text> : (
                     <Button size="xs" loading={busy === p.userId} onPress={() => void follow(p.userId)} testID={`follow-${p.userId}`}>Follow</Button>
                   )} />
               ))}
@@ -100,7 +100,7 @@ export function FindFriendsScreen() {
         </Section>
 
         <Section title="Your invite link" footer="Anyone with the link can follow you for 30 days. Plansy never reads your phone's contacts.">
-          <Card flat style={{ padding: 14, gap: 10 }}>
+          <Card flat style={{ padding: space[3], gap: space[3] }}>
             {link ? (
               <>
                 <Text variant="body" testID="invite-url">{inviteUrl(link)}</Text>

@@ -1,9 +1,10 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-import { ThemeProvider } from "@tonightly/ui-native";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppTheme } from "@/src/shell/AppTheme";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
@@ -11,7 +12,7 @@ import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { router } from "@/src/shell/__tests__/setup";
 import { saveStore } from "../hub/saves";
-import { hubFake, type Mount } from "./hubFake";
+import { hubFake, type Mount, type TrendingFake } from "./hubFake";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[], consentSent: null as null | (() => boolean) }));
@@ -39,8 +40,8 @@ const { ExploreScreen } = await import("../ExploreScreen");
 const { PlaceScreen } = await import("../../place/PlaceScreen");
 const { EventScreen } = await import("../../event/EventScreen");
 
-async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark"; down?: string[] } = {}) {
-  const api = hubFake({ mount: o.mount });
+async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark"; down?: string[]; trending?: TrendingFake } = {}) {
+  const api = hubFake({ mount: o.mount, trending: o.trending });
   const kv = memoryKv();
   // `down`: paths that answer 503, as when one service is out.
   const fetchOrDown = ((url: string, init?: RequestInit) => (o.down?.some((p) => String(url).includes(p))
@@ -61,9 +62,9 @@ async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "
   globalThis.fetch = ((url: string, init?: RequestInit) => fetchOrDown(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-      <ThemeProvider theme={o.theme ?? "light"} fonts="system">
+      <AppTheme theme={o.theme ?? "light"} fonts="system">
         <ShellProvider deps={deps}>{ui}</ShellProvider>
-      </ThemeProvider>
+      </AppTheme>
     </SafeAreaProvider>
   );
   return { api, kv, deps, transport, wrap, restore: () => void (globalThis.fetch = realFetch) };
@@ -130,6 +131,100 @@ describe("Tonight", () => {
   });
 });
 
+describe("Trending now (pltrend)", () => {
+  it("a cold start shows an empty Trending list on Explore, never made-up items", async () => {
+    const s = await setup({ trending: { events: 0, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Trending now");
+    await screen.findByText("No events are trending yet.");
+    expect(screen.getByText(/We never fill this with made-up picks/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Places"));
+    await screen.findByText("No places are trending yet.");
+    expect(screen.queryByTestId("trending-now-0")).toBeNull();
+    expect(s.api.hits.filter((h) => h.startsWith("GET /trending")).every((h) => h.includes("city=nairobi"))).toBe(true);
+  });
+
+  it("published items show on Explore with their real counts, events and places apart", async () => {
+    const s = await setup({ trending: { events: 2, places: 3 } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const first = await screen.findByTestId("trending-now-0");
+    expect(first.textContent).toContain(s.api.events[0]!.title);
+    expect(screen.getByText("#1 · New · 12 going · 5 saves")).toBeTruthy();
+    expect(screen.getAllByTestId(/^trending-now-\d$/)).toHaveLength(2);
+    fireEvent.click(screen.getByText("Places"));
+    await waitFor(() => expect(screen.getByTestId("trending-now-0").textContent).toContain(s.api.places[0]!.name));
+    expect(screen.getAllByTestId(/^trending-now-\d$/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId("trending-now-0"));
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it("shows a load error with a retry when the list can't be fetched", async () => {
+    const s = await setup({ trending: "down" });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Trending now");
+    await waitFor(() => expect(screen.queryByText("Loading Trending now")).toBeNull());
+    expect(screen.getByTestId("trending-now").textContent).toMatch(/Try again|again/i);
+  });
+
+  it("on Tonight: a published event shows in the strip; with nothing published the strip stays away", async () => {
+    const s = await setup({ trending: { events: 3, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    const row = await screen.findByTestId("tonight-trending-0");
+    expect(row.textContent).toContain(s.api.events[0]!.title);
+    cleanup();
+    restore();
+    const quiet = await setup({ trending: { events: 0, places: 0 } });
+    restore = quiet.restore;
+    render(quiet.wrap(<TonightScreen />));
+    await screen.findByText("Events tonight");
+    await waitFor(() => expect(quiet.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
+    expect(screen.queryByTestId("tonight-trending")).toBeNull();
+  });
+
+  // Review round 1, finding 9: the strip used to vanish, switch included, when one kind was empty.
+  it("on Tonight: when only places trend the strip shows them, and the Events/Places switch never disappears", async () => {
+    const s = await setup({ trending: { events: 0, places: 2 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    // No event trends, places do: the strip is there and opens on Places.
+    const row = await screen.findByTestId("tonight-trending-0");
+    expect(row.textContent).toContain(s.api.places[0]!.name);
+    const strip = within(screen.getByTestId("tonight-trending"));
+    // Events is empty: a one-line note, and the switch stays so the person can get back.
+    fireEvent.click(strip.getByText("Events"));
+    await screen.findByTestId("tonight-trending-none");
+    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No events are trending yet. Places are.");
+    expect(screen.queryByTestId("tonight-trending-0")).toBeNull();
+    fireEvent.click(strip.getByText("Places"));
+    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.places[0]!.name));
+  });
+
+  it("on Tonight: when only events trend, tapping Places keeps the strip and the way back to Events", async () => {
+    const s = await setup({ trending: { events: 2, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByTestId("tonight-trending-0");
+    const strip = within(screen.getByTestId("tonight-trending"));
+    fireEvent.click(strip.getByText("Places"));
+    await screen.findByTestId("tonight-trending-none");
+    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No places are trending yet. Events are.");
+    fireEvent.click(strip.getByText("Events"));
+    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.events[0]!.title));
+  });
+
+  it("without the route on the API, Explore and Tonight say nothing about it", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
+  });
+});
+
 describe("Right Now and location (C-LOC in context)", () => {
   it("records the consent answer before the phone's own pop-up, then measures from the device", async () => {
     const s = await setup();
@@ -149,6 +244,9 @@ describe("Right Now and location (C-LOC in context)", () => {
     // The consent was sent before the phone was asked.
     expect(os.order).toEqual(["os:location after consent"]);
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803"))).toBe(true));
+    // The device reading is marked `device`, never as an area or a pin.
+    expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803&pointFrom=device"))).toBe(true);
+    expect(s.api.hits.some((h) => h.includes("pointFrom=area") || h.includes("pointFrom=map_pick"))).toBe(false);
     expect(screen.getByText("Near you")).toBeTruthy();
   });
 
@@ -198,6 +296,9 @@ describe("Right Now and location (C-LOC in context)", () => {
     expect(screen.queryByTestId("use-my-location")).toBeNull();
     expect(screen.getAllByText(/You said no to location/).length).toBeGreaterThan(0);
     expect(os.asked).toBe(0);
+    // The picked area is sent with its centre, marked `area`; no device marker goes with it.
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=") && h.includes("pointFrom=area"))).toBe(true));
+    expect(s.api.hits.some((h) => h.includes("pointFrom=device"))).toBe(false);
   });
 
   it("signed out: areas only, no consent card, no device", async () => {
@@ -409,5 +510,70 @@ describe("Event page", () => {
     expect(screen.getByText("Source: Made-up Events (fixture)")).toBeTruthy();
     expect(screen.getByText(/Plansy doesn't sell tickets/)).toBeTruthy();
     expect(screen.getByTestId("get-tickets")).toBeTruthy();
+  });
+});
+
+// pltrend review round 1, finding 3: Trending now counts a ticket or menu tap only when the tracked
+// event names the item (ranking.trending_inputs drops rows with neither ID).
+describe("Link-out taps carry the item's ID (Trending now signals)", () => {
+  const taps = (t: ReturnType<typeof memoryTransport>) => t.sent.filter((e) => e.name === "ticket_link_tapped" || e.name === "outbound_link_tapped");
+
+  it("Get tickets on an event page tracks both events with the event's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    // An event that has not ended: Get tickets is switched off once it has.
+    const e = s.api.events.find((x) => new Date(x.ends_at ?? x.starts_at).getTime() > Date.now())!;
+    expect(e).toBeTruthy();
+    params.value = { eventId: e.id, from: "feed" };
+    render(s.wrap(<EventScreen />));
+    await screen.findByText(e.title);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("get-tickets"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("https://tickets.example.test/e/1"));
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.event_id, x.place_id])).toEqual([
+      ["ticket_link_tapped", e.id, undefined],
+      ["outbound_link_tapped", e.id, undefined],
+    ]);
+    expect(taps(s.transport)[1]!.properties).toEqual({ kind: "ticket", affiliate: false });
+    opened.mockRestore();
+  });
+
+  it("Directions on a place page tracks the tap with the place's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places[0]!;
+    params.value = { placeId: p.id, from: "feed" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    await act(async () => {
+      fireEvent.click(screen.getByText("Directions"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.properties.kind, x.place_id, x.event_id])).toEqual([["outbound_link_tapped", "directions", p.id, undefined]]);
+    opened.mockRestore();
+  });
+
+  it("the Book sheet's website link tracks the tap with the place's ID", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places.find((x) => x.website)!;
+    expect(p).toBeTruthy();
+    params.value = { placeId: p.id, from: "feed" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    fireEvent.click(screen.getByTestId("book"));
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Open their website"));
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    await s.deps.analytics.flush();
+    expect(taps(s.transport).map((x) => [x.name, x.properties.kind, x.place_id])).toEqual([["outbound_link_tapped", "venue_site", p.id]]);
+    opened.mockRestore();
   });
 });

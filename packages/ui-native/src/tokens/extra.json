@@ -1,23 +1,17 @@
 {
   "$description": "Kit colours the prototype (design/prototype/styles.css) uses that brand/tokens.json does not name yet. Proposed for tokens.json; live here until brand adopts them. Two differ from the prototype because they failed AA: whatsapp #1F8A4C -> #1D8248 (white text 4.38 -> 4.84) and error-strong #BE2836 for error text on its tint (4.15 -> 4.90).",
-  "$bridge": "Bridge to brand/v2/tokens.json (pdes13). v2 kept the v1 token names, so the kits read v2 directly. Where a v1 pairing fails AA on the v2 value, the role is mapped here, never the test: roles (applied to the brand tokens before aliases resolve) and the light theme colours below. flare: ink text on Jacaranda was 3.41:1, so the Flare stamp uses Jacaranda 300 (v2 flare-300). moon: the Glow button draws ink text on this gradient and v2's end stop #1E4FE6 gave 2.80:1, so it runs Cobalt 400 to #4F7DFF (v2's own gradient start), ink 4.84:1 or more. success (light only): text and fill on success-soft was 4.35:1, so it takes v2's success-text, Success 700.",
-  "roles": {
-    "color.brand.flare": "{color.brand.jacaranda-300}",
-    "color.gradient.moon": [
-      { "color": "{color.brand.cobalt-400}", "position": 0 },
-      { "color": "#4F7DFF", "position": 1 }
-    ]
-  },
+  "$bridge": "pdes13 resolve1: the bridge to brand/v2/tokens.json is pdes01's (colours and motion from v2, type, spacing and radii from v1; see sync-tokens.mjs). The pdes13 role maps (flare, moon, success, shadow-glow) are dropped because pdes01 retired the Glow button, moved the Flare stamp to white text and added success-text. button-dark and on-button-dark (pdes13 fix1) stay as the reference fill for the 3:1 pair 'Dark button fill on page'; the dark kind draws ink-fill (pdes01).",
   "light": {
-    "success": "{color.status.success-700}",
     "primary-text": "{color.brand.dusk}",
     "success-soft": "{color.status.success-100}",
     "warning-soft": "{color.status.warning-100}",
     "error-soft": "{color.status.error-100}",
     "error-strong": "#BE2836",
     "glow-text": "{color.brand.glow-700}",
-    "glow-soft": "#FFEBDD",
-    "flare-soft": "#FFE3EE",
+    "glow-soft": "{color.brand.cobalt-100}",
+    "flare-soft": "{color.brand.jacaranda-100}",
+    "ink-fill": "{color.neutral.ink}",
+    "on-ink-fill": "{color.neutral.white}",
     "badge-glow": "{color.brand.glow-300}",
     "on-badge-glow": "{color.neutral.ink}",
     "on-success": "#FFFFFF",
@@ -36,8 +30,10 @@
     "error-soft": "#45222A",
     "error-strong": "{color.status.error-300}",
     "glow-text": "{color.brand.glow-300}",
-    "glow-soft": "#3E2C22",
-    "flare-soft": "#432435",
+    "glow-soft": "#1D2747",
+    "flare-soft": "#2E2240",
+    "ink-fill": "{color.neutral.grey-800}",
+    "on-ink-fill": "{color.neutral.grey-50}",
     "badge-glow": "{color.brand.glow-300}",
     "on-badge-glow": "{color.neutral.ink}",
     "on-success": "{color.neutral.grey-950}",

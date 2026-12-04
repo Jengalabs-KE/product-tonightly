@@ -469,9 +469,13 @@ Deviations and open points:
   written above; `reply.ts` uses `small`.
 - **Which booking a venue message is for** (r1 finding 1). In order: our button's payload (its booking, checked
   against the sender's place); WhatsApp's reply context (our message to that place); with no context, the only live
-  booking at the place (request out, not finished, not `send_failed`) unless a booking that closed has been written to
-  or answered inside its reply window (`replyWindowMinutes`, the machine's own 20 or 30 minutes): then the words may
-  be about that one, so they go to the desk as `live_and_recently_closed` and nothing is read or sent (N1); with none
+  booking at the place (request out, not finished, not `send_failed`) unless a booking that closed (request out) is
+  still a candidate. It is a candidate while its slot (latest of the request, confirmed and counter slots) has not
+  passed by more than 24 hours, or its last touch (our last outbound, or the venue's last reply) is under 24 hours old
+  (`CLOSED_CANDIDATE_MS`). Routing does not depend on how fast the venue answers (p2fix3, N1). Then the words may
+  be about that one, so they go to the desk as `live_and_recently_closed` and nothing is read or sent. Known limit: past
+  both bounds a typed reply with no context goes to the only live booking again. Part 3's store must give
+  `lastOutboundAt` and the desk must handle these items however old they are; with none
   live, the only booking that ever had its request out. Anything else is not guessed: two or more live bookings and no context, or context that
   names another place, goes to the desk as an unrouted message (`UnroutedRow`, listing the candidates); nothing is
   read, nothing is sent. Plan/03 8.5 and 8.7 do not cover this case; the desk is the safe owner, and
@@ -532,3 +536,7 @@ Done when:
 sheet, where the guards' facts come from, the extend message, T25, swap, the desk console). The states and their
 rows are in this machine; see "The hold and the self routes". The live run on the Meta test number with a team phone playing the venue (B29's last step) waits
 for the founder's Meta account.
+
+## Known limits
+
+- A typed venue reply with no button and no reply context, that comes more than 24 hours after a closed booking's slot and after its last touch, goes to the only live booking at that venue (`only_live`). The words are not used to guess the booking.

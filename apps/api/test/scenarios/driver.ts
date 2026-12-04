@@ -180,7 +180,12 @@ export async function planStatus(env: TestEnv, planId: string): Promise<string> 
 
 const walkState = (status: string): PlanState => (status === "gathering" || status === "voting" ? "open" : (status as PlanState));
 
-const TIMER_NAMES: Record<string, string> = { plan_deadline: "K1", plan_lock_confirm: "K2", plan_expire: "K22", booking_selfcheck: "K12" };
+const TIMER_NAMES: Record<string, string> = {
+  plan_deadline: "K1", plan_lock_confirm: "K2", walkin_offer: "K13", plan_expire: "K22", booking_selfcheck: "K12",
+};
+
+/** The steps of the 1.3 table that lock the Plan: the API sets the night timers, K13 and K22, then. */
+const LOCKING: TName[] = ["T2", "T3", "T4", "T5"];
 
 async function raw<T>(who: Who, method: string, path: string, status: number, body?: unknown): Promise<T> {
   const res = await who.raw(method, path, body);
@@ -315,7 +320,31 @@ export class ApiWalk {
   async step(t: TName, to?: PlanState): Promise<void> {
     this.walk.to(Math.max(await this.now(), this.walk.now()));
     this.walk.go(t, to);
+    if (LOCKING.includes(t)) await this.armNight();
     await this.check();
+  }
+
+  /** K13 and K22 at the API's own due times, which must be the 1.6 values for a lock made early. */
+  private async armNight(): Promise<void> {
+    await this.arm("K13", "K22");
+    const table = await this.tableTime();
+    expect(Math.abs(this.armed.get("K13")! - (table - 2 * HOUR)), "K13 is 2 hours before the table").toBeLessThan(1000);
+    expect(Math.abs(this.armed.get("K22")! - (table + 48 * HOUR)), "K22 is 48 hours after the table").toBeLessThan(1000);
+  }
+
+  /** Notifications about this Plan, of one type or all of them. */
+  private async notes(type: string | null = null): Promise<number> {
+    const [r] = await this.env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications
+       where payload ->> 'planId' = ${this.c.planId} and (${type}::text is null or type = ${type})`;
+    return r!.n;
+  }
+
+  /** What the last job of this kind for this Plan said it did. */
+  private async jobResult(kind: string): Promise<Record<string, unknown> | undefined> {
+    const [r] = await this.env.admin.sql<{ result: Record<string, unknown> }[]>`
+      select result from public.jobs where kind = ${kind} and payload ->> 'planId' = ${this.c.planId} order by id desc limit 1`;
+    return r?.result;
   }
 
   /** T7, the organiser's own call to the decided place; they have not said yes yet. K12 is set. */
@@ -339,8 +368,14 @@ export class ApiWalk {
     await this.step("T8");
   }
 
-  /** T11, "We're here" at the table time, tapped by a friend. */
+  /** T11, "We're here" at the table time, tapped by a friend. K13 comes due on the way. */
   async weAreHere(by: Who): Promise<void> {
+    // K13 offers walk-ins only from `locked` or `booking`: with a table booked it does nothing.
+    expect(this.walk.state).toBe("booked");
+    await this.fire("K13");
+    expect(await this.jobResult("plan.walkin_offer")).toMatchObject({ action: "not_applicable", status: "booked" });
+    expect(await this.notes("plan_walk_in")).toBe(0);
+    await this.check();
     await this.advanceTo(await this.tableTime());
     const r = await raw<BookingReply>(by, "POST", `/plans/${this.c.planId}/bookings/${this.bookingId}/check-in`, 200);
     expect(r.booking.label).toBe("Checked in");
@@ -352,6 +387,12 @@ export class ApiWalk {
     await this.book();
     await this.saidYes();
     await this.weAreHere(this.c.brian);
+    // The check-in leaves K22 set. It is cleared when due: the sweep marks it fired and it does nothing.
+    const told = await this.notes();
+    await this.fire("K22");
+    expect(await this.jobResult("plan.expire")).toMatchObject({ action: "not_applicable", status: "happened" });
+    expect(await this.notes()).toBe(told);
+    await this.check();
     expect(this.walk.end().state).toBe("happened");
     expect([...(await this.timers()).keys()]).toEqual([]);
   }

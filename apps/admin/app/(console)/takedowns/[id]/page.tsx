@@ -20,12 +20,14 @@ export default async function TakedownPage({ params, searchParams }: { params: P
   const t = d.t;
   const closed = isClosedTakedown(String(t.state));
   const rule = parseTakedownRule(d.rule);
-  const found = q ? await listingSearch(staff, q) : { places: [], events: [] };
+  const found = q ? await listingSearch(staff, q) : { places: [], events: [], activities: [] };
   const current: Pick[] = [
+    ...d.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)} (${String(a.listing_status)})` })),
     ...d.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)} (${String(p.listing_status)})` })),
     ...d.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)} (${String(e.listing_status)})` })),
   ];
   const foundPicks: Pick[] = [
+    ...found.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)}, ${String(a.kind)}` })),
     ...found.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)}, ${show(p.address)}` })),
     ...found.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)}` })),
   ];
@@ -67,7 +69,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             <h3>Listings this covers</h3>
             <form className="inline-form" style={{ marginBottom: 8 }}>
               <div className="field">
-                <input name="q" defaultValue={q ?? ""} placeholder="Find a place or event by name" aria-label="Find a listing" />
+                <input name="q" defaultValue={q ?? ""} placeholder="Find a place, event or thing to do by name" aria-label="Find a listing" />
               </div>
               <button type="submit">Find</button>
             </form>

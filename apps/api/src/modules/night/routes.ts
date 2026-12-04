@@ -5,6 +5,8 @@
  * - "Did you go?" only once the agreed time has started (or the Plan has happened).
  * - Words and times only. No location is sent or kept; leaving the Plan removes the row.
  * - Everyone in the Plan sees who is here and who is home safe; "Did you go?" shows as counts.
+ * - The first "I'm home safe" tap also puts one system line in the Plan chat and queues one notification
+ *   for each other member who is still in (not the sender). A second tap does neither.
  */
 import { iso, type Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -40,6 +42,18 @@ async function readNight(tx: Tx, planId: string, userId: string) {
   };
 }
 
+/** One system line in the Plan chat and one notification for each other person still in the Plan. */
+async function tellCrewHomeSafe(tx: Tx, planId: string, userId: string) {
+  const [u] = await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${userId}`;
+  const name = u?.firstName?.replace(/\s+/g, " ").trim().slice(0, 60) || "Someone";
+  await tx`insert into public.plan_messages (plan_id, author_id, author_kind, kind, body)
+           values (${planId}, ${userId}, 'system', 'home_safe', ${`${name} is home safe.`})`;
+  // The first name goes in the payload so the notify service has its words without another look-up.
+  await tx`insert into public.notifications (user_id, type, payload)
+           select user_id, 'night_home_safe', ${tx.json({ planId, memberId: userId, firstName: name })} from public.plan_members
+            where plan_id = ${planId} and join_approved and state <> 'out' and user_id <> ${userId}`;
+}
+
 export const nightHandlers: Handlers = {
   getNight: handler("getNight", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
@@ -59,8 +73,13 @@ export const nightHandlers: Handlers = {
   nightHomeSafe: handler("nightHomeSafe", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       await decidedPlan(tx, params.planId, user.userId);
-      await tx`insert into public.plan_night (plan_id, user_id, home_safe_at) values (${params.planId}, ${user.userId}, now())
-               on conflict (plan_id, user_id) do update set home_safe_at = coalesce(plan_night.home_safe_at, now()), updated_at = now()`;
+      await tx`insert into public.plan_night (plan_id, user_id) values (${params.planId}, ${user.userId}) on conflict (plan_id, user_id) do nothing`;
+      // Only the first tap sets the time, and only the first tap tells the crew. The update takes the row's
+      // lock, so two taps at once cannot both see it empty: the second one finds no row and tells nobody.
+      const first = await tx<{ userId: string }[]>`
+        update public.plan_night set home_safe_at = now(), updated_at = now()
+         where plan_id = ${params.planId} and user_id = ${user.userId} and home_safe_at is null returning user_id`;
+      if (first.length) await tellCrewHomeSafe(tx, params.planId, user.userId);
       return readNight(tx, params.planId, user.userId);
     })),
 

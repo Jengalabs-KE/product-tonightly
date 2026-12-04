@@ -4,7 +4,7 @@ import { takeRoutes } from "../../../../../api/src/modules/takes/contract";
 import { makeClient } from "@/src/shell/api";
 import { makeHubCaller } from "../hub/call";
 import { fromContractPlace, fromRanking, type HubItem } from "../hub/cards";
-import { loadFeed, search, type HubSource } from "../hub/feeds";
+import { feedQuery, loadFeed, search, searchQuery, type HubSource } from "../hub/feeds";
 import { FEED_NAMES, hubRoutes } from "../hub/routes";
 import { hubFake, type Mount } from "./hubFake";
 
@@ -17,6 +17,30 @@ function source(mount: Mount = {}) {
   const src: HubSource = { api: makeClient(() => null, { ...deps, validate: true }), hub: makeHubCaller({ ...deps, session }), now: () => NOW };
   return { src, fake };
 }
+
+describe("point marker (pex31)", () => {
+  const point = { lat: -1.26, lng: 36.8 };
+  it("feedQuery and searchQuery mark a device reading `device` and a picked area `area`", () => {
+    expect(feedQuery({ ...point, pointFrom: "device" })).toMatchObject({ ...point, pointFrom: "device" });
+    expect(feedQuery({ ...point, areaName: "Westlands", pointFrom: "area" })).toMatchObject({ ...point, pointFrom: "area" });
+    expect(searchQuery("", {}, { ...point, pointFrom: "device" })).toMatchObject({ ...point, pointFrom: "device" });
+    expect(searchQuery("", {}, { ...point, areaName: "Westlands", pointFrom: "area" })).toMatchObject({ ...point, pointFrom: "area" });
+  });
+  it("an unmarked point is sent as `device` (fail closed); no point sends no marker", () => {
+    expect(feedQuery(point).pointFrom).toBe("device");
+    expect(searchQuery("x", {}, point).pointFrom).toBe("device");
+    expect(feedQuery({}).pointFrom).toBeUndefined();
+    expect(searchQuery("x", {}, {}).pointFrom).toBeUndefined();
+  });
+  it("the contract accepts what the client sends", async () => {
+    const { FeedQuery, SearchQuery } = await import("@tonightly/contracts");
+    for (const pointFrom of ["device", "area"] as const) {
+      const w = { ...point, pointFrom };
+      expect(FeedQuery.safeParse(feedQuery(w)).success).toBe(true);
+      expect(SearchQuery.safeParse(searchQuery("x", {}, w)).success).toBe(true);
+    }
+  });
+});
 
 /** B13 "done": every card shows its source and when it was checked. */
 function hasProof(i: HubItem) {

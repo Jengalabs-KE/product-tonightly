@@ -31,6 +31,11 @@ describe("search model: state to the real GET /search query", () => {
   it("sends a point only when both halves are there", () => {
     expect(toQuery(s({ q: "x" }), { lat: -1.2 })).not.toHaveProperty("lat");
     expect(toQuery(s({ q: "x" }), { lat: -1.2, lng: 36.8 })).toMatchObject({ lat: -1.2, lng: 36.8 });
+    // The marker: `device` unless the area was picked; none without a point.
+    expect(toQuery(s({ q: "x" }), { lat: -1.2, lng: 36.8 })).toMatchObject({ pointFrom: "device" });
+    expect(toQuery(s({ q: "x" }), { lat: -1.2, lng: 36.8, pointFrom: "device" })).toMatchObject({ pointFrom: "device" });
+    expect(toQuery(s({ q: "x" }), { lat: -1.2, lng: 36.8, pointFrom: "area" })).toMatchObject({ pointFrom: "area" });
+    expect(toQuery(s({ q: "x" }))).not.toHaveProperty("pointFrom");
   });
 
   it("chips and filters narrow results (fake route with the same filters)", () => {

@@ -43,7 +43,7 @@ const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:
 /** A planned moment `minutes` after local midnight of `date`. */
 const at = (date: string, time: string, tz: string) => zoned(date, time, tz);
 
-// Reminders: the day before, 2 hours before (3 for a party), and "leave now" -----------------------
+// Reminders: a plan gets the day-before one (made ahead) or "leave now"; a party the day before and 3 hours before
 
 interface PlanStart {
   id: string;
@@ -80,10 +80,12 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
     const dayBefore = at(addDays(localParts(p.start, p.tz).date, -1), s.dayBeforeAt, p.tz).getTime();
     if (t >= dayBefore && t < dayBefore + 3 * H && start - t > 12 * H) due.push({ when: "day_before", expiresAt: new Date(dayBefore + 4 * H), maybeToo: true });
 
-    const soon = start - (p.kind === "party" ? s.partyBeforeH : s.beforeH) * H;
-    if (t >= soon && t < soon + 45 * M && t < start) due.push({ when: "soon", expiresAt: new Date(start), maybeToo: false });
+    // Parties get two reminders (docs/product/09): the day before and 3 hours before.
+    const soon = start - s.partyBeforeH * H;
+    if (p.kind === "party" && t >= soon && t < soon + 45 * M && t < start) due.push({ when: "soon", expiresAt: new Date(start), maybeToo: false });
 
-    // Parties get two reminders (docs/product/09); "leave now" is for plans.
+    // A plan gets one reminder (plan/12 1.7): the day before for a plan made ahead, else "leave now"
+    // (queued below only for a person who got no day-before reminder for this start time).
     const leave = start - s.leaveNowMin * M;
     if (p.kind === "plan" && t >= leave && t < leave + 20 * M && t < start) due.push({ when: "leave_now", expiresAt: new Date(start), maybeToo: false });
 
@@ -97,6 +99,15 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
       for (const person of people) {
         if (env.onlyUserId && person.userId !== env.onlyUserId) continue;
         if (person.state === "maybe" && !d.maybeToo) continue;
+        if (d.when === "leave_now") {
+          // (A dry run keeps its own copy of the key under a "dry:" prefix, see queueNotification.)
+          const dayBeforeKey = `${type}:day_before:${p.id}:${p.start.toISOString()}`;
+          const [had] = await tx<{ n: number }[]>`
+            select count(*)::int as n from public.notifications
+             where user_id = ${person.userId} and dedupe_key in (${dayBeforeKey}, ${`dry:${dayBeforeKey}`})
+               and state not in ('suppressed', 'failed')`;
+          if (had && had.n > 0) continue;
+        }
         const id = await queueNotification(tx, {
           userId: person.userId,
           type,
@@ -232,8 +243,7 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
              select v.user_id, v.place_id, 'visits' as via from public.visits v
               where v.place_id is not null and v.visit_date >= ($1::date - 90)
                 and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
-                               order by c.at desc, c.created_at desc limit 1), true)
-                and coalesce((select tp.personalisation from public.taste_profiles tp where tp.user_id = v.user_id), true)
+                               order by c.at desc, c.created_at desc limit 1), false)
               group by v.user_id, v.place_id having count(*) >= 2) s
        join public.events e on e.place_id = s.place_id
        join public.users u on u.id = s.user_id and u.status = 'active' and u.deleted_at is null
@@ -306,7 +316,7 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
       left join public.user_sensitive us on us.user_id = u.id
      where u.status = 'active' and u.deleted_at is null and u.kind = 'member'
        and coalesce((select c.granted from public.consents c where c.user_id = u.id and c.type = 'personalisation'
-                      order by c.at desc, c.created_at desc limit 1), true)
+                      order by c.at desc, c.created_at desc limit 1), false)
        and exists (select 1 from public.places pl
                     where pl.listing_status = 'live' and pl.first_seen > ${since} and pl.first_seen <= ${env.now}
                       and pl.area_id = any(array_remove(array_cat(array[up.home_area_id], coalesce(us.usual_start_areas, '{}')), null)))

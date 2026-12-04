@@ -12,6 +12,10 @@ export {
   CollectionTile, EventCard, FeedRow, PhotoCard, PlaceCard, PlanCard, TakeCard, TrendingCard,
   type CollectionTileProps, type EventCardProps, type FeedRowProps, type PhotoCardProps, type PlaceCardProps, type PlanCardProps, type TakeCardProps, type TrendingCardProps,
 } from "./cards";
+export {
+  TILLY_MAX_PROMPTS, TILLY_PANEL_MIN_WIDTH, TILLY_PANEL_WIDTH, TillyLayout, TillyLine, TillyMark, TillyPanel, isTypingTarget, useTillyLayout, useTillyShortcut,
+  type TillyLayoutMode, type TillyLayoutProps, type TillyPanelProps, type TillyState,
+} from "./tilly";
 export * from "./feed";
 export { TodayFeed, TodayScreen, type TodayFeedProps, type TodayScreenProps } from "./today";
 export { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PHOTOS, SAMPLE_PLAN } from "./sample";

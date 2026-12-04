@@ -1,6 +1,6 @@
 /** Contract tests: the Crew invite link (plg3c). Made-up people only. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { caller, expectApiError, signIn, testEnv, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -462,6 +462,89 @@ describe("crew link: a removed person cannot rejoin (review 1, major 2)", () => 
     // Leaves, then can use the link again (no record).
     await guest.client.call("removeCrewMember", { params: { crewId: crew.id, userId: guest.userId } });
     expect((await guest.client.call("joinCrewByLink", { body })).alreadyMember).toBe(false);
+  });
+});
+
+describe("crew link: when the owner leaves, a hand-added member comes first (plg3cm review 1, major 2)", () => {
+  it("a hand-added member becomes owner even if a link joiner joined first", async () => {
+    const owner = await signIn(env);
+    const joiner = await signIn(env);
+    const handAdded = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await joiner.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    // Added by hand a moment later, so the link joiner has the earlier joined_at.
+    await env.admin.sql`insert into public.crew_members (crew_id, user_id, role, joined_at)
+                        values (${crew.id}, ${handAdded.userId}, 'member', now() + interval '1 minute')`;
+
+    await owner.client.call("removeCrewMember", { params: { crewId: crew.id, userId: owner.userId } });
+    expect((await handAdded.client.call("getCrew", { params: { crewId: crew.id } })).crew.myRole).toBe("owner");
+    expect((await joiner.client.call("getCrew", { params: { crewId: crew.id } })).crew.myRole).toBe("member");
+    // The link joiner cannot control the link or start a Plan for the whole Crew.
+    await expectApiError(joiner.client.call("remakeCrewLink", { params: { crewId: crew.id } }), 403);
+  });
+
+  it("a link joiner takes over only when no hand-added member is left, the earliest first", async () => {
+    const owner = await signIn(env);
+    const first = await signIn(env);
+    const second = await signIn(env);
+    const handAdded = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await first.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    await second.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    await env.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew.id}, ${handAdded.userId}, 'member')`;
+
+    // Owner leaves: the hand-added member takes over. Then they leave: the earliest link joiner does.
+    await owner.client.call("removeCrewMember", { params: { crewId: crew.id, userId: owner.userId } });
+    await handAdded.client.call("removeCrewMember", { params: { crewId: crew.id, userId: handAdded.userId } });
+    expect((await first.client.call("getCrew", { params: { crewId: crew.id } })).crew.myRole).toBe("owner");
+    expect((await second.client.call("getCrew", { params: { crewId: crew.id } })).crew.myRole).toBe("member");
+  });
+});
+
+describe("crew link: Same as last time for a link joiner (plg3cm review 1, major 1)", () => {
+  /** A Crew Plan by the owner, with a hand-added member and a link joiner, then over. */
+  async function pastCrewPlan() {
+    const owner = await signIn(env);
+    const handAdded = await signIn(env);
+    const joiner = await signIn(env);
+    const crew = await crewOf(owner);
+    await env.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew.id}, ${handAdded.userId}, 'member')`;
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await joiner.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    const places = await seedPlaces(env, 2);
+    const { plan } = await owner.client.call("createPlan", {
+      body: { occasion: "dinner", ...tomorrowEvening(), crewId: crew.id, preset: "simple", options: places } });
+    await env.admin.sql`update public.plans set status = 'happened' where id = ${plan.id}`;
+    return { owner, handAdded, joiner, crew, plan, places };
+  }
+
+  it("a link joiner repeats a Crew Plan and gets a Plan without the Crew, not a 403", async () => {
+    const { handAdded, joiner, crew, plan, places } = await pastCrewPlan();
+    // They know one old guest from their own follow, so that person may come through `canInvite`.
+    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${joiner.userId}, ${handAdded.userId})`;
+
+    const draft = await joiner.client.call("repeatDraft", { params: { planId: plan.id } });
+    expect(draft.crewId).toBeNull();
+    expect(draft.memberIds).toContain(handAdded.userId);
+
+    const next = await joiner.client.call("createPlan", {
+      body: { ...tomorrowEvening(), repeatOfPlanId: plan.id, options: places } });
+    const [row] = await env.admin.sql<{ crewId: string | null; organiserId: string }[]>`
+      select crew_id, organiser_id from public.plans where id = ${next.plan.id}`;
+    expect(row!.crewId).toBeNull();
+    expect(row!.organiserId).toBe(joiner.userId);
+    const inPlan = await env.admin.sql<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${next.plan.id}`;
+    expect(inPlan.map((m) => m.userId)).toContain(handAdded.userId);
+    expect(crew.id).not.toBe(row!.crewId);
+  });
+
+  it("the owner and a hand-added member still keep the Crew on repeat", async () => {
+    const { owner, handAdded, crew, plan } = await pastCrewPlan();
+    for (const who of [owner, handAdded]) {
+      expect((await who.client.call("repeatDraft", { params: { planId: plan.id } })).crewId).toBe(crew.id);
+    }
   });
 });
 

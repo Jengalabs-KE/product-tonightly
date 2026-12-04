@@ -154,9 +154,12 @@ export const crewHandlers: Handlers = {
                  on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now()`;
       }
       if (rows[0]!.role === "owner") {
-        // The owner left: the member who joined first takes over; an empty Crew is deleted.
+        // The owner left: the member who joined first takes over, someone who joined by the link only when
+        // no hand-added member is left (so a link joiner cannot end up over the friends added by hand);
+        // an empty Crew is deleted.
         const [next] = await tx<{ userId: string }[]>`
-          select user_id from public.crew_members where crew_id = ${params.crewId} order by joined_at, user_id limit 1`;
+          select user_id from public.crew_members where crew_id = ${params.crewId}
+           order by (joined_via is not distinct from 'link'), joined_at, user_id limit 1`;
         if (next) await tx`update public.crew_members set role = 'owner' where crew_id = ${params.crewId} and user_id = ${next.userId}`;
         else await tx`update public.crews set deleted_at = now() where id = ${params.crewId}`;
       }

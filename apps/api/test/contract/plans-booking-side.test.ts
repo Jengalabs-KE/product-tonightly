@@ -269,6 +269,97 @@ describe("K8 holds when the time moves", () => {
   });
 });
 
+describe("K8 holds when the time moves: the lock decision", () => {
+  const MIN = 60_000;
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  /**
+   * A plan whose clock is "now": made 60 minutes ago, table 150 minutes minus `d` from now, so K1 is
+   * `d` minutes ago. A live hold has K7 = K1 + 20 minutes, so K8 caps the cutoff at K1 (`d` ago).
+   * Then the table moves an hour later, which on its own would push K1 to 40 minutes from now.
+   * The plan's city is in a whole-hour zone where it is about noon, so the day never changes under us.
+   */
+  async function movedPlan(d: number, o: { hold?: "live" | "released" | "none"; customDeadlineMin?: number } = {}) {
+    const now = Date.now();
+    const off = ((((12 - new Date(now).getUTCHours()) % 24) + 24 + 12) % 24) - 12;
+    const zone = off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
+    const places = await seedPlaces(env, 3);
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: places } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: pitches.find((x) => x.placeId === places[1])!.id }, body: { value: "in" } });
+    const table = now + 150 * MIN - d * MIN;
+    const cityId = await ownCity(zone);
+    await env.admin.sql`update public.plans set city_id = ${cityId}, created_at = ${iso(now - 60 * MIN)}::timestamptz,
+        proposed_window = tstzrange(${iso(table)}::timestamptz, ${iso(table + 120 * MIN)}::timestamptz, '[)') where id = ${plan.id}`;
+    if (o.customDeadlineMin !== undefined) {
+      await env.admin.sql`update public.plans set deadline = ${iso(now + o.customDeadlineMin * MIN)}::timestamptz,
+          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    }
+    const hold = o.hold ?? "live";
+    if (hold !== "none") {
+      const id = await insertBooking(plan.id, places[0]!, { state: "held", intent: "hold", confirmBy: iso(now - d * MIN + 20 * MIN) });
+      if (hold === "released") await env.admin.sql`update public.bookings set state = 'released' where id = ${id}`;
+    }
+    // Move the table an hour later.
+    const moved = table + 60 * MIN;
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { proposedWindow: { start: iso(moved), end: iso(moved + 120 * MIN) } } });
+    return { org, plan, now };
+  }
+
+  const runJob = async (planId: string, kind: "plan_deadline" | "plan_lock_confirm") => {
+    const [p] = await env.admin.sql<{ v: number }[]>`select state_version as v from public.plans where id = ${planId}`;
+    await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, expected_version)
+                        values (${kind}, ${planId}, now() - interval '1 second', ${p!.v})`;
+    await env.worker.tick();
+  };
+  const viewOf = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan;
+  const lockPrompts = (planId: string) =>
+    env.admin.sql`select 1 from public.notifications where type = 'plan_lock_prompt' and payload ->> 'planId' = ${planId}`;
+
+  it("lock job: with a live hold, after the table moves later, K2 at the capped time locks the plan", async () => {
+    const { org, plan, now } = await movedPlan(20);
+    const v = await viewOf(org, plan.id);
+    expect(v.loop!.cutoff).toBe(iso(now - 20 * MIN));
+    expect(v.loop!.lockAt).toBe(iso(now - 5 * MIN));
+    await runJob(plan.id, "plan_lock_confirm");
+    const after = await viewOf(org, plan.id);
+    expect(after.status).toBe("locked");
+    expect(after.loop!.lockReason).toBe("default_pick");
+  });
+
+  it("deadline job: with a live hold, K1 at the capped time asks the organiser to lock, and does not lock yet", async () => {
+    const { org, plan } = await movedPlan(5);
+    await runJob(plan.id, "plan_deadline");
+    expect((await viewOf(org, plan.id)).status).not.toBe("locked");
+    expect((await lockPrompts(plan.id)).length).toBeGreaterThan(0);
+  });
+
+  it("custom deadline set before the hold: the lock follows the capped time, and the stored deadline stays as set", async () => {
+    const { org, plan, now } = await movedPlan(20, { customDeadlineMin: 30 });
+    const [stored] = await env.admin.sql<{ deadline: Date; custom: boolean }[]>`
+      select deadline, (settings ->> 'custom_deadline')::boolean as custom from public.plans where id = ${plan.id}`;
+    expect(stored!.custom).toBe(true);
+    expect(Math.abs(stored!.deadline.getTime() - (now + 30 * MIN))).toBeLessThan(1000);
+    expect((await viewOf(org, plan.id)).loop!.cutoff).toBe(iso(now - 20 * MIN));
+    await runJob(plan.id, "plan_lock_confirm");
+    expect((await viewOf(org, plan.id)).status).toBe("locked");
+    const [after] = await env.admin.sql<{ deadline: Date }[]>`select deadline from public.plans where id = ${plan.id}`;
+    expect(after!.deadline.getTime()).toBe(stored!.deadline.getTime());
+  });
+
+  it("no hold, or a released one: the cutoff and the lock follow the plan's own time", async () => {
+    for (const hold of ["none", "released"] as const) {
+      const { org, plan, now } = await movedPlan(20, { hold });
+      // The table moved an hour later: K1 is 40 minutes from now (table minus 2.5 hours), so nothing is due.
+      expect((await viewOf(org, plan.id)).loop!.cutoff).toBe(iso(now + 40 * MIN));
+      await runJob(plan.id, "plan_lock_confirm");
+      expect((await viewOf(org, plan.id)).status).not.toBe("locked");
+      expect((await lockPrompts(plan.id)).length).toBe(0);
+    }
+  });
+});
+
 describe("hold offer closes", () => {
   /** A shape D plan, table 6 hours from now, in a whole-hour zone where K7 is at local noon (inside K6). */
   async function shapeD(rsvpByFromNowMin: number) {
@@ -449,6 +540,11 @@ describe("walk-ins reach the hosts", () => {
     }
     // The member who tapped is not one of the hosts, so gets no row of their own.
     expect(rows.some((x) => x.userId === p.member.userId)).toBe(false);
+    // The organiser can read them on the plan view, with the booking that was lost.
+    const view = (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan;
+    expect(view.status).toBe("locked");
+    expect(view.loop!.walkIn).toEqual({ placeIds: r.walkInPlaceIds, lostBookingId: p.bookingId });
+    expect(view.loop!.walkIn!.placeIds).toEqual(expect.arrayContaining(p.walkIns));
   });
 
   it("after markTableLost with no person (G7, G8) the hosts see them too", async () => {
@@ -458,6 +554,35 @@ describe("walk-ins reach the hosts", () => {
     const rows = await walkInRows(p.plan.id);
     expect(rows.map((x) => x.userId).sort()).toEqual([p.org.userId, p.co.userId].sort());
     expect(rows[0]!.payload.placeIds).toEqual(lost.walkInPlaceIds);
+    const view = (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan;
+    expect(view.loop!.walkIn).toEqual({ placeIds: lost.walkInPlaceIds, lostBookingId: p.bookingId });
+  });
+
+  it("a loss with no confirmed booking on record still shows the places, with no booking id", async () => {
+    const p = await bookedPlan();
+    await env.admin.sql`update public.bookings set state = 'released' where id = ${p.bookingId}`;
+    const lost = await env.deps.db.service(null, (tx) => markTableLost(tx, p.plan.id, { cause: "venue_cancelled", by: null }));
+    expect(lost.bookingId).toBeNull();
+    const view = (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan;
+    expect(view.loop!.walkIn).toEqual({ placeIds: lost.walkInPlaceIds, lostBookingId: null });
+  });
+
+  it("a plan that lost no table carries none, and the list goes when the plan leaves locked or a newer attempt starts", async () => {
+    const fresh = await lockedPlan();
+    expect((await fresh.org.client.call("getPlan", { params: { planId: fresh.plan.id } })).plan.loop!.walkIn ?? null).toBeNull();
+
+    const p = await bookedPlan();
+    await p.member.client.call("tableLostAtDoor", { params: { planId: p.plan.id } });
+    const seen = async () => (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan.loop!.walkIn ?? null;
+    expect(await seen()).not.toBeNull();
+    // A newer booking attempt: the old list is not shown.
+    await insertBooking(p.plan.id, p.lostPlaceId, { state: "sent" });
+    expect(await seen()).toBeNull();
+
+    const q = await bookedPlan();
+    await q.member.client.call("tableLostAtDoor", { params: { planId: q.plan.id } });
+    await setStatus(q.plan.id, "booked");
+    expect((await q.org.client.call("getPlan", { params: { planId: q.plan.id } })).plan.loop!.walkIn ?? null).toBeNull();
   });
 });
 

@@ -152,6 +152,12 @@ export const routes = {
   // Plans ----------------------------------------------------------------------------------------
   createPlan: r({ method: "POST", path: "/plans", access: "member", limit: "plan_create", body: Pn.CreatePlanBody,
     response: Pn.PlanResponse, status: 201, summary: "Start a Plan. Sets the deadline and its timers." }),
+  tillyPick: r({ method: "POST", path: "/tilly/plan-pick", access: "member", limit: "pitch", body: Pn.TillyPickBody,
+    response: Pn.TillyPickResponse, status: 200,
+    summary: "\"Let Tilly pick\": one place that fits everyone, with a signed token. Stores nothing." }),
+  confirmTillyPick: r({ method: "POST", path: "/tilly/plan-pick/confirm", access: "member", limit: "plan_create", body: Pn.TillyPickConfirmBody,
+    response: Pn.TillyPickConfirmResponse, status: 200,
+    summary: "Share Tilly's pick: makes the RSVP plan, locked as concierge_pick. An expired or used token gets a fresh pick." }),
   listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,

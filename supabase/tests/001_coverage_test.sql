@@ -72,7 +72,9 @@ select set_eq(
         -- B28: the register of voice-note upload links, so every note is deleted (API only).
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
-        'plan_night', 'upload_links'],
+        'plan_night', 'upload_links',
+        -- LO: link-out counts and the two-day visitor hashes are API-only.
+        'linkout_daily', 'linkout_seen'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

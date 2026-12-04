@@ -34,6 +34,7 @@ import { ThemeProvider, Button, PlaceCard, TrustLabel, Freshness } from "@tonigh
 | Decide | `HuddleVote`, `SwipeCard`, `RoundVoteButtons`, `TrackerSteps` |
 | Structure | `TabBar` (the 5 main tabs), `SegmentedControl`, `Sheet` |
 | States | `EmptyState`, `ErrorState` (brand copy from `BRAND.md`) |
+| Tilly panel (v2 kit, `@tonightly/ui-web/v2`) | `TillyPanel` in a `TillyLayout`: a 400-wide side panel that pushes the page from 900 wide, the kit sheet under it; context chip, up to 3 prompts, answers, composer (mic and photo only when the page passes `onMic` / `onPhoto`). `useTillyShortcut` opens it on "/", Esc closes it, focus stays inside and goes back to the opener. Also `TillyMark`, `TillyLine`. |
 
 Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`, `checkPairs`, `EMPTY_COPY`, `ERROR_COPY`.
 

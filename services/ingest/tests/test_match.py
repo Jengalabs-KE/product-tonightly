@@ -80,7 +80,10 @@ def test_unsure_matches_go_to_review_not_merged():
 
 
 def test_shared_phone_confirms_a_looser_name():
-    r = match([om(1, "Fixture Rooftop Lounge Westlands", 0.0011, phone="+254 20 000 0001")],
+    # A spelling variant 120 m away: review on the name alone, the same venue with a shared phone.
+    alone = match([om(1, "Fixture Ruftop", 0.0011)], [ov("o1", "Fixture Rooftop")])
+    assert alone.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    r = match([om(1, "Fixture Ruftop", 0.0011, phone="+254 20 000 0001")],
               [ov("o1", "Fixture Rooftop", phone="020 000 0001")])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
@@ -154,9 +157,9 @@ def test_chain_website_on_two_osm_branches_is_ignored():
 
 def test_unique_contact_still_proves_the_same_venue():
     # Different spelling of the name, 200 m apart, one phone shared by exactly one place each side.
-    a = om(1, "Fixture Roof", 0.0, phone="+254 20 000 0001")
-    b = ov("o1", "Fixture Roof Terrace", 0.0018, phone="020 000 0001")
-    assert 0.6 <= name_similarity(a.name, b.name) < 0.92
+    a = om(1, "Fixture Fryd Chikn", 0.0, phone="+254 20 000 0001")
+    b = ov("o1", "Fixture Fried Chicken", 0.0018, phone="020 000 0001")
+    assert 0.85 <= name_similarity(a.name, b.name) < 0.92
     r = match([a], [b])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
@@ -197,13 +200,14 @@ def test_type_clash_with_shared_site_goes_to_review():
 
 
 def test_twin_of_a_removed_place_is_skipped_not_new():
-    """Finding 1: the best match or unsure target is removed or held: insert nothing."""
+    """Finding 1: the best match is removed or held: insert nothing."""
     removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
     r = match([om(1, "Fixture Rooftop Bar")], [removed])
     assert (r.counts(), [p.osm.key for p in r.skipped]) == ({"matched": 0, "new": 0, "unsure": 0}, ["node/1"])
-    # A weak (unsure-grade) twin of a held place is skipped too.
+    # A weak (unsure-grade) twin is not skipped and not new: a person decides (final fix, finding A).
     r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
-    assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 0}, 1)
+    assert (r.counts(), r.skipped) == ({"matched": 0, "new": 0, "unsure": 1}, [])
+    assert r.unsure[0].reason == "weak_match_blocked"
     # A live place of that name stays a normal match.
     r = match([om(1, "Fixture Rooftop Bar")], [ov("o2", "Fixture Rooftop Bar")])
     assert r.counts()["matched"] == 1 and not r.skipped
@@ -214,3 +218,61 @@ def test_branch_suffix_220_m_apart_is_not_merged_on_the_website():
     r = match([om(1, "Java House", 0.0, category="food", website=site, brand=True)],
               [ov("o1", "Java House Westlands", 0.0021, category="food", website=site)])  # ~234 m
     assert r.counts()["matched"] == 0
+
+
+# Final fix (3 Dec): the two majors left open by the targeted check -------------------------------
+
+
+def test_shared_site_does_not_merge_a_branch_suffix_name():
+    """Finding 2 (1): "KFC" with no brand tag and "KFC Sarit Centre", 220 m apart, one site each side."""
+    site = "https://www.kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site)],
+              [ov("o1", "KFC Sarit Centre", 0.002, category="food", website="kfc.co.ke")])
+    # The site is unique on both sides, but the names only share a prefix: a person decides.
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert r.unsure[0].contact and r.unsure[0].reason == "weak_match"
+    # The same holds for a shared phone, and at any distance inside the contact radius.
+    phone = "+254 700 111 222"
+    r = match([om(1, "Chicken Inn Yaya Centre", 0.0, category="food", phone=phone)],
+              [ov("o1", "Chicken Inn", 0.001, category="food", phone=phone)])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+
+
+def test_contacts_are_counted_over_joined_places_too():
+    """Finding 2 (2): a contact is unique only if no other place or OSM venue in the run holds it,
+    joined and linked ones included. They are not match targets, but they are counted."""
+    phone = "+254 700 111 222"
+    new_osm = om(2, "Fixture Fryd Chikn", 0.0, category="food", phone=phone)
+    target = ov("o2", "Fixture Fried Chicken", 0.0018, category="food", phone=phone)  # ~200 m
+    joined_place = ov("o1", "Fixture Fried Chicken", 0.02, category="food", phone=phone)  # another branch
+    linked_osm = om(1, "Fixture Fried Chicken", 0.02, category="food", phone=phone)
+
+    # Unique on both sides: the phone proves the same venue.
+    assert match([new_osm], [target]).counts()["matched"] == 1
+    # A place an earlier run joined holds the phone too: no proof, no merge.
+    r = match([new_osm], [target], all_others=[target, joined_place])
+    assert r.counts()["matched"] == 0
+    assert not any(p.contact for p in r.unsure)
+    # An OSM venue linked on an earlier run holds the phone too: no proof, no merge.
+    r = match([new_osm], [target], all_osm=[new_osm, linked_osm])
+    assert r.counts()["matched"] == 0
+    # Counting over the full lists changes nothing when the contact really is unique.
+    r = match([new_osm], [target], all_osm=[new_osm], all_others=[target])
+    assert r.counts()["matched"] == 1 and r.matched[0].contact
+
+
+def test_unsure_twin_of_removed_place_is_not_pinned():
+    """Finding A: only a "match" grade twin of a removed or held place is skipped (and pinned)."""
+    # Same name, 421 m from a removed place: may well be another branch.
+    r = match([om(1, "Java House", 0.0038, category="food")],
+              [ov("o1", "Java House", category="food", blocked=True)])
+    assert (r.counts(), r.skipped) == ({"matched": 0, "new": 0, "unsure": 1}, [])
+    assert r.unsure[0].reason == "weak_match_blocked" and r.unsure[0].other.blocked
+    # A branch-suffix name 180 m from a held place.
+    r = match([om(2, "Chicken Inn Yaya Centre", 0.0016, category="food")],
+              [ov("o2", "Chicken Inn", category="food", blocked=True)])
+    assert (r.counts(), r.skipped) == ({"matched": 0, "new": 0, "unsure": 1}, [])
+    assert r.unsure[0].reason == "weak_match_blocked"
+    # A live target keeps the plain reason.
+    r = match([om(1, "Java House", 0.0038, category="food")], [ov("o1", "Java House", category="food")])
+    assert r.unsure[0].reason == "weak_match" and not r.unsure[0].other.blocked

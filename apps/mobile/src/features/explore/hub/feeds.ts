@@ -19,7 +19,15 @@ export type Where = {
   lng?: number;
   /** Set when the person picked an area instead of sharing location. */
   areaName?: string;
+  /**
+   * Where `lat`/`lng` came from. The device reading is `device`; a picked area's centre is `area`.
+   * The device position is never sent as anything else. Missing means `device`.
+   */
+  pointFrom?: "device" | "area";
 };
+
+/** The marker for a point: only `area` when the person picked the area, else `device` (fail closed). */
+const markerOf = (where: Where) => (where.lat === undefined || where.lng === undefined ? undefined : where.pointFrom === "area" ? ("area" as const) : ("device" as const));
 
 export type Mode = "ranked" | "basic" | "none";
 
@@ -45,7 +53,7 @@ export type FeedOptions = { page?: number; pageSize?: number; includeWeekend?: b
 /** The query for GET /feeds/:feed (B25's FeedRequest, flattened). The typed client leaves out what is undefined. */
 export function feedQuery(where: Where, o: FeedOptions = {}) {
   return {
-    lat: where.lat, lng: where.lng, page: o.page ?? 0, pageSize: o.pageSize, includeWeekend: o.includeWeekend ? ("true" as const) : undefined,
+    lat: where.lat, lng: where.lng, pointFrom: markerOf(where), page: o.page ?? 0, pageSize: o.pageSize, includeWeekend: o.includeWeekend ? ("true" as const) : undefined,
     occasion: o.occasion, collectionId: o.collectionId, planId: o.planId,
   };
 }
@@ -143,7 +151,7 @@ export type SearchPage = FeedPage & {
 export function searchQuery(q: string, f: Filters, where: Where, offset = 0, limit = 20) {
   const words = [q.trim(), ...(f.areas ?? [])].filter(Boolean).join(" ");
   return {
-    q: words || undefined, lat: where.lat, lng: where.lng, kinds: f.kinds, categories: f.categories, openNow: f.openNow || undefined,
+    q: words || undefined, lat: where.lat, lng: where.lng, pointFrom: markerOf(where), kinds: f.kinds, categories: f.categories, openNow: f.openNow || undefined,
     maxPriceMinor: f.maxPriceMinor, diets: f.diets, allergenFree: f.allergenFree, bookable: f.bookable || undefined,
     minRating: f.minRating, offset, limit,
   };

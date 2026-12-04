@@ -1,0 +1,172 @@
+import type { TrendingReason as TrendingReasonSchema } from "@tonightly/contracts";
+import type { z } from "zod";
+import type { Deps } from "../../deps";
+import { iso, isoReq, type Tx } from "../../lib/db";
+import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
+import { handler } from "../../lib/http";
+import type { JobHandler } from "../../worker/handlers";
+// B25's package, read from source (as discovery.ts does).
+import { readTrendingFeed, runTrendingHourly } from "../../../../../packages/ranking/src/trendingJob";
+import { rankingDb } from "./discovery";
+
+/**
+ * Trending now (pltrend). The feed shows only items a person published from the admin queue (or the
+ * confidence rule in app_config, off by default), and only while they are still on this hour's list.
+ * The cards are read as the caller, so a listing that is no longer live drops out here too.
+ */
+
+interface PlaceRow {
+  id: string;
+  name: string;
+  category: string;
+  subcategory: string | null;
+  lat: number;
+  lng: number;
+  areaId: string | null;
+  priceBand: number | null;
+  pricePerHeadMinor: number | null;
+  currency: string | null;
+  status: string;
+  isClaimed: boolean;
+}
+
+interface EventRow {
+  id: string;
+  title: string;
+  category: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  placeId: string | null;
+  venueText: string | null;
+  priceFromMinor: number | null;
+  currency: string | null;
+  status: string;
+  label: "verified" | "found" | "unconfirmed";
+  lastChecked: Date | null;
+}
+
+async function placeCards(tx: Tx, ids: string[]) {
+  const rows = await tx<PlaceRow[]>`
+    select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
+           extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
+           p.currency, p.status, p.is_claimed
+      from public.places p where p.id = any(${ids}::uuid[])`;
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        id: r.id, name: r.name, category: r.category, subcategory: r.subcategory, location: { lat: r.lat, lng: r.lng },
+        areaId: r.areaId, priceBand: r.priceBand, pricePerHeadMinor: r.pricePerHeadMinor, currency: r.currency,
+        status: r.status, isClaimed: r.isClaimed, distanceM: null,
+      },
+    ]),
+  );
+}
+
+async function eventCards(tx: Tx, ids: string[]) {
+  const rows = await tx<EventRow[]>`
+    select e.id, e.title, e.category, e.starts_at, e.ends_at, e.place_id, e.venue_text, e.price_from_minor, e.currency,
+           e.status, e.label, e.last_checked
+      from public.events e where e.id = any(${ids}::uuid[])`;
+  return new Map(rows.map((r) => [r.id, { ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) }]));
+}
+
+/** The admin functions raise 42501, P0002 and 55000 with a plain message; keep it for staff. */
+function staffError(e: unknown): never {
+  const err = e as { code?: string; message?: string };
+  if (err?.code === "42501") throw forbidden("Your staff role cannot do that.");
+  if (err?.code === "P0002") throw notFound("That Trending item is not in the queue.");
+  if (err?.code === "55000") throw conflict("conflict", err.message ?? "Already decided.");
+  if (err?.code === "22023") throw new ApiError(400, "bad_request", err.message ?? "That value is not allowed.");
+  throw e;
+}
+
+interface QueueRow {
+  id: string;
+  kind: "place" | "event";
+  itemId: string;
+  cityId: string;
+  title: string | null;
+  rank: number;
+  score: number;
+  why: "new_event" | "entered" | "rising";
+  reasonText: string;
+  reasons: z.infer<typeof TrendingReasonSchema>[];
+  status: "waiting" | "published" | "rejected" | "ended" | "withdrawn";
+  onList: boolean;
+  createdAt: Date;
+  decidedAt: Date | null;
+  decidedHow: "staff" | "auto" | null;
+  publishedAt: Date | null;
+}
+
+export async function trendingFeed(deps: Deps, viewer: string | null, cityId: string, kind: "place" | "event", limit: number) {
+  const rows = await readTrendingFeed(rankingDb(deps), cityId, kind, limit);
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  if (kind === "place") {
+    const cards = await deps.db.asCaller(viewer, (tx) => placeCards(tx, ids));
+    return rows.flatMap((r) => {
+      const place = cards.get(r.id);
+      return place ? [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place, event: null }] : [];
+    });
+  }
+  const cards = await deps.db.asCaller(viewer, (tx) => eventCards(tx, ids));
+  return rows.flatMap((r) => {
+    const event = cards.get(r.id);
+    return event ? [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place: null, event }] : [];
+  });
+}
+
+/** Where Plansy starts (the launch city): the city when a request names none. */
+const LAUNCH_CITY = "nairobi";
+
+export const trendingHandlers = {
+  getTrending: handler("getTrending", async ({ deps, auth, query }) => {
+    const [c] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<{ id: string }[]>`
+      select id from public.cities
+       where ${query.cityId ? tx`id = ${query.cityId}` : tx`slug = ${query.city ?? LAUNCH_CITY}`}`);
+    if (!c) throw notFound("We don't know that city.");
+    const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit);
+    return { kind: query.kind, cityId: c.id, items };
+  }),
+
+  staffTrendingQueue: handler("staffTrendingQueue", async ({ deps, query }) => {
+    const rows = await deps.db.service(null, (tx) => tx<QueueRow[]>`
+      select id, kind, item_id, city_id, title, rank, score, why, reason_text, reasons, status, on_list, created_at,
+             decided_at, decided_how, published_at
+        from ranking.trending_queue(${query.status}, ${query.cityId ?? null}::uuid, ${query.limit})`);
+    return {
+      entries: rows.map((r) => ({
+        ...r, score: Number(r.score), createdAt: isoReq(r.createdAt), decidedAt: iso(r.decidedAt), publishedAt: iso(r.publishedAt),
+      })),
+    };
+  }),
+
+  staffTrendingDecide: handler("staffTrendingDecide", async ({ deps, user, params, body }) => {
+    try {
+      const [row] = await deps.db.service(user.userId, (tx) => tx<{ r: { id: string; status: QueueRow["status"] } }[]>`
+        select private.admin_trending_decide(${user.userId}::uuid, ${params.entryId}::uuid, ${body.decision}, ${body.reason ?? null}) as r`);
+      return row!.r;
+    } catch (e) {
+      staffError(e);
+    }
+  }),
+
+  staffTrendingRefresh: handler("staffTrendingRefresh", async ({ deps }) => runTrendingHourly(rankingDb(deps))),
+};
+
+/** The job kind of the hourly run. The public.job_schedules row `trending_hourly` names the same kind. */
+export const TRENDING_JOB = "ranking.trending_hourly";
+
+/**
+ * The hourly Trending job, for the worker (apps/api/src/worker/handlers.ts). It scores the hour that
+ * has just started, stores the lists and puts new and rising items in the admin queue. Safe to repeat:
+ * the database pins the run to the hour. `payload.at` (an ISO time) scores another hour, for a catch-up.
+ */
+export const trendingJobHandlers: Record<string, JobHandler> = {
+  [TRENDING_JOB]: async (deps, job) => {
+    const at = typeof job.payload.at === "string" && !Number.isNaN(Date.parse(job.payload.at)) ? new Date(job.payload.at) : new Date();
+    return { ...(await runTrendingHourly(rankingDb(deps), at)) };
+  },
+};

@@ -239,7 +239,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
   }, [kv, notify, read, who]);
 
   return useMemo(() => {
-    const where: Where = state.kind === "device" ? { lat: state.lat, lng: state.lng } : state.kind === "area" ? { lat: state.lat, lng: state.lng, areaName: state.name } : {};
+    const where: Where = state.kind === "device" ? { lat: state.lat, lng: state.lng, pointFrom: "device" } : state.kind === "area" ? { lat: state.lat, lng: state.lng, areaName: state.name, pointFrom: "area" } : {};
     const label = state.kind === "device" ? "Near you" : state.kind === "area" ? state.name : "Nairobi";
     const canUseDevice = signedIn && consent === "yes";
     const shouldAsk = signedIn && consent === "unanswered";

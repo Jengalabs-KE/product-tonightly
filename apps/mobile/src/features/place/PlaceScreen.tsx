@@ -169,7 +169,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
     }
   };
   const directions = async () => {
-    const ok = await openOut(directionsUrl(place.location.lat, place.location.lng, place.name, Platform.OS), "directions", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }));
+    const ok = await openOut(directionsUrl(place.location.lat, place.location.lng, place.name, Platform.OS), "directions", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }, target));
     if (!ok) setNotice("Your phone couldn't open a map app.");
   };
   const toggleSave = () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"));

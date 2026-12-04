@@ -27,6 +27,8 @@ select set_eq(
         'refresh_taste_neighbours',
         -- B46 buzz jobs (service key only).
         'record_buzz', 'refresh_buzz', 'release_buzz_hold', 'buzz_labels', 'buzz_sources', 'buzz_run_log',
+        -- Trending now (pltrend): the hourly job, the feed and the staff queue (service key only).
+        'trending_inputs', 'store_trending', 'trending_feed', 'trending_queue',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

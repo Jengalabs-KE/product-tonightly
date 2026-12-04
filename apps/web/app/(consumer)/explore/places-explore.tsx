@@ -3,6 +3,7 @@
 // from page.tsx unchanged; places-explore.test.tsx holds it to the markup it gave before the move.
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
 import { PlaceTile } from "@/src/consumer/components/cards";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
@@ -11,13 +12,15 @@ import { areaByName, areaNameAt, launchAreas } from "@/src/consumer/lib/areas";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { categoryName, joinMeta, kindLabel, placeHref, priceLine } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { loadTrending, trendKind, type TrendKind } from "./trending";
+import { TrendingLoading, TrendingSection } from "./TrendingSection";
 
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business"];
-type SP = { q?: string; category?: string; area?: string; view?: string };
+type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string };
 export type RawSP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 function clean(raw: RawSP): SP {
-  return { q: one(raw.q), category: one(raw.category), area: one(raw.area), view: one(raw.view) };
+  return { q: one(raw.q), category: one(raw.category), area: one(raw.area), view: one(raw.view), trend: one(raw.trend) };
 }
 
 export function placesMetadata(raw: RawSP): Metadata {
@@ -31,7 +34,7 @@ export function placesMetadata(raw: RawSP): Metadata {
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
     description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
     alternates: { canonical },
-    robots: sp.q || sp.view ? { index: false, follow: true } : undefined,
+    robots: sp.q || sp.view || sp.trend ? { index: false, follow: true } : undefined,
   };
 }
 
@@ -87,6 +90,11 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
           </nav>
         </div>
       </div>
+      {!q && !category && !area && view === "list" ? (
+        <Suspense fallback={<TrendingLoading />}>
+          <Trending kind={trendKind(sp.trend)} hrefFor={(k) => href(sp, { trend: k === "event" ? undefined : k })} />
+        </Suspense>
+      ) : null}
       <div style={{ marginTop: "1rem" }}>
         <h2 className="tn-sr">Results</h2>
         {failed ? (
@@ -101,4 +109,10 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
       </div>
     </div>
   );
+}
+
+/** Trending now: published items only, refreshed every few minutes (the lists change hourly). */
+async function Trending({ kind, hrefFor }: { kind: TrendKind; hrefFor: (k: TrendKind) => string }) {
+  const data = await loadTrending(serverApi(300), DEFAULT_CITY.slug, kind);
+  return <TrendingSection data={data} hrefFor={hrefFor} />;
 }

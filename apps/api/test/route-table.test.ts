@@ -31,6 +31,14 @@ function expectedRoutes(): string[] {
   return tables.flatMap((t) => Object.values(t).map(key));
 }
 
+describe("repeat draft route (plg3m3)", () => {
+  it("GET /plans/:planId/repeat is in the contract and served by the app, for signed-in users", () => {
+    const def = (routes as unknown as Record<string, RouteDef>).repeatDraft;
+    expect(def).toMatchObject({ method: "GET", path: "/plans/:planId/repeat", access: "user" });
+    expect(mountedOf(buildApp({} as Deps))).toContain("GET /plans/:planId/repeat");
+  });
+});
+
 type ModuleExports = Record<string, unknown>;
 
 /** Each module folder with routes, and the handler objects or route tables it exports. */

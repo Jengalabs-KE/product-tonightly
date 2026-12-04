@@ -88,7 +88,8 @@ describe("feeds (GET /feeds/:feed)", () => {
     const near = await caller(env).client.call("getFeed", { params: { feed: "nearby" }, query: { ...HERE, radiusKm: 1, pageSize: 50 } });
     expect(near.items.map((i) => i.id)).toContain(placeId);
     const eventId = await seedEvent(env, placeId);
-    await env.admin.sql`update public.events set starts_at = now() + interval '1 hour', ends_at = now() + interval '4 hours' where id = ${eventId}`;
+    // Live now, not "in an hour": "tonight" ends at 05:00 Nairobi, so an event an hour from now falls outside it from 04:00 to 05:00.
+    await env.admin.sql`update public.events set starts_at = now() - interval '10 minutes', ends_at = now() + interval '4 hours' where id = ${eventId}`;
     const tonight = await caller(env).client.call("getFeed", { params: { feed: "events_tonight" }, query: { ...HERE, pageSize: 50 } });
     expect(tonight.items.map((i) => i.id)).toContain(eventId);
   });

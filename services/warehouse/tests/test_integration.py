@@ -182,7 +182,9 @@ def test_turning_personalisation_off_takes_the_profile_out_of_the_lake(cfg, lake
         user, pid = c.execute("""select t.user_id, k.pseudo_id from public.taste_profiles t
                                  join pseudo.pseudonym_keys k on k.user_id = t.user_id where t.personalisation
                                  order by t.user_id limit 1""").fetchone()
-        c.execute("update public.taste_profiles set personalisation = false where user_id = %s", (user,))
+        # The person says no; the database puts the profile's copy off.
+        c.execute("""insert into public.consents (user_id, type, granted, wording_version, surface)
+                     values (%s, 'personalisation', false, 'C-1', 'settings')""", (user,))
     assert lake_contains(lake, str(pid))
     r = run_nightly(cfg, lake, names)
     assert r["export"]["gone"].get("taste_profiles") == 1

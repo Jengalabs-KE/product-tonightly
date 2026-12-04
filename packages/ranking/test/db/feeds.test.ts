@@ -19,6 +19,7 @@ describe("cold start (docs/product/05)", () => {
     await inTx(db, async () => {
       const r = ranking(db);
       const me = await newPerson(db);
+      await db.query("insert into public.consents (user_id, type, granted, wording_version, surface) values ($1, 'personalisation', true, 'C-1', 'test')", [me]);
       expect(await saveOnboardingTaste(db, me, { persona: "young_professional", tiles: ["rooftops", "live-music"] })).toBe(true);
       const first = await r.feed(me, "for_you", { at: AT, ...westlands });
       expect(first.coldStart).toBe("new_user");

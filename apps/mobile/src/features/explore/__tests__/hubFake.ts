@@ -8,6 +8,8 @@ import { buildWorld } from "@tonightly/fixtures";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 
 export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?: boolean };
+/** GET /trending: not mounted (default), down (503), or published items per kind (0 = a cold start). */
+export type TrendingFake = "missing" | "down" | { events: number; places: number };
 
 /** What one feed answers: its list, nothing, or a failure (503). Tests change it between calls. */
 export type FeedState = "ok" | "empty" | "error";
@@ -25,7 +27,7 @@ export const COLLECTIONS = [
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const missing = () => json(404, { error: { code: "not_found", message: "No such endpoint." } });
 
-export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } = {}) {
+export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; trending?: TrendingFake } = {}) {
   const now = o.now ?? new Date();
   const mount = { feeds: true, takes: true, menu: true, reports: false, ...o.mount };
   const base = fakeApi({ newAccount: o.newAccount });
@@ -160,6 +162,17 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
         { id: "d1", name: "Groundnut stew", section: "Mains", priceMinor: 120000, currency: "KES", dietLabels: [], allergens: ["peanut"], mayContain: [], allergensConfirmed: true },
         { id: "d2", name: "Pilau", section: "Mains", priceMinor: 90000, currency: "KES", dietLabels: ["halal"], allergens: [], mayContain: [], allergensConfirmed: true },
       ] } });
+    }
+    if (path === "/trending" && method === "GET") {
+      const tr = o.trending ?? "missing";
+      if (tr === "missing") return missing();
+      if (tr === "down") return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
+      const kind = u.searchParams.get("kind") === "place" ? "place" : "event";
+      const reasons = [{ signal: "rsvp", count: 12 }, { signal: "save", count: 5 }];
+      const items = kind === "place"
+        ? places.slice(0, tr.places).map((p, i) => ({ kind, rank: i + 1, reasons, isNew: false, place: card(p), event: null }))
+        : events.slice(0, tr.events).map((e, i) => ({ kind, rank: i + 1, reasons, isNew: i === 0, place: null, event: ev(e) }));
+      return json(200, { kind, cityId: "00000000-0000-4000-8000-000000000001", items });
     }
     if (path === "/reports" && method === "POST") {
       if (!mount.reports) return json(400, { error: { code: "bad_request", message: "Check the target type." } });

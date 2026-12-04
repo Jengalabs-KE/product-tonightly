@@ -55,7 +55,8 @@ export function directionsUrl(lat: number, lng: number, name: string, os: string
 export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onClose: () => void; place: Place; onPlan: () => void }) {
   const analytics = useAnalytics();
   const [failed, setFailed] = useState(false);
-  const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false });
+  // The place's ID rides on the event: Trending now counts a tap only for an item it can name.
+  const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, { placeId: place.id });
   const how = bookingWords(place.bookingMethod);
   const msg = `Hi ${place.name}, I found you on Plansy. Do you have a table for `;
   const go = async (url: string, kind: "venue_site" | "phone_call") => setFailed(!(await openOut(url, kind, track)));

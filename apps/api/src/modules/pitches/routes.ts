@@ -4,6 +4,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
 import { requireMember, requireOpen } from "../plans/read";
+import { suggestionsCloseAt } from "../plans/timers";
 import { queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
@@ -117,6 +118,11 @@ export async function addLoopPitch(
     if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan's place is set by the organiser.");
     if (row.mode === "simple" && row.settings.suggest_another !== true)
       throw new ApiError(403, "forbidden", "In Simple mode the organiser offers the places. Pick one of them.");
+    // K3: friends stop suggesting 30 minutes before the cutoff (at the cutoff when it is under 45 minutes away).
+    // The organiser and co-organiser can still add a place.
+    const closesAt = suggestionsCloseAt(row);
+    if (closesAt !== undefined && state.now >= closesAt)
+      throw new ApiError(409, "plan_closed", "Suggestions are closed. The organiser can still add a place.");
     const [mine] = await tx<{ n: number }[]>`
       select count(*)::int as n from public.pitches where plan_id = ${planId} and pitched_by = ${userId} and status = 'active'`;
     if (mine!.n >= 1) throw new ApiError(409, "pitch_limit", "You can suggest one place.");

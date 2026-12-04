@@ -122,7 +122,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (seg[0] === "crews" && seg[1]) {
       const c = crews.find((x) => x.id === seg[1]);
       if (!c) return err(404, "not_found", "No such Crew.");
-      return json(200, { crew: { id: c.id, name: c.name, cityId: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
+      return json(200, { crew: { id: c.id, name: c.name, cityId: null, usualDay: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
     }
     if (path === "/places") {
       const term = (query.get("q") ?? "").toLowerCase();

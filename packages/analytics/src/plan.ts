@@ -45,6 +45,7 @@ const ITEM_KINDS = ["place", "event", "venue_change", "deal"] as const;
 const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;
 const SHARE_WHAT = ["plan", "place", "event", "take", "list", "party"] as const;
 const INVITE_CHANNELS = ["whatsapp", "link", "sms", "in_app", "keycode"] as const;
+const BUZZ_KINDS = ["talked_about", "selling_fast", "saved_on_plansy"] as const;
 const OUTBOUND = ["ticket", "venue_site", "menu", "directions", "ride", "phone_call"] as const;
 /**
  * Why a plan locked. The first four are the original words (rows and tests use them); the rest are the group
@@ -220,6 +221,11 @@ export const TRACKING_PLAN = {
   item_rejected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
   item_corrected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
   item_cancel_detected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+
+  // Buzz label (docs/product/19, B46): which label showed, never which source or person.
+  buzz_label_shown: { area: "buzz", from: "client", props: { kind: BUZZ_KINDS }, required: ["kind"] },
+  buzz_sheet_opened: { area: "buzz", from: "client", props: {} },
+  buzz_source_tapped: { area: "buzz", from: "client", props: {} },
 } as const satisfies Record<string, EventSpec>;
 
 export type TrackingPlan = typeof TRACKING_PLAN;

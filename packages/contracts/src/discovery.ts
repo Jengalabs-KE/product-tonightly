@@ -42,11 +42,21 @@ const QBool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" 
 const Lat = z.coerce.number().min(-90).max(90);
 const Lng = z.coerce.number().min(-180).max(180);
 
+export const POINT_FROM = ["device", "area", "map_pick"] as const;
+export const PointFrom = z.enum(POINT_FROM);
+export type PointFrom = z.infer<typeof PointFrom>;
+
 /** Where to rank for. `lat`/`lng` only with the person's location consent (the app decides). */
 const WhereFields = {
   city: Slug.optional(),
   lat: Lat.optional(),
   lng: Lng.optional(),
+  /**
+   * Where `lat`/`lng` came from: `device` (the device's own position), `area` (the centre of an area
+   * the person picked) or `map_pick` (a pin the person dropped). Missing means `device` (fail closed).
+   * Location consent drops only a `device` point. The server reads it and never passes it on.
+   */
+  pointFrom: PointFrom.optional(),
   /** A Plan: the hard limits of every member who is in. Signed-in members of the Plan only. */
   planId: Uuid.optional(),
   /** The moment to rank for; defaults to now. */

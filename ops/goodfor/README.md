@@ -16,6 +16,7 @@ The 10 tags (decision 20, option a): date_night, big_groups, birthdays, work_dri
 ## How a reader should use it
 
 - A `negation` word just before or after a `for` phrase turns it into `against` ("not romantic", "hakuna faragha").
+- A matched phrase is read whole. Some `for` phrases hold a negation word of their own ("did not break the bank", "hakuna kelele"). The negation scan looks only outside the matched phrase, so these stay `for`. `check.py` prints a warning (it does not fail) for each such phrase, so a person can look again.
 - An `intensifier` ("too", "sana") changes the strength only; it never turns a phrase around on its own.
 - A phrase is a hint for a Take or a note of our own. It is never a fact and never shown to people.
 

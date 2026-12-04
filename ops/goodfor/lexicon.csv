@@ -25,7 +25,6 @@ date_night,for,sw,inafaa kwa wawili
 date_night,for,sw,mazingira ya kimapenzi
 date_night,for,sh,spot poa ya date
 date_night,for,sh,tulileta mrembo hapa
-date_night,for,sh,mahali ya madem na manzi
 date_night,for,sh,vibe ya kimahaba
 date_night,for,sh,date ilienda sawa
 date_night,against,en,too loud for a date
@@ -240,7 +239,7 @@ cheap_eats,for,sh,bei poa
 cheap_eats,for,sh,mfuko inaruhusu
 cheap_eats,for,sh,chakula ya mia mbili
 cheap_eats,for,sh,fiti kwa wakora wa budget
-cheap_eats,for,sh,bei ni mbaya kidogo tu
+cheap_eats,for,sh,bei iko chini
 cheap_eats,against,en,overpriced
 cheap_eats,against,en,very expensive
 cheap_eats,against,en,tiny portions for the price
@@ -264,11 +263,8 @@ live_music,for,en,great singer on stage
 live_music,for,en,jazz night
 live_music,for,en,acoustic sessions
 live_music,for,en,open mic night
-live_music,for,en,good sound system
-live_music,for,en,live dj
 live_music,for,en,saw a great gig
 live_music,for,en,great performers
-live_music,for,en,music was fantastic
 live_music,for,en,live entertainment
 live_music,for,en,band plays on friday
 live_music,for,en,rooftop sessions with a live act
@@ -283,7 +279,14 @@ live_music,for,sh,live band ni moto
 live_music,for,sh,mziki live kila weekend
 live_music,for,sh,wasanii wanafanya vitu
 live_music,for,sh,gig ilikuwa ya kiwango
-live_music,for,sh,dj anakaza
+live_music,for,en,great band on stage
+live_music,for,en,the singer performed live
+live_music,for,en,live acts every night
+live_music,for,en,a brilliant live act
+live_music,for,sw,bendi inapiga moja kwa moja
+live_music,for,sw,mwimbaji anaimba jukwaani
+live_music,for,sh,bendi inapiga live
+live_music,for,sh,msanii anaimba live jukwaani
 live_music,against,en,no live music
 live_music,against,en,band was awful
 live_music,against,en,sound system was bad
@@ -291,7 +294,7 @@ live_music,against,en,just recorded music
 live_music,against,en,music too quiet
 live_music,against,en,no entertainment
 live_music,against,en,performers cancelled
-live_music,against,en,band drowned out the chat
+quiet_talk,against,en,band drowned out the chat
 live_music,against,sw,hakuna muziki wa moja kwa moja
 live_music,against,sw,bendi ilikuwa mbaya
 live_music,against,sw,hakuna burudani
@@ -458,16 +461,10 @@ all,negation,sw,haina
 all,negation,sw,hawana
 all,negation,sh,si
 all,negation,sh,hakuna
-all,negation,sh,wacha
 all,negation,sh,hapana
-all,negation,sh,ata
 all,negation,sh,haiko
-all,negation,sh,ni mbaya
-all,negation,sh,ya kupotea
-all,negation,sh,hakuna noma
 all,negation,sh,hata kidogo
 all,negation,sh,bila
-all,negation,sh,wapi
 all,intensifier,en,too
 all,intensifier,en,way too
 all,intensifier,en,very

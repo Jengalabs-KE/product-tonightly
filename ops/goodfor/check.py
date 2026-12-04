@@ -73,11 +73,33 @@ def check(path: Path) -> list[str]:
     return errs
 
 
+def warnings(path: Path) -> list[str]:
+    """Warn (never fail) when a 'for' phrase itself holds a negation word, whole words only.
+
+    A matched phrase is read whole, so these are fine; the warning is a prompt to look again.
+    """
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = [r for r in csv.reader(f)][1:]
+    negs = {r[3] for r in rows if len(r) == 4 and r[1] == "negation"}
+    warns: list[str] = []
+    for r in rows:
+        if len(r) != 4 or r[1] != "for":
+            continue
+        for neg in sorted(negs):
+            if re.search(rf"(?<![\w']){re.escape(neg)}(?![\w'])", r[3]):
+                warns.append(f"WARN {r[0]}/{r[2]}: 'for' phrase {r[3]!r} holds negation word {neg!r}")
+                break
+    return warns
+
+
 def main(argv: list[str]) -> int:
     path = Path(argv[1]) if len(argv) > 1 else Path(__file__).with_name("lexicon.csv")
     errs = check(path)
     for e in errs:
         print(e)
+    if not errs:
+        for w in warnings(path):
+            print(w)
     print(f"{'OK' if not errs else 'FIX'}: {len(errs)} problem(s)")
     return 1 if errs else 0
 

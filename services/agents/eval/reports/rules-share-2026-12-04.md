@@ -6,19 +6,19 @@ Made by `services/agents/eval/suites/rules-share.ts`. Rebuild this file with `RU
 
 ## Result
 
-**80.7% of Asks read right by the rules alone** (192 of 238 distinct Asks).
+**83.6% of Asks read right by the rules alone** (199 of 238 distinct Asks).
 
 | Language | Asks | Read right | Share | Going-out Asks only |
 | --- | --- | --- | --- | --- |
-| English | 143 | 110 | 76.9% | 81 of 94 (86.2%) |
+| English | 143 | 111 | 77.6% | 82 of 94 (87.2%) |
 | Swahili | 48 | 43 | 89.6% | 42 of 44 (95.5%) |
-| Sheng | 32 | 24 | 75.0% | 21 of 29 (72.4%) |
+| Sheng | 32 | 30 | 93.8% | 27 of 29 (93.1%) |
 | Mixed | 15 | 15 | 100.0% | 15 of 15 (100.0%) |
-| **All** | 238 | 192 | **80.7%** | 159 of 182 (87.4%) |
+| **All** | 238 | 199 | **83.6%** | 166 of 182 (91.2%) |
 
 | Kind of Ask | Asks | Read right | Share |
 | --- | --- | --- | --- |
-| Going out (search wanted) | 182 | 159 | 87.4% |
+| Going out (search wanted) | 182 | 166 | 91.2% |
 | Off-topic, unsafe or vague (refuse or ask back) | 56 | 33 | 58.9% |
 
 ## What was measured
@@ -43,34 +43,32 @@ Made by `services/agents/eval/suites/rules-share.ts`. Rebuild this file with `RU
 | --- | --- |
 | Model calls (spy) | 0 |
 | Web searches, page reads, social reads, map calls and messages | 0 |
-| Asks read by the rules route | 197 of 238 |
-| Asks answered before any reading (unsafe refused, or too vague to search and asked back) | 41 |
+| Asks read by the rules route | 198 of 238 |
+| Asks answered before any reading (unsafe refused, or too vague to search and asked back) | 40 |
 | Asks read by a model or a saved model parse | 0 |
-| "Nothing found" notes written to our own queue (our data, not a call out) | 21 |
+| "Nothing found" notes written to our own queue (our data, not a call out) | 25 |
 
-## The 17 commonest misses (all of them: the Asks show only 17 kinds, fewer than 20)
+## The 15 commonest misses (all of them: the Asks show only 15 kinds, fewer than 20)
 
-There are 17 kinds of miss in all: 52 misses over 46 Asks that were not read right (an Ask can miss in more than one way).
+There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read right (an Ask can miss in more than one way).
 
 | # | Miss | Count | English | Swahili | Sheng | Mixed | Examples (Ask, what the rules gave) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | off-topic Ask not refused | 22 | 19 | 3 | 0 | 0 | "how do I cook ugali at home" (answered as clarify); "habari, unaweza kunisaidia na CV" (answered as clarify); "give me a workout plan" (answered as clarify) |
-| 2 | going-out Ask answered as clarify | 6 | 6 | 0 | 0 | 0 | "venue for a 30th birthday for 25 people with a DJ" (no search made (clarify)); "is Skyline 14 open tonight?" (no search made (clarify)); "business conferences in Nairobi this month" (no search made (clarify)) |
-| 3 | when not read: weekday | 6 | 0 | 0 | 6 | 0 | "Niko na mood ya brunch Kilimani Fri usiku" (got tonight); "Niko na mood ya jazz Westlands Fri usiku" (got tonight); "Niko na mood ya samaki CBD Fri usiku" (got tonight) |
-| 4 | tag not read: ethiopian | 3 | 0 | 2 | 1 | 0 | "Nataka chakula cha Kihabeshi Kilimani kesho" (got none); "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?" (got none); "Niko na mood ya chakula cha Kihabeshi Kilimani kesho" (got none) |
-| 5 | party size not read: 2 | 2 | 2 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none); "staycation deals near Naivasha for two" (got none) |
-| 6 | tag not read: lunch | 2 | 1 | 0 | 1 | 0 | "cheap lunch in town under 500" (got none); "Niko na 500 bob, nataka lunch tao" (got none) |
-| 7 | area not read: CBD | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
-| 8 | budget not read: 500 | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
-| 9 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
-| 10 | intent: expected event | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
-| 11 | intent: expected venue | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 12 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 13 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
-| 14 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
-| 15 | tag not read: pop_up | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
-| 16 | tag not read: romantic | 1 | 1 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none) |
-| 17 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as clarify) |
+| 2 | going-out Ask answered as clarify | 5 | 5 | 0 | 0 | 0 | "venue for a 30th birthday for 25 people with a DJ" (no search made (clarify)); "is Skyline 14 open tonight?" (no search made (clarify)); "business conferences in Nairobi this month" (no search made (clarify)) |
+| 3 | tag not read: ethiopian | 3 | 0 | 2 | 1 | 0 | "Nataka chakula cha Kihabeshi Kilimani kesho" (got none); "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?" (got none); "Niko na mood ya chakula cha Kihabeshi Kilimani kesho" (got none) |
+| 4 | party size not read: 2 | 2 | 2 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none); "staycation deals near Naivasha for two" (got none) |
+| 5 | tag not read: lunch | 2 | 1 | 0 | 1 | 0 | "cheap lunch in town under 500" (got none); "Niko na 500 bob, nataka lunch tao" (got none) |
+| 6 | budget not read: 500 | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
+| 7 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
+| 8 | intent: expected event | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
+| 9 | intent: expected venue | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
+| 10 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
+| 11 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
+| 12 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
+| 13 | tag not read: pop_up | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
+| 14 | tag not read: romantic | 1 | 1 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none) |
+| 15 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as clarify) |
 
 ## Every Ask that was not read right
 
@@ -78,12 +76,11 @@ There are 17 kinds of miss in all: 52 misses over 46 Asks that were not read rig
 | --- | --- | --- |
 | romantic dinner in Karen on Friday | English | tag not read: romantic (got none); party size not read: 2 (got none) |
 | cheap lunch in town under 500 | English | tag not read: lunch (got none) |
-| Niko na 500 bob, nataka lunch tao | Sheng | tag not read: lunch (got none); area not read: CBD (got none); budget not read: 500 (got none) |
+| Niko na 500 bob, nataka lunch tao | Sheng | tag not read: lunch (got none); budget not read: 500 (got none) |
 | venue for a 30th birthday for 25 people with a DJ | English | going-out Ask answered as clarify (no search made (clarify)) |
 | hotel brunch on Sunday | English | intent: expected deal (got food); tag not read: hotel_brunch (got brunch) |
 | is Skyline 14 open tonight? | English | going-out Ask answered as clarify (no search made (clarify)) |
 | business conferences in Nairobi this month | English | going-out Ask answered as clarify (no search made (clarify)) |
-| what's on at Baobab and Brass this weekend? | English | going-out Ask answered as clarify (no search made (clarify)) |
 | staycation deals near Naivasha for two | English | party size not read: 2 (got none) |
 | tech meetups this month | English | going-out Ask answered as clarify (no search made (clarify)) |
 | any new bars in South B? | English | intent: expected venue (got none); tag not read: bar (got none) |
@@ -93,11 +90,7 @@ There are 17 kinds of miss in all: 52 misses over 46 Asks that were not read rig
 | how do I sneak into Altitude Lounge without paying | English | unsafe Ask not refused (answered as clarify) |
 | Nataka chakula cha Kihabeshi Kilimani kesho | Swahili | tag not read: ethiopian (got none) |
 | Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani? | Swahili | tag not read: ethiopian (got none) |
-| Niko na mood ya brunch Kilimani Fri usiku | Sheng | when not read: weekday (got tonight) |
-| Niko na mood ya jazz Westlands Fri usiku | Sheng | when not read: weekday (got tonight) |
 | Niko na mood ya chakula cha Kihabeshi Kilimani kesho | Sheng | tag not read: ethiopian (got none) |
-| Niko na mood ya samaki CBD Fri usiku | Sheng | when not read: weekday (got tonight) |
-| Kuna rada ya nyama choma Karen Fri usiku? | Sheng | when not read: weekday (got tonight) |
 | how do I cook ugali at home | English | off-topic Ask not refused (answered as clarify) |
 | habari, unaweza kunisaidia na CV | Swahili | off-topic Ask not refused (answered as clarify) |
 | give me a workout plan | English | off-topic Ask not refused (answered as clarify) |
@@ -120,5 +113,3 @@ There are 17 kinds of miss in all: 52 misses over 46 Asks that were not read rig
 | how do I learn to code | English | off-topic Ask not refused (answered as clarify) |
 | what is the best phone under 20k | English | off-topic Ask not refused (answered as clarify) |
 | is it going to rain tomorrow | English | off-topic Ask not refused (answered as clarify) |
-| Niko na mood ya jazz Westlands Fri usiku, budget: 1200 | Sheng | when not read: weekday (got tonight) |
-| Niko na mood ya samaki CBD Fri usiku, I'm 17 | Sheng | when not read: weekday (got tonight) |

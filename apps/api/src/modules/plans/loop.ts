@@ -15,13 +15,16 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { holdOffer, liveHold, venueHeadCount, walkInOffer } from "./booking-side";
+import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { agreeSlot, worksBySlot } from "./slots";
+import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
 
-/** Timer kinds the group loop owns on a Plan (plan/12 1.6). */
-const LOOP_TIMERS = ["plan_deadline", "plan_nudge", "plan_lock_confirm", "plan_rsvp_by"] as const;
+/** Timer kinds the group loop owns on a Plan (plan/12 1.6): K1, K1's nudges, K2, K4, K13, K22. */
+export const LOOP_TIMERS = LOOP_TIMER_KINDS;
 
 export interface Loop {
   state: PlanState;
@@ -63,13 +66,14 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     reachable: true,
     joinedAt: m.joinedAt.getTime(),
   }));
-  const guests = await tx<{ id: string; kind: "light" | "named"; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
-    select id, kind, first_name, state, reachable, created_at from public.plan_guests
+  const guests = await tx<{ id: string; kind: "light" | "named"; claimed: boolean; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
+    select id, kind, token_hash is not null as claimed, first_name, state, reachable, created_at from public.plan_guests
      where plan_id = ${planId} and join_approved order by created_at, id`;
   for (const g of guests) {
     people.push({
       id: g.id,
-      kind: g.kind === "light" ? "light_guest" : "named_guest",
+      // A claimed name speaks for itself on the guest page, so its vote counts like a light guest's.
+      kind: g.kind === "light" || g.claimed ? "light_guest" : "named_guest",
       name: g.firstName,
       in: g.state === "in",
       reachable: g.reachable,
@@ -217,6 +221,8 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
     await add("plan_lock_confirm", t.lockAt);
   }
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
+  // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
+  await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
 }
 
 export function decideLoop(loop: Loop): v2.PlanDecision {
@@ -244,26 +250,39 @@ export async function lockLoop(
   decision: v2.Decision,
 ): Promise<void> {
   const { row } = loop;
+  const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
+  // Shapes B and C: the lock also settles the time. The slot most people in said works wins, a tie
+  // goes to the earlier slot, and it becomes the agreed window. A re-pick moves the place only: the
+  // time that was agreed stays.
+  const slot = changed ? null : await agreeSlot(tx, loop);
   const runnerUps = decision.ranking.map((t) => t.placeId).filter((id) => id !== pick.pitchId).slice(0, 2);
   const counts = countsOf(decision);
-  const why = { code: pick.why.code, line: pick.why.line, ...(pick.why.cantsOverridden ? { cantsOverridden: pick.why.cantsOverridden } : {}) };
+  const why = {
+    code: pick.why.code,
+    line: pick.why.line,
+    ...(pick.why.cantsOverridden ? { cantsOverridden: pick.why.cantsOverridden } : {}),
+    ...(slot ? { slot: { code: slot.code, line: slot.line } } : {}),
+  };
   const inCount = loop.input.people.filter((p) => p.in).length;
   await tx`insert into public.plan_results (plan_id, winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, lock_reason,
                                             why, counts, tie_break, engine_version, weights_version)
            values (${row.id}, ${pick.pitchId}, ${runnerUps}, ${tx.json({ status: "decided", summary: pick.why.line, inCount, scores: [] } as never)},
-                   ${tx.json([pick.why.line])}, ${pick.reason}, ${pick.reason}, ${tx.json(why as never)},
-                   ${tx.json({ pitches: counts } as never)}, ${pick.why.code === "coin_flip" ? "coin_flip" : null},
+                   ${tx.json(slot ? [pick.why.line, slot.line] : [pick.why.line])}, ${pick.reason}, ${pick.reason}, ${tx.json(why as never)},
+                   ${tx.json({ pitches: counts, ...(slot ? { slots: slot.counts } : {}) } as never)}, ${pick.why.code === "coin_flip" ? "coin_flip" : null},
                    ${LOOP_ENGINE_VERSION}, ${LOOP_WEIGHTS_VERSION})`;
-  const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
   await tx`update public.plans set status = 'locked', decided_pitch_id = ${pick.pitchId}, lock_reason = ${pick.reason},
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
   await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
             where target_id = ${row.id} and kind = any(${["plan_deadline", "plan_nudge", "plan_lock_confirm"]}::text[]) and fired_at is null`;
+  // K13 (walk-in offer) and K22 (expiry) start at the lock; a re-pick replaces them with fresh ones.
+  await scheduleNightTimers(tx, row.id, "locked", tableTime(row), loop.state.now, row.stateVersion + 1);
   const name = loop.pitchName.get(pick.pitchId) ?? "the place";
-  await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary)
+  // clock_timestamp(): a Plan made on shape D logs "mode" and then "lock" in one transaction, and the
+  // card shows the latest, so the lock must sort after the line written a moment before it.
+  await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary, created_at)
            values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},
-                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)})`;
-  await message(tx, row.id, changed ? "repicked" : "locked", pick.why.line);
+                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.${slot ? ` ${slot.line}` : ""}`).slice(0, 200)}, clock_timestamp())`;
+  await message(tx, row.id, changed ? "repicked" : "locked", slot ? `${pick.why.line} ${slot.line}` : pick.why.line);
   // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
   await tx`insert into public.notifications (user_id, type, payload)
            select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
@@ -411,14 +430,17 @@ function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_
   }
 }
 
-/** The group-loop block of the Plan view. */
-export async function loopView(tx: Tx, planId: string) {
+/** The group-loop block of the Plan view, as `callerId` sees it (the card lines are per caller). */
+export async function loopView(tx: Tx, planId: string, callerId: string) {
   const loop = await loadLoop(tx, planId);
   const t = loopTimes(loop.plan, loop.holdConfirmBy);
   const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
   const slots = await tx<{ id: string; position: number; startsAt: Date }[]>`
     select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
+  const works = worksBySlot(loop);
+  const [note] = await tx<{ thenNote: string | null }[]>`select then_note from public.plans where id = ${planId}`;
   return {
+    thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
     shape: loop.row.shape,
     headCount: loop.row.headCount,
@@ -427,9 +449,10 @@ export async function loopView(tx: Tx, planId: string) {
     rsvpBy: loop.row.rsvpBy ? loop.row.rsvpBy.toISOString() : iso(t.rsvpBy),
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
-    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
+    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
     hold: await holdOffer(tx, loop),
     venueHeadCount: await venueHeadCount(tx, loop),
     walkIn: await walkInOffer(tx, planId, loop.row.status),
+    card: await planCard(tx, loop.row, callerId),
   };
 }

@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   autoPublishAllowed,
+  capSignalShare,
   decay,
+  holdJumps,
+  jumpHeld,
+  keepInGrace,
   queueEntries,
   reasonWords,
   scoreTrending,
@@ -246,5 +250,158 @@ describe("trendingFeed and publishing", () => {
     expect(autoPublishAllowed(999, 0)).toBe(false);
     expect(autoPublishAllowed(10, 50)).toBe(false);
     expect(autoPublishAllowed(50, 50)).toBe(true);
+  });
+
+  it("a held item never passes auto-publish, however high its score", () => {
+    expect(autoPublishAllowed(999, 50, true)).toBe(false);
+    expect(autoPublishAllowed(999, 50, false)).toBe(true);
+  });
+});
+
+describe("scoreTrending: no single signal carries an item (max_signal_share)", () => {
+  // Weight 1 for both signals and age 0, so the weighted parts are exactly the counts.
+  const even = { now: NOW, weights: { save: 1, take: 1 } };
+  const split = [obs("p", "save", 9, 0), obs("p", "take", 1, 0)];
+
+  it("with a 9:1 split the larger signal gives at most 60% of the score", () => {
+    const item = scoreTrending(split, even)[0]!.items[0]!;
+    // The 9 is cut to 1 * 0.6 / 0.4 = 1.5, so the score is 1 + 1.5.
+    expect(item.score).toBeCloseTo(2.5, 6);
+    expect(1.5 / item.score).toBeCloseTo(0.6, 6);
+  });
+
+  it("raw counts and reasons stay raw", () => {
+    const item = scoreTrending(split, even)[0]!.items[0]!;
+    expect(item.reasons).toEqual([{ signal: "save", count: 9 }, { signal: "take", count: 1 }]);
+    expect(item.total).toBe(10);
+  });
+
+  it("a share of 1 or more means no cap", () => {
+    expect(scoreTrending(split, { ...even, maxSignalShare: 1 })[0]!.items[0]!.score).toBeCloseTo(10, 6);
+    expect(scoreTrending(split, { ...even, maxSignalShare: 5 })[0]!.items[0]!.score).toBeCloseTo(10, 6);
+  });
+
+  it("the share is a setting; a smaller share cuts harder", () => {
+    // 0.5: the 9 is cut to 1.
+    expect(scoreTrending(split, { ...even, maxSignalShare: 0.5 })[0]!.items[0]!.score).toBeCloseTo(2, 6);
+  });
+
+  it("a split already inside the share is not touched", () => {
+    const items = [obs("q", "save", 6, 0), obs("q", "take", 4, 0)];
+    expect(scoreTrending(items, even)[0]!.items[0]!.score).toBeCloseTo(10, 6);
+  });
+
+  it("a bad share falls back to the default", () => {
+    expect(scoreTrending(split, { ...even, maxSignalShare: 0 })[0]!.items[0]!.score).toBeCloseTo(2.5, 6);
+    expect(scoreTrending(split, { ...even, maxSignalShare: Number.NaN })[0]!.items[0]!.score).toBeCloseTo(2.5, 6);
+  });
+
+  it("no signal ever gives more than the share of the score (default 0.6)", () => {
+    fc.assert(
+      fc.property(fc.array(fc.double({ min: 0.001, max: 1000, noNaN: true }), { minLength: 2, maxLength: 6 }), (parts) => {
+        const total = capSignalShare(parts);
+        const sorted = [...parts].sort((a, b) => b - a);
+        const rest = sorted.slice(1).reduce((s, x) => s + x, 0);
+        // What the largest signal kept is the total less the others; the others are never touched.
+        return (total - rest) / total <= 0.6 + 1e-9 && total <= sorted[0]! + rest + 1e-9;
+      }),
+    );
+  });
+
+  it("a signal on its own has no rest to stand on, so it scores nothing", () => {
+    expect(capSignalShare([10])).toBe(0);
+    expect(capSignalShare([])).toBe(0);
+  });
+});
+
+describe("keepInGrace: an entry that fell below the guards keeps its place for a while", () => {
+  it("is kept after 2 hours below the guards, and is not after 3", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(2), now: NOW })).toBe(true);
+    expect(keepInGrace({ belowSince: hoursAgo(2.99), now: NOW })).toBe(true);
+    expect(keepInGrace({ belowSince: hoursAgo(3), now: NOW })).toBe(false);
+    expect(keepInGrace({ belowSince: hoursAgo(4), now: NOW })).toBe(false);
+  });
+
+  it("grace_hours is a setting", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(4), now: NOW }, 6)).toBe(true);
+    expect(keepInGrace({ belowSince: hoursAgo(1), now: NOW }, 0)).toBe(false);
+  });
+
+  it("a sold out item is never kept", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(0), now: NOW, state: "sold_out" })).toBe(false);
+  });
+
+  it("a cancelled item is never kept", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(0), now: NOW, state: "cancelled" })).toBe(false);
+  });
+
+  it("an ended item is never kept", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(0), now: NOW, state: "ended" })).toBe(false);
+  });
+
+  it("with no stamp, or one that is not a date, it is not kept", () => {
+    expect(keepInGrace({ belowSince: null, now: NOW })).toBe(false);
+    expect(keepInGrace({ belowSince: undefined, now: NOW })).toBe(false);
+    expect(keepInGrace({ belowSince: "not a date", now: NOW })).toBe(false);
+  });
+
+  it("a stamp in the future (clock skew) counts as just fell", () => {
+    expect(keepInGrace({ belowSince: hoursAgo(-1), now: NOW })).toBe(true);
+  });
+});
+
+describe("jump hold: a ten-times jump waits for a person", () => {
+  it("is held at 10 times the score 24 hours before, and not at 9.9 times", () => {
+    expect(jumpHeld(100, 10)).toBe(true);
+    expect(jumpHeld(41, 3)).toBe(true);
+    expect(jumpHeld(99, 10)).toBe(false);
+    expect(jumpHeld(9.9, 1)).toBe(false);
+    expect(jumpHeld(10, 1)).toBe(true);
+  });
+
+  it("jump_factor is a setting", () => {
+    expect(jumpHeld(30, 10, 3)).toBe(true);
+    expect(jumpHeld(29, 10, 3)).toBe(false);
+  });
+
+  it("with no earlier score above 0, a burst is a jump from nothing and is held", () => {
+    expect(jumpHeld(500, 0)).toBe(true);
+    expect(jumpHeld(500, -1)).toBe(true);
+    expect(jumpHeld(500, null)).toBe(true);
+    expect(jumpHeld(500, undefined)).toBe(true);
+    expect(jumpHeld(500, Number.NaN)).toBe(true);
+  });
+
+  it("a score of 0 or not a number is never held", () => {
+    expect(jumpHeld(0, 0)).toBe(false);
+    expect(jumpHeld(Number.NaN, 5)).toBe(false);
+  });
+
+  const lists = scoreTrending(
+    [obs("jumper", "save", 9, 0), obs("jumper", "take", 6, 0), obs("steady", "save", 9, 0), obs("steady", "take", 6, 0)],
+    { now: NOW, weights: { save: 1, take: 1 } },
+  );
+  const score = lists[0]!.items[0]!.score;
+
+  it("marks the item whose score is ten times its score yesterday", () => {
+    const held = holdJumps(lists, new Map([["place:jumper", score / 10], ["place:steady", score / 9.9]]));
+    expect([...held]).toEqual(["place:jumper"]);
+  });
+
+  it("with no 24-hour data at all (input absent) nothing is held", () => {
+    expect(holdJumps(lists, undefined).size).toBe(0);
+  });
+
+  it("an item missing from the 24-hour scores, or at 0, is held as a jump from nothing", () => {
+    expect([...holdJumps(lists, new Map([["place:steady", score / 2]]))]).toEqual(["place:jumper"]);
+    expect([...holdJumps(lists, new Map([["place:jumper", 0], ["place:steady", score / 2]]))]).toEqual(["place:jumper"]);
+    expect(holdJumps(lists, new Map()).size).toBe(2);
+  });
+
+  it("a held item cannot auto-publish even with the rule on", () => {
+    const held = holdJumps(lists, new Map([["place:jumper", score / 10], ["place:steady", score / 2]]));
+    const it = lists[0]!.items.find((i) => i.id === "jumper")!;
+    expect(autoPublishAllowed(it.score, 1, held.has("place:jumper"))).toBe(false);
+    expect(autoPublishAllowed(it.score, 1, held.has("place:steady"))).toBe(true);
   });
 });

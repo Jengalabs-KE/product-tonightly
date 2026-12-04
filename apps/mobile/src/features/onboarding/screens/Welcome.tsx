@@ -3,13 +3,16 @@ import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SIGNIN_PROVIDERS, type SignInProviders } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
 
 /**
- * Welcome and sign in (prototype screen 02): phone number first, Apple and Google beside it,
- * and "Just look around first" for people who want to browse before signing up.
+ * Welcome and sign in (prototype screen 02): phone number first, and "Just look around first" for
+ * people who want to browse before signing up. Apple and Google sit beside the phone button only
+ * for a provider the build setting EXPO_PUBLIC_SIGNIN_PROVIDERS lists (config.ts); by default neither shows.
+ * `providers` is for tests; the app uses the build setting.
  */
-export function WelcomeScreen() {
+export function WelcomeScreen({ providers = SIGNIN_PROVIDERS }: { providers?: SignInProviders } = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
@@ -25,6 +28,9 @@ export function WelcomeScreen() {
   const provider = (name: "Apple" | "Google") => {
     setNotReady(`${name} sign-in isn't switched on yet. Use your phone number for now.`);
   };
+
+  const showApple = providers.apple && Platform.OS !== "android";
+  const showGoogle = providers.google;
 
   if (signedInAtOpen) return <Redirect href="/tonight" />;
 
@@ -42,16 +48,20 @@ export function WelcomeScreen() {
           <Text variant="body-lg" color="text-2" style={{ marginTop: 8 }}>Suggest a spot, vote with your crew, and we'll book it.</Text>
           <View style={{ gap: 10, marginTop: 24 }}>
             <Button full icon="device-mobile" onPress={() => router.push("/phone")} testID="continue-phone">Continue with phone number</Button>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              {Platform.OS !== "android" ? (
-                <View style={{ flex: 1 }}>
-                  <Button variant="ghost" full onPress={() => provider("Apple")} label="Continue with Apple">Apple</Button>
-                </View>
-              ) : null}
-              <View style={{ flex: 1 }}>
-                <Button variant="ghost" full onPress={() => provider("Google")} label="Continue with Google">Google</Button>
+            {showApple || showGoogle ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                {showApple ? (
+                  <View style={{ flex: 1 }}>
+                    <Button variant="ghost" full onPress={() => provider("Apple")} label="Continue with Apple">Apple</Button>
+                  </View>
+                ) : null}
+                {showGoogle ? (
+                  <View style={{ flex: 1 }}>
+                    <Button variant="ghost" full onPress={() => provider("Google")} label="Continue with Google">Google</Button>
+                  </View>
+                ) : null}
               </View>
-            </View>
+            ) : null}
             {notReady ? <Notice tone="plain">{notReady}</Notice> : null}
             <Pressable role="link" hitSlop={8} style={{ alignSelf: "center", minHeight: 44, justifyContent: "center", marginTop: 2 }} testID="look-around"
               onPress={async () => {

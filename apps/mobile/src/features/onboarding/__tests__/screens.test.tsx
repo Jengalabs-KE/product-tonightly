@@ -62,9 +62,37 @@ describe("sign-in", () => {
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
   });
 
-  it("Google and Apple say they are not switched on yet instead of failing", async () => {
+  it("with the setting unset, the welcome screen has no Apple or Google button, gap, divider or wording", async () => {
     const h = await harness({ signedIn: false });
-    render(h.wrap(<WelcomeScreen />));
+    const { container } = render(h.wrap(<WelcomeScreen />));
+    expect(screen.queryByLabelText("Continue with Google")).toBeNull();
+    expect(screen.queryByLabelText("Continue with Apple")).toBeNull();
+    expect(container.textContent).not.toMatch(/apple|google|switched on/i);
+    expect(screen.queryByText(/^or$/i)).toBeNull();
+    // Phone sign-in and browsing first are all that is left, and both still work.
+    const phone = byTestId("continue-phone");
+    expect(phone.parentElement).toBe(byTestId("look-around").parentElement);
+    expect(phone.parentElement!.children).toHaveLength(2);
+    fireEvent.click(phone);
+    expect(router.push).toHaveBeenCalledWith("/phone");
+    fireEvent.click(byTestId("look-around"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+  });
+
+  it("a provider listed in the setting shows only its own button", async () => {
+    const h = await harness({ signedIn: false });
+    const { unmount } = render(h.wrap(<WelcomeScreen providers={{ apple: false, google: true }} />));
+    expect(screen.getByLabelText("Continue with Google")).toBeTruthy();
+    expect(screen.queryByLabelText("Continue with Apple")).toBeNull();
+    unmount();
+    render(h.wrap(<WelcomeScreen providers={{ apple: true, google: false }} />));
+    expect(screen.getByLabelText("Continue with Apple")).toBeTruthy();
+    expect(screen.queryByLabelText("Continue with Google")).toBeNull();
+  });
+
+  it("a listed provider keeps today's behaviour: it says it is not switched on yet instead of failing", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<WelcomeScreen providers={{ apple: true, google: true }} />));
     fireEvent.click(screen.getByLabelText("Continue with Google"));
     expect(await screen.findByText("Google sign-in isn't switched on yet. Use your phone number for now.")).toBeTruthy();
     fireEvent.click(byTestId("look-around"));

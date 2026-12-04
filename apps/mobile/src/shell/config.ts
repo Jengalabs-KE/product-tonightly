@@ -29,6 +29,18 @@ export const APP_VERSION: string = Constants.expoConfig?.version ?? "0.0.0";
 /** Analytics can be switched off for a build (store review, tests). */
 export const ANALYTICS_ON = process.env.EXPO_PUBLIC_ANALYTICS !== "off";
 
+/**
+ * Which "Continue with ..." buttons the welcome screen shows. EXPO_PUBLIC_SIGNIN_PROVIDERS is a comma
+ * list of `apple` and `google`, set per build once that provider's sign-in works. Unset or blank: both
+ * are hidden, so a first release shows no button that does not work. Anything else in the list is ignored.
+ */
+export type SignInProviders = { apple: boolean; google: boolean };
+export function signInProvidersFrom(value: string | undefined): SignInProviders {
+  const listed = new Set((value ?? "").split(",").map((v) => v.trim().toLowerCase()));
+  return { apple: listed.has("apple"), google: listed.has("google") };
+}
+export const SIGNIN_PROVIDERS = signInProvidersFrom(process.env.EXPO_PUBLIC_SIGNIN_PROVIDERS);
+
 /** The privacy notice (docs/legal/01), on the landing site (B05). Set per build. */
 export const LOCAL_PRIVACY_URL = "http://127.0.0.1:5184/privacy";
 /** Blank counts as unset, the same as the API address. */

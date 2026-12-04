@@ -689,5 +689,118 @@ select ok(not has_table_privilege('tonightly_warehouse', 'public.good_for_eviden
           and not has_table_privilege('tonightly_warehouse', 'public.good_for_levels', 'SELECT'), 'the warehouse role reads no good-for table directly');
 select cmp_ok((select count(*)::int from wh_export.good_for_levels), '>', 0, 'the view has rows');
 
+-- 15. Review fixes (fix1): no person on the public read; domain and URL opt-outs reach the links ---------------
+-- Two live places of their own (place 3 was removed above).
+insert into public.places (id, name, category, location, listing_status, source_ids) values
+  (pg_temp.g('31'), 'Test Fix Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.84, -1.30), 4326)::extensions.geography, 'live', '{}'),
+  (pg_temp.g('41'), 'Test Fix Terrace', 'food',
+   extensions.st_setsrid(extensions.st_makepoint(36.85, -1.31), 4326)::extensions.geography, 'live', '{}');
+
+-- A level a curator confirmed names no person to anon or authenticated: the columns are granted one by one.
+select pg_temp.lv(pg_temp.g('31'), 'date_night', 'strong', 'shown');
+update public.good_for_levels set decided_by = pg_temp.g('901'), decided_at = now(), held_voices = 4, held_until = now() + interval '7 days'
+ where item_id = pg_temp.g('31') and tag_key = 'date_night';
+select ok(not has_column_privilege('anon', 'public.good_for_levels', 'decided_by', 'SELECT')
+      and not has_column_privilege('authenticated', 'public.good_for_levels', 'decided_by', 'SELECT'),
+  'fix1: anon and authenticated have no privilege on decided_by');
+select ok(not has_column_privilege('anon', 'public.good_for_levels', 'held_voices', 'SELECT')
+      and not has_column_privilege('authenticated', 'public.good_for_levels', 'held_voices', 'SELECT'),
+  'fix1: ...nor on held_voices');
+select ok(not has_column_privilege('anon', 'public.good_for_levels', 'held_until', 'SELECT')
+      and not has_column_privilege('authenticated', 'public.good_for_levels', 'held_until', 'SELECT'),
+  'fix1: ...nor on held_until');
+select ok(has_column_privilege('anon', 'public.good_for_levels', 'level', 'SELECT')
+      and has_column_privilege('anon', 'public.good_for_levels', 'state', 'SELECT')
+      and has_column_privilege('authenticated', 'public.good_for_levels', 'tag_key', 'SELECT')
+      and has_column_privilege('authenticated', 'public.good_for_levels', 'confidence', 'SELECT'),
+  'fix1: the public columns are still granted');
+select is(pg_temp.rows('anon', format('select level, state, tag_key from public.good_for_levels where item_id = %L', pg_temp.g('31'))), 1::bigint,
+  'fix1: signed out still reads the shown row (named columns)');
+select is(pg_temp.rows('carol', format('select level, state, tag_key from public.good_for_levels where item_id = %L', pg_temp.g('31'))), 1::bigint,
+  'fix1: signed in still reads the shown row (named columns)');
+select is(pg_temp.rows('anon', 'select decided_by from public.good_for_levels'), -1::bigint, 'fix1: signed out cannot read decided_by');
+select is(pg_temp.rows('carol', 'select decided_by from public.good_for_levels'), -1::bigint, 'fix1: signed in cannot read decided_by');
+select is(pg_temp.rows('sam', 'select decided_by from public.good_for_levels'), -1::bigint, 'fix1: not even staff through the browser role');
+select is(pg_temp.rows('anon', 'select held_voices from public.good_for_levels'), -1::bigint, 'fix1: signed out cannot read held_voices');
+select is(pg_temp.rows('carol', 'select held_until from public.good_for_levels'), -1::bigint, 'fix1: signed in cannot read held_until');
+select is(pg_temp.rows('anon', 'select * from public.good_for_levels'), -1::bigint, 'fix1: a select * is refused for signed out, so no column slips through');
+select is(pg_temp.rows('anon', format('select 1 from public.good_for_levels where decided_by = %L', pg_temp.g('901'))), -1::bigint,
+  'fix1: signed out cannot probe by decided_by either');
+select is(pg_temp.try('service', format($$select decided_by from public.good_for_levels where item_id = %L$$, pg_temp.g('31'))), 'ok',
+  'fix1: the service key still reads decided_by');
+select is(pg_temp.try('service', format($$select private.admin_goodfor_list(%L)$$, pg_temp.uid('sam'))), 'ok', 'fix1: the admin list still runs');
+select pg_temp.lv(pg_temp.g('41'), 'date_night', 'strong', 'waiting');
+select pg_temp.lv(pg_temp.g('41'), 'outdoor', 'strong', 'waiting');
+select is(pg_temp.try('service', format($$select private.admin_goodfor_decide(%L, (select id from public.good_for_levels where item_id = %L and tag_key = 'date_night'), 'confirm')$$,
+  pg_temp.uid('sam'), pg_temp.g('41'))), 'ok', 'fix1: a curator confirm still runs with the column grants');
+select is(pg_temp.try('service', format($$select private.admin_goodfor_decide(%L, (select id from public.good_for_levels where item_id = %L and tag_key = 'outdoor'), 'reject', 'Not what the evidence says here')$$,
+  pg_temp.uid('sam'), pg_temp.g('41'))), 'ok', 'fix1: a curator reject (it writes held_voices and held_until) still runs');
+select is(pg_temp.rows('anon', format($$select level from public.good_for_levels where item_id = %L and tag_key in ('date_night', 'outdoor')$$, pg_temp.g('41'))), 1::bigint,
+  'fix1: the public policy shows the confirmed row and not the rejected one');
+select isnt((select decided_by from public.good_for_levels where item_id = pg_temp.g('41') and tag_key = 'date_night'), null,
+  'fix1: the decision still records the curator (for staff and the audit)');
+
+-- Domain opt-out. Place 31: three links on guide.example (own tag cheap_eats), plus others on other tags.
+select pg_temp.lv(pg_temp.g('31'), 'cheap_eats', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('31'), 'quiet_talk', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('31'), 'work_drinks', 'strong', 'shown');
+insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at) values
+  ('place', pg_temp.g('31'), 'cheap_eats', 8, pg_temp.fp('d1'), pg_temp.g('52'), 'https://guide.example/a', now() - interval '2 days'),
+  ('place', pg_temp.g('31'), 'cheap_eats', 8, pg_temp.fp('d2'), pg_temp.g('52'), 'https://WWW.Guide.Example/B', now() - interval '2 days'),
+  ('place', pg_temp.g('31'), 'cheap_eats', 8, pg_temp.fp('d3'), pg_temp.g('52'), 'https://news.guide.example/c', now() - interval '2 days'),
+  ('place', pg_temp.g('31'), 'cheap_eats', 8, pg_temp.fp('d4'), pg_temp.g('56'), 'https://notguide.example/d', now() - interval '2 days'),
+  ('place', pg_temp.g('31'), 'quiet_talk', 8, pg_temp.fp('d5'), pg_temp.g('56'), 'https://other.example/e', now() - interval '2 days'),
+  ('place', pg_temp.g('31'), 'work_drinks', 8, pg_temp.fp('d6'), pg_temp.g('56'), 'https://notguide.example/f', now() - interval '2 days');
+select is(pg_temp.n_ev($$item_id = pg_temp.g('31') and link ~* '^https://([a-z.]*\.)?guide\.example/'$$), 3::bigint, 'fix1: three links on guide.example and its subdomains before the opt-out');
+select is(pg_temp.n_ev($$item_id = pg_temp.g('31') and link ~* 'notguide'$$), 2::bigint, 'fix1: and two on the look-alike notguide.example');
+select is(pg_temp.vis('anon', 'cheap_eats', pg_temp.g('31')), 1::bigint, 'fix1: the cheap_eats chip is shown before the opt-out');
+select isnt(private.admin_add_optout('  Guide.Example ', 'domain', null), null, 'fix1: the domain is opted out');
+select is(pg_temp.n_ev($$link ~* '^https://([a-z.]*\.)?guide\.example/'$$), 0::bigint, 'fix1: every link on the domain and its subdomains is gone, in any case and with www.');
+select is(pg_temp.n_ev($$item_id = pg_temp.g('31') and link ~* 'notguide'$$), 2::bigint, 'fix1: the look-alike domain is kept');
+select is(pg_temp.n_ev($$link = 'https://other.example/e'$$), 1::bigint, 'fix1: an unrelated link is kept');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('31') and tag_key = 'cheap_eats'), 'hidden', 'fix1: the level the removed evidence touched is hidden');
+select is(pg_temp.vis('anon', 'cheap_eats', pg_temp.g('31')), 0::bigint, 'fix1: the public no longer reads a chip for it');
+select is(ranking.goodfor_evidence_public('place', pg_temp.g('31'), 'cheap_eats'), null, 'fix1: the public read returns nothing for the chip, so no link');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('31') and tag_key = 'quiet_talk'), 'strong', 'fix1: a level that rested on other links is not touched');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('31') and tag_key = 'work_drinks'), 'strong', 'fix1: the look-alike''s level is not touched');
+select is(ranking.goodfor_evidence_public('place', pg_temp.g('31'), 'work_drinks')::text ~ 'notguide\.example', true, 'fix1: the look-alike link still shows');
+select is(ranking.goodfor_evidence_public('place', pg_temp.g('31'), 'work_drinks')::text ~ '//guide\.example', false, 'fix1: ...and no link on guide.example does');
+
+-- A later write on an opted-out domain is refused (55000), by insert and by update, through the door or direct.
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('31'), 'source_id', pg_temp.g('52'),
+  'voice_fp', pg_temp.fp('n1'), 'link', 'https://guide.example/new')))), '55000', 'fix1: the write door refuses a new link on the opted-out domain (55000)');
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('31'), 'source_id', pg_temp.g('52'),
+  'voice_fp', pg_temp.fp('n2'), 'link', 'https://Sub.WWW.GUIDE.example/new')))), '55000', 'fix1: ...also a subdomain, in any letter case');
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('31'), 'source_id', pg_temp.g('52'),
+  'voice_fp', pg_temp.fp('n3'), 'link', 'https://notguide.example/new')))), 'ok', 'fix1: a look-alike domain is accepted');
+select is(pg_temp.try('service', format($$update public.good_for_evidence set link = 'https://guide.example/moved' where item_id = %L and tag_key = 'work_drinks'$$, pg_temp.g('31'))),
+  '55000', 'fix1: an update to a link on the opted-out domain is refused (55000)');
+select is(pg_temp.try('service', format($$insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at)
+  values ('place', %L, 'big_groups', 8, %L, %L, 'https://guide.example/direct', now() - interval '1 day')$$, pg_temp.g('31'), pg_temp.fp('n4'), pg_temp.g('52'))),
+  '55000', 'fix1: a direct insert is refused too (55000)');
+select is(pg_temp.try('service', format($$update public.good_for_evidence set observed_at = now() - interval '3 days' where item_id = %L and tag_key = 'work_drinks'$$, pg_temp.g('31'))),
+  'ok', 'fix1: an update that leaves the link alone still works');
+
+-- URL opt-out: place 41 (cheap_eats): the page and the page with a query go, another page on the host stays.
+select pg_temp.lv(pg_temp.g('41'), 'cheap_eats', 'strong', 'shown');
+select pg_temp.lv(pg_temp.g('41'), 'quiet_talk', 'strong', 'shown');
+insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, source_id, link, observed_at) values
+  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u1'), pg_temp.g('52'), 'https://press.example/best-of-nairobi', now() - interval '2 days'),
+  ('place', pg_temp.g('41'), 'cheap_eats', 8, pg_temp.fp('u2'), pg_temp.g('52'), 'https://www.Press.example/Best-Of-Nairobi/?utm=x#top', now() - interval '2 days'),
+  ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u3'), pg_temp.g('56'), 'https://press.example/other-page', now() - interval '2 days'),
+  ('place', pg_temp.g('41'), 'quiet_talk', 8, pg_temp.fp('u4'), pg_temp.g('56'), 'https://press.example/best-of-nairobi-2', now() - interval '2 days');
+select isnt(private.admin_add_optout('https://press.example/best-of-nairobi/', 'url', null), null, 'fix1: the URL is opted out');
+select is(pg_temp.n_ev($$item_id = pg_temp.g('41') and link ~* 'press\.example/best-of-nairobi(/|\?|#|$)'$$), 0::bigint, 'fix1: the page, with or without www., query or a closing slash, is gone');
+select is(pg_temp.n_ev($$item_id = pg_temp.g('41') and link ~* 'press\.example/(other-page|best-of-nairobi-2)$'$$), 2::bigint, 'fix1: other pages on the host are kept, a longer name too');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('41') and tag_key = 'cheap_eats'), 'hidden', 'fix1: the touched level is hidden');
+select is((select level from public.good_for_levels where item_id = pg_temp.g('41') and tag_key = 'quiet_talk'), 'strong', 'fix1: the level on other pages stays');
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('41'), 'source_id', pg_temp.g('52'),
+  'voice_fp', pg_temp.fp('n5'), 'link', 'https://PRESS.example/best-of-nairobi?x=1')))), '55000', 'fix1: a new link to the opted-out URL is refused (55000)');
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('big_groups', 8, jsonb_build_object('item_id', pg_temp.g('41'), 'source_id', pg_temp.g('52'),
+  'voice_fp', pg_temp.fp('n6'), 'link', 'https://press.example/third-page')))), 'ok', 'fix1: another page on that host is accepted');
+select is(pg_temp.try('service', format($$update public.good_for_evidence set link = 'https://press.example/best-of-nairobi' where item_id = %L and tag_key = 'quiet_talk' and voice_fp = %L$$,
+  pg_temp.g('41'), pg_temp.fp('u3'))), '55000', 'fix1: an update to the opted-out URL is refused (55000)');
+
 select * from finish();
 rollback;

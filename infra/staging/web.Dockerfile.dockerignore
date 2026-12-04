@@ -10,8 +10,9 @@
 knowledge
 design
 brand
-# packages/ui-web builds its theme from this one file.
+# packages/ui-web builds its theme from these two files (v1 tokens, brand v2 tokens).
 !brand/tokens.json
+!brand/v2/tokens.json
 docs
 plan
 briefs

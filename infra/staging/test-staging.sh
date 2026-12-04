@@ -32,7 +32,9 @@ absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/op
 check 3 "runbook states sign-in is not possible yet" "$ROOT/docs/ops/STAGING.md" 'Sign-in does not work on staging yet'
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
-check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
+check r2-1 "web image keeps the brand v2 tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/v2/tokens.json'
+check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..." --filter "@tonightly/ranking..."'
+check r2-1 "api image installs ranking (imported by path)" "$HERE/api.Dockerfile" '--filter "@tonightly/api..." --filter "@tonightly/ranking..."'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then

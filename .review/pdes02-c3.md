@@ -7,7 +7,7 @@ Still open: 0
 Reviewer: a fresh session (opus, high) that did not write this code. Report only; nothing fixed.
 Branch read: `origin/oracle/pdes02` at c17e87fb. Fix diff: `git diff 5e3a041b c17e87fb`.
 
-Status of this report: first write, before the test runs. Test results follow in the next push.
+Verdict: the merge was resolved correctly. 0 blockers, 0 majors. 2 minor and 3 low B36 fit points, listed below.
 
 ## What the fix had to put right (all 3 are right)
 
@@ -132,4 +132,21 @@ Hand-over claims checked:
 Not counted (main's own art, not pdes02's): B36 uses the gradient on `icon.png` but flat `#2457F5` on the Android
 adaptive background and the light splash. `app.json` keeps main's `slug` and `scheme` "tonightly".
 
-Tests: pending (next push)
+## Tests run
+
+All on c17e87fb plus this report only (no source change), each wrapped in `timeout 900`:
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: "Done in 7.6s", exit 0.
+- `pnpm --filter "@tonightly/mobile^..." run --if-present build`: huddle-engine, fixtures, analytics, geo "Done".
+  `@tonightly/contracts` has no build script (it exports `src/index.ts`), so there was nothing to build for it.
+- `pnpm --filter @tonightly/mobile test`: "Test Files 45 passed (45)", "Tests 690 passed (690)".
+- `pnpm --filter @tonightly/mobile typecheck`: `tsc --noEmit && tsc -p tsconfig.node.json`, exit 0, no errors.
+- `pnpm --filter @tonightly/mobile lint`: `eslint .`, exit 0, no output.
+- `pnpm --filter @tonightly/web exec vitest run src/consumer/test/brand-assets.test.ts`: "Test Files 1 passed (1)",
+  "Tests 25 passed (25)".
+- The done-when commands: the marker grep printed nothing; `JSON.parse` exited 0; `test -f` passed for all 6 paths.
+
+Not run: the whole repository suite and CI (rule 11), `scripts/render-icons.mjs` (the brief forbids it; I rendered
+the SVGs to a scratch folder instead), any device or simulator shot.
+
+Tests: pass

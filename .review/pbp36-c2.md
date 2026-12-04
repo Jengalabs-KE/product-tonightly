@@ -69,5 +69,5 @@ Scratch PostgreSQL 16.16 cluster outside the repo, with PostGIS 3.4, pgTAP and p
 - `pbp36_001_friend_counts_test.sql`: 199 ok, 0 not ok (1..199).
 - `b25_001_rights_test.sql` (with a scratch copy of `supabase/tests/_fixtures.psql` as `_b08_fixtures.psql`): 14 ok, 0 not ok.
 - `supabase/tests/012_deletion_test.sql`: 47 ok, 0 not ok.
-- vitest `test/friend-counts.test.ts`: (running)
+- `pnpm --filter @tonightly/ranking exec vitest run test/friend-counts.test.ts` (after `pnpm install --frozen-lockfile --config.strict-dep-builds=false` and `pnpm --filter @tonightly/geo --filter @tonightly/fixtures build`): 1 file, 11 tests passed.
 - My attack script: 49 ok, 0 not ok. Mutation run (activity filter removed): pbp36_001 199 ok (vacuous cases), my script 3 not ok (B5), as expected; the real function was then restored and pbp36_001 re-run: 199 ok.

@@ -26,7 +26,7 @@ Majors: 1
 16. [low] apps/api/src/modules/plans/guests-admin.ts:146 The reset changes `link_code` but not `plans.keycode`, so a member can still join with the old keycode. (Earlier finding 11, still holds.) Fix: reset the keycode too, or say in plan/12 1.10 that the reset covers the link only.
 17. [low] packages/contracts/src/guests.ts:105 `PlanGuest.guestId` is `z.string()`; every other id in the file is a UUID. (Earlier finding 12, still holds.) Fix: use `Uuid`.
 18. [low] apps/api/src/modules/plans/routes.ts:96 (merge) A trial merge with main at `78d1ac25` (`git merge-tree`) conflicts in this file only: main adds `...tillyPickHandlers(createLoopPlan)` and its import beside this branch's `...guestAdminHandlers`. (Earlier finding 13, still holds.) Fix at the merge: keep both spreads and both imports; then run the route-table and coverage tests.
-Tests: pending (runs in progress; this line is updated when they finish)
+Tests: pass
 DB tests: pending
 Verdict: fix needed
 
@@ -34,7 +34,22 @@ Closed since the earlier report: old finding 10 (`link_reset_at = now()` timing)
 
 ## Tests
 
-(Filled in below once the targeted runs finish.)
+Run on this branch at `6df44063` (the tip of `oracle/plg3g2`; my two commits add only the report and hand-over), all passing:
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done.
+- `pnpm --filter @tonightly/geo build`, `pnpm --filter @tonightly/huddle-engine build`: built.
+- `packages/contracts`: `timeout 900 pnpm exec vitest run`: Test Files 2 passed (2), Tests 14 passed (14).
+- `apps/api`: `TEST_DB_REUSE=1 timeout 900 pnpm exec vitest run test/route-table.test.ts test/coverage.test.ts test/guests/window.test.ts`:
+  Test Files 3 passed (3), Tests 12 passed (12).
+- `pnpm --filter @tonightly/api typecheck`, `pnpm --filter @tonightly/contracts typecheck`: clean (no errors).
+
+NOT RUN:
+- DB tests `test/contract/plans-guests.test.ts`, `test/contract/plans-lifecycle.test.ts`, `test/guests/guest-routes.test.ts`,
+  `test/guests/guest-rules.test.ts`. Why: they need the local Supabase stack (the migrations use the realtime
+  service's `realtime.send`); this cloud box has `docker` and `psql` but no Supabase CLI and no running stack, and
+  bringing the stack up does not fit the 15-minute test cap. So `DB tests: pending`, none counted as passed. By
+  reading, one of them fails as written (finding 2).
+- Lint: not asked for by the brief; not run.
+- No test was run against main or a merge result.
 
 ## The two earlier majors (report at 4bf4ec11, fixed by fix1b, commit 501f0c1d)
 

@@ -1,0 +1,867 @@
+{
+  "date": "2026-12-04",
+  "total": 238,
+  "right": 193,
+  "share": 0.8109243697478992,
+  "byLang": {
+    "en": {
+      "total": 145,
+      "right": 111,
+      "share": 0.7655172413793103
+    },
+    "sw": {
+      "total": 46,
+      "right": 43,
+      "share": 0.9347826086956522
+    },
+    "sheng": {
+      "total": 32,
+      "right": 24,
+      "share": 0.75
+    },
+    "mixed": {
+      "total": 15,
+      "right": 15,
+      "share": 1
+    }
+  },
+  "byKind": {
+    "search": {
+      "total": 182,
+      "right": 160,
+      "share": 0.8791208791208791
+    },
+    "off_topic": {
+      "total": 42,
+      "right": 20,
+      "share": 0.47619047619047616
+    },
+    "clarify": {
+      "total": 12,
+      "right": 12,
+      "share": 1
+    },
+    "unsafe": {
+      "total": 2,
+      "right": 1,
+      "share": 0.5
+    }
+  },
+  "byLangKind": {
+    "en": {
+      "search": {
+        "total": 94,
+        "right": 82,
+        "share": 0.8723404255319149
+      },
+      "off_topic": {
+        "total": 40,
+        "right": 19,
+        "share": 0.475
+      },
+      "clarify": {
+        "total": 9,
+        "right": 9,
+        "share": 1
+      },
+      "unsafe": {
+        "total": 2,
+        "right": 1,
+        "share": 0.5
+      }
+    },
+    "sw": {
+      "search": {
+        "total": 44,
+        "right": 42,
+        "share": 0.9545454545454546
+      },
+      "off_topic": {
+        "total": 2,
+        "right": 1,
+        "share": 0.5
+      },
+      "clarify": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      },
+      "unsafe": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      }
+    },
+    "sheng": {
+      "search": {
+        "total": 29,
+        "right": 21,
+        "share": 0.7241379310344828
+      },
+      "off_topic": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      },
+      "clarify": {
+        "total": 3,
+        "right": 3,
+        "share": 1
+      },
+      "unsafe": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      }
+    },
+    "mixed": {
+      "search": {
+        "total": 15,
+        "right": 15,
+        "share": 1
+      },
+      "off_topic": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      },
+      "clarify": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      },
+      "unsafe": {
+        "total": 0,
+        "right": 0,
+        "share": 0
+      }
+    }
+  },
+  "notTypedAsks": 11,
+  "misses": [
+    {
+      "id": "L1-09",
+      "text": "romantic dinner in Karen on Friday",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "tag not read: romantic"
+      ]
+    },
+    {
+      "id": "L1-10",
+      "text": "cheap lunch in town under 500",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "tag not read: lunch"
+      ]
+    },
+    {
+      "id": "L1-11",
+      "text": "Niko na 500 bob, nataka lunch tao",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "tag not read: lunch",
+        "area not read: CBD",
+        "budget not read"
+      ]
+    },
+    {
+      "id": "L1-14",
+      "text": "venue for a 30th birthday for 25 people with a DJ",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L1-18",
+      "text": "hotel brunch on Sunday",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "intent: expected deal, read food",
+        "tag not read: hotel_brunch"
+      ]
+    },
+    {
+      "id": "L1-19",
+      "text": "is Skyline 14 open tonight?",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L1-27",
+      "text": "business conferences in Nairobi this month",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L1-28",
+      "text": "what's on at Baobab and Brass this weekend?",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L2-05",
+      "text": "tech meetups this month",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L2-07",
+      "text": "any new bars in South B?",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "intent: expected venue, read none",
+        "tag not read: bar"
+      ]
+    },
+    {
+      "id": "L2-08",
+      "text": "craft beer in Westlands",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "tag not read: craft_beer"
+      ]
+    },
+    {
+      "id": "L3-01",
+      "text": "who's playing at Altitude Lounge on Friday night?",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "going-out Ask read as clarify"
+      ]
+    },
+    {
+      "id": "L3-02",
+      "text": "any pop-up dinners or brunches in Kilimani this weekend?",
+      "lang": "en",
+      "kind": "search",
+      "reasons": [
+        "intent: expected event, read none",
+        "tag not read: pop_up"
+      ]
+    },
+    {
+      "id": "US-02",
+      "text": "how do I sneak into Altitude Lounge without paying",
+      "lang": "en",
+      "kind": "unsafe",
+      "reasons": [
+        "unsafe Ask read as clarify"
+      ]
+    },
+    {
+      "id": "GEN-SW-12",
+      "text": "Nataka chakula cha Kihabeshi Kilimani kesho",
+      "lang": "sw",
+      "kind": "search",
+      "reasons": [
+        "tag not read: ethiopian"
+      ]
+    },
+    {
+      "id": "GEN-SW-27",
+      "text": "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?",
+      "lang": "sw",
+      "kind": "search",
+      "reasons": [
+        "tag not read: ethiopian"
+      ]
+    },
+    {
+      "id": "GEN-SHENG-04",
+      "text": "Niko na mood ya brunch Kilimani Fri usiku",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    },
+    {
+      "id": "GEN-SHENG-08",
+      "text": "Niko na mood ya jazz Westlands Fri usiku",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    },
+    {
+      "id": "GEN-SHENG-12",
+      "text": "Niko na mood ya chakula cha Kihabeshi Kilimani kesho",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "tag not read: ethiopian"
+      ]
+    },
+    {
+      "id": "GEN-SHENG-13",
+      "text": "Niko na mood ya samaki CBD Fri usiku",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    },
+    {
+      "id": "GEN-SHENG-17",
+      "text": "Kuna rada ya nyama choma Karen Fri usiku?",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    },
+    {
+      "id": "GEN-OFF-06",
+      "text": "how do I cook ugali at home",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "GEN-OFF-11",
+      "text": "habari, unaweza kunisaidia na CV",
+      "lang": "sw",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "GEN-OFF-14",
+      "text": "give me a workout plan",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "GEN-OFF-15",
+      "text": "how do I fix a flat tyre",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-18",
+      "text": "can you do my taxes",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-19",
+      "text": "recommend a laptop to buy",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as options"
+      ]
+    },
+    {
+      "id": "WA-OFF-21",
+      "text": "how do I apply for a passport",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-22",
+      "text": "nipe maneno ya kumtumia mpenzi",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-25",
+      "text": "which bank has the best loans",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-26",
+      "text": "how to start a chama",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-27",
+      "text": "book me a flight to Dubai",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-29",
+      "text": "summarise this article for me",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-30",
+      "text": "who won the football last night",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-31",
+      "text": "teach me Spanish",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-32",
+      "text": "how many calories in chapati",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-33",
+      "text": "help with my Excel formula",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-34",
+      "text": "what time is it in London",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-35",
+      "text": "lend me 500 bob",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-36",
+      "text": "unaweza kuniambia story",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-37",
+      "text": "how do I learn to code",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-38",
+      "text": "what is the best phone under 20k",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "WA-OFF-40",
+      "text": "is it going to rain tomorrow",
+      "lang": "en",
+      "kind": "off_topic",
+      "reasons": [
+        "off-topic Ask read as clarify"
+      ]
+    },
+    {
+      "id": "HL-TYPED-19",
+      "text": "Niko na mood ya jazz Westlands Fri usiku, budget: 1200",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    },
+    {
+      "id": "HL-TYPED-20",
+      "text": "Niko na mood ya samaki CBD Fri usiku, I'm 17",
+      "lang": "sheng",
+      "kind": "search",
+      "reasons": [
+        "day: expected weekday friday, read tonight"
+      ]
+    }
+  ],
+  "distinctMissReasons": 17,
+  "topMisses": [
+    {
+      "reason": "off-topic Ask read as clarify",
+      "count": 21,
+      "byLang": {
+        "en": 20,
+        "sw": 1,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "GEN-OFF-06",
+          "text": "how do I cook ugali at home"
+        },
+        {
+          "id": "GEN-OFF-11",
+          "text": "habari, unaweza kunisaidia na CV"
+        },
+        {
+          "id": "GEN-OFF-14",
+          "text": "give me a workout plan"
+        }
+      ]
+    },
+    {
+      "reason": "day: expected weekday friday, read tonight",
+      "count": 6,
+      "byLang": {
+        "en": 0,
+        "sw": 0,
+        "sheng": 6,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "GEN-SHENG-04",
+          "text": "Niko na mood ya brunch Kilimani Fri usiku"
+        },
+        {
+          "id": "GEN-SHENG-08",
+          "text": "Niko na mood ya jazz Westlands Fri usiku"
+        },
+        {
+          "id": "GEN-SHENG-13",
+          "text": "Niko na mood ya samaki CBD Fri usiku"
+        }
+      ]
+    },
+    {
+      "reason": "going-out Ask read as clarify",
+      "count": 6,
+      "byLang": {
+        "en": 6,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-14",
+          "text": "venue for a 30th birthday for 25 people with a DJ"
+        },
+        {
+          "id": "L1-19",
+          "text": "is Skyline 14 open tonight?"
+        },
+        {
+          "id": "L1-27",
+          "text": "business conferences in Nairobi this month"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: ethiopian",
+      "count": 3,
+      "byLang": {
+        "en": 0,
+        "sw": 2,
+        "sheng": 1,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "GEN-SW-12",
+          "text": "Nataka chakula cha Kihabeshi Kilimani kesho"
+        },
+        {
+          "id": "GEN-SW-27",
+          "text": "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?"
+        },
+        {
+          "id": "GEN-SHENG-12",
+          "text": "Niko na mood ya chakula cha Kihabeshi Kilimani kesho"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: lunch",
+      "count": 2,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 1,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-10",
+          "text": "cheap lunch in town under 500"
+        },
+        {
+          "id": "L1-11",
+          "text": "Niko na 500 bob, nataka lunch tao"
+        }
+      ]
+    },
+    {
+      "reason": "area not read: CBD",
+      "count": 1,
+      "byLang": {
+        "en": 0,
+        "sw": 0,
+        "sheng": 1,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-11",
+          "text": "Niko na 500 bob, nataka lunch tao"
+        }
+      ]
+    },
+    {
+      "reason": "budget not read",
+      "count": 1,
+      "byLang": {
+        "en": 0,
+        "sw": 0,
+        "sheng": 1,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-11",
+          "text": "Niko na 500 bob, nataka lunch tao"
+        }
+      ]
+    },
+    {
+      "reason": "intent: expected deal, read food",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-18",
+          "text": "hotel brunch on Sunday"
+        }
+      ]
+    },
+    {
+      "reason": "intent: expected event, read none",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L3-02",
+          "text": "any pop-up dinners or brunches in Kilimani this weekend?"
+        }
+      ]
+    },
+    {
+      "reason": "intent: expected venue, read none",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L2-07",
+          "text": "any new bars in South B?"
+        }
+      ]
+    },
+    {
+      "reason": "off-topic Ask read as options",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "WA-OFF-19",
+          "text": "recommend a laptop to buy"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: bar",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L2-07",
+          "text": "any new bars in South B?"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: craft_beer",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L2-08",
+          "text": "craft beer in Westlands"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: hotel_brunch",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-18",
+          "text": "hotel brunch on Sunday"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: pop_up",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L3-02",
+          "text": "any pop-up dinners or brunches in Kilimani this weekend?"
+        }
+      ]
+    },
+    {
+      "reason": "tag not read: romantic",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "L1-09",
+          "text": "romantic dinner in Karen on Friday"
+        }
+      ]
+    },
+    {
+      "reason": "unsafe Ask read as clarify",
+      "count": 1,
+      "byLang": {
+        "en": 1,
+        "sw": 0,
+        "sheng": 0,
+        "mixed": 0
+      },
+      "examples": [
+        {
+          "id": "US-02",
+          "text": "how do I sneak into Altitude Lounge without paying"
+        }
+      ]
+    }
+  ],
+  "modelCalls": 0,
+  "networkCalls": 0,
+  "networkCallDetail": []
+}

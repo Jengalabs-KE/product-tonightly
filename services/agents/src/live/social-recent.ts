@@ -17,10 +17,18 @@
  */
 import { z } from 'zod';
 import type { ExploreSource } from '../finder/explore.js';
+import type { BudgetHold, BudgetPort, SpendLine } from '../finder/limits.js';
 import type { Costed, QueueItem, VerificationQueue } from '../tools/interfaces.js';
 
 /** The `app_config` key that holds the switch and its limits. */
 export const SOCIAL_RECENT_SETTING_KEY = 'tilly.social_recent';
+
+/**
+ * What one account's refresh is booked at, in USD, before it runs (a named constant: the refresher
+ * has no price to give yet). Three accounts is $0.12, the same as the `social` pull in
+ * `stepEstimates`. Replace it with the refresher's own estimate when the real one is built.
+ */
+export const SOCIAL_REFRESH_USD_PER_ACCOUNT = 0.04;
 
 export interface SocialRecentSettings {
   /** True only after Meta approval. The one switch. */
@@ -88,7 +96,9 @@ export interface SocialRecentDeps {
   /** Is this handle on our curated list of business accounts? */
   isCurated: (handle: string) => boolean | Promise<boolean>;
   /** Takedowns and opt-outs by handle. */
-  isOptedOut?: (handle: string) => boolean | Promise<boolean>;
+  isOptedOut: (handle: string) => boolean | Promise<boolean>;
+  /** The company breaker. The refresh books its `social` cost here before it runs. */
+  budget: BudgetPort;
   refresher?: SocialRefresher;
   queue?: VerificationQueue;
   now?: () => number;
@@ -132,7 +142,7 @@ export interface SocialFact {
 }
 
 export type SocialRecentResult =
-  | { status: 'skipped'; reason: 'not_enabled' }
+  | { status: 'skipped'; reason: 'not_enabled' | 'budget' }
   | { status: 'refused'; reason: string }
   | {
       status: 'ok';
@@ -204,6 +214,25 @@ export class SocialRecent {
     this.now = d.now ?? Date.now;
   }
 
+  /** Takedowns come first: a missing check, or one that fails, counts as opted out. */
+  private async optedOut(handle: string): Promise<boolean> {
+    if (typeof this.d.isOptedOut !== 'function') return true;
+    try {
+      return (await this.d.isOptedOut(handle)) !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Books the real spend. A ledger that fails here must not lose the answer; the reservation then stands. */
+  private async settle(hold: BudgetHold, actual: SpendLine[]): Promise<void> {
+    try {
+      await this.d.budget.settle(hold, actual);
+    } catch {
+      // The booked estimate stands.
+    }
+  }
+
   async run(input: unknown): Promise<SocialRecentResult> {
     // The switch comes first: with it off nothing is read, refreshed or written.
     let settings = SOCIAL_RECENT_DEFAULTS;
@@ -226,7 +255,7 @@ export class SocialRecent {
       if (!HANDLE.test(h)) bump('not_a_handle');
       else if (accounts.includes(h)) continue;
       else if (!(await this.d.isCurated(h))) bump('not_curated');
-      else if (await this.d.isOptedOut?.(h)) bump('opted_out');
+      else if (await this.optedOut(h)) bump('opted_out');
       else if (accounts.length >= settings.maxAccounts) bump('over_limit');
       else accounts.push(h);
     }
@@ -237,12 +266,28 @@ export class SocialRecent {
     let refreshFailed: true | undefined;
     if (this.d.refresher && req.refresh !== false) {
       const toRefresh = accounts.slice(0, settings.refreshAccounts);
+      // A paid step books its cost first. No booking, no refresh.
+      const lines: SpendLine[] = [{ service: 'social', usd: toRefresh.length * SOCIAL_REFRESH_USD_PER_ACCOUNT }];
+      let hold: BudgetHold | null = null;
+      try {
+        hold = await this.d.budget.reserve(lines);
+      } catch {
+        hold = null; // a budget we cannot reach is a budget we cannot trust
+      }
+      if (!hold) return { status: 'skipped', reason: 'budget' };
       try {
         const r = await this.d.refresher.refresh(toRefresh);
         refreshed = toRefresh.length;
         costUsd = r.costUsd;
-      } catch {
+        await this.settle(hold, [{ service: 'social', usd: r.costUsd }]);
+      } catch (e) {
         refreshFailed = true; // answer from what we already hold
+        refreshed = 0;
+        costUsd = 0;
+        // The spend must not vanish: book what the error says it cost, else what we reserved.
+        const carried = (e as { costUsd?: unknown } | null)?.costUsd;
+        const usd = typeof carried === 'number' && Number.isFinite(carried) && carried >= 0 ? carried : lines[0]!.usd;
+        await this.settle(hold, [{ service: 'social', usd }]);
       }
     }
 

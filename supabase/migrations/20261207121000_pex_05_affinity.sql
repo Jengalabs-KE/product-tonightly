@@ -13,7 +13,8 @@
 -- Settings ---------------------------------------------------------------------------------------
 -- Matching on the sensitive list is by whole words, with a plain plural: "church" matches the
 -- subcategory "church_cathedral" and the word "churches". `never_tags` are words that are never
--- learned as a taste tag, though the item they sit on may teach other things.
+-- learned as a taste tag, though the item they sit on may teach other things. A word list cannot
+-- catch everything, so a tag is also learned only from the shared vocabulary or the categories.
 insert into public.app_config (scope, key, value, is_public, note) values
   ('global', 'ranking.affinity',
    '{"enabled":false,"half_life_days":90,"full_at":3,"lift":0.3,
@@ -22,11 +23,11 @@ insert into public.app_config (scope, key, value, is_public, note) values
    'pex32. Learned affinity. OFF until the advocate has checked the consent words (decision D7).'),
   ('global', 'ranking.sensitive',
    '{"terms":{
-      "faith":["halal","kosher","jain","hindu vegetarian","no pork","pork free","church","chapel","cathedral","parish","mosque","masjid","temple","mandir","gurdwara","synagogue","shrine","monastery","convent","place of worship","worship","religious","religion","faith","gospel","christian","catholic","anglican","adventist","pentecostal","baptist","presbyterian","methodist","muslim","islamic","islam","hindu","sikh","jewish","buddhist","bahai","ministries","crusade","prayer","bible","fellowship","pastor","sunday service","quran","koran","iftar","ramadan","eid","diwali","kanisa","msikiti","ibada","injili"],
-      "health":["clinic","hospital","medical","health centre","health center","pharmacy","doctor","dentist","therapy","therapist","counselling","counseling","mental health","psychologist","psychiatrist","psychiatry","psychotherapy","physiotherapy","dialysis","hospice","family planning","abortion","rehab","rehabilitation","recovery","sobriety","sober","addiction","alcohol free","no alcohol","hiv","cancer","diabetic","diabetes","gluten free","dairy free","lactose free","nut free","sugar free","low sugar","fertility","maternity","pregnancy","disability","kliniki","hospitali"],
-      "sex":["lgbt","lgbtq","lgbtqi","lgbtqia","gay","lesbian","queer","bisexual","transgender","pride","drag","adult","adult entertainment","gentlemens club","gentlemen s club","strip club","stripper","sex","sexual","swinger","fetish","erotic","burlesque"],
-      "ethnic":["ethnic","tribal","tribe","clan","diaspora","community association","community group","cultural association","welfare association"],
-      "politics":["politics","political","election","electoral","political rally","campaign rally","manifesto","protest","activism","activist","siasa"]
+      "faith":["halal","kosher","jain","hindu vegetarian","no pork","pork free","church","chapel","cathedral","parish","mosque","masjid","temple","mandir","gurdwara","synagogue","shrine","monastery","convent","place of worship","worship","religious","religion","faith","gospel","christian","catholic","anglican","adventist","pentecostal","baptist","presbyterian","methodist","muslim","islamic","islam","hindu","sikh","jewish","buddhist","bahai","ministries","crusade","prayer","bible","fellowship","pastor","sunday service","quran","koran","iftar","ramadan","eid","diwali","kanisa","msikiti","ibada","injili","jesus","christ","kristo","yesu","mungu","holy","mass","basilica","kingdom hall","jehovah","allah","imam","sheikh","madrasa","jumuah","jumma","taraweeh","puja","pooja","satsang","kirtan","bhajan","aarti","navratri","ashram","guru nanak","vaisakhi","hanukkah","shabbat","sabbath","ismaili","bohra","jamatkhana","jamat khana","bishop","askofu","apostle","evangelist","evangelical","evangelism","revival","sermon","baptism","devotional","praise","sifa","maombi","kesha"],
+      "health":["clinic","hospital","medical","health centre","health center","pharmacy","doctor","dentist","therapy","therapist","counselling","counseling","mental health","psychologist","psychiatrist","psychiatry","psychotherapy","physiotherapy","dialysis","hospice","family planning","abortion","rehab","rehabilitation","recovery","sobriety","sober","addiction","alcohol free","no alcohol","hiv","cancer","diabetic","diabetes","gluten free","dairy free","lactose free","nut free","sugar free","low sugar","fertility","maternity","pregnancy","disability","kliniki","hospitali","chemist","vct","dispensary","zahanati","nursing home","antenatal","postnatal","ukimwi","arv","tb","hpv","depression","anxiety","autism","disabled","optician"],
+      "sex":["lgbt","lgbtq","lgbtqi","lgbtqia","gay","lesbian","queer","bisexual","transgender","pride","drag","adult","adult entertainment","gentlemens club","gentlemen s club","strip club","stripper","sex","sexual","swinger","fetish","erotic","burlesque","intersex","nonbinary","non binary","trans","bdsm","kink","lgbtiq","pansexual","asexual"],
+      "ethnic":["ethnic","tribal","tribe","clan","diaspora","community association","community group","cultural association","welfare association","kikuyu","gikuyu","agikuyu","luo","luhya","luyha","abaluhya","kalenjin","kamba","akamba","kisii","abagusii","gusii","meru","ameru","embu","maasai","masai","somali","taita","taveta","mijikenda","giriama","digo","pokomo","turkana","samburu","borana","boran","rendille","gabra","orma","oromo","kuria","teso","iteso","pokot","nandi","kipsigis","tugen","marakwet","keiyo","ogiek","sengwer","el molo","nubian","gujarati","punjabi","goan","samaj"],
+      "politics":["politics","political","election","electoral","political rally","campaign rally","manifesto","protest","activism","activist","siasa","maandamano","odm","orange democratic movement","uda","united democratic alliance","jubilee","wiper","wdm","anc","ford kenya","kanu","narc","dap k","pnu","dcp","safina","roots party","azimio","kenya kwanza","democratic party","political party","linda mwananchi","finance bill","saba saba","occupy parliament","aspirant"]
     },
     "never_tags":["vegetarian","vegan","pescatarian","wheelchair access"]}', false,
    'pex32. Affinity never learns these and personal reasons never name them. The advocate checks the first list with the consent words.')
@@ -205,6 +206,17 @@ language sql stable security definer set search_path = '' as $$
      where ranking.norm(t.term) = ranking.norm(word))
 $$;
 
+-- A word may be learned as a tag only when it is a shared tag or a category: free text that someone
+-- listing an event typed never becomes a stored target. It must also pass both lists above.
+create or replace function ranking.learnable_tag(word text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select ranking.norm(word) <> ''
+     and (exists (select 1 from public.tags t where t.status = 'shared' and ranking.norm(t.slug) = ranking.norm(word))
+          or (public.is_category(ranking.norm(word)) and ranking.norm(word) <> 'other'))
+     and not ranking.never_tag(word)
+     and not ranking.is_sensitive(array[word])
+$$;
+
 -- Every word that says what a place is: its name, category, subcategory and all its tags.
 create or replace function ranking.place_words(p uuid) returns text[]
 language sql stable security definer set search_path = '' as $$
@@ -274,7 +286,7 @@ begin
   return jsonb_build_object(
     'categories', case when cat is null or cat = 'other' then '[]'::jsonb else jsonb_build_array(cat) end,
     'tags', coalesce((select jsonb_agg(distinct ranking.norm(t)) from unnest(tags) t
-                       where ranking.norm(t) <> '' and not ranking.never_tag(t)), '[]'::jsonb),
+                       where ranking.learnable_tag(t)), '[]'::jsonb),
     'placeId', pl.id,
     'organiser', org,
     'areaId', area);
@@ -364,7 +376,7 @@ begin
            'categories', coalesce((select jsonb_agg(distinct c) from unnest(p.categories) c
                                     where public.is_category(c) and c <> 'other'), '[]'::jsonb),
            'tags', coalesce((select jsonb_agg(distinct ranking.norm(t)) from unnest(p.tags) t
-                              where ranking.norm(t) <> '' and not ranking.never_tag(t)), '[]'::jsonb),
+                              where ranking.learnable_tag(t)), '[]'::jsonb),
            'areaId', (select a.id from public.areas a
                        where ranking.norm(p.q ->> 'area') <> ''
                          and ranking.norm(p.q ->> 'area') in
@@ -412,7 +424,7 @@ begin
     from t
    where case t.kind
            when 'category' then public.is_category(t.key) and t.key <> 'other' and not ranking.is_sensitive(array[t.key])
-           when 'tag' then not ranking.is_sensitive(array[t.key]) and not ranking.never_tag(t.key)
+           when 'tag' then ranking.learnable_tag(t.key)
            when 'place' then exists (select 1 from public.places p where p.id = t.key::uuid and p.listing_status <> 'removed')
                              and not ranking.is_sensitive(ranking.place_words(t.key::uuid))
            when 'organiser' then exists (select 1 from public.events e
@@ -445,7 +457,7 @@ language sql stable security definer set search_path = '' as $$
     from s
 $$;
 
-revoke execute on function ranking.is_sensitive(text[]), ranking.never_tag(text), ranking.place_words(uuid),
+revoke execute on function ranking.is_sensitive(text[]), ranking.never_tag(text), ranking.learnable_tag(text), ranking.place_words(uuid),
   ranking.event_words(uuid), ranking.organiser_sensitive(text), ranking.affinity_item(uuid, uuid),
   ranking.affinity_inputs(uuid, timestamptz), ranking.replace_affinity(uuid, jsonb), ranking.affinity_of(uuid)
   from public, anon, authenticated, service_role;

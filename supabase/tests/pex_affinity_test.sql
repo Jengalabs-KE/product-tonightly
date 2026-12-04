@@ -56,6 +56,16 @@ select ok(ranking.is_sensitive(array[w]), format('"%s" is sensitive', w))
 select ok(not ranking.is_sensitive(array[w]), format('"%s" is not sensitive', w))
   from unnest(array['live-music', 'rooftop', 'nyama-choma', 'ethiopian', 'unisex salon', 'jazz', 'karaoke', 'Test Grill']) w;
 
+select ok(ranking.is_sensitive(array[w]), format('"%s" is sensitive', w))
+  from unnest(array['Test Jesus Fest', 'praise', 'Test Kingdom Hall', 'Test Chemist', 'VCT', 'intersex', 'trans', 'Test Luo Union',
+                    'Test ODM Youth League', 'maandamano']) w;
+select ok(not ranking.is_sensitive(array[w]), format('"%s" is not caught by a fragment', w))
+  from unnest(array['transport', 'Massive', 'Christopher', 'Louo', 'Praiseworthy', 'Udaku']) w;
+select ok(ranking.learnable_tag(w), format('"%s" may be a learned tag', w))
+  from unnest(array['live-music', 'live music', 'rooftop', 'nightlife']) w;
+select ok(not ranking.learnable_tag(w), format('"%s" is never a learned tag', w))
+  from unnest(array['praise', 'maandamano', 'jazz', 'lounge', 'halal', 'vegan', 'other', '']) w;
+
 -- Nothing is written without a yes ------------------------------------------------------------------
 select pg_temp.things('bob');
 select is(pg_temp.learned('bob'), '0/0', 'no answer is a no: nothing is written to affinity or seen history');
@@ -99,7 +109,7 @@ select is(ranking.affinity_of(pg_temp.uid('bob')) -> 'affinity', '[]'::jsonb, 'w
 -- The typed words are never read -------------------------------------------------------------------
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'ranking' and p.proname in ('affinity_inputs', 'affinity_of', 'affinity_item','replace_affinity', 'is_sensitive',
-                                                          'place_words', 'event_words', 'organiser_sensitive', 'never_tag')
+                                                          'place_words', 'event_words', 'organiser_sensitive', 'never_tag', 'learnable_tag')
               and pg_get_functiondef(p.oid) ~* 'ask_texts'), 0, 'no affinity function reads the typed words');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'ranking' and p.proname = 'affinity_inputs' and pg_get_functiondef(p.oid) ~ 'agent_runs'), 1,
@@ -107,7 +117,7 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
 
 -- The switch ----------------------------------------------------------------------------------------
 select is(ranking.affinity_inputs(pg_temp.uid('bob')), '{"state":"switch_off"}'::jsonb, 'with the switch off nothing is read, even with a yes');
-select is(ranking.replace_affinity(pg_temp.uid('bob'), '[{"kind":"tag","key":"jazz","score":1}]'), null, '...and nothing is written');
+select is(ranking.replace_affinity(pg_temp.uid('bob'), '[{"kind":"tag","key":"live music","score":1}]'), null, '...and nothing is written');
 select is(pg_temp.learned('bob'), '3/2', 'what was there is untouched');
 
 -- Data export ---------------------------------------------------------------------------------------

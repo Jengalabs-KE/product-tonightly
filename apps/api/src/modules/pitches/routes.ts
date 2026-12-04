@@ -5,6 +5,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
+import { cantRemovedIds } from "../plans/loop";
 import { queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
@@ -212,8 +213,10 @@ export const pitchHandlers: Handlers = {
     });
     // Every active pitch is listed, also one whose pitcher later said "can't make it": hiding it the
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
-    const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
-    return { pitches: rows.map((r) => toPitch(r, mine)) };
+    // A place a Can't (or the organiser's Remove) took off the list is dropped: nobody votes on a place that cannot win.
+    const [mine, gone] = await deps.db.service(user.userId, async (tx) =>
+      [await myPitchIds(tx, params.planId, user.userId), await cantRemovedIds(tx, params.planId)] as const);
+    return { pitches: rows.filter((r) => !gone.has(r.id)).map((r) => toPitch(r, mine)) };
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

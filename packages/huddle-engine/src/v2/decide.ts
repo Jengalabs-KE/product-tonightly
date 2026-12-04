@@ -114,7 +114,7 @@ export interface CantResult {
   removed: { placeId: PlaceId; reason: "limit" | "cant" }[];
   /** Member and guest Can't counts per place (counts only, never who). */
   counts: Map<PlaceId, { member: number; guest: number }>;
-  /** Member Can'ts the organiser overrode with "keep", per place. */
+  /** Member and guest Can'ts the organiser overrode with "keep", per place. */
   overridden: Map<PlaceId, number>;
   organiserNotes: string[];
 }
@@ -165,7 +165,7 @@ export function applyStep1(
     if (!n || !inList.some((o) => o.placeId === placeId)) continue;
     const choice = overrides[placeId];
     const removes = choice === "remove" || (choice !== "keep" && n.member > 0);
-    if (choice === "keep" && n.member > 0) overridden.set(placeId, n.member);
+    if (choice === "keep" && n.member + n.guest > 0) overridden.set(placeId, n.member + n.guest);
     if (!removes) continue;
     if (inList.length <= LIMITS.cantFloor) {
       const name = options.find((o) => o.placeId === placeId)?.name ?? placeId;

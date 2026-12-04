@@ -101,7 +101,7 @@ export async function addLoopPitch(
   planId: string,
   userId: string,
   body: { placeId?: string; eventId?: string; source: "search" | "feed" | "saved" | "right_now" | "link_paste"; note?: string },
-): Promise<{ id: string; allowance: { limit: number; used: number; left: number } }> {
+): Promise<{ id: string; replacedPitchId: string | null; allowance: { limit: number; used: number; left: number } }> {
   const target = body.placeId ?? body.eventId!;
   const [live] = body.placeId
     ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
@@ -130,6 +130,7 @@ export async function addLoopPitch(
   }
   const used = Math.min(max, state.poolRows.length + 1);
   if (state.poolRows.some((p) => p.targetId === target)) throw REJECTIONS.duplicate!;
+  let replacedPitchId: string | null = null;
   if (state.poolRows.length >= max) {
     const full = new ApiError(409, "pool_full", max === 1 ? "This plan has its one place already." : `The list is full (${max} places).`);
     // Only the open vote swaps (plan/12 1.5): Simple mode and the one-place shapes keep their limit.
@@ -143,6 +144,7 @@ export async function addLoopPitch(
       // it yet, so none is invented here; until then the organiser sees it when the suggester says so.
       throw new ApiError(409, "pool_full", "The list is full. Ask the organiser to make room for your place.");
     }
+    replacedPitchId = room.pitchId;
   }
   const place = state.places!.find((p) => p.id === target);
   const ins = new Set(inMemberIds(state.plan));
@@ -159,7 +161,7 @@ export async function addLoopPitch(
   if (row.mode === "open") await askLimitChecks(tx, planId);
   // What is left to add: the list's room for a host, the one suggestion for anyone else.
   const allowance = host ? { limit: max, used, left: Math.max(0, max - used) } : { limit: 1, used: 1, left: 0 };
-  return { id: created!.id, allowance };
+  return { id: created!.id, replacedPitchId, allowance };
 }
 
 export const pitchHandlers: Handlers = {
@@ -169,7 +171,7 @@ export const pitchHandlers: Handlers = {
     if (loopRow[0] && isLoop(loopRow[0])) {
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
-      return { pitch: toPitch(p!, new Set([added.id])), warning: null, replacedPitchId: null, allowance: added.allowance };
+      return { pitch: toPitch(p!, new Set([added.id])), warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
       const target = body.placeId ?? body.eventId!;

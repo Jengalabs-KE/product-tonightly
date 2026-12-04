@@ -90,7 +90,8 @@ async function swapPool(tx: Tx, planId: string): Promise<SwapCandidate[]> {
 export async function makeRoom(tx: Tx, planId: string, userId: string): Promise<SwapChoice> {
   const choice = chooseSwap(await swapPool(tx, planId), userId);
   if (choice.how === "ask_organiser") return choice;
-  await tx`update public.pitches set status = 'withdrawn', updated_at = now()
+  // 'replaced', not 'withdrawn': a swapped place was not taken back by its suggester.
+  await tx`update public.pitches set status = 'replaced', updated_at = now()
             where id = ${choice.pitchId} and plan_id = ${planId} and status = 'active'`;
   return choice;
 }

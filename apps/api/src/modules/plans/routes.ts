@@ -12,6 +12,7 @@ import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { guestAdminHandlers } from "./guests-admin";
+import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -479,6 +480,8 @@ export const planHandlers: Handlers = {
       // Changes after the lock are ignored for this Plan (docs/product/04 edge cases).
     });
     const needs = await deps.db.service(user.userId, async (tx) => {
+      // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
+      await lockPlanRow(tx, params.planId, true);
       const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
         select budget_cap_minor, currency, not_tonight, start_area_id,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
@@ -495,6 +498,8 @@ export const planHandlers: Handlers = {
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
                  not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+      // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
+      await askLimitChecks(tx, params.planId);
       return true;
     });
     void needs;

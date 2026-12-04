@@ -108,6 +108,11 @@ export const PlanLoop = z.object({
   slots: z.array(PlanSlot),
   /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
   thenNote: z.string().nullable().optional(),
+  /**
+   * Organiser only: "One limit is hiding 5 places" (plan/12 1.5). A count and a line, never who or how much.
+   * Null for everyone else, and when no one limit hides more than half the list.
+   */
+  limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
 });

@@ -5,13 +5,10 @@
  * pick" (plg3d). Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-<<<<<<< HEAD
 import { PLAN_NOTIFICATION_TYPES } from "@tonightly/contracts";
 import { isKnownType } from "../../../../services/notify/src/catalogue";
-=======
 import { seedTagged } from "../../src/modules/ask/test/helpers";
 import { readPick, signPick } from "../../src/modules/plans/tilly-pick";
->>>>>>> origin/main
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;

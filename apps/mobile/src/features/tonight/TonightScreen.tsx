@@ -40,6 +40,9 @@ export function greeting(now: Date, name: string | null): string {
   return name ? `${part}, ${name}` : part;
 }
 
+/** Matches `PAGE` in picks/TillyPicksView.tsx: the side padding the Tilly's picks shelf expects around it. */
+export const TILLY_PICKS_PAGE = 20;
+
 /** The plan card on a screen with no photo for it: tall enough for its words and the one button. */
 const PLAN_CARD_HEIGHT = 280;
 
@@ -74,6 +77,10 @@ function Tonight() {
           </ChipRow>
         </View>
         <LivePlan />
+        {/* The shelf pulls itself out by TILLY_PICKS_PAGE on both sides (it was built for a page with 20 of padding); this ScrollView has none. An empty shelf draws nothing, so the wrapper adds no height or gap. */}
+        <View style={{ paddingHorizontal: TILLY_PICKS_PAGE }}>
+          <TillyPicks />
+        </View>
         <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
         <RightNow />
         <TrendingNow compact testID="tonight-trending" />
@@ -86,29 +93,7 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />} />
       </View>
-<<<<<<< HEAD
-      <View style={{ marginTop: 16 }}>
-        <AskBar />
-      </View>
-      <View style={{ marginTop: 12, marginHorizontal: -20 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
-          {ASK_CHIPS.map((t) => <Chip key={t} variant="tilly" size="sm" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
-        </ScrollView>
-      </View>
-      <LivePlan />
-      <TillyPicks />
-      <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
-      <RightNow />
-      <TrendingNow compact testID="tonight-trending" />
-      <FeedRow link={{ feed: "new_this_week" }} testID="tonight-new" />
-      <View style={{ marginTop: 28 }}>
-        <SegmentedControl label="Your feed" value={tab} onChange={(v) => setTab(v as "for_you" | "seen")} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
-      </View>
-      {tab === "for_you" ? <ForYou /> : <Seen />}
-    </ScrollView>
-=======
     </View>
->>>>>>> 69504b0edfff6a0436e87cb09d3d997f684c65f6
   );
 }
 

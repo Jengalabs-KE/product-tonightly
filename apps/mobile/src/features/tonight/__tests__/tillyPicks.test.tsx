@@ -530,6 +530,16 @@ describe("how it is built", () => {
     expect(src.indexOf("<TillyPicks />")).toBeLessThan(src.indexOf('testID="tonight-events"'));
   });
 
+  it("Today pads the shelf by the same amount the shelf pulls itself out", () => {
+    const screenSrc = readFileSync(join(process.cwd(), "src/features/tonight/TonightScreen.tsx"), "utf8");
+    const viewSrc = readFileSync(join(process.cwd(), "src/features/tonight/picks/TillyPicksView.tsx"), "utf8");
+    const page = Number(viewSrc.match(/const PAGE = (\d+);/)?.[1]);
+    const pad = Number(screenSrc.match(/export const TILLY_PICKS_PAGE = (\d+);/)?.[1]);
+    expect(viewSrc).toMatch(/marginHorizontal: -PAGE/);
+    expect(pad).toBe(page);
+    expect(screenSrc).toMatch(/<View style=\{\{ paddingHorizontal: TILLY_PICKS_PAGE \}\}>\s*<TillyPicks \/>\s*<\/View>/);
+  });
+
   it("the fixture holds no real person, phone number or venue contact", () => {
     // The photo addresses are the kit's own sample photos; everything else is made-up words.
     const text = JSON.stringify(FIXTURE_CARDS.map((c) => ({ ...c, photo: null })));

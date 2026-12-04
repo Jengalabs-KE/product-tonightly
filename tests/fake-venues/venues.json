@@ -143,16 +143,6 @@
           "at": 60,
           "organiser": "size_note",
           "partySize": 7
-        },
-        {
-          "at": 66,
-          "venue": {
-            "text": "Sawa, watu saba ni sawa.",
-            "expect": {
-              "answer": "YES",
-              "confidence": 0.92
-            }
-          }
         }
       ],
       "outcome": "confirmed",
@@ -188,16 +178,6 @@
           "at": 60,
           "organiser": "size_note",
           "partySize": 8
-        },
-        {
-          "at": 63,
-          "venue": {
-            "text": "Hapana msee, hatuwezi watu wanane.",
-            "expect": {
-              "answer": "NO",
-              "confidence": 0.9
-            }
-          }
         }
       ],
       "outcome": "confirmed",

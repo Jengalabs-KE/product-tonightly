@@ -30,7 +30,7 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 - **Every `send` carries an approval ID** and says which approval action covers it (`coveredBy`). A new tap covers the
   request, a counter-offer acceptance, a change, a cancel, running late and an organiser's own answer. The request's own
   tap covers the messages 8.5 and 8.6 put "inside the approved request": the one follow-up, the one-word confirmation,
-  answers from the approved details, a size change of 1 or 2, and the closing or release notes. `next` throws if a send
+  answers from the approved details, and the closing or release notes. A head count change of 1 is never sent. `next` throws if a send
   ever lacks an approval, and a test walks 400 random runs to check it.
 - **A "covered" send goes through the gate without a new tap (rule for part 2).** The request's approval is spent when
   the request is sent (`useApproval` marks it used once). A covered send (`coveredBy: 'booking_send'` with a
@@ -46,12 +46,13 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 - **Waiting always has a reply timer.** Every entry into `waiting` (a venue question answered, the organiser's answer,
   the desk handing back) starts a fresh 45-minute window, capped by the hard stop, that ends in `no_reply` with options.
 - **Size changes are measured from the size the organiser last tapped** (`tappedPartySize`), so +1 repeated cannot pass
-  the limit of 2 without a tap.
-- **After confirmation, a venue reply answers one open message (fix2).** A change, a size note or a running-late note
+  the limit of 1 without a tap (plan/03 8.6, plan/12 1.4): a change of 1 is recorded and never sent; 2 or more is a
+  draft for one tap (`change_needs_tap`). Nothing is sent without a tap for a head count.
+- **After confirmation, a venue reply answers one open message (fix2).** A change or a running-late note
   opens an ask (`openAsk`: kind, key, and the confirmed and tapped sizes before it). The venue's next reply answers it
   and closes it; so does the 45-minute `ask_window` timer, or the message failing for good. Only one ask is open at a
   time: a second change is refused (`change_already_open`), running late is refused with call-yourself, and a size
-  note waits (`ask_open`); size notes stack. A no to a size note or change puts both sizes back; a no to running late
+  change waits (`ask_open`). A no to a change puts both sizes back; a no to running late
   goes to the organiser and the desk; the table stands. An unanswered change is never applied by a later reply. With
   nothing open, only a button no or a no at 0.90 or more cancels the table; a less sure no goes to the desk.
 - **The venue's latest word replaces the open offer (fix2).** A second OTHER_TIME in `counter_offered` replaces the
@@ -155,7 +156,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T46 | `confirmed` | `cancel` | `cancelled_by_user` | organiser's cancel tap matches: the cancel message is sent | 8.6: "A tap, then a cancel message. cancelled_by_user." |
 | T47 | `confirmed` | `venue_cancelled` | `cancelled_by_venue` | the venue cancels (by call, noted by the desk) | 8.6: "The venue cancels" |
 | T48 | `confirmed` | `venue_reports_no_show` | `no_show` | after the booked time, the venue reports a no-show | 8.6: "unless the venue reported a no-show" |
-| T49 | `confirmed` | `party_size_changed` | `confirmed` | size changes by 1 or 2 from the last tapped size: told inside the approved booking and opened as an ask (a venue no puts the size back); more: a draft for the tap; a size outside 1 to 40 is refused | 8.6 party size rows |
+| T49 | `confirmed` | `party_size_changed` | `confirmed` | size changes by 1 from the last tapped size: recorded, never sent, no ask opens (the venue is told on arrival); by 2 or more: a draft for one tap (`change_needs_tap`); a size outside 1 to 40 is refused | 8.6: "Head count changes by 1: Never sent. The venue is told on arrival." "by 2 or more ... A draft for one tap" |
 | T50 | `confirmed` | `change` | `confirmed` | organiser's change tap matches and no other ask is open (else `change_already_open`): the change request is sent and opened as an ask; applied only on the venue's yes to it | 8.6: "Party size changes by more than 2, or the time changes: A draft for the organiser's tap." |
 | T51 | `confirmed` | `running_late` | `confirmed` | organiser's running-late tap matches and no other ask is open: the venue is told; a venue no goes to the organiser and the desk, the table stands | 8.6: "Running late over 15 minutes: A draft for the organiser's tap." |
 | T58 | `confirmed` | `timer_fired` | `confirmed` | the ask window (45 minutes) ends with no answer: an unanswered change is not applied and the tapped size goes back | 8.6 change: a draft for the organiser's tap; applied only on the venue's yes |
@@ -206,7 +207,7 @@ fire for a timer that is not live, or not yet due, is `ignored` (8.3: "If the st
 | `counter_expiry` | `counter_expiry` | yes | 15 to 60 min after the counter-offer | tell the venue the guest could not confirm in time; state no_reply | 8.3 counter-offer hold: 15 minutes (or the venue's stated hold if longer, to a maximum of 60). |
 | `clarify` | `booking_clarify` | **no: needs a migration** | 10 min after the clarifying question | human_review in desk hours; otherwise show the organiser the venue's words | 8.3 clarify: 10 minutes for the venue to answer a one-word confirmation. |
 | `not_delivered` | `booking_not_delivered` | **no: needs a migration** | 5 min after sent | keep other timers; show "They may be offline" and the call option early | 8.3 not delivered: no delivered status 5 minutes after sent. |
-| `ask_window` | `booking_ask_window` | **no: needs a migration** | 45 min after a change, size note or running-late note is sent | close the open ask; an unanswered change is not applied (the organiser is told, call yourself) | 8.6 change, size note and running late: the venue's next reply answers the open message; T2 length (45 minutes) for it to answer. |
+| `ask_window` | `booking_ask_window` | **no: needs a migration** | 45 min after a change or running-late note is sent | close the open ask; an unanswered change is not applied (the organiser is told, call yourself) | 8.6 change and running late: the venue's next reply answers the open message; T2 length (45 minutes) for it to answer. |
 | `complete` | `booking_complete` | yes | booked time plus 3 hours | state completed | 8.6: 3 hours after the booked time, completed, unless the venue reported a no-show. |
 
 | `self_check` | `booking_selfcheck` | yes | 45 min after the tap; then 2 hours after the first, or 3 hours before the table if sooner | push "Did they say yes?" with Call them; the state stays handed_off | 8.3 self-route check (K12): 45 minutes after the tap; a second and last one later. None inside 2 hours of the table. No timer moves a handed_off booking back. |
@@ -215,7 +216,7 @@ fire for a timer that is not live, or not yet due, is `ignored` (8.3: "If the st
 ### Numbers (8.4 to 8.6)
 
 All in `LIMITS` in `state-machine.ts`: retries after 10 s, 60 s and 5 min; at most 6 messages a booking (a seventh goes
-to the desk); YES needs confidence 0.90; 2 rounds of answers alone; size changes of 1 or 2 inside the booking; K12 at
+to the desk); YES needs confidence 0.90; 2 rounds of answers alone; a head count change of 1 never sent (`unsentSizeChange`); K12 at
 45 minutes; a hold confirmed without a tap only with 2 people in;
 completed 3 hours after the table; free-form only inside 24 hours of the venue's last reply.
 
@@ -242,8 +243,23 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
    the 09:00 send goes out under that recorded approval, after `checkContext` re-checks pauses and opt-in with fresh facts.
 9. **Clarify outside desk hours** shows the organiser the venue's words and keeps `clarifying`; the organiser can then
    report "they said yes" (`user_reported`), call, or re-plan.
-10. **A size change of 1 or 2** is sent under the request's tap (8.6: "inside the approved booking").
-11. **The hold and the self routes** are in the table since 3 Dec (rows T61 to T81); the next section says how.
+10. **A head count change of 1 is never sent; 2 or more is a draft for one tap** (plan/03 8.6: "Never sent. The venue is
+    told on arrival"; plan/12 1.4). It replaces the earlier rule, which the plan no longer has. A change of 1 is recorded on the confirmed table, and `tappedPartySize` does not move, so 1 and then 1
+    more counts as 2. No head count message goes out without a tap.
+11. **Later messages obey the clock (fix2a; plan/03 8.6, plan/12 2.5 and K6).** A cancel, a change and a running-late
+    note are sent only from 09:00 to before 21:00 local (`cfg.sendFromHour`, `sendToHour`), and in the pilot only inside
+    desk hours too (`sendOnlyInDeskHours`, K24: Thursday to Sunday, 10:00 to 21:00). The check is in `send()`, using the
+    `cfg` given to `next`. Outside it nothing is sent: the organiser gets the self route (`offer_self_route`), the
+    refusal is logged (`outside_send_hours`), a cancel keeps `venueNotTold` and gives the `venue_not_told` notice (as the
+    24-hour branch does), and a change that is refused opens no ask and does not move `tappedPartySize`. The venue's
+    "open now" never widens it. **The one follow-up is dropped, not held:** if the reply timer fires outside the hours
+    (a request sent at 20:50), the follow-up is spent, nothing is sent and the reply timers go on to `no_reply`. This is
+    the simpler safe choice; a held follow-up would need a new timer kind and a database migration.
+    **Question for the plan owner:** K6 also says "not inside 2 hours of the table time". It is not applied to these
+    later messages, because a running-late note is always near the table time and 8.6 says "the venue is told". Is that
+    the right reading? The standing hold confirm, hold release and K14 cancel are unchanged and have no clock check
+    here (see "Left for G8 and G4").
+12. **The hold and the self routes** are in the table since 3 Dec (rows T61 to T81); the next section says how.
 
 ## The hold and the self routes (added 3 Dec, after G0 put them in `plan/03` 8.2)
 
@@ -354,7 +370,7 @@ One database transaction per event, with `update bookings ... where state_versio
 1. `bookings` row (state, version, counters).
 2. `booking_events`: one row for a `moved` outcome (`from_state`, `to_state`, `cause`, IDs only in `detail`), and
    one row for a `stayed` outcome too (same `from_state` and `to_state`, the event type in `detail`), so steps that
-   change facts but not the state ("I've paid", the accept tap, a venue yes to a change, a size note, STOP on a
+   change facts but not the state ("I've paid", the accept tap, a venue yes to a change, a recorded size change, STOP on a
    confirmed table) leave a trail (8.7, r2 finding 10).
 3. `booking_messages`: one row per `send` (outbound, `dedupe_key` = the action's `key`), and the inbound row
    (`wa_message_id`, `parsed_answer`, `parse_confidence`) for a reply.

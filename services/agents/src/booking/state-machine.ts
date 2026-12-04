@@ -184,9 +184,9 @@ export const LIMITS = {
   confirmConfidence: 0.9,
   /** NEEDS_INFO (8.5): at most 2 rounds answered alone. */
   maxInfoRounds: 2,
-  /** 8.6: party size changes by 1 or 2 are told to the venue inside the approved booking. */
-  smallSizeChange: 2,
-  /** 8.6: how long a change, size note or running-late note waits for the venue's answer (T2 length). */
+  /** 8.6: a head count change of 1 from the tapped size is never sent (the venue is told on arrival); 2 or more needs a tap. */
+  unsentSizeChange: 1,
+  /** 8.6: how long a change or running-late note waits for the venue's answer (T2 length). */
   askWindowMin: 45,
   /** bookings.party_size check in the database. */
   minPartySize: 1,
@@ -327,8 +327,8 @@ export const TIMERS: Record<TimerKind, TimerSpec> = {
   ask_window: {
     jobKind: 'booking_ask_window',
     inDbToday: false,
-    plan: '8.6 change, size note and running late: the venue\'s next reply answers the open message; T2 length (45 minutes) for it to answer.',
-    delay: '45 min after the change, size note or running-late note is sent',
+    plan: '8.6 change and running late: the venue\'s next reply answers the open message; T2 length (45 minutes) for it to answer.',
+    delay: '45 min after the change or running-late note is sent',
     fires: 'close the open ask; an unanswered change is not applied (the organiser is told, call yourself)',
     liveIn: ['confirmed'],
   },
@@ -428,7 +428,7 @@ export interface HoldFacts {
  * when the venue says no or the message fails for good.
  */
 export interface OpenAsk {
-  kind: 'change' | 'size_note' | 'running_late';
+  kind: 'change' | 'running_late';
   key: string;
   slot: string;
   partySize: number;
@@ -469,7 +469,7 @@ export interface Booking {
   counter: { slot: string; partySize: number; holdMinutes: number; expiresAt: string; acceptKey: string | null } | null;
   /** The venue's latest deposit ask. `amountMinor` is null when the reader found no amount. */
   deposit: { amountMinor: number | null; currency: string; paidByUser: boolean } | null;
-  /** The open change, size note or running-late note after confirmation (8.6). */
+  /** The open change or running-late note after confirmation (8.6). */
   openAsk: OpenAsk | null;
   confirmed: { slot: string; partySize: number; by: ConfirmedBy; at: string } | null;
   timers: TimerRow[];
@@ -699,7 +699,6 @@ export type SendStep =
   | 'counter_decline'
   | 'counter_release'
   | 'closing'
-  | 'size_change_small'
   | 'change'
   | 'cancel'
   | 'running_late'
@@ -731,7 +730,6 @@ export type Notice =
   | 'reply_noted'
   | 'venue_not_told'
   | 'change_unanswered'
-  | 'size_note_refused'
   | 'late_refused'
   | 'late_unanswered'
   | 'ask_open'
@@ -841,7 +839,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T31', from: ANSWERABLE, on: 'venue_reply', to: 'deposit_info', when: 'DEPOSIT: the venue asks for money', plan: '8.5 DEPOSIT: "deposit_info"' },
   { id: 'T32', from: NON_TERMINAL.filter((s) => s !== 'draft' && s !== 'handed_off' && s !== 'confirmed'), on: 'venue_reply', to: 'venue_opted_out', when: 'STOP, in English or Swahili', plan: '8.5 STOP: "venue_opted_out at once. Opt-out recorded. No further messages. Ops told."' },
   { id: 'T33', from: ['approved', 'sending', 'send_failed', 'confirmed', 'counter_offered', 'deposit_info', 'human_review', 'no_reply', ...TERMINAL_STATES], on: 'venue_reply', to: 'same', when: 'a reply that does not move the state: noted and shown (by message ID) to the organiser or the desk; a STOP after the end is still recorded', plan: '8.5 and 8.7; plan/03 section 4 layer 4: "Its words are shown to the organiser as a quote"' },
-  { id: 'T35', from: ['confirmed'], on: 'venue_reply', to: 'cancelled_by_venue', when: 'NO after confirmation with no change, size note or running-late note open, by button or at confidence 0.90 or more: the venue cancels. A no to an open ask answers that ask; a less sure no is noted and goes to the desk', plan: '8.6: "The venue cancels: cancelled_by_venue. Re-plan starts at once; the organiser is told first."' },
+  { id: 'T35', from: ['confirmed'], on: 'venue_reply', to: 'cancelled_by_venue', when: 'NO after confirmation with no change or running-late note open, by button or at confidence 0.90 or more: the venue cancels. A no to an open ask answers that ask; a less sure no is noted and goes to the desk', plan: '8.6: "The venue cancels: cancelled_by_venue. Re-plan starts at once; the organiser is told first."' },
   // organiser and desk
   { id: 'T36', from: ['counter_offered'], on: 'accept_counter', to: 'counter_offered', when: 'organiser\'s tap matches the offered time: the acceptance is sent', plan: '8.5 OTHER_TIME: "Always the organiser\'s tap. On accept: send the acceptance"' },
   { id: 'T37', from: ['counter_offered'], on: 'decline_counter', to: 'declined', when: 'organiser says no to the other time', plan: '8.2 declined: "Re-plan"' },
@@ -857,7 +855,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T46', from: ['confirmed'], on: 'cancel', to: 'cancelled_by_user', when: 'organiser\'s cancel tap matches: the cancel message is sent', plan: '8.6: "A tap, then a cancel message. cancelled_by_user."' },
   { id: 'T47', from: ['confirmed'], on: 'venue_cancelled', to: 'cancelled_by_venue', when: 'the venue cancels (by call, noted by the desk)', plan: '8.6: "The venue cancels"' },
   { id: 'T48', from: ['confirmed'], on: 'venue_reports_no_show', to: 'no_show', when: 'after the booked time, the venue reports a no-show', plan: '8.6: "unless the venue reported a no-show"' },
-  { id: 'T49', from: ['confirmed'], on: 'party_size_changed', to: 'confirmed', when: 'size changes by 1 or 2 from the last tapped size: told inside the approved booking and opened as an ask (a venue no puts the size back); more: a draft for the tap; size outside 1 to 40 refused', plan: '8.6 party size rows' },
+  { id: 'T49', from: ['confirmed'], on: 'party_size_changed', to: 'confirmed', when: 'size changes by 1 from the last tapped size: recorded, never sent, no ask opens (the venue is told on arrival); by 2 or more: a draft for one tap (change_needs_tap); size outside 1 to 40 refused', plan: '8.6: "Head count changes by 1: Never sent. The venue is told on arrival." "by 2 or more ... A draft for one tap"' },
   { id: 'T50', from: ['confirmed'], on: 'change', to: 'confirmed', when: 'organiser\'s change tap matches and no other ask is open: the change request is sent and opened as an ask; applied only on the venue\'s yes to it', plan: '8.6: "Party size changes by more than 2, or the time changes: A draft for the organiser\'s tap."' },
   { id: 'T51', from: ['confirmed'], on: 'running_late', to: 'confirmed', when: 'organiser\'s running-late tap matches and no other ask is open: the venue is told; a no from the venue goes to the organiser and the desk, the table stands', plan: '8.6: "Running late over 15 minutes: A draft for the organiser\'s tap."' },
   { id: 'T58', from: ['confirmed'], on: 'timer_fired', to: 'confirmed', when: 'the ask window (45 minutes) ends with no answer: an unanswered change is not applied and the tapped size goes back', plan: '8.6 change: a draft for the organiser\'s tap; applied only on the venue\'s yes' },
@@ -992,6 +990,16 @@ class Step {
     this.actions.push({ type: 'notify_organiser', notice, options, ...extra });
   }
 
+  /**
+   * K6 for a message after the request: 09:00 to 21:00 local, and in the pilot inside desk hours too (K24). The venue's
+   * "open now" never widens it. Not K6's "2 hours before the table": these notes are near the table time by nature.
+   */
+  inSendHours(): boolean {
+    const p = localParts(this.now, this.b.utcOffsetMinutes);
+    if (p.hour < this.cfg.sendFromHour || p.hour >= this.cfg.sendToHour) return false;
+    return !this.cfg.sendOnlyInDeskHours || inDeskHours(this.now, this.b.utcOffsetMinutes, this.cfg.deskHours);
+  }
+
   windowOpen(): boolean {
     return !!this.b.lastVenueReplyAt && this.now.getTime() - new Date(this.b.lastVenueReplyAt).getTime() < LIMITS.freeformWindowMs;
   }
@@ -1013,6 +1021,13 @@ class Step {
     if (this.b.venueOptedOut) {
       this.actions.push({ type: 'offer_self_route', routes: ['call_self'], reason: `venue said stop: ${step} not sent` });
       this.actions.push({ type: 'log_refusal', reason: `venue_opted_out: ${step} not sent`, approvalId });
+      return null;
+    }
+    // 8.6 and plan/12 2.5: a later cancel, change or running-late note goes only inside the sending hours (K6, and the
+    // desk's hours in the pilot). Outside them nothing is sent and the organiser gets the self route (the card says so).
+    if ((step === 'cancel' || step === 'change' || step === 'running_late') && !this.inSendHours()) {
+      this.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `outside sending hours: ${step} not sent, the venue has not been told` });
+      this.actions.push({ type: 'log_refusal', reason: `outside_send_hours: ${step} not sent`, approvalId });
       return null;
     }
     // Outside the 24-hour window a closing note or a cancel goes as the approved "no longer needs the table" template.
@@ -1106,7 +1121,7 @@ class Step {
     else this.notify('venue_not_told', ['call_yourself', 'message_yourself']);
   }
 
-  /** Open an ask after confirmation. Size notes stack: the sizes to put back stay those before the first open one. */
+  /** Open an ask after confirmation. The sizes to put back stay those before the first open one. */
   openAsk(kind: OpenAsk['kind'], key: string, slot: string, partySize: number): void {
     const prev = this.b.openAsk;
     this.cancel(['ask_window']);
@@ -1362,15 +1377,12 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
       // 8.6: measured from the size the organiser last tapped, so guests joining one at a time cannot walk past the limit.
       const delta = Math.abs(ev.partySize - b.tappedPartySize);
       const s = new Step(b, now, cfg);
-      if (b.openAsk && b.openAsk.kind !== 'size_note') {
-        // A change or running-late note is waiting for the venue: a size note now would make its answer ambiguous.
+      if (b.openAsk) {
+        // A change or running-late note is waiting for the venue: a size change now would make its answer ambiguous.
         s.notify('ask_open', ['call_yourself']);
-      } else if (delta <= LIMITS.smallSizeChange && b.approvalId) {
-        const key = s.send('size_change_small', b.approvalId, requestCover(b));
-        if (key) {
-          s.openAsk('size_note', key, c.slot, ev.partySize);
-          s.b.confirmed = { ...c, partySize: ev.partySize };
-        }
+      } else if (delta <= LIMITS.unsentSizeChange) {
+        // Never sent: recorded only. `tappedPartySize` stays, so 1 and then 1 more counts as 2.
+        s.b.confirmed = { ...c, partySize: ev.partySize };
       } else {
         s.notify('change_needs_tap', ['accept']);
       }
@@ -1607,7 +1619,7 @@ function onLaterSendFailed(b: Booking, key: string, now: Date, cfg: BookingRules
 function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean): void {
   const p = s.b.pendingSends.find((x) => x.action.key === key);
   s.dropSend(key);
-  // A change or size note that never reached the venue changes nothing: the sizes go back and the ask closes.
+  // A change that never reached the venue changes nothing: the sizes go back and the ask closes.
   if (s.b.openAsk?.key === key) s.closeAsk(true);
   // An acceptance that never reached the venue: the offer is open again (a new tap works), its hold restarts, the desk is told.
   const c = s.b.counter;
@@ -1725,6 +1737,11 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
     case 'reply_window': {
       if (b.followUpSent) return ignore(b, 'one follow-up only');
       s.b.followUpSent = true;
+      if (!s.inSendHours()) {
+        // Dropped, not held: the one follow-up is spent, the organiser is not told, the reply timers go on (DESIGN: choice 11).
+        s.actions.push({ type: 'log_refusal', reason: 'outside_send_hours: followup dropped', approvalId: b.approvalId });
+        return result(s, b, b.state, 'stayed');
+      }
       s.send('followup', b.approvalId, requestCover(b));
       s.notify('followed_up');
       return result(s, b, 'followed_up');
@@ -2000,7 +2017,7 @@ function readAmount(r: VenueReply): number | null {
 }
 
 /**
- * A venue reply after confirmation (8.6). With a change, size note or running-late note open, the reply answers that
+ * A venue reply after confirmation (8.6). With a change or running-late note open, the reply answers that
  * message and nothing else. With nothing open, only a clear no (a button, or 0.90 or more) cancels the table.
  */
 function onReplyConfirmed(s: Step, b: Booking, r: VenueReply, answer: VenueAnswer, quote: { quoteMessageId: string }): StepResult {
@@ -2011,10 +2028,10 @@ function onReplyConfirmed(s: Step, b: Booking, r: VenueReply, answer: VenueAnswe
         s.notify('late_refused', ['call_yourself'], quote);
         s.actions.push({ type: 'hand_to_desk', reason: 'the venue said no to the running-late note' });
       } else {
-        // Change or size note refused: the table stands as it was before it.
+        // Change refused: the table stands as it was before it.
         s.b.confirmed = { ...s.b.confirmed!, partySize: a.prevSize };
         s.b.tappedPartySize = a.prevTapped;
-        s.notify(a.kind === 'change' ? 'change_answered' : 'size_note_refused', ['reply', 'call_yourself'], quote);
+        s.notify('change_answered', ['reply', 'call_yourself'], quote);
       }
       return result(s, b, 'confirmed');
     }

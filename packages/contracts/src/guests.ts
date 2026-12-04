@@ -114,12 +114,11 @@ export type PlanGuest = z.infer<typeof PlanGuest>;
 export const PlanGuestList = z.strictObject({ guests: z.array(PlanGuest) });
 export const PlanLinkResult = z.strictObject({ linkCode: z.string() });
 /**
- * The reset's optional body. No body means `{}`. On a decided plan with light guests who are in,
- * a reset without `confirm: true` is refused (409 conflict) and changes nothing. The route table
- * has no body schema for it, because a call with no body must keep working; the handler reads
- * the body and checks it with this schema.
+ * The reset's optional query. No query means `{}`. On a decided plan with light guests who are in,
+ * a reset without `confirm=true` is refused (409 conflict) and changes nothing. It is a query, not
+ * a body, so a call with nothing keeps working and the typed client can send `?confirm=true`.
  */
-export const ResetPlanLinkBody = z.strictObject({ confirm: z.boolean().optional() });
+export const ResetPlanLinkQuery = z.strictObject({ confirm: z.enum(["true"]).optional() });
 
 const r = <const T extends RouteDef>(def: T): T => def;
 
@@ -154,5 +153,5 @@ export const guestAdminRoutes = {
   removeGuest: r({ method: "DELETE", path: "/plans/:planId/guests/:guestId", access: "user", limit: "write",
     params: PlanGuestParams, response: PlanGuestList, status: 200, summary: "Remove a guest and their votes (organiser)." }),
   resetPlanLink: r({ method: "POST", path: "/plans/:planId/link/reset", access: "user", limit: "write", params: PlanGuestsParams,
-    response: PlanLinkResult, status: 200, summary: "A new plan link; the old one stops working (organiser). Optional body { confirm: true }, needed on a decided plan with guests in." }),
+    query: ResetPlanLinkQuery, response: PlanLinkResult, status: 200, summary: "A new plan link; the old one stops working (organiser). Optional query confirm=true, needed on a decided plan with guests in." }),
 } as const;

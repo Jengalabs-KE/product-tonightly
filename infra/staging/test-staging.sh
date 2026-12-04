@@ -36,6 +36,36 @@ check r2-1 "web image keeps the brand v2 tokens" "$HERE/web.Dockerfile.dockerign
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..." --filter "@tonightly/ranking..."'
 check r2-1 "api image installs ranking (imported by path)" "$HERE/api.Dockerfile" '--filter "@tonightly/api..." --filter "@tonightly/ranking..."'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
+
+# ---- Behaviour checks with a stand-in docker (never the real one; no Docker daemon needed) ----
+DEPLOY_SH=${DEPLOY_SH:-$HERE/deploy.sh}
+SB=$(mktemp -d)
+trap 'rm -rf "$SB"' EXIT
+mkdir -p "$SB/bin"
+cp "$HERE/test-fake-docker.sh" "$SB/bin/docker"; chmod +x "$SB/bin/docker"
+# Made-up values only.
+printf 'DATABASE_URL=postgresql://made:up@db.invalid/x\nSUPABASE_JWT_SECRET=%s\nAPI_HASH_KEY=%s\n' \
+  "$(printf 'a%.0s' {1..40})" "$(printf 'b%.0s' {1..40})" > "$SB/env"
+# fake_run <deploy args...>: runs deploy.sh against the stand-in; sets OUT and RC. FAKE_* variables pass through.
+fake_run() {
+  OUT=$(PATH="$SB/bin:$PATH" STAGING_ENV_FILE="$SB/env" STAGING_BACKUPS_DIR="$SB/backups" FAKE_DIR="$SB/fake" \
+    bash "$DEPLOY_SH" "$@" </dev/null 2>&1); RC=$?
+}
+fake_reset() { rm -rf "$SB/fake" "$SB/backups"; mkdir -p "$SB/fake/images" "$SB/backups"; }
+fake_img() { echo "$2" > "$SB/fake/images/$1"; } # fake_img plansy-staging-api@current OLD
+fake_calls() { cat "$SB/fake/calls.log" 2>/dev/null; }
+expect() { # expect <finding> <description> <condition: 0 = true>
+  if [ "$3" = 0 ]; then echo "ok   [$1] $2"; else echo "FAIL [$1] $2"; fail=1; fi
+}
+[ "$(PATH="$SB/bin:$PATH" command -v docker)" = "$SB/bin/docker" ] && echo "ok   stand-in docker is first on PATH" || { echo "FAIL stand-in docker not first"; fail=1; }
+
+# F5: the stack check stops an apply when the database is down or the network is not on 127.0.0.1.
+fake_reset; FAKE_DB_STATE=exited fake_run deploy --apply
+[ "$RC" -ne 0 ] && grep -q "not 'running'" <<<"$OUT" && ! fake_calls | grep -q ' build'; expect F5 "stopped database container stops the deploy before any build" $?
+fake_reset; FAKE_NET_BIND=0.0.0.0 fake_run deploy --apply
+[ "$RC" -ne 0 ] && grep -q "not 127.0.0.1" <<<"$OUT" && ! fake_calls | grep -q ' build'; expect F5 "network not on 127.0.0.1 stops the deploy before any build" $?
+fake_reset; fake_run deploy --apply
+[ "$RC" -eq 0 ] && grep -q "Done: deploy" <<<"$OUT"; expect F5 "healthy stack lets a deploy finish" $?
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then
   for app in api web; do

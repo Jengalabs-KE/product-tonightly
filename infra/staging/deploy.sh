@@ -23,7 +23,7 @@ DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
 # vault) belong to other roles, so a restore as postgres would stop on "must be owner".
 APP_SCHEMAS=(public private pseudo ranking wh_export staging_ops)
 SCHEMA_ARGS=(); for s in "${APP_SCHEMAS[@]}"; do SCHEMA_ARGS+=(-n "$s"); done
-BACKUPS="$HERE/backups"
+BACKUPS="${STAGING_BACKUPS_DIR:-$HERE/backups}"
 KEEP_BACKUPS=${KEEP_BACKUPS:-7}
 
 CMD=plan; APPLY=0; RESTORE_DB=0
@@ -89,8 +89,17 @@ psql_owner() { docker exec -i "$DB_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U p
 
 ensure_stack() {
   step "Check the server's Supabase stack is up and bound to 127.0.0.1"
-  run docker inspect "$DB_CONTAINER" --format '{{.State.Status}}'
-  run docker network inspect supabase_network_tonightly --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
+  local state bind
+  printf '    $ docker inspect %s --format {{.State.Status}}   (must say: running)\n' "$DB_CONTAINER"
+  printf '    $ docker network inspect supabase_network_tonightly --format <host_binding_ipv4>   (must say: 127.0.0.1)\n'
+  if [ "$APPLY" = 1 ]; then
+    state=$(docker inspect "$DB_CONTAINER" --format '{{.State.Status}}' 2>&1) || die "cannot inspect $DB_CONTAINER: $state"
+    [ "$state" = running ] || die "$DB_CONTAINER is '$state', not 'running'. Start the Supabase stack first. Nothing was changed."
+    bind=$(docker network inspect supabase_network_tonightly --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}' 2>&1) \
+      || die "cannot inspect network supabase_network_tonightly: $bind"
+    [ "$bind" = 127.0.0.1 ] || die "network supabase_network_tonightly is bound to '${bind:-nothing}', not 127.0.0.1. Staging must not be reachable from outside. Nothing was changed."
+    echo "    $DB_CONTAINER is running; the network is bound to 127.0.0.1."
+  else printf '    (dry run: not run)\n'; fi
 }
 
 backup() {

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { safeHref, type ExploreReason } from "../explore/model";
 import { Button, Text } from "./base";
 import { Chip, ChipRow, ErrorState, OfflineBar, Switch } from "./controls";
@@ -188,25 +188,38 @@ export type GoodForWhySheetProps = {
   state?: SheetState;
   onRetry?: () => void;
   offlineAt?: string;
-  /** "Not right". Called once; after it the button is greyed. Left out: no button. */
+  /** "Not right". Called once per tap that is allowed. Left out: no button. */
   onNotRight?: () => void;
-  /** This person has already said "Not right" for this tag here: the button is greyed. */
+  /**
+   * Where the report is, owned by the app: "idle" (not sent), "sending" (button greyed), "sent" ("Thanks. We'll check
+   * this."), "failed" (the button works again and the sheet says "Couldn't send. Try again."). Left out: the sheet
+   * counts the first tap as sent (older screens), unless `reported` is set.
+   */
+  reportState?: "idle" | "sending" | "sent" | "failed";
+  /** This person has already said "Not right" for this tag here. Same as `reportState="sent"`. */
   reported?: boolean;
   inline?: boolean;
 };
 
 /** "Why good for big groups?": one line per kind of proof with its links, and the one button "Not right". */
-export function GoodForWhySheet({ open, onClose, tag, level, lines, state = "ready", onRetry, offlineAt, onNotRight, reported, inline }: GoodForWhySheetProps) {
-  // "Not right" goes once per tag: the ref stops a second tap before the screen has drawn again.
-  const sent = useRef<string | null>(null);
-  const [sentTag, setSentTag] = useState<string | null>(null);
+export function GoodForWhySheet({ open, onClose, tag, level, lines, state = "ready", onRetry, offlineAt, onNotRight, reportState, reported, inline }: GoodForWhySheetProps) {
+  // A second tap before the screen has drawn again is ignored. With reportState the app clears the guard (idle or failed).
+  const guard = useRef(false);
+  const [localSent, setLocalSent] = useState<string | null>(null);
+  useEffect(() => {
+    if (reportState === "idle" || reportState === "failed") guard.current = false;
+  }, [reportState]);
   const name = goodForLabel(tag);
   if (!name) return null;
-  const done = !!reported || sentTag === tag;
+  const controlled = reportState !== undefined;
+  const sentNow = controlled ? reportState === "sent" : !!reported || localSent === tag;
+  const sendingNow = reportState === "sending";
+  const failed = reportState === "failed";
+  const done = sentNow || sendingNow;
   const tap = () => {
-    if (sent.current === tag || done) return;
-    sent.current = tag;
-    setSentTag(tag);
+    if (guard.current || done) return;
+    guard.current = true;
+    if (!controlled) setLocalSent(tag);
     onNotRight?.();
   };
   const evidence = (lines ?? []).filter((l) => l && typeof l.text === "string" && l.text.trim() !== "");
@@ -217,7 +230,7 @@ export function GoodForWhySheet({ open, onClose, tag, level, lines, state = "rea
     </div>
   ));
   return (
-    <Sheet open={open} title={`Why good for ${name.toLowerCase()}?`} onClose={onClose} inline={inline} grouped loading={state === "loading"}>
+    <Sheet open={open} title={level === "likely" ? `Why it may suit ${name.toLowerCase()}?` : `Why good for ${name.toLowerCase()}?`} onClose={onClose} inline={inline} grouped loading={state === "loading"}>
       {state === "error" ? (
         <SheetError title="Couldn't load the evidence" onRetry={onRetry} />
       ) : (
@@ -227,7 +240,10 @@ export function GoodForWhySheet({ open, onClose, tag, level, lines, state = "rea
           {rows.length ? <GroupedList inset={16}>{rows}</GroupedList> : <Text variant="body" color="2" as="p" className="gp-pad">No evidence to show yet.</Text>}
           <Text variant="footnote" color="muted" as="p" className="gp-pad">{GOOD_FOR_WHY_FOOTER}</Text>
           {onNotRight ? (
-            <div className="gp-pad"><Button kind="tinted" full disabled={done} onClick={tap}>{done ? "Thanks. We'll check this." : "Not right"}</Button></div>
+            <div className="gp-pad">
+              {failed ? <Text variant="footnote" color="2" as="p">Couldn't send. Try again.</Text> : null}
+              <Button kind="tinted" full disabled={done} onClick={tap}>{sentNow ? "Thanks. We'll check this." : sendingNow ? "Sending…" : "Not right"}</Button>
+            </div>
           ) : null}
         </div>
       )}

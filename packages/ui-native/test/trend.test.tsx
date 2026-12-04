@@ -127,6 +127,7 @@ describe("words and counts", () => {
 /* ---------------- the why-line ---------------- */
 
 const R = (code: string, text: string, extra: Partial<ExploreReason> = {}): ExploreReason => ({ code, text, ...extra });
+const disabledOf = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true" || (el as HTMLButtonElement).disabled;
 
 describe("the why-line and the sheets' reasons", () => {
   const list = [R("friends.going", "3 friends are going"), R("trend.booked", "6 crews booked here this week"), R("goodfor.tag", "Good for big groups"), R("trend.saved", "Saved by 60+ people this week")];
@@ -213,7 +214,7 @@ describe("stories", () => {
       "TrendList-loading", "TrendList-full", "TrendList-signed-out", "TrendList-thin", "TrendList-empty", "TrendList-error", "TrendList-offline",
       "TrendWhySheet-ready", "TrendWhySheet-signed-out", "TrendWhySheet-loading", "TrendWhySheet-empty", "TrendWhySheet-error", "TrendWhySheet-offline",
       "GoodForPicker-none", "GoodForPicker-one", "GoodForPicker-two", "GoodForPicker-one-match", "GoodForPicker-include-likely", "GoodForPicker-counting", "GoodForPicker-no-match", "GoodForPicker-error",
-      "GoodForWhySheet-strong", "GoodForWhySheet-fact", "GoodForWhySheet-likely", "GoodForWhySheet-reported", "GoodForWhySheet-loading", "GoodForWhySheet-empty", "GoodForWhySheet-error", "GoodForWhySheet-offline",
+      "GoodForWhySheet-strong", "GoodForWhySheet-fact", "GoodForWhySheet-likely", "GoodForWhySheet-reported", "GoodForWhySheet-send-failed", "GoodForWhySheet-loading", "GoodForWhySheet-empty", "GoodForWhySheet-error", "GoodForWhySheet-offline",
     ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -412,12 +413,16 @@ describe("stories", () => {
       text("Takes groups of up to 20");
     },
     "GoodForWhySheet-likely": () => {
-      dialog("Why good for date night?");
+      dialog("Why it may suit date night?");
       text("May suit. We haven't confirmed this yet.");
     },
     "GoodForWhySheet-reported": () => {
       expect(disabled(button("Thanks. We'll check this."))).toBe(true);
       expect(screen.queryByRole("button", { name: "Not right" })).toBeNull();
+    },
+    "GoodForWhySheet-send-failed": () => {
+      text("Couldn't send. Try again.");
+      expect(disabled(button("Not right"))).toBe(false);
     },
     "GoodForWhySheet-loading": () => {
       expect(screen.getByRole("progressbar", { name: "Loading Why good for big groups?" })).toBeTruthy();
@@ -719,6 +724,51 @@ describe("the two why sheets", () => {
     fireEvent.click(screen.getByRole("button", { name: "Thanks. We'll check this." }));
     expect(onNotRight).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Not right" })).toBeNull();
+  });
+
+  it("a failed send leaves Not right usable, says so, and a second tap sends exactly once", () => {
+    const onNotRight = vi.fn();
+    const sheet = (reportState: "idle" | "sending" | "sent" | "failed") => (
+      <GoodForWhySheet open inline tag="big_groups" lines={[{ text: "14 Takes say so" }]} reportState={reportState} onNotRight={onNotRight} onClose={() => undefined} />
+    );
+    const { rerender } = render(sheet("idle"));
+    fireEvent.click(screen.getByRole("button", { name: "Not right" }));
+    expect(onNotRight).toHaveBeenCalledTimes(1);
+    rerender(sheet("sending"));
+    fireEvent.click(screen.getByRole("button", { name: "Sending…" }));
+    expect(onNotRight).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Thanks. We'll check this.")).toBeNull();
+    rerender(sheet("failed"));
+    expect(screen.getByText("Couldn't send. Try again.")).toBeTruthy();
+    const again = screen.getByRole("button", { name: "Not right" });
+    expect(disabledOf(again)).toBe(false);
+    fireEvent.click(again);
+    fireEvent.click(again);
+    expect(onNotRight).toHaveBeenCalledTimes(2);
+    rerender(sheet("sent"));
+    expect(screen.getByRole("button", { name: "Thanks. We'll check this." })).toBeTruthy();
+    expect(screen.queryByText("Couldn't send. Try again.")).toBeNull();
+  });
+
+  it("a Likely sheet is titled \"Why it may suit {tag}?\" and never says good for", () => {
+    const { container } = render(<GoodForWhySheet open inline tag="quiet_talk" level="likely" lines={[{ text: "A line" }]} onNotRight={() => undefined} onClose={() => undefined} />);
+    expect(screen.getByRole("dialog", { name: "Why it may suit quiet talk?" })).toBeTruthy();
+    expect((container.textContent ?? "").toLowerCase()).not.toContain("good for");
+  });
+
+  it("doc 21 worked example T1 (signed out, Tonight): one reason per group gives the booked-out line, then the hours", () => {
+    const rs = [
+      R("trend.booked_out", "Booked out last Saturday. Book ahead."),
+      R("trend.booked", "6 crews booked here this week"),
+      R("trend.going", "20+ people are in on plans here this week"),
+      R("friends.going", "2 friends are going"),
+      R("time.open_till", "Open till 03:00"),
+    ];
+    const out = (o: Parameters<typeof lineReasons>[1]) => lineReasons(rs, { trendTab: true, ...o }).map((r) => r.text);
+    expect(out({})).toEqual(["Booked out last Saturday. Book ahead.", "Open till 03:00"]);
+    expect(out({ personalised: true, shared: false })).toEqual(["Booked out last Saturday. Book ahead.", "2 friends are going"]);
+    // An unknown code is its own group; with no other group, a second reason of one group may fill the line.
+    expect(lineReasons([R("trend.booked", "a"), R("trend.going", "b")], {}).map((r) => r.text)).toEqual(["a", "b"]);
   });
 
   it("Not right is greyed from the start when this person has already reported", () => {

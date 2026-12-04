@@ -1,6 +1,7 @@
 import { z } from "zod";
 import * as A from "./auth";
 import * as Ap from "./approvals";
+import * as Bz from "./buzz";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
 import * as C from "./crews";
 import * as D from "./discovery";
@@ -277,6 +278,13 @@ export const routes = {
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+
+  getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why a place is buzzing: the label and the sheet of sources. Both null when it has no label." }),
+  getEventBuzz: r({ method: "GET", path: "/events/:eventId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ eventId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why an event is buzzing: the label and the sheet of sources. Both null when it has no label." }),
 
   // Trending now -----------------------------------------------------------------------------------
   getTrending: r({ method: "GET", path: "/trending", access: "public", limit: "read", query: T.TrendingQuery,

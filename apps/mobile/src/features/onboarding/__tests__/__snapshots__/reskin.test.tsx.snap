@@ -602,11 +602,11 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
 
 exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=welcome bg=rgb(23,24,28)
-  role=img name="Tonightly"
-  role=img name="Tonightly"
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
   bg=rgb(42,44,50)
-    role=heading ink=rgb(243,244,246) "Tonight, sorted."
-    ink=rgb(211,214,220) "Suggest a spot, vote with your crew, and we'll book it."
+    role=heading ink=rgb(243,244,246) "Everyone's in."
+    ink=rgb(211,214,220) "Make plans with your people. Pitch a spot, vote together, and Tilly books it."
     role=button id=continue-phone name="Continue with phone number" bg=rgb(147,178,255)
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(23,24,28) "Continue with phone number"
@@ -620,11 +620,11 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
 
 exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > light 1`] = `
 "id=welcome bg=rgb(245,246,248)
-  role=img name="Tonightly"
-  role=img name="Tonightly"
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
   bg=rgb(255,255,255)
-    role=heading ink=rgb(23,24,28) "Tonight, sorted."
-    ink=rgb(71,74,81) "Suggest a spot, vote with your crew, and we'll book it."
+    role=heading ink=rgb(23,24,28) "Everyone's in."
+    ink=rgb(71,74,81) "Make plans with your people. Pitch a spot, vote together, and Tilly books it."
     role=button id=continue-phone name="Continue with phone number" bg=rgb(36,87,245)
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(255,255,255) "Continue with phone number"

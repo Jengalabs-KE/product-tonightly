@@ -301,11 +301,67 @@ def test_first_run_with_no_last_count_exits_zero(world):
     assert "first run" in refresh.describe(out[0])
 
 
-def test_accept_drift_loads_it_and_makes_it_the_baseline(world):
+def stopped_at(world, count: int) -> None:
+    """A first run of 1000 places, then a run that drifts to `count` and is stopped (a drift record)."""
     world.snapshots["osm"] = places("node", 1000)
     world.run(sources=["osm"])
     world.clock.now = T0 + timedelta(days=8)
-    world.snapshots["osm"] = places("node", 900)
+    world.snapshots["osm"] = places("node", count)
+    assert world.run(sources=["osm"])[0].state == "drift"
+    world.applied.clear()
+    world.marked.clear()
+    world.conn.commits = 0
+    world.clock.now = T0 + timedelta(days=9)
+
+
+def test_accept_drift_without_one_source_is_refused_and_nothing_runs(world):
+    stopped_at(world, 900)
+    for sources in (None, [], ["osm", "overture"]):
+        with pytest.raises(ValueError, match="exactly one --source"):
+            world.run(sources=sources, accept_drift=True)
+    assert world.applied == [] and world.marked == [] and world.conn.commits == 0
+
+
+def test_the_command_refuses_accept_drift_without_exactly_one_source(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    for extra in ([], ["--source", "osm", "--source", "overture"]):
+        code = cli.main(["refresh", "--dry-run", "--accept-drift", "--osm-input", str(OSM_OLD), *extra])
+        assert code == 2 and "exactly one --source" in capsys.readouterr().err
+    assert not (tmp_path / "refresh").exists()
+
+
+def test_accept_drift_with_no_drift_record_is_refused(world):
+    world.snapshots["osm"] = places("node", 1000)
+    world.run(sources=["osm"])
+    world.clock.now = T0 + timedelta(days=8)
+    world.snapshots["osm"] = places("node", 900)  # drifts, but nobody has seen it stop yet
+    world.applied.clear()
+    out = world.run(sources=["osm"], accept_drift=True)
+    assert out[0].state == "drift" and refresh.exit_code(out) == 1 and "drift record" in out[0].message
+    assert world.applied == [] and world.marked[1:] == []
+
+
+@pytest.mark.parametrize(("count", "accepted"), [
+    (900, True),  # the very count the drift record named
+    (945, True),  # 5% above 900 (945 = 900 + 45)
+    (946, False),  # one past 5% above
+    (855, True),  # 5% below 900
+    (854, False),  # one past 5% below
+    (400, False),  # a very different count
+])
+def test_accept_drift_takes_only_the_count_the_drift_record_named(world, count, accepted):
+    stopped_at(world, 900)
+    world.snapshots["osm"] = places("node", count)
+    out = world.run(sources=["osm"], accept_drift=True)
+    if accepted:
+        assert out[0].state == "accepted" and refresh.exit_code(out) == 0 and world.applied == ["osm"]
+    else:
+        assert out[0].state == "drift" and refresh.exit_code(out) == 1
+        assert world.applied == [] and world.marked == [] and world.conn.commits == 0
+
+
+def test_accept_drift_loads_it_and_makes_it_the_baseline(world):
+    stopped_at(world, 900)
     out = world.run(sources=["osm"], accept_drift=True)
     assert out[0].state == "accepted" and refresh.exit_code(out) == 0
     assert world.marked[-1] == ("osm", tuple(f"node/{i}" for i in range(900, 1000)))
@@ -337,6 +393,78 @@ def test_dry_run_writes_nothing_and_needs_no_database(world):
 def test_a_live_run_without_a_database_is_refused(world):
     with pytest.raises(ValueError, match="database"):
         refresh.run_due(area="nairobi", data_dir=world.data_dir, pullers={}, connect=None)
+
+
+# A partial Overpass reply is not a full extract ------------------------------------------------------------
+
+OSM_REMARK = FIXTURES / "osm_overpass_remark.json"
+
+
+def no_timestamp_extract(tmp_path: Path) -> Path:
+    doc = json.loads(OSM_OLD.read_text())
+    del doc["osm3s"]["timestamp_osm_base"]
+    path = tmp_path / "no-timestamp.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
+class Recorder:
+    def __init__(self):
+        self.applied, self.marked, self.conn = 0, [], FakeConn()
+
+    def marker(self, conn, source, vanished, *, run_id, version):
+        self.marked.append((source, tuple(vanished)))
+        return len(vanished)
+
+
+def run_osm_input(tmp_path: Path, extract: Path, rec: Recorder, **kwargs):
+    return refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["osm"], force=True, marker=rec.marker,
+        pullers=refresh.make_pullers(NAIROBI, tmp_path, osm_input=str(extract)),
+        connect=lambda: nullcontext(rec.conn), **kwargs,
+    )
+
+
+@pytest.mark.parametrize("which", ["remark", "no_timestamp"])
+def test_a_partial_overpass_reply_is_a_failed_pull_and_nothing_is_stored(tmp_path, which):
+    extract = OSM_REMARK if which == "remark" else no_timestamp_extract(tmp_path)
+    rec = Recorder()
+    out = run_osm_input(tmp_path, extract, rec)
+    assert out[0].state == "error" and refresh.exit_code(out) == 3
+    assert "partial" in out[0].message or "remark" in out[0].message or "timestamp" in out[0].message
+    assert rec.conn.commits == 0 and rec.marked == []  # nothing loaded, nothing marked
+    log = RunLog(tmp_path / "refresh")
+    assert [r.status for r in log.records()] == ["error"]
+    assert log.last_good("osm", "nairobi") is None
+    assert not log.snapshot_path("osm", "nairobi").exists()  # no snapshot to compare the next run with
+
+
+def test_a_partial_reply_does_not_replace_a_good_baseline(tmp_path):
+    rec = Recorder()
+    good = Pulled("v1", osm_snapshot(OSM_OLD), lambda conn: "loaded")  # the database step is not under test here
+    first = refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["osm"], force=True, marker=rec.marker,
+        pullers={"osm": lambda area: good}, connect=lambda: nullcontext(rec.conn),
+    )
+    assert first[0].state == "ok"
+    log = RunLog(tmp_path / "refresh")
+    snapshot_before = log.snapshot_path("osm", "nairobi").read_text()
+    commits = rec.conn.commits
+    out = run_osm_input(tmp_path, OSM_REMARK, rec)
+    assert out[0].state == "error" and refresh.exit_code(out) == 3
+    assert rec.conn.commits == commits and rec.marked == [("osm", ())]  # only the first run's empty mark
+    assert log.snapshot_path("osm", "nairobi").read_text() == snapshot_before
+    assert log.last_good("osm", "nairobi").status == "ok"
+
+
+def test_a_partial_reply_through_the_command_exits_three(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    code = cli.main(["refresh", "--dry-run", "--source", "osm", "--osm-input", str(OSM_REMARK)])
+    assert code == 3 and "FAILED" in capsys.readouterr().out
+
+
+def test_a_complete_reply_still_reads():
+    assert osm.read_complete_elements(OSM_OLD)[1] == "2026-12-01T00:00:00Z"
 
 
 # The "may have closed" mark, against a recording stand-in for the database -------------------------------
@@ -396,6 +524,30 @@ def test_a_vanished_place_is_sent_to_a_person_as_may_have_closed_and_nothing_is_
     assert evidence["kind"] == "may_have_closed" and "may have closed" in evidence["note"]
     assert (evidence["source"], evidence["source_id"], evidence["other_sources"]) == ("osm", "node/1003", ["overture"])
     assert first["place"] == "place-1"
+
+
+def test_the_mark_is_a_closure_the_console_can_publish():
+    """A venue_change / closure_permanent candidate: the console shows "Closed for good" with the sentence from
+    evidence.text, and publishing it closes the place. It is not a `place` candidate (publishing one of those
+    would fail, or make a second live copy of the place)."""
+    db = FakeDb(found=[("node/1003", "place-1", "Fixture Dance Club", ["overture"])])
+    refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r1", version="2026-12-08")
+    sql, params = next((s, p) for s, p in db.statements if s.startswith("INSERT INTO public.candidates"))
+    assert "'venue_change'" in sql and "'place'" not in sql
+    assert json.loads(params["fields"]) == {
+        "place_id": "place-1", "type": "closure_permanent", "name": "Fixture Dance Club",
+    }
+    evidence = json.loads(params["evidence"])
+    assert evidence["text"] == "Not in the new osm extract (2026-12-08). It may have closed."
+    assert params["place"] == "place-1" and params["src"] == "source-uuid"  # match_id is the place
+    waiting_sql = next(s for s, _ in db.statements if s.startswith("SELECT DISTINCT c.match_id"))
+    assert "c.kind = 'venue_change'" in waiting_sql and "closure_permanent" in waiting_sql
+
+
+def test_a_place_waiting_as_a_closure_is_not_marked_again():
+    db = FakeDb(found=[("node/1003", "place-1", "Fixture Dance Club", None)], waiting=["place-1"])
+    assert refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r2", version="v") == 0
+    assert not any(s.startswith("INSERT") for s, _ in db.statements)
 
 
 def test_a_place_already_waiting_is_not_sent_twice():

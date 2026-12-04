@@ -153,6 +153,9 @@ def cmd_hours(args: argparse.Namespace) -> int:
 
 def cmd_refresh(args: argparse.Namespace) -> int:
     bbox = AREAS[args.area]
+    if args.accept_drift and len(set(args.source or ())) != 1:
+        print(refresh.ACCEPT_DRIFT_NEEDS_ONE_SOURCE, file=sys.stderr)
+        return 2
     connect = None
     if not args.dry_run:
         db_url = args.db_url or os.environ.get("DATABASE_URL")

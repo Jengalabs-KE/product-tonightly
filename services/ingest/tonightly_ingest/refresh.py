@@ -200,6 +200,17 @@ class RunLog:
         found = [r for r in self.records() if r.source == source and r.area == area and r.status in GOOD]
         return found[-1] if found else None
 
+    def last_drift(self, source: str, area: str) -> RunRecord | None:
+        """The drift record a person has to have looked at: the newest one since the last good run."""
+        for r in reversed(self.records()):
+            if r.source != source or r.area != area:
+                continue
+            if r.status in GOOD:
+                return None  # a good run since: that drift is old news
+            if r.status == "drift":
+                return r
+        return None
+
     def snapshot_path(self, source: str, area: str) -> Path:
         return self.folder / f"{source}-{area}.snapshot.json"
 
@@ -234,7 +245,7 @@ def pull_osm(area: str, bbox: BBox, data_dir: Path, input_path: str | None = Non
     else:
         path = Path(data_dir) / f"osm-{area}.json"
         osm.fetch_overpass(bbox, path)  # one request; this is the weekly pull
-    elements, version = osm.read_elements(path)
+    elements, version = osm.read_complete_elements(path)  # a partial reply raises: the run ends as `error`
     places = list(osm.shape(elements, bbox, version))
 
     def apply(conn: Any) -> str:
@@ -292,13 +303,14 @@ WHERE s.source = %(source)s AND s.source_id = ANY(%(ids)s)
 ALREADY_WAITING = """
 SELECT DISTINCT c.match_id::text
 FROM public.candidates c JOIN public.verification_queue q ON q.candidate_id = c.id
-WHERE c.kind = 'place' AND c.evidence ->> 'kind' = 'may_have_closed'
+WHERE c.kind = 'venue_change' AND c.fields ->> 'type' = 'closure_permanent'
+  AND c.evidence ->> 'kind' = 'may_have_closed'
   AND c.match_id = ANY(%(places)s::uuid[]) AND q.state <> 'decided'
 """
 
 INSERT_MARK_CANDIDATE = """
 INSERT INTO public.candidates (kind, fields, evidence, source_id, match_id, decision)
-VALUES ('place', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s, %(place)s::uuid, 'queued')
+VALUES ('venue_change', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s, %(place)s::uuid, 'queued')
 RETURNING id
 """
 
@@ -329,14 +341,17 @@ def mark_may_have_closed(conn: Any, source: str, vanished: Sequence[str], *, run
         for source_id, place_id, name, others in found:
             if place_id in waiting:
                 continue
+            sentence = f"Not in the new {source} extract ({version}). It may have closed."
             evidence = {
                 "kind": "may_have_closed",
-                "note": f"Not in the new {source} extract ({version}). It may have closed.",
+                "text": sentence,  # the console reads evidence.text
+                "note": sentence,
                 "source": source, "source_id": source_id, "version": version, "run_id": run_id,
                 "other_sources": others or [],
             }
             cur.execute(INSERT_MARK_CANDIDATE, {
-                "fields": json.dumps({"name": name}), "evidence": json.dumps(evidence),
+                "fields": json.dumps({"place_id": place_id, "type": "closure_permanent", "name": name}),
+                "evidence": json.dumps(evidence),
                 "src": src_id, "place": place_id,
             })
             cur.execute(INSERT_MARK_QUEUE, {"cand": cur.fetchone()[0], "days": REVIEW_DAYS})
@@ -346,6 +361,10 @@ def mark_may_have_closed(conn: Any, source: str, vanished: Sequence[str], *, run
 
 
 # The run ------------------------------------------------------------------------------------------
+
+ACCEPT_DRIFT_NEEDS_ONE_SOURCE = (
+    "--accept-drift needs exactly one --source, so it cannot let another source past the 5% stop"
+)
 
 Marker = Callable[..., int]
 Connect = Callable[[], AbstractContextManager[Any]]
@@ -383,7 +402,9 @@ def run_due(
     """Run each source that is due, in order. A dry run pulls and counts but writes nothing."""
     if connect is None and not dry_run:
         raise ValueError("a database connection is needed unless this is a dry run")
-    log = RunLog(Path(data_dir) / "refresh")
+    if accept_drift and len(set(sources or ())) != 1:
+        raise ValueError(ACCEPT_DRIFT_NEEDS_ONE_SOURCE)
+    log =RunLog(Path(data_dir) / "refresh")
     outcomes: list[Outcome] = []
     for source in ORDER:
         if sources and source not in sources:
@@ -434,10 +455,21 @@ def _run_one(
             "version": pulled.version, "total": drift.total, "last_total": drift.last_total,
             "drift_percent": drift.percent, **diff.counts(),
         }
-        if drift.state == "drift" and not accept_drift:
+        if drift.state == "drift":
             note = f"{drift.total:,} places is {drift.percent}% away from the last run's {drift.last_total:,}"
-            finish("drift", note=f"{note}; nothing loaded or marked. Check it, then run with --accept-drift.", **facts)
-            return Outcome(source, "drift", state, record, diff, drift.total, drift, message=note)
+            seen = log.last_drift(source, area) if accept_drift else None
+            if not accept_drift:
+                finish("drift", note=f"{note}; nothing loaded or marked. Check it, then run with --accept-drift.",
+                       **facts)
+                return Outcome(source, "drift", state, record, diff, drift.total, drift, message=note)
+            refusal = ""
+            if seen is None:
+                refusal = ": there is no drift record to accept (run once without --accept-drift first)"
+            elif check_drift(seen.total, drift.total).state == "drift":  # not within 5% of the checked count
+                refusal = f": the drift record a person checked named {seen.total:,} places"
+            if refusal:
+                finish("drift", note=f"{note}{refusal}; nothing loaded or marked.", **facts)
+                return Outcome(source, "drift", state, record, diff, drift.total, drift, message=note + refusal)
         if dry_run:
             return Outcome(source, "dry_run", state, None, diff, drift.total, drift, message="dry run: nothing written")
 

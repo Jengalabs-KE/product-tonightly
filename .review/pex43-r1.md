@@ -65,5 +65,15 @@ link. No model call and no model key in the web code. The old search code is gon
 8. [low] .handover/pex43-build.md:5 The build ran on Sonnet; the repo's CLAUDE.md rule 4 says Opus for feature
    builds. The work is sound, so this is a note for the orchestrator's launches, not a code change.
 
-Tests: pending (filled in after the targeted runs below)
+Test runs (this session, on oracle/pex43 at f4b30a1c, after `pnpm install --frozen-lockfile` and building the
+web app's workspace packages `fixtures`, `geo`, `payments`, `ui-web`):
+- `pnpm --filter @tonightly/web exec vitest run test/ask-page.test.ts test/ask-tilly.test.ts`:
+  `Test Files  2 passed (2)` / `Tests  56 passed (56)`. `test/ask-fixture.ts` is a helper both files import, so
+  it ran as part of them.
+- `pnpm --filter @tonightly/web typecheck` (`tsc --noEmit`): clean, no errors.
+- `pnpm --filter @tonightly/web lint` (`eslint .`): clean.
+- Not run: the browser e2e specs that open `/ask` (f02-home-and-ask, weight, lowend-layout). They need a
+  browser, the seeded database and the running API; see finding 1.
+
+Tests: pass
 Verdict: fix needed

@@ -38,14 +38,13 @@ const DIET_FOR_SEARCH: Record<string, Diet> = {
 
 /**
  * Everyone's limits as one set, for the search's first cut. One set for the group: a diet, an
- * allergy, "no alcohol" or an age that anyone has applies to everyone, and the lowest budget cap
- * wins. Nothing in it says whose it is.
+ * allergy or "no alcohol" that anyone has applies to everyone, and the lowest budget cap wins.
+ * Nothing in it says whose it is. The engine checks every limit again when it scores the cards.
  */
 export function groupLimitsOf(members: Member[]): HardLimits {
   const diet = new Set<Diet>();
   const allergies = new Set<string>();
   let noAlcohol = false;
-  let underAge = false;
   let cap: number | undefined;
   for (const m of members) {
     for (const d of m.diets) {
@@ -55,16 +54,16 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     }
     for (const a of m.allergies) allergies.add(String(a).replace(/_/g, " "));
     if ((m.notTonight ?? []).some((t) => t === "alcohol" || t === "drinks")) noAlcohol = true;
-    // The engine reads a member who has not said they are 18 or over as not 18 yet.
-    if (m.is18Plus !== true) underAge = true;
     const c = m.budget?.cap;
     if (c !== undefined && Number.isFinite(c)) cap = cap === undefined ? c : Math.min(cap, c);
   }
+  // Age is left to the engine: it fails an 18+ place when anyone has not declared 18 or over, and the
+  // search's own "18+ likely" guess for drinks venues would be stricter than that for adults who have
+  // just not declared yet.
   return {
     diet: [...diet].sort(),
     allergies: [...allergies].sort(),
     noAlcohol,
-    ...(underAge && members.length ? { ageYears: 17 } : {}),
     ...(cap !== undefined ? { budgetMaxKes: Math.round(cap) } : {}),
   };
 }

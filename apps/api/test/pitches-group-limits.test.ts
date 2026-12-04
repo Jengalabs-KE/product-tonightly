@@ -24,12 +24,12 @@ describe("groupLimitsOf", () => {
     expect(l.noAlcohol).toBe(true);
   });
 
-  it("takes the lowest budget cap, and an age limit when anyone has not said they are 18", () => {
+  it("takes the lowest budget cap, and leaves age to the engine", () => {
     const l = groupLimitsOf([person("a", { budget: { cap: 3000 } }), person("b", { budget: { cap: 1800.4, usual: 900 } }), person("c", { is18Plus: false })]);
     expect(l.budgetMaxKes).toBe(1800);
-    expect(l.ageYears).toBe(17);
+    // Someone who has not declared 18+ must not turn the search's "18+ likely" guess on for the whole group.
+    expect(l.ageYears).toBeUndefined();
     expect(groupLimitsOf([person("a", { budget: { usual: 900 } })]).budgetMaxKes).toBeUndefined();
-    expect(groupLimitsOf([person("a", { is18Plus: true })]).ageYears).toBeUndefined();
   });
 
   it("leaves out diet words the search does not know (the engine still checks them) and says them the search's way", () => {
@@ -44,7 +44,7 @@ describe("groupLimitsOf", () => {
     expect(JSON.stringify(a)).not.toMatch(/amani|brian|chebet|-id/);
   });
 
-  it("is empty for a plan with nobody in yet, rather than an age limit for no one", () => {
+  it("is empty for a plan with nobody in yet", () => {
     expect(groupLimitsOf([])).toEqual({ diet: [], allergies: [], noAlcohol: false });
   });
 });

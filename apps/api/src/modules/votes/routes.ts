@@ -5,7 +5,7 @@ import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
 import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
-import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
+import { cantRemovedIds, lockOnLeader, refuseRemovedPlace, repickLoop, requireLoopOpen } from "../plans/loop";
 import type { Tx } from "../../lib/db";
 
 interface StoredParts {
@@ -35,6 +35,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   const [pitch] = await tx<{ id: string }[]>`
     select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'`;
   if (!pitch) throw notFound("No such place in this Plan.");
+  // A place a Can't took off the list takes no vote and no pick.
+  await refuseRemovedPlace(tx, row.id, pitchId);
   let kind: Kind;
   if (row.mode === "simple") {
     if (value !== "in") throw new ApiError(409, "conflict", "In Simple mode you pick the place that works for you.");
@@ -128,10 +130,15 @@ export const voteHandlers: Handlers = {
       const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
       if (!p) throw notFound("No such Plan.");
     });
-    const [t] = await deps.db.service(user.userId, (tx) => tx<{ payload: { planId: string; pitches: unknown[]; voters: number } }[]>`
-      select private.plan_totals_payload(${params.planId}::uuid) as payload`);
+    const [t, gone] = await deps.db.service(user.userId, async (tx) => [
+      (await tx<{ payload: { planId: string; pitches: { pitchId?: string }[]; voters: number } }[]>`
+        select private.plan_totals_payload(${params.planId}::uuid) as payload`)[0],
+      await cantRemovedIds(tx, params.planId),
+    ] as const);
+    // The SQL function counts every active place; a place a Can't took off the list is dropped here.
+    const totals = gone.size > 0 ? { ...t!.payload, pitches: t!.payload.pitches.filter((x) => !x.pitchId || !gone.has(x.pitchId)) } : t!.payload;
     return {
-      totals: t!.payload as never,
+      totals: totals as never,
       realtime: { topic: `plan:${params.planId}`, private: true as const, events: ["totals", "status"] as ("totals" | "status")[] },
     };
   }),

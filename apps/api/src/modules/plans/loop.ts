@@ -211,6 +211,30 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
 }
 
+/**
+ * The pitch ids a Can't (a member's, or the organiser's Remove) has taken off the list of an open
+ * group-loop Plan. Lists, totals and the guest card drop these and votes on them are refused.
+ * Places that break a profile limit are not in this set (they keep their own treatment), a kept
+ * place and a guest-only flag stay out of it, and so does a place held by the floor of 2. Once the
+ * Plan is decided the set is empty: the winner never disappears. The organiser's Can't view reads
+ * the engine itself and still lists removed places.
+ */
+export async function cantRemovedIds(tx: Tx, planId: string): Promise<Set<string>> {
+  const [r] = await tx<{ loop: boolean; open: boolean; n: number }[]>`
+    select (settings->>'loop') = 'v2' as loop, status in ('gathering', 'voting') as open,
+           (select count(*)::int from public.plan_cants c where c.plan_id = p.id) as n
+      from public.plans p where p.id = ${planId}`;
+  if (!r || !r.loop || !r.open || r.n === 0) return new Set();
+  const loop = await loadLoop(tx, planId);
+  const step = v2.applyStep1(loop.input.options, loop.input.cants ?? [], loop.input.people, loop.input.overrides ?? {});
+  return new Set(step.removed.filter((x) => x.reason === "cant").map((x) => x.placeId));
+}
+
+/** A vote or pick on a place a Can't took off the list: the place is gone for everyone but the organiser's view. */
+export async function refuseRemovedPlace(tx: Tx, planId: string, pitchId: string): Promise<void> {
+  if ((await cantRemovedIds(tx, planId)).has(pitchId)) throw new ApiError(404, "not_found", "No such place in this Plan.");
+}
+
 export function decideLoop(loop: Loop): v2.PlanDecision {
   return v2.decidePlan(loop.input);
 }

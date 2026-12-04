@@ -13,6 +13,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { cantHandlers, recordCant, recordNote } from "../plans/cant";
+import { cantRemovedIds } from "../plans/loop";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -157,7 +158,9 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   // are not shown back as theirs while they are out: they stopped counting.
   const hasVoted = mineRows.length > 0;
   const out = g?.state === "out";
-  const cardOpts = opts.map((o) => {
+  // A place a Can't (or the organiser's Remove) took off the list is not on the card.
+  const gone = await cantRemovedIds(tx, p.id);
+  const cardOpts = opts.filter((o) => !gone.has(o.pitchId)).map((o) => {
     const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
     const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
     return {
@@ -260,6 +263,7 @@ export const guestHandlers: Handlers = {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
       const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
       if (!pitch) throw bad("That option is not on this plan.");
+      if ((await cantRemovedIds(tx, p.id)).has(body.pitchId)) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
       if (g.state === "out" && body.value !== "in") throw conflict("conflict", "You said you can't make it. Tap I'm in to vote.");
       if (p.mode === "simple") {

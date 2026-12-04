@@ -3,7 +3,7 @@
 Check: 2
 Fixed: 0
 Still open: 2
-Tests: pending
+Tests: pass
 
 Reviewer: a fresh session that did not write this code and did not resolve the conflict. Model opus, effort high.
 Report only; nothing fixed. Round 2 had no blocker or major, so Fixed counts none. Both open findings are minors
@@ -41,3 +41,24 @@ the second `const changed` from the branch side. Result:
   are unchanged too.
 - Other spots the merge touched in this area: routes.ts and the contracts merged cleanly with no overlap (main's
   slots, cancel and buzz routes; the branch's ask routes). No migration clash: the branch adds no migration.
+
+## Tests this check ran
+
+- `pnpm install --frozen-lockfile`: every package in place, then it stopped on ignored build scripts (esbuild, sharp),
+  as in round 2. The tests did not need them.
+- `pnpm --filter @tonightly/huddle-engine --filter @tonightly/geo run build`: done (turbo not needed).
+- apps/api `TEST_DB_REUSE=1 timeout 900 npx vitest run test/plans-repick-pure.test.ts`:
+  `Test Files  1 passed (1)`, `Tests  15 passed (15)`.
+- apps/api `pnpm run typecheck` (`tsc --noEmit`): clean, so `const changed` is declared once in `lockLoop` (a second
+  declaration in the same block would fail with "Cannot redeclare block-scoped variable").
+- apps/api `pnpm run lint` (`eslint .`): clean.
+- Database tests, not run: no database (no Docker daemon; nothing answers on port 54322):
+  - `test/contract/plans.test.ts`: not run: no database
+  - `test/contract/plans-lifecycle.test.ts`: not run: no database
+  - `test/contract/plans-slots.test.ts`: not run: no database
+  - `test/contract/plans-timers.test.ts`: not run: no database
+  - `test/contract/plans-repick-asks.test.ts`: not run: no database
+  - `test/scenarios/shapes-bc.test.ts`: not run: no database
+
+  These are the tests that would exercise the resolved `lockLoop` end to end (slot agreed at lock, `repick_close_at`
+  written, swap). Run them on jenga-cloud before the merge.

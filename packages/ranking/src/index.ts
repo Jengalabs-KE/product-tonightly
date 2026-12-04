@@ -109,3 +109,11 @@ export {
   type TrendingSignal,
 } from "./trending.js";
 export { hourOf, readTrendingFeed, runTrendingHourly, type TrendingFeedRow, type TrendingRunResult } from "./trendingJob.js";
+export {
+  FRIEND_COUNT_FLOOR,
+  FRIEND_COUNT_MAX_ITEMS,
+  readFriendCounts,
+  type FriendCount,
+  type FriendCountItem,
+  type FriendCountKind,
+} from "./friendCounts.js";

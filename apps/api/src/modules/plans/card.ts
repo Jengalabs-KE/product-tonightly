@@ -95,7 +95,7 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
            count(*) filter (where state = 'invited')::int as pending
       from public.plan_members where plan_id = ${plan.id} and join_approved`;
   const guestRows = await tx<{ kind: "light" | "named"; state: string; addedBy: string | null; claimed: boolean }[]>`
-    select kind, state, added_by, (token_hash is not null) as claimed
+    select kind, state, added_by, (token_hash is not null or joined_via = 'name_chip') as claimed
       from public.plan_guests where plan_id = ${plan.id} and join_approved`;
 
   const members = m?.inCount ?? 0;

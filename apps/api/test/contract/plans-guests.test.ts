@@ -3,6 +3,7 @@
  * Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ApiCallError } from "@tonightly/contracts";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -125,8 +126,8 @@ describe("remove, reset and approve", () => {
     expect(second.card.options.every((o) => o.mine === null && !o.picked)).toBe(true);
   });
 
-  const reset = (org: Awaited<ReturnType<typeof newPlan>>["org"], planId: string, body?: object) =>
-    org.raw("POST", `/plans/${planId}/link/reset`, body);
+  const reset = (org: Awaited<ReturnType<typeof newPlan>>["org"], planId: string) =>
+    org.raw("POST", `/plans/${planId}/link/reset`);
   const lockIt = (planId: string, pitchId: string, status = "locked") =>
     env.admin.sql`update public.plans set status = ${status}, decided_pitch_id = ${pitchId} where id = ${planId}`;
   const guestRows = async (planId: string) => {
@@ -165,22 +166,27 @@ describe("remove, reset and approve", () => {
     for (const n of ["Amani", "Bahati", "Chebet"]) tokens.push((await join(code, n)).token);
     await lockIt(plan.id, pitchIds[0]!);
     const before = (await card(caller(env), code)).inCount;
-    for (const body of [undefined, {}, { confirm: false }]) {
-      const res = await reset(org, plan.id, body);
-      expect(res.status).toBe(409);
-      const err = (await res.json()) as { code: string; message: string };
-      expect(err.code).toBe("conflict");
-      expect(err.message).toContain("3 guests will need to rejoin");
-      expect(err.message).toContain(`head count goes to ${before - 3}`);
-    }
+    // No query (typed client) and an empty query (raw) are both refused; the error is under `error`.
+    const refused = await org.client.call("resetPlanLink", { params: { planId: plan.id } }).then(
+      () => null,
+      (e: unknown) => e as ApiCallError,
+    );
+    expect(refused).toBeInstanceOf(ApiCallError);
+    expect(refused!.status).toBe(409);
+    expect(refused!.code).toBe("conflict");
+    expect(refused!.message).toContain("3 guests will need to rejoin");
+    expect(refused!.message).toContain(`head count goes to ${before - 3}`);
+    const rawRes = await reset(org, plan.id);
+    expect(rawRes.status).toBe(409);
+    const body = (await rawRes.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("conflict");
+    expect(body.error.message).toContain("3 guests will need to rejoin");
     // Nothing changed: same link, same head count, same rows, tokens still work.
     expect((await card(caller(env), code)).inCount).toBe(before);
     expect((await guestRows(plan.id)).n).toBe(3);
     for (const t of tokens) expect((await caller(env, { headers: { "x-guest-token": t } }).raw("GET", `/guest/plans/${code}`)).status).toBe(200);
     // Confirmed: new link, old tokens refused, rows gone, head count as the 409 said.
-    const res = await reset(org, plan.id, { confirm: true });
-    expect(res.status).toBe(200);
-    const { linkCode } = (await res.json()) as { linkCode: string };
+    const { linkCode } = await org.client.call("resetPlanLink", { params: { planId: plan.id }, query: { confirm: "true" } });
     expect(linkCode).not.toBe(code);
     for (const t of tokens) expect((await caller(env, { headers: { "x-guest-token": t } }).raw("GET", `/guest/plans/${linkCode}`)).status).toBe(401);
     expect((await guestRows(plan.id)).n).toBe(0);
@@ -220,9 +226,12 @@ describe("remove, reset and approve", () => {
     expect(await guestRows(plan.id)).toEqual({ n: 1, invited: 0, v: 1 });
   });
 
-  it("the reset route rejects unknown keys in the body", async () => {
+  it("the reset route rejects unknown query keys and other confirm values", async () => {
     const { org, plan } = await newPlan();
-    expect((await reset(org, plan.id, { confirm: true, extra: 1 })).status).toBe(400);
+    for (const qs of ["?confirm=true&extra=1", "?extra=1", "?confirm=yes", "?confirm=false", "?confirm="]) {
+      const res = await org.raw("POST", `/plans/${plan.id}/link/reset${qs}`);
+      expect(res.status, qs).toBe(400);
+    }
   });
 
   it("a claimed name's pick counts in the decision, as it does in the card totals", async () => {

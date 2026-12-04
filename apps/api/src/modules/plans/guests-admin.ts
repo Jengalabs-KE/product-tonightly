@@ -4,7 +4,7 @@
  * members get 403, anyone else 404. Each change locks the plan row first, so it cannot slip in
  * beside a guest's own join or claim.
  */
-import { ResetPlanLinkBody, type PlanGuest } from "@tonightly/contracts";
+import { type PlanGuest } from "@tonightly/contracts";
 import { linkCode } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
@@ -113,22 +113,10 @@ export const guestAdminHandlers: Handlers = {
       return list(tx, row.id);
     })),
 
-  resetPlanLink: handler("resetPlanLink", ({ deps, user, params, c }) =>
+  resetPlanLink: handler("resetPlanLink", ({ deps, user, params, query }) =>
     deps.db.service(user.userId, async (tx) => {
-      // The body is optional (`{ confirm?: true }`), so the route has no body schema in the table:
-      // the shared parser would refuse an empty call. It is read here, with the same strict schema.
-      const raw = (await c.req.text()).trim();
-      let parsed: unknown = {};
-      if (raw) {
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          throw bad("Send a JSON body or none.");
-        }
-      }
-      const checked = ResetPlanLinkBody.safeParse(parsed);
-      if (!checked.success) throw bad("Only \"confirm\" is allowed in the body.");
-      const confirm = checked.data.confirm === true;
+      // `?confirm=true` is checked by the route's query schema (strict: other keys and values are 400).
+      const confirm = query.confirm === "true";
       const row = await asOrganiser(tx, params.planId, user.userId);
       const over = ["happened", "cancelled", "expired"].includes(row.status);
       const decided = ["locked", "booking", "booked"].includes(row.status);

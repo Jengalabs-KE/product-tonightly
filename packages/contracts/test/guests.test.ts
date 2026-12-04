@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkBody, routes } from "../src";
+import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes } from "../src";
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {
@@ -19,11 +19,14 @@ describe("guest routes", () => {
     expect(GuestVoteBody.safeParse({ pitchId: "00000000-0000-4000-8000-000000000000", value: "love" }).success).toBe(false);
     expect(GuestAnswerBody.safeParse({ state: "maybe" }).success).toBe(false);
   });
-  it("the reset body is optional and strict", () => {
-    expect(ResetPlanLinkBody.safeParse({}).success).toBe(true);
-    expect(ResetPlanLinkBody.safeParse({ confirm: true }).success).toBe(true);
-    expect(ResetPlanLinkBody.safeParse({ confirm: "yes" }).success).toBe(false);
-    expect(ResetPlanLinkBody.safeParse({ confirm: true, extra: 1 }).success).toBe(false);
+  it("the reset query is optional and strict, and the route has no body", () => {
+    expect(ResetPlanLinkQuery.safeParse({}).success).toBe(true);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "true" }).success).toBe(true);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "yes" }).success).toBe(false);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "false" }).success).toBe(false);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "true", extra: "1" }).success).toBe(false);
+    expect("body" in routes.resetPlanLink).toBe(false);
+    expect("query" in routes.resetPlanLink).toBe(true);
   });
   it("a card carries no ids of other guests", () => {
     const card = { planId: "p", status: "voting", mode: "simple", shape: "pick_place", title: null, area: null, date: null, window: null, cutoff: null,

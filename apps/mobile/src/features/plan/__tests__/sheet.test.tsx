@@ -360,25 +360,64 @@ describe("with no plan there is nothing to record into", () => {
   });
 });
 
-describe("Q11: Book is on the page, not on cards", () => {
+describe("Book on Tilly's answer (spec 2.6; Q11 is about the Explore cards, not Tilly's)", () => {
   const o: AskOption = {
     refId: PLACES[0]!.id, origin: "database", kind: "place", title: PLACES[0]!.name, category: "food", why: "Open late", trust: "verified", confidence: 0.9,
-    freshness: { checkedAt: "2026-12-01T00:00:00Z", label: "checked 2 days ago" }, sources: [], cautions: [], actions: [{ kind: "plan_this" }], level: 1,
+    freshness: { checkedAt: "2026-12-01T00:00:00Z", label: "checked 2 days ago" }, sources: [], cautions: [], actions: [{ kind: "plan_this" }, { kind: "request_table", route: "whatsapp_request" }], level: 1,
   };
   const h = (extra: Record<string, unknown> = {}) => ({ onOpen: () => undefined, onLink: () => undefined, onPlan: () => undefined, ...extra });
 
-  it("by default a card has no Book button", async () => {
+  it("a card whose caller passes no onBook has no Book button", async () => {
     const t = await planHarness();
     render(t.wrap(<PickCard o={o} now={Date.now()} h={h()} />));
     expect(tryBtn("Book")).toBeNull();
   });
 
-  it("when a caller turns it on, the button opens the sheet filled in from the card", async () => {
+  it("a place with a booking action shows Book, and it opens the sheet filled in from the card", async () => {
     const t = await planHarness();
-    render(t.wrap(<PickCard o={o} now={Date.now()} h={h({ onBook: openBookFromOption })} />));
+    render(t.wrap(<><PickCard o={o} now={Date.now()} h={h({ onBook: openBookFromOption })} /><BookingSheetHost /></>));
     fireEvent.click(btn("Book"));
     expect(await screen.findByTestId("booking-venue")).toBeTruthy();
     expect(screen.getAllByTestId("booking-reason").map((e) => e.textContent)).toEqual(["Open late"]);
+  });
+
+  it("a place with no booking action, and an event, show no Book", async () => {
+    const t = await planHarness();
+    const none: AskOption = { ...o, actions: [{ kind: "plan_this" }, { kind: "directions", url: "https://maps.example.test" }] };
+    const event: AskOption = { ...o, kind: "event", actions: [{ kind: "tickets", url: "https://tickets.example.test" }, { kind: "request_table", route: "whatsapp_request" }] };
+    const { rerender } = render(t.wrap(<PickCard o={none} now={Date.now()} h={h({ onBook: openBookFromOption })} />));
+    expect(tryBtn("Book")).toBeNull();
+    rerender(t.wrap(<PickCard o={event} now={Date.now()} h={h({ onBook: openBookFromOption })} />));
+    expect(tryBtn("Book")).toBeNull();
+    expect(btn("Get tickets")).toBeTruthy();
+  });
+
+  it("one host serves the screen: a card added while the sheet is open does not lose what was typed", async () => {
+    const t = await planHarness();
+    const handlers = h({ onBook: openBookFromOption });
+    const ui = (n: number) => t.wrap(<><PickCard o={o} now={Date.now()} h={handlers} />{n > 1 ? <PickCard o={{ ...o, refId: "second" }} now={Date.now()} h={handlers} /> : null}<BookingSheetHost /></>);
+    const { rerender } = render(ui(1));
+    fireEvent.click(btn("Book"));
+    await screen.findByTestId("booking-venue");
+    const name = screen.getByLabelText(/name/i) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "Zawadi" } });
+    rerender(ui(2));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getAllByTestId("booking-venue")).toHaveLength(1);
+    expect((screen.getByLabelText(/name/i) as HTMLInputElement).value).toBe("Zawadi");
+  });
+});
+
+describe("a place page's Book", () => {
+  it("rendering PlaceScreen and tapping Book opens the sheet filled in with the page's venue and its reasons", async () => {
+    const t = await planHarness();
+    const { PlaceScreen } = await import("../../place/PlaceScreen");
+    env.params = { placeId: PLACES[0]!.id };
+    render(t.wrap(<PlaceScreen />));
+    fireEvent.click(await screen.findByTestId("book"));
+    expect(await screen.findByTestId("booking-venue")).toBeTruthy();
+    expect(within(screen.getByTestId("booking-venue")).getByText(PLACES[0]!.name)).toBeTruthy();
+    expect(t.bookings.approvals).toHaveLength(0);
   });
 });
 
@@ -393,6 +432,17 @@ describe("the reasons", () => {
   it("a place page's two reasons are its hours and its group size", () => {
     expect(placeReasons({ groupCapacity: 8 } as Place, "Open till 11pm")).toEqual(["Open till 11pm", "Takes groups of up to 8"]);
     expect(placeReasons({ groupCapacity: null } as unknown as Place, null)).toEqual([]);
+  });
+
+  it("from a plan the sheet drops a personal reason; on its own it keeps it", async () => {
+    const reasons = [{ text: "You liked it last time", personal: true }, "Open till 11pm", "Takes groups of up to 8"];
+    await open(localBookings(), item({ reasons, plan: planFor() }));
+    expect(screen.getAllByTestId("booking-reason").map((e) => e.textContent)).toEqual(["Open till 11pm", "Takes groups of up to 8"]);
+    act(() => closeBookingSheet());
+    await waitFor(() => expect(screen.queryByTestId("booking-venue")).toBeNull());
+    act(() => openBookingSheet(item({ reasons })));
+    await screen.findByTestId("booking-venue");
+    expect(screen.getAllByTestId("booking-reason").map((e) => e.textContent)).toEqual(["You liked it last time", "Open till 11pm"]);
   });
 
   it("from It's on, the sheet shows only what the Huddle said, never a member's private answer", async () => {

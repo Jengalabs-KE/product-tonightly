@@ -22,7 +22,7 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { artFor } from "../logic/huddle";
 import { addDays, dayChoices, dayOf, dayText, minutesOf } from "../logic/time";
 import type { Place } from "../logic/types";
-import { closeBookingSheet, registerBookingHost, useBookingSnap, type BookingItem } from "./item";
+import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons, type BookingItem } from "./item";
 import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRules } from "./logic";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
 
@@ -104,7 +104,7 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
 
 function VenueCard({ item }: { item: BookingItem }) {
   const art = artFor(item.category, item.placeId ?? item.venue);
-  const reasons = (item.reasons ?? []).filter((r) => r.trim() !== "").slice(0, 2);
+  const reasons = visibleReasons(item);
   const c = useTheme().colors;
   return (
     <View style={{ marginHorizontal: 16, marginTop: 8, padding: 12, borderRadius: 16, backgroundColor: c["sheet-row"], flexDirection: "row", gap: 12, alignItems: "center" }} testID="booking-venue">

@@ -1,6 +1,6 @@
 import { Badge, Button, Card, Freshness, Icon, IconButton, Illustration, SourceLine, Text, TrustLabel, useTheme } from "@tonightly/ui-native";
 import { Pressable, View } from "react-native";
-import { BookingSheetHost, openBookingSheet, type BookingItem } from "../../plan/booking";
+import { openBookingSheet, type BookingItem } from "../../plan/booking";
 import type { AskOption } from "../model/contract";
 import { artFor, isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
@@ -9,13 +9,19 @@ export interface CardHandlers {
   onOpen: (o: AskOption) => void;
   onPlan?: (o: AskOption) => void;
   /**
-   * A Book button on the card. Left out, the card has none: by the plan's default for Q11 (b) Book is on
-   * the place page, where a booking gets the full page first. Pass `openBookFromOption` to turn it on.
+   * The Book button on Tilly's pick card. Tilly's answer is one of the four places Book lives (spec 2.6), so the
+   * Ask screen passes `openBookFromOption`. The button shows only for a place whose answer carries a booking action.
+   * The Ask screen renders the one `BookingSheetHost`, not the card.
    */
   onBook?: (o: AskOption) => void;
   onSave?: (o: AskOption) => void;
   onLink: (url: string) => void;
   saved?: boolean;
+}
+
+/** The answer's own ways to book. An event has none here: tickets are bought on the seller's site. */
+export function hasBookingAction(o: AskOption): boolean {
+  return o.kind === "place" && o.actions.some((a) => a.kind === "request_table" || a.kind === "book" || a.kind === "message_venue" || a.kind === "call_yourself");
 }
 
 /**
@@ -75,7 +81,7 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   const c = useTheme().colors;
   const canPlan = o.actions.some((a) => a.kind === "plan_this") && h.onPlan;
   const tickets = o.actions.find((a) => a.kind === "tickets") as { url: string } | undefined;
-  const canBook = !!h.onBook && o.kind === "place";
+  const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Card>
       <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
@@ -102,7 +108,6 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
           {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" iconWeight={h.saved ? "fill" : "regular"} selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
         </View>
       </View>
-      {canBook ? <BookingSheetHost /> : null}
     </Card>
   );
 }

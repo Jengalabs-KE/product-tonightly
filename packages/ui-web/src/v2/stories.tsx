@@ -4,6 +4,7 @@ import { Avatar, AvatarStack, Button, Tag, Text } from "./base";
 import { CollectionTile, EventCard, FeedRow, PlaceCard, PlanCard, TakeCard, TrendingCard } from "./cards";
 import { EmptyState, GroupedList, LargeTitleHeader, LoadingState, SearchField, SectionHeader, Sheet, Shelf, TabBar, TABS } from "./structure";
 import { TodayFeed, TodayScreen } from "./today";
+import { TillyLayout, TillyLine, TillyPanel, type TillyPanelProps } from "./tilly";
 import { emptyFeed, loadingFeed, type TrendingItem } from "./feed";
 import { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PLAN } from "./sample";
 import { playStories } from "./playStories";
@@ -26,6 +27,47 @@ const event = SAMPLE_FEED.weekend.items[0]!;
 const coll = SAMPLE_FEED.collections.items[0]!;
 
 const s = (component: string, state: StoryState, render: () => ReactNode): Story => ({ id: `${component}-${state}`, component, state, render });
+
+/* Tilly panel (row pui06): every state as the side panel at 1440 and as the sheet at 390. The place is made up. */
+export const TILLY_STORY_PROMPTS = ["Is it good for a group of 6?", "What's near it for after?", "Book for Friday 20:00"];
+const tillyPage = (
+  <div style={{ padding: "24px 0" }}>
+    <div style={{ padding: "0 16px" }}>
+      <Text variant="large-title" as="h1">Lantern House</Text>
+      <Text variant="body" color="muted" as="p">Rooftop grill · Westlands · Open till 11pm</Text>
+      <div style={{ marginTop: 16 }}><Button kind="tinted" onClick={noop}>Ask Tilly</Button></div>
+    </div>
+    <SectionHeader title="From your friends" />
+    <GroupedList>{SAMPLE_FEED.friends.rows.map((r) => <FeedRow key={r.id} person={r.person} action={r.action} sub={r.sub} />)}</GroupedList>
+  </div>
+);
+const TILLY_STATES: Array<[state: string, props: Partial<TillyPanelProps>]> = [
+  ["closed", { open: false }],
+  ["context", { context: "Lantern House" }],
+  ["no-context", { context: null }],
+  ["tray", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS }],
+  ["typing", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "typing", value: "Is there parking nearby?", children: <TillyLine>Lantern House has a table for 6 on Friday at 20:00.</TillyLine> }],
+  ["listening", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "listening" }],
+  ["no-voice", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, onMic: undefined }],
+  ["offline", { context: "Lantern House", prompts: TILLY_STORY_PROMPTS, state: "offline" }],
+];
+const tillyStories: Story[] = ([1440, 390] as const).flatMap((width) =>
+  TILLY_STATES.map(([state, props]) =>
+    s("TillyPanel", `${width}-${state}`, () => (
+      <div style={{ maxWidth: width }}>
+        <TillyLayout
+          height={width === 1440 ? 720 : 844}
+          panel={
+            <TillyPanel open onClose={noop} onClearContext={noop} onPrompt={noop} value="" onChange={noop} onSend={noop} onMic={noop} onPhoto={noop}
+              layout={width === 1440 ? "panel" : "sheet"} inline {...props} />
+          }
+        >
+          {tillyPage}
+        </TillyLayout>
+      </div>
+    )),
+  ),
+);
 
 export const stories: Story[] = [
   // tab bar: decision 41's five tabs
@@ -97,6 +139,8 @@ export const stories: Story[] = [
   s("TodayScreen", "loading", () => <TodayScreen areaLoading plan={undefined} data={loadingFeed()} />),
   // play and rewards (decision 43)
   ...playStories,
+  // Tilly panel (row pui06)
+  ...tillyStories,
 ];
 
 /** One story in one theme (snapshots, the gallery). */

@@ -12,6 +12,10 @@ export {
   CollectionTile, EventCard, FeedRow, PhotoCard, PlaceCard, PlanCard, TakeCard, TrendingCard,
   type CollectionTileProps, type EventCardProps, type FeedRowProps, type PhotoCardProps, type PlaceCardProps, type PlanCardProps, type TakeCardProps, type TrendingCardProps,
 } from "./cards";
+export {
+  TILLY_MAX_PROMPTS, TILLY_PANEL_MIN_WIDTH, TILLY_PANEL_WIDTH, TillyLayout, TillyLine, TillyMark, TillyPanel, isTypingTarget, useTillyLayout, useTillyShortcut,
+  type TillyLayoutMode, type TillyLayoutProps, type TillyPanelProps, type TillyState,
+} from "./tilly";
 export * from "./feed";
 export { TodayFeed, TodayScreen, type TodayFeedProps, type TodayScreenProps } from "./today";
 export { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PHOTOS, SAMPLE_PLAN } from "./sample";
@@ -36,3 +40,11 @@ export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/m
 export { GoodForChips, GOOD_FOR, type GoodForChipsProps, type GoodForId, type GoodForOption } from "./goodFor";
 export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, type BuzzPillProps, type BuzzSheetLike, type BuzzSheetProps, type BuzzTextLike } from "./buzz";
 export { goodForBuzzStories } from "./goodForBuzzStories";
+// kit controls and states the app kits lacked (UI plan row pui29); same names in both kits
+export {
+  ACTION_TOAST_MS, Callout, Chip, ChipRow, ErrorState, Field, Notice, OfflineBar, PLAN_STEPS, PLAN_STEPS_FULL, Segmented, StepBar, Stepper, Switch, TAP, Toast,
+  type ChipProps, type ErrorStateProps, type FieldProps, type NoticeProps, type NoticeTone, type OfflineBarProps, type SegmentedProps, type Step,
+  type StepBarProps, type StepperProps, type SwitchProps, type ToastProps,
+} from "./controls";
+export { controlsStories } from "./controlsStories";
+export { contrast, passesAA, type Level } from "../a11y/contrast";

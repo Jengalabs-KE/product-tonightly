@@ -8,6 +8,7 @@ import { ConsentCard } from "@/src/shell/ConsentCard";
 import { answerConsent } from "@/src/shell/consent";
 import { C_CON } from "@/src/shell/consents";
 import { PLATFORM } from "@/src/shell/config";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { inviteMessage, planLink, whatsappShareUrl } from "../logic/invite";
@@ -135,7 +136,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   });
 
   return (
-    <Screen testID="plan-members" bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
+    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
       {open && plan.linkCode ? (

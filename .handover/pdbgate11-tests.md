@@ -19,7 +19,18 @@ does count the touching meridian on this PostGIS. `015_b09_api_test.sql` also pa
 ## (b) oracle/plmon2-chk1-mac
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
-Notes:
+| ec3fb4d4 | `bash infra/monitoring/test.sh`, part 1 (no database) | pass | 31 ok, 0 failed |
+| ec3fb4d4 | same run, part 2 (throwaway local Postgres on a unix socket) | did not run | 0 (no Postgres server binaries on jenga-cloud) |
+| ec3fb4d4 | same run, part 3 (Supabase container, throwaway `tonightly_plmonmon<pid>`) | pass | 7 ok, 0 failed |
+| ec3fb4d4 | whole run | pass | `Result: 38 passed, 0 failed`, no SKIP line printed |
+
+Notes: The script prints no SKIP line here, but part 2 did not run: it found no `/usr/lib/postgresql/*/bin` and
+said "part 2 runs against the Supabase container in part 3". Part 3 is not the same test set. It covers the fresh
+drill, the account-id fill-in, a nightly dump and `--from-latest` on the real image. Part 2's checks did not run on
+this gate. Those are the concurrent-write snapshot, the keep-3 pruning, the failed-dump cleanup, the cut-off backup
+FAIL, the missing-table LOST, the runbook restore, the unknown-error FAIL, the missing-FK FAIL and the NOTRUN cases.
+So those paths are untested here (a skipped database part is not a pass).
+The deploy.sh schema comparison ran against `oracle/p2stage` and matched. Part 3 dropped its own databases (checked).
 
 ## (c) oracle/plg3p1
 | commit SHA | command | pass/fail | counts |

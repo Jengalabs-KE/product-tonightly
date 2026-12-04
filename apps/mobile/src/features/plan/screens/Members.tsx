@@ -11,7 +11,9 @@ import { PLATFORM } from "@/src/shell/config";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { inviteMessage, planLink, whatsappShareUrl } from "../logic/invite";
+import { isRsvp } from "../logic/loop";
 import { isOpen } from "../logic/rules";
+import { rsvpShareMessage } from "../logic/simple";
 import { usePlan } from "../data/usePlan";
 import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
 import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
@@ -37,8 +39,16 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const plan = d.plan;
   const organiser = plan.members.find((m) => m.role === "organiser");
   const iOrganise = plan.myRole === "organiser";
-  const open = isOpen(plan.status);
-  const msg = inviteMessage({ organiser: organiser?.firstName ?? null, occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode, keycode: plan.keycode });
+  // A locked "Let Tilly pick" plan (shape D) still takes late joiners, so it can be shared and added to.
+  const rsvpLocked = isRsvp(plan) && plan.status === "locked";
+  const open = isOpen(plan.status) || rsvpLocked;
+  const winPitch = d.pitches.find((p) => p.id === plan.loop?.decidedPitchId) ?? d.pitches.find((p) => p.status === "active");
+  const placeName = rsvpLocked ? winPitch?.target?.name ?? null : null;
+  const who = organiser?.firstName ?? null;
+  const window = plan.agreedWindow ?? plan.proposedWindow;
+  const msg = placeName
+    ? rsvpShareMessage({ organiser: who, occasion: plan.occasion, day: plan.planDate ?? "", window, place: placeName, linkCode: plan.linkCode, keycode: plan.keycode })
+    : inviteMessage({ organiser: who, occasion: plan.occasion, planDate: plan.planDate, window, linkCode: plan.linkCode, keycode: plan.keycode });
   const answers = useMemo(() => new Map((d.availability?.answers ?? []).map((a) => [a.userId, a])), [d.availability]);
   const [addOpen, setAddOpen] = useState(false);
   const [people, setPeople] = useState<Candidate[] | null>(null);
@@ -140,7 +150,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
       {open && plan.linkCode ? (
         <>
-          <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Friends without the app can still vote from the link.</Text>
+          <Text variant="body" color="text-2" style={{ marginTop: 8 }}>{rsvpLocked ? "Friends without the app can still say they're in from the link." : "Friends without the app can still vote from the link."}</Text>
           <Card style={{ marginTop: 14, overflow: "hidden" }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: c["surface-2"] }}>
               <Icon name="whatsapp-logo" size={18} weight="fill" color={c.success} />

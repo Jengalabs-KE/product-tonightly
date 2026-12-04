@@ -58,4 +58,10 @@ export function simpleShareMessage(p: { organiser: string | null; occasion: Occa
   return `${who}: ${occasionLabel(p.occasion)}, ${when}.${places}${link}${code}`;
 }
 
+/** "Let Tilly pick" (shape D): the one message, "At <place>. Say if you're in." No vote wording. Used by New Plan and Members. */
+export function rsvpShareMessage(p: { organiser: string | null; occasion: Occasion; day: string; window: Window | null; place: string; linkCode: string | null; keycode: string | null }): string {
+  const { place, ...rest } = p;
+  return simpleShareMessage({ ...rest, options: [place] });
+}
+
 export { COPY };

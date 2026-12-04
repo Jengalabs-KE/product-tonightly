@@ -12,6 +12,7 @@ import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlanResultScreen } from "../screens/Result";
 import { PlanBookingScreen } from "../screens/Booking";
+import { PlanMembersScreen } from "../screens/Members";
 import { PlanVoteScreen } from "../screens/Vote";
 import { PlanPitchScreen } from "../screens/Pitch";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
@@ -522,5 +523,55 @@ describe("hold sheet, booking words and the night (with the clock set)", () => {
     fireEvent.click(id("use-these"));
     await find("share-whatsapp");
     expect(h.api.writes("/plans").at(-1)!.body).toMatchObject({ planDate: "2026-12-18", crewId: CREW_ID });
+  });
+});
+
+describe("Members on a locked plan (plg47 fix3)", () => {
+  async function planOf(h: Awaited<ReturnType<typeof planHarness>>, shape: "rsvp" | "simple") {
+    const day = addDays(dayOf(new Date()), 7);
+    const { plan } = await h.client.call("createPlan", {
+      body: shape === "rsvp"
+        ? { shape: "rsvp", occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, options: [PLACES[0]!.id] }
+        : { preset: "simple", occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, options: PLACES.slice(0, 2).map((p) => p.id) },
+    });
+    env.params = { planId: plan.id };
+    return plan.id;
+  }
+
+  it("a locked Let Tilly pick plan still shows the link, code, share and add rows, with the one-place message", async () => {
+    const h = await planHarness();
+    const planId = await planOf(h, "rsvp");
+    expect(h.api.plans.get(planId)!.status).toBe("locked");
+    render(h.wrap(<PlanMembersScreen />));
+    const msg = (await find("invite-text")).textContent!;
+    expect(has("share-whatsapp")).toBe(true);
+    expect(has("keycode")).toBe(true);
+    expect(has("add-people")).toBe(true);
+    expect(has("add-contacts")).toBe(true);
+    expect(msg).toContain(`At ${PLACES[0]!.name}.`);
+    expect(msg).toContain("Say if you're in.");
+    expect(msg).toMatch(/https?:\/\//);
+    expect(msg).toContain("KPTRWZ");
+    expect(msg).not.toMatch(/vote/i);
+  });
+
+  it("a locked plan that is not Let Tilly pick shows no share block or add rows", async () => {
+    const h = await planHarness();
+    const planId = await planOf(h, "simple");
+    h.api.plans.get(planId)!.status = "locked";
+    render(h.wrap(<PlanMembersScreen />));
+    await find("plan-members");
+    expect(has("invite-text")).toBe(false);
+    expect(has("share-whatsapp")).toBe(false);
+    expect(has("add-people")).toBe(false);
+  });
+
+  it("an open plan still shares the invite message from Members", async () => {
+    const h = await planHarness();
+    await planOf(h, "simple");
+    render(h.wrap(<PlanMembersScreen />));
+    const msg = (await find("invite-text")).textContent!;
+    expect(has("add-people")).toBe(true);
+    expect(msg).not.toContain("Say if you're in.");
   });
 });

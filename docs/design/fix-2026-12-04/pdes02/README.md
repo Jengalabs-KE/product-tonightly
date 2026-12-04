@@ -1,6 +1,6 @@
 # pdes02 after pictures (fix2)
 
-All files are JPEG under 150 KB. Data is made up. Branch tip when shot: `oracle/pdes02` at ad6fffa (no product code changed).
+All files are JPEG under 150 KB. Data is made up. Branch tip when shot: `oracle/pdes02` at 310c5c2 (no product code changed).
 
 **Live** = taken from a running `next start -p 5180` build of `apps/web` (headless Chromium, or `curl` to PNG then JPEG).
 **Render** = drawn by `renderCard` in `brand-assets.test.ts` (`CARD_OUT=<dir>`), then JPEG. Same code as the routes, but given real-looking data, because the routes need an API that is not running here.

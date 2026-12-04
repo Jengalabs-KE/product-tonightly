@@ -3,7 +3,7 @@
 Check: 3
 Fixed: 1
 Still open: 0
-Tests: pending
+Tests: pass
 
 Reviewer: a fresh session that did not write this code. Model: opus, effort: high.
 Read: `git diff 0dabf925 103e1d4c` on `oracle/pguest2`, and the code around it. Compared with main's side
@@ -122,4 +122,22 @@ first names only). Its commits carry no AI credit.
 
 ## What ran
 
-(filled in below once the tests have run)
+All targeted, each under `timeout 900`. No CI, no full suite.
+
+| command | result | counts |
+|---|---|---|
+| `pnpm install --frozen-lockfile --prefer-offline` | done; ended with the known ERR_PNPM_IGNORED_BUILDS | 1192 packages |
+| `pnpm --filter @tonightly/contracts exec vitest run` | pass | 3 files, 23 tests |
+| `pnpm --filter @tonightly/web exec vitest run "app/(guest)/_tests"`, first try | 2 suites could not load (`@tonightly/ui-web` and `@tonightly/fixtures` not built yet); 117 tests passed | 9 of 11 files |
+| `pnpm -r --filter "@tonightly/ui-web..." --filter "@tonightly/fixtures..." run build` | done | 2 packages |
+| `pnpm --filter @tonightly/web exec vitest run "app/(guest)/_tests"`, again | pass | 11 files, 126 tests |
+| API guest tests (`test/guests`, `test/guest-site-ip.test.ts`, `test/contract/plans-guests.test.ts`) | not run | no test database here |
+
+The API tests were not run: this container has Postgres 16 but no PostGIS and no pgvector, and no Docker
+daemon. A database would mean building extensions from source and faking the Supabase schemas, which is
+not quick. I rely on the fix's own server result: 5 files, 52 tests passed (`.handover/pguest2-fixm3.md`).
+The contract and web counts match the fix's (23 and 126).
+
+Commands used for the review: `git diff 0dabf925 103e1d4c`, `git diff 16c15746 103e1d4c`,
+`git diff 982d750 103e1d4c`, `git grep -nE '^(<<<<<<<|=======|>>>>>>>)' 103e1d4c`, and a `git grep` for
+skipped or focused tests.

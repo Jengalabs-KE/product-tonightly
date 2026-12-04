@@ -12,8 +12,27 @@ Majors: 1
 2. [minor] apps/api/test/contract/wiring2.test.ts:94 The comment says a drain batch is 100 and the test inserts 120 rows to force "more than one batch", but the job handler drains 200 at a time (`services/notify/src/jobs.ts:41`, `drain(200)`). On a fresh database the 120 + 1 rows fit in one call, so the multi-batch case the brief asks for is never exercised there; `rounds` (line 112) also divides by 100. The final check is still sound (same `not.toBe("queued")` as before, plus `processed > 0` on every call). Suggested fix: insert more than 200 rows (for example 250) and use 200 in the comment and in `rounds`, or read the batch size from one place.
 3. [low] apps/api/test/contract/plans-lifecycle.test.ts:380 The hide is never undone and fires the B25 place trigger (`ranking.refresh_places`) for every live place in the database, five times per file run. On a database reused across many runs (`TEST_DB_REUSE=1`) this grows with the row count and could approach the 30 s test timeout. It cannot break a later file today: files run one at a time (`vitest.config.ts`, `fileParallelism: false`), "Let Tilly pick" is the last describe in its file, and every other file seeds its own places. Suggested fix: hide only places in the five areas the tests use, or restore `listing_status` in an `afterAll`.
 
-Tests: (pending: run in progress)
+Tests: pass
 Verdict: fix needed
+
+## Tests I ran
+
+Scratch database: the Supabase Postgres 17 image (`public.ecr.aws/supabase/postgres:17.6.1.054`, PostGIS included) in a
+local container named as `scripts/test-db.sh` expects, port 54422. The bare image lacks a few objects the Supabase
+realtime and storage services normally add, so I created stand-ins in the scratch `postgres` database only:
+`realtime.messages`, `realtime.send`, `realtime.topic`, `auth.jwt` and three `storage.buckets` columns. All 58
+migrations then applied. Each run below rebuilt `tonightly_api_test` from zero (global setup, no `TEST_DB_REUSE`).
+Note: this cloud container had `TEST_DATABASE_URL` set to an unrelated database, so I passed
+`TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test` on each run. Two earlier tries
+without it failed at sign-in before any write; they are not counted.
+
+From `apps/api`, each wrapped in `timeout 900`:
+- `npx vitest run test/contract/plans-lifecycle.test.ts test/contract/wiring2.test.ts`: `Test Files  2 passed (2)`; `Tests  41 passed (41)`
+- `npx vitest run test/contract/plans-lifecycle.test.ts`: `Test Files  1 passed (1)`; `Tests  22 passed (22)`
+- `npx vitest run test/contract/wiring2.test.ts`: `Test Files  1 passed (1)`; `Tests  19 passed (19)`
+
+Not run: the whole apps/api suite (the brief forbids it). For the whole-suite claim I rely on the builder's pasted
+counts, which add up (see below).
 
 ## What was checked
 

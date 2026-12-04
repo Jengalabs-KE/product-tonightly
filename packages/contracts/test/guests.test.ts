@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, routes } from "../src";
+import { AddNamedGuestBody, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkBody, routes } from "../src";
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {
@@ -18,6 +18,12 @@ describe("guest routes", () => {
     expect(GuestJoinBody.safeParse({}).success).toBe(true);
     expect(GuestVoteBody.safeParse({ pitchId: "00000000-0000-4000-8000-000000000000", value: "love" }).success).toBe(false);
     expect(GuestAnswerBody.safeParse({ state: "maybe" }).success).toBe(false);
+  });
+  it("the reset body is optional and strict", () => {
+    expect(ResetPlanLinkBody.safeParse({}).success).toBe(true);
+    expect(ResetPlanLinkBody.safeParse({ confirm: true }).success).toBe(true);
+    expect(ResetPlanLinkBody.safeParse({ confirm: "yes" }).success).toBe(false);
+    expect(ResetPlanLinkBody.safeParse({ confirm: true, extra: 1 }).success).toBe(false);
   });
   it("a card carries no ids of other guests", () => {
     const card = { planId: "p", status: "voting", mode: "simple", shape: "pick_place", title: null, area: null, date: null, window: null, cutoff: null,

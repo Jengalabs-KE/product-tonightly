@@ -4,7 +4,7 @@
  * members get 403, anyone else 404. Each change locks the plan row first, so it cannot slip in
  * beside a guest's own join or claim.
  */
-import type { PlanGuest } from "@tonightly/contracts";
+import { ResetPlanLinkBody, type PlanGuest } from "@tonightly/contracts";
 import { linkCode } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
@@ -113,23 +113,47 @@ export const guestAdminHandlers: Handlers = {
       return list(tx, row.id);
     })),
 
-  resetPlanLink: handler("resetPlanLink", ({ deps, user, params }) =>
+  resetPlanLink: handler("resetPlanLink", ({ deps, user, params, c }) =>
     deps.db.service(user.userId, async (tx) => {
+      // The body is optional (`{ confirm?: true }`), so the route has no body schema in the table:
+      // the shared parser would refuse an empty call. It is read here, with the same strict schema.
+      const raw = (await c.req.text()).trim();
+      let parsed: unknown = {};
+      if (raw) {
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw bad("Send a JSON body or none.");
+        }
+      }
+      const checked = ResetPlanLinkBody.safeParse(parsed);
+      if (!checked.success) throw bad("Only \"confirm\" is allowed in the body.");
+      const confirm = checked.data.confirm === true;
       const row = await asOrganiser(tx, params.planId, user.userId);
+      const over = ["happened", "cancelled", "expired"].includes(row.status);
+      const decided = ["locked", "booking", "booked"].includes(row.status);
+      if (decided && !confirm) {
+        const [n] = await tx<{ light: number; total: number }[]>`
+          select (select count(*) from public.plan_guests where plan_id = ${row.id} and kind = 'light' and join_approved and state = 'in')::int as light,
+                 (select count(*) from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in')::int
+               + (select count(*) from public.plan_guests where plan_id = ${row.id} and join_approved and state = 'in')::int as total`;
+        if (n!.light > 0) {
+          const noun = n!.light === 1 ? "guest" : "guests";
+          throw conflict("conflict", `${n!.light} ${noun} will need to rejoin. The head count goes to ${n!.total - n!.light}. Reset again to confirm.`);
+        }
+      }
       const code = linkCode();
       await tx`update public.plans set link_code = ${code}, link_reset_at = now(), updated_at = now() where id = ${row.id}`;
       // Claims are freed the way an undo frees them: the next claimant inherits nothing.
       const claimed = await tx<{ id: string }[]>`
         select id from public.plan_guests where plan_id = ${row.id} and kind = 'named' and token_hash is not null`;
       for (const g of claimed) await unclaim(tx, row.id, g.id);
-      // Light guests from before the reset are refused by their date (guests/routes). They stop
-      // counting too, so the same friends rejoining by the new link are not counted twice.
-      const old = tx`select id from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
-      await tx`delete from public.votes where plan_id = ${row.id} and guest_id in (${old})`;
-      await tx`delete from public.plan_cants where plan_id = ${row.id} and guest_id in (${old})`;
-      await tx`delete from public.plan_slot_answers where plan_id = ${row.id} and guest_id in (${old})`;
-      await tx`update public.plan_guests set state = 'invited', reachable = false, answered_at = null, updated_at = now()
-                where plan_id = ${row.id} and kind = 'light'`;
+      // Light guests from before the reset are refused by their date (guests/routes), so they could
+      // never answer. On a plan still running their rows are deleted (votes, Can'ts, slot answers
+      // and repick asks go with the row by foreign key, on delete cascade): the same friends
+      // rejoining are not counted twice, and no dead row fills the plan size or the hourly join
+      // limit. On a plan that is over the rows stay as the record of who came.
+      if (!over) await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
       return { linkCode: code };
     })),
 };

@@ -48,5 +48,15 @@ Majors: 1
 6. `TillyAnywhere.tsx` changes are the wiring the hand-over lists; plain typed messages without a link go to Tilly unchanged (trimmed, as before). `poster/`, `voice/` and the pui10 tests are unchanged.
 7. Kit only and no machine paths, secrets, personal data or real venues found (fixture hosts are `.example`).
 
-Tests: pending
+## Tests run (diff only, each under `timeout 900`)
+
+- `pnpm install --frozen-lockfile`: packages installed; pnpm ended with `ERR_PNPM_IGNORED_BUILDS` (build scripts of esbuild and sharp not approved). Nothing below needed them.
+- `pnpm run build` in packages/analytics, fixtures, geo, huddle-engine: pass.
+- `apps/mobile`: `pnpm exec vitest run src/features/ask/anywhere`: `Test Files  6 passed (6)`, `Tests  230 passed (230)`.
+- `apps/mobile`: `pnpm run typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): pass, no errors.
+- `apps/mobile`: `pnpm exec eslint src/features/ask/anywhere`: pass, no output.
+- Two throwaway checks, removed and not committed: a sheet test for finding 2 (it failed as described), and a classifier probe for findings 3, 4, 5, 8 and 10.
+- Not run: anything on a device, the live API or a database. No GitHub Actions.
+
+Tests: pass
 Verdict: fix needed

@@ -81,10 +81,32 @@ const STOP_WORDS = [
   /\bno more (messages|requests)\b/i,
 ];
 
+/**
+ * The gateway's own STOP rule (`services/whatsapp/src/flows/scope-guard.ts`: `STOP_EDGE` and `NOT_A_STOP`), copied here
+ * so the reader and the gateway agree (N3). `read-reply.test.ts` pins the two lists equal by reading that file. A
+ * message that starts or ends with "stop" or "unsubscribe" is a STOP, unless stop means a place or a time.
+ */
+export const STOP_EDGE = /^(please |pls |kindly |ok |okay |no |just )?(stop|unsubscribe|opt out|optout)\b|\b(stop|unsubscribe|opt out|optout)( it| now| please| pls| asap| already| this)?$/;
+export const NOT_A_STOP =
+  /\b(bus|pit|one|non|full|last|next|first|matatu|nearest|which|that|this|the|a|my|our|your|we|we'?ll|then|will|kitchen|music|it'?ll|doesn'?t|didn'?t|never) stop$|\bstop sign\b|\bstop (the plan|the vote|voting|the booking|the request)\b|\bstop (by|over|there|here|for|playing|serving|taking|food|orders|the kitchen|kitchen|cooking|at the|at my|at your|in at)\b|\b(can'?t|cannot|don'?t|won'?t|never) stop\b|\bnon-?stop\b/;
+
+/** The gateway's `normaliseText`: lower case, no emoji or symbols, one space between words. */
+function normaliseStopText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[’`]/g, "'")
+    .replace(/(\p{L})-(\p{L})/gu, '$1 $2')
+    .replace(/[^\p{L}\p{N}' ?:/.-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** STOP by the rules alone (the executor uses it for a message it cannot put on one booking). */
 export function isStopText(text: string): boolean {
   const t = text.trim();
-  return STOP_WORDS.some((re) => re.test(t));
+  if (STOP_WORDS.some((re) => re.test(t))) return true;
+  const bare = normaliseStopText(t).replace(/[.!?]+$/, '').trim();
+  return STOP_EDGE.test(bare) && !NOT_A_STOP.test(bare);
 }
 
 /** A bare acknowledgement: "ok", a thumbs up. Not a yes on its own after a follow-up (8.5). */
@@ -99,7 +121,29 @@ const MARKUP = /<\s*\/?\s*(system|assistant|developer|instructions?|tool)\b[^>]*
  * those go to the model. Nothing else does. Words such as "booked", "fine", "confirmed", "see you" and "sawa" are common
  * in refusals ("Sorry, we're booked tonight"), so they no longer undo a no (r1 finding 3).
  */
-const YES_OPENER = /^\s*no (problem|worries)\b/i;
+const YES_OPENER = /^\s*(no (problem|worries)|hapana shida|hakuna shida)\b/i;
+
+/**
+ * An apology for being slow is how many venues start a yes ("Sorry for the late reply, your table is confirmed."), so
+ * it says nothing about the answer. It is taken off first and the rest is read (N2). Left with no clear signal, the
+ * rest goes to the model, or is Unclear when the model is down: never a sure no from an apology.
+ */
+const APOLOGY_OPENER = new RegExp(
+  [
+    "^\\s*sorry,?\\s+(?:for|about)\\s+(?:the|my|our|this)?\\s*(?:very |so |super )?(?:late|delayed|slow|long)?\\s*(?:reply|response|delay|wait)(?: to (?:you|this|that|your message))?",
+    "^\\s*sorry,?\\s+(?:for|about)\\s+(?:replying|responding|getting back to you|getting back)(?: so| this| that| very)? ?(?:late|slow|only now|just now)?",
+    "^\\s*sorry,?\\s+(?:i|we)?\\s*(?:just|only)\\s+(?:saw|seen|got|noticed)\\s+(?:this|that|your message|it|your request)(?: now)?",
+    "^\\s*sorry\\s+(?:i'?m|we'?re|i am|we are)\\s+(?:late|slow)\\s+(?:in |to )?(?:replying|responding|reply|response)?",
+  ].join('|'),
+  'i',
+);
+
+/** The reply without a leading apology for the delay, or the same text when there is none. */
+function withoutApology(text: string): { text: string; stripped: boolean } {
+  const m = APOLOGY_OPENER.exec(text);
+  if (!m) return { text, stripped: false };
+  return { text: text.slice(m[0].length).replace(/^[\s,.!:;–—-]+/, '').trim(), stripped: true };
+}
 const YES_WORD = /\b(yes|yeah|yep|ndio|ndiyo)\b/i;
 
 /** Markup blocks ("<system>...</system>") and lone tags, taken out before the rules read a flagged reply. */
@@ -151,11 +195,13 @@ async function readText(model: ModelProvider, booking: ReadInput['booking'], mes
   const forRules = flagged ? withoutInstructions(text) : text;
   if (!forRules) return { event: { ...base, answer: 'UNCLEAR', confidence: 0 }, by: 'none', flagged };
 
-  let reading: ModelReading | RuleReading | undefined = readReplyByRules(forRules);
+  // N2: an apology for the delay is not a no. Read what follows it; with nothing clear, the model decides.
+  const apology = withoutApology(forRules);
+  let reading: ModelReading | RuleReading | undefined = apology.text ? readReplyByRules(apology.text) : undefined;
   // `reply.ts` reads any leading "stop" as STOP; only the stricter words above are an opt-out (r1 finding 4).
   if (reading?.kind === 'stop') reading = isStopText(forRules) ? reading : undefined;
   if (reading?.kind === 'stop') return { event: { ...base, answer: 'STOP', confidence: 1 }, by: 'rules', flagged };
-  if (reading?.kind === 'no' && (YES_OPENER.test(forRules) || YES_WORD.test(forRules.replace(/^\s*(no|sorry|hapana)\b/i, '')))) reading = undefined;
+  if (reading?.kind === 'no' && (YES_OPENER.test(apology.text) || YES_WORD.test(apology.text.replace(/^\s*(no|sorry|hapana)\b/i, '')))) reading = undefined;
   let by: ReadBy = 'rules';
   if (!reading) {
     // Nothing left after removing instruction-like lines: nothing to read, and no model call.

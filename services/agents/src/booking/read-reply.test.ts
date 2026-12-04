@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { FixtureProvider, type RecordingSet } from '../model/fixture-provider.js';
 import type { ModelProvider } from '../model/provider.js';
 import { buttonPayload } from './gateway-port.js';
-import { onRequestDay, readVenueReply, readerRecordKey, type ReadResult } from './read-reply.js';
+import { NOT_A_STOP, STOP_EDGE, isStopText, onRequestDay, readVenueReply, readerRecordKey, type ReadResult } from './read-reply.js';
 import { effectiveAnswer, type Booking, type InfoField, type VenueAnswer, type VenueReply } from './state-machine.js';
 
 interface Expect {
@@ -205,6 +205,55 @@ describe('the reader, case by case', () => {
     expect(r.event.answer).not.toBe('STOP');
     expect(r.by).toBe('model');
     for (const t of ['Stop.', 'STOP!', 'stop sending these', 'Stop it', 'STOP - we do not take bookings on WhatsApp']) expect((await read(t)).event, t).toMatchObject({ answer: 'STOP', confidence: 1 });
+  });
+
+  it('an apology for the delay is not a no: the six probe texts give no NO, with the model down or answering (N2)', async () => {
+    const texts = [
+      'Sorry for the late reply, your table for 6 at 8pm is confirmed.',
+      'Sorry for the delay - booked! See you at 8.',
+      'Sorry for the late response, sawa tumeweka meza.',
+      'Sorry, just saw this. Confirmed for tonight, see you.',
+      'Sorry for the delay. Done, table reserved under Amani.',
+      'Hapana shida, tumewawekea meza.',
+    ];
+    const before = down.calls;
+    for (const t of texts) {
+      const r = await read(t, down as unknown as FixtureProvider);
+      expect(r.event.answer, t).not.toBe('NO');
+      expect(r, t).toMatchObject({ by: 'model', event: { answer: 'UNCLEAR', confidence: 0 } });
+    }
+    expect(down.calls).toBe(before + texts.length);
+    // With a model that reads it as a yes, it is a yes.
+    const yes = new FixtureProvider({ [readerRecordKey(texts[0]!)]: { reply: { kind: 'yes', confidence: 0.95 } } });
+    expect((await read(texts[0]!, yes)).event.answer).toBe('YES');
+    // An apology followed by a real refusal is still a no, by the rules.
+    expect(await read('Sorry for the late reply. We are fully booked tonight.', down as unknown as FixtureProvider)).toMatchObject({ by: 'rules', event: { answer: 'NO' } });
+    expect(await read('Sorry for the late reply. No, the 8pm is booked.', down as unknown as FixtureProvider)).toMatchObject({ by: 'rules', event: { answer: 'NO' } });
+  });
+
+  it('the r1 major 3 refusals stay NO 0.9 by the rules with the model down (N2 must not undo them)', async () => {
+    const before = down.calls;
+    for (const t of ["Sorry, we're booked tonight.", 'No, the 8pm is booked.', 'No, sorry. Fine dining needs 2 days notice.', 'Sorry, we are confirmed full.', 'Hapana, sawa?']) {
+      expect(await read(t, down as unknown as FixtureProvider), t).toMatchObject({ by: 'rules', event: { answer: 'NO', confidence: 0.9 } });
+    }
+    expect(down.calls).toBe(before);
+  });
+
+  it('STOP in the gateway\'s forms is STOP 1 by the rules with no model call; "Stop by at 8" is not (N3)', async () => {
+    const before = down.calls;
+    for (const t of ['STOP 🙏', 'stop messages', 'Stop asap', 'Please stop', 'please stop 🙏🙏', 'Stop it now']) {
+      expect(await read(t, down as unknown as FixtureProvider), t).toMatchObject({ by: 'rules', event: { answer: 'STOP', confidence: 1 } });
+      expect(isStopText(t), t).toBe(true);
+    }
+    expect(down.calls).toBe(before);
+    for (const t of ['Stop by at 8, yes we have your table.', 'The bus stop is next to us, table ready.', 'We stop serving at 10, table for 6 is fine.']) expect(isStopText(t), t).toBe(false);
+  });
+
+  it('the reader\'s edge-STOP lists are the gateway\'s own (N3)', () => {
+    const src = readFileSync(fileURLToPath(new URL('../../../whatsapp/src/flows/scope-guard.ts', import.meta.url)), 'utf8');
+    const grab = (name: string) => new RegExp(`const ${name} =\\s*/(.*)/;`).exec(src)?.[1];
+    expect(grab('STOP_EDGE')).toBe(STOP_EDGE.source);
+    expect(grab('NOT_A_STOP')).toBe(NOT_A_STOP.source);
   });
 
   it('a flagged reply: injected lines and markup are not read as the venue\'s ask, and nothing from it is sure (r1 finding 5)', async () => {

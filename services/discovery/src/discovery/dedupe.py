@@ -1,8 +1,10 @@
 """Same event or place seen at several sources becomes one record.
 
-Events (docs/product/16, De-duplication):
-  1. same ticket URL, or
-  2. same venue, start within 3 hours and title similarity of 0.7 or more.
+Events (docs/product/16, De-duplication; v2 from pex12, see event_verdict):
+  1. a sure key (the same listing at one source, or the same ticket link) whose sources agree, or
+  2. same venue, start within 3 hours and title similarity of 0.85 or more.
+  Sources that disagree, and partial matches, go to a person. match_live_event checks a new
+  sighting against the listings people already see.
 Places (docs/product/08, De-duplication):
   candidates within 100 m (300 m for hotels, malls and expo centres) or sharing a
   phone, website, Instagram or Google place ID; score 0.9 or more merges, 0.6 to
@@ -260,23 +262,195 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
 # ---------------------------------------------------------------- matching rules
 
 
-def event_match(a: Event, b: Event) -> tuple[float, str] | None:
+# Events, v2 (pex12). Three outcomes for a pair of sightings:
+#   same   merge them. A sure key (the same listing at one source, or the same ticket link) whose facts
+#          agree, or the same venue, a start within 3 hours and titles alike (0.85 or more).
+#   ask    a person decides ("Same event?"). A sure key whose sources disagree on the start, the venue
+#          or the acts; or the same venue and time with titles only partly alike (0.6 to 0.85), a
+#          session word on one side only, or different acts.
+#   apart  never merged: another date of a series on one link, two links on one ticket site, two IDs
+#          at one source, two named sessions (early and late show, part 1 and part 2).
+# A wrong merge hides a real event, so anything in doubt goes to a person, not into a merge.
+SAME, ASK, APART = "same", "ask", "apart"
+SERIES_GAP = timedelta(hours=24)  # a shared link further apart than this is another date of a series
+MERGE_TITLE = 0.85
+ASK_TITLE = 0.6
+FAR_M = 1000  # two map points further apart than this are two venues, whatever the names say
+# Words that name one session of several: two titles that differ by them are two events.
+SESSION_WORDS = {
+    "early", "late", "matinee", "morning", "afternoon", "evening", "kids", "children", "adults", "adult",
+    "teens", "family", "part", "round", "heat", "semi", "final", "finals",
+}
+
+
+@dataclass(frozen=True)
+class EventVerdict:
+    outcome: str  # SAME, ASK or APART
+    score: float
+    why: str
+
+
+def _venue_relation(a: Event, b: Event) -> str:
+    """SAME, APART, or "" when there is too little to tell."""
+    if a.online or b.online:
+        return SAME if a.online and b.online else APART
+    if a.venue_place_id and b.venue_place_id:
+        return SAME if a.venue_place_id == b.venue_place_id else APART
+    d = distance_m(a.lat, a.lng, b.lat, b.lng)
+    vsim = similarity(a.venue_name, b.venue_name, PLACE_STOPWORDS) if a.venue_name and b.venue_name else 0.0
+    if d is not None:
+        if d <= 150:
+            return SAME
+        if d > FAR_M:
+            return APART
+        return SAME if vsim >= 0.8 else APART
+    return SAME if vsim >= 0.8 else ""
+
+
+def _acts_differ(a: Event, b: Event) -> bool:
+    pa = {norm_name(p) for p in a.performers if norm_name(p)}
+    pb = {norm_name(p) for p in b.performers if norm_name(p)}
+    return bool(pa and pb and not pa & pb)
+
+
+def _session_words(title: str | None) -> tuple[set[str], set[str]]:
+    toks = set(norm_name(title).split())
+    return toks & SESSION_WORDS, {t for t in toks if t.isdigit()}
+
+
+def _session_conflict(a: str | None, b: str | None) -> str:
+    """"both": the titles name different sessions; "one": only one title names a session; "" otherwise."""
+    wa, na = _session_words(a)
+    wb, nb = _session_words(b)
+    if (wa - wb and wb - wa) or (na and nb and na != nb):
+        return "both"
+    if wa ^ wb:
+        return "one"
+    return ""
+
+
+def _sure_key(a: Event, b: Event) -> str:
+    ids_a = {(s.source, s.external_id) for s in a.sources if s.external_id}
+    ids_b = {(s.source, s.external_id) for s in b.sources if s.external_id}
+    if ids_a & ids_b:
+        return "same listing at " + min(ids_a & ids_b)[0]
     ua, ub = norm_url(a.ticket_url), norm_url(b.ticket_url)
     if ua and ua == ub and not _generic_url(ua):
-        if not (a.start and b.start) or abs(a.start - b.start) <= timedelta(hours=24):
-            return 1.0, "same ticket URL"
-    if not (a.start and b.start) or abs(a.start - b.start) > EVENT_WINDOW:
+        return "same ticket link"
+    return ""
+
+
+def _hm(t: datetime) -> str:
+    return t.strftime("%a %H:%M")
+
+
+def event_verdict(a: Event, b: Event) -> EventVerdict | None:
+    """What to do with two event sightings; None when nothing links them."""
+    gap = abs(a.start - b.start) if a.start and b.start else None
+    key = _sure_key(a, b)
+    if key:
+        if gap is not None and gap > SERIES_GAP:
+            return EventVerdict(APART, 0.0, f"another date on the same link ({key})")
+        doubts = []
+        if gap is not None and gap > EVENT_WINDOW:
+            doubts.append(f"the start ({_hm(a.start)} or {_hm(b.start)})")  # type: ignore[union-attr]
+        if _venue_relation(a, b) == APART:
+            doubts.append(f"the venue ({a.venue_name or a.venue_place_id or '?'} or {b.venue_name or b.venue_place_id or '?'})")
+        if _acts_differ(a, b):
+            doubts.append("the acts")
+        if doubts:
+            return EventVerdict(ASK, 0.75, f"sources disagree on {', '.join(doubts)}; {key}")
+        return EventVerdict(SAME, 1.0, key)
+    # Sure signs of two events.
+    for sa in a.sources:
+        for sb in b.sources:
+            if sa.source == sb.source and sa.external_id and sb.external_id and sa.external_id != sb.external_id:
+                return EventVerdict(APART, 0.0, f"{sa.source} lists them as two events")
+    ua, ub = norm_url(a.ticket_url), norm_url(b.ticket_url)
+    if ua and ub and ua != ub and ua.split("/")[0] == ub.split("/")[0] and not (_generic_url(ua) or _generic_url(ub)):
+        return EventVerdict(APART, 0.0, "two ticket links on one ticket site")
+    # Same venue, close start, alike titles.
+    if gap is None or gap > EVENT_WINDOW or _venue_relation(a, b) != SAME:
         return None
-    title_sim = similarity(a.title, b.title)
-    same_venue = False
-    if a.venue_place_id and a.venue_place_id == b.venue_place_id:
-        same_venue = True
-    else:
-        d = distance_m(a.lat, a.lng, b.lat, b.lng)
-        vsim = similarity(a.venue_name, b.venue_name, PLACE_STOPWORDS)
-        same_venue = (d is not None and d <= 150) or vsim >= 0.8
-    if same_venue and title_sim >= 0.7:
-        return min(1.0, 0.5 + title_sim / 2), f"same venue, start within 3h, title similarity {title_sim:.2f}"
+    sim = similarity(a.title, b.title)
+    if sim < ASK_TITLE:
+        return None
+    conflict = _session_conflict(a.title, b.title)
+    if conflict == "both":
+        return EventVerdict(APART, 0.0, "the titles name different sessions")
+    base = f"same venue, start within 3h, title similarity {sim:.2f}"
+    doubts = []
+    if sim < MERGE_TITLE:
+        doubts.append("the titles are only partly alike")
+    if conflict == "one":
+        doubts.append("one title names a session the other does not")
+    if _acts_differ(a, b):
+        doubts.append("different acts are billed")
+    if doubts:
+        return EventVerdict(ASK, round(min(0.89, 0.6 + sim / 4), 3), f"{base}; {', '.join(doubts)}")
+    return EventVerdict(SAME, min(1.0, 0.5 + sim / 2), base)
+
+
+def event_match(a: Event, b: Event) -> tuple[float, str] | None:
+    """The pair merges automatically: (score, why). Kept for callers of v1."""
+    v = event_verdict(a, b)
+    return (v.score, v.why) if v and v.outcome == SAME else None
+
+
+# ---------------------------------------------------------------- matching against live events
+
+
+@dataclass
+class LiveEvent:
+    """A listing people can already see (the events table), as the live writer reads it."""
+
+    id: str
+    title: str
+    start: datetime | None
+    place_id: str | None = None
+    venue_name: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    ticket_url: str | None = None
+    online: bool = False
+    performers: list[str] = field(default_factory=list)
+
+
+@dataclass
+class LiveMatch:
+    outcome: str  # SAME: add our sighting to listing_ids[0]; ASK: a person decides between these listings
+    listing_ids: list[str]
+    score: float
+    why: str
+
+
+def match_live_event(item: Event, live: Iterable[LiveEvent]) -> LiveMatch | None:
+    """Which live listing, if any, this discovered event is. None: it is new, publish it.
+
+    One clear match attaches. Two listings that both look like it, or sources that disagree,
+    go to a person rather than guessing.
+    """
+    sames: list[tuple[float, str, str]] = []
+    asks: list[tuple[float, str, str]] = []
+    for le in live:
+        other = Event(
+            id=le.id, title=le.title, start=le.start, end=None, timezone=item.timezone, category=item.category,
+            venue_name=le.venue_name, venue_place_id=le.place_id, lat=le.lat, lng=le.lng, ticket_url=le.ticket_url,
+            online=le.online, performers=list(le.performers),
+        )
+        v = event_verdict(item, other)
+        if v is None or v.outcome == APART:
+            continue
+        (sames if v.outcome == SAME else asks).append((v.score, le.id, v.why))
+    if len(sames) == 1:
+        score, lid, why = sames[0]
+        return LiveMatch(SAME, [lid], score, why)
+    if len(sames) > 1:
+        sames.sort(key=lambda t: (-t[0], t[1]))
+        return LiveMatch(ASK, [t[1] for t in sames], sames[0][0], f"looks like {len(sames)} live listings")
+    if asks:
+        asks.sort(key=lambda t: (-t[0], t[1]))
+        return LiveMatch(ASK, [t[1] for t in asks], asks[0][0], asks[0][2])
     return None
 
 
@@ -347,12 +521,14 @@ def dedupe(
             i = parent[i]
         return i
 
+    doubt: set[frozenset[str]] = set()  # event pairs judged "ask" or "apart": no merge may join them through a third
+
     def union(i: int, j: int, why: str, score: float) -> bool:
         ri, rj = find(i), find(j)
         if ri == rj:
             reasons.setdefault(ri, []).append(why)
             return True
-        if any(frozenset((x, y)) in keep_apart for x in group[ri] for y in group[rj]):
+        if any(frozenset((x, y)) in keep_apart or frozenset((x, y)) in doubt for x in group[ri] for y in group[rj]):
             return False
         parent[rj] = ri
         group[ri] |= group.pop(rj)
@@ -381,10 +557,20 @@ def dedupe(
         for j in pool:
             if j != i:
                 pairs.add((min(i, j), max(i, j)))
+    verdicts = []
     for i, j in sorted(pairs):
-        m = event_match(items[i], items[j])  # type: ignore[arg-type]
-        if m:
-            union(i, j, m[1], m[0])
+        v = event_verdict(items[i], items[j])  # type: ignore[arg-type]
+        if v:
+            verdicts.append((i, j, v))
+    doubt |= {frozenset((items[i].id, items[j].id)) for i, j, v in verdicts if v.outcome != SAME}
+    # Strongest evidence first, so a sure key is never blocked by a weaker match made before it.
+    for i, j, v in sorted((t for t in verdicts if t[2].outcome == SAME), key=lambda t: (-t[2].score, t[0], t[1])):
+        if not union(i, j, v.why, v.score) and frozenset((items[i].id, items[j].id)) not in keep_apart:
+            review.append((items[i].id, items[j].id, round(v.score, 3),
+                           f"{v.why}; not merged: another record in the group disagrees"))
+    for i, j, v in verdicts:
+        if v.outcome == ASK and frozenset((items[i].id, items[j].id)) not in keep_apart:
+            review.append((items[i].id, items[j].id, v.score, v.why))
     # Places: compare only neighbours in a ~330 m grid, plus records sharing an identifier.
     for i, j in _place_candidate_pairs(places):
         a, b = items[i], items[j]

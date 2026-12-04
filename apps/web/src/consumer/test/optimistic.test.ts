@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createOptimistic, SAVE_FAILED, TRY_AGAIN, UNDO, UNDO_CALL_OFF_MS, UNDO_MS, type OptimisticOptions, type ToastState } from "../lib/optimistic";
+import { createOptimistic, SAVE_FAILED, TRY_AGAIN, UNDO, UNDO_CALL_OFF_MS, UNDO_MS, useOptimistic, type OptimisticOptions, type ToastState } from "../lib/optimistic";
 
 /** A value on screen, a server call we settle by hand, and the toasts the helper showed. */
-function rig<A extends { v: number; key?: string }>(opts?: OptimisticOptions<A>) {
+function rig<A extends { v: number; key?: string }>(opts?: Partial<OptimisticOptions<A>>) {
+  // A key is required; these tests write to the thing named by `arg.key` (one value when it is left out).
+  const options: OptimisticOptions<A> = { key: (a) => a.key ?? "", ...opts };
   const screen = new Map<string, number>([["", 0], ["a", 0], ["b", 0]]);
   const toasts: Array<ToastState | null> = [];
   const pending: Array<{ arg: A; ok: () => Promise<void>; fail: () => Promise<void> }> = [];
@@ -15,7 +17,7 @@ function rig<A extends { v: number; key?: string }>(opts?: OptimisticOptions<A>)
     screen.set(k, arg.v);
     return () => void screen.set(k, was);
   };
-  const ctl = createOptimistic<A>(patch, call, () => opts, { toast: (t) => toasts.push(t) });
+  const ctl = createOptimistic<A>(patch, call, () => options, { toast: (t) => toasts.push(t) });
   return { screen, toasts, pending, call, ctl, last: () => toasts[toasts.length - 1] ?? null };
 }
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -82,7 +84,7 @@ describe("optimistic writes (web)", () => {
     expect(r.screen.get("b")).toBe(2);
   });
 
-  it("with no key, an older write failing late does not undo a newer one on something else", async () => {
+  it("different keys: an older write failing late does not undo a newer one on something else", async () => {
     const r = rig<{ v: number; key?: string }>();
     r.ctl.run({ v: 1, key: "a" });
     r.ctl.run({ v: 1, key: "b" });
@@ -94,7 +96,7 @@ describe("optimistic writes (web)", () => {
     expect(r.screen.get("b")).toBe(1);
   });
 
-  it("with no key, a failing write reverts only itself, not an earlier write on something else", async () => {
+  it("different keys: a failing write reverts only itself, not an earlier write on something else", async () => {
     const r = rig<{ v: number; key?: string }>();
     r.ctl.run({ v: 1, key: "a" });
     r.ctl.run({ v: 1, key: "b" });
@@ -104,6 +106,28 @@ describe("optimistic writes (web)", () => {
     expect(r.screen.get("a")).toBe(1);
     await r.pending[0]!.ok();
     expect(r.screen.get("a")).toBe(1);
+  });
+
+  it("one value (an RSVP): maybe, then yes; yes saves, then maybe fails late: screen and server agree on yes, no toast", async () => {
+    const r = rig<{ v: number; key?: string }>({ key: () => "rsvp" });
+    r.ctl.run({ v: 1 }); // maybe (the RSVP starts at 0, "no")
+    r.ctl.run({ v: 2 }); // yes
+    vi.useRealTimers();
+    await r.pending[1]!.ok();
+    await r.pending[0]!.fail();
+    expect(r.screen.get("")).toBe(2);
+    expect(r.toasts).toEqual([]);
+  });
+
+  it("leaving out `key` does not compile", () => {
+    const noop = () => () => {};
+    const none = () => Promise.resolve();
+    const sink = { toast: () => {} };
+    // @ts-expect-error `key` is required
+    createOptimistic<number>(noop, none, () => ({}), sink);
+    // @ts-expect-error the options argument is required
+    const missing = () => useOptimistic<number>(noop, none);
+    expect(missing).toBeTypeOf("function");
   });
 
   it("same key: the newest fails while an older write is pending, then the older succeeds: the screen shows the older value", async () => {

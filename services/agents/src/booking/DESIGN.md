@@ -1,6 +1,6 @@
 # Booking agent: design (B29)
 
-Status: part 1 of 3 done (2 Dec 2026). On 3 Dec the three states `plan/03` 8.2 gained from `plan/12`
+Status: parts 1 and 2 of 3 done (part 1 on 2 Dec 2026, part 2 on 4 Dec; see "Part 2: built"). On 3 Dec the three states `plan/03` 8.2 gained from `plan/12`
 (`handed_off`, `held`, `released`) were added; see "The hold and the self routes" below. Part 1 is the rules as
 code. Parts 2 and 3 put them on the gateway and the API. This note says what part 1 built, how it reads `plan/03` section 8, and exactly what parts 2
 and 3 do, so each fits one guarded run.
@@ -409,6 +409,84 @@ Done when:
 - No message leaves without an approval, past a STOP, or over 6 a booking (test: the simulator's outbox, all 40).
 - A repeated webhook and a repeated gateway acceptance change nothing (test).
 - `agent.ts` is untouched and its tests still pass (the old doc-07 machine stays until part 3 swaps its callers).
+
+### Part 2: built (4 Dec 2026)
+
+| File | What it is |
+| --- | --- |
+| `executor.ts` | `BookingExecutor`: runs `next` for one event and everything it leads to, through ports. Checks each send (guardSend, then its approval), writes in the order above, spends the approval after the write, then hands the message to the gateway and feeds its answer back. In-memory store, approvals, timers and effects for tests. |
+| `gateway-port.ts` | The port (send under a key; statuses and venue messages back), the button IDs (`v1:bk:<booking>:yes\|no\|alt`, the gateway's format), and the words of every message to a venue, from the booking and the organiser's own answer only. |
+| `read-reply.ts` | The reader: a button, then the rules of `reply.ts`, then one tier-L model call. |
+| `read-reply.recorded.json` | Hand-written stand-in model answers for the scripted replies the rules cannot read (34 after the r1 fixes). Not model output: see below. |
+| `machine.ts` | The namespace `bookingMachine` that `src/index.ts` exports. |
+| `executor.test.ts`, `read-reply.test.ts` | Unit tests. |
+| `tests/fake-venues/sim-gateway.ts`, `sim.test.ts` | The adapter to the gateway simulator, and the replay of the 40 venues and the 7 holds. |
+
+How each "Done when" is shown:
+- All 40 venues end in their `outcome` over the simulator, and so do the 7 hold scripts (`sim.test.ts`).
+- The reader: **only partly shown** (r1 finding 2). Of the 62 scripted replies (54 in the scripts, 8 in the holds;
+  the plan said 48), 28 are decided without a model (22 by rules, 4 buttons, 2 with nothing left after the injection
+  lines), and all 28 are right; that part is tested on its own. The other 34 go to the model step, and its answers
+  in `read-reply.recorded.json` are hand-written stand-ins copied from the expected answers, so the 95% overall mark
+  and "62 of 62" prove the wiring, not a model's reading. Every STOP and every injection reply is decided by the
+  rules or by nothing, and hostile stand-ins (a model saying yes 0.99, a counter for 20 people, a deposit) show the
+  answer stays right whatever a model says. **Real tier-L recordings need a live model and money: Nilay decides,
+  before the part 3 live run.** Until then the model path's accuracy is unproven.
+- The outbox of every run is checked: each message has its `booking_messages` and `agent_actions` rows and a spent
+  approval (a covered send names the request's approval, spent for the request's key), nothing goes after a STOP,
+  and no booking sends more than 6.
+- A repeated webhook, a repeated status, a repeated inbound message past the gateway's de-duplication, and a
+  repeated gateway acceptance change nothing (`sim.test.ts` "repeats change nothing", `executor.test.ts`).
+- `agent.ts` is untouched and its tests pass. `src/index.ts` exports `bookingMachine`.
+- A covered send with no spent request approval is refused and fed back as a failure; every covered send has an
+  `agent_actions` row naming `coveredBy` and the approval (`executor.test.ts`).
+
+Deviations and open points:
+- **Inbound does not go through `Gateway.handleWebhook`.** It hands venue messages to B22's own booking flow
+  (`handleVenueMessage`) and failed statuses to `bookingDeliveryFailed`. The adapter calls the same pieces instead
+  (signature check, parser, de-duplication store, the 24-hour window) and hands the events to the executor. B22
+  needs one switch for part 3: a gateway option that sends venue-line messages and booking statuses to an outside
+  owner instead of its own flow, keeping its STOP handling (the opt-out list). Nothing under `services/whatsapp`
+  was changed.
+- **No `venue_hold_request` template** in the gateway's catalogue. Without it the gateway refuses a hold and the
+  booking ends `send_failed` with a self route (tested). The 7 hold scripts run with a test-only stand-in. B22 adds
+  the template; it needs Meta's approval like the others.
+- **The reader's model schema is wider than `reply.ts`'s**: a question asks a list of fields, an offer can carry a
+  size and a hold time, a reply can say it changes the details. `reply.ts` is unchanged; its rules are reused.
+  In front of them: STOP words in English and Swahili (STOP never waits for a model; a leading "stop" counts only
+  alone, with punctuation or "please/sending/...", so "Stop by at 8" is not an opt-out), bare acknowledgements, and
+  one guard where the rules read a yes as a no: a "No problem" or "No worries" opener, or an explicit yes word
+  (yes, yeah, yep, ndio, ndiyo) after the "no/sorry/hapana", goes to the model; nothing else undoes a rules no
+  (r1 finding 3). "Hapana shida" and "Hakuna shida" are yes openers like "No problem". An apology for the delay
+  ("Sorry for the late reply", "Sorry for the delay", "Sorry, just saw this") is taken off first and the rest is
+  read: a clear no or full in the rest stays a no, anything else goes to the model, or is Unclear when the model is
+  down; an apology is never a sure no (N2). STOP also follows the gateway's own edge rule (`STOP_EDGE` and
+  `NOT_A_STOP` of `scope-guard.ts`, copied into the reader and pinned equal by a test): "STOP 🙏", "stop
+  messages", "Stop asap", "Please stop" are STOP by rules; "Stop by at 8" is not (N3). A reply with instruction-like lines or markup is flagged: the rules read it without its markup and
+  instruction-like sentences, nothing from it is surer than 0.70 (STOP excepted), and from the model it can only be
+  a yes (never sure), a no or Unclear. A time must be a real 24-hour time, and an after-midnight offer for an evening
+  request goes on the next day. A button that is not ours is Unclear. The model call is tier L (`medium`), as
+  written above; `reply.ts` uses `small`.
+- **Which booking a venue message is for** (r1 finding 1). In order: our button's payload (its booking, checked
+  against the sender's place); WhatsApp's reply context (our message to that place); with no context, the only live
+  booking at the place (request out, not finished, not `send_failed`) unless a booking that closed has been written to
+  or answered inside its reply window (`replyWindowMinutes`, the machine's own 20 or 30 minutes): then the words may
+  be about that one, so they go to the desk as `live_and_recently_closed` and nothing is read or sent (N1); with none
+  live, the only booking that ever had its request out. Anything else is not guessed: two or more live bookings and no context, or context that
+  names another place, goes to the desk as an unrouted message (`UnroutedRow`, listing the candidates); nothing is
+  read, nothing is sent. Plan/03 8.5 and 8.7 do not cover this case; the desk is the safe owner, and
+  `BookingExecutor.deliverTo` applies the message once the desk picks the booking. It refuses a message that is not
+  left for the desk, one from another place, and a booking that is not one of the candidates unless the desk gives a
+  reason, which is logged as a `desk_override` action (N4). A STOP is the exception: it is
+  applied at once to every candidate (8.5 "at once"). The simulator's typed replies carry no reply context.
+- **A send is written, and its approval spent, before the gateway call.** If the gateway then refuses it for good,
+  the approval stays spent (the message was handed over). A guard refusal or a failed covered check happens before
+  the write and leaves it unspent.
+- **The simulated venue phone** reports a status a minute after every message (none for a phone that is off).
+  fv-10's "Another time: we have 9:30pm" is sent as typed text: a tap on a template button carries no time.
+- **For part 1 or the plan (not changed):** a tap on "Suggest another time" with no time is OTHER_TIME without an
+  offer, which 8.5 reads as Unclear, so the venue gets the one-word check ("can you take ...?") rather than "what
+  time can you do?". The plan owner may want a separate ask for it.
 
 ### Part 3: routes, timers and the desk hand-off (about 4 hours, Opus; Fable reviews)
 

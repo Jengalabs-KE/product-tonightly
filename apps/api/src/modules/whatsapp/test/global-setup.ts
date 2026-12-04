@@ -1,17 +1,16 @@
-import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { setupDatabase } from "../../../../test/global-setup";
 
 /**
  * Builds B22's own test database (tonightly_b22) on the shared local Postgres server, the same way
- * B09's tests build theirs: the shared `postgres` database is never touched. TEST_DB_REUSE=1 skips it.
+ * B09's tests build theirs: the shared `postgres` database is never touched. It uses the same safe
+ * setup as the other API tests: an existing tonightly_b22 is not dropped unless TEST_DB_REBUILD=1,
+ * and TEST_DB_REUSE=1 uses it as it is.
  */
 export default function setup(): void {
   writeFileSync(join(tmpdir(), "tonightly-api-phones-tonightly_b22"), String(randomInt(0, 100_000)));
-  if (process.env.TEST_DB_REUSE === "1") return;
-  const script = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../scripts/test-db.sh");
-  execFileSync("bash", [script], { stdio: "inherit", env: { ...process.env, TEST_DB_NAME: "tonightly_b22" } });
+  setupDatabase("tonightly_b22");
 }

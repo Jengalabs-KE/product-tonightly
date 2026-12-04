@@ -30,13 +30,48 @@ async function joinedGuest() {
   return { ...plan, g, decide, row, params: { linkCode: plan.code } };
 }
 
+/** Moves the plan's table time (its proposed window start) to `now + offset`; the night opens 2 hours before it. */
+const tableAt = (planId: string, offset: string) =>
+  env.admin.sql`update public.plans set agreed_window = null,
+    proposed_window = tstzrange(now() + ${offset}::interval, now() + ${offset}::interval + interval '3 hours', '[)') where id = ${planId}`;
+
 describe("a guest's We're here", () => {
+  it("is refused before the night opens, and changes neither plan, booking nor timer", async () => {
+    for (const offset of ["3 days", "2 hours 5 minutes"]) {
+      const { a, plan, g, decide, row, params } = await joinedGuest();
+      await decide();
+      await tableAt(plan.id, offset);
+      const [b] = await env.admin.sql<{ id: string }[]>`
+        insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+        select ${plan.id}, place_id, ${a.userId}, 1, 'call_self', 'handed_off', now() + ${offset}::interval, 4, ${testCode()}
+          from public.pitches where plan_id = ${plan.id} and place_id is not null limit 1 returning id`;
+      const snap = async () => ({
+        plan: await row(),
+        booking: (await env.admin.sql`select state, confirmed_by, updated_at::text as at from public.bookings where id = ${b!.id}`)[0],
+        timers: await env.admin.sql`select id, kind, fired_at, result from public.job_timers where target_id = ${plan.id} order by id`,
+      });
+      const before = await snap();
+      await expectApiError(g.client.call("hereGuestPlan", { params }), 409, "conflict");
+      expect(await snap()).toEqual(before);
+      expect(before.plan).toMatchObject({ status: "locked", visits: 0 });
+    }
+  });
+
+  it("is open from 2 hours before the table time", async () => {
+    const { plan, g, decide, row, params } = await joinedGuest();
+    await decide();
+    await tableAt(plan.id, "1 hour 55 minutes");
+    expect(await g.client.call("hereGuestPlan", { params })).toMatchObject({ status: "happened" });
+    expect(await row()).toMatchObject({ status: "happened", visits: 0 });
+  });
+
   it("ends a decided plan with no visit row, and closes an unanswered self booking; a second tap changes nothing", async () => {
     const { a, plan, g, decide, row, params } = await joinedGuest();
     await decide();
+    await tableAt(plan.id, "1 hour");
     const [b] = await env.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
-      select ${plan.id}, place_id, ${a.userId}, 1, 'call_self', 'handed_off', ${tomorrowEvening().proposedWindow.start}, 4, ${testCode()}
+      select ${plan.id}, place_id, ${a.userId}, 1, 'call_self', 'handed_off', now() + interval '1 hour', 4, ${testCode()}
         from public.pitches where plan_id = ${plan.id} and place_id is not null limit 1 returning id`;
     const card = await g.client.call("hereGuestPlan", { params });
     expect(card).toMatchObject({ status: "happened", you: { state: "in" } });

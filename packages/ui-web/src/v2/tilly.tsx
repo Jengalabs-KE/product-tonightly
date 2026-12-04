@@ -1,6 +1,9 @@
 // Tilly on the web (row pui06): a 400-wide side panel that pushes the page on a desktop-width window,
 // and the kit's sheet on a phone-width one. Same parts in both: context chip, a tray of up to 3 prompts,
 // the answers area and a composer. Nothing is sent without a tap: opening the panel sends nothing.
+// Known difference from KIT.md ("grabber, close on the left, Tilly centred, with the mark"): on the phone-width
+// sheet the kit Sheet puts its close button on the right and the mark sits in the context row, not the header,
+// until the Sheet takes a left close and a header mark. The side panel follows KIT.md.
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
 import { GlassButton, Icon, Text } from "./base";
 import { Sheet } from "./structure";
@@ -39,6 +42,8 @@ export function useTillyShortcut(onOpen: () => void, enabled = true): void {
     const onKey = (e: KeyboardEvent) => {
       if (!plainSlash(e) || e.defaultPrevented || e.repeat) return;
       if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
+      // A page modal is open: "/" is not ours.
+      if (document.querySelector('[aria-modal="true"]')) return;
       e.preventDefault(); // or the "/" lands in the composer once focus moves there
       openRef.current();
     };
@@ -105,6 +110,17 @@ export function TillyLine({ children }: { children: ReactNode }) {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** True when another modal dialog (one the page opened) is open besides the panel's own box. */
+function otherModalOpen(root: HTMLElement): boolean {
+  return [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].some((m) => m !== root && !root.contains(m) && !m.contains(root));
+}
+
+/** Esc closes the side panel from the panel itself or from the bare page, not from a field or control of the page. */
+function escBelongsToPanel(target: EventTarget | null, root: HTMLElement): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return true;
+  return root.contains(target) || target === document.body || target === document.documentElement;
+}
+
 type FocusOptions = {
   open: boolean;
   mode: "panel" | "sheet";
@@ -147,8 +163,10 @@ function useTillyFocus({ open, mode, bodyRef, fieldRef, onClose, returnFocusRef 
     const onKey = (e: KeyboardEvent) => {
       const root = box();
       if (!root) return;
-      // The sheet closes itself on Esc; the side panel does it here.
-      if (e.key === "Escape" && mode === "panel" && !e.defaultPrevented && !e.isComposing) return closeRef.current();
+      // The page stays in use beside the panel: while a page modal is open, Esc, Tab and "/" are the modal's.
+      if (otherModalOpen(root)) return;
+      // The sheet closes itself on Esc; the side panel does it here, but not for Esc in a page field.
+      if (e.key === "Escape" && mode === "panel" && !e.defaultPrevented && !e.isComposing && escBelongsToPanel(e.target, root)) return closeRef.current();
       if (plainSlash(e) && !isTypingTarget(e.target)) {
         const input = fieldRef.current;
         if (input && !input.disabled) {
@@ -218,6 +236,25 @@ export function TillyPanel({
   const bodyRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   useTillyFocus({ open, mode, bodyRef, fieldRef, onClose, returnFocusRef });
+
+  // A focused control that goes away (the chip's ×) or is disabled (send after the page clears the text, any
+  // control when the state turns offline) sends focus to the body. Put it back: on the field, or on the first
+  // control (the close button) when the field is disabled. A click that left focus on the page is not touched:
+  // that control is still there and enabled.
+  const lastFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const last = lastFocus.current;
+    if (!open || !last) return;
+    const gone = !last.isConnected || (last as HTMLButtonElement).disabled === true;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active === last;
+    if (!gone || !lost) return;
+    const field = fieldRef.current;
+    const root = bodyRef.current?.closest<HTMLElement>('[role="dialog"], .tl-panel') ?? bodyRef.current;
+    const next = field && !field.disabled ? field : root?.querySelector<HTMLElement>(FOCUSABLE);
+    lastFocus.current = null;
+    next?.focus();
+  });
   if (!open) return null;
 
   const offline = state === "offline";
@@ -231,7 +268,7 @@ export function TillyPanel({
   };
 
   const body = (
-    <div ref={bodyRef} className="tl" data-state={state} data-layout={mode}>
+    <div ref={bodyRef} className="tl" data-state={state} data-layout={mode} onFocus={(e) => { lastFocus.current = e.target as HTMLElement; }}>
       <div className="tl-top">
         {mode === "sheet" ? <TillyMark /> : null}
         {context ? (

@@ -17,8 +17,16 @@ const iconFor = (kind: BuzzIconKind): IconName => ICON[kind] ?? "fire";
 function webUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const u = url.trim();
-  if (/\s/.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) return null;
-  return /^https?:\/\/[^/?#]+/i.test(u) ? u : null;
+  // Control characters: C0 (0 to 31), DEL and C1 (127 to 159).
+  if (/\s/.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32 || (ch.charCodeAt(0) >= 127 && ch.charCodeAt(0) <= 159))) return null;
+  if (!/^https?:\/\/[^/?#]+/i.test(u)) return null;
+  // The browser must be able to read it: an http or https address with a host.
+  try {
+    const p = new URL(u);
+    return (p.protocol === "http:" || p.protocol === "https:") && p.hostname ? u : null;
+  } catch {
+    return null;
+  }
 }
 
 export type BuzzPillProps = {

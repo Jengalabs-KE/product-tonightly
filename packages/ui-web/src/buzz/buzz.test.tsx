@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { BuzzLine, BuzzPill, BuzzSheet } from "./Buzz";
+import { BuzzSheet as V2BuzzSheet } from "../v2/buzz";
 import { BUZZ_STATES } from "./states";
 import { buzzStories } from "./stories";
 
@@ -67,6 +68,31 @@ describe("BuzzSheet: where this buzz comes from", () => {
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
+});
+
+describe("v2 BuzzSheet (kit): links", () => {
+  const withLink = (url: string) => ({ ...state("hot").sheet!, links: [{ family: "press", source: "City guide (test)", url, when: "3 hours ago" }] });
+  const opens = (url: string) => {
+    const { container, unmount } = render(<V2BuzzSheet sheet={withLink(url)} open inline onClose={() => {}} />);
+    const found = container.querySelectorAll("a.bz-link").length;
+    unmount();
+    return found === 1;
+  };
+
+  it("a control character from U+0080 to U+009F inside the address is no link", () => {
+    expect(opens("https://\u0085x.example")).toBe(false);
+    expect(opens("https://x.exa\u009Fmple/a")).toBe(false);
+    expect(opens("https://\u007Fx.example")).toBe(false);
+  });
+
+  it("only an http or https address with a host is a link", () => {
+    expect(opens("https://cityguide.example/best")).toBe(true);
+    expect(opens("http://cityguide.example")).toBe(true);
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "//cityguide.example", "/best", "https://", "https:cityguide.example", "ftp://cityguide.example"]) {
+      expect(opens(bad), bad).toBe(false);
+    }
+  });
+
 });
 
 describe("stories", () => {

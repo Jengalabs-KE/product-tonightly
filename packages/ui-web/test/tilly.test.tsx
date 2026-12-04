@@ -286,6 +286,110 @@ describe("Tilly panel: focus and keys", () => {
   }
 });
 
+describe("Tilly panel: beside a page that stays in use (panel mode)", () => {
+  /** The panel plus a page search field and a page modal that can be opened over it. */
+  function Beside({ onClose, withModal }: { onClose: () => void; withModal?: boolean }) {
+    return (
+      <ThemeProvider theme="light">
+        <input aria-label="Page search" />
+        {withModal ? (
+          <div role="dialog" aria-modal="true" aria-label="Page dialog"><button type="button">Page button</button></div>
+        ) : null}
+        <TillyPanel open onClose={onClose} value="" onChange={noop} onSend={noop} layout="panel" />
+      </ThemeProvider>
+    );
+  }
+
+  it("Esc in a page field does not close it; Esc in the panel or on the page body does", () => {
+    const onClose = vi.fn();
+    render(<Beside onClose={onClose} />);
+    fireEvent.keyDown(screen.getByLabelText("Page search"), { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("while a page modal is open, Esc, Tab and / are left to it", () => {
+    const onClose = vi.fn();
+    render(<Beside onClose={onClose} withModal />);
+    const inModal = screen.getByRole("button", { name: "Page button" });
+    inModal.focus();
+    fireEvent.keyDown(inModal, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    inModal.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(inModal);
+    field().blur();
+    const slash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
+    inModal.dispatchEvent(slash);
+    expect(slash.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(field());
+  });
+
+  it("the / shortcut does not open Tilly while a page modal is open", () => {
+    function S({ onOpen }: { onOpen: () => void }) {
+      useTillyShortcut(onOpen);
+      return <div role="dialog" aria-modal="true" aria-label="Page dialog"><button type="button">Page button</button></div>;
+    }
+    const onOpen = vi.fn();
+    render(<S onOpen={onOpen} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Page button" }), { key: "/" });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("Tilly panel: focus stays when a focused control goes away or is disabled", () => {
+  function Live({ layout, ...props }: Partial<TillyPanelProps> & { layout: TillyLayoutMode }) {
+    const [value, setValue] = useState("");
+    const [context, setContext] = useState<string | null>("Friday dinner");
+    return (
+      <ThemeProvider theme="light">
+        <TillyPanel open onClose={noop} layout={layout} inline value={value} onChange={setValue} context={context}
+          onClearContext={() => setContext(null)} onSend={() => setValue("")} {...props} />
+      </ThemeProvider>
+    );
+  }
+
+  for (const layout of LAYOUTS) {
+    it(`${layout}: after the chip's × removes the chip, focus is in the field`, () => {
+      render(<Live layout={layout} />);
+      const x = screen.getByRole("button", { name: /^Remove Friday dinner/ });
+      x.focus();
+      fireEvent.click(x);
+      expect(screen.queryByText("About Friday dinner")).toBeNull();
+      expect(document.activeElement).toBe(field());
+    });
+
+    it(`${layout}: after send clears the text and send is disabled, focus is in the field`, () => {
+      render(<Live layout={layout} />);
+      fireEvent.change(field(), { target: { value: "a table for four" } });
+      const send = screen.getByRole("button", { name: "Send" });
+      send.focus();
+      fireEvent.click(send);
+      expect((send as HTMLButtonElement).disabled).toBe(true);
+      expect(document.activeElement).toBe(field());
+    });
+
+    it(`${layout}: going offline while a control has focus moves focus to the close button`, () => {
+      const { rerender } = render(<Live layout={layout} state="idle" />);
+      field().focus();
+      rerender(<Live layout={layout} state="offline" />);
+      expect(document.activeElement).toBe(within(box(layout)).getByRole("button", { name: "Close" }));
+    });
+
+    it(`${layout}: a click outside that leaves focus on the page is left alone`, () => {
+      render(<><button type="button">Elsewhere</button><Live layout={layout} /></>);
+      field().focus();
+      screen.getByRole("button", { name: "Elsewhere" }).focus();
+      fireEvent.change(field(), { target: { value: "x" } });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+    });
+  }
+});
+
 describe("Tilly panel: layout", () => {
   it("at desktop width the page and the panel sit in one row, the panel is 400 wide and nothing covers the page", () => {
     const { container } = render(<ThemeProvider theme="light"><TillyLayout panel={<TillyPanel open layout="panel" onClose={noop} value="" onChange={noop} onSend={noop} />}><p>Page</p></TillyLayout></ThemeProvider>);

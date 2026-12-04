@@ -71,6 +71,8 @@ export const FORBIDDEN_TEXT = [
   /\bloading\b/i, /\bsearching\b/i, /something went wrong/i, /you.re offline/i, /couldn.t load/i, /can.t answer right now/i,
   /nothing on tonight/i, /your feed is quiet/i, /nothing matches/i, /blank slate/i, /nothing found/i, /no table yet/i, /card declined/i,
   /lorem ipsum/i, /\btodo\b/i, /\bfixture\b/i, /made-up/i,
+  // The fixtures' own test markers: `.example.test` websites, `fx_` Instagram handles, the `+254 000` fake phone range.
+  /example\.test/i, /\bfx_/, /\+?254\s?000/,
 ];
 
 /** testIDs that mean the app drew an error. */
@@ -113,6 +115,18 @@ export function expectedFiles({ devices = DEVICES, screens = SCREENS, dark = fal
     }
   }
   return out;
+}
+
+/**
+ * The .png names in one device folder that this run does not expect: pictures left by an earlier run
+ * (a dark run before a light one, a renamed or removed screen). The runner deletes them first.
+ * @param {string[]} names  file names found in `<out>/<device>/`
+ * @param {string} deviceId
+ * @param {Array<{ device: string, path: string }>} files  from expectedFiles()
+ */
+export function stalePngs(names, deviceId, files) {
+  const wanted = new Set(files.filter((f) => f.device === deviceId).map((f) => f.path));
+  return names.filter((n) => n.toLowerCase().endsWith(".png") && !wanted.has(`${deviceId}/${n}`));
 }
 
 /**

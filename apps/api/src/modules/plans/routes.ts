@@ -10,6 +10,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { guestAdminHandlers } from "./guests-admin";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -95,8 +96,11 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
+  // T14: start my own plan from this one (plans/fork.ts)
+  ...forkHandlers,
   ...guestAdminHandlers,
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
+
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
       body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;
@@ -184,6 +188,11 @@ export const planHandlers: Handlers = {
         return;
       }
       await requireOrganiser(tx, row, user.userId);
+      if (body.thenNote !== undefined) {
+        // R9: the "then:" line can be set or cleared after the lock too, so it is handled before the open check.
+        await setThenNote(tx, row, body.thenNote);
+        if (Object.keys(body).length === 1) return;
+      }
       requireOpen(row);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
       if (body.headCount !== undefined) {
@@ -319,6 +328,10 @@ export const planHandlers: Handlers = {
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
       if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
       const approved = row.settings.approval_needed !== true;
+      // T14: a fork of a Plan this person is in asks "Leave the first plan?" before anything changes.
+      // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
+      const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
+      if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
       await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
                values (${row.id}, ${user.userId}, 'member', 'in', ${"keycode" in body ? "keycode" : "link"}, ${approved})`;
       if (!approved && row.organiserId)
@@ -371,25 +384,8 @@ export const planHandlers: Handlers = {
         await tx`insert into public.plan_removals (plan_id, user_id, removed_by) values (${row.id}, ${params.userId}, ${user.userId})
                  on conflict (plan_id, user_id) do update set removed_by = excluded.removed_by, updated_at = now()`;
       }
-      // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
-      if (isOpen(row.status)) {
-        await tx`update public.pitches set status = 'withdrawn', updated_at = now()
-                  where plan_id = ${row.id} and pitched_by = ${params.userId} and status = 'active'`;
-      }
-      if (row.organiserId === params.userId) {
-        // The organiser left: the member who joined first takes over (docs/product/04 edge cases).
-        const [next] = await tx<{ userId: string }[]>`
-          select user_id from public.plan_members where plan_id = ${row.id} and join_approved
-           order by (state = 'out'), created_at, user_id limit 1`;
-        if (next) {
-          await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
-          await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
-        } else {
-          await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-          await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
-        }
-      }
-      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+      // Pitches, the organiser hand-over and the lock check: plans/fork.ts (also used by "Leave the first plan?").
+      await afterMemberLeaves(tx, row, params.userId);
     });
     return { ok: true as const };
   }),

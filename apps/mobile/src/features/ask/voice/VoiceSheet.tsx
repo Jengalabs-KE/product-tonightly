@@ -1,5 +1,5 @@
-import { Button, Notice, Sheet } from "@tonightly/ui-native";
 import { View } from "react-native";
+import { Button, Notice, Sheet, space } from "@/src/ui";
 import type { VoiceNote } from "../model/contract";
 import type { MicAnswer } from "./micConsent";
 import type { Recorder } from "./recorder.types";
@@ -33,9 +33,9 @@ export function VoiceSheet({ open, onClose }: Props) {
   if (!open) return null;
   return (
     <Sheet open title="Ask by voice" onClose={onClose}>
-      <View style={{ gap: 12 }} testID="voice-coming-soon">
+      <View style={{ gap: space[3], padding: space.gutter }} testID="voice-coming-soon">
         <Notice tone="plain" icon="info">Voice is coming soon. Type your Ask instead.</Notice>
-        <Button variant="secondary" onPress={onClose}>Type instead</Button>
+        <Button kind="tinted" onPress={onClose}>Type instead</Button>
       </View>
     </Sheet>
   );

@@ -3,7 +3,7 @@
  * about right now, ranked from real counts and published by a person at Plansy. Loading, error and
  * empty states are shown; on Tonight the strip hides when there is nothing to show.
  */
-import { SegmentedControl, Text } from "@tonightly/ui-native";
+import { Segmented, Text, space } from "@/src/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -43,23 +43,28 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   const waiting = compact && picked === null && none(data) && other.status === "loading";
   return (
     <View testID={testID}>
-      <SectionHead title="Trending now" icon="sparkle" sub="From real saves, plans and buzz in Nairobi" />
-      <SegmentedControl label="Trending" value={kind} onChange={(v) => setPicked(v as TrendingKind)}
-        options={[{ value: "event", label: "Events" }, { value: "place", label: "Places" }]} />
-      <View style={{ marginTop: 12 }}>
+      <SectionHead title="Trending now" sub="From real saves, plans and buzz in Nairobi" />
+      {/* Only the switch is padded here: the header, rows and error notice add the gutter themselves. */}
+      <View style={{ paddingHorizontal: space.gutter }} testID={`${testID}-switch`}>
+        <Segmented label="Trending" value={kind} onChange={(v) => setPicked(v)}
+          options={[{ value: "event" as TrendingKind, label: "Events" }, { value: "place" as TrendingKind, label: "Places" }]} />
+      </View>
+      <View style={{ marginTop: space[3] }}>
         {data.status === "error" && !data.data ? (
           <LoadError error={data.error} onRetry={data.reload} />
         ) : !data.data || waiting ? (
           <Loading label="Loading Trending now" height={200} />
         ) : rows.length === 0 && compact ? (
-          <Text variant="caption" color="muted" testID={`${testID}-none`}>
-            {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
-          </Text>
+          <View testID={`${testID}-none`} style={{ paddingHorizontal: space.gutter }}>
+            <Text variant="footnote" color="text-muted">
+              {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
+            </Text>
+          </View>
         ) : rows.length === 0 ? (
           <Empty kind="quiet-feed" title={kind === "event" ? "No events are trending yet." : "No places are trending yet."}
             body="When people here start saving, planning and talking about somewhere, it shows up here. We never fill this with made-up picks." />
         ) : (
-          <View style={{ gap: 10 }} testID={`${testID}-${kind}`}>
+          <View style={{ gap: space[3] }} testID={`${testID}-${kind}`}>
             {rows.map((r, i) => {
               const target = r.item.kind === "place" ? { placeId: r.item.id } : { eventId: r.item.id };
               return (
@@ -67,7 +72,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
                   onPress={() => openItem(router, analytics, r.item, "trending", i)}
                   saved={saves.isSaved(target)}
                   onSave={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}
-                  extra={<Text variant="caption" color="muted">{`#${r.rank}${r.isNew ? " · New" : ""}${r.words ? ` · ${r.words}` : ""}`}</Text>} />
+                  extra={<Text variant="footnote" color="text-muted">{`#${r.rank}${r.isNew ? " · New" : ""}${r.words ? ` · ${r.words}` : ""}`}</Text>} />
               );
             })}
           </View>

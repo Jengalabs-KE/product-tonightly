@@ -1,6 +1,6 @@
-import { Button, Chip, ChipRow, Notice, SegmentedControl, Sheet, Text, TextField } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { Button, Chip, ChipRow, Field, Notice, Segmented, Sheet, Text, space } from "@/src/ui";
 import type { AskFeedback, AskOption } from "../model/contract";
 import { KeyboardSpace } from "./keyboard";
 
@@ -43,24 +43,24 @@ function FeedbackBody({ onClose, runId, options, send }: Props) {
   return (
     <Sheet open title="Wrong or missing?" onClose={onClose}>
       {state === "sent" ? (
-        <View style={{ gap: 14 }} testID="feedback-sent">
+        <View style={{ gap: space[4], padding: space.gutter }} testID="feedback-sent">
           <Text variant="body" color="text-2">Thanks. Our team checks every one, and Tilly learns where to look next.</Text>
-          <Button variant="secondary" onPress={onClose}>Done</Button>
+          <Button kind="tinted" onPress={onClose}>Done</Button>
         </View>
       ) : (
-        <View style={{ gap: 14 }} testID="feedback-form">
-          <SegmentedControl label="What happened" options={[{ value: "missing", label: "Something's missing" }, { value: "wrong", label: "Something's wrong" }]} value={kind} onChange={(v) => setKind(v === "wrong" ? "wrong" : "missing")} />
+        <View style={{ gap: space[4], padding: space.gutter }} testID="feedback-form">
+          <Segmented label="What happened" options={[{ value: "missing", label: "Something's missing" }, { value: "wrong", label: "Something's wrong" }]} value={kind} onChange={setKind} />
           {kind === "wrong" ? (
             options.length ? (
-              <View style={{ gap: 6 }}>
-                <Text variant="caption" color="muted" weight={700}>Which one?</Text>
+              <View style={{ gap: space[2] }}>
+                <Text variant="footnote" color="text-muted" weight={600}>Which one?</Text>
                 <ChipRow label="Which one?">
-                  {options.slice(0, 8).map((o) => <Chip key={o.refId} size="sm" selected={refId === o.refId} onPress={() => setRefId(o.refId)}>{o.title}</Chip>)}
+                  {options.slice(0, 8).map((o) => <Chip key={o.refId} selected={refId === o.refId} onPress={() => setRefId(o.refId)}>{o.title}</Chip>)}
                 </ChipRow>
               </View>
-            ) : <Text variant="caption" color="muted">There are no results here to correct. Tell us what's missing instead.</Text>
+            ) : <Text variant="footnote" color="text-muted">There are no results here to correct. Tell us what's missing instead.</Text>
           ) : null}
-          <TextField
+          <Field
             label={kind === "missing" ? "What should Tilly have found?" : "What's wrong with it?"}
             placeholder={kind === "missing" ? "Salsa at Kanzi on Thursdays, 8pm" : "It closed in October"}
             value={note}
@@ -69,7 +69,7 @@ function FeedbackBody({ onClose, runId, options, send }: Props) {
             multiline
             testID="feedback-note"
           />
-          <Text variant="caption" color="muted">Don't include anyone's phone number or other personal details.</Text>
+          <Text variant="footnote" color="text-muted">Don't include anyone's phone number or other personal details.</Text>
           {state === "failed" ? <Notice tone="warning" icon="warning-circle">That didn't send. Try again in a moment.</Notice> : null}
           <Button full disabled={!ok} loading={state === "sending"} onPress={() => void submit()} testID="feedback-send">Send</Button>
           <KeyboardSpace />

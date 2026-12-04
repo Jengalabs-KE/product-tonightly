@@ -4,12 +4,18 @@ import { describe, expect, it } from "vitest";
 import { buildCss, buildTs, flatten, resolveValue } from "../scripts/lib.mjs";
 import { themes, tokens } from "../src";
 
-const brand = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../brand/tokens.json"), "utf8"));
+const read = (p: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "../../..", p), "utf8"));
+// The v1 -> v2 bridge (design fix spec 4 Dec, decision 3): v1 names, type and spacing; v2 colours and motion.
+const v2 = read("brand/v2/tokens.json");
+const brand = { ...read("brand/tokens.json"), color: v2.color, theme: v2.theme, motion: v2.motion };
 
 describe("tokens", () => {
-  it("resolves aliases to hex colours", () => {
-    expect(themes.light.primary).toBe("#5B2EDB");
-    expect(themes.dark.bg).toBe("#1C1A21");
+  it("resolves aliases to hex colours (bridged to v2 Cobalt)", () => {
+    expect(themes.light.primary).toBe("#2457F5");
+    expect(themes.light["primary-fill"]).toBe("#2457F5");
+    expect(themes.dark["primary-fill"]).toBe("#2457F5");
+    expect(themes.dark["on-primary-fill"]).toBe("#FFFFFF");
+    expect(themes.dark.bg).toBe("#17181C");
     expect(tokens.typography.display.fontFamily).toBe("Bricolage Grotesque");
   });
 
@@ -27,7 +33,7 @@ describe("tokens", () => {
 
   it("writes CSS variables for themes and spacing", () => {
     const css = buildCss(brand);
-    expect(css).toContain("--primary: #5B2EDB;");
+    expect(css).toContain("--primary: #2457F5;");
     expect(css).toContain("--space-4: 16px;");
     expect(css).toContain('[data-theme="dark"]');
   });

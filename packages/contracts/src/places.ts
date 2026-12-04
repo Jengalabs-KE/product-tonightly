@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BuzzField } from "./buzz";
 import { IsoTime, LatLng, Uuid } from "./common";
 
 export const PlaceCard = z.object({
@@ -34,6 +35,8 @@ export const Place = PlaceCard.extend({
   lastSeen: IsoTime.nullable(),
   /** Sources we must credit (licence attribution). */
   credits: z.array(z.object({ source: z.string(), licence: z.string(), attribution: z.string().nullable() })),
+  /** The social buzz label (pui41); `null` or missing when the place has none. */
+  buzz: BuzzField.nullable().optional(),
 });
 export const PlaceResponse = z.object({ place: Place });
 
@@ -79,6 +82,8 @@ export const Event = EventCard.extend({
   dressCode: z.string().nullable(),
   cityId: Uuid.nullable(),
   timeZone: z.string(),
+  /** The social buzz label (pui41); `null` or missing when the event has none. */
+  buzz: BuzzField.nullable().optional(),
 });
 export const EventResponse = z.object({ event: Event });
 export const EventListQuery = z.strictObject({

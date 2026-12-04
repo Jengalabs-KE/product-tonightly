@@ -9,9 +9,10 @@
 #   --apply        run the drill
 #   --from-latest  restore the newest real backup (the newest .dump in infra/staging/backups, made by deploy.sh,
 #                  or in infra/staging/backups/nightly, made by nightly-backup.sh) instead of a fresh dump.
-#                  Row counts may differ from live staging then, so they are shown, not failed. It still FAILS on a
-#                  pg_restore error that is not on the allow-list, and when a table with rows in staging is missing
-#                  or empty in the restore (a cut-off backup).
+#                  Row counts may differ from live staging then, so they are shown, not failed. A table that has rows
+#                  in staging but is empty or missing in the restore is printed as a note (LOST), not failed: the backup
+#                  may be older than the table. It still FAILS on a pg_restore error that is not on the allow-list (this is
+#                  what catches a cut-off backup) and when the restore has no tables.
 #
 # What it does: dump staging -> restore into a scratch database -> compare the row count of every table
 # -> drop the scratch database -> write a PASS, FAIL or NOTRUN line to infra/staging/backups/drill-log.tsv.
@@ -36,7 +37,7 @@ for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --from-latest) FROM_LATEST=1 ;;
-    -h|--help) sed -n 2,24p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,25p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -225,10 +226,11 @@ else note_dry; fi
 
 step "Restore the dump into $SCRATCH in three parts (the timed step: this is how long a real restore takes)"
 show "$PG_PREFIX pg_restore -U postgres --no-owner --section=pre-data --section=data -d $SCRATCH < <dump>   # tables and rows"
-show "$PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH -c \"insert into auth.users (id) select distinct id from public.users on conflict do nothing\"   # the same for every foreign key into a schema that is not in the dump: key columns only"
+show "$PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH -c \"set session_replication_role = replica\" -c \"insert into auth.users (id) select distinct id from public.users where id is not null on conflict do nothing\"   # the same for every foreign key into a schema that is not in the dump: key columns only"
 show "$PG_PREFIX pg_restore -U postgres --no-owner --section=post-data -d $SCRATCH < <dump>   # indexes, constraints, foreign keys"
 if [ "$APPLY" = 1 ]; then
-  FKS=$(pg_owner -d "$DB" -c "$FK_SQL") || die "could not read the foreign keys of $DB"
+  # Staging stopped answering before any restore was tried: nothing was proved either way, so NOTRUN, not FAIL.
+  FKS=$(pg_owner -d "$DB" -c "$FK_SQL") || die_norun "could not read the foreign keys of $DB (no restore was tried)"
   rs=$(date +%s); rlog=$(mktemp); rc=0; fill_err=""
   restore_part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$SCRATCH" <"$DUMP" 2>>"$rlog" || rc=$?; }
   # Harmless errors (see DRILL_ALLOWED_ERRORS) are counted; any other error, or a non-zero exit with no error line, fails the drill.
@@ -257,20 +259,21 @@ else note_dry; fi
 
 step "Read the restored row counts and compare table by table"
 show "$PG_PREFIX psql -U postgres -d $SCRATCH -c \"<the same count query>\""
-show "diff <counts of $DB before> <counts of $SCRATCH>; fail if a table with rows in $DB is missing or empty in the restore"
+show "diff <counts of $DB before> <counts of $SCRATCH>; fresh drill: fail on any difference. --from-latest: fail only if the restore has no tables (a table lost since the backup is a note)"
 if [ "$APPLY" = 1 ]; then
   AFTER=$(pg_owner -d "$SCRATCH" -c "$COUNT_SQL") || die "could not count rows in $SCRATCH"
   tables_before=$(grep -c . <<<"$BEFORE" || true); tables_after=$(grep -c . <<<"$AFTER" || true)
   echo "    tables: $tables_before in staging, $tables_after in the restore"
   diff_out=$(diff <(echo "$BEFORE") <(echo "$AFTER") || true)
-  # A table that has rows in staging but is missing or empty in the restore means the backup is cut off or damaged, even for an older backup.
+  # A table that has rows in staging but is missing or empty in the restore. A cut-off dump is caught by the pg_restore error rule above, so
+  # for --from-latest this is only a note (the table may be newer than the backup, or empty when it was taken).
   lost=$(awk -F'|' 'NR==FNR {a[$1]=$2; next} $2+0 > 0 && !(($1 in a) && a[$1]+0 > 0) {print $1 ": staging " $2 ", restore " (($1 in a) ? a[$1] : "missing")}' <(echo "$AFTER") <(echo "$BEFORE"))
   lap "compare"
   [ "$tables_after" -gt 0 ] || die "the restore has no tables"
-  [ -z "$lost" ] || { echo "    LOST:"; echo "$lost" | head -10 | sed 's/^/      /'; die "$(grep -c . <<<"$lost") table(s) with rows in staging are missing or empty in the restore"; }
   if [ "$FROM_LATEST" = 1 ]; then
+    [ -z "$lost" ] || { echo "    note: LOST (rows in live staging, none in this backup; expected if the table is newer than the backup or was empty then):"; echo "$lost" | head -10 | sed 's/^/      /'; }
     if [ -n "$diff_out" ]; then echo "    row counts differ from live staging (expected: the backup is older):"; echo "$diff_out" | head -10 | sed 's/^/      /'; else echo "    row counts match live staging exactly"; fi
-    RESULT=PASS; NOTE="restored newest backup ${DUMP##*/}; $tables_after tables; $errs allowed pg_restore error line(s)"
+    RESULT=PASS; NOTE="restored newest backup ${DUMP##*/}; $tables_after tables; $errs allowed pg_restore error line(s)$([ -z "$lost" ] || echo "; note: $(grep -c . <<<"$lost") table(s) newer or emptier than the backup")"
   else
     if [ -n "$diff_out" ]; then echo "    MISMATCH:"; echo "$diff_out" | head -10 | sed 's/^/      /'; die "restored row counts differ from staging ($(grep -c '^[<>]' <<<"$diff_out") lines)"; fi
     echo "    every table has the same row count (same snapshot)"; RESULT=PASS; NOTE="fresh dump restored; $tables_after tables identical; $errs allowed pg_restore error line(s)"

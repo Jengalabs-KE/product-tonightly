@@ -11,6 +11,7 @@ import {
   type BudgetAlert,
   type RecordingSet,
 } from "../agents";
+import { cityDateOf } from "../../../../../../services/agents/src/finder/explore";
 import { mountAsk } from "../index";
 import { setAskRuntime, type AskRuntime } from "../runtime";
 import { MemoryVoiceStore } from "../voice";
@@ -131,6 +132,39 @@ export async function seedTagged(env: TestEnv, o: { area: string; tag: string; c
   }
   await env.admin.sql`select ranking.refresh_places(${ids}::uuid[])`;
   return ids;
+}
+
+/** Adds one more shared tag to made-up places, and refreshes their ranking rows. */
+export async function addTag(env: TestEnv, ids: string[], slug: string): Promise<void> {
+  const [tag] = await env.admin.sql<{ id: string }[]>`
+    insert into public.tags (slug, label, tag_group, status) values (${slug}, ${slug}, 'style', 'shared')
+    on conflict (slug) do update set status = 'shared' returning id`;
+  for (const id of ids) await env.admin.sql`insert into public.place_tags (place_id, tag_id, origin, weight) values (${id}, ${tag!.id}, 'venue', 1) on conflict do nothing`;
+  await env.admin.sql`select ranking.refresh_places(${ids}::uuid[])`;
+}
+
+/** [year, month 1-12, day] of the Explore day `daysOut` days after the one `now` is in (Nairobi). */
+export function seedDay(now: Date, daysOut: number): [number, number, number] {
+  const [y, m, d] = cityDateOf(now, NAIROBI).split("-").map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d + daysOut));
+  return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
+}
+
+/** A made-up live event at a venue, `daysOut` Explore days from today (Nairobi), starting at 20:00 there. */
+export async function seedEvent(
+  env: TestEnv,
+  o: { tag: string; placeId: string; daysOut: number; status?: string; category?: string; ageLimit?: number },
+): Promise<string> {
+  const city = await nairobi(env);
+  // Explore's day starts at 05:00, so between 00:00 and 05:00 "today" is still yesterday's date.
+  const [y, m, d] = seedDay(new Date(), o.daysOut);
+  const day = new Date(Date.UTC(y, m - 1, d, 17, 0, 0));
+  const [ev] = await env.admin.sql<{ id: string }[]>`
+    insert into public.events (title, category, subcategories, starts_at, city_id, place_id, listing_status, label, status, age_limit, confidence, last_checked)
+    values (${`Made-up ${o.tag} night ${randomUUID().slice(0, 6)}`}, ${o.category ?? "events"}, ${[o.tag.replace(/-/g, "_")]}, ${day}, ${city}, ${o.placeId}, 'live', 'verified',
+            ${o.status ?? "scheduled"}, ${o.ageLimit ?? null}, 0.9, now())
+    returning id`;
+  return ev!.id;
 }
 
 export function parse(q: Record<string, unknown>) {

@@ -10,7 +10,7 @@ It fits the staging set-up in `infra/staging/` (branch `oracle/p2stage`, runbook
 | --- | --- | --- |
 | `healthcheck.sh` | Checks 12 things (below) and prints one line each. `--alert` also tells the team. `--dry-run` lists the checks and calls nothing. | No. Read-only. |
 | `alert.sh` | Sends one alert over the routes in `ALERT_ROUTES`: `log`, `email`, `whatsapp`, `ntfy`. | Sends only to routes that are filled in. `ALERT_DRY_RUN=1` sends nothing. |
-| `backup-drill.sh` | Dumps staging, restores it into a scratch database, compares the row count of every table (all our schemas, counted in the same snapshot as the dump), drops the scratch database, times it, logs PASS, FAIL or NOTRUN (could not start). Works with accounts: it copies the account ids (id only) into the scratch `auth.users` before it restores the foreign keys. `--from-latest` fails on a pg_restore error not on the allow-list and on a table that lost its rows. Dry run by default. | With `--apply`: creates and drops only `tonightly_staging_drill`. Staging is only read. |
+| `backup-drill.sh` | Dumps staging, restores it into a scratch database, compares the row count of every table (all our schemas, counted in the same snapshot as the dump), drops the scratch database, times it, logs PASS, FAIL or NOTRUN (could not start). Works with accounts: it copies the account ids (id only) into the scratch `auth.users` before it restores the foreign keys. `--from-latest` fails on a pg_restore error not on the allow-list (this catches a cut-off backup) and on a restore with no tables; a table that has rows in staging now but none in the backup is printed as a `LOST` note and still passes. Dry run by default. | With `--apply`: creates and drops only `tonightly_staging_drill`. Staging is only read. |
 | `nightly-backup.sh` | A checked nightly dump (read in full, so a cut-off dump is refused) in its own folder, 7 kept. Dry run by default: the cron line must carry `--apply`. | With `--apply`: writes and prunes only `infra/staging/backups/nightly/`, never the pre-deploy dumps `deploy.sh` writes in `infra/staging/backups/`. |
 | `monitoring.env.example` | Setting names for the server's `monitoring.env` (git-ignored). Names only. | — |
 | `crontab.example` | The cron lines for the server. Not installed by anything. | — |
@@ -31,9 +31,9 @@ Runbooks for what to do when an alert arrives are in `docs/runbooks/`.
 | `errors` | `"level":"error"` lines in the API and worker logs (`docker logs` on `plansy-staging-api-1` and `-worker-1`, so no staging variables are needed), last 10 min | 50 or more (warn at 5) |
 | `takedowns` | `public.takedown_requests` still open | any is past its 24-hour `due_at` (warn: due within 6 h) |
 | `budget` | `public.budget_days` for today, Nairobi | breaker `tripped` (warn at `warn_70`) |
-| `disk` | `df` of the repo folder | 90 % (warn at 80 %) |
-| `backup` | age of the newest dump in `infra/staging/backups` | warn if older than 48 h or none |
-| `drill` | `infra/staging/backups/drill-log.tsv` | red if the last drill failed; warn if it could not start or no PASS in 30 days |
+| `disk` | `df` of the repo folder and of Docker's data folder (when `docker info` answers) | 90 % (warn at 80 %) |
+| `backup` | age of the newest dump in `infra/staging/backups` or `infra/staging/backups/nightly`, and a full read of it with `pg_restore` | red if `pg_restore` says the dump is not readable (cut off); warn if older than 48 h or none; skipped if `pg_restore` could not run or the dump is under 10 min old (`BACKUP_FRESH_MINUTES`) |
+| `drill` | `infra/staging/backups/drill-log.tsv`: the latest PASS or FAIL line | red if that line is a FAIL; warn if a NOTRUN is newer than the last PASS, only NOTRUN lines exist, or no PASS in 30 days |
 
 Exit code is 1 if any line is `FAIL`, so cron and scripts can use it. Warnings alert the team but do not change the exit code. Every threshold is a setting name in `monitoring.env.example`.
 
@@ -98,7 +98,7 @@ To switch everything off: remove the cron lines (`crontab -e`). Nothing else is 
 bash infra/monitoring/test.sh      # 30+ checks; part 2 starts a throwaway Postgres on a unix socket and skips itself if there is no server binary
 ```
 
-A check that stays `SKIP` for 6 runs in a row (30 minutes) becomes a `WARN`, so a check that can not look is not silent. `--fixture` can not be combined with `--alert`. The backup line also reads the newest dump in full (once per file) and shows FAIL if it is cut off. The disk line also reads Docker's data folder when it can.
+A check that stays `SKIP` for 6 runs in a row (30 minutes) becomes a `WARN`, so a check that can not look is not silent. `--fixture` can not be combined with `--alert`. The backup line also reads the newest dump in full (once per file) and shows FAIL if it is cut off (not when `pg_restore` could not run, and not for a dump written in the last `BACKUP_FRESH_MINUTES` minutes: those are SKIP). The disk line also reads Docker's data folder when it can.
 
 The individual commands:
 

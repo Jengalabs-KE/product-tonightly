@@ -65,18 +65,28 @@ describe("v2 tokens (Cobalt, prototype v2)", () => {
     expect(protoDark.size).toBeGreaterThan(15);
   });
 
-  // Play and rewards (decision 43, MOTION-AND-PLAY.md) times every motion with the prototype's --dur-* and --ease-*.
-  it("every motion duration and easing equals design/prototype-v2/tokens.css", () => {
-    const protoRoot = vars(block(readFileSync(resolve(root, "design/prototype-v2/tokens.css"), "utf8"), ":root{"));
+  // The motion block follows the design fix spec of 4 Dec (pdes01), which replaced the prototype's
+  // --dur-* and --ease-* values: one scale, one curve, two springs. Old names stay as aliases.
+  it("the motion block matches the design fix spec table, and the old names resolve", () => {
+    const m = tokens.motion;
+    expect([m.duration.press, m.duration.state, m.duration.move, m.duration.reduced]).toEqual(["120ms", "180ms", "240ms", "150ms"]);
+    expect(m.easing.standard).toEqual([0.32, 0.72, 0, 1]);
+    expect(m.easing.exit).toEqual([0.32, 0.72, 0, 1]);
+    expect(m.easing.pop).toEqual([0.34, 1.2, 0.64, 1]);
+    expect(m.spring.gentle).toEqual({ damping: 42, stiffness: 440, mass: 1 });
+    expect(m.spring.pop).toEqual({ damping: 31, stiffness: 440, mass: 1 });
+    // aliases
+    expect(m.duration.instant).toBe(m.duration.press);
+    expect(m.duration.fast).toBe(m.duration.state);
+    for (const k of ["base", "slow", "celebrate"] as const) expect(m.duration[k]).toBe(m.duration.move);
+    expect(m.easing.enter).toEqual(m.easing.standard);
+    expect(m.easing.bounce).toEqual(m.easing.pop);
     const ours = vars(block(css, ":root {"));
-    const durs = [...protoRoot.keys()].filter((k) => k.startsWith("dur-"));
-    const eases = [...protoRoot.keys()].filter((k) => k.startsWith("ease-"));
-    expect(durs.sort()).toEqual(["dur-base", "dur-celebrate", "dur-fast", "dur-instant", "dur-slow"]);
-    expect(eases.sort()).toEqual(["ease-bounce", "ease-enter", "ease-exit", "ease-standard"]);
-    for (const k of durs) expect({ k, v: ours.get(`motion-duration-${k.slice(4)}`) }).toEqual({ k, v: protoRoot.get(k) });
-    for (const k of eases) expect({ k, v: ours.get(`motion-easing-${k.slice(5)}`) }).toEqual({ k, v: protoRoot.get(k) });
-    expect(tokens.motion.easing.bounce).toEqual([0.34, 1.36, 0.64, 1]);
-    expect(tokens.motion.duration.celebrate).toBe("700ms");
+    expect(ours.get("motion-duration-press")).toBe("120MS");
+    expect(ours.get("motion-duration-base")).toBe("240MS");
+    expect(ours.get("motion-easing-standard")).toBe("CUBIC-BEZIER(0.32,0.72,0,1)");
+    // every duration in the block is on the scale
+    for (const v of Object.values(m.duration)) expect(["120ms", "150ms", "180ms", "240ms"]).toContain(v);
   });
 
   // The streak flame and confetti take their colours from status and brand tokens (styles-game.css); they must exist.

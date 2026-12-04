@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dtime, timedelta
 from typing import Callable
 
 from .fetch import Fetcher, FetchError, Response
@@ -251,11 +251,30 @@ def local_pages_sent(db, since: datetime) -> int:
     return int(row[0] or 0)
 
 
+def night_count_start(start: datetime, tick_start: dtime | None = None) -> datetime:
+    """Where the nightly page count begins for a window that starts at `start` (the night batch worker's
+    22:00 window, or the tick's own window). One night, one cap: a window that starts in the evening or by day
+    counts from its own start or from 22:00 of that day, whichever is earlier; a window that starts after
+    midnight (before 06:00) belongs to the evening before. `tick_start` (the worker only) is the tick window's
+    start time: when it starts by day or in the evening of the same night, the tick's pages count too."""
+    six = dtime(6, 0)
+    if tick_start is not None:
+        if tick_start < six:
+            return start
+        return min(start, datetime.combine(start.date(), tick_start, tzinfo=start.tzinfo))
+    evening = datetime.combine(start.date(), dtime(22, 0), tzinfo=start.tzinfo)
+    if start.time() < six:
+        evening -= timedelta(days=1)
+    return min(start, evening)
+
+
 def local_reader_budget(db, provider, window: tuple[datetime, datetime] | None,
-                        clock: Callable[[], datetime]) -> LocalReaderBudget:
+                        clock: Callable[[], datetime], since: datetime | None = None) -> LocalReaderBudget:
     """Tonight's allowance for the reader `provider` (its `page_cap` and `timeout`, under the hard ceilings),
-    with the pages this night has already used."""
+    with the pages this night has already used. Pages are counted from `since` (the window's start when
+    not given): the tick passes 22:00 of the evening before its window, so the pages the night batch
+    worker sent before midnight count against the same nightly cap."""
     cap = max(0, min(int(getattr(provider, "page_cap", 0) or 0), LOCAL_MAX_PAGES))
     seconds = max(0.0, min(float(getattr(provider, "timeout", 0) or 0), LOCAL_MAX_PAGE_SECONDS))
-    sent = local_pages_sent(db, window[0].astimezone(clock().tzinfo)) if window else 0
+    sent = local_pages_sent(db, (since or window[0]).astimezone(clock().tzinfo)) if window else 0
     return LocalReaderBudget(max_pages=cap, page_seconds=seconds, window=window, clock=clock, sent=sent)

@@ -105,14 +105,28 @@ test.describe("guest plan page v2", () => {
     await expect(page.getByTestId("coming")).toContainText("You're coming");
   });
 
-  test("a locked plan shows It's on, and takes in or can't, not votes", async ({ page }) => {
+  test("a locked plan shows It's on, with in or can't and no vote buttons", async ({ page }) => {
     await page.goto(LOCKED);
     await expect(page.getByRole("heading", { name: "It's on." })).toBeVisible();
     await expect(page.getByText("Saffron Yard")).toBeVisible();
+    await expect(page.getByRole("button", { name: "I'm coming" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "I can't make it" })).toBeVisible();
+    await expect(page.getByTestId("answers-closed")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
+  });
+
+  test("a friend opens a locked RSVP plan, taps I'm coming and is shown as coming", async ({ page }) => {
+    await page.goto("/p/RSVPNIGHT");
+    await expect(page.getByRole("heading", { name: "You're invited." })).toBeVisible();
     await page.getByRole("button", { name: "I'm coming" }).click();
     await expect(page.getByTestId("coming")).toContainText("You're coming");
-    await expect(page.getByTestId("who-in")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
+    await expect(page.getByTestId("who-in")).toContainText("Kamau");
+    await page.getByLabel(/Add your name/).fill("Brian");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByTestId("who-in")).toContainText("Brian");
+    await page.reload();
+    await expect(page.getByTestId("coming")).toContainText("You're coming");
+    await noSideScroll(page);
   });
 
   test("a wrong token shows the message and no plan data", async ({ page, context, baseURL }) => {

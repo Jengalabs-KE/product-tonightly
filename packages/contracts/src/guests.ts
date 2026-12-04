@@ -20,13 +20,14 @@ import type { RouteDef } from "./routes";
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
  *    that is still active; an out guest can vote In only (it brings them back);
- *  - answer "out" clears the guest's pick and their votes stop counting (in the totals, "N in" and
- *    the winner) while they are out, and are not shown back as theirs; saying "in" again keeps no
- *    old pick;
- *  - a decided plan (locked, booking, booked) closes the vote and the name, but takes a late
- *    "I'm in": a join, a name chip claim, or answer "in" (plan/12 1.4). Answer "out" is refused
- *    there. An RSVP plan is locked from the moment it is shared, so join, answer (in or out) and
- *    name keep working. Votes are refused (409 conflict) on RSVP and pick-a-time plans;
+ *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
+ *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
+ *    "in" again keeps no old pick;
+ *  - a plan that is locked, booking or booked (every plan the link opens is on the group loop, an
+ *    RSVP plan is locked from the moment it is shared) still takes a late join, a name chip claim,
+ *    in, out and a name, as for members. Votes are closed (409 plan_closed) once it is decided, and
+ *    always refused on an RSVP or pick-a-time plan (409 conflict: "just say you're in"). A happened
+ *    plan takes no change (409 plan_closed);
  *  - name chips: a visitor with no token sees the named guests the organiser ticked "they know"
  *    that nobody has claimed (none on an approval-needed plan). A claim gives a token and puts the
  *    visitor in, never out. A claimed name cannot be claimed again until the organiser undoes it;
@@ -40,10 +41,10 @@ import type { RouteDef } from "./routes";
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan,
- *    plan ended),
- *    401 guest_token_invalid, 409 plan_closed (locked or ended: no more answers), 409 plan_full,
- *    409 join_needs_approval, 409 conflict, 429 rate_limited.
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
+ *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
+ *    change on a happened plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
+ *    429 rate_limited.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 

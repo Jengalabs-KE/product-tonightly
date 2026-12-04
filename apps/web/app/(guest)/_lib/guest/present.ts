@@ -1,6 +1,16 @@
 /** Words for the guest page: titles, lines and names, in the plan's city time (Nairobi). */
 import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
-import type { GuestCard, GuestOption } from "./contract";
+import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from "./contract";
+
+/**
+ * May the page offer "I'm coming", "I can't make it", a first tap that joins, or the name field?
+ * The API's rule: while the plan is open, and after the lock (locked, booking, booked), where only
+ * the vote is closed. A happened, cancelled or expired plan takes nothing. The card does not say
+ * whether a plan is a group-loop plan, so the API's refusal of a late join on any other kind is
+ * shown as its error after the tap.
+ */
+export const takesAnswers = (c: Pick<GuestCard, "status">): boolean =>
+  isOpenStatus(c.status) || (isDecidedStatus(c.status) && c.status !== "happened");
 
 const weekdayLong = (iso: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TIME_ZONE, weekday: "long" }).format(new Date(iso));

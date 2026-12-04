@@ -254,7 +254,7 @@ describe("only active pitches", () => {
 });
 
 describe("decided plans", () => {
-  it("a locked dinner plan still reads (with the winner) and refuses vote, answer out and name", async () => {
+  it("a locked dinner plan still reads (with the winner), takes join, answer and name, and refuses a vote", async () => {
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code, "Ndege");
     await vote(g.who, code, pitchIds[0]!, "in");
@@ -263,12 +263,20 @@ describe("decided plans", () => {
     expect(c.status).toBe("locked");
     expect(c.winner).toMatchObject({ pitchId: pitchIds[0] });
     const base = `/guest/plans/${code}`;
+    // Votes stay closed (the decided place does not change).
     await expectRaw(await g.who.raw("PUT", `${base}/vote`, { pitchId: pitchIds[1], value: "in" }), 409, "plan_closed");
-    await expectRaw(await g.who.raw("PUT", `${base}/answer`, { state: "out" }), 409, "plan_closed");
-    await expectRaw(await g.who.raw("PUT", `${base}/name`, { firstName: "Changed" }), 409, "plan_closed");
-    const [row] = await env.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${plan.id}`;
-    expect(row).toEqual({ firstName: "Ndege", state: "in" });
     expect(await guestVotes(plan.id)).toBe(1);
+    // A late join, out (clears the pick) and a name are taken, as for members.
+    const late = await caller(env).raw("POST", `${base}/join`, { firstName: "Late" });
+    expect(late.status).toBe(201);
+    const out = await g.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "out" } });
+    expect(out.you!.state).toBe("out");
+    expect(out.options.every((o) => o.mine === null && !o.picked)).toBe(true);
+    expect(await guestVotes(plan.id)).toBe(0);
+    const named = await g.who.client.call("renameGuest", { params: { linkCode: code }, body: { firstName: "Changed" } });
+    expect(named.you!.firstName).toBe("Changed");
+    const rows = await env.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${plan.id} order by created_at`;
+    expect(rows).toEqual([{ firstName: "Changed", state: "out" }, { firstName: "Late", state: "in" }]);
   });
 
   it("an RSVP plan takes join, answer and name while decided, and refuses votes", async () => {

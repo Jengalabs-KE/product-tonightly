@@ -239,6 +239,9 @@ select is(pg_temp.try('service', format($$insert into public.plan_slot_answers (
   pg_temp.g('plan'), pg_temp.uid('bob'), pg_temp.g('when'))), '23503', '...and a slot of another plan cannot be passed off as this one''s');
 
 -- 8. Re-pick asks ---------------------------------------------------------------------------------
+-- Asks come after the lock, from members who are in (g2_06): lock both plans, and dave says he is in.
+update public.plans set status = 'locked' where id in (pg_temp.g('plan'), pg_temp.g('other'));
+update public.plan_members set state = 'in' where plan_id = pg_temp.g('plan') and user_id = pg_temp.uid('dave');
 select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,
   pg_temp.g('plan'), pg_temp.uid('alice'))), '23514', 'the organiser does not ask for a re-pick');
 select is(pg_temp.try('service', format($$insert into public.plan_repick_asks (plan_id, user_id, reason_chip) values (%L, %L, 'too_far')$$,

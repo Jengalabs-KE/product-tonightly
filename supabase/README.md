@@ -201,6 +201,7 @@ The G0 spec (`plan/12` sections 1 and 2, `plan/02` section 5) as migrations. Wri
 | `20261204130100_g2_02_holds_approvals.sql` | `bookings.intent` (`request`, `hold`), `confirm_by` (K7), swap link, "Deposit paid", states `handed_off`, `held`, `released`, `confirmed_by` `walk_in`; the one-hold indexes; standing approvals on `user_approvals` and their gate; the K timer names; the desk-confirmed venue number (GD-18) |
 | `20261204130200_g2_03_swap_cancel_gate.sql` | the swap-cancel approval is good only once the replacement table is confirmed (review round 1 fix) |
 | `20261205150000_g2_04_review_fixes.sql` | fresh review of 4 Dec: a plan or account with a hold can be deleted (the hold-needs-a-plan rule is checked on insert only); the co-organiser follows the membership; "Deposit paid" stops automatic release, swap cancel and re-pick asks; a new standing approval stops the older live one |
+| `20261207151000_g2_06_loop_followups.sql` | follow-ups the G3 parts wait for: `pitches.pitched_by_guest` (a guest suggests a place; never both authors); on a group-loop plan (`settings.loop = 'v2'`) the Realtime broadcast and `plan_vote_totals` carry no counts before your own vote; the sweep clears `plan_cants.reason` 30 days after the plan's date; the re-pick ask guard refuses asks before the lock and from anyone who is not approved and in |
 
 Rules the database holds:
 
@@ -224,8 +225,15 @@ Rules the database holds:
   `tonightly.actor`. The co-organiser may approve only `booking_cancel_on_swap` (T20).
 - **Can't**: one per person per plan; the reason is readable by its author only; the organiser and
   co-organiser see counts per place (`plan_cant_counts`). None on shape D.
+  The reason is cleared 30 days after the plan's date (retention step `plan_cants.reason`); the Can't stays.
 - **Re-pick asks**: one per person, two per plan (a late joiner's limit ask is free), never the
-  organiser, not on shape D, not after K16, not when the organiser turned asks off.
+  organiser, not on shape D, not after K16, not when the organiser turned asks off, not before the lock
+  (draft, gathering, voting), and only from an approved member or guest who is in.
+- **A guest's place**: `pitches.pitched_by_guest` (the guest must be of the same plan; removing the guest
+  clears it, the place stays). Never with `pitched_by` too. Only the service role reads or writes it.
+- **Totals on a group-loop plan** (`settings.loop = 'v2'`): the Realtime `totals` event is
+  `{ planId, changed: true }`, never counts; `plan_vote_totals` shows a member nothing until they have
+  voted. `private.plan_totals_payload` is unchanged: the API calls it and decides who may read it.
 - **Holds**: one active hold per plan, one per crew per night, and for a plan with no crew one per
   organiser per night (partial unique indexes). `night` is the plan date, else the slot's local date.
   A released hold no longer counts, and `released` now ends an attempt.

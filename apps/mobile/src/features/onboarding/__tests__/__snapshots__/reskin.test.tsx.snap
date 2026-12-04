@@ -11,8 +11,8 @@ exports[`each onboarding screen renders in light and dark > Asks: a snapshot in 
     ink=rgb(147,178,255) "Skip"
   role=heading ink=rgb(243,244,246) "One quick ask"
   ink=rgb(211,214,220) "Optional. Say no and the app still works. We ask about your location and contacts only when you first use them."
-  id=consent-personalisation bg=rgb(42,44,50)
-    bg=rgb(29,39,71)
+  id=consent-personalisation bg=rgb(32,34,39)
+    bg=rgb(42,44,50)
       id=phosphor-react-native-sparkle-fill
     role=heading ink=rgb(243,244,246) "Picks made for you?"
     ink=rgb(211,214,220) "Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead."
@@ -40,7 +40,7 @@ exports[`each onboarding screen renders in light and dark > Asks: a snapshot in 
   role=heading ink=rgb(23,24,28) "One quick ask"
   ink=rgb(71,74,81) "Optional. Say no and the app still works. We ask about your location and contacts only when you first use them."
   id=consent-personalisation bg=rgb(255,255,255)
-    bg=rgb(223,232,255)
+    bg=rgb(236,237,241)
       id=phosphor-react-native-sparkle-fill
     role=heading ink=rgb(23,24,28) "Picks made for you?"
     ink=rgb(71,74,81) "Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead."

@@ -37,5 +37,13 @@ This file replaces the earlier round 1 report (rev1: 7 findings, 0 blockers, 2 m
 7. [low] venue-replies.ts:7 The header says the first 150 are "Kept as they were", but fix1 added money fields to r23, r24 and r33 and the build added 19 almost-yes marks; the test title at `venue-replies-300.test.ts:41` names only the marks. Fix: say "text unchanged; marks and money fields added".
 8. [low] Merge commits b8bf880, ace58ee and 516a024 name branches that start with the AI vendor's name ("Merge claude/pbp17-...") against the repo's `CLAUDE.md` rule 8 and decision 146 (branches should be `cloud/tonightly-<task>`). This comes from the kit that assigns the branch names, not from the builder. Fix: in the kit, name part branches `cloud/...` and merge with a neutral message.
 
-Tests: (running; this line is updated when they finish)
+Tests run in this session (in `services/agents`, after `pnpm install --frozen-lockfile --config.strict-dep-builds=false`; each wrapped in `timeout 900`):
+- `pnpm exec vitest run eval/bakeoff/bakeoff.test.ts eval/bakeoff/venue-replies-300.test.ts`: Test Files 2 passed (2); Tests 33 passed (33)
+- `pnpm exec vitest run test/venue-replies.test.ts`: Test Files 1 passed (1); Tests 10 passed (10)
+- `pnpm --filter @tonightly/agents typecheck`: pass (`tsc --noEmit`, no errors)
+- `pnpm --filter @tonightly/agents lint`: pass (`eslint .`, no errors)
+- A read-only probe in the session scratchpad (not committed) printed the label, mark and rule reading of each case named in finding 1 and 6, and listed the counters whose time has no digit in the text (r16 r118 r119 r120 r121 r122 r124 r243 r244 r245, finding 3). None of the named non-yes cases is read as yes by the rules.
+- Not run: the full suite (the brief says not to). No GitHub Actions.
+
+Tests: pass
 Verdict: minors only

@@ -75,7 +75,7 @@ function Tonight() {
         <LivePlan />
         <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
         <RightNow />
-        <View style={{ paddingHorizontal: space.gutter }}><TrendingNow compact testID="tonight-trending" /></View>
+        <TrendingNow compact testID="tonight-trending" />
         <FeedRow link={{ feed: "new_this_week" }} testID="tonight-new" />
         <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
           <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />

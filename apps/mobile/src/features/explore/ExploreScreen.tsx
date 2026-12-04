@@ -153,7 +153,7 @@ function Browse() {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
-      <View style={{ paddingHorizontal: space.gutter }}><TrendingNow /></View>
+      <TrendingNow />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
   );

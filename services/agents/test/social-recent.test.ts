@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SOCIAL_RECENT_DEFAULTS,
   SOCIAL_RECENT_SETTING_KEY,
+  SOCIAL_REFRESH_USD_PER_ACCOUNT,
   SocialRecent,
   socialRecentSettings,
   type SocialPostStore,
@@ -10,6 +11,7 @@ import {
   type StoredSocialPost,
 } from '../src/live/social-recent.js';
 import type { QueueItem, VerificationQueue } from '../src/tools/interfaces.js';
+import type { BudgetPort, SpendLine } from '../src/finder/limits.js';
 
 // Everything below is made up: handles, venues, links and prices belong to nobody.
 
@@ -64,20 +66,53 @@ function queue() {
   return { q, items };
 }
 
+/** A budget port that writes down every call, in order. `refuse` answers null; `throws` throws on reserve. */
+function budget(opts: { refuse?: boolean; throws?: boolean } = {}) {
+  const calls: string[] = [];
+  const reserved: SpendLine[][] = [];
+  const settled: SpendLine[][] = [];
+  const recorded: SpendLine[][] = [];
+  const b: BudgetPort = {
+    async reserve(lines) {
+      calls.push('reserve');
+      if (opts.throws) throw new Error('budget store down');
+      reserved.push(lines);
+      return opts.refuse ? null : { day: '2026-12-05', lines };
+    },
+    async settle(_hold, actual) {
+      calls.push('settle');
+      settled.push(actual);
+    },
+    async record(actual) {
+      calls.push('record');
+      recorded.push(actual);
+    },
+    async state() {
+      return 'ok';
+    },
+  };
+  return { b, calls, reserved, settled, recorded };
+}
+
 const CURATED = new Set(['sundown_rooftop_ke', 'banda_supper_club', 'kilimani_comedy', 'mtaa_nights', 'extra_account']);
 
-function build(rows: StoredSocialPost[], o: { settings?: unknown; ref?: ReturnType<typeof refresher>; q?: ReturnType<typeof queue>; optedOut?: string[] } = {}) {
+function build(
+  rows: StoredSocialPost[],
+  o: { settings?: unknown; ref?: ReturnType<typeof refresher>; q?: ReturnType<typeof queue>; optedOut?: string[]; bud?: ReturnType<typeof budget> } = {},
+) {
   const st = store(rows);
+  const bud = o.bud ?? budget();
   const tool = new SocialRecent({
     store: st.s,
     settings: () => (o.settings === undefined ? ON : o.settings),
     isCurated: (h) => CURATED.has(h),
     isOptedOut: (h) => (o.optedOut ?? []).includes(h),
+    budget: bud.b,
     refresher: o.ref?.r,
     queue: o.q?.q,
     now: () => NOW,
   });
-  return { tool, st };
+  return { tool, st, bud };
 }
 
 const ask = (over: Record<string, unknown> = {}) => ({ accounts: ['@Sundown_Rooftop_KE'], window: TONIGHT, requestId: 'req_1', ...over });
@@ -144,9 +179,10 @@ describe('social_recent: the switch', () => {
     const ref = refresher();
     const q = queue();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const { tool, st } = build([post()], { settings: socialRecentSettings(undefined), ref, q });
+    const { tool, st, bud } = build([post()], { settings: socialRecentSettings(undefined), ref, q });
     const out = await tool.run(ask());
     expect(out).toEqual({ status: 'skipped', reason: 'not_enabled' });
+    expect(bud.calls).toHaveLength(0);
     expect(st.calls).toHaveLength(0);
     expect(ref.calls).toHaveLength(0);
     expect(q.items).toHaveLength(0);
@@ -165,9 +201,10 @@ describe('social_recent: the switch', () => {
     const ref = refresher();
     const q = queue();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const { tool, st } = build([post()], { settings: raw, ref, q });
+    const { tool, st, bud } = build([post()], { settings: raw, ref, q });
     const out = await tool.run(ask());
     expect(out).toEqual({ status: 'skipped', reason: 'not_enabled' });
+    expect(bud.calls).toHaveLength(0);
     expect(st.calls).toHaveLength(0);
     expect(ref.calls).toHaveLength(0);
     expect(q.items).toHaveLength(0);
@@ -177,7 +214,7 @@ describe('social_recent: the switch', () => {
   it('is read on every call, so turning it on or off needs no release', async () => {
     let on = false;
     const st = store([post()]);
-    const tool = new SocialRecent({ store: st.s, settings: () => ({ ...SOCIAL_RECENT_DEFAULTS, enabled: on }), isCurated: (h) => CURATED.has(h), now: () => NOW });
+    const tool = new SocialRecent({ store: st.s, settings: () => ({ ...SOCIAL_RECENT_DEFAULTS, enabled: on }), isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, now: () => NOW });
     expect((await tool.run(ask())).status).toBe('skipped');
     on = true;
     expect((await tool.run(ask())).status).toBe('ok');
@@ -223,6 +260,27 @@ describe('social_recent: never', () => {
     const out = await tool.run(ask());
     expect(out).toMatchObject({ status: 'ok', posts: [], leftOut: { opted_out: 1 } });
     expect(st.calls).toHaveLength(0);
+  });
+
+  it('treats an opt-out check that throws, or that was never given, as opted out', async () => {
+    const base = { store: store([post()]).s, settings: () => ON, isCurated: (h: string) => CURATED.has(h), budget: budget().b, now: () => NOW };
+    const st1 = store([post()]);
+    const throwing = new SocialRecent({
+      ...base,
+      store: st1.s,
+      isOptedOut: () => {
+        throw new Error('list unreachable');
+      },
+    });
+    expect(await throwing.run(ask())).toMatchObject({ status: 'ok', posts: [], leftOut: { opted_out: 1 } });
+    expect(st1.calls).toHaveLength(0);
+    const rejecting = new SocialRecent({ ...base, isOptedOut: () => Promise.reject(new Error('down')) });
+    expect(await rejecting.run(ask())).toMatchObject({ posts: [], leftOut: { opted_out: 1 } });
+    // An untyped caller leaves it out: no account's posts come back.
+    const st2 = store([post()]);
+    const missing = new SocialRecent({ ...base, store: st2.s } as unknown as ConstructorParameters<typeof SocialRecent>[0]);
+    expect(await missing.run(ask())).toMatchObject({ status: 'ok', posts: [], leftOut: { opted_out: 1 } });
+    expect(st2.calls).toHaveLength(0);
   });
 
   it('drops a stored post of an account nobody asked for', async () => {
@@ -308,8 +366,77 @@ describe('social_recent: refresh through the official API', () => {
 
   it('does not refresh when no account is left to ask about', async () => {
     const ref = refresher();
-    await build([post()], { ref }).tool.run(ask({ accounts: ['some_private_person'] }));
+    const { tool, bud } = build([post()], { ref });
+    await tool.run(ask({ accounts: ['some_private_person'] }));
     expect(ref.calls).toHaveLength(0);
+    expect(bud.calls).toEqual([]); // nothing to refresh: nothing reserved
+  });
+
+  it('reserves the social line first, then refreshes, then settles with the real cost', async () => {
+    const order: string[] = [];
+    const bud = budget();
+    const origReserve = bud.b.reserve.bind(bud.b);
+    bud.b.reserve = async (l) => (order.push('reserve'), origReserve(l));
+    const origSettle = bud.b.settle.bind(bud.b);
+    bud.b.settle = async (h, a) => (order.push('settle'), origSettle(h, a));
+    const ref = refresher({ cost: 0.07 });
+    const inner = ref.r.refresh.bind(ref.r);
+    ref.r.refresh = async (a) => (order.push('refresh'), inner(a));
+    const { tool } = build([post()], { ref, bud });
+    const out = await tool.run(ask({ accounts: ['sundown_rooftop_ke', 'banda_supper_club'] }));
+    expect(order).toEqual(['reserve', 'refresh', 'settle']);
+    expect(bud.reserved).toEqual([[{ service: 'social', usd: 2 * SOCIAL_REFRESH_USD_PER_ACCOUNT }]]);
+    expect(bud.settled).toEqual([[{ service: 'social', usd: 0.07 }]]);
+    expect(out).toMatchObject({ status: 'ok', refreshed: 2, costUsd: 0.07 });
+  });
+
+  it('answers "skipped: budget" and makes no refresh call when the social line is tripped or refused', async () => {
+    const ref = refresher();
+    const q = queue();
+    const { tool, st, bud } = build([post()], { ref, q, bud: budget({ refuse: true }) });
+    const out = await tool.run(ask());
+    expect(out).toEqual({ status: 'skipped', reason: 'budget' });
+    expect(bud.calls).toEqual(['reserve']);
+    expect(ref.calls).toHaveLength(0);
+    expect(st.calls).toHaveLength(0);
+    expect(q.items).toHaveLength(0);
+  });
+
+  it('makes no refresh when the budget port throws', async () => {
+    const ref = refresher();
+    const { tool, bud } = build([post()], { ref, bud: budget({ throws: true }) });
+    const out = await tool.run(ask());
+    expect(ref.calls).toHaveLength(0);
+    expect(bud.settled).toHaveLength(0);
+    expect(out).toEqual({ status: 'skipped', reason: 'budget' });
+  });
+
+  it('still books the spend when the refresh fails: the reserved amount, or the cost the error carries; and answers from the stored copy', async () => {
+    const a = build([post()], { ref: refresher({ fail: true }) });
+    const outA = await a.tool.run(ask());
+    expect(a.bud.calls).toEqual(['reserve', 'settle']);
+    expect(a.bud.settled).toEqual([[{ service: 'social', usd: SOCIAL_REFRESH_USD_PER_ACCOUNT }]]);
+    expect(outA).toMatchObject({ status: 'ok', refreshFailed: true });
+    expect(outA.status === 'ok' && outA.posts).toHaveLength(1);
+
+    const r: SocialRefresher = {
+      async refresh() {
+        throw Object.assign(new Error('Meta said no'), { costUsd: 0.01 });
+      },
+    };
+    const b = build([post()], {});
+    const tool = new SocialRecent({ store: store([post()]).s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: b.bud.b, refresher: r, now: () => NOW });
+    await tool.run(ask());
+    expect(b.bud.settled).toEqual([[{ service: 'social', usd: 0.01 }]]);
+  });
+
+  it('reserves nothing with no refresher, or when the Ask says not to refresh', async () => {
+    const a = build([post()]);
+    await a.tool.run(ask());
+    const b = build([post()], { ref: refresher() });
+    await b.tool.run(ask({ refresh: false }));
+    expect(a.bud.calls).toEqual([]);
+    expect(b.bud.calls).toEqual([]);
   });
 });
 
@@ -336,7 +463,7 @@ describe('social_recent: facts to the queue', () => {
       },
     };
     const st = store([post()]);
-    const tool = new SocialRecent({ store: st.s, settings: () => ON, isCurated: (h) => CURATED.has(h), queue: q, now: () => NOW });
+    const tool = new SocialRecent({ store: st.s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, queue: q, now: () => NOW });
     const out = await tool.run(ask());
     expect(out.status === 'ok' && out.posts).toHaveLength(1);
   });

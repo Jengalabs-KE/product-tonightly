@@ -36,4 +36,6 @@ Noted, not a finding: when the collector leaves after someone has marked their s
 
 - `timeout 900 pnpm install --frozen-lockfile`: exit 1 only for the refused esbuild and sharp build scripts (`ERR_PNPM_IGNORED_BUILDS`); packages installed.
 - `pnpm db:start`: failed, "failed to connect to the docker API at unix:///var/run/docker.sock ... no such file or directory". Database tests NOT RUN: `apps/api` `wiring2.test.ts` and `supabase/tests/001_coverage_test.sql`. They must pass on the server before this fix is accepted.
-- Lint and typecheck: see below (filled in after the runs).
+- `timeout 900 pnpm --filter ./apps/api lint`: `eslint .`, no errors.
+- `timeout 900 pnpm --filter ./apps/api typecheck`, first run: 36 errors, none in `squareup/routes.ts` or `wiring2.test.ts`. Every one comes from `@tonightly/huddle-engine` and `@tonightly/geo` having no built `dist/` in a fresh checkout (TS2307 "Cannot find module", then implicit `any` and `unknown` errors that follow from it, including the builder's `plans/routes.ts` line 589). After `pnpm --filter @tonightly/huddle-engine --filter @tonightly/geo build`, the second run: `tsc --noEmit`, no errors. So nothing here comes from this diff, and the base has no real type error either.
+- Not run: the full suite, any other package, any CI.

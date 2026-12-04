@@ -10,7 +10,7 @@ Majors: 1
 6. [minor] docs/ops/STAGING.md:129 "The API says in its log whether it is on, or set but ignored." On staging a value that is not exactly `on` (for example `ON` or `true`) gives no log line at all (`apps/api/src/runtime.ts:17-18`; the "ignored" line only fires for `on` outside staging). A typo silently leaves sign-in off. Fix: "After the deploy, the API log says `STAGING_SEED_SIGNIN is on`. If that line is missing, it is off: check the value is exactly `on`."
 7. [low] docs/ops/STAGING.md:131 "Sign-in attempts are still counted per IP address." Behind the Caddy front door (and the quick tunnel) every tester reaches the API from the same container address, so it is one shared count for all testers. Fix: add "behind the staging front door all testers share one count" (the shared bucket is already listed as out of this part in the hand-over).
 8. [low] infra/staging/test-staging.sh:85-89 F1 has no stand-in case for a non-zero restore with no `pg_restore: error:` line (for example `docker exec` itself failing). The code handles it (:234 `[ -z "$errors" ]`), but no test would catch a regression. Fix: add a case with `FAKE_RESTORE_RC=1` and an output file holding only "Error response from daemon: ...".
-Tests: pending (report pushed before the test run, as the brief asks)
+Tests: pass (the three brief tests; not run: `test-staging.sh --build`, the real image build, which is not in this round's test list and is not counted as passed)
 Verdict: fix needed
 
 ## Was the round earned
@@ -32,13 +32,63 @@ Verdict: fix needed
 | F4: failed build leaves `:previous`; good build moves it; rollback with no `:previous` stops and changes nothing | build cases yes; but `:previous` can still be lost (finding 1); rollback yes, `--restore-db` with no backup no (finding 4) | `deploy.sh:148-170,182-186,211-219`; three "[F4]" tests |
 | F5: with `--apply`, database not `running` or network not on 127.0.0.1 stops before any build | yes | `deploy.sh:90-103`, matches `scripts/db-start.sh:11-19`; two "[F5]" tests check no ` build` call |
 | F6: health step waits for health, or its words match | yes, with findings 2 and 3 | `deploy.sh:189-191,244`: `up -d ... --wait --wait-timeout 180`; only `api` has a health check, the others are waited on to be running |
-| Dry run is the default, changes nothing, exits 0 | pending test run | |
-| shellcheck has no warning | pending test run | |
+| Dry run is the default, changes nothing, exits 0 | yes | `bash infra/staging/deploy.sh deploy`: "Dry run finished: 8 steps listed, nothing changed.", exit 0; `git status --short` empty afterwards |
+| shellcheck has no warning | yes | `shellcheck --severity=warning` on the three scripts: no output, exit 0 (shellcheck-py installed in the session scratch folder, outside the repo) |
 | Ports 5180-5189 | yes | `deploy.sh:61-62`, `compose.yaml:93` |
 | Secrets by name only | yes | Tests write made-up values only (`test-staging.sh` "Made-up values only"); no value printed by `deploy.sh` |
 | Nothing under `.github` changes | yes | `git diff --stat 2de7710a origin/oracle/p2stfx -- .github` is empty |
 | Zero spend | yes | No paid service, account or key added |
 | Only `infra/staging/**`, `docs/ops/STAGING.md`, tests and the hand-over changed | yes | `git diff --stat 2de7710a origin/oracle/p2stfx`: 10 files, all in those paths |
+
+## Test output (run in this review, each under `timeout 900`)
+
+`bash infra/staging/test-staging.sh` (exit 0):
+
+```
+ok   [1] api install ignores build-script block
+ok   [2] api builds its workspace packages
+ok   [1] web install ignores build-script block
+ok   [2] web builds its workspace packages
+ok   [10] web image owned by node
+ok   [5] backup limited to app schemas
+ok   [5] backup written as .partial
+ok   [5] restore limited to app schemas
+ok   [4] runbook has no bare compose command without --env-file
+ok   [F2] runbook explains how a tester signs in (seeded switch)
+ok   [F2] runbook names the seeded sign-in setting
+ok   [F2] runbook no longer says sign-in does not work
+ok   [F2] runbook no longer says to read the code in the API log
+ok   [F2] env example no longer says the code is printed in the API log
+ok   [F2] compose passes the seeded sign-in setting to the API
+ok   [r2-1] web image keeps the brand tokens
+ok   [r2-1] web image keeps the brand v2 tokens
+ok   [r2-1] web image installs the API's packages
+ok   [r2-1] api image installs ranking (imported by path)
+ok   dry run deploy exits 0
+ok   stand-in docker is first on PATH
+ok   [F5] stopped database container stops the deploy before any build
+ok   [F5] network not on 127.0.0.1 stops the deploy before any build
+ok   [F5] healthy stack lets a deploy finish
+ok   [F6] deploy starts the containers with --wait (waits for the health check)
+ok   [F6] no step claims a health wait while only running ps
+ok   [F1] a restore with only 'cannot drop' errors ends with exit 0 and no warning
+ok   [F1] any other restore error restarts the containers, then exits non-zero with a message
+ok   [F3] a failed dump leaves no .partial and no .dump
+ok   [F3] a dump cut off by a kill signal leaves no .partial
+ok   [F3] an old .partial is removed and a good dump is kept
+ok   [F4] a failed build leaves :previous as it was
+ok   [F4] a good build moves :previous to the image that was running
+ok   [F4] rollback with no :previous stops with a plain message and changes nothing
+exit=0
+```
+
+`shellcheck --severity=warning infra/staging/deploy.sh infra/staging/test-staging.sh infra/staging/test-fake-docker.sh`: no output, `exit=0`.
+
+`bash infra/staging/deploy.sh deploy` (dry run): 8 steps listed, each "(dry run: not run)", last line "Dry run finished: 8 steps listed, nothing changed. Add --apply to run them.", `exit=0`. `compose config -q` ran against this container's Docker Compose (v5.7.1) and said "compose.yaml is valid."
+
+Not run: `bash infra/staging/test-staging.sh --build` (real image build; outside this round's test list). No `--apply` was run anywhere.
+
+The F4 test "a good build moves :previous" passes because the stand-in's build always makes a new image ID and nothing fails between build and start; it does not cover the two cases in finding 1.
 
 ## Look-for answers
 

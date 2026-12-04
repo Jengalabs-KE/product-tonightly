@@ -1,5 +1,8 @@
-Status: started
+Status: finished
 Model and effort I ran as: Opus 5.5 (claude-opus-5-5), high
+
+Clean-up done: both databases dropped (`tonightly_b27_pdbgate13`, `pdbgate13_api`; checked in `pg_database`), the
+venv and all four `tmp-gate/` worktrees removed. Only this hand-over is committed. Nothing was pushed.
 
 Batched database gate, round 1. Report only: no code changed. Each branch runs on the server's local
 Supabase database container (`supabase_db_tonightly`), in this session's own databases only

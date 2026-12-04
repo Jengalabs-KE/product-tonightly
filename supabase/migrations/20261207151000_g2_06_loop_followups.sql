@@ -3,8 +3,10 @@
 --   2. On a group-loop plan the Realtime broadcast carries no counts (plg3v1): a person reads the
 --      totals from the API, and gets them only after their own vote. Other plans are unchanged.
 --   3. Can't reasons are cleared 30 days after the plan's date, as private needs are (plg3k).
---   4. A re-pick ask is refused before the lock and from anyone who is not an approved member (or
---      guest) who is in (G2 minor 9).
+--   4. A re-pick ask is refused before the lock, on a plan that is over (cancelled, expired,
+--      happened), and from anyone who is not an approved member (or guest) who is in (G2 minor 9).
+--   5. On a group-loop plan the votes table follows the same rule as the totals: with open voting on,
+--      a member reads other people's rows only after their own vote (review round 1, major).
 -- A group-loop plan is one with settings.loop = 'v2' (the API's isLoop).
 
 -- 1. Guests suggest a place -----------------------------------------------------------------------
@@ -60,6 +62,22 @@ create or replace view public.plan_vote_totals with (security_barrier = true) as
     and (pl.settings ->> 'loop' is distinct from 'v2'
          or exists (select 1 from public.votes mine where mine.plan_id = p.plan_id and mine.user_id = auth.uid()))
   group by p.plan_id, p.id;
+
+-- 2b. The votes table follows the same rule (G2 review round 1, major) ---------------------------------
+-- Policy votes_read let a member read every row once open_voting was on. On a group-loop plan that
+-- gave away who voted what before the member's own vote. Now the open-voting branch also needs the
+-- reader's own vote on that plan when the plan is a loop plan. Own rows stay readable. Plain plans are
+-- unchanged. The helper is security definer: a policy on votes that selected from votes would recurse.
+create or replace function private.plan_votes_open_to_me(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_plan_member(p) and private.plan_setting(p, 'open_voting')
+     and ((select pl.settings ->> 'loop' from public.plans pl where pl.id = p) is distinct from 'v2'
+          or exists (select 1 from public.votes v where v.plan_id = p and v.user_id = auth.uid()))
+$$;
+grant execute on function private.plan_votes_open_to_me(uuid) to authenticated;
+drop policy votes_read on public.votes;
+create policy votes_read on public.votes for select to authenticated
+  using (user_id = auth.uid() or private.plan_votes_open_to_me(plan_id));
 
 -- 3. Can't reasons: 30 days after the plan's date ----------------------------------------------------
 -- As in 20261130101800_b08_19_review_deletion.sql, with one new step after plan_private_needs.
@@ -198,6 +216,9 @@ begin
   select * into p from public.plans where id = new.plan_id for update;
   if p.shape = 'rsvp' then
     raise exception 'an RSVP plan takes no re-pick asks' using errcode = 'check_violation';
+  end if;
+  if p.status in ('cancelled', 'expired', 'happened') then
+    raise exception 'this plan is over' using errcode = 'check_violation';
   end if;
   if new.user_id is not distinct from p.organiser_id then
     raise exception 'the organiser does not ask for a re-pick' using errcode = 'check_violation';

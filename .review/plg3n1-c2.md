@@ -3,7 +3,7 @@
 Check: 2
 Fixed: 1
 Still open: 0
-Tests: pending (draft, written before the test run)
+Tests: pass
 
 Reviewer: fresh session, Opus 5.5, effort high. Scope: `git diff c91b3fb0 oracle/plg3n1` (fixw commit bb288b20) only.
 
@@ -31,7 +31,38 @@ Reviewer: fresh session, Opus 5.5, effort high. Scope: `git diff c91b3fb0 oracle
 
 ## Tests
 
-(pending)
+Run at `origin/oracle/plg3n1` = 4e65561 (the merge of fixw). Setup: `pnpm install --frozen-lockfile --config.strict-dep-builds=false`, then `tsc -p tsconfig.build.json` in `packages/huddle-engine` and `packages/geo` (both clean).
+
+`timeout 900 pnpm --filter @tonightly/notify test`:
+```
+ RUN  v5.1.2 /home/user/product-tonightly/services/notify
+ Test Files  11 passed (11)
+      Tests  220 passed (220)
+```
+
+`timeout 900 pnpm --filter @tonightly/api exec vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts notify-templates`:
+```
+ RUN  v5.1.2 /home/user/product-tonightly/apps/api
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+```
+
+Mutation check (working tree only, restored with `git checkout -- services/notify/src/catalogue.ts`, nothing committed): with the row set back to `whatsapp: "day_of"`:
+- `policy.test.ts` "a home-safe notice is push only: never WhatsApp, first or as fallback" fails: got `fallback: "whatsapp"`, expected `null`.
+- `config-catalogue.test.ts` "the night route's queued type is known" fails: got `"day_of"`, expected `"never"`.
+- apps/api `notify-templates.test.ts` fails two cases: "night_home_safe has no WhatsApp template" and "night_home_safe: expected 'day_of' to be 'never'".
+
+So the regression is caught three times over.
+
+## Done when
+
+- Home-safe notice never routed to WhatsApp: yes (finding 1; the policy case passes).
+- No other catalogue row changed: yes. `git diff --stat c91b3fb0 4e65561 -- services/notify/src/catalogue.ts` gives `1 file changed, 1 insertion(+), 1 deletion(-)`.
+- Notify unit and config-catalogue tests pass: yes (above).
+
+## Reviewer note (not a finding against fixw)
+
+In a fresh clone the local branch `oracle/plg3n1` can sit at an older commit (here ad6fffa) than `origin/oracle/plg3n1` (4e65561). Run the brief's `git diff c91b3fb0 oracle/plg3n1` against `origin/oracle/plg3n1`, or it shows many unrelated lines.
 
 ## Still open
 

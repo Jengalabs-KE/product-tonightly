@@ -12,6 +12,21 @@ import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from 
 export const takesAnswers = (c: Pick<GuestCard, "status">): boolean =>
   isOpenStatus(c.status) || (isDecidedStatus(c.status) && c.status !== "happened");
 
+/**
+ * Does this plan show only "Are you coming?" and no choices? An RSVP plan always does. The "when?"
+ * shapes (pick_time, pick_both) have time slots the page cannot show yet, so until it can, a guest
+ * answers in or out and does not see an empty "Which works for you?".
+ */
+export const asksComingOnly = (c: Pick<GuestCard, "shape">): boolean => c.shape !== "pick_place";
+
+/** The line on a plan that takes no more answers: the guest's own answer, kept, with no buttons. */
+export function answerLine(c: Pick<GuestCard, "you" | "organiser">): string {
+  const who = c.organiser ?? "the organiser";
+  if (c.you?.state === "in") return "You said you were coming. Answers are closed.";
+  if (c.you?.state === "out") return `You told ${who} you couldn't make it. Answers are closed.`;
+  return "Answers are closed.";
+}
+
 const weekdayLong = (iso: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TIME_ZONE, weekday: "long" }).format(new Date(iso));
 

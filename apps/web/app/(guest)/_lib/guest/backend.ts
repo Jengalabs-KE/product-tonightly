@@ -4,7 +4,7 @@
  *  - a local mock (mock.ts), only when GUEST_PLAN_MOCK=1 and TONIGHTLY_ENV is local or test.
  * Server only. Nothing here reads cookies: callers pass the token in.
  */
-import { isGuestCard, isLinkCode, type GuestCard, type GuestErrorCode, type JoinResult, type VoteValue } from "./contract";
+import { isGuestCard, isLinkCode, normaliseCard, type GuestCard, type GuestErrorCode, type JoinResult, type VoteValue } from "./contract";
 import { fail, ok, REASON_OF, type Outcome } from "./outcome";
 
 export interface GuestBackend {
@@ -100,7 +100,8 @@ async function send(
 
 function asCard(o: Outcome<unknown>): Outcome<GuestCard> {
   if (!o.ok) return o;
-  return isGuestCard(o.value) ? ok(o.value) : fail("unavailable");
+  const card = normaliseCard(o.value);
+  return isGuestCard(card) ? ok(card) : fail("unavailable");
 }
 
 /** The real thing: this site calls the API on the guest's behalf. `f` is injectable for tests. */
@@ -111,7 +112,8 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
       const o = await send(f, code, "/join", "POST", null, firstName ? { firstName } : {});
       if (!o.ok) return o;
       const v = o.value as { token?: unknown; card?: unknown };
-      return typeof v.token === "string" && v.token.length >= 16 && isGuestCard(v.card) ? ok({ token: v.token, card: v.card }) : fail("unavailable");
+      const card = normaliseCard(v.card);
+      return typeof v.token === "string" && v.token.length >= 16 && isGuestCard(card) ? ok({ token: v.token, card }) : fail("unavailable");
     },
     vote: async (code, token, pitchId, value) => asCard(await send(f, code, "/vote", "PUT", token, { pitchId, value })),
     answer: async (code, token, state) => asCard(await send(f, code, "/answer", "PUT", token, { state })),

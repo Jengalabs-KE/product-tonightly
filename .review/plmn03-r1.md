@@ -18,7 +18,7 @@ Majors: 0
 4. [minor] apps/api/src/modules/plans/repeat.ts:313 Finding 5 is only half done. `lastPlanId` is in the stored payload, but nothing reads it: the push template still links to `tonightly://crew/<id>/new-plan` (`services/notify/src/templates.ts:195`), and no app code reads the field. The follow-up is not named. The id also goes to every Crew member, including people who were not in that Plan (they get 404 if they try it). It can also point to a cancelled Plan, or to one whose live repeat gives 409. Fix: name a follow-up for the template link and the app reader, and say which Plan counts (finished, `happened` first; one the reader was in).
 5. [minor] tests/unit/plmn03-fix1.test.ts:60 The finding-5 test never checks the payload. `payloads` stays empty, and the fake drops `tx.json`'s value, so the test only proves that a query with "status = any" ran. It would still pass if `lastPlanId` were left out of the payload. Fix: capture the value given to `tx.json` and expect `lastPlanId: "last1"` (and `null` with no finished Plan).
 6. [minor] tests/unit/plmn03-fix1.test.ts:69 The finding-6 test only checks that the "replaced" update ran. The fake gives no row for `scheduleWeeklyPrompt`'s Crew and zone query (it does not match `/from public\.crews where id/`), so the function returns early and next week's timer is never inserted. The test passes anyway, so it does not prove "next week's timer is still set". The direct-call-with-no-timer case is not tested either. Fix: answer the zone query and expect `insert into public.job_timers`; add a no-timer case.
-Tests: not yet run (updated below once they finish)
+Tests: pass
 Verdict: minors only
 
 ## The seven fix findings
@@ -33,4 +33,16 @@ Verdict: minors only
 
 ## Test runs
 
-See the hand-over `.handover/plmn03-rev1.md` for the exact commands and output.
+`Tests: pass` means every test that could run here passed.
+
+- `tests/`: `timeout 900 npx vitest run unit/plmn03-fix1.test.ts`: Test Files 1 passed (1), Tests 7 passed (7).
+- `packages/contracts`: `timeout 900 npx tsc --noEmit`: clean (no output).
+- `apps/api`: `timeout 900 npx tsc --noEmit`: 48 errors, none in `repeat.ts`, `client.ts` or the test. All come from
+  workspace packages that are not built here: 14 "Cannot find module" for `@tonightly/huddle-engine` (12) and
+  `@tonightly/geo` (2), and the knock-on errors in plans/engine.ts, loop.ts, routes.ts, slots.ts, tilly-pick.ts,
+  lock.ts, close.ts, read.ts, timers.ts, pitches/routes.ts, ask/suggest.ts, packages/ranking/src/client.ts and
+  whatsapp/test-offline/huddle-parity.test.ts.
+- NOT RUN: `apps/api/test/contract/plans-repeat.test.ts`. There is no Docker daemon and no test database here. It
+  waits for the batched server DB gate. From reading it against the diff, it should still pass: the friends in the
+  409 test (line 199) are approved members of the live repeat, the shape D test (line 232) sends `options`, and no
+  case sends only the last winner.

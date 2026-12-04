@@ -98,7 +98,35 @@ upsert and guest tests also pass on the old schema, so they guard against regres
 
 ## Tests
 
-(filled in below after the runs)
+Database: my own, `g2k_rev1_test`, on a local Postgres 16 cluster I started on port 54433 (not a preset URL).
+Extensions: PostGIS 3.4.2, pgvector 0.8.0 (built from source), pgTAP 1.3.2. Supabase-managed schemas (auth,
+realtime, storage, vault) and roles are small stand-ins, as in the builder's run; the tables and migrations are
+real. All 49 migrations on `oracle/g2keys` applied without error. pgTAP ran with plain `psql`, not
+`supabase test db`.
 
-Tests: pending
-Verdict: pending
+- pgTAP `supabase/tests/g2_vote_keys_test.sql`: **pass**. `ok 1` to `ok 17`, no `not ok`, `1..17`.
+  ```
+  ok 1 - votes has a primary key id
+  ok 2 - plan_slot_answers has a primary key id
+  ok 4 - ...and re-pick votes on A beside the pick
+  ok 6 - a second re-pick on the same place is refused
+  ok 11 - ...one pick/vote row, never both
+  ok 14 - the open vote and the re-pick vote both stay
+  ok 17 - ...and a guest re-pick on that place is refused too
+  1..17
+  ```
+- pgTAP `supabase/tests/g2_group_loop_test.sql`: **pass**. 132 `ok` lines, 0 `not ok`, `1..132`.
+- `TEST_DB_REUSE=1 pnpm --filter @tonightly/api exec vitest run test/contract/votes-keys.test.ts test/contract/plan-rules.test.ts test/contract/plans.test.ts`
+  (with `TEST_DATABASE_URL` set to the database above): **pass**.
+  ```
+  Test Files  3 passed (3)
+       Tests  37 passed (37)
+  ```
+- `pnpm --filter @tonightly/api typecheck`: **pass** (`tsc --noEmit`, no output). It first needed
+  `@tonightly/geo` and `@tonightly/huddle-engine` built (`pnpm --filter ... build`) in this fresh checkout.
+
+Not run (outside this brief's list, on purpose): the other pgTAP files, the rest of the API suite, warehouse
+tests, turbo lint. No GitHub Actions.
+
+Tests: pass
+Verdict: minors only

@@ -1,0 +1,172 @@
+/**
+ * LOCAL MOCK of the guest-token routes (contract.ts), until G3 builds them. Server only, loaded only
+ * when GUEST_PLAN_MOCK=1 (and TONIGHTLY_ENV is local or test). Made-up plans, venues and first names.
+ * It keeps the rules the real API keeps: only the SHA-256 of a token is stored; a wrong token is
+ * refused even with a good link; names go only to a guest who is in; a vote of In marks the guest
+ * as in; in Simple mode an In is the guest's pick and moves between options; the vote is In, Maybe
+ * or Pass; locked plans take no votes but still take a join, in or out and a name; and option totals
+ * follow GD-10 in the open vote (after your own vote).
+ *
+ * Codes: FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type VoteValue } from "./contract";
+import type { GuestBackend } from "./backend";
+import { fail, ok, type Outcome } from "./outcome";
+import { takesAnswers } from "./present";
+
+type Place = { id: string; name: string; meta: string };
+type Seed = { in: number; maybe: number; pass: number };
+type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null };
+type Plan = {
+  code: string; planId: string; status: PlanStatus; mode: "simple" | "open"; shape: GuestCard["shape"];
+  title: string; area: string; organiser: string; window: { start: string; end: string };
+  cutoff: string | null; places: Place[]; seeds: Record<string, Seed>; members: string[]; winnerId: string | null;
+  guests: Map<string, Guest>; // key: token hash
+};
+
+/** In, out, a name and joining follow the API (every mock plan is a group-loop plan): all but a happened or ended plan. */
+const takesPeople = (s: PlanStatus): boolean => takesAnswers({ status: s });
+
+const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+
+const SAFFRON = { id: "p-saffron", name: "Saffron Yard", meta: "Indian grill · KSh 2,400" };
+const LANTERN = { id: "p-lantern", name: "Lantern House", meta: "Rooftop grill · KSh 1,800" };
+const KIKO = { id: "p-kiko", name: "Kiko's Kitchen", meta: "Street food · KSh 900" };
+const FRI = { start: "2026-12-04T17:00:00Z", end: "2026-12-04T20:00:00Z" }; // 8pm to 11pm in Nairobi
+
+function seedWorld(): Map<string, Plan> {
+  const mk = (p: Omit<Plan, "guests" | "planId">): Plan => ({ ...p, planId: `plan-${p.code.toLowerCase()}`, guests: new Map() });
+  const plans = [
+    mk({ code: "FRIDINNER", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: "2026-12-04T15:00:00Z",
+      places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 3, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: null }),
+    mk({ code: "OPENVOTE1", status: "voting", mode: "open", shape: "pick_place", title: "Birthday drinks", area: "Kilimani", organiser: "Wanjiru", window: FRI, cutoff: "2026-12-04T15:00:00Z",
+      places: [SAFFRON, LANTERN, KIKO], seeds: { [SAFFRON.id]: { in: 2, maybe: 1, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 1, pass: 1 }, [KIKO.id]: { in: 0, maybe: 0, pass: 2 } }, members: ["Wanjiru", "Brian", "Achieng"], winnerId: null }),
+    mk({ code: "LOCKEDPLAN", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
+      places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 4, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: SAFFRON.id }),
+    mk({ code: "RSVPNIGHT", status: "locked", mode: "simple", shape: "rsvp", title: "Sunday brunch", area: "Karen", organiser: "Kamau", window: { start: "2026-12-06T08:00:00Z", end: "2026-12-06T11:00:00Z" }, cutoff: null,
+      places: [{ id: "p-thornhill", name: "Thornhill Gardens", meta: "Brunch · KSh 1,500" }], seeds: {}, members: ["Kamau", "Imani"], winnerId: "p-thornhill" }),
+  ];
+  return new Map(plans.map((p) => [p.code, p]));
+}
+
+const G = globalThis as unknown as { __guestPlanMock?: Map<string, Plan> };
+const world = (): Map<string, Plan> => (G.__guestPlanMock ??= seedWorld());
+/** Tests start each case from the seed. */
+export function resetMock(): void {
+  G.__guestPlanMock = seedWorld();
+}
+/** Tests move a plan on (the organiser locks it after a guest has joined). */
+export function setMockStatus(code: string, status: PlanStatus): void {
+  const plan = world().get(code);
+  if (plan) plan.status = status;
+}
+
+function find(code: string, token: string | null): Outcome<{ plan: Plan; guest: Guest | null }> {
+  const plan = isLinkCode(code) ? world().get(code) : undefined;
+  if (!plan) return fail("gone");
+  if (token === null) return ok({ plan, guest: null });
+  // A token that does not belong to this plan's guests is refused, even with a good link.
+  const guest = plan.guests.get(hash(token));
+  return guest ? ok({ plan, guest }) : fail("bad_token");
+}
+
+function counts(plan: Plan, placeId: string): { in: number; maybe: number; pass: number } {
+  const c = { ...(plan.seeds[placeId] ?? { in: 0, maybe: 0, pass: 0 }) };
+  for (const g of plan.guests.values()) {
+    if (g.state === "out") continue;
+    const v = plan.mode === "simple" ? (g.pick === placeId ? "in" : undefined) : g.votes.get(placeId);
+    if (v) c[v] += 1;
+  }
+  return c;
+}
+
+function inCount(plan: Plan): number {
+  return plan.members.length + [...plan.guests.values()].filter((g) => g.state === "in").length;
+}
+
+function cardOf(plan: Plan, guest: Guest | null): GuestCard {
+  const voted = guest !== null && (guest.pick !== null || guest.votes.size > 0);
+  const options: GuestOption[] = plan.shape === "rsvp" ? [] : plan.places.map((p) => {
+    const mine = guest && guest.state !== "out" ? (plan.mode === "simple" ? (guest.pick === p.id ? "in" : null) : guest.votes.get(p.id) ?? null) : null;
+    return {
+      pitchId: p.id, name: p.name, meta: p.meta, photoUrl: null,
+      // Simple mode shows how many picked each place (prototype); the open vote only after your own vote (GD-10).
+      counts: plan.mode === "simple" || voted ? counts(plan, p.id) : null,
+      mine, picked: plan.mode === "simple" && guest?.pick === p.id && guest.state !== "out",
+    };
+  });
+  const win = plan.winnerId ? plan.places.find((p) => p.id === plan.winnerId) ?? null : null;
+  const isIn = guest?.state === "in";
+  return {
+    planId: plan.planId, status: plan.status, mode: plan.mode, shape: plan.shape, title: plan.title, area: plan.area,
+    date: plan.window.start.slice(0, 10), window: plan.window, cutoff: plan.cutoff, organiser: plan.organiser,
+    inCount: inCount(plan), options,
+    winner: win ? { pitchId: win.id, name: win.name, meta: win.meta, photoUrl: null, why: plan.shape === "rsvp" ? null : "Most people picked it." } : null,
+    you: guest ? { firstName: guest.name, state: guest.state } : null,
+    // Names only for a guest who is in. A stranger, or a guest who is out, gets none.
+    names: isIn ? [...plan.members, ...[...plan.guests.values()].filter((g) => g.state === "in").map((g) => g.name)] : null,
+    plusGuests: 0,
+  };
+}
+
+export function mockBackend(): GuestBackend {
+  return {
+    card: async (code, token) => {
+      const f = find(code, token);
+      return f.ok ? ok(cardOf(f.value.plan, f.value.guest)) : f;
+    },
+    join: async (code, firstName) => {
+      const f = find(code, null);
+      if (!f.ok) return f;
+      const { plan } = f.value;
+      if (!takesPeople(plan.status)) return fail("closed");
+      if (plan.guests.size >= 40) return fail("closed", "This plan is full.");
+      const token = randomBytes(24).toString("base64url");
+      const guest: Guest = { id: `guest-${plan.guests.size + 1}`, name: cleanFirstName(firstName) ?? DEFAULT_GUEST_NAME, state: "invited", votes: new Map(), pick: null };
+      plan.guests.set(hash(token), guest);
+      return ok({ token, card: cardOf(plan, guest) });
+    },
+    vote: async (code, token, pitchId, value) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      // As the API: an RSVP plan has one place (409 conflict, shown with the API's message); then the vote closes at the lock.
+      if (plan.shape === "rsvp") return fail("unavailable", "This plan has one place: just say you're in.");
+      if (!isOpenStatus(plan.status)) return fail("closed");
+      if (!plan.places.some((p) => p.id === pitchId) || !VOTE_VALUES.includes(value)) return fail("bad_request");
+      if (plan.mode === "simple") {
+        if (value !== "in") return fail("bad_request", "In Simple mode you pick one place with I'm in.");
+        guest.pick = pitchId;
+      } else {
+        guest.votes.set(pitchId, value);
+      }
+      if (value === "in") guest.state = "in";
+      return ok(cardOf(plan, guest));
+    },
+    answer: async (code, token, state) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (state !== "in" && state !== "out") return fail("bad_request");
+      if (!takesPeople(plan.status)) return fail("closed");
+      // Out clears the pick, also after the lock; the guest is not counted while out.
+      if (state === "out") guest.pick = null;
+      guest.state = state;
+      return ok(cardOf(plan, guest));
+    },
+    rename: async (code, token, firstName) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (!takesPeople(plan.status)) return fail("closed");
+      const name = cleanFirstName(firstName);
+      if (!name) return fail("bad_request", "Type a first name, up to 40 characters.");
+      guest.name = name;
+      return ok(cardOf(plan, guest));
+    },
+  };
+}

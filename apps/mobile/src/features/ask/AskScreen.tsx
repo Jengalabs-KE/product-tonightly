@@ -14,6 +14,7 @@ import { FeedbackSheet } from "./components/FeedbackSheet";
 import { CHAT_STARTERS, EXAMPLES, INDENT, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
 import type { World } from "./model/fixtureTilly";
+import { FAIL_COPY, failureOf } from "./model/errors";
 import { uuid } from "./model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
 import { useTilly, useWho } from "./model/useTilly";
@@ -111,7 +112,7 @@ export function AskScreen() {
         timedOut = true;
         ctrl.abort();
         // Cards already shown stay usable: the turn ends with what it has.
-        dispatch({ type: "slow", id, message: "Tilly took too long. Try again, or search our places instead." });
+        dispatch({ type: "slow", id, message: FAIL_COPY.slow });
       }, TIME_LIMIT_MS);
     };
     arm();
@@ -133,10 +134,13 @@ export function AskScreen() {
     try {
       await tilly.ask({ text: input.text, voice: input.voice, mode, conversationId: conversationId.current, followUpOf: prevRun, channel: "app" }, onEvent, ctrl.signal);
       // The stream ended. If no answer came (a cut connection), say so; a finished turn ignores this.
-      if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: "Tilly stopped before answering. Try again in a moment." });
+      if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: FAIL_COPY.cut, reason: "cut" });
     } catch (e) {
       if (ctrl.signal.aborted && !timedOut) return;
-      if (!timedOut) dispatch({ type: "fail", id, message: offlineRef.current || (e instanceof Error && /network|fetch|offline|internet|resolve host|connect/i.test(e.message)) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
+      if (timedOut) return;
+      // Each way an Ask can fail has its own state: offline, the cap or burst limit, or an error.
+      const f = failureOf(e, offlineRef.current);
+      dispatch(f.reason === "limited" ? { type: "limited", id, message: f.message } : { type: "fail", id, message: f.message, reason: f.reason });
     } finally {
       clearTimeout(timer);
       if (input.voice) recorder.discard(input.voice);

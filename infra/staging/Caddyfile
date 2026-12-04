@@ -1,0 +1,19 @@
+# Plansy staging front door. Plain HTTP inside the server; reached over an SSH tunnel from the Mac,
+# or over an optional tunnel Nilay approves (docs/ops/STAGING.md, step 7).
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	handle_path /_api/* {
+		reverse_proxy api:5185
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

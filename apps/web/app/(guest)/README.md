@@ -1,5 +1,45 @@
 # Guest pages: plan vote and party RSVP (B19)
 
+## Guest plan page v2 (2 Dec 2026, branch `claude/pguest-build-a1-chz4iq`)
+
+`/p/<code>` is rebuilt to prototype v2 (`design/prototype-v2`: screens `guest`, `guest-done`, `web-guest`). A friend with no app opens the link, taps **I'm in** on a place, and is in. No phone, no code, no account. Plain English for the organiser's view: the guest is a "light guest" (G2: `plan_guests`, first name and a browser token).
+
+| Screen | What |
+| --- | --- |
+| Plan | Poster (organiser, "Dinner, Friday 8pm", area, "N in so far"), "Which works for you?", the places with one **I'm in** each, "I can't make it". |
+| You're in | The signature tick, "Your pick: X. N in so far.", an optional name, a light "Get the app" nudge (once per plan), Done. |
+| Plan, joined | Your pick ticked (tap another to change it), who's coming (first names, only for a guest who is in), name field while still "Guest". |
+| Open vote | The organiser opened "More options": **In / Maybe / Pass** on each place, saved on every tap, "Are you coming?", totals after your own vote (GD-10), a line that small plans are not anonymous. |
+| It's on / RSVP | Locked plan: the winner, when, who's coming, "I'm coming" or "I can't make it". Votes are closed. |
+| Messages | Expired link, wrong or ended token ("Your spot on this plan has ended", with "Start again as a new guest"), outage, called-off plan. Each shows no plan data, not even in the page title. |
+
+**Token.** The first tap calls `POST /guest-api/<code>/join`; this site's server stores the token in an httpOnly, SameSite=Lax cookie (`pgt_<code>`, 30 days) and never sends it to the page's scripts. Every later call reads the cookie and passes it on as `x-guest-token`. A token that does not match this plan (reset link, removed guest, another plan's token, a malformed cookie) is refused even with a good link.
+
+**Where the data comes from.** The page calls the real guest routes on the API: `GET /guest/plans/<code>`, `POST .../join`, `PUT .../vote`, `PUT .../answer`, `PUT .../name`. They live in the API's guest module (`apps/api/src/modules/guests` on `main`; `modules/guest` on `oracle/plg3g` has the same paths; merge only one). `_lib/guest/contract.ts` holds the card shape and error codes the page expects. This branch does not carry that module; the page was checked against `main`'s.
+- Once a plan is decided (locked, booking, booked; an RSVP plan from the start) the vote is closed (409 `plan_closed`), but a guest can still join, say in or out and set a name, so "It's on" offers those. "Out" clears the guest's pick, also after the lock. A vote on an RSVP plan is refused (409 `conflict`). Every link the API opens is a group-loop plan; any other plan is a 404. A happened plan takes nothing and says "Answers are closed". A refusal with a code the page does not map (a 409 `conflict`, say) shows the API's own message.
+- Rate limit: this site's server calls the API for every guest. When `GUEST_GATEWAY_SECRET` is set on both this site and the API, this site sends `x-guest-gateway` and `x-guest-client-ip` (the browser's address from `x-forwarded-for`) so guests do not share one limit. Without the setting nothing is sent. Set it on both sites before launch.
+- `GUEST_PLAN_MOCK=1` (and `TONIGHTLY_ENV` `local` or `test`) turns on `_lib/guest/mock.ts`, an in-memory copy of the rules with made-up plans: `FRIDINNER` (Simple mode), `OPENVOTE1` (open vote), `LOCKEDPLAN` (It's on), `RSVPNIGHT`. It follows the same rules as the API, including `plan_closed`.
+- If the API answers 404, 405 or 501 with no known code, the page falls back to the earlier phone-and-code page (`PlanApp`), so the link never stops working.
+
+**Run it** (own port 5186; stop only your own process):
+
+```bash
+cd apps/web && NEXT_PUBLIC_SITE_URL=http://127.0.0.1:5186 pnpm build
+TONIGHTLY_ENV=local GUEST_PLAN_MOCK=1 ./node_modules/.bin/next start --port 5186 --hostname 127.0.0.1 &
+# then open http://127.0.0.1:5186/p/FRIDINNER (or OPENVOTE1, LOCKEDPLAN)
+PW_CHROMIUM=/opt/pw-browsers/chromium npx playwright test -c "app/(guest)/_e2e/playwright.config.ts" --trace off
+PW_CHROMIUM=/opt/pw-browsers/chromium node "app/(guest)/_e2e/shoot-v2.mjs" --web http://127.0.0.1:5186 --out "app/(guest)/_e2e/shots"
+```
+`PW_CHROMIUM` is only for machines where the Playwright browser for the pinned version is not installed.
+
+**Files.** `_lib/guest/` (contract, outcome, backend, mock, session cookie, http helpers, browser client, words), `_components/guest/` (GuestApp, Parts, Message, Frame, Logo, Icons), `guest-api/[code]/` (this site's routes), `_styles/guest-v2.css` (Plansy Cobalt, light and dark, scoped to `.pg`), tests `_tests/guest-*.test.ts` and `_e2e/guest-v2.spec.ts`, screenshots `_e2e/shots/v2-*.png`. The party pages and the earlier plan components are untouched.
+
+**Known limits.** No place photos until the API sends `photoUrl` (a calm "No photo yet" tile and the night gradient stand in). Time slots (shapes B and C), "Add a place", the Can't button and the re-pick ask are not on this page yet; the contract has no routes for them. "Get updates on WhatsApp" waits for WG2's number. The link card image still says the earlier name. First load is about 312 KB on the wire, of which about 70 KB is two fonts the root layout loads and this page does not use.
+
+---
+
+## Earlier guest pages (30 Nov 2026)
+
 A friend taps a WhatsApp link and votes in under a minute, with nothing to install.
 
 ## Hand-over (30 Nov 2026, branch `oracle/tonightly-guest`)

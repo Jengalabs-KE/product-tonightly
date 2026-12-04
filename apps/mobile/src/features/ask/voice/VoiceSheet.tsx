@@ -1,20 +1,39 @@
+<<<<<<< HEAD
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import type { ConsentWords } from "@/src/shell/consents";
 import { Button, Icon, Notice, Sheet, Text, radius, space, useReducedMotion, useTheme } from "@/src/shell/ui";
+=======
+import { Button, Notice, Sheet } from "@tonightly/ui-native";
+import { View } from "react-native";
+>>>>>>> origin/main
 import type { VoiceNote } from "../model/contract";
-import { C_MIC, MAX_SECONDS, type MicAnswer } from "./micConsent";
+import type { MicAnswer } from "./micConsent";
 import type { Recorder } from "./recorder.types";
 
+<<<<<<< HEAD
 /** The hold-to-talk button: the biggest spacing steps, so it is easy to find and hold. */
 const HOLD = space[16] + space[8];
 
 type Step = "consent" | "asking-phone" | "ready" | "recording" | "blocked" | "unavailable" | "too-short";
 
+=======
+>>>>>>> origin/main
 /**
- * Voice Ask: our C-MIC ask first (only if not answered), then the phone's pop-up, then hold to talk.
- * Holding records; a quick tap starts it and a second tap stops it (for screen readers and switch use).
+ * Voice Ask, for now: "Voice is coming soon".
+ *
+ * `expo-audio` records sound but does not turn speech into words, and no free on-device
+ * speech-to-text module is in the app (see `speechToText.ts`). Sending audio to a paid
+ * speech service is not allowed (zero spend, 2 Dec). So this sheet records nothing:
+ * it asks no microphone consent, asks the phone for no microphone permission, starts no
+ * recorder and never calls `onNote`. That holds even when `/ask?voice=1` opens it after an
+ * earlier yes, and when the recorder says `available: true` (web and phone).
+ *
+ * The props stay as they were so `AskScreen` compiles unchanged; the sheet reads none of
+ * them except `open` and `onClose`. When a free on-device module is added, set
+ * `ON_DEVICE_SPEECH_TO_TEXT` (`speechToText.ts`) and bring the consent, permission and hold-to-talk steps back
+ * (they are in git history, and C-MIC in `micConsent.ts` is kept for that day).
  */
 type Props = {
   open: boolean;
@@ -25,6 +44,7 @@ type Props = {
   onNote: (note: VoiceNote) => void;
 };
 
+<<<<<<< HEAD
 /** Mounted only while open, so every opening starts from the right step. */
 export function VoiceSheet(p: Props) {
   return p.open ? <VoiceBody {...p} /> : null;
@@ -241,6 +261,17 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
           {step === "recording" ? <View style={{ alignSelf: "center" }}><Button kind="plain" size="sm" onPress={() => void close()}>Cancel</Button></View> : null}
         </View>
       ) : null}
+=======
+/** Mounted only while open, so every opening starts from the same sheet. */
+export function VoiceSheet({ open, onClose }: Props) {
+  if (!open) return null;
+  return (
+    <Sheet open title="Ask by voice" onClose={onClose}>
+      <View style={{ gap: 12 }} testID="voice-coming-soon">
+        <Notice tone="plain" icon="info">Voice is coming soon. Type your Ask instead.</Notice>
+        <Button variant="secondary" onPress={onClose}>Type instead</Button>
+      </View>
+>>>>>>> origin/main
     </Sheet>
   );
 }

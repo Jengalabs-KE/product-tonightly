@@ -3,22 +3,33 @@
  * plan as one photo card, the shelves (Events tonight, Right now, New this week) and the For you and Seen feed.
  * The crew comes first (DESIGN-NOTES 1). The data and the rules are unchanged; only the layout is the kit's.
  */
+<<<<<<< HEAD
+=======
+import { Button, Chip, IconButton, PlanCard, SegmentedControl, Text, formatCountdown, useTheme } from "@tonightly/ui-native";
+>>>>>>> origin/main
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+<<<<<<< HEAD
 import {
   Button, Chip, ChipRow, IconButton, LargeTitleHeader, PlanCard, SearchField, Segmented, Text, formatCountdown, space, useCollapsingTitle, useTheme,
   type PlanSummary,
 } from "@/src/shell/ui";
+=======
+import { AskBar } from "./AskBar";
+>>>>>>> origin/main
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
-import { Empty, LoadError, Loading, ModeNote, SectionHead } from "../explore/components/Parts";
+import { TrendingNow } from "../explore/components/TrendingNow";
+import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
+import { nav } from "@/src/features/me/nav";
 import { FeedRow } from "../explore/ExploreScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
+import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
 import { feedHref, openItem } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
 import { cityParts, planDay } from "../explore/hub/time";
@@ -41,7 +52,9 @@ const PLAN_CARD_HEIGHT = 280;
 export function TonightScreen() {
   return (
     <HubLocationProvider>
-      <Tonight />
+      <RefreshProvider>
+        <Tonight />
+      </RefreshProvider>
     </HubLocationProvider>
   );
 }
@@ -52,13 +65,22 @@ function Tonight() {
   const c = useTheme().colors;
   const { collapsed, onScroll } = useCollapsingTitle();
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
+  const pull = usePullRefresh();
   return (
+<<<<<<< HEAD
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
       <ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
         <LargeTitleHeader title="Today" part="title" />
         <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
           <SearchField placeholder="Ask Plansy" onPress={() => router.push("/ask")} onMic={() => router.push("/ask?voice=1" as never)} />
+=======
+    <ScrollView refreshControl={pull} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="tonight">
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <WhereChip />
+          <Text variant="title-1" heading>{greeting(new Date(), name)}</Text>
+>>>>>>> origin/main
         </View>
         <View style={{ marginTop: space[3] }}>
           <ChipRow scroll label="Ask Plansy">
@@ -77,7 +99,28 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />} />
       </View>
+<<<<<<< HEAD
     </View>
+=======
+      <View style={{ marginTop: 16 }}>
+        <AskBar />
+      </View>
+      <View style={{ marginTop: 12, marginHorizontal: -20 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+          {ASK_CHIPS.map((t) => <Chip key={t} variant="tilly" size="sm" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
+        </ScrollView>
+      </View>
+      <LivePlan />
+      <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
+      <RightNow />
+      <TrendingNow compact testID="tonight-trending" />
+      <FeedRow link={{ feed: "new_this_week" }} testID="tonight-new" />
+      <View style={{ marginTop: 28 }}>
+        <SegmentedControl label="Your feed" value={tab} onChange={(v) => setTab(v as "for_you" | "seen")} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
+      </View>
+      {tab === "for_you" ? <ForYou /> : <Seen />}
+    </ScrollView>
+>>>>>>> origin/main
   );
 }
 
@@ -131,7 +174,7 @@ function RightNow() {
   const who = useWho();
   const data = useAsync(ready ? `${who}:right_now:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "right_now", loc.where, { pageSize: 3 }));
   const items = data.data?.items.slice(0, 3) ?? [];
-  if (data.status === "ready" && (data.data.mode === "none" || items.length === 0)) return null;
+  const nothing = data.status === "ready" && (data.data.mode === "none" || items.length === 0);
   return (
     <View testID="tonight-right-now">
       <SectionHead title="Right now" action="See all" onAction={() => router.push(feedHref({ feed: "right_now" }) as never)} />
@@ -139,6 +182,8 @@ function RightNow() {
         <LoadError error={data.error} onRetry={data.reload} />
       ) : !data.data ? (
         <Loading label="Loading Right now" height={200} />
+      ) : nothing ? (
+        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : "Nothing open near you right now."} />
       ) : (
         <View style={{ gap: space[3] }}>
           {items.map((item, i) => (
@@ -206,13 +251,26 @@ function Seen() {
   if (!data.data) return <Loading label="Loading Seen" height={240} />;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;
+  const noFollows = data.data.coldStart === "no_follows";
   return (
+<<<<<<< HEAD
     <View style={{ gap: space[3], marginTop: space[4] }} testID="seen">
       {data.data.coldStart === "no_follows" ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: space.gutter }}>You don't follow anyone yet. Here's what trusted locals say.</Text> : null}
       {items.length ? items.map((item, i) => (
         <ItemRow key={item.key} item={item} onPress={() => openItem(router, analytics, item, "friends", i)} />
       )) : <Empty kind="quiet-feed" title="Your feed is quiet." body="Add friends to see where they've been." />}
       {data.data.hasMore ? <View style={{ paddingHorizontal: space.gutter }}><Button kind="tinted" full onPress={() => router.push(feedHref({ feed: "friends" }) as never)}>See more</Button></View> : null}
+=======
+    <View style={{ gap: 12, marginTop: 16 }} testID="seen">
+      {noFollows ? <FollowCrew onAction={() => router.push(nav.people("following") as never)} /> : null}
+      {noFollows && items.length ? <Text variant="body" color="text-2">Meanwhile, here's what trusted locals say.</Text> : null}
+      {items.map((item, i) => (
+        <ItemRow key={item.key} item={item} onPress={() => openItem(router, analytics, item, "friends", i)} />
+      ))}
+      {!items.length && !noFollows ? <Empty kind="quiet-feed" title="Your feed is quiet." body="Your crew hasn't posted yet. Check back after the weekend." /> : null}
+      {data.refreshError ? <Text variant="caption" color="muted">Couldn't refresh. This is the list we had.</Text> : null}
+      {data.data.hasMore ? <Button variant="secondary" onPress={() => router.push(feedHref({ feed: "friends" }) as never)}>See more</Button> : null}
+>>>>>>> origin/main
     </View>
   );
 }

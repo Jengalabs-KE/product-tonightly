@@ -38,6 +38,7 @@ const ctx = (type: string, o: Partial<RenderCtx> = {}): RenderCtx => ({
 const VARIANTS: Record<string, Record<string, unknown>[]> = {
   plan_nudge: [{ missing: ["vote"] }, { missing: ["answer_time", "pitch"] }, { missing: ["pitch"] }],
   plan_locked: [{}, { needsOrganiserConfirm: true }],
+  plan_lock_prompt: [{ prompt: "cutoff", pitchId: null }, { prompt: "early_agree", pitchId: "00000000-0000-4000-8000-000000000005" }],
   plan_reminder: [{ when: "day_before" }, { when: "soon" }, { when: "leave_now" }],
   party_reminder: [{ when: "day_before" }, { when: "soon" }],
   thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
@@ -87,6 +88,31 @@ describe("the brand samples", () => {
   it("It's on", () => {
     expect(render(ctx("plan_locked")).body).toBe("It's on: Tonight, 8pm at Saffron Yard. Table for 6.");
   });
+  it("the group loop", () => {
+    expect(render(ctx("plan_lock_prompt", { payload: { prompt: "cutoff" }, recipientIsOrganiser: true }))).toMatchObject({
+      title: "Lock the pick?",
+      body: "Time's up for dinner. Confirm the pick and tell everyone.",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/result",
+    });
+    expect(render(ctx("plan_place_changed")).body).toBe("Now at Saffron Yard, tonight, 8pm.");
+    expect(render(ctx("plan_rsvp_prompt")).body).toBe("5 are in. Give Saffron Yard the final number?");
+    expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
+    expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
+  });
+  it("the table's other ids have words, each with the id the other parts write", () => {
+    for (const t of [
+      "plan_first_reply", "plan_new_places", "plan_keep_or_cancel", "plan_limit_check", "plan_repick_ask",
+      "plan_walkin_offer", "crew_weekly_prompt", "plan_checkin",
+    ]) {
+      const c = render(ctx(t));
+      expect(c.title.length, t).toBeGreaterThan(0);
+      expect(c.body.length, t).toBeGreaterThan(0);
+    }
+    expect(render(ctx("plan_first_reply", { recipientIsOrganiser: true })).title).toBe("First reply");
+    expect(render(ctx("plan_walkin_offer")).title).toBe("Walk-in places");
+    expect(render(ctx("crew_weekly_prompt")).title).toBe("Same again?");
+    for (const old of ["plan_walk_in", "plan_weekly_prompt", "plan_were_here"]) expect(hasTemplate(old), old).toBe(false);
+  });
   it("votes", () => {
     expect(render(ctx("plan_nudge", { payload: { missing: ["vote"] } })).body).toBe("3 of 5 voted. Polls close at 6pm.");
   });
@@ -108,6 +134,33 @@ describe("the brand samples", () => {
     expect(`${r.title} ${r.body}`).not.toContain("Hornbill");
     expect(r.body).not.toContain("Salsa night");
     expect(render(ctx("favourite_place_event", { payload: { via: "saves" } })).title).toBe("New at Hornbill Taproom");
+  });
+  it("a friend got home safe: the first name from the payload, and a link to the plan's night page (directions)", () => {
+    expect(render(ctx("night_home_safe", { payload: { planId: plan().id, memberId: "00000000-0000-4000-8000-000000000009", firstName: "Baraka" } }))).toEqual({
+      title: "Home safe",
+      body: "Baraka got home safe.",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/directions",
+    });
+  });
+  it("a friend got home safe: with no plan the link goes to Tonight", () => {
+    expect(render(ctx("night_home_safe", { plan: null })).url).toBe("tonightly://tonight");
+  });
+  it("a friend got home safe: a missing name says Someone", () => {
+    for (const payload of [{}, { firstName: "" }, { firstName: "   " }, { firstName: 42 }, { firstName: null }]) {
+      expect(render(ctx("night_home_safe", { payload })).body, JSON.stringify(payload)).toBe("Someone got home safe.");
+    }
+  });
+  it("a friend got home safe: says no place, no time and nothing else about the person", () => {
+    const r = render(ctx("night_home_safe", { payload: { firstName: "Baraka" } }));
+    const text = `${r.title} ${r.body}`;
+    for (const s of ["Saffron", "8pm", "Tonight", "Wanjiru", "Amani"]) expect(text).not.toContain(s);
+  });
+  it("the reminder to the person who went home is unchanged", () => {
+    expect(render(ctx("home_safe"))).toEqual({
+      title: "Home safe?",
+      body: "Tap to let your crew know you got home.",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/home-safe",
+    });
   });
   it("new near you", () => {
     expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "Hornbill Taproom just opened. Take a look?" });
@@ -134,6 +187,19 @@ describe("nothing private or hostile reaches a lock screen", () => {
   it("control characters and line breaks become spaces; long names are cut", () => {
     expect(clean("Line\nbreak and\u0007bell")).toBe("Line break and bell");
     expect(clean("x".repeat(80)).length).toBe(LIMITS.value);
+  });
+  it("a hostile first name cannot add a link or a phone number to the home-safe message", () => {
+    const link = render(ctx("night_home_safe", { payload: { firstName: "Baraka https://evil.example/x" } }));
+    expect(link.body).toBe("Baraka got home safe.");
+    const phone = render(ctx("night_home_safe", { payload: { firstName: "Call +254 000 100 002" } }));
+    expect(phone.body).toBe("Call got home safe.");
+    expect(phone.body).not.toMatch(/\d/);
+    const onlyLink = render(ctx("night_home_safe", { payload: { firstName: "www.bad.example" } }));
+    expect(onlyLink.body).toBe("Someone got home safe.");
+    const long = render(ctx("night_home_safe", { payload: { firstName: "x".repeat(200) } }));
+    expect(long.body.length).toBeLessThanOrEqual(LIMITS.value + " got home safe.".length);
+    const breaks = render(ctx("night_home_safe", { payload: { firstName: "Baraka\nTap here" } }));
+    expect(breaks.body).toBe("Baraka Tap here got home safe.");
   });
   it("a hostile plan title cannot add a phone number to an invite", () => {
     const r = render(ctx("party_reminder", { payload: { when: "soon" }, plan: plan({ kind: "party", title: "Party, call 0000 100 002 for tickets" }) }));

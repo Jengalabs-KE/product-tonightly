@@ -13,6 +13,7 @@
  */
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
+import { rankingDb } from "../places/discovery";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -125,7 +126,7 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
     opts: { embedder?: EmbeddingProvider } = {},
   ) {
     this.ranking = createRanking({
-      db: { query: async (text, values) => ({ rows: await deps.db.service(null, (tx) => tx.unsafe(text, (values ?? []) as never[])) as never[] }) },
+      db: rankingDb(deps),
       embedder: opts.embedder,
     });
   }

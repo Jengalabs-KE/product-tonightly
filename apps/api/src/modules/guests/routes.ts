@@ -1,0 +1,322 @@
+/**
+ * Guest-token routes (guest plan page v2). A guest has no account: a browser token (only its SHA-256
+ * is stored in `plan_guests`) names one plan. Everything here runs with the service key, so each
+ * query is scoped to the plan the link names, and the token must belong to that plan. Rules: the
+ * comment in `packages/contracts/src/guests.ts`.
+ *
+ * Order of checks on every change: the link (404), then the token (401), then whether the plan
+ * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
+ */
+import type { GuestCard } from "@tonightly/contracts";
+import { sha256, token } from "../../lib/crypto";
+import type { Tx } from "../../lib/db";
+import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+
+const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
+const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
+const votesClosed = () => new ApiError(409, "plan_closed", "This plan is decided. Votes are closed.");
+const over = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
+
+/** A guest token is `gst_` and URL-safe characters (lib/crypto `token("gst", 24)`). */
+const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
+
+/**
+ * Plan/12 1.4: a light guest may say "I'm in" on a decided plan. No founder answer is recorded yet
+ * (G3 decision D5). `takesAnswers` now takes decided plans too, so false alone closes nothing.
+ */
+const LATE_JOIN = true;
+
+/**
+ * Guest joins per plan per hour, counted under the plan row lock. Every guest reaches the API through
+ * the page's own server, so an address limit would be one bucket for the whole site.
+ */
+const JOIN_PER_PLAN_HOUR = 20;
+
+interface PlanRow {
+  id: string;
+  status: GuestCard["status"];
+  mode: GuestCard["mode"];
+  shape: GuestCard["shape"];
+  title: string | null;
+  occasion: string | null;
+  planDate: string | null;
+  window: string | null;
+  deadline: Date | null;
+  organiser: string | null;
+  decidedPitchId: string | null;
+  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string };
+  maxMembers: number;
+  linkResetAt: Date | null;
+}
+interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+
+const OPEN = ["gathering", "voting"];
+const DECIDED = ["locked", "booking", "booked"];
+
+/**
+ * Can this plan still take a guest's join, answer or name? Every plan that gets past `loadPlan` is
+ * on the group loop, so open plans and decided ones (locked, booking, booked) can, as for members.
+ * A happened plan takes none. Votes are open on OPEN only (and never on RSVP or pick-a-time plans).
+ */
+const takesAnswers = (p: Pick<PlanRow, "status">): boolean => OPEN.includes(p.status) || DECIDED.includes(p.status);
+
+/** A join, a claim or "I'm in": whatever takes answers, and a decided plan too (late joiner). */
+const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
+  takesAnswers(p) || (LATE_JOIN && DECIDED.includes(p.status));
+
+/**
+ * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
+ * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
+ * locks the plan row, so a change cannot slip in beside a lock.
+ */
+async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+  const [p] = await tx<PlanRow[]>`
+    select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
+           coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
+           u.first_name as organiser, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
+      from public.plans p left join public.users u on u.id = p.organiser_id
+     where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
+  if (!p || p.status === ("draft" as string) || p.status === "cancelled" || p.status === "expired") throw gone();
+  if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
+  return p;
+}
+
+/**
+ * The guest the token names on this plan, or null with no header (a reader with the link alone).
+ * A header that is not a token, a token of another plan, a removed guest, or a token from before
+ * the link was reset: 401, on reads too.
+ */
+async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
+  if (header === undefined) return null;
+  if (!TOKEN.test(header)) throw badToken();
+  const [g] = await tx<GuestRow[]>`
+    select id, kind, first_name, state, join_approved, created_at from public.plan_guests
+     where plan_id = ${p.id} and token_hash = ${sha256(header)}`;
+  if (!g) throw badToken();
+  // A named guest's row can be older than their claim; a reset clears their token instead.
+  if (g.kind === "light" && p.linkResetAt && g.createdAt < p.linkResetAt) throw badToken();
+  return g;
+}
+
+/** A Postgres range ("2026-12-05 19:00:00+00") as ISO start and end. */
+export function windowOf(w: string | null): GuestCard["window"] {
+  const m = w ? /^[[(]"?([^",]+)"?,"?([^",)\]]+)"?[)\]]$/.exec(w) : null;
+  if (!m) return null;
+  const iso = (t: string) => Date.parse(t.trim().replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"));
+  const [s, e] = [iso(m[1]!), iso(m[2]!)];
+  return Number.isNaN(s) || Number.isNaN(e) ? null : { start: new Date(s).toISOString(), end: new Date(e).toISOString() };
+}
+
+const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : null);
+
+/** The card for this guest. Out guests (members or guests) are left out of every count. */
+export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
+  const opts = await tx<{ pitchId: string; name: string; category: string | null; locality: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pl.name, ev.title) as name, pl.category, pl.locality
+      from public.pitches pi
+      left join public.places pl on pl.id = pi.place_id
+      left join public.events ev on ev.id = pi.event_id
+     where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
+  const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
+    select v.pitch_id, v.value, count(*)::int as n from public.votes v
+     where v.plan_id = ${p.id} and (
+       (v.user_id is not null and exists (select 1 from public.plan_members m
+          where m.plan_id = v.plan_id and m.user_id = v.user_id and m.join_approved and m.state <> 'out'))
+       or (v.guest_id is not null and exists (select 1 from public.plan_guests x
+          where x.plan_id = v.plan_id and x.id = v.guest_id and x.join_approved and x.state <> 'out')))
+       and v.value in ('in', 'maybe', 'pass')
+     group by v.pitch_id, v.value`;
+  const mineRows = g
+    ? await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; kind: string }[]>`
+        select pitch_id, value, kind from public.votes where plan_id = ${p.id} and guest_id = ${g.id}`
+    : [];
+  const [n] = await tx<{ n: number }[]>`
+    select (select count(*) from public.plan_members m where m.plan_id = ${p.id} and m.join_approved and m.state = 'in')::int
+         + (select count(*) from public.plan_guests x where x.plan_id = ${p.id} and x.join_approved and x.state = 'in')::int as n`;
+
+  let names: string[] | null = null;
+  let plus = 0;
+  if (g && g.state === "in" && g.joinApproved) {
+    const rows = await tx<{ n: string }[]>`
+      select u.first_name as n from public.plan_members m join public.users u on u.id = m.user_id
+       where m.plan_id = ${p.id} and m.join_approved and m.state = 'in' and u.first_name is not null
+      union all
+      select x.first_name from public.plan_guests x
+       where x.plan_id = ${p.id} and x.join_approved and x.state = 'in' and (x.kind = 'light' or x.they_know)`;
+    names = rows.map((r) => r.n).sort();
+    const [h] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.plan_guests x
+       where x.plan_id = ${p.id} and x.join_approved and x.state = 'in' and x.kind = 'named' and not x.they_know`;
+    plus = h!.n;
+  }
+
+  // Totals only after this guest's own vote, so the list is not read top-down. An out guest's own
+  // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
+  // are not shown back as theirs while they are out: they stopped counting.
+  const hasVoted = mineRows.length > 0;
+  const out = g?.state === "out";
+  const cardOpts = opts.map((o) => {
+    const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
+    const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
+    return {
+      pitchId: o.pitchId,
+      name: o.name,
+      meta: words(o.category),
+      photoUrl: null,
+      counts: hasVoted ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
+      mine: mine?.value ?? null,
+      picked: mine?.kind === "pick",
+    };
+  });
+  const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
+  const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
+
+  const chips = !g && p.settings.approval_needed !== true && takesIn(p)
+    ? await tx<{ chipId: string; firstName: string }[]>`
+        select id as chip_id, first_name from public.plan_guests
+         where plan_id = ${p.id} and kind = 'named' and they_know and token_hash is null and join_approved
+         order by created_at, id`
+    : [];
+
+  return {
+    ...(chips.length > 0 ? { chips: [...chips] } : {}),
+    planId: p.id,
+    status: p.status,
+    mode: p.mode,
+    shape: p.shape,
+    title: words(p.occasion) ?? p.title,
+    area: opts.find((o) => o.locality)?.locality ?? null,
+    date: p.planDate,
+    window: windowOf(p.window),
+    cutoff: p.deadline ? p.deadline.toISOString() : null,
+    organiser: p.organiser,
+    inCount: n!.n,
+    options: cardOpts,
+    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null } : null,
+    you: g ? { firstName: g.firstName, state: g.state } : null,
+    names,
+    plusGuests: plus,
+  };
+}
+
+/**
+ * A change: the link works, the token is a guest of this plan, and the plan still takes it. A vote
+ * needs the plan open; an answer or a name also works on a decided plan (see `takesAnswers`);
+ * "I'm in" is checked with `takesIn`.
+ * Locks the plan row, then the guest row.
+ */
+async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in"): Promise<{ p: PlanRow; g: GuestRow }> {
+  const p = await loadPlan(tx, code, true);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  if (what === "vote") {
+    if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
+    if (p.status === "happened") throw over();
+    if (!OPEN.includes(p.status)) throw votesClosed();
+  } else if (!(what === "in" ? takesIn(p) : takesAnswers(p))) throw over();
+  await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
+  return { p, g };
+}
+
+export const guestHandlers: Handlers = {
+  getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      return buildCard(tx, p, g);
+    })),
+
+  joinGuestPlan: handler("joinGuestPlan", ({ deps, params, body }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true);
+      // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
+      if (!takesIn(p)) throw over();
+      // Nothing tells the organiser a guest is waiting yet, so a held guest could stay held: refuse first.
+      if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      const [recent] = await tx<{ n: number }[]>`
+        select count(*)::int as n from public.plan_guests
+         where plan_id = ${p.id} and joined_via = 'link' and created_at > now() - interval '1 hour'`;
+      if (recent!.n >= JOIN_PER_PLAN_HOUR) throw rateLimited(600);
+      const [c] = await tx<{ n: number }[]>`
+        select (select count(*) from public.plan_members where plan_id = ${p.id})::int
+             + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
+      if (c!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${p.maxMembers} people.`);
+      const tok = token("gst", 24);
+      const [g] = await tx<GuestRow[]>`
+        insert into public.plan_guests (plan_id, kind, first_name, token_hash, state, joined_via, join_approved, answered_at)
+        values (${p.id}, 'light', ${body?.firstName ?? "Guest"}, ${sha256(tok)}, 'in', 'link', true, now())
+        returning id, first_name, state, join_approved, created_at`;
+      return { token: tok, card: await buildCard(tx, p, g!) };
+    })),
+
+  voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
+      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
+      if (!pitch) throw bad("That option is not on this plan.");
+      // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
+      if (g.state === "out" && body.value !== "in") throw conflict("conflict", "You said you can't make it. Tap I'm in to vote.");
+      if (p.mode === "simple") {
+        // One tap is the RSVP and the pick: In moves the pick; anything else clears it.
+        await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id}
+                    and (kind = 'pick' or pitch_id = ${body.pitchId})`;
+        if (body.value === "in") {
+          await tx`insert into public.votes (pitch_id, plan_id, guest_id, value, kind, via)
+                   values (${body.pitchId}, ${p.id}, ${g.id}, 'in', 'pick', 'guest_page')`;
+        }
+      } else {
+        await tx`insert into public.votes (pitch_id, plan_id, guest_id, value, kind, via)
+                 values (${body.pitchId}, ${p.id}, ${g.id}, ${body.value}, 'vote', 'guest_page')
+                 on conflict (pitch_id, guest_id) where guest_id is not null do update set value = excluded.value`;
+      }
+      if (body.value === "in" && g.state !== "in") {
+        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
+        g.state = "in";
+      }
+      return buildCard(tx, p, g);
+    })),
+
+  answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
+      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
+      if (body.state === "out" && g.kind === "named")
+        throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
+      // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
+      if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
+      g.state = body.state;
+      return buildCard(tx, p, g);
+    })),
+
+  claimGuestName: handler("claimGuestName", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true);
+      if (await loadGuest(tx, p, c.req.header("x-guest-token"))) throw conflict("conflict", "You're already on this plan.");
+      if (!takesIn(p)) throw over();
+      // A claim is not checked against anyone, so it must not get past the organiser's approval.
+      if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      const [chip] = await tx<{ claimed: boolean }[]>`
+        select token_hash is not null as claimed from public.plan_guests
+         where plan_id = ${p.id} and id = ${body.chipId} and kind = 'named' and they_know and join_approved for update`;
+      if (!chip) throw new ApiError(404, "not_found", "That name isn't on this plan.");
+      if (chip.claimed) throw conflict("conflict", "Someone already joined with that name. Ask the organiser.");
+      const tok = token("gst", 24);
+      const [g] = await tx<GuestRow[]>`
+        update public.plan_guests set token_hash = ${sha256(tok)}, state = 'in', joined_via = 'name_chip',
+               answered_at = now(), updated_at = now()
+         where id = ${body.chipId}
+        returning id, first_name, state, join_approved, created_at`;
+      // TODO(plg3n2): tell the organiser someone joined from the link under this name.
+      return { token: tok, card: await buildCard(tx, p, g!) };
+    })),
+
+  renameGuest: handler("renameGuest", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      await tx`update public.plan_guests set first_name = ${body.firstName}, updated_at = now() where id = ${g.id}`;
+      g.firstName = body.firstName;
+      return buildCard(tx, p, g);
+    })),
+};

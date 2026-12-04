@@ -43,7 +43,76 @@ export const PlanSettings = z.object({
 });
 export const PlanSettingsInput = PlanSettings.partial().strict();
 
-export const MemberRole = z.enum(["organiser", "cohost", "member"]);
+/**
+ * The group loop of plan/12 (G3). Simple mode is the default preset: 2 or 3 options, one pick each.
+ * "More options" opens the vote (In / Maybe / Pass on up to 6 places). Shapes B and C (time slots)
+ * exist under "More options" only; shape D is an RSVP plan, locked from the start.
+ */
+export const PlanMode = z.enum(["simple", "open"]);
+export const PlanShape = z.enum(["pick_place", "pick_time", "pick_both", "rsvp"]);
+/**
+ * Presets fill the start of a Plan in one tap (docs/product/04 step 1; the three are named in
+ * docs/REAPER-2026-11-30-group-loop-and-personas.md, section 1):
+ *  - `dinner`: occasion Dinner, Simple mode, shape A.
+ *  - `drinks`: occasion Drinks, Simple mode, shape A.
+ *  - `picked`: "I've picked, who's in?": shape D (an RSVP plan on one place, locked from the start).
+ *  - `simple`: Simple mode and shape A with an occasion of your own (the older plain default).
+ * Anything the caller sends itself (occasion, mode, shape) wins over the preset.
+ */
+export const PlanPreset = z.enum(["simple", "dinner", "drinks", "picked"]);
+export const LockReason = z.enum([
+  "early_agree",
+  "deadline",
+  "default_pick",
+  "organiser_pick",
+  "concierge_pick",
+  "outside",
+  "repick_swap",
+  "repick_vote",
+]);
+export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+/**
+ * The card lines of the group loop. Counts and the organiser only: a line never names a friend
+ * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
+ * names. `yourSay` is about the caller's own votes.
+ */
+export const PlanCard = z.object({
+  whatChanged: z.object({ what: z.string(), summary: z.string(), at: IsoTime }).nullable(),
+  waiting: z
+    .object({ on: z.enum(["replies", "organiser", "venue"]), count: z.number().int().nullable(), line: z.string() })
+    .nullable(),
+  yourSay: z.object({ kind: z.enum(["pick", "vote"]), places: z.number().int(), line: z.string() }).nullable(),
+  headCount: z.object({
+    members: z.number().int(),
+    lightGuests: z.number().int(),
+    namedGuests: z.number().int(),
+    total: z.number().int(),
+    setByHand: z.boolean(),
+    line: z.string(),
+  }),
+});
+/** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
+export const PlanLoop = z.object({
+  mode: PlanMode,
+  shape: PlanShape,
+  /** Set by hand, or null: everyone who is in. */
+  headCount: z.number().int().nullable(),
+  /** K1 (or the organiser's own cutoff). Null on shape D. */
+  cutoff: IsoTime.nullable(),
+  /** K2: the Plan locks on the leader at this time. Null on shape D. */
+  lockAt: IsoTime.nullable(),
+  /** K4, shape D only: the prompt to give the venue the final number. */
+  rsvpBy: IsoTime.nullable(),
+  lockReason: LockReason.nullable(),
+  decidedPitchId: Uuid.nullable(),
+  slots: z.array(PlanSlot),
+  /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
+  thenNote: z.string().nullable().optional(),
+  /** The four card lines (plan/12 5.3), as the caller may see them. */
+  card: PlanCard.optional(),
+});
+
+export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
 export const MemberState = z.enum(["invited", "in", "maybe", "out"]);
 
 export const PlanMember = z.object({
@@ -53,7 +122,7 @@ export const PlanMember = z.object({
   kind: z.enum(["member", "guest"]),
   role: MemberRole,
   state: MemberState,
-  joinedVia: z.enum(["app", "link", "whatsapp", "keycode"]),
+  joinedVia: z.enum(["app", "link", "whatsapp", "keycode", "crew_link", "added_by_organiser", "name_chip"]),
   joinApproved: z.boolean(),
   answered: z.boolean(),
   joinedAt: IsoTime,
@@ -90,6 +159,8 @@ export const Plan = z.object({
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,
+  /** Present on group-loop Plans (G3) only. */
+  loop: PlanLoop.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
@@ -108,9 +179,10 @@ export const PlanSummary = z.object({
 export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
 
-export const CreatePlanBody = z.strictObject({
+const CreatePlanFields = z.strictObject({
   title: z.string().trim().min(1).max(80).optional(),
-  occasion: Occasion,
+  /** Needed unless the preset is `dinner` or `drinks`, or `repeatOfPlanId` brings it from the old Plan. */
+  occasion: Occasion.optional(),
   crewId: Uuid.optional(),
   cityId: Uuid.optional(),
   areaId: Uuid.optional(),
@@ -120,7 +192,51 @@ export const CreatePlanBody = z.strictObject({
   settings: PlanSettingsInput.optional(),
   /** People to invite now (they must share a Crew with you). */
   memberIds: z.array(Uuid).max(39).optional(),
+  /**
+   * Group loop (G3). Any of preset, mode, shape or options makes a group-loop Plan; mode then
+   * defaults to Simple and shape to pick_place. Without them the Plan runs the older B09 flow,
+   * which today's apps still call.
+   */
+  preset: PlanPreset.optional(),
+  mode: PlanMode.optional(),
+  shape: PlanShape.optional(),
+  /** Places to offer now ("use these 3"): 2 or 3 in Simple mode, up to 6 in the open vote, 1 on shapes B and D. */
+  options: z.array(Uuid).min(1).max(6).optional(),
+  /** Shapes B and C: up to 3 start times. */
+  slots: z.array(IsoTime).min(1).max(3).optional(),
+  headCount: z.number().int().min(1).max(40).optional(),
+  /**
+   * T15, "Repeat this plan" / "same as last time": the Plan this one repeats. It must be over
+   * (happened, cancelled or expired) and you must be in it. What you send wins; what you leave out
+   * comes from the old Plan (title, occasion, Crew, area, city, mode, shape, head count, the people
+   * you may invite). The picks are fresh: no votes, and the last winner is not offered again.
+   */
+  repeatOfPlanId: Uuid.optional(),
 });
+export const CreatePlanBody = CreatePlanFields.refine(
+  (b) => b.occasion !== undefined || b.repeatOfPlanId !== undefined || b.preset === "dinner" || b.preset === "drinks",
+  { message: "say what the plan is for (occasion), or pick the Dinner or Drinks preset", path: ["occasion"] },
+);
+
+/** What "same as last time" fills on the create screen (T15). The picks are suggestions to tap, never votes. */
+export const RepeatDraft = z.object({
+  repeatOfPlanId: Uuid,
+  title: z.string().nullable(),
+  occasion: Occasion,
+  crewId: Uuid.nullable(),
+  cityId: Uuid.nullable(),
+  areaId: Uuid.nullable(),
+  mode: PlanMode,
+  shape: PlanShape,
+  headCount: z.number().int().nullable(),
+  /** The people from the old Plan you may invite again (never guests, never yourself). */
+  memberIds: z.array(Uuid),
+  /** Places the old Plan offered, without the one that won. Still-listed places only. */
+  suggestedOptions: z.array(Uuid),
+  /** The place that won last time. It is left out of a repeat's picks. */
+  lastWinnerPlaceId: Uuid.nullable(),
+});
+export type RepeatDraft = z.infer<typeof RepeatDraft>;
 
 export const UpdatePlanBody = z
   .strictObject({
@@ -130,8 +246,80 @@ export const UpdatePlanBody = z
     proposedWindow: TimeRange,
     deadline: IsoTime,
     settings: PlanSettingsInput,
+    /** Group loop: "More options" opens the vote. Picks become In votes. One way only. */
+    mode: z.literal("open"),
+    /** Group loop, shapes B and C: replace the time slots (up to 3). */
+    slots: z.array(IsoTime).min(1).max(3),
+    /** Group loop: the head count by hand, or null for everyone who is in. */
+    headCount: z.number().int().min(1).max(40).nullable(),
+    /**
+     * Group loop: lock now on a place. `pick` is "Just pick" (T2, organiser or co-organiser, any
+     * place that breaks no limit); `outside` is "We decided in the chat" (T5, organiser).
+     * Locking on the leader is POST /plans/:planId/lock.
+     */
+    lock: z.strictObject({ pitchId: Uuid, how: z.enum(["pick", "outside"]) }),
+    /** Group loop, after the lock: "Pick another" (T20), to another listed place. */
+    repick: z.strictObject({ pitchId: Uuid }),
+    /** Group loop (R9): the organiser's "then:" line, at most 200 characters. null (or empty) clears it. */
+    thenNote: z.string().trim().max(200).nullable(),
   })
-  .partial();
+  .partial()
+  .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
+    message: "lock and repick go alone",
+  });
+
+// "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
+//
+// The organiser taps "Let Tilly pick" and sees one place; one more tap shares it as a locked RSVP
+// plan (shape D) with lock reason `concierge_pick`. Nothing is stored until that second tap: the
+// proposal comes back with a short-lived token signed by the API, and the tap posts the token back.
+
+/** What the organiser has set so far. The place, the shape and the cutoff are not theirs to send. */
+export const TillyPickBody = z.strictObject({
+  title: z.string().trim().min(1).max(80).optional(),
+  occasion: Occasion,
+  crewId: Uuid.optional(),
+  cityId: Uuid.optional(),
+  areaId: Uuid.optional(),
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  settings: PlanSettingsInput.optional(),
+  memberIds: z.array(Uuid).max(39).optional(),
+  headCount: z.number().int().min(1).max(40).optional(),
+});
+
+/** One place for the organiser to confirm. Names no member and no limit. */
+export const TillyPickProposal = z.object({
+  kind: z.literal("proposal"),
+  place: z.object({
+    id: Uuid,
+    name: z.string(),
+    area: z.string().nullable(),
+    category: z.string().nullable(),
+    pricePerHeadKes: z.number().int().nullable(),
+  }),
+  /** The time the plan will have (its window). */
+  time: TimeRange,
+  /** Why Tilly picked it, in words that name nobody's needs. */
+  why: z.string(),
+  /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
+  token: z.string(),
+  expiresAt: IsoTime,
+});
+/** Nothing fits everyone. No plan was made. */
+export const TillyPickNothing = z.object({ kind: z.literal("nothing"), message: z.string() });
+export const TillyPickResponse = z.discriminatedUnion("kind", [TillyPickProposal, TillyPickNothing]);
+
+export const TillyPickConfirmBody = z.strictObject({ token: z.string().min(20).max(6000) });
+/**
+ * `created`: the plan is made, locked as `concierge_pick`. An expired or already used token never
+ * locks anything: it comes back as a fresh `proposal` (or `nothing`), to be confirmed again.
+ */
+export const TillyPickConfirmResponse = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), plan: Plan }),
+  TillyPickProposal,
+  TillyPickNothing,
+]);
 
 export const PlanPreview = z.object({
   title: z.string().nullable(),
@@ -147,13 +335,39 @@ export const PlanPreview = z.object({
 
 /** Join by the share link's code, or by the 6-letter keycode said out loud (docs/product/04 step 2). */
 export const JoinPlanBody = z.union([
-  z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }),
-  z.strictObject({ keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)) }),
+  z.strictObject({
+    linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/),
+    /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
+    leaveFirst: z.boolean().optional(),
+  }),
+  z.strictObject({
+    keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)),
+    leaveFirst: z.boolean().optional(),
+  }),
 ]);
+/** T14: asked when you join a fork of a live Plan you are already in. Nothing has changed when you see it. */
+export const LeaveFirstQuestion = z.object({
+  /** The Plan you would leave. */
+  firstPlanId: Uuid,
+  firstPlanTitle: z.string().nullable(),
+  /** "Leave Wanjiru's plan?" */
+  firstOrganiserFirstName: z.string().nullable(),
+  /**
+   * True when the fork's organiser must let you in. Then "yes" is refused (409) and you stay in the
+   * first Plan: you cannot ask to join while still in it.
+   */
+  approvalNeeded: z.boolean(),
+});
 export const JoinPlanResponse = z.object({
   planId: Uuid,
   joinApproved: z.boolean(),
   state: MemberState,
+  /**
+   * Set instead of joining: the person is in the first Plan of this fork and has not said whether to
+   * leave it. Call again with `leaveFirst: true` or `false`. Then `joinApproved` is false and nothing changed.
+   * If the fork needs approval, `true` is refused with 409 and nothing changes.
+   */
+  leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
@@ -266,11 +480,14 @@ export const CastVoteBody = z.strictObject({
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]).default("list"),
 });
+export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({
   pitchId: Uuid,
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]),
   castAt: IsoTime,
+  /** Group loop: a Simple-mode pick, an open vote, or a quick re-pick vote. */
+  kind: VoteKind.optional(),
 });
 export const VoteResponse = z.object({
   vote: MyVote,
@@ -331,13 +548,13 @@ export const PitchScore = z.object({
 });
 export const PlanResult = z.object({
   planId: Uuid,
-  status: z.enum(["decided", "no_members", "no_pitches", "no_eligible", "all_vetoed"]),
+  status: z.enum(["decided", "no_members", "no_pitches", "no_eligible", "all_vetoed", "needs_organiser", "nothing_passes"]),
   winningPitchId: Uuid.nullable(),
   runnerUpIds: z.array(Uuid),
   reasons: z.array(z.string()),
   summary: z.string().nullable(),
   help: z.string().nullable(),
-  lockedHow: z.enum(["all_voted", "deadline", "organiser", "extension"]),
+  lockedHow: z.enum(["all_voted", "deadline", "organiser", "extension", ...LockReason.options]),
   tieBreak: z.string().nullable(),
   /** "It was a tie, so we flipped a coin": shown with a "pick the other" button for the organiser. */
   tieMessage: z.string().nullable(),
@@ -348,6 +565,13 @@ export const PlanResult = z.object({
   scores: z.array(PitchScore),
   engineVersion: z.string(),
   lockedAt: IsoTime,
+  /** Group loop: the lock reason and "why this won" (one line for the card). */
+  lockReason: LockReason.nullable().optional(),
+  why: z.object({ code: z.string(), line: z.string() }).nullable().optional(),
+  /** Group loop: counts per place, never names. */
+  counts: z
+    .array(z.object({ pitchId: Uuid, in: z.number().int(), maybe: z.number().int(), pass: z.number().int(), picks: z.number().int() }))
+    .optional(),
 });
 export const ResultResponse = z.object({ result: PlanResult });
 export const ReopenPlanBody = z.strictObject({ deadline: IsoTime.optional() });

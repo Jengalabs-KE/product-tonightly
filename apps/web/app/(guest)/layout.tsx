@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@tonightly/ui-web/styles.css";
 import "./_styles/guest.css";
+import "./_styles/guest-v2.css";
 
 /**
  * Guest pages: the Plan and party links people open from WhatsApp, with nothing to install.

@@ -12,7 +12,7 @@ import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
 import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
-import { Carousel, Empty, LoadError, Loading, ModeNote, SectionHead, tileRenderer } from "./components/Parts";
+import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, search, type Filters } from "./hub/feeds";
@@ -20,15 +20,19 @@ import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
 import { FEED_NAMES, type FeedName } from "./hub/routes";
+import { RefreshProvider, usePullRefresh } from "./hub/refresh";
 import { useSaves } from "./hub/saves";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
+import { TrendingNow } from "./components/TrendingNow";
 
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
 
 export function ExploreScreen() {
   return (
     <HubLocationProvider>
-      <ExploreRouter />
+      <RefreshProvider>
+        <ExploreRouter />
+      </RefreshProvider>
     </HubLocationProvider>
   );
 }
@@ -145,9 +149,15 @@ function ExploreHome() {
 /** The feeds list: one carousel per feed, each with See all. */
 function Browse() {
   const router = useRouter();
+  const pull = usePullRefresh();
   return (
+<<<<<<< HEAD
     <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse">
+=======
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse" refreshControl={pull}>
+>>>>>>> origin/main
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
+      <TrendingNow />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
   );
@@ -176,7 +186,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const ready = loc.state.kind !== "loading";
   // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
   const who = useWho();
-  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
+  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: link.feed === "collections" ? 12 : 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
     width: tileWidth(link.feed),
@@ -188,16 +198,29 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [analytics, link.feed, lowData, router, saves.version, saves.canSave]);
-  if (data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0)) return null;
+  const nothing = data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0);
+  if (nothing && meta.quietWhenEmpty) return null;
+  const rowId = testID ?? `row-${link.feed}`;
   return (
+<<<<<<< HEAD
     <View testID={testID ?? `row-${link.feed}`}>
+=======
+    <View testID={rowId}>
+      <SectionHead title={meta.title} icon={meta.icon} action="See all" onAction={() => router.push(feedHref(link) as never)} />
+>>>>>>> origin/main
       {data.status === "error" && !data.data ? (
         <>
           <SectionHead title={meta.title} />
           <LoadError error={data.error} onRetry={data.reload} />
         </>
       ) : !data.data ? (
+<<<<<<< HEAD
         <Shelf title={meta.title} loading skeleton={{ width: tileWidth(link.feed), height: tileWidth(link.feed) }} />
+=======
+        <Loading label={`Loading ${meta.title}`} height={link.feed === "collections" ? 200 : 300} />
+      ) : nothing ? (
+        <RowEmpty testID={`${rowId}-empty`} text={data.data.mode === "none" ? `${meta.title} is coming soon.` : meta.empty} />
+>>>>>>> origin/main
       ) : (
         <Shelf title={meta.title} layout="stack" onSeeAll={() => router.push(feedHref(link) as never)}>
           <Carousel items={data.data.items} render={render} width={tileWidth(link.feed)} label={meta.title} />

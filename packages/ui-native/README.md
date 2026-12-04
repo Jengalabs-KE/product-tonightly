@@ -98,3 +98,33 @@ Next:
 - Founder's taste review of `gallery/shots/`.
 - TODO: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`, move the shared files into one package.
 - Filled custom icons; real photo treatment; the "moon rises" motion for It's on and the stamp award.
+
+## v2: prototype v2 (UI-1, decision 41)
+
+The kit for the approved prototype v2 lives in `src/v2` and is imported from `@tonightly/ui-native/v2`. The v1 kit above stays as it is until the app screens move over.
+
+```tsx
+import { ThemeProvider, HapticsProvider, TodayScreen } from "@tonightly/ui-native/v2";
+import * as Haptics from "expo-haptics";
+
+const haptic = (k) =>
+  k === "selection" ? Haptics.selectionAsync()
+  : k === "light" ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+  : k === "medium" ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+  : Haptics.notificationAsync(k === "success" ? Haptics.NotificationFeedbackType.Success : k === "warning" ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Error);
+
+<ThemeProvider theme="system" displayFont="Figtree_800ExtraBold">
+  <HapticsProvider engine={haptic}>
+    <TodayScreen area="Westlands" plan={plan} data={feed} renderBuzz={(t) => <BuzzLabel item={t} />} />
+  </HapticsProvider>
+</ThemeProvider>
+```
+
+- **Tokens:** brand v2 Cobalt (decision 34), copied from `packages/tokens/src/v2` into `src/v2/tokens.ts` (`pnpm tokens:v2`; a test fails when the copy is stale). Fill, hairline, glass and on-photo colours are derived from token colours with the prototype's formulas.
+- **Fonts:** the phone's own font for all UI text (fontFamily left unset). Figtree only for the display styles; pass the loaded family name as `displayFont`.
+- **Haptics:** the kit adds no dependency. The app passes an engine (above, with expo-haptics). Without one, haptics do nothing. The tab bar plays `selection` on a tab change, a sheet plays `light` when it opens, and the plan card's button plays `medium`.
+- **Parts:** `TabBar` (Today, Explore, Plans, Activity, Me), `LargeTitleHeader` with `useCollapsingTitle`, `SearchField`, `Sheet` (grabber, medium and large detents), `PhotoCard`, `PlaceCard`, `EventCard`, `TrendingCard` (with a `buzz` slot), `TakeCard`, `PlanCard`, `FeedRow`, `GroupedList`, `CollectionTile`, `SectionHeader` with See all, `Shelf`, `EmptyState`, `LoadingState`, `Skeleton`, `Button` (filled, tinted, plain), `Tag`, `Photo`, `Avatar`, `AvatarStack`.
+- **Today feed (decision 42):** `TodayFeed` renders Tonight near you, Trending in <city>, This weekend, From your friends, New this week and Collections, in that order. `TodayScreen` adds the large title, Ask Plansy, the live plan and the tab bar.
+- **Buzz:** the buzz label and its sheet are their own component (built separately). The trending card takes the label through `buzz`, and the feed through `renderBuzz`.
+- **States:** every card, the sheet, the header, the shelf and the feed have a default, an empty and a loading state (`src/v2/stories.tsx`). `test/v2.test.tsx` snapshots each in light and dark.
+- Sample data (`src/v2/sample.ts`) is made up. Photos are the prototype's Unsplash stand-ins, hotlinked. Avatars use initials, so there are no faces.

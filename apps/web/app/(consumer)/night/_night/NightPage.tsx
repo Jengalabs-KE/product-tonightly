@@ -1,0 +1,140 @@
+"use client";
+// The night page: loads the plan from the real routes, keeps "who is here" fresh, and hands it all to
+// NightView. Opens from the copy saved on this browser when there is no connection.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { NightView as Marks } from "@tonightly/contracts";
+import { useSession } from "@/src/consumer/session/SessionProvider";
+import { phaseOf, type NightCard } from "./card";
+import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type MarkResult, type NightLoad } from "./load";
+import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
+import { NightView } from "./NightView";
+import { createTapGuard, type TapKey } from "./tapGuard";
+import "./night.css";
+
+type State =
+  | { status: "loading" }
+  | { status: "ready"; card: NightCard; savedAt: number | null }
+  | { status: "no_access" }
+  | { status: "error"; offline: boolean; message: string };
+
+/** Ticks once a minute, so "leave in 25 min" and the phase stay right while the page is open. */
+function useClock(): number {
+  const [t, setT] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setT(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return t;
+}
+
+export function NightPage({ planId }: { planId: string }) {
+  const { api, state: session } = useSession();
+  const myId = session.me?.id ?? null;
+  const now = useClock();
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [marks, setMarks] = useState<Marks | null>(null);
+  const [marksError, setMarksError] = useState<string | null>(null);
+  const [travel, setTravel] = useState<number | null>(null);
+  const [hereBusy, setHereBusy] = useState(false);
+  const [safeBusy, setSafeBusy] = useState(false);
+  const [tapError, setTapError] = useState<string | null>(null);
+  const run = useRef(0);
+  const guard = useRef(createTapGuard());
+
+  const load = useCallback(async () => {
+    if (!myId) return;
+    const mine = ++run.current;
+    const r: NightLoad = await loadNight(api, planId, myId);
+    if (mine !== run.current) return;
+    setTravel(loadTravel(myId, planId));
+    if (r.kind === "ready") {
+      saveCard(r.card, Date.now());
+      setState({ status: "ready", card: r.card, savedAt: null });
+    } else if (r.kind === "no_access") {
+      setState({ status: "no_access" });
+    } else {
+      // No connection: the saved copy, if this browser has one for this plan and this person.
+      const saved = r.offline ? readSavedCard(myId, planId, Date.now()) : null;
+      setState(saved ? { status: "ready", card: saved.card, savedAt: saved.savedAt } : { status: "error", offline: r.offline, message: r.message });
+    }
+  }, [api, planId, myId]);
+
+  useEffect(() => {
+    // load sets state only after the network answers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const card = state.status === "ready" ? state.card : null;
+  const live = state.status === "ready" && state.savedAt === null;
+  const phase = card ? phaseOf(card, now) : null;
+  const wantMarks = live && (phase === "soon" || phase === "on" || phase === "after" || phase === "morning" || phase === "past");
+
+  const readMarks = useCallback(async () => {
+    const r = await loadMarks(api, planId);
+    if (r.kind === "ok") {
+      setMarks(r.view);
+      setMarksError(null);
+    } else {
+      setMarksError(r.message);
+    }
+  }, [api, planId]);
+
+  useEffect(() => {
+    if (!wantMarks) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void readMarks();
+    const tick = () => document.visibilityState === "visible" && void readMarks();
+    const t = setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [wantMarks, readMarks]);
+
+  if (state.status === "loading") return <LoadingState label="Opening your night…" />;
+  if (state.status === "no_access") return <NoAccess />;
+  if (state.status === "error") return <ProblemBlock offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
+  if (!card || phase === null) return <EmptyBlock title="Nothing here yet" body="This plan has no night to show." />;
+
+  // One send at a time per button: the guard answers at once, before the page has redrawn.
+  const tap = async (key: TapKey, send: typeof sendHere, busy: (b: boolean) => void) => {
+    if (guard.current.busy(key)) return;
+    busy(true);
+    setTapError(null);
+    let r: MarkResult | null;
+    try {
+      r = await guard.current.run(key, () => send(api, planId));
+    } catch {
+      r = { ok: false, message: "That didn't work on our side. Try again in a moment." };
+    } finally {
+      busy(false);
+    }
+    if (r === null) return;
+    if (r.ok) setMarks(r.view);
+    else setTapError(r.message);
+  };
+
+  return (
+    <NightView
+      card={card}
+      now={now}
+      phase={phase}
+      travelMin={travel}
+      onTravel={(m) => {
+        setTravel(m);
+        if (myId) saveTravel(myId, planId, m);
+      }}
+      marks={marks}
+      marksError={marksError}
+      onRetryMarks={() => void readMarks()}
+      onHere={() => void tap("here", sendHere, setHereBusy)}
+      hereBusy={hereBusy}
+      onHomeSafe={() => void tap("homeSafe", sendHomeSafe, setSafeBusy)}
+      homeSafeBusy={safeBusy}
+      tapError={tapError}
+      savedNote={state.savedAt !== null ? savedAgo(state.savedAt, now) : null}
+    />
+  );
+}

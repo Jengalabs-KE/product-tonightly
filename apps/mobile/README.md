@@ -31,6 +31,123 @@ walks first open → sign-in → onboarding → Tonight → tabs → sign out an
 393 × 852, saving a screenshot of every screen; `WALK_MODE=human` times it at a person's pace instead.
 The latest screenshots are in `src/shell/dev/shots/`.
 
+## Store screenshots (local, nothing uploaded)
+
+One command runs the web build of the app on made-up Nairobi data and saves store-size PNGs of the
+main screens. It needs no database, key, account or simulator.
+
+```bash
+pnpm install
+pnpm --filter "@tonightly/mobile^..." build            # once: the made-up Nairobi (packages/fixtures) and the other packages
+pnpm --filter @tonightly/mobile build:web              # writes apps/mobile/dist
+pnpm --filter @tonightly/mobile store:shots            # writes apps/mobile/store-shots-out/
+pnpm --filter @tonightly/mobile store:shots --dark     # also the dark theme (files end in -dark)
+```
+
+Chromium: playwright-core uses its own download; if there is none, set `CHROMIUM_PATH` to a Chromium
+binary. Options: `--out <dir>` (or `STORE_SHOTS_OUT`), `--device ios-69,ios-ipad13,android-phone`,
+`--screen today,explore,...`, `--port` (5180 to 5189, default 5188), `--dist`.
+
+**What you get**, in `apps/mobile/store-shots-out/<device>/NN-name.png` (git ignores the folder):
+
+| Folder | Size | From |
+| --- | --- | --- |
+| `ios-69` | 1320 x 2868 | 440 x 956 at 3x (iPhone 6.9 inch) |
+| `ios-ipad13` | 2064 x 2752 | 1032 x 1376 at 2x (iPad 13 inch; `supportsTablet` is on) |
+| `android-phone` | 1080 x 1920 | 360 x 640 at 3x (Play: sides 320 to 3840 px, long side at most twice the short) |
+
+Screens: `01-today`, `02-explore`, `03-place`, `04-event`, `05-plan-vote`, `06-ask-tilly`, `07-me`
+(no place page on the iPad: nothing scrolls there, so a grey "photos coming" badge would show).
+Light theme. Both stores take PNG; there is no alpha channel in the files (App Store Connect refuses it).
+
+**How it works.** `scripts/store-shots/` has the settings as data (`config.mjs`: devices, screens, the
+fixed clock, forbidden words), the made-up world (`world.mjs`, built from the app's own test fakes),
+a local server (`server.mjs`: the web build plus `/api`), the request filter (`net.mjs`), the PNG check
+(`png.mjs`, `check.mjs`) and the runner (`run.mjs`). The clock is fixed (Friday 11 Dec 2026, 6:30pm in
+Nairobi), animation is off and motion is reduced, so two runs give the same pictures.
+
+**It fails (exit 1)** on a missing file, a wrong pixel size, an alpha channel, a page error, the error
+screen, a spinner, any request to an address that is not the local server (those are blocked), or visible
+text such as "coming soon", "opens soon", "loading", an empty-state or error title, or "fixture".
+
+**Limits.** These are renders of the web build, not device captures: no native status bar, no native
+map, web fonts and scrolling. The app has no tablet layout, so iPad pictures are the phone layout
+stretched (the vote screen is half empty). Place and event pictures use the app's drawn illustrations,
+not photos. Google Play takes 2 to 8 phone screenshots and Apple up to 10 per size, so upload either the
+light or the dark set, not both. Final uploads may still need a device or simulator pass on the Mac.
+Framing, captions and any upload are separate tasks.
+
+## Android test build (free)
+
+The app shows the name **Plansy** (home screen, store text, first-open screen, messages). The app ID is
+`com.jengalabs.plansy` on iOS and Android (Nilay, 3 Dec 2026); it becomes permanent at the first store
+upload. Links stay `tonightly://...`: renaming the scheme would break the links already sent in
+notifications and WhatsApp messages. Nothing is uploaded to a store yet.
+
+### Settings for a build
+
+Set these in the shell (or in EAS) when you build. They are read at build time and never stored in the repo.
+
+| Variable | What | Unset |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | The API: staging (`https://...`), or a tunnel to a laptop. | The local API, `http://127.0.0.1:5185`; a release build logs that it is missing. |
+| `EXPO_PUBLIC_PRIVACY_URL` | The privacy notice on the landing site. | `http://127.0.0.1:5184/privacy`; logged as missing. |
+| `EXPO_PUBLIC_WEB_URL` | The public site: the vote link in plan invites (`<site>/p/<code>`) and place and event sharing. | Invites carry `http://127.0.0.1:5180/p/...`, which only works on the sender's phone; logged as missing. Place and event sharing turn off. |
+| `EXPO_PUBLIC_TAKES_PHOTO_BASE` | Take photos. | That feature stays off. |
+
+A release APK only talks to `https://` addresses (Android blocks plain HTTP in release builds). For the
+local API on an emulator, use the dev build instead: `pnpm --filter @tonightly/mobile android`.
+
+### Path A: local Gradle build on the Mac (no account, no cost)
+
+Needs Android Studio (free) with its SDK, and Java 17 or 21. Accept the SDK licences yourself in Android Studio.
+
+```bash
+pnpm install
+pnpm --filter "@tonightly/mobile^..." build          # packages the app imports
+cd apps/mobile
+EXPO_PUBLIC_API_URL=https://<staging-api> EXPO_PUBLIC_PRIVACY_URL=https://<site>/privacy EXPO_PUBLIC_WEB_URL=https://<site> \
+  pnpm build:android:apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+`build:android:apk` runs `expo prebuild --platform android --clean` (writes `apps/mobile/android/`, a
+generated folder: never commit it) and then `./gradlew assembleRelease`. The APK is signed with the
+debug key: fine for testers, not for the Play Store. `pnpm build:android:aab` makes an AAB
+(`android/app/build/outputs/bundle/release/app-release.aab`) the same way; a Play upload needs a real
+upload key and is a later step on the Mac.
+
+### Path B: EAS free plan (needs a free Expo account: Nilay's decision)
+
+`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. It holds no
+addresses or keys: they live in the EAS `preview` environment.
+
+```bash
+cd apps/mobile
+npx eas-cli@latest login
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<staging-api> --visibility plaintext
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_PRIVACY_URL --value https://<site>/privacy --visibility plaintext
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_WEB_URL --value https://<site> --visibility plaintext
+npx eas-cli@latest build --platform android --profile preview
+```
+
+The free plan has a monthly build allowance and a queue. Add `--local` to build on the Mac instead of on
+Expo's machines (still needs the login, uses no build allowance).
+
+### Check the config without building
+
+```bash
+cd apps/mobile
+npx expo config --type public --json                  # name Plansy, scheme tonightly, package com.jengalabs.plansy
+npx expo prebuild --platform android --no-install     # then read android/app/src/main/AndroidManifest.xml
+                                                      # and res/values/strings.xml (app_name Plansy); delete android/
+EXPO_PUBLIC_API_URL=https://staging-api.example.invalid npx expo export --platform android --output-dir /tmp/b36
+grep -l staging-api.example.invalid -r /tmp/b36        # the address is in the bundle
+```
+
+`src/shell/__tests__/plansy-build.test.tsx` checks the name, the address from env, the profiles and the
+link scheme on every test run.
+
 ## How it is built
 
 | Part | Where | Notes |

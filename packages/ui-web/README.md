@@ -34,6 +34,7 @@ import { ThemeProvider, Button, PlaceCard, TrustLabel, Freshness } from "@tonigh
 | Decide | `HuddleVote`, `SwipeCard`, `RoundVoteButtons`, `TrackerSteps` |
 | Structure | `TabBar` (the 5 main tabs), `SegmentedControl`, `Sheet` |
 | States | `EmptyState`, `ErrorState` (brand copy from `BRAND.md`) |
+| Tilly panel (v2 kit, `@tonightly/ui-web/v2`) | `TillyPanel` in a `TillyLayout`: a 400-wide side panel that pushes the page from 900 wide, the kit sheet under it; context chip, up to 3 prompts, answers, composer (mic and photo only when the page passes `onMic` / `onPhoto`). `useTillyShortcut` opens it on "/", Esc closes it, focus stays inside and goes back to the opener. Also `TillyMark`, `TillyLine`. |
 
 Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`, `checkPairs`, `EMPTY_COPY`, `ERROR_COPY`.
 
@@ -87,3 +88,22 @@ Next:
 - Founder's taste review of `gallery/shots/` (B10 done criterion).
 - TODO: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`.
 - Filled custom icons; real photo treatment for cards; motion for "It's on" (the moon rises) and stamp award.
+
+## v2: prototype v2 (UI-1, decision 41)
+
+The kit for the approved prototype v2 lives in `src/v2`. Import it from `@tonightly/ui-web/v2`, with its stylesheet `@tonightly/ui-web/v2.css`. The v1 kit above stays as it is until the app screens move over.
+
+```tsx
+import "@tonightly/ui-web/v2.css";
+import { ThemeProvider, TodayScreen } from "@tonightly/ui-web/v2";
+
+<ThemeProvider theme="system">
+  <TodayScreen area="Westlands" plan={plan} data={feed} renderBuzz={(t) => <BuzzLabel item={t} />} />
+</ThemeProvider>
+```
+
+- **Scoped:** `ThemeProvider` renders a `.p2` root. The brand v2 tokens (`src/v2/tokens.css`, made by `pnpm tokens:v2` from `packages/tokens`) and the kit styles (`src/v2/v2.css`, ported from `design/prototype-v2/styles.css`) apply only inside it, so v1 pages are not touched.
+- **Fonts:** the system font stack for UI text, Figtree only for display styles. Text sizes are in rem, so they follow the browser's text size.
+- **Parts and states:** the same as the native v2 kit (see `packages/ui-native/README.md`), with the same props except `onClick` for `onPress`. There is no haptics on the web. Tabs move with the arrow keys, and a sheet closes on Esc and gives focus back.
+- `src/v2/feed.ts` and `src/v2/sample.ts` are the same files as in the native kit. A test checks that they match.
+- `pnpm build` also writes `dist/v2/` and `dist/v2.css`.

@@ -1,0 +1,356 @@
+/* Plan pages (apps/web/src/consumer/plan): their layout, the stand-in parts of kit.tsx, and the
+   new look of the few old-kit parts kit.tsx still re-exports.
+   Rules of this file (a test reads it): every colour, font and radius is a v2 variable that .p2
+   defines; no hex, no rgb, no px font size, no px radius; every control is at least 44 by 44;
+   nothing removes the focus outline. Everything is scoped under .p2, so no other page changes. */
+
+/* ---------- the theme follows the page ----------
+   The kit's "system" theme follows the device. The page's own choice wins over it: the root
+   layout sets <html data-theme="light|dark"> before the first paint (localStorage "tn.theme").
+   The --plw-light-* and --plw-dark-* values come from the kit's tokens (PlanTheme in kit.tsx). */
+html[data-theme="dark"] .p2.plw-root {
+  --bg: var(--plw-dark-bg);
+  --surface: var(--plw-dark-surface);
+  --surface-2: var(--plw-dark-surface-2);
+  --line: var(--plw-dark-line);
+  --text: var(--plw-dark-text);
+  --text-2: var(--plw-dark-text-2);
+  --text-muted: var(--plw-dark-text-muted);
+  --primary: var(--plw-dark-primary);
+  --on-primary: var(--plw-dark-on-primary);
+  --primary-soft: var(--plw-dark-primary-soft);
+  --primary-text: var(--plw-dark-primary-text);
+  --secondary: var(--plw-dark-secondary);
+  --on-secondary: var(--plw-dark-on-secondary);
+  --accent: var(--plw-dark-accent);
+  --on-accent: var(--plw-dark-on-accent);
+  --accent-soft: var(--plw-dark-accent-soft);
+  --accent-text: var(--plw-dark-accent-text);
+  --success: var(--plw-dark-success);
+  --warning: var(--plw-dark-warning);
+  --error: var(--plw-dark-error);
+  --primary-fill: var(--plw-dark-primary-fill);
+  --on-primary-fill: var(--plw-dark-on-primary-fill);
+  --success-text: var(--plw-dark-success-text);
+  --warning-text: var(--plw-dark-warning-text);
+  --error-text: var(--plw-dark-error-text);
+  --control-edge: var(--plw-dark-control-edge);
+  --switch-on: var(--plw-dark-switch-on);
+  --focus: var(--plw-dark-focus);
+  --seg-thumb: var(--plw-dark-seg-thumb);
+  --on-status: var(--plw-dark-on-status);
+  --knob: var(--plw-dark-knob);
+  --toast: var(--plw-dark-toast);
+  --on-toast: var(--plw-dark-on-toast);
+  --toast-icon: var(--plw-dark-toast-icon);
+  --toast-action: var(--plw-dark-toast-action);
+  /* the kit's night-first depth (v2.css, .p2.p2-dark), written with variables */
+  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-neutral-white) 10%, transparent);
+  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 55%, transparent);
+  --hair: color-mix(in srgb, var(--text) 14%, transparent);
+  --elev: 0 0 0 0.5px var(--hair);
+  --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);
+  --sheet: var(--color-neutral-grey-900);
+  --sheet-row: var(--color-neutral-grey-800);
+  --card: var(--surface-2);
+  color-scheme: dark;
+}
+html[data-theme="light"] .p2.plw-root {
+  --bg: var(--plw-light-bg);
+  --surface: var(--plw-light-surface);
+  --surface-2: var(--plw-light-surface-2);
+  --line: var(--plw-light-line);
+  --text: var(--plw-light-text);
+  --text-2: var(--plw-light-text-2);
+  --text-muted: var(--plw-light-text-muted);
+  --primary: var(--plw-light-primary);
+  --on-primary: var(--plw-light-on-primary);
+  --primary-soft: var(--plw-light-primary-soft);
+  --primary-text: var(--plw-light-primary-text);
+  --secondary: var(--plw-light-secondary);
+  --on-secondary: var(--plw-light-on-secondary);
+  --accent: var(--plw-light-accent);
+  --on-accent: var(--plw-light-on-accent);
+  --accent-soft: var(--plw-light-accent-soft);
+  --accent-text: var(--plw-light-accent-text);
+  --success: var(--plw-light-success);
+  --warning: var(--plw-light-warning);
+  --error: var(--plw-light-error);
+  --primary-fill: var(--plw-light-primary-fill);
+  --on-primary-fill: var(--plw-light-on-primary-fill);
+  --success-text: var(--plw-light-success-text);
+  --warning-text: var(--plw-light-warning-text);
+  --error-text: var(--plw-light-error-text);
+  --control-edge: var(--plw-light-control-edge);
+  --switch-on: var(--plw-light-switch-on);
+  --focus: var(--plw-light-focus);
+  --seg-thumb: var(--plw-light-seg-thumb);
+  --on-status: var(--plw-light-on-status);
+  --knob: var(--plw-light-knob);
+  --toast: var(--plw-light-toast);
+  --on-toast: var(--plw-light-on-toast);
+  --toast-icon: var(--plw-light-toast-icon);
+  --toast-action: var(--plw-light-toast-action);
+  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-neutral-white) 55%, transparent);
+  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 40%, transparent);
+  --hair: color-mix(in srgb, var(--text) 12%, transparent);
+  --elev: var(--shadow-md);
+  --elev-lg: var(--shadow-lg);
+  --sheet: var(--surface);
+  --sheet-row: var(--surface);
+  --card: var(--surface);
+  color-scheme: light;
+}
+
+/* ---------- page ---------- */
+.p2.plw-root {
+  /* the edge of a control: at least 3:1 on every surface, in both themes */
+  --plw-edge: color-mix(in srgb, var(--text) 55%, transparent);
+  min-height: calc(100dvh - 4rem);
+  padding: var(--space-6) 0 var(--space-12);
+}
+/* One centred column: full width on a phone, about 720 on a desktop (680 narrow, 820 wide). */
+.p2 .plw-page { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
+.p2 .plw-page.plw-narrow { max-width: 680px; }
+.p2 .plw-page.plw-wide { max-width: 820px; }
+.p2 .plw-page > * { min-width: 0; }
+/* Content that sits straight on the page keeps the kit's gutter. */
+.p2 .plw-pad { padding: 0 var(--gutter); }
+.p2 .plw-titlebar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: 0 var(--gutter); }
+.p2 .plw-h { padding: 0 var(--gutter); margin-bottom: var(--space-3); }
+.p2 .plw-intro { margin-top: var(--space-1); }
+
+/* ---------- small helpers ---------- */
+.p2 .plw-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.p2 .plw-stack > * { min-width: 0; }
+/* cards one after another, spaced like the page's own */
+.p2 .plw-sections { display: flex; flex-direction: column; gap: var(--space-5); }
+.p2 .plw-sections > * { min-width: 0; }
+.p2 .plw-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.p2 .plw-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.p2 .plw-center { justify-content: center; text-align: center; }
+.p2 .plw-grow { flex: 1; min-width: 0; }
+.p2 .plw-block { display: block; }
+.p2 .plw-gap-top { margin-top: var(--space-3); }
+.p2 .plw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.p2 .plw-ok { color: var(--success); }
+.p2 .plw-warn { color: var(--warning); }
+.p2 .plw-err { color: var(--error); }
+.p2 .plw-tnum { font-variant-numeric: tabular-nums; }
+
+/* ---------- cards (radius 16) ---------- */
+.p2 .plw-card { margin: 0 var(--gutter); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--card); }
+/* Kit parts inside a card sit flush: the card already has the gutter. */
+.p2 .plw-card > *, .p2 .plw-card-body > *, .p2 .plw-itson > *, .p2 .plw-sheet-body > * { --gutter: 0px; }
+.p2 .plw-card-note { margin-top: 2px; }
+.p2 .plw-card-body { margin-top: var(--space-3); }
+.p2 .plw-page > .plw-notice { margin: 0 var(--gutter); }
+
+/* ---------- list rows that are links (the kit's .li look) ---------- */
+.p2 .plw-rowlink { color: var(--text); text-decoration: none; flex-wrap: wrap; min-height: 60px; }
+.p2 .plw-rowlink:hover .plw-row-title { text-decoration: underline; text-underline-offset: 3px; }
+.p2 .plw-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.p2 .plw-wrap { flex-wrap: wrap; }
+
+/* ---------- buttons: what the kit's .btn needs on top ---------- */
+.p2 .plw-linkbtn { text-decoration: none; }
+.p2 .btn.plw-danger { color: var(--error); }
+.p2 .plw-btn-spin { width: 18px; height: 18px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+.p2 .plw-back { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--primary-text); text-decoration: none; }
+.p2 .plw-titlelink { color: inherit; text-decoration: none; }
+.p2 .plw-titlelink:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- chips (capsule) ---------- */
+.p2 .plw-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.p2 .plw-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 var(--space-4);
+  border-radius: var(--radius-pill); background: var(--fill); color: var(--text); white-space: nowrap;
+}
+/* chosen: the prototype's chip, the text colour as the fill (the same pair as body text, turned round) */
+.p2 .plw-chip[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.p2 .plw-chip[disabled] { opacity: 0.4; cursor: default; }
+
+/* ---------- fields (radius 12) ---------- */
+.p2 .plw-label { display: block; margin-bottom: 6px; color: var(--text-2); }
+.p2 .plw-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.p2 .plw-fieldset > legend { padding: 0; }
+.p2 .plw-field {
+  display: flex; align-items: center; gap: var(--space-2); min-height: 52px; min-width: 44px; padding: 0 var(--space-4);
+  border-radius: var(--radius-md); background: var(--fill); box-shadow: inset 0 0 0 1px var(--plw-edge); color: var(--text-muted);
+}
+.p2 .plw-field:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
+.p2 .plw-field.plw-invalid { box-shadow: inset 0 0 0 2px var(--error); }
+.p2 .plw-input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); }
+.p2 .plw-input::placeholder { color: var(--text-muted); }
+.p2 .plw-field-error { display: flex; align-items: center; gap: var(--space-1); margin-top: 6px; color: var(--error); }
+.p2 .plw-select, .p2 .plw-date {
+  width: 100%; min-height: 52px; min-width: 44px; padding: 0 var(--space-4); border: 0;
+  border-radius: var(--radius-md); background: var(--fill); box-shadow: inset 0 0 0 1px var(--plw-edge); color: var(--text);
+}
+.p2 .plw-formrow { display: flex; align-items: flex-start; gap: var(--space-2); }
+.p2 .plw-formrow > .btn { min-height: 52px; }
+.p2 .plw-formrow > :first-child { flex: 1; min-width: 0; }
+.p2 .plw-amount { width: 8rem; }
+
+/* ---------- switch ---------- */
+.p2 .plw-toggle { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
+.p2 .plw-switch { position: relative; flex: none; width: 51px; min-width: 44px; height: 44px; min-height: 44px; }
+.p2 .plw-switch::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 31px; margin-top: -15.5px;
+  border-radius: var(--radius-pill); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--plw-edge);
+}
+.p2 .plw-switch::after {
+  content: ""; position: absolute; left: 2px; top: 50%; width: 27px; height: 27px; margin-top: -13.5px;
+  border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--plw-edge);
+}
+.p2 .plw-switch[aria-checked="true"]::before { background: var(--primary); box-shadow: none; }
+.p2 .plw-switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--on-primary); box-shadow: none; }
+.p2 .plw-switch[disabled] { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .p2 .plw-switch::before { transition: background var(--motion-duration-fast) ease; }
+  .p2 .plw-switch::after { transition: transform var(--motion-duration-fast) ease; }
+}
+
+/* ---------- segmented control (capsule) ---------- */
+.p2 .plw-seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill-2); }
+.p2 .plw-seg-opt { flex: 1; min-height: 44px; min-width: 44px; padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--text-2); text-align: center; }
+.p2 .plw-seg-opt[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--elev); }
+
+/* ---------- notes and states ---------- */
+.p2 .plw-notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--fill); color: var(--text); }
+.p2 .plw-notice > .p2-icon { margin-top: 1px; color: var(--text-muted); }
+.p2 .plw-n-success > .p2-icon { color: var(--success); }
+.p2 .plw-n-warning > .p2-icon { color: var(--warning); }
+.p2 .plw-n-error > .p2-icon { color: var(--error); }
+.p2 .plw-n-dusk > .p2-icon { color: var(--primary-text); }
+.p2 .plw-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-10) var(--space-8); }
+.p2 .plw-disc { display: inline-grid; place-items: center; flex: none; border-radius: 50%; }
+.p2 .plw-disc-primary { background: var(--primary-soft); color: var(--primary-text); }
+.p2 .plw-disc-success { background: var(--success); color: var(--bg); }
+.p2 .plw-disc-error { background: var(--fill); color: var(--error); }
+.p2 .plw-disc-muted { background: var(--fill); color: var(--text-muted); }
+
+/* ---------- sheet (the kit's, radius 24): a centred column inside it ---------- */
+/* The sheet can sit inside a card, which zeroes --gutter: give the sheet's header and body the kit's back. */
+.p2 .plw-sheet { display: contents; --gutter: var(--space-gutter); }
+.p2 .plw-sheet-body { width: 100%; max-width: 680px; margin: 0 auto; padding: var(--space-2) var(--gutter) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* ---------- plan header ---------- */
+.p2 .plw-hero { margin: 0 var(--gutter); padding: var(--space-5); border-radius: var(--radius-xl); background: var(--color-gradient-night); color: var(--on-photo); }
+.p2 .plw-hero :focus-visible { outline-color: var(--on-photo); }
+.p2 .plw-hero-top { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+.p2 .plw-hero-people { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+/* the old kit's countdown badge, drawn as the kit's glass tag */
+.p2 .tn-countdown .tn-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); box-shadow: none;
+  background: var(--photo-glass); color: var(--on-photo); font: 600 0.75rem/1 var(--font-family-body); letter-spacing: 0; white-space: nowrap;
+}
+.p2 .tn-countdown .tn-badge.tn-b-warning { color: var(--color-status-warning-300); }
+.p2 .tn-countdown .tn-badge.tn-b-promo { color: var(--on-photo-2); }
+.p2 .plw-steps { list-style: none; display: flex; margin: 0; padding: 0 var(--gutter); }
+.p2 .plw-steps > li { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--text-muted); }
+.p2 .plw-steps > li + li::after { content: ""; position: absolute; top: 11px; right: 50%; width: 100%; height: 2px; background: var(--fill-2); }
+.p2 .plw-steps > li.plw-done + li::after { background: var(--success); }
+.p2 .plw-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--plw-edge); }
+.p2 .plw-steps > li.plw-done { color: var(--text-2); }
+.p2 .plw-steps > li.plw-done .plw-step-dot { background: var(--success); color: var(--bg); box-shadow: none; }
+.p2 .plw-steps > li[aria-current="step"] { color: var(--text); font-weight: 600; }
+.p2 .plw-steps > li[aria-current="step"] .plw-step-dot { background: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+
+/* ---------- invite ---------- */
+.p2 .plw-share { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.p2 .plw-share > code { flex: 1; min-width: 12rem; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--fill); color: var(--text); font: 400 0.8125rem/1.125rem var(--font-family-mono); letter-spacing: 0; overflow-wrap: anywhere; }
+/* .c-keycode keeps its name (the end-to-end test reads it); consumer.css styles it with the old kit. */
+.p2 .c-keycode { color: var(--text); font: 700 1.125rem/1.375rem var(--font-family-mono); letter-spacing: 0.2em; }
+
+/* ---------- pitches ---------- */
+.p2 .plw-counter { display: flex; align-items: center; gap: var(--space-3); }
+.p2 .plw-dots { display: flex; gap: 6px; }
+.p2 .plw-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); color: var(--text-muted); }
+.p2 .plw-dot-used { background: var(--primary-soft); color: var(--primary-text); }
+.p2 .plw-thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: var(--radius-md); background: var(--fill); color: var(--text-muted); }
+.p2 .plw-pitches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* .c-pitch keeps its name too; every property consumer.css sets on it is set again here. */
+.p2 .c-pitch { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: var(--space-3) 0; }
+.p2 .c-pitch + .c-pitch { border-top: 0.5px solid var(--hair); }
+.p2 .plw-pitch-vote { grid-column: 1 / -1; }
+@media (min-width: 700px) {
+  .p2 .c-pitch { grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; }
+  .p2 .plw-pitch-vote { grid-column: auto; width: 19rem; }
+}
+.p2 .plw-tally { margin: var(--space-1) 0 0; color: var(--text-muted); }
+.p2 .plw-tilly { display: flex; align-items: flex-start; gap: var(--space-2); }
+.p2 .plw-tilly-bub { flex: 1; min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--fill); color: var(--text-2); }
+.p2 .plw-tilly-who { margin-bottom: 2px; color: var(--text); }
+.p2 .plw-hits { max-height: 45vh; overflow-y: auto; }
+
+/* the old kit's vote buttons (HuddleVote): capsules, Cobalt when chosen */
+.p2 .tn-hud { display: flex; gap: var(--space-2); }
+.p2 .tn-hud-opt {
+  flex: 1; min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; transform: none;
+  border-radius: var(--radius-pill); background: var(--fill); box-shadow: none; color: var(--text);
+  font: 600 0.9375rem/1.25rem var(--font-family-body); letter-spacing: -0.23px;
+}
+.p2 .tn-hud-opt[aria-checked="true"] { transform: none; background: var(--primary-soft); box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary-text); }
+
+/* the old kit's swipe card and its round buttons */
+.p2 .plw-swipe { max-width: 24rem; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+.p2 .plw-swipe .tn-swipe { height: 30rem; }
+.p2 .tn-swipe .tn-card { border-radius: var(--radius-lg); background: var(--card); color: var(--text); box-shadow: var(--elev-lg), inset 0 0 0 1px var(--hair); }
+.p2 .tn-swipe .tn-art { background: var(--color-gradient-night); }
+.p2 .tn-swipe .tn-t-title-2 { font: 700 1.375rem/1.75rem var(--font-family-ui-title); letter-spacing: 0.35px; }
+.p2 .tn-swipe .tn-t-caption { color: var(--text-muted); font: 400 0.8125rem/1.125rem var(--font-family-body); letter-spacing: -0.08px; }
+.p2 .tn-swipe .tn-reason { font: 400 0.9375rem/1.25rem var(--font-family-body); letter-spacing: -0.23px; }
+.p2 .tn-swipe-stamp { border-radius: var(--radius-md); background: var(--photo-glass); font: 800 1.5rem/1 var(--font-family-display); }
+.p2 .tn-swipe-stamp-in, .p2 .tn-swipe-stamp-pass { color: var(--on-photo); }
+.p2 .tn-round { display: grid; place-items: center; width: 64px; height: 64px; min-width: 44px; min-height: 44px; border-radius: 50%; background: var(--card); color: var(--text-2); box-shadow: var(--elev), inset 0 0 0 1px var(--plw-edge); }
+.p2 .tn-round-maybe { width: 56px; height: 56px; color: var(--text-2); }
+.p2 .tn-round-in { width: 78px; height: 78px; background: var(--primary-soft); color: var(--primary-text); box-shadow: inset 0 0 0 1.5px var(--primary); }
+.p2 .tn-round-labels { color: var(--text-muted); font: 400 0.75rem/1rem var(--font-family-body); letter-spacing: 0; }
+
+/* the old kit's two-handle time slider: Cobalt fill, thumbs with a 44 by 44 touch area */
+.p2 .tn-range-labels { font: 600 0.9375rem/1.25rem var(--font-family-body); letter-spacing: -0.23px; }
+.p2 .tn-range-labels.tn-t-caption { font: 400 0.75rem/1rem var(--font-family-body); letter-spacing: 0; }
+.p2 .tn-range-labels .tn-c-muted { color: var(--text-muted); }
+.p2 .tn-range-track { height: 44px; }
+.p2 .tn-range-rail { left: 22px; right: 22px; background: var(--fill-2); }
+.p2 .tn-range-fill { background: var(--primary); }
+.p2 .tn-range input[type="range"]::-webkit-slider-thumb {
+  width: 44px; height: 44px; border-radius: 50%; box-shadow: none;
+  background: radial-gradient(circle, var(--surface) 0 9px, var(--primary) 9.5px 12px, transparent 12.5px);
+}
+.p2 .tn-range input[type="range"]::-moz-range-thumb {
+  width: 44px; height: 44px; border: 0; border-radius: 50%; box-shadow: none;
+  background: radial-gradient(circle, var(--surface) 0 9px, var(--primary) 9.5px 12px, transparent 12.5px);
+}
+.p2 .tn-range input[type="range"]:focus-visible::-webkit-slider-thumb { outline-offset: -8px; }
+
+/* ---------- chat ---------- */
+.p2 .plw-chat { display: flex; flex-direction: column; gap: var(--space-3); max-height: 22rem; overflow-y: auto; padding: 2px; }
+.p2 .plw-msg { max-width: 85%; align-self: flex-start; }
+.p2 .plw-msg-me { align-self: flex-end; text-align: right; }
+.p2 .plw-bub { display: inline-block; margin-top: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--fill); color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.p2 .plw-msg-me .plw-bub { background: var(--primary); color: var(--on-primary); }
+
+/* ---------- it's on ---------- */
+.p2 .plw-itson { margin: 0 var(--gutter); padding: var(--space-6) var(--space-4) var(--space-4); border-radius: var(--radius-xl); background: var(--card); display: flex; flex-direction: column; gap: var(--space-3); }
+.p2 .plw-itson-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1); padding-bottom: var(--space-2); }
+.p2 .plw-itson-kicker { margin-top: var(--space-2); color: var(--success); text-transform: uppercase; }
+.p2 .plw-deciding { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-4) 0; }
+.p2 .plw-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.p2 .plw-reasons > li { display: flex; align-items: flex-start; gap: 6px; }
+.p2 .plw-reasons .p2-icon { margin-top: 2px; color: var(--success); }
+.p2 .plw-facts { margin: 0; display: grid; }
+.p2 .plw-facts > div { display: flex; gap: var(--space-3); padding: var(--space-3) 0; }
+.p2 .plw-facts > div + div { border-top: 0.5px solid var(--hair); }
+.p2 .plw-facts dt { flex: none; width: 4.5rem; color: var(--text-muted); }
+.p2 .plw-facts dd { flex: 1; min-width: 0; margin: 0; }
+.p2 .plw-facts a { color: var(--primary-text); }
+.p2 .plw-plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+
+/* ---------- square up ---------- */
+.p2 .plw-share-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
+.p2 .plw-share-line + .plw-share-line { border-top: 0.5px solid var(--hair); }
+.p2 .plw-payer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }

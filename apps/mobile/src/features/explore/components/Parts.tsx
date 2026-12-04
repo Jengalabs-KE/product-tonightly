@@ -85,6 +85,31 @@ export function Empty({ title, body, action, onAction, kind = "no-results" }: { 
   return <EmptyCopy kind={kind} title={title} body={body} action={action} onAction={onAction} />;
 }
 
+<<<<<<< HEAD
 export function Gap({ h = space[3] }: { h?: number }): ReactNode {
+=======
+/** Friends' picks when you follow nobody yet: a way forward, never an error. */
+export function FollowCrew({ onAction }: { onAction?: () => void }) {
+  return (
+    <Empty
+      kind="quiet-feed"
+      title="Follow your crew"
+      body="Friends' picks fill up once you follow people. Add your crew and see where they've been."
+      action={onAction ? "Find your crew" : undefined}
+      onAction={onAction}
+    />
+  );
+}
+
+/**
+ * What a feed's row says when the feed has nothing (or is not switched on yet): one short line under
+ * the section title, so the section never just vanishes.
+ */
+export function RowEmpty({ text, testID }: { text: string; testID?: string }) {
+  return <Text variant="body" color="text-2" testID={testID} style={{ marginBottom: 4 }}>{text}</Text>;
+}
+
+export function Gap({ h = 12 }: { h?: number }): ReactNode {
+>>>>>>> origin/main
   return <View style={{ height: h }} />;
 }

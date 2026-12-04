@@ -41,6 +41,51 @@ It skips itself when the database is not running.
    (CDLA-Permissive-2.0, Apache-2.0 for Foursquare, CC0-1.0 for AllThePlaces), the attribution we
    must show, the release, and the raw source list.
 
+## OpenStreetMap: second source, joined to Overture
+
+`bash services/ingest/run-nairobi.sh` runs the Overture step, then the OSM step:
+
+```bash
+python -m tonightly_ingest.cli osm --area nairobi              # inside the container; run-nairobi.sh does this
+python -m tonightly_ingest.cli osm --area nairobi --dry-run    # match against the cached Overture extract, write nothing
+python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JSON file
+```
+
+1. **Pull.** One Overpass API query for every named going-out venue in the area (`amenity`,
+   `leisure` and `tourism` values in `tonightly_ingest/osm.py`, plus closed ones tagged
+   `disused:` or `was:`). One request, a clear User-Agent, cached as `data/osm-<area>.json`;
+   reruns read the cache unless you pass `--refresh`. The same reader takes any Overpass JSON file,
+   for example one cut from a Geofabrik extract.
+2. **Shape.** Same place shape as Overture: name, point (a way's centre), category and
+   subcategory (Overture names where one fits), address, phone, website, Instagram, opening hours
+   (common forms only; anything else stays as raw text), status (`closed_permanently` for
+   lifecycle tags, otherwise `unverified`). Each row keeps its OSM ID, URL, raw tags, the extract
+   timestamp, the ODbL-1.0 licence and the credit "© OpenStreetMap contributors".
+3. **Match** (`tonightly_ingest/match.py`). Name likeness (generic words like "restaurant" and
+   "bar" ignored), distance and category fit, with a shared phone or website as extra proof.
+   - *Matched*: same name within 150 m, or a near name within 60 m, or a spelling variant of the
+     name within 250 m with a phone or website that no other place and no other OSM venue in the
+     area holds, and the categories fit. OSM becomes a second source on the Overture place. A
+     shared phone or website never joins names that only share a start ("KFC" and "KFC Sarit
+     Centre"): those go to review.
+   - *New*: nothing alike within 500 m. Added as a new place from OSM alone.
+   - *Unsure*: close but not enough (same name 150–500 m away, near name within 200 m), a
+     hotel and a club with the same name, two branches of a chain both close, one source says
+     closed and the other does not, two OSM records want the same place, or a possible (not
+     certain) twin of a place we took down or that is under a takedown. These go to the
+     review list: a `candidates` row (decision `queued`, with the possible place and the scores)
+     and a `verification_queue` item. Never merged blind. `--review-file` also writes them as
+     JSON lines.
+4. **Load.** Every OSM value is stored as the `osm` source's value in `place_field_values`, so
+   each field keeps both sources. The shown value is picked by `private.recompute_place_fields`:
+   a venue's own answer or our checks first, then Overture where it has a value (it carries a
+   confidence), then OSM (it fills gaps such as hours and Instagram). A joined place keeps
+   `source_ids` as Overture wrote it; the OSM link is in `place_sources` (licence, credit,
+   extract version, raw tags, match scores) and `place_external_ids`. Reruns refresh linked
+   records in place and leave queued ones alone. Places we took down are never touched.
+
+The run prints `loaded`, `matched`, `new`, `unsure`, plus `refreshed` and `waiting` on reruns.
+
 ## Categories
 
 Our 10 categories follow the taxonomy in
@@ -61,6 +106,10 @@ Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture
 
 ## Not here yet
 
-- OpenStreetMap merge for Kenya (ODbL: needs its own table and share-alike care; see the data plan).
+- OSM beyond Nairobi, and daily OSM diffs (today the area is pulled again with `--refresh`).
+- An Overture place that first appears after its OSM twin was loaded as new is not joined to it
+  yet; the duplicate shows up as two places until a re-match job exists.
+- ODbL share-alike: a public export of a database mixing OSM and Overture needs the lawyer check
+  named in the data plan before launch.
 - Places that drop out of a new Overture release are not yet marked; `last_seen` shows it.
 - Google place IDs: added later by live match, only the ID is stored.

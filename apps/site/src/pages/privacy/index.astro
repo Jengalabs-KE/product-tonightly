@@ -6,7 +6,9 @@ const email = import.meta.env.PUBLIC_CONTACT_EMAIL as string | undefined;
 const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 ---
 <Base title="Privacy on the Plansy website" description="What the Plansy website collects, why, how long we keep it, and your rights under Kenya's Data Protection Act 2019, in plain words.">
-  <PageIntro overline="Privacy" title="Your details, in plain words." lead={`This covers this website and its forms. The app will have its own notice. Last updated ${updated}.`} />
+  <PageIntro overline="Privacy" title="Your details, in plain words." lead={`This covers this website and its forms. Last updated ${updated}.`}>
+    <p class="lead">The Plansy app has its own notice: <a href="/privacy/app/">read the app privacy notice</a>.</p>
+  </PageIntro>
 
   <section class="section prose-section">
     <div class="container prose">

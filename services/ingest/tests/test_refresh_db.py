@@ -95,13 +95,17 @@ STAFF = "00000000-0000-4000-8000-0000000b2301"
 
 def make_curator(conn):
     """A made-up curator for the queue function (the same set-up the vendor-import tests use)."""
-    conn.execute("insert into auth.users (id, email) values (%s, 'pbp23s-curator@example.test') on conflict do nothing", (STAFF,))
+    conn.execute(
+        "insert into auth.users (id, email) values (%s, 'pbp23s-curator@example.test') on conflict do nothing", (STAFF,)
+    )
     conn.execute(
         "insert into public.users (id, handle, first_name, city_id) "
         "values (%s, 'test_pbp23s_curator', 'Test Curator', (select id from public.cities where slug = 'nairobi')) "
         "on conflict do nothing", (STAFF,),
     )
-    conn.execute("insert into public.staff_roles (user_id, role) values (%s, 'curator') on conflict do nothing", (STAFF,))
+    conn.execute(
+        "insert into public.staff_roles (user_id, role) values (%s, 'curator') on conflict do nothing", (STAFF,)
+    )
     return STAFF
 
 
@@ -166,16 +170,18 @@ def test_rejecting_the_mark_leaves_the_place_as_it_was(src_con, db_conn):
 
 
 def test_a_timetable_run_on_an_old_and_a_new_extract_marks_the_vanished_place(db_conn, tmp_path):
-    def run(osm_input, **kwargs):
+    def run(osm_input, sources=("overture", "osm"), **kwargs):
         pullers = refresh.make_pullers(NAIROBI, tmp_path, osm_input=str(osm_input), overture_input=str(OVERTURE_OLD))
         return refresh.run_due(
-            area="nairobi", data_dir=tmp_path, pullers=pullers, sources=["overture", "osm"], force=True,
+            area="nairobi", data_dir=tmp_path, pullers=pullers, sources=list(sources), force=True,
             connect=lambda: nullcontext(NoCommit(db_conn)), **kwargs,
         )
 
     first = {o.source: o for o in run(OSM_OLD)}
     assert first["osm"].record.status == "ok" and first["osm"].record.vanished == 0
-    second = {o.source: o for o in run(OSM_NEW, accept_drift=True)}  # 7 -> 8 places is more than 5%
+    stopped = {o.source: o for o in run(OSM_NEW, sources=["osm"])}  # 7 -> 8 places is more than 5%: stopped
+    assert stopped["osm"].state == "drift"
+    second = {o.source: o for o in run(OSM_NEW, sources=["osm"], accept_drift=True)}  # a person looked: accepted
     rec = second["osm"].record
     assert (rec.added, rec.changed, rec.vanished) == (3, 2, 2)
     assert rec.marked == 1  # the dance club is a place; the hills resort only ever reached the review list

@@ -301,11 +301,67 @@ def test_first_run_with_no_last_count_exits_zero(world):
     assert "first run" in refresh.describe(out[0])
 
 
-def test_accept_drift_loads_it_and_makes_it_the_baseline(world):
+def stopped_at(world, count: int) -> None:
+    """A first run of 1000 places, then a run that drifts to `count` and is stopped (a drift record)."""
     world.snapshots["osm"] = places("node", 1000)
     world.run(sources=["osm"])
     world.clock.now = T0 + timedelta(days=8)
-    world.snapshots["osm"] = places("node", 900)
+    world.snapshots["osm"] = places("node", count)
+    assert world.run(sources=["osm"])[0].state == "drift"
+    world.applied.clear()
+    world.marked.clear()
+    world.conn.commits = 0
+    world.clock.now = T0 + timedelta(days=9)
+
+
+def test_accept_drift_without_one_source_is_refused_and_nothing_runs(world):
+    stopped_at(world, 900)
+    for sources in (None, [], ["osm", "overture"]):
+        with pytest.raises(ValueError, match="exactly one --source"):
+            world.run(sources=sources, accept_drift=True)
+    assert world.applied == [] and world.marked == [] and world.conn.commits == 0
+
+
+def test_the_command_refuses_accept_drift_without_exactly_one_source(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    for extra in ([], ["--source", "osm", "--source", "overture"]):
+        code = cli.main(["refresh", "--dry-run", "--accept-drift", "--osm-input", str(OSM_OLD), *extra])
+        assert code == 2 and "exactly one --source" in capsys.readouterr().err
+    assert not (tmp_path / "refresh").exists()
+
+
+def test_accept_drift_with_no_drift_record_is_refused(world):
+    world.snapshots["osm"] = places("node", 1000)
+    world.run(sources=["osm"])
+    world.clock.now = T0 + timedelta(days=8)
+    world.snapshots["osm"] = places("node", 900)  # drifts, but nobody has seen it stop yet
+    world.applied.clear()
+    out = world.run(sources=["osm"], accept_drift=True)
+    assert out[0].state == "drift" and refresh.exit_code(out) == 1 and "drift record" in out[0].message
+    assert world.applied == [] and world.marked[1:] == []
+
+
+@pytest.mark.parametrize(("count", "accepted"), [
+    (900, True),  # the very count the drift record named
+    (945, True),  # 5% above 900 (945 = 900 + 45)
+    (946, False),  # one past 5% above
+    (855, True),  # 5% below 900
+    (854, False),  # one past 5% below
+    (400, False),  # a very different count
+])
+def test_accept_drift_takes_only_the_count_the_drift_record_named(world, count, accepted):
+    stopped_at(world, 900)
+    world.snapshots["osm"] = places("node", count)
+    out = world.run(sources=["osm"], accept_drift=True)
+    if accepted:
+        assert out[0].state == "accepted" and refresh.exit_code(out) == 0 and world.applied == ["osm"]
+    else:
+        assert out[0].state == "drift" and refresh.exit_code(out) == 1
+        assert world.applied == [] and world.marked == [] and world.conn.commits == 0
+
+
+def test_accept_drift_loads_it_and_makes_it_the_baseline(world):
+    stopped_at(world, 900)
     out = world.run(sources=["osm"], accept_drift=True)
     assert out[0].state == "accepted" and refresh.exit_code(out) == 0
     assert world.marked[-1] == ("osm", tuple(f"node/{i}" for i in range(900, 1000)))
@@ -478,7 +534,9 @@ def test_the_mark_is_a_closure_the_console_can_publish():
     refresh.mark_may_have_closed(db, "osm", ["node/1003"], run_id="r1", version="2026-12-08")
     sql, params = next((s, p) for s, p in db.statements if s.startswith("INSERT INTO public.candidates"))
     assert "'venue_change'" in sql and "'place'" not in sql
-    assert json.loads(params["fields"]) == {"place_id": "place-1", "type": "closure_permanent", "name": "Fixture Dance Club"}
+    assert json.loads(params["fields"]) == {
+        "place_id": "place-1", "type": "closure_permanent", "name": "Fixture Dance Club",
+    }
     evidence = json.loads(params["evidence"])
     assert evidence["text"] == "Not in the new osm extract (2026-12-08). It may have closed."
     assert params["place"] == "place-1" and params["src"] == "source-uuid"  # match_id is the place

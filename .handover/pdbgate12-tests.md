@@ -104,9 +104,17 @@ Summary: **not safe to merge** on this gate: the buzz sheet's link times are alw
 ## (e) oracle/pbp23s
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 35ad5d13 | `TEST_DB_NAME=pdbgate12_api bash apps/api/scripts/test-db.sh` | pass | built from 62 migrations |
+| 35ad5d13 | in `services/ingest`: `DATABASE_URL=…/pdbgate12_api <venv>/bin/python -m pytest tests/test_refresh_db.py -rs -v` | pass | 4 collected, 4 passed, 0 skipped |
 
-Notes:
-Summary:
+Notes: no failures and no skips: all four tests ran against the database (not the skip path). The code was imported
+from the branch's worktree (checked). The first attempt could not make the venv: the server's `python3` has no
+`ensurepip` (`python3.12-venv` is not installed) and no `pip`. I made the venv in `tmp-gate/venv` with the `uv`
+0.9.5 binary an earlier session left in `~/Work/scratch/2026-11-30-b26-tools/uvbin/`, and installed
+`services/ingest/requirements-dev.txt` into it; then re-ran. Ran 18:44 EAT. Branch tip moved to a5d0daa6 since the
+brief, by review notes only.
+Summary: safe to merge on this gate: the four new database tests for the "may have closed" mark pass on a real
+database.
 
 ## (f) oracle/pltdrn
 | commit SHA | command | pass/fail | counts |

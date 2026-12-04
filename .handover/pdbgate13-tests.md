@@ -63,10 +63,30 @@ changes `huddle-engine/src/v2/decide.ts`, `plans/loop.ts` and this test. It chan
 ## (d) oracle/pbp23s
 | commit SHA | command | pass/fail | counts |
 |---|---|---|---|
+| 28dafca8 | `TEST_DB_NAME=pdbgate13_api bash apps/api/scripts/test-db.sh` | pass | 62 migrations applied |
+| 28dafca8 | `VENDOR_DB=tonightly_b27_pdbgate13 bash services/vendor-import/bin/test-db.sh` | pass | 62 migrations applied |
+| 28dafca8 | `... services/vendor-import/bin/test-db.sh pgtap` | pass | 29 files, 3433 ok, 0 not ok, 0 errors |
+| 28dafca8 | vitest | not run | the diff touches no `apps/api` and no `supabase/` file (checked) |
+| 28dafca8 | in `services/ingest`: `DATABASE_URL=…/pdbgate13_api tmp-gate/venv/bin/python -m pytest tests/test_refresh_db.py -rs` | pass | 7 passed, 0 skipped |
 
-Notes: not run yet.
+Notes: the venv was made with the server's scratch `uv` (`uv venv --python /usr/bin/python3`, then
+`uv pip install -r services/ingest/requirements-dev.txt`), because the server's python3 has no pip. I checked that
+`tonightly_ingest` was imported from this worktree. No skips. The tip has moved to 6dccac1e (rev2 report, and the
+hand-over and review files removed). `git diff --stat 28dafca8 6dccac1e` shows only 4 deleted `.handover/` and
+`.review/` files, so the tested code is the same as the tip's code. The same change already appears on main as 29680ec6.
 
-Summary: not run yet.
+## Summary
+- (a) plg3l at cebe80e2: **safe to merge on this gate.** Migrations, all pgTAP (3127 ok) and its 2 vitest files
+  (45 tests) pass. The tip has not moved. It already appears on main as 52993859.
+- (b) plg3i at 70a755aa: **safe on this gate at that SHA.** Migrations, all pgTAP (3418 ok) and its 6 vitest files
+  pass (84 passed, 1 known expected fail, which main has too). The other scenario files that use the changed
+  `driver.ts` were not run. The tip (25c8020b) moved on with rev2, fix2, chk2 and a merge of main, and was not run here.
+- (c) plg3k at 54417f2e: **not safe at that SHA.** Migrations and all pgTAP pass, including its new
+  `plg3k_organiser_note_test.sql` (48 ok) and the changed `001_coverage_test.sql` (1541 ok). But its own new
+  `plans-cant.test.ts` fails 2 of 18 (branch-caused, the file is new). The tip (3f0d6ea2) has a fix2 aimed at
+  this. It needs its own run of `plans-cant.test.ts` (and the huddle-engine tests) before merging.
+- (d) pbp23s at 28dafca8: **safe to merge on this gate.** Migrations and all pgTAP (3433 ok) pass, and its Python
+  database tests pass (7 passed, 0 skipped). It already appears on main as 29680ec6.
 
 ## Founder said
 nothing

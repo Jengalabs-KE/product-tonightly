@@ -471,6 +471,25 @@ describe('two bookings at one venue, typed replies with no reply context (r1 fin
       expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'live_and_recently_closed', candidates: [s.idB, s.idA] })]);
     });
   }
+
+  // p2fix3: a late answer is routed like a quick one.
+  for (const text of ['Noted 👍', 'Ok, cancelled. Thanks', 'Sorry, we can do the 8 people after all. Yes, confirmed.']) {
+    it(`A is withdrawn at +2, then the venue types "${text}" at +40: B does not move and nothing is sent (N1, p2fix3)`, async () => {
+      const s = await two();
+      const closeAt = new Date(s.t0.getTime() + 2 * MIN);
+      s.sim.clock.set(closeAt);
+      await s.executor.dispatch(s.idA, { type: 'withdraw', reason: 'plan_moved_on' }, closeAt);
+      const late = new Date(s.t0.getTime() + 40 * MIN);
+      s.sim.clock.set(late);
+      const [vB, sent] = [s.store.load(s.idB)!.version, s.sim.graph.sent.length];
+      const w = s.sim.inbound.text(s.sim.phoneOf(s.placeId), text, late);
+      expect((await s.sim.receive(w.raw, w.signature)).status).toBe(200);
+      expect(s.state(s.idB)).toBe('sent');
+      expect(s.store.load(s.idB)!.version).toBe(vB);
+      expect(s.sim.graph.sent).toHaveLength(sent);
+      expect(s.store.unroutedRows).toEqual([expect.objectContaining({ reason: 'live_and_recently_closed', candidates: [s.idB, s.idA] })]);
+    });
+  }
 });
 
 describe('repeats change nothing', () => {

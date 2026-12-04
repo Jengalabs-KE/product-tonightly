@@ -20,7 +20,7 @@
  * ports on Postgres in one transaction per event.
  */
 import { guardSend, PLAN03_RULES, type ApprovalAction, type ApprovalRecord, type BookingRulesConfig, type Pauses, type SendContext, type VenueOptIn } from './rules.js';
-import { next, replyWindowMinutes, requestCover, TERMINAL_STATES, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
+import { next, requestCover, TERMINAL_STATES, type Action, type Booking, type BookingEvent, type BookingState, type EventType, type Outcome, type SendAction, type SendStep, type TimerRow, type VenueAnswer } from './state-machine.js';
 import { composeVenueMessage, readButtonPayload, type ComposeContext, type GatewayEvent, type GatewayPort, type InboundContent, type VenueMessage } from './gateway-port.js';
 import { isStopText, type ReadBy, type ReadResult } from './read-reply.js';
 
@@ -101,8 +101,10 @@ export interface UnroutedRow {
 
 /**
  * - `several_live_bookings`: more than one live booking at the place, and no button or reply context.
- * - `live_and_recently_closed`: one live booking and one or more bookings that closed, or were written to, within their
- *   reply window (N1): the venue's words may be about the closed one, so they are not put on the live one.
+ * - `live_and_recently_closed`: one live booking and one or more closed bookings whose slot passed less than 24 hours ago
+ *   (or has not passed), or that were written to or answered in the last 24 hours (N1, `CLOSED_CANDIDATE_MS`): the
+ *   venue's words may be about the closed one, so they are not put on the live one. Part 3's store and desk must hold
+ *   these for the desk whatever the age of the reply. Past that bound a typed reply goes to the only live booking.
  * - `several_closed_bookings`: no live booking, and more than one finished one.
  * - `no_booking_at_place`: the place has no booking whose request went out.
  * - `not_this_place`: the button or reply context names a booking at another place (or none we know).
@@ -130,6 +132,9 @@ export interface StoredApproval extends ApprovalRecord {
 // ---------- ports ----------
 
 export class VersionConflict extends Error {}
+
+/** N1: how long a closed booking stays a candidate for a typed reply: 24 hours after its slot, or after its last touch. */
+export const CLOSED_CANDIDATE_MS = 24 * 60 * 60_000;
 
 export interface BookingStorePort {
   load(id: string): Awaitable<Booking | null>;
@@ -361,12 +366,18 @@ export class BookingExecutor {
     return { kind: 'unrouted', placeId, reason: 'no_booking_at_place', candidates: [] };
   }
 
-  /** N1: the last thing between us and the venue about this closed booking is inside its reply window (the machine's own window). */
+  /**
+   * N1 (p2fix3): a closed booking stays a candidate for a venue's typed reply, whatever the speed of the answer, while
+   * EITHER its slot (the latest of details, confirmed, counter) has not passed by more than `CLOSED_CANDIDATE_MS`, OR its
+   * last touch (our last outbound, or the venue's last reply) is within `CLOSED_CANDIDATE_MS`. Past both, it is no
+   * candidate: a typed reply then goes to the only live booking (a known limit, see DESIGN.md).
+   */
   private async touchedRecently(b: Booking, now: Date): Promise<boolean> {
+    const slots = [b.details.slot, b.confirmed?.slot, b.counter?.slot].filter((x): x is string => !!x).map((x) => new Date(x).getTime()).filter((n) => !Number.isNaN(n));
+    if (slots.length && now.getTime() <= Math.max(...slots) + CLOSED_CANDIDATE_MS) return true;
     const last = [await this.ports.store.lastOutboundAt(b.id), b.lastVenueReplyAt].filter((x): x is string => !!x).sort().pop();
     if (!last) return false;
-    const at = new Date(last);
-    return now.getTime() - at.getTime() <= replyWindowMinutes(at, b) * 60_000;
+    return now.getTime() - new Date(last).getTime() <= CLOSED_CANDIDATE_MS;
   }
 
   private async run(queue: Work[], now: Date): Promise<StepReport[]> {

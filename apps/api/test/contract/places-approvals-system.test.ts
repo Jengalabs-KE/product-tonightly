@@ -59,9 +59,16 @@ describe("approvals and the tool gate", () => {
     await expectApiError(b.client.call("createApproval", { body: { action: "venue_message", targetTable: "plans", targetId: plan.id, details } }), 404);
     await expectApiError(a.client.call("createApproval", { body: { action: "payment_start", targetTable: "plans", targetId: plan.id, details } }), 400);
     await expectApiError(a.client.call("createApproval", { body: { action: "venue_message", targetTable: "plans", targetId: plan.id, details: {} } }), 400);
+    // The expiry is made by the database's now(), so compare it with the database's own clock, read just
+    // before and just after the call. The runner's clock may differ from the database's.
+    const dbNow = async () => (await env.admin.sql<{ t: Date }[]>`select clock_timestamp() as t`)[0]!.t.getTime();
+    const before = await dbNow();
     const { approval } = await a.client.call("createApproval", { body: { action: "venue_message", targetTable: "plans", targetId: plan.id, details } });
+    const after = await dbNow();
     expect(approval.detailsHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(Date.parse(approval.expiresAt) - Date.now()).toBeLessThanOrEqual(30 * 60_000);
+    const expires = Date.parse(approval.expiresAt);
+    expect(expires).toBeGreaterThanOrEqual(before + 30 * 60_000);
+    expect(expires).toBeLessThanOrEqual(after + 30 * 60_000);
 
     const gate = (over: Partial<Parameters<typeof useApproval>[1]>) =>
       env.deps.db.service(null, (tx) => useApproval(tx, { approvalId: approval.id, userId: a.userId, action: "venue_message", targetTable: "plans", targetId: plan.id, details, ...over }));

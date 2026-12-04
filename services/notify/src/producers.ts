@@ -232,8 +232,7 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
              select v.user_id, v.place_id, 'visits' as via from public.visits v
               where v.place_id is not null and v.visit_date >= ($1::date - 90)
                 and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
-                               order by c.at desc, c.created_at desc limit 1), true)
-                and coalesce((select tp.personalisation from public.taste_profiles tp where tp.user_id = v.user_id), true)
+                               order by c.at desc, c.created_at desc limit 1), false)
               group by v.user_id, v.place_id having count(*) >= 2) s
        join public.events e on e.place_id = s.place_id
        join public.users u on u.id = s.user_id and u.status = 'active' and u.deleted_at is null
@@ -306,7 +305,7 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
       left join public.user_sensitive us on us.user_id = u.id
      where u.status = 'active' and u.deleted_at is null and u.kind = 'member'
        and coalesce((select c.granted from public.consents c where c.user_id = u.id and c.type = 'personalisation'
-                      order by c.at desc, c.created_at desc limit 1), true)
+                      order by c.at desc, c.created_at desc limit 1), false)
        and exists (select 1 from public.places pl
                     where pl.listing_status = 'live' and pl.first_seen > ${since} and pl.first_seen <= ${env.now}
                       and pl.area_id = any(array_remove(array_cat(array[up.home_area_id], coalesce(us.usual_start_areas, '{}')), null)))

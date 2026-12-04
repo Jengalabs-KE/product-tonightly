@@ -23,6 +23,7 @@ import { FEED_NAMES, type FeedName } from "./hub/routes";
 import { RefreshProvider, usePullRefresh } from "./hub/refresh";
 import { useSaves } from "./hub/saves";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
+import { TrendingNow } from "./components/TrendingNow";
 
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
 
@@ -153,6 +154,7 @@ function Browse() {
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }} testID="explore-browse" refreshControl={pull}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
+      <TrendingNow />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
   );

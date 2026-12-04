@@ -1,7 +1,9 @@
 import type { Deps } from "../deps";
 import { partyJobHandlers } from "../modules/parties/jobs";
+import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
+import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -34,6 +36,15 @@ export const jobHandlers: Record<string, JobHandler> = {
   /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
   "plan.lock_confirm": (deps, job) =>
     deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+
+  /** K4 of a shape D plan: prompt the organiser for the final number. No state change. */
+  "plan.rsvp_by": (deps, job) => deps.db.service(null, (tx) => rsvpPrompt(tx, str(job.payload.planId))),
+
+  /** K13: walk-in places, 2 hours before the table, from `locked` or `booking`. */
+  "plan.walkin_offer": (deps, job) => deps.db.service(null, (tx) => walkInOffer(tx, str(job.payload.planId))),
+
+  /** K22: 48 hours after the table, a plan nobody closed expires (T17). */
+  "plan.expire": (deps, job) => deps.db.service(null, (tx) => expirePlan(tx, str(job.payload.planId))),
 
   /** 50% and 85% of the way to the deadline. */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
@@ -113,12 +124,20 @@ export const jobHandlers: Record<string, JobHandler> = {
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
   ...submissionJobHandlers,
+  // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
+  ...trendingJobHandlers,
 };
 
-/** job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29. */
+/**
+ * job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29 and G4
+ * (`booking_selfcheck` is G4's: no handler yet).
+ */
 export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
   plan_lock_confirm: "plan.lock_confirm",
+  plan_rsvp_by: "plan.rsvp_by",
+  walkin_offer: "plan.walkin_offer",
+  plan_expire: "plan.expire",
   weekly_prompt: "crew.weekly_prompt",
 };

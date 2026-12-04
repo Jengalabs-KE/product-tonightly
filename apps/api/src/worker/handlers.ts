@@ -2,11 +2,8 @@ import type { Deps } from "../deps";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
-<<<<<<< HEAD
-import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
-=======
 import { weeklyPrompt } from "../modules/plans/repeat";
->>>>>>> origin/main
+import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -139,11 +136,8 @@ export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
   plan_lock_confirm: "plan.lock_confirm",
-<<<<<<< HEAD
   plan_rsvp_by: "plan.rsvp_by",
   walkin_offer: "plan.walkin_offer",
   plan_expire: "plan.expire",
-=======
   weekly_prompt: "crew.weekly_prompt",
->>>>>>> origin/main
 };

@@ -20,7 +20,6 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
           id=phosphor-react-native-image-regular
           ink=rgb(158,162,170) "No photo yet"
           bg=rgba(23,24,28,0.45)
-            id=phosphor-react-native-sparkle-fill
             ink=rgb(255,255,255) "My pick"
       role=heading ink=rgb(243,244,246) "Sundowner Sky Deck"
       ink=rgb(158,162,170) "Rooftop · Karen · about KSh 1,900 a head"
@@ -108,7 +107,6 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
           id=phosphor-react-native-image-regular
           ink=rgb(103,106,114) "No photo yet"
           bg=rgba(23,24,28,0.45)
-            id=phosphor-react-native-sparkle-fill
             ink=rgb(255,255,255) "My pick"
       role=heading ink=rgb(23,24,28) "Sundowner Sky Deck"
       ink=rgb(103,106,114) "Rooftop · Karen · about KSh 1,900 a head"
@@ -574,72 +572,72 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
         role=region name="Events tonight"
           role=heading ink=rgb(243,244,246) "Events tonight"
           role=progressbar name="Loading Events tonight"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(243,244,246) "New this week"
           role=progressbar name="Loading New this week"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-this_weekend
         role=region name="This weekend"
           role=heading ink=rgb(243,244,246) "This weekend"
           role=progressbar name="Loading This weekend"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(243,244,246) "Collections"
           role=progressbar name="Loading Collections"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-opening_soon
         role=region name="Opening soon"
           role=heading ink=rgb(243,244,246) "Opening soon"
           role=progressbar name="Loading Opening soon"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(243,244,246) "Business this month"
           role=progressbar name="Loading Business this month"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(243,244,246) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)
-            bg=rgba(243,244,246,0.06)"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)"
 `;
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > light 1`] = `
@@ -706,90 +704,94 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
         role=region name="Events tonight"
           role=heading ink=rgb(23,24,28) "Events tonight"
           role=progressbar name="Loading Events tonight"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(23,24,28) "New this week"
           role=progressbar name="Loading New this week"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-this_weekend
         role=region name="This weekend"
           role=heading ink=rgb(23,24,28) "This weekend"
           role=progressbar name="Loading This weekend"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(23,24,28) "Collections"
           role=progressbar name="Loading Collections"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-opening_soon
         role=region name="Opening soon"
           role=heading ink=rgb(23,24,28) "Opening soon"
           role=progressbar name="Loading Opening soon"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(23,24,28) "Business this month"
           role=progressbar name="Loading Business this month"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(23,24,28) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)
-            bg=rgba(23,24,28,0.06)"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)"
 `;
 
 exports[`each screen renders in light and dark > Not found: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=not-found bg=rgb(23,24,28)
-  id=phosphor-react-native-map-trifold-regular
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-map-trifold-regular
   role=heading ink=rgb(243,244,246) "We can't find that page."
-  ink=rgb(158,162,170) "It may have moved or been removed."
-  role=button name="Go to Today" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Go to Today""
+  ink=rgb(211,214,220) "It may have moved or been removed."
+  role=button name="Go to Today"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Go to Today""
 `;
 
 exports[`each screen renders in light and dark > Not found: a snapshot in each theme, and the two differ > light 1`] = `
 "id=not-found bg=rgb(245,246,248)
-  id=phosphor-react-native-map-trifold-regular
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-map-trifold-regular
   role=heading ink=rgb(23,24,28) "We can't find that page."
-  ink=rgb(103,106,114) "It may have moved or been removed."
-  role=button name="Go to Today" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Go to Today""
+  ink=rgb(71,74,81) "It may have moved or been removed."
+  role=button name="Go to Today"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Go to Today""
 `;
 
 exports[`each screen renders in light and dark > Place: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -965,9 +967,10 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
 exports[`each screen renders in light and dark > Stub: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=stub-made-up owner bg=rgb(23,24,28)
   role=heading ink=rgb(243,244,246) "Plans"
-  id=phosphor-react-native-hourglass-medium-regular
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-hourglass-medium-regular
   role=heading ink=rgb(243,244,246) "Coming soon"
-  ink=rgb(158,162,170) "Coming soon"
+  ink=rgb(211,214,220) "Coming soon"
   bg=rgba(243,244,246,0.06)
     id=phosphor-react-native-info-regular
     ink=rgb(211,214,220) "Built in made-up owner.""
@@ -976,9 +979,10 @@ exports[`each screen renders in light and dark > Stub: a snapshot in each theme,
 exports[`each screen renders in light and dark > Stub: a snapshot in each theme, and the two differ > light 1`] = `
 "id=stub-made-up owner bg=rgb(245,246,248)
   role=heading ink=rgb(23,24,28) "Plans"
-  id=phosphor-react-native-hourglass-medium-regular
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-hourglass-medium-regular
   role=heading ink=rgb(23,24,28) "Coming soon"
-  ink=rgb(103,106,114) "Coming soon"
+  ink=rgb(71,74,81) "Coming soon"
   bg=rgba(23,24,28,0.06)
     id=phosphor-react-native-info-regular
     ink=rgb(71,74,81) "Built in made-up owner.""
@@ -1023,41 +1027,58 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(158,162,170) "Huddle open"
           role=img
           ink=rgb(243,244,246) "5 in this plan · Closes in 3h"
-        role=button name="Vote" bg=rgb(147,178,255)
-          ink=rgb(23,24,28) "Vote"
+        role=button name="Vote"
+          bg=rgb(36,87,245)
+            ink=rgb(255,255,255) "Vote"
     id=tonight-events
       role=region name="Events tonight"
         role=heading ink=rgb(243,244,246) "Events tonight"
         role=progressbar name="Loading Events tonight"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
     id=tonight-right-now
       role=heading ink=rgb(243,244,246) "Right now"
       role=link name="See all: Right now"
         ink=rgb(147,178,255) "See all"
       role=progressbar name="Loading Right now"
-        role=progressbar
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
+        bg=rgb(42,44,50)
     id=tonight-new
       role=region name="New this week"
         role=heading ink=rgb(243,244,246) "New this week"
         role=progressbar name="Loading New this week"
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
-          bg=rgba(243,244,246,0.06)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
+          bg=rgb(42,44,50)
     role=tablist name="Your feed" bg=rgba(243,244,246,0.06)
       role=tab name="For you" bg=rgb(32,34,39)
         ink=rgb(243,244,246) "For you"
       role=tab name="Seen" bg=rgba(0,0,0,0)
         ink=rgb(211,214,220) "Seen"
     role=progressbar name="Loading For you"
-      role=progressbar
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
+      bg=rgb(42,44,50)
   bg=rgba(0,0,0,0)
     role=button name="Activity" bg=rgba(32,34,39,0.7)
       id=phosphor-react-native-bell-regular"
@@ -1102,41 +1123,58 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(103,106,114) "Huddle open"
           role=img
           ink=rgb(23,24,28) "5 in this plan · Closes in 3h"
-        role=button name="Vote" bg=rgb(36,87,245)
-          ink=rgb(255,255,255) "Vote"
+        role=button name="Vote"
+          bg=rgb(36,87,245)
+            ink=rgb(255,255,255) "Vote"
     id=tonight-events
       role=region name="Events tonight"
         role=heading ink=rgb(23,24,28) "Events tonight"
         role=progressbar name="Loading Events tonight"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
     id=tonight-right-now
       role=heading ink=rgb(23,24,28) "Right now"
       role=link name="See all: Right now"
         ink=rgb(27,70,209) "See all"
       role=progressbar name="Loading Right now"
-        role=progressbar
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
+        bg=rgb(236,237,241)
     id=tonight-new
       role=region name="New this week"
         role=heading ink=rgb(23,24,28) "New this week"
         role=progressbar name="Loading New this week"
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
-          bg=rgba(23,24,28,0.06)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
+          bg=rgb(236,237,241)
     role=tablist name="Your feed" bg=rgba(23,24,28,0.06)
       role=tab name="For you" bg=rgb(255,255,255)
         ink=rgb(23,24,28) "For you"
       role=tab name="Seen" bg=rgba(0,0,0,0)
         ink=rgb(71,74,81) "Seen"
     role=progressbar name="Loading For you"
-      role=progressbar
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
+      bg=rgb(236,237,241)
   bg=rgba(0,0,0,0)
     role=button name="Activity" bg=rgba(255,255,255,0.72)
       id=phosphor-react-native-bell-regular"

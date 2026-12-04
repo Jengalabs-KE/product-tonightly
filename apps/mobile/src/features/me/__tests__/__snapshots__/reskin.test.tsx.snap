@@ -115,10 +115,13 @@ exports[`each screen renders in light and dark > Crews: a snapshot in each theme
 exports[`each screen renders in light and dark > Me (signed out): a snapshot in each theme, and the two differ > dark 1`] = `
 "id=me bg=rgb(23,24,28)
   role=heading ink=rgb(243,244,246) "Me"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-moon-stars-regular
   role=heading ink=rgb(243,244,246) "Your nights, in one place."
-  ink=rgb(158,162,170) "Sign in to keep your Takes, saved spots, crews and settings."
-  role=button name="Sign in" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Sign in"
+  ink=rgb(211,214,220) "Sign in to keep your Takes, saved spots, crews and settings."
+  role=button name="Sign in"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Sign in"
   role=button name="Settings" bg=rgba(0,0,0,0)
     ink=rgb(147,178,255) "Settings""
 `;
@@ -126,10 +129,13 @@ exports[`each screen renders in light and dark > Me (signed out): a snapshot in 
 exports[`each screen renders in light and dark > Me (signed out): a snapshot in each theme, and the two differ > light 1`] = `
 "id=me bg=rgb(245,246,248)
   role=heading ink=rgb(23,24,28) "Me"
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-moon-stars-regular
   role=heading ink=rgb(23,24,28) "Your nights, in one place."
-  ink=rgb(103,106,114) "Sign in to keep your Takes, saved spots, crews and settings."
-  role=button name="Sign in" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Sign in"
+  ink=rgb(71,74,81) "Sign in to keep your Takes, saved spots, crews and settings."
+  role=button name="Sign in"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Sign in"
   role=button name="Settings" bg=rgba(0,0,0,0)
     ink=rgb(27,70,209) "Settings""
 `;
@@ -264,10 +270,13 @@ exports[`each screen renders in light and dark > Place Takes: a snapshot in each
       ink=rgb(243,244,246) "People you follow"
     role=tab name="Everyone" selected=false bg=rgba(0,0,0,0)
       ink=rgb(211,214,220) "Everyone"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-moon-stars-regular
   role=heading ink=rgb(243,244,246) "None of your people yet."
-  ink=rgb(158,162,170) "Nobody you follow has a Take here. See everyone's, or be the first."
-  role=button name="See everyone's" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "See everyone's"
+  ink=rgb(211,214,220) "Nobody you follow has a Take here. See everyone's, or be the first."
+  role=button name="See everyone's"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "See everyone's"
   bg=rgb(23,24,28)
     role=button id=write-take name="Write a Take" bg=rgb(147,178,255)
       id=phosphor-react-native-pencil-simple-line-regular
@@ -284,10 +293,13 @@ exports[`each screen renders in light and dark > Place Takes: a snapshot in each
       ink=rgb(23,24,28) "People you follow"
     role=tab name="Everyone" selected=false bg=rgba(0,0,0,0)
       ink=rgb(71,74,81) "Everyone"
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-moon-stars-regular
   role=heading ink=rgb(23,24,28) "None of your people yet."
-  ink=rgb(103,106,114) "Nobody you follow has a Take here. See everyone's, or be the first."
-  role=button name="See everyone's" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "See everyone's"
+  ink=rgb(71,74,81) "Nobody you follow has a Take here. See everyone's, or be the first."
+  role=button name="See everyone's"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "See everyone's"
   bg=rgb(245,246,248)
     role=button id=write-take name="Write a Take" bg=rgb(36,87,245)
       id=phosphor-react-native-pencil-simple-line-regular

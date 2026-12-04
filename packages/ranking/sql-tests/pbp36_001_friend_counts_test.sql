@@ -7,7 +7,9 @@
 -- depend on the hour the file is run.
 --
 -- A count is a band: a real count under 2 shows as 0, 2 to 4 as 2, 5 or more as 5. No number shows unless
--- the viewer has at least 5 countable friends who share that side, and a follow counts only after 7 days.
+-- the viewer has at least 5 countable friends who share that side and have activity of their own on it, a
+-- follow counts only after 7 days (saved needs the follow back too), and 5 shows only from a pool of 10.
+-- The open risk (round 2, major 2) is pinned by the "KNOWN LIMIT" cases; it is not closed.
 --
 -- People (invented): V is the viewer. A to E, G and F1 to F6 are friends of V (F1 to F6 only make the pool
 -- big enough and never save or go anywhere). X follows nobody and nobody follows X.
@@ -23,7 +25,9 @@ create or replace function pg_temp.person(name text) returns uuid language sql i
     when 'D' then '105' when 'E' then '106' when 'G' then '107' when 'X' then '110'
     when 'F1' then '111' when 'F2' then '112' when 'F3' then '113' when 'F4' then '114' when 'F5' then '115' when 'F6' then '116'
     when 'W' then '120' when 'S1' then '121' when 'S2' then '122' when 'S3' then '123' when 'S4' then '124' when 'S5' then '125'
-    when 'R1' then '131' when 'R2' then '132' when 'R3' then '133' when 'R4' then '134' when 'R5' then '135' when 'R6' then '136' end) $$;
+    when 'R1' then '131' when 'R2' then '132' when 'R3' then '133' when 'R4' then '134' when 'R5' then '135' when 'R6' then '136'
+    when 'P' then '140' when 'M' then '141' when 'Z' then '142'
+    else (case substr(name, 1, 1) when 'Q' then 150 when 'Y' then 170 when 'N' then 180 end + substr(name, 2)::int)::text end) $$;
 create or replace function pg_temp.place(n int) returns uuid language sql immutable as $$ select pg_temp.tid((200 + n)::text) $$;
 create or replace function pg_temp.event(n int) returns uuid language sql immutable as $$ select pg_temp.tid((500 + n)::text) $$;
 
@@ -93,11 +97,15 @@ insert into public.cities (id, slug, name, country, time_zone, currency) values
 insert into auth.users (id, email)
 select pg_temp.person(n), 'pbp36-' || lower(n) || '@example.test'
   from unnest(array['V', 'A', 'B', 'C', 'D', 'E', 'G', 'X', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6',
-                    'W', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6']) n;
+                    'W', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6',
+                    'P', 'M', 'Z', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8', 'Q9', 'Q10', 'Q11', 'Q12',
+                    'Y1', 'Y2', 'Y3', 'Y4', 'N1', 'N2', 'N3', 'N4', 'N5']) n;
 insert into public.users (id, handle, first_name, city_id)
 select pg_temp.person(n), 'pbp36_' || lower(n), 'Test ' || n, pg_temp.tid('1')
   from unnest(array['V', 'A', 'B', 'C', 'D', 'E', 'G', 'X', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6',
-                    'W', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6']) n;
+                    'W', 'S1', 'S2', 'S3', 'S4', 'S5', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6',
+                    'P', 'M', 'Z', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8', 'Q9', 'Q10', 'Q11', 'Q12',
+                    'Y1', 'Y2', 'Y3', 'Y4', 'N1', 'N2', 'N3', 'N4', 'N5']) n;
 -- V and each of A to G and F1 to F6 follow each other, since 10 days. Nobody has a profile row yet (the default is "friends").
 select pg_temp.follow(pg_temp.person('V'), pg_temp.person(n)) from unnest(array['A', 'B', 'C', 'D', 'E', 'G', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6']) n;
 select pg_temp.follow(pg_temp.person(n), pg_temp.person('V')) from unnest(array['A', 'B', 'C', 'D', 'E', 'G', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6']) n;
@@ -105,7 +113,7 @@ select pg_temp.follow(pg_temp.person(n), pg_temp.person('V')) from unnest(array[
 insert into public.places (id, name, category, location, listing_status, source_ids, city_id)
 select pg_temp.place(n), 'Test Place ' || n, 'food',
        extensions.st_setsrid(extensions.st_makepoint(36.80 + n * 0.001, -1.26), 4326)::extensions.geography, 'live', '{}', pg_temp.tid('1')
-  from generate_series(1, 90) n;
+  from generate_series(1, 100) n;
 update public.places set listing_status = 'hidden' where id = pg_temp.place(30);
 insert into public.events (id, place_id, title, category, starts_at, ends_at, status, listing_status, city_id, first_seen) values
   (pg_temp.event(1), pg_temp.place(1), 'Test Event 1', 'nightlife', now() + interval '2 hours', now() + interval '5 hours', 'scheduled', 'live', pg_temp.tid('1'), current_date - 9),
@@ -116,6 +124,12 @@ insert into public.events (id, place_id, title, category, starts_at, ends_at, st
   (pg_temp.event(6), pg_temp.place(1), 'Test Event 6 (no end, 5h ago)', 'nightlife', now() - interval '5 hours', null, 'scheduled', 'live', pg_temp.tid('1'), current_date - 9),
   (pg_temp.event(7), pg_temp.place(1), 'Test Event 7 (no end, 7h ago)', 'nightlife', now() - interval '7 hours', null, 'scheduled', 'live', pg_temp.tid('1'), current_date - 9),
   (pg_temp.event(8), pg_temp.place(1), 'Test Event 8 (hidden)', 'nightlife', now() + interval '1 day', now() + interval '1 day 3 hours', 'scheduled', 'hidden', pg_temp.tid('1'), current_date - 9);
+
+-- Own activity: a friend only makes up a pool when they have activity of their own on that side. So that the
+-- twelve friends of V make a pool of twelve from the start, each has one item save (place 90) and a seat
+-- in one decided Plan (place 89). Neither place is asked about by the cases below, except the whole-list ones.
+select pg_temp.save_many(90, array['A', 'B', 'C', 'D', 'E', 'G', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6']);
+select pg_temp.plan_for(90, 'place', pg_temp.place(89), pg_temp.ids(array['A', 'B', 'C', 'D', 'E', 'G', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6']));
 
 -- Consent answers carry the time of the insert; in one transaction that is one moment. Switch the clock
 -- trigger off for this file (rolled back at the end) so each answer can have its own time.
@@ -167,7 +181,7 @@ select is(pg_temp.pl(2), '0/5', 'saved: five friends, all on the default setting
 select pg_temp.setpriv(pg_temp.person('A'), 'visits', 'everyone');
 select is(pg_temp.pl(2), '0/5', 'saved: a friend who shares with everyone is counted');
 select pg_temp.unfollow(pg_temp.person('A'), pg_temp.person('V'));
-select is(pg_temp.pl(2), '0/5', 'saved: everyone, and the viewer follows them one way: counted');
+select is(pg_temp.pl(2), '0/2', 'saved: everyone, but they do not follow back: NOT counted (saved needs a mutual follow, four left: band 2)');
 select pg_temp.setpriv(pg_temp.person('A'), 'visits', 'friends');
 select is(pg_temp.pl(2), '0/2', 'saved: friends only, the viewer follows them but they do not follow back: not counted (four left: band 2)');
 select pg_temp.follow(pg_temp.person('A'), pg_temp.person('V'));
@@ -481,11 +495,15 @@ delete from public.users where id in (pg_temp.person('F2'), pg_temp.person('F3')
 select is(pg_temp.pl(26), 'none', 'three more are deleted: one friend is left, under the floor, so nothing');
 select is((select count(*)::int from public.saves where user_id in (select pg_temp.person(n) from unnest(array['F1', 'F2', 'F3', 'F4']) n)), 0, 'the deleted friends'' saves are gone with them');
 select is((select count(*)::int from public.plan_members where user_id in (select pg_temp.person(n) from unnest(array['F1', 'F2', 'F3', 'F4']) n)), 0, 'and their places in Plans');
-select is(pg_temp.pl(35), '0/5', 'the viewer still has enough friends who share (A to E, G, F5 and F6), so counts still show');
+select is(pg_temp.pl(35), '0/2', 'the viewer still has enough friends who share (A to E, G, F5 and F6: eight), so counts still show, but under 10 the top band is capped at 2');
 
 -- From here on W is the viewer. W has consent. W's friends follow W and are followed by W, since 10 days,
 -- and share the default (friends).
 select pg_temp.answer(pg_temp.person('W'), true, now() - interval '1 day');
+-- R5, R6 and the accounts S2 to S5 have activity of their own on both sides (so they can make up a pool);
+-- R1 to R4 get theirs in the cases below.
+select pg_temp.save_many(87, array['R5', 'R6', 'S2', 'S3', 'S4', 'S5']);
+select pg_temp.plan_for(87, 'place', pg_temp.place(88), pg_temp.ids(array['R5', 'R6', 'S2', 'S3', 'S4', 'S5']));
 
 -- 14. The pool floor: no number until 5 countable friends share that side, each side on its own ---------------
 select pg_temp.follow(pg_temp.person('W'), pg_temp.person(n)) from unnest(array['R1', 'R2', 'R3', 'R4']) n;
@@ -519,7 +537,8 @@ select pg_temp.age_follow(pg_temp.person('R5'), pg_temp.person('W'), interval '6
 select is(pg_temp.plw(50), 'none', 'follow age: friends setting, the follow back is 6 days old: not counted');
 select pg_temp.setpriv(pg_temp.person('R5'), 'visits', 'everyone');
 select pg_temp.setpriv(pg_temp.person('R5'), 'plans', 'everyone');
-select is(pg_temp.plw(50), '0/2', 'follow age: setting everyone needs no follow back, so a young follow back does not matter');
+select is(pg_temp.plw(51), '2/0', 'follow age: going, setting everyone needs no follow back, so a young follow back does not matter');
+select is(pg_temp.plw(50), 'none', 'follow age: saved needs the follow back to be 7 days old even under everyone: not counted, the pool is four');
 delete from public.user_profiles where user_id = pg_temp.person('R5');
 select pg_temp.age_follow(pg_temp.person('R5'), pg_temp.person('W'), interval '10 days');
 -- A friend whose own follow is young is not counted in the item either (viewer V, friends A and B are gone: use E, G).
@@ -614,7 +633,7 @@ select pg_temp.save_many(82, array['R1']);
 select pg_temp.save_many(82, array['S2']);
 select pg_temp.save_many(83, array['S2']);
 select is(pg_temp.plw(82) || ' ' || pg_temp.plw(83), '0/2 none',
-  'KNOWN LIMIT 2: an old account W controls saves a place: the row shows 2 when one real friend saved it too, none when no real friend did');
+  'KNOWN LIMIT 2 (A10, accounts with activity of their own): an old account W controls saves a place: the row shows 2 when one real friend saved it too, none when no real friend did');
 -- Young accounts (follows 6 days old) are not counted at all.
 select pg_temp.age_follow(pg_temp.person('W'), pg_temp.person('S2'), interval '6 days');
 select is(pg_temp.plw(82), 'none', 'a sock account W has followed for only 6 days counts for nothing: the probe fails');
@@ -622,6 +641,96 @@ select is(pg_temp.plw(82), 'none', 'a sock account W has followed for only 6 day
 -- Pool floor with socks: W's real pool is under five and the socks are young, so socks alone make no pool.
 select pg_temp.unfollow(pg_temp.person('W'), pg_temp.person(n)) from unnest(array['R3', 'R4', 'R5', 'R6', 'S3', 'S4', 'S5']) n;
 select is(pg_temp.plw(82), 'none', 'pool: after W has only R1, R2 and young S2 left, no count shows at all');
+
+-- 19. Review round 2 (fix2): the top band needs a pool of 10; saved needs a mutual follow; friends with no -----------
+--     activity of their own do not make up the pool. From here the viewer is P (or M). Everyone follows
+--     everyone back, since 10 days, on the default setting (friends).
+select pg_temp.answer(pg_temp.person('P'), true, now() - interval '1 day');
+select pg_temp.answer(pg_temp.person('M'), true, now() - interval '1 day');
+create or replace function pg_temp.plp(n int) returns text language sql as $$ select pg_temp.res('place', pg_temp.place(n), pg_temp.asof(), pg_temp.person('P')) $$;
+create or replace function pg_temp.plm(n int) returns text language sql as $$ select pg_temp.res('place', pg_temp.place(n), pg_temp.asof(), pg_temp.person('M')) $$;
+create or replace function pg_temp.mutual(p_viewer text, p_names text[]) returns void language sql as $$
+  select pg_temp.follow(pg_temp.person(p_viewer), pg_temp.person(n)) from unnest(p_names) n;
+  select pg_temp.follow(pg_temp.person(n), pg_temp.person(p_viewer)) from unnest(p_names) n $$;
+
+-- 19a. The top band: a pool under 10 never shows 5, each side on its own.
+select pg_temp.mutual('P', array['Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
+select pg_temp.save_many(91, array['Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
+select pg_temp.plan_for(91, 'place', pg_temp.place(92), pg_temp.ids(array['Q1', 'Q2', 'Q3', 'Q4', 'Q5']));
+select is(pg_temp.plp(91), '0/2', 'top band, saved: a pool of exactly 5 and all five saved it: shows 2, not 5');
+select is(pg_temp.plp(92), '2/0', 'top band, going: a pool of exactly 5 and all five are going: shows 2, not 5');
+select pg_temp.mutual('P', array['Q6', 'Q7', 'Q8', 'Q9']);
+select pg_temp.save_many(91, array['Q6', 'Q7', 'Q8', 'Q9']);
+insert into public.plan_members (plan_id, user_id, role, state)
+select pg_temp.tid('391'), pg_temp.person(n), 'member', 'in' from unnest(array['Q6', 'Q7', 'Q8', 'Q9']) n;
+select is(pg_temp.plp(91), '0/2', 'top band, saved: a pool of 9 and all nine saved it: capped at 2');
+select is(pg_temp.plp(92), '2/0', 'top band, going: a pool of 9 and all nine are going: capped at 2');
+select pg_temp.mutual('P', array['Q10']);
+select pg_temp.save_many(91, array['Q10']);
+select is(pg_temp.plp(91), '0/5', 'top band, saved: a pool of 10 and ten saved it: shows 5');
+select is(pg_temp.plp(92), '2/0', 'top band, each side on its own: saved pool is 10 but the going pool is still 9: going stays capped at 2');
+insert into public.plan_members (plan_id, user_id, role, state) values (pg_temp.tid('391'), pg_temp.person('Q10'), 'member', 'in');
+select is(pg_temp.plp(92), '5/0', 'top band, going: a pool of 10 and ten are going: shows 5');
+
+-- 19b. A stranger on `everyone` who never follows back is not counted for saved (round 2, attack A11).
+select pg_temp.setpriv(pg_temp.person('Z'), 'visits', 'everyone');
+select pg_temp.follow(pg_temp.person('P'), pg_temp.person('Z'));
+select pg_temp.save_many(96, array['Q1', 'Z']);
+select is(pg_temp.plp(96), 'none', 'saved: a stranger on everyone who does not follow back is not counted: one friend saved it, so no row (A11 gives nothing)');
+select pg_temp.follow(pg_temp.person('Z'), pg_temp.person('P'));
+select is(pg_temp.plp(96), '0/2', 'saved, control: once the stranger follows back (7 days old), the same save counts');
+select pg_temp.age_follow(pg_temp.person('Z'), pg_temp.person('P'), interval '6 days');
+select is(pg_temp.plp(96), 'none', 'saved, control: a follow back that is only 6 days old does not count');
+select pg_temp.unfollow(pg_temp.person('Z'), pg_temp.person('P'));
+select pg_temp.unfollow(pg_temp.person('P'), pg_temp.person('Z'));
+
+-- 19c. Friends with no activity of their own do not make up the pool, each side on its own.
+-- M follows four friends with activity (Y1 to Y4) and five with none (N1 to N5).
+select pg_temp.mutual('M', array['Y1', 'Y2', 'Y3', 'Y4', 'N1', 'N2', 'N3', 'N4', 'N5']);
+select pg_temp.save_many(97, array['Y1', 'Y2', 'Y3', 'Y4']);
+select pg_temp.plan_for(93, 'place', pg_temp.place(98), pg_temp.ids(array['Y1', 'Y2', 'Y3', 'Y4']));
+select is(pg_temp.plm(97), 'none', 'padding, saved: nine friends share but only four have saved anything: pool 4, no row');
+select is(pg_temp.plm(98), 'none', 'padding, going: nine friends share but only four are in a Plan: pool 4, no row');
+select pg_temp.save_many(99, array['N1']);
+select is(pg_temp.plm(97), '0/2', 'padding, saved: one more friend with a save of their own makes the pool 5: row shows');
+select is(pg_temp.plm(98), 'none', 'padding, each side on its own: the going pool is still 4: no going row');
+insert into public.plan_members (plan_id, user_id, role, state) values (pg_temp.tid('393'), pg_temp.person('N1'), 'member', 'in');
+select is(pg_temp.plm(98), '2/0', 'padding, going: a friend in a Plan of their own makes the going pool 5: row shows');
+-- A save inside a collection is not an item save, so it does not make a friend active.
+insert into public.collections (id, owner_id, title) values (pg_temp.tid('602'), pg_temp.person('N2'), 'Test list 2');
+insert into public.saves (user_id, collection_id) values (pg_temp.person('N2'), pg_temp.tid('602'));
+select is(pg_temp.plm(97), '0/2', 'padding, saved: a saved list is not an item save, the pool stays 5 (shows 2, no more)');
+-- A Plan that is not approved or not "in" does not make a friend active.
+insert into public.plan_members (plan_id, user_id, role, state, join_approved) values (pg_temp.tid('393'), pg_temp.person('N3'), 'member', 'in', false);
+insert into public.plan_members (plan_id, user_id, role, state) values (pg_temp.tid('393'), pg_temp.person('N4'), 'member', 'maybe');
+select is(pg_temp.plm(98), '2/0', 'padding, going: a join that is not approved, and a "maybe", do not make friends active (pool stays 5)');
+
+-- 19d. KNOWN LIMIT 3 (A3 to A5): the edge of the top band. P has a pool of 11 (Q1 to Q11 all active).
+select pg_temp.mutual('P', array['Q11']);
+select pg_temp.save_many(91, array['Q11']);
+select pg_temp.save_many(94, array['Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
+select is(pg_temp.plp(94), '0/5', 'band edge: exactly five of eleven saved it: shows 5');
+select pg_temp.unfollow(pg_temp.person('P'), pg_temp.person('Q1'));
+select is(pg_temp.plp(94), '0/2',
+  'KNOWN LIMIT 3: pool of eleven, P unfollows Q1: 5 drops to 2. P learns that Q1 saved it (and P loses the friendship for 7 days)');
+select pg_temp.follow(pg_temp.person('P'), pg_temp.person('Q1'));
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.person('P'), pg_temp.person('Q1'));
+select is(pg_temp.plp(94), '0/2', 'KNOWN LIMIT 3b: the same with a block');
+delete from public.blocks;
+select is(pg_temp.plp(94), '0/5', 'band edge: and back to 5 when the block is lifted');
+
+-- 19e. KNOWN LIMIT 4 (A6, A7): a new friend crossing 7 days changes a row.
+select pg_temp.follow(pg_temp.person('P'), pg_temp.person('Q12'), interval '6 days');
+select pg_temp.follow(pg_temp.person('Q12'), pg_temp.person('P'));
+select pg_temp.save_many(91, array['Q12']);
+select pg_temp.save_many(95, array['Q1', 'Q2', 'Q3', 'Q4', 'Q12']);
+select is(pg_temp.plp(95), '0/2', 'new friend: Q12 is followed for 6 days, so not counted: four of five savers count, shows 2');
+select pg_temp.age_follow(pg_temp.person('P'), pg_temp.person('Q12'), interval '7 days');
+select is(pg_temp.plp(95), '0/5',
+  'KNOWN LIMIT 4: the follow turns 7 days old: the row goes from 2 to 5. P learns that the new friend Q12 saved it');
+
+-- 19f. KNOWN LIMIT 5 (A10): accounts P controls, with activity of their own, fill the pool; see part 18, KNOWN LIMIT 2.
+-- Nothing more is closed here: the open risk needs a per-friend permission to be counted (Nilay's decision).
 
 select * from finish();
 rollback;

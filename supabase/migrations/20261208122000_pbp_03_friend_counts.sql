@@ -18,25 +18,36 @@
 --     (and with the follow age below, which can_see does not have, so it is repeated here):
 --       going  -> the friend's `plans` setting allows the viewer
 --       saved  -> the friend's `visits` setting allows the viewer (docs/product/21, open point 2: there is
---                 no sharing setting for saves, so the visits setting is the nearest one)
---     'everyone' allows; 'friends' needs the two to follow each other; 'only_me' and any value we do not
---     know do not. No profile row means the default, 'friends'.
+--                 no sharing setting for saves, so the visits setting is the nearest one), AND the two
+--                 follow each other, both follows 7 days old or more, even under 'everyone'
+--     For going: 'everyone' allows; 'friends' needs the two to follow each other; 'only_me' and any value
+--     we do not know do not. For saved: 'everyone' and 'friends' both need the mutual follow; 'only_me'
+--     and unknown values do not. No profile row means the default, 'friends'.
 --   * One friend counts once per item, however many plans or saves they have.
 --
--- Hardening (review pbp36 round 1, finding 1). A viewer who sees "friends who saved this" can try to work out
+-- Hardening (review pbp36 rounds 1 and 2). A viewer who sees "friends who saved this" can try to work out
 -- WHO: unfollow or block one friend and ask again, or follow only one real friend and some accounts of
--- their own. Four rules make that hard. They make it hard, not impossible: see "Known limits" at the end.
+-- their own. Six rules make that hard. They make it hard, not impossible: see "Known limits" at the end.
 --   1. Pool floor. No `going` number unless the viewer has at least 5 countable friends who share `plans`
---      with them; no `saved` number unless at least 5 who share `visits`. A countable friend is followed,
---      an active member, not blocked, and followed for at least 7 days (rule 3). Each side on its own.
+--      with them and have a Plan of their own they are in (state in, approved); no `saved` number unless
+--      at least 5 who share `visits` (mutual follow, rule 5) and have at least one item save of their own
+--      (collection_id null). A countable friend is followed, an active member, not blocked, and followed
+--      for at least 7 days (rule 3). Friends with no activity on a side do not pad that side's pool.
+--      Each side on its own.
 --   2. Bands, never exact numbers. A real count under 2 gives 0, 2 to 4 gives 2, 5 or more gives 5. The type
 --      stays integer. A 2 means "at least 2" and a 5 means "at least 5". The exact number never leaves.
+--      The top band (5) shows only when that side's pool is 10 or more; with a pool of 5 to 9 the side is
+--      capped at 2, so a pool of exactly 5 can never be named by a `5` (round 2, major 1).
 --   3. Follow age. A follow counts, for the pool and for the counts, only when `follows.created_at` is at
 --      least 7 days old. With the `friends` setting the follow back must be that old too. So a new account
 --      or a new follow cannot be used at once to split a count.
 --   4. Narrow window. `as_of` is not trusted: it may differ from now() by 15 minutes at most. Anything
 --      further out is read as now(), so a past evening, a far-future day or -infinity cannot bring back
 --      finished nights or split a group. A null `as_of` is still refused.
+--   5. Saved needs a mutual follow. A friend counts for `saved`, and into the saved pool, only when both
+--      follows are 7 days old or more, whatever the `visits` setting says ('only_me' and unknown values
+--      still refuse). A stranger on `everyone` who never follows back is not recovered (round 2, major 3).
+--   6. Own activity. See rule 1: a friend with nothing on a side does not make up that side's pool.
 -- A row comes back only when at least one side is above 0.
 --
 -- Going: a friend who is "in" (and approved) on a Plan whose decision is the item. The decision is the one
@@ -66,6 +77,7 @@ declare
   band_low constant integer := 2;          -- a real count of 2 to 4 shows as 2 ("at least 2")
   band_high constant integer := 5;         -- a real count of 5 or more shows as 5 ("at least 5")
   pool_min constant integer := 5;          -- countable friends who share, before any number shows
+  top_pool_min constant integer := 10;     -- the top band (5) shows only from a pool of 10; else capped at 2
   follow_age constant interval := interval '7 days';
   slack constant interval := interval '15 minutes';
   at_ timestamptz;
@@ -106,12 +118,20 @@ begin
          or (a.kind = 'event' and exists (select 1 from public.events e where e.id = a.id and e.listing_status = 'live')))
   ),
   -- The people the viewer follows who may be counted, and what each lets the viewer see.
+  -- sees_visits (the saved side) needs the follow back, 7 days old, even under `everyone`: a stranger who
+  -- never follows back is never counted as saved. has_going / has_saved: the friend has activity of their
+  -- own on that side; only such a friend can make up a pool.
   friends as (
     select f.followed_id as fid,
            case coalesce(pr.privacy ->> 'plans', 'friends')
                 when 'everyone' then true when 'friends' then coalesce(bk.ok, false) else false end as sees_plans,
            case coalesce(pr.privacy ->> 'visits', 'friends')
-                when 'everyone' then true when 'friends' then coalesce(bk.ok, false) else false end as sees_visits
+                when 'everyone' then coalesce(bk.ok, false) when 'friends' then coalesce(bk.ok, false) else false end as sees_visits,
+           exists (select 1 from public.plan_members pm
+                    where pm.user_id = f.followed_id and pm.state = 'in' and pm.join_approved) as has_going,
+           exists (select 1 from public.saves s
+                    where s.user_id = f.followed_id and s.collection_id is null
+                      and num_nonnulls(s.place_id, s.event_id) = 1) as has_saved
       from public.follows f
       join public.users u on u.id = f.followed_id
       left join public.user_profiles pr on pr.user_id = f.followed_id
@@ -125,8 +145,8 @@ begin
   ),
   -- How many countable friends share each setting with the viewer: the pool floor, for each side on its own.
   pool as (
-    select (count(*) filter (where fr.sees_plans))::integer as plans_n,
-           (count(*) filter (where fr.sees_visits))::integer as visits_n
+    select (count(*) filter (where fr.sees_plans and fr.has_going))::integer as plans_n,
+           (count(*) filter (where fr.sees_visits and fr.has_saved))::integer as visits_n
       from friends fr
   ),
   going_rows as (
@@ -163,15 +183,16 @@ begin
   ),
   going_n as (select g.kind, g.id, count(*)::integer as n from going_rows g group by g.kind, g.id),
   saved_n as (select v.kind, v.id, count(*)::integer as n from saved_rows v group by v.kind, v.id),
-  -- Bands: under the pool floor nothing shows; otherwise 0 (under 2), 2 (2 to 4) or 5 (5 or more).
+  -- Bands: under the pool floor nothing shows; otherwise 0 (under 2), 2 (2 to 4) or 5 (5 or more). The
+  -- top band shows only when that side's pool is 10 or more; a smaller pool is capped at 2. Each side alone.
   shown as (
     select w.kind, w.id,
            case when po.plans_n < pool_min then 0
-                when coalesce(g.n, 0) >= band_high then band_high
+                when coalesce(g.n, 0) >= band_high and po.plans_n >= top_pool_min then band_high
                 when coalesce(g.n, 0) >= band_low then band_low
                 else 0 end as going_b,
            case when po.visits_n < pool_min then 0
-                when coalesce(v.n, 0) >= band_high then band_high
+                when coalesce(v.n, 0) >= band_high and po.visits_n >= top_pool_min then band_high
                 when coalesce(v.n, 0) >= band_low then band_low
                 else 0 end as saved_b
       from wanted w
@@ -185,20 +206,27 @@ begin
    order by s.kind, s.id;
 end $$;
 
--- Known limits (written down on purpose; never read this function as "the friend cannot be found"):
---   * A viewer who has 6 or more sharing friends, one of them A, and an item with exactly 2 real savers can
---     unfollow A (or block A) and ask again. If the row disappears, A is one of the two. The pool stays at 5
---     or more, so the floor does not stop it. It costs the viewer that friendship (a new follow only counts
---     after 7 days).
---   * A viewer who runs 5 or more accounts of their own, each followed for 7 days and each sharing with
---     everyone, can save one item with one account: if the row then shows 2 and no other friend of the viewer
---     could have saved it, the one real friend did. Bands and the pool floor do not stop this.
+-- Known limits (written down on purpose; never read this function as "the friend cannot be found").
+-- Review round 2, major 2 is NOT fixed. It cannot be closed inside the current rules.
+--   * Six or more sharing friends. A viewer with 6 or more friends who share and have activity, one of them
+--     A, and an item with exactly 2 real savers (or 2 going) can unfollow A, block A, sit at the edge of a
+--     band (4 to 5 real savers when the pool is 10 or more), or wait for a new friend to cross 7 days, and
+--     ask again. If the row changes, A was one of them. (attacks A3 to A7). The pool stays at 5 or more, so
+--     the floor does not stop it. Unfollowing costs the viewer that friendship (a new follow counts after
+--     7 days).
+--   * Accounts the viewer controls. A viewer who runs accounts of their own, each with activity, each
+--     followed (and following back) for 7 days or more, can fill the pool and then follow one real friend:
+--     a row that shows 2 for an item that an own account saved tells the viewer that the real friend saved
+--     it too (A10). Mutual follows of 7 days, own activity, bands and the pool floor make this slow and
+--     small, not impossible. A stranger who never follows back is no longer recovered (A11 is closed).
 --   * Inside the 15 minute window an `as_of` is used as given, so a night that ended a few minutes ago can
 --     still show. It names no one.
---   The tests in sql-tests/pbp36_001 run each of these and keep them as "known limit" cases.
---   The honest answer to both is the product rule: a friend who shares `plans` or `visits` with someone
---   accepts that this person can sometimes tell it was them. Closing it would take a per-friend consent
---   for counts (docs/product/20 line 311), which is Nilay's call.
+--   The tests in sql-tests/pbp36_001 run each of these and keep them as "KNOWN LIMIT" cases.
+--   "A friend who shares accepts that this person can sometimes tell it was them" is a PROPOSAL, waiting
+--   for Nilay's decision. It is not a rule of the product yet. Closing the risk needs a per-friend
+--   permission to be counted (docs/product/20 line 311), with wording that says friends may sometimes tell
+--   it was you. That decision is not made. No table, snapshot or consent setting is added here.
+
 
 -- Rights: the service key only. Nothing the app roles hold can call it, because it answers for any viewer.
 revoke execute on function ranking.friend_counts(uuid, jsonb, timestamptz) from public, anon, authenticated, service_role;

@@ -8,6 +8,7 @@ import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
+import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
 import { guestRoutes } from "./guests";
@@ -161,7 +162,10 @@ export const routes = {
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,
     response: Pn.PlanResponse, status: 200, summary: "A Plan you are in." }),
-  updatePlan: r({ method: "PATCH", path: "/plans/:planId", access: "user", limit: "write", params: PlanParams,
+  repeatDraft: r({ method: "GET", path: "/plans/:planId/repeat", access: "user", limit: "read", params: PlanParams,
+    response: Pn.RepeatDraft, status: 200,
+    summary: "\"Same as last time\": what the create screen is filled with from a Plan that is over (members only)." }),
+  updatePlan: r({ method: "PATCH", path: "/plans/:planId",access: "user", limit: "write", params: PlanParams,
     body: Pn.UpdatePlanBody, response: Pn.PlanResponse, status: 200, summary: "Change a Plan (organiser)." }),
   confirmWindow: r({ method: "POST", path: "/plans/:planId/window", access: "user", limit: "write", params: PlanParams,
     body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
@@ -269,6 +273,20 @@ export const routes = {
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+
+  // Trending now -----------------------------------------------------------------------------------
+  getTrending: r({ method: "GET", path: "/trending", access: "public", limit: "read", query: T.TrendingQuery,
+    response: T.TrendingResponse, status: 200,
+    summary: "Trending now in a city: published events or places, best first. Empty until something real trends." }),
+  staffTrendingQueue: r({ method: "GET", path: "/staff/trending", access: "staff", staffRoles: ["curator", "ops", "founder"],
+    limit: "staff", query: T.TrendingQueueQuery, response: T.TrendingQueueResponse, status: 200,
+    summary: "The Trending queue: new and rising items with their reasons." }),
+  staffTrendingDecide: r({ method: "POST", path: "/staff/trending/:entryId/decision", access: "staff", staffRoles: ["curator", "ops", "founder"],
+    limit: "staff", params: T.TrendingDecideParams, body: T.TrendingDecideBody, response: T.TrendingDecideResponse, status: 200,
+    summary: "Publish, reject or take down a Trending item (logged)." }),
+  staffTrendingRefresh: r({ method: "POST", path: "/staff/trending/refresh", access: "staff", staffRoles: ["ops", "founder"],
+    limit: "staff", response: T.TrendingRunResponse, status: 200,
+    summary: "Run this hour's Trending job now (safe to repeat)." }),
 
   // Approvals --------------------------------------------------------------------------------------
   createApproval: r({ method: "POST", path: "/approvals", access: "user", limit: "approval",

@@ -1,7 +1,12 @@
 import type { Deps } from "../deps";
 import { partyJobHandlers } from "../modules/parties/jobs";
+import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
+<<<<<<< HEAD
 import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
+=======
+import { weeklyPrompt } from "../modules/plans/repeat";
+>>>>>>> origin/main
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -49,6 +54,13 @@ export const jobHandlers: Record<string, JobHandler> = {
 
   /** After a vote or a "can't make it": lock if everyone in has voted on every pitch. */
   "plan.check_lock": (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "vote" })),
+
+  /**
+   * K23: 18:00 the day before a Crew's usual day. The timer's target is the Crew (the sweep names it
+   * `planId` in the payload), and the version it carries is the usual day it was set for.
+   */
+  "crew.weekly_prompt": (deps, job) =>
+    deps.db.service(null, (tx) => weeklyPrompt(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
 
   /** Nightly: every retention rule in plan/02, account deletions that are due, then the file queue. */
   "system.retention_sweep": async (deps) => {
@@ -115,6 +127,8 @@ export const jobHandlers: Record<string, JobHandler> = {
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
   ...submissionJobHandlers,
+  // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
+  ...trendingJobHandlers,
 };
 
 /**
@@ -125,7 +139,11 @@ export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
   plan_nudge: "plan.nudge",
   plan_lock_confirm: "plan.lock_confirm",
+<<<<<<< HEAD
   plan_rsvp_by: "plan.rsvp_by",
   walkin_offer: "plan.walkin_offer",
   plan_expire: "plan.expire",
+=======
+  weekly_prompt: "crew.weekly_prompt",
+>>>>>>> origin/main
 };

@@ -9,7 +9,7 @@ Reviewer: opus, effort high. A fresh session that did not write this code and di
 ## Findings
 
 1. [major] apps/mobile/src/features/suggest/afterSave/AfterSaveHost.tsx:37 On the web app, round 1's major 3 is only half fixed, and the 8-second rule is broken for everyone. `apps/mobile` is also the web build (`build:web`), and react-native-web 0.21 does two things here. First, `isScreenReaderEnabled()` always resolves `true` (`react-native-web/dist/exports/AccessibilityInfo/index.js:13-16`; the fix's own test says so at `afterSaveWired.test.tsx:73`). So every web user with the tray switched on gets a 30-second tray, never 8 seconds. Second, `announceForAccessibility` is an empty function there (same file, line 79), and the tray (`AfterSaveTray.tsx:31`) has `role="region"` but no `aria-live`. So a web screen reader user is still never told the tray opened. Case: Chrome with NVDA, tray on, save a place. The tray opens and stays 30 s, and nothing is spoken. Without a reader, the tray also stays 30 s. Fix: on `Platform.OS === "web"`, do not trust `isScreenReaderEnabled`. Keep the 8 s, but pause the timer while the tray has keyboard focus or the pointer is over it (WCAG 2.2.1). Give the tray a polite live region (for example a visually hidden `role="status"` / `aria-live="polite"` line with `WORDS.announce(...)`), as the kit's Toast does. Add a test with `Platform.OS` set to web. Note: the kit's own Toast (`packages/ui-native/src/v2/controls.tsx:364,370`) has the same 30-seconds-for-everyone fault on web. That is outside this row, so it is not counted here. It should go on the kit's list.
-2. [minor] apps/mobile/src/features/suggest/afterSave/controller.ts:163 `unsaved()` acts only while the toast is still up. Case: tray on, a slow ideas source (the real `GET /explore` port, not the fixture). The person saves X, the toast ends, the ideas are still on their way, and the person then turns X's heart off. `unsaved` returns at once (no toast), `run` is not moved on, and when the ideas arrive the tray "More like X" opens for a place they just unsaved. The same applies if the tray is already open. Fix: remember the target of the current run. In `unsaved`, if it matches, move `run` on and clear `ready`, whether or not the toast is up. Optionally close an open tray for that target. Add a controller test (save, `toastEnded`, `unsaved`, then let the ideas resolve: no tray).
+2. [minor] apps/mobile/src/features/suggest/afterSave/controller.ts:163 `unsaved()` acts only while the toast is still up. Case: tray on, a slow ideas source (the real `GET /explore` port, not the fixture). The person saves X, the toast ends, the ideas are still on their way, and the person then turns X's heart off. `unsaved` returns at once (no toast), `run` is not moved on, and when the ideas arrive the tray "More like X" opens for a place they just unsaved. The same applies if the tray is already open. Fix: remember the target of the current run. In `unsaved`, if it matches, move `run` on and clear `ready`, whether or not the toast is up. Optionally close an open tray for that target. Add a controller test (save, `toastEnded`, `unsaved`, then let the ideas resolve: no tray). Shown here by a throwaway probe test (not committed): a port that answers late, `saved` → `toastEnded` → `unsaved` → answer, and the tray opened with `name: "X"`.
 3. [minor] apps/mobile/src/features/suggest/afterSave/AfterSaveHost.tsx:38 Turning a screen reader on while the tray is open does not lengthen it. `setReader` only changes the flag, and the timer set in `openTray` (`controller.ts:194`) keeps its 8 s. Rare, but it is the moment a person may most need the time. Fix: in `setReader(true)`, if a tray is open, restart its timer with what is left of `TRAY_READER_MS`.
 
 ## Round 1 majors
@@ -49,7 +49,20 @@ Reviewer: opus, effort high. A fresh session that did not write this code and di
 
 ## Tests
 
-(Filled in after the targeted run.)
+Run here on c69e3a4, in a detached worktree. Steps: `pnpm install --frozen-lockfile --config.strict-dep-builds=false`, then build `analytics`, `fixtures`, `geo` and `huddle-engine` (`pnpm --filter ... run build`, all `Done`). Each step ran under `timeout 900`. Total time was well under 15 minutes.
 
-Tests: pending
+- In `apps/mobile`: `pnpm exec vitest run src/features/suggest src/features/explore/__tests__/afterSaveWired.test.tsx src/shell/__tests__/afterSaveMount.test.tsx`
+  ```
+   Test Files  5 passed (5)
+        Tests  46 passed (46)
+  ```
+  This covers round 1 major 1 (`afterSaveMount.test.tsx`, `afterSaveWired.test.tsx`), major 2 (the three Undo and heart-off cases in `afterSaveWired.test.tsx`), major 3 (`reader.test.tsx`), and the older `controller.test.ts` and `screen.test.tsx` (default off, 10 minutes, off switch).
+- `pnpm typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): pass, no errors.
+- `pnpm lint` (`eslint .`): pass, no output.
+- Not run:
+  - The full apps/mobile suite (the brief says not to).
+  - The web build in a browser with a real screen reader. Finding 1 rests on reading react-native-web's source and the fix's own test comment.
+  - No test here needs a database. No GitHub Actions.
+
+Tests: pass
 Verdict: fix needed

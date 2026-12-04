@@ -10,17 +10,12 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#F5F6F8",
     "ios": {
-<<<<<<< HEAD
-      "bundleIdentifier": "app.tonightly.dev",
+      "bundleIdentifier": "com.jengalabs.plansy",
       "supportsTablet": true,
       "icon": {
         "light": "./assets/icon.png",
         "dark": "./assets/icon-dark.png"
       }
-=======
-      "bundleIdentifier": "com.jengalabs.plansy",
-      "supportsTablet": true
->>>>>>> origin/main
     },
     "android": {
       "package": "com.jengalabs.plansy",
@@ -31,12 +26,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "adaptiveIcon": {
-<<<<<<< HEAD
-        "foregroundImage": "./assets/adaptive-icon-foreground.png",
-        "backgroundImage": "./assets/adaptive-icon-background.png",
-=======
         "foregroundImage": "./assets/adaptive-icon.png",
->>>>>>> origin/main
         "backgroundColor": "#2457F5"
       }
     },
@@ -51,11 +41,7 @@
       [
         "expo-splash-screen",
         {
-<<<<<<< HEAD
-          "backgroundColor": "#F5F6F8",
-=======
           "backgroundColor": "#2457F5",
->>>>>>> origin/main
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
           "dark": {

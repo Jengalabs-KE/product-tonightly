@@ -25,25 +25,32 @@ function pngBytes(b: Buffer) {
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 
-type AppJson = { expo: { backgroundColor: string; icon: string; ios: { icon: { light: string; dark: string } }; android: { adaptiveIcon: Record<string, string> }; web: { favicon: string }; plugins: Array<string | [string, Record<string, unknown>]> } };
+type AppJson = { expo: { backgroundColor: string; icon: string; ios: { bundleIdentifier: string; icon: { light: string; dark: string } }; android: { adaptiveIcon: Record<string, string> }; web: { favicon: string }; plugins: Array<string | [string, Record<string, unknown>]> } };
 const app = JSON.parse(readFileSync(join(MOBILE, "app.json"), "utf8")) as AppJson;
 const splash = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === "expo-splash-screen") as [string, { backgroundColor: string; image: string; imageWidth: number; dark: { backgroundColor: string; image: string } }];
 
 describe("app.json: icon, splash and adaptive icon", () => {
-  it("splash is paper in light and night in dark, with the mark at 120", () => {
-    expect(splash[1].backgroundColor).toBe("#F5F6F8");
+  it("splash is Cobalt in light and night in dark, with the mark at 120", () => {
+    expect(splash[1].backgroundColor).toBe("#2457F5");
+    expect(splash[1].image).toBe("./assets/splash-icon.png");
     expect(splash[1].dark.backgroundColor).toBe("#17181C");
     expect(splash[1].imageWidth).toBe(120);
     expect(app.expo.backgroundColor).toBe("#F5F6F8");
   });
-  it("has an iOS light and dark icon and the Android adaptive layers", () => {
+  it("has the B36 icon, an iOS light and dark icon, the Android adaptive icon and the favicon", () => {
+    expect(app.expo.icon).toBe("./assets/icon.png");
     expect(app.expo.ios.icon).toEqual({ light: "./assets/icon.png", dark: "./assets/icon-dark.png" });
-    expect(app.expo.android.adaptiveIcon.foregroundImage).toBe("./assets/adaptive-icon-foreground.png");
-    expect(app.expo.android.adaptiveIcon.backgroundImage).toBe("./assets/adaptive-icon-background.png");
+    expect(app.expo.android.adaptiveIcon).toEqual({ foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#2457F5" });
+    expect(app.expo.web.favicon).toBe("./assets/favicon.png");
+  });
+  it("app.json has no conflict markers and the permanent app ID", () => {
+    const raw = readFileSync(join(MOBILE, "app.json"), "utf8");
+    expect(raw).not.toMatch(/^(<<<<<<<|=======|>>>>>>>)/m);
+    expect(app.expo.ios.bundleIdentifier).toBe("com.jengalabs.plansy");
   });
   it("every asset path app.json names exists", () => {
     const paths = JSON.stringify(app).match(/\.\/assets\/[A-Za-z0-9_.-]+/g) ?? [];
-    expect(paths.length).toBeGreaterThanOrEqual(8);
+    expect(paths.length).toBeGreaterThanOrEqual(7);
     for (const p of new Set(paths)) expect(existsSync(join(MOBILE, p)), p).toBe(true);
   });
 });
@@ -57,8 +64,9 @@ describe("rendered PNGs", () => {
     }
   });
   it("adaptive foreground, splash and favicon are rendered, square and carry alpha", () => {
+    expect(png(A("adaptive-icon.png"))).toEqual({ width: 1024, height: 1024, colorType: 6 });
     expect(png(A("adaptive-icon-foreground.png"))).toEqual({ width: 1024, height: 1024, colorType: 6 });
-    expect(png(A("splash-icon.png"))).toMatchObject({ width: 480, height: 480, colorType: 6 });
+    expect(png(A("splash-icon.png"))).toMatchObject({ width: 512, height: 512, colorType: 6 });
     expect(png(A("splash-icon-dark.png"))).toMatchObject({ width: 480, height: 480, colorType: 6 });
     expect(png(A("favicon.png"))).toMatchObject({ width: 48, height: 48 });
   });

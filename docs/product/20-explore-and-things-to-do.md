@@ -6,7 +6,7 @@ Written 3 Dec 2026 for tracker row `pex02`. A spec only: no code.
 
 **Decisions this spec assumes.**
 - D5 (a): Explore gets the Ask Tilly bar, the time switch (Now, Today, Tonight, Weekend, pick a day) and the kinds. Today keeps the feed (decision 42).
-- D6 (a): things to do are a new kind of item beside places and events, for Nairobi now: about 120 by hand plus open map data.
+- D6 (a): things to do are a new kind of item beside places and events, for Nairobi now: about 71 by hand, about 40 of them at night, each with a real source page and no day trips (Nilay, 4 Dec 2026), plus open map data.
 - D7 (a): one personalisation switch, clearer words, checked by the advocate. `pex32` can be built and tested before the words are approved; it goes live only after.
 
 **Each plan rule, and where this spec keeps it.** The rules are the plan's section 0, its personalisation section (3h) and its Tilly section (3j).
@@ -48,7 +48,13 @@ A thing to do is **something a place offers on most days**, not a dated event. A
 The test is simple:
 - It has a fixed date and start time ("Pottery night, Friday 12 Dec, 19:00"): it is an **event** (`09`).
 - You can do it on most days within opening hours, with or without booking ("Pottery class, Tuesday to Sunday, book a slot"): it is a **thing to do**.
-- It is somewhere you go to eat or drink, with no activity beyond that: it is a **place**.
+- It is somewhere you go only to eat, such as a restaurant or café: it is a **place**.
+- It is a bar, rooftop bar, lounge or club (Nilay's answer, 4 Dec 2026: "Yes, add bars and clubs"): the venue is a **thing to do**, of kind `Bars and clubs`. It is the venue as a standing night out, with its regular hours. A club night with a fixed date ("Amapiano night, Saturday 12 Dec, 22:00") stays an **event**.
+
+**One bar, one card.** Bars and clubs are already `places` (built categories `drinks-bars`, `drinks-rooftops`, `nightlife-clubs`). The place row stays. A place with a live `Bars and clubs` thing to do is shown only as that thing to do in Explore, so "Sky Deck" is one card and the mix rule counts it once. The place page, booking and reviews stay on the place; the thing to do links to it. A bar with no live thing to do shows as a place, as before. How the filters treat bars:
+- `kinds: [place]` returns a bar that has no live `Bars and clubs` thing to do. It leaves out only bars that have a live one. To get every bar and club, ask for `kinds: [activity, place]` or all kinds.
+- `categories`: the place categories `drinks-bars`, `drinks-rooftops` and `nightlife-clubs` (and the Explore name `rooftop_bar`, which means `drinks-rooftops`) match a bar once. A bar with a live `Bars and clubs` thing to do matches as the thing to do. A bar with no live thing to do matches as the place. The thing to do carries its place's category, so `rooftop_bar` or `drinks-rooftops` narrows to rooftop bars and does not return every bar and club. A thing to do with no place row carries the category set on the thing to do itself. If it has none, a bar category does not match it.
+- All kinds returns the bar once: as the thing to do when one is live, else as the place.
 
 One place can offer several things to do. Karura Forest offers a walk, a cycle and a waterfall picnic. A thing to do can also have no place row, only an area or a point (a hike that starts at a gate).
 
@@ -56,7 +62,7 @@ One place can offer several things to do. Karura Forest offers a walk, a cycle a
 
 | | Place | Event | Thing to do (new) |
 | --- | --- | --- | --- |
-| Example | A rooftop bar | A Saturday club night | Karura Forest walk |
+| Example | A restaurant | A Saturday club night | Karura Forest walk; a rooftop bar as a standing night out |
 | Time | Opening hours | Start and end | Its own hours, or its place's |
 | Day parts from | Hours and type | Start and end | Curated, else its hours |
 | Table | `places` (built) | `events` (built) | `activities` (new, `pex20`) |
@@ -69,13 +75,13 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Field | Example | Rule |
 | --- | --- | --- |
 | Title | "Karura Forest walk" | Our own words. Never copied from a source |
-| Kind | Outdoors | One of the ten kinds below |
+| Kind | Outdoors | One of the eleven kinds below |
 | Place | Karura Forest | Linked to a place where there is one |
-| Area and point | Gigiri; a map point | Always set, from the place or by hand |
+| Area and point | Gigiri; a map point | Always set, from the place or by hand. The point comes from the cited source page or from free open map data (OpenStreetMap, Overture). No paid geocoder |
 | Day parts | Morning, afternoon | Curated; else worked out from the open rule (part 2) |
 | How long | About 2 hours | Lowest and highest, in minutes |
 | Best at | Sunset | Optional: `sunrise`, `sunset`, or none |
-| Price band | Under KES 1,000 a head | Lowest and highest price a head, in the city's currency; "Free" when both are 0 |
+| Price band | Under KES 1,000 a head | Lowest and highest price a head, in the city's currency. "Free" (both 0) is set only when the source page says the thing is free. When the page says nothing, the price is "not stated", never free. This is the default until Nilay decides what proves free |
 | Booking | Walk in, or a booking link | `walk_in`, `link`, `call`, `partner`; the link when there is one |
 | Indoor or outdoor | Outdoor | `indoor`, `outdoor`, `both` |
 | Weather matters | Yes | True when rain spoils it |
@@ -86,7 +92,7 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Sources, check time, confidence | KFS fee page, checked 1 Dec, 0.9 | As for every item. A card with no source is never shown |
 | State | Live | `live`, `hidden`, `removed`, as places |
 
-### The ten kinds
+### The eleven kinds
 
 | Kind | Examples |
 | --- | --- |
@@ -100,6 +106,9 @@ One shape for every thing to do. Every field keeps its own source, as places do.
 | Family and kids | Play parks, kids' activity centres |
 | Shows and screens | Cinemas and theatres as places (no showtimes yet: no free lawful feed for Kenya) |
 | Views and sundowners | Rooftops at sunset, viewpoints |
+| Bars and clubs | Bars, rooftop bars, lounges and clubs, as standing venues with regular hours. No dated nights: those are events |
+
+A rooftop bar whose own page sells the view and the sunset may be `Views and sundowners` instead. A restaurant is never a thing to do.
 
 These map onto the Family, Culture and Wellness groups planned for V1 (`03`). Kinds live in `categories`, so a new kind needs no release.
 
@@ -107,7 +116,7 @@ These map onto the Family, Culture and Wellness groups planned for V1 (`03`). Ki
 
 | Source | What it gives | Row |
 | --- | --- | --- |
-| Our own list of the top 120 Nairobi things to do | Every field above. A look-up session reads operators' own websites for facts only; a person spot-checks each one | `pex05` |
+| Our own list of about 71 Nairobi things to do, about 40 of them at night (bars and clubs included), each with a real source page; no day trips | Every field above. A look-up session reads operators' own websites for facts only; a person spot-checks each one | `pex05` |
 | OpenStreetMap tags (tourism, leisure, sport, cinema, theatre, nightclub, marketplace) | The long list, with hours where mapped | `pex21` |
 | Overture categories | A second list | `pex21` |
 | Wikidata and Wikivoyage | What well-known sights are | `pex23` |
@@ -155,7 +164,7 @@ Rules:
 | --- | --- | --- |
 | Now | Open or on now, or starting within 2 hours, and reachable (an estimated 45 minutes of travel at most, when there is a starting point) | Time fit, travel |
 | Today | From now to 17:00: day things | Day-part fit, weather, travel |
-| Tonight | 17:00 to 05:00 | Events first (nothing is left out for its score), then places, then things to do |
+| Tonight | 17:00 to 05:00 | Events first (nothing is left out for its score), then places and things to do together by score (not a strict order, so a bar or club can lead a restaurant) |
 | A picked day | That city day, split into day (05:00 to 17:00) and night (17:00 to 05:00 the next morning) | As Today and Tonight |
 | This weekend | Friday 17:00 to Monday 05:00, the end of Sunday's city day; a public holiday beside it joins | A mix across kinds and areas |
 
@@ -660,7 +669,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** "what's on now near me"
 - **Request:** `window: now`, `where: near_me`, all kinds, `for: me`.
 - **Tools:** `find_things`; `check_fresh` on the event.
-- **Reply:** "Three things on or open near you right now." Cards: an Afrobeats night at "Club Ngoma" (event); "Sky Deck" rooftop bar (place); karaoke at "Mic Room" (thing to do).
+- **Reply:** "Three things on or open near you right now." Cards: an Afrobeats night at "Club Ngoma" (event); "Sky Deck" rooftop bar (thing to do, `Bars and clubs`); karaoke at "Mic Room" (thing to do).
 - **Reasons:**
   - Afrobeats night: "Starts in 50 minutes" · "2 friends are going". In the sheet also: "Checked 1 hour ago on the ticket page".
   - "Sky Deck": "Open till 02:00" · "9 minutes from you".
@@ -672,7 +681,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **Words:** "tonight in westlands, 4 of us, under 2k"
 - **Request:** `window: tonight`, `where: { areas: [westlands] }`, all kinds, `filters: { groupSize: 4, pricePerHeadMax: 2000 }`, `for: me`.
 - **Tools:** `find_things`; `check_fresh` on the top 4.
-- **Reply:** "Tonight in Westlands for 4, under KES 2,000 a head. Events first." Cards in order: a comedy night (event, 20:00); a live band night (event, 21:30); "Mama Grill" (place); bowling at "Strike Lanes" (thing to do). The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00".
+- **Reply:** "Tonight in Westlands for 4, under KES 2,000 a head. Events first, then the rest by score." Cards in order: a comedy night (event, 20:00); a live band night (event, 21:30); bowling at "Strike Lanes" (thing to do); "Mama Grill" (place). Places and things to do are ranked together, so bowling can lead a restaurant. The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00".
 - **Reasons:**
   - Comedy night: "Starts at 20:00" · "Under your KES 2,000 a head".
   - Live band night: "Starts at 21:30" · "Under your KES 2,000 a head". In the sheet also: "Selling fast · Mookh" (the buzz label, last in the order).
@@ -724,7 +733,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 
 - **Who and when:** a member who withdrew personalisation on 1 Dec, location on, Friday 4 Dec, 19:30. They had saved 5 rooftop bars.
 - **Words:** "rooftop bars tonight"
-- **Request:** `window: tonight`, `kinds: [place]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
+- **Request:** `window: tonight`, `kinds: [activity, place]`, `categories: [rooftop_bar]`, `where: near_me`, `for: me`.
 - **Tools:** `find_things`.
 - **Reply:** `personalised: false`. The order is the non-personal one. Cards: "Sky Deck"; "Level 9"; "Cloud Lounge".
 - **Reasons:**

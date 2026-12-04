@@ -5,6 +5,7 @@ from __future__ import annotations
 from .base import AdapterContext, BaseAdapter, CollectResult
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
+from .partner import PartnerAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
 from .social_fbtt import FbPageConnectedAdapter, TikTokConnectedAdapter
 from .social_ig import IgBusinessDiscoveryAdapter, IgConnectedAdapter
@@ -20,6 +21,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "vendor": VendorAdapter,
     "poster": PosterAdapter,
     "submissions": SubmissionsAdapter,
+    "partner": PartnerAdapter,  # a partner's own feed (JSON, CSV or iCal) described by a settings file; trust 1.0
     "ticketing": TicketingAdapter,  # per-site rules for Ticketsasa, Mookh, Quicket
     "whatsapp_posters": WhatsAppPostersAdapter,  # queued by the live writer
     "ig_business_discovery": IgBusinessDiscoveryAdapter,  # official Meta API, off until the app is approved
@@ -30,7 +32,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
-    "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
+    "PartnerAdapter", "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
     "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "FbPageConnectedAdapter", "TikTokConnectedAdapter",
     "REGISTRY",
 ]

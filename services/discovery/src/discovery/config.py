@@ -42,10 +42,13 @@ class Rules:
 
 @dataclass
 class LocalReaderConfig:
-    """`[reader.local]` in the city file: the reader for pages with no markup, on a small open model
-    served on our own server (decision PX-D3 b). It costs nothing and is off unless `endpoint` is set.
+    """`[reader.local]`: the reader for pages with no markup, on a small open model served on our own
+    server (decision PX-D3 b). It costs nothing. It is read from the city file, or, when the city file
+    has no `[reader]` table, from `config/reader.toml`. It is off unless `endpoint` is set; `enabled`
+    set to anything but true switches it off (and `config/reader.toml` must say `enabled = true`).
 
         [reader.local]
+        enabled = true
         endpoint = "http://127.0.0.1:8080/v1/chat/completions"   # this machine, or a host in own_hosts
         model = "the-model-name"
         nightly_page_cap = 20          # pages a night, counted across ticks
@@ -62,10 +65,10 @@ class LocalReaderConfig:
 
 
 def local_reader_from(reader: Any) -> LocalReaderConfig:
-    """The `[reader]` table of a city file as settings. No table, or one that is not a table: the reader is
-    off. A cap or time limit that is not a number becomes 0, which also leaves the reader off."""
+    """A `[reader]` table as settings. No table, one that is not a table, or `enabled` set to anything but
+    true: the reader is off. A cap or time limit that is not a number becomes 0, which also leaves it off."""
     t = reader.get("local") if isinstance(reader, dict) else None
-    if not isinstance(t, dict):
+    if not isinstance(t, dict) or t.get("enabled", True) is not True:
         return LocalReaderConfig()
 
     def number(key: str, default: float) -> float:
@@ -141,6 +144,17 @@ class CityConfig:
         return [s for s in enabled if s.adapter == name or s.id == name]
 
 
+def shared_reader(config_dir: Path) -> dict[str, Any] | None:
+    """The `[reader]` table of `config/reader.toml`, the setting every city shares. Because it can switch
+    the reader on for all of them, it counts only when it says `enabled = true` in so many words."""
+    path = config_dir / "reader.toml"
+    if not path.exists():
+        return None
+    reader = tomllib.loads(path.read_text()).get("reader")
+    local = reader.get("local") if isinstance(reader, dict) else None
+    return reader if isinstance(local, dict) and local.get("enabled") is True else None
+
+
 def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
     path = (config_dir or CONFIG_DIR) / "cities" / f"{city}.toml"
     if not path.exists():
@@ -179,5 +193,5 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         schedule=dict(data.get("schedule", {})),
         zero_spend=bool((data.get("spend") or {}).get("zero_spend", True)),
         browser_allow=[str(h).lower() for h in (data.get("render") or {}).get("browser_allow", [])],
-        local_reader=local_reader_from(data.get("reader")),
+        local_reader=local_reader_from(data["reader"] if "reader" in data else shared_reader(config_dir or CONFIG_DIR)),
     )

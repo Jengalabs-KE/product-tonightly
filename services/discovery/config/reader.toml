@@ -1,0 +1,16 @@
+# The reader for pages with no markup, on a small open model on our own server (pex83, decision PX-D3 b).
+# One setting for every city. A city file with its own [reader.local] table wins over this one.
+#
+# OFF. Nothing is read by a model while `enabled` is not exactly true. No key, no account, no money.
+# The endpoint must be this machine or a host we list as our own (extract.check_local_endpoint).
+#
+# The model: Qwen3.5-4B (Apache 2.0), the 4-bit Q4_K_M file, served by llama.cpp. The files live outside
+# the repo. See services/agents/eval/bakeoff-report.md for the versions, checksums and how to start it.
+
+[reader.local]
+enabled = false
+endpoint = "http://127.0.0.1:8089/v1/chat/completions"
+model = "qwen3.5-4b-q4_k_m"
+nightly_page_cap = 60          # about 60 pages a night (PX-D3 b)
+page_timeout_seconds = 300     # the most the code allows; the model's speed here is not yet measured
+own_hosts = []                 # this machine only

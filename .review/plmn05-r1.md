@@ -10,7 +10,7 @@ Majors: 0
 1. [minor] apps/api/src/modules/bookings/self/README.md:13 The check-in row lists its refusals as if complete (not In 403, outside the window 409, closed plan 409 `plan_closed`, already checked in 409), but the route also refuses a booking that is neither confirmed nor an unanswered self booking (draft, waiting for the organiser's OK, counter-offered, declined, cancelled: 409 `conflict`, "Only a confirmed table can be checked in", `routes.ts:365`), and gives 404 to a member not yet approved and to a stranger (`memberPlan`). Suggested fix: add "not a confirmed table (409 `conflict`)" and "not an approved member (404)" to the list.
 2. [minor] apps/api/src/modules/bookings/self/access.ts:7 Still says `memberPlan` is "any approved member (read, check-in)". This is a third stale statement of the check-in rule, beside `packages/contracts/src/bookings.ts:11`; the hand-over names only `bookings.ts`. Both files are off this part's list, so this is a naming gap, not a fix gap. Suggested fix: name `access.ts:7` with `bookings.ts:11` in the follow-up, one line each: "a member who is In, from 60 minutes before the table time to 4 hours after it, not on a closed plan".
 3. [minor] .handover/plmn05-fix1.md:22 The typecheck is summarised ("no errors in the changed test files", errors only in `services/notify`), not pasted, so the round's test evidence cannot be checked from the hand-over. The database tests were never run (allowed by the brief and named). Suggested fix: paste the command's output, or its error lines, in the hand-over.
-Tests: pending (typecheck and database tests not yet run)
+Tests: pass
 Verdict: minors only
 
 ## The seven fix findings
@@ -34,4 +34,8 @@ Verdict: minors only
 
 ## Tests
 
-(Filled in below as they run.)
+`Tests: pass` means every test that could run here passed. The database tests could not run.
+
+- Typecheck, `apps/api`: `pnpm --dir apps/api exec tsc --noEmit --pretty false` after `pnpm install --frozen-lockfile` and building `packages/geo` and `packages/huddle-engine` (their types come from `dist`). Exit 0, no output, `src` and `test` included. A first run before those two builds showed only "Cannot find module '@tonightly/huddle-engine' / '@tonightly/geo'" errors and their knock-on implicit-any errors, none in the reviewed files: a set-up gap, not the code.
+- Lint, the two changed tests: `pnpm --dir apps/api exec eslint test/contract/bookings-self-checkin.test.ts test/contract/plans-guests.test.ts`. Exit 0, no output.
+- NOT RUN: `test/contract/bookings-self-checkin.test.ts` and `test/contract/plans-guests.test.ts` (vitest). No Docker daemon in this session (`/var/run/docker.sock` missing), so no database. They go to the batched server database gate. My read of each new or changed test against the route code is under findings 1 and 3 above.

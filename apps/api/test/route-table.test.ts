@@ -129,6 +129,13 @@ describe("route table", () => {
     ]) expect(mounted.has(r), r).toBe(true);
   });
 
+  it("link-outs: the redirect and the two staff reads are in the table, once each, and the contract lists exactly those", () => {
+    const mounted = mountedOf(buildApp(fakeDeps));
+    const linkouts = ["GET /out/:kind/:id/:target", "GET /places/:placeId/linkouts", "GET /events/:eventId/linkouts"];
+    for (const r of linkouts) expect(mounted.filter((m) => m === r).length, r).toBe(1);
+    expect(Object.values(extraRouteTables.linkouts).map(key).sort()).toEqual([...linkouts].sort());
+  });
+
   it("every module is mounted except WhatsApp, which is named as mounted by its own server-main", () => {
     expect(Object.keys(PENDING_MODULES)).toEqual(["whatsapp"]);
     expect(PENDING_MODULES.whatsapp).toMatch(/^Mounted elsewhere on purpose/);

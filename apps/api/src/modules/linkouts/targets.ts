@@ -2,8 +2,8 @@ import type { LinkoutSubject, LinkoutTarget } from "../../../../../packages/anal
 
 /**
  * Where a link-out may go, worked out from the place or event record only. The caller never
- * supplies a destination of its own: an optional `to` link is accepted only when it is on the same
- * site as the link the record holds (no open redirect).
+ * supplies a destination of its own (no open redirect): the link is the record's, or a fixed map or
+ * ride link built from the record's location.
  */
 
 /** What the API knows about a live place or event, read as a signed-out visitor. */
@@ -48,33 +48,22 @@ export function safeStoredUrl(raw: string | null): URL | null {
   return u;
 }
 
-const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
-
-export type Resolved = { ok: true; url: string } | { ok: false; reason: "no_link" | "off_record" };
+export type Resolved = { ok: true; url: string } | { ok: false; reason: "no_link" };
 
 /**
- * The link for one target. `to` (optional) must be on the same host as the record's link for that
- * target (a "www." difference is allowed) and use https, or http only if the record's link does.
- * Directions and rides never take a `to`: the map link is built from the record's location.
+ * The link for one target: the record's own link, or a map or ride link built from its location.
+ * There is no caller-given destination.
  */
-export function resolveLinkout(rec: LinkoutRecord, target: LinkoutTarget, opts: { to?: string; map?: MapProvider; ride?: RideProvider } = {}): Resolved {
+export function resolveLinkout(rec: LinkoutRecord, target: LinkoutTarget, opts: { map?: MapProvider; ride?: RideProvider } = {}): Resolved {
   if (target === "directions") {
-    if (opts.to !== undefined) return { ok: false, reason: "off_record" };
     if (!rec.location) return { ok: false, reason: "no_link" };
     return { ok: true, url: MAP_PROVIDERS[opts.map ?? "google"](rec.location) };
   }
   if (target === "ride") {
-    if (opts.to !== undefined) return { ok: false, reason: "off_record" };
     if (!rec.location) return { ok: false, reason: "no_link" };
     return { ok: true, url: RIDE_PROVIDERS[opts.ride ?? "uber"](rec.location) };
   }
   const base = safeStoredUrl(target === "ticket" ? rec.ticketUrl : rec.website);
   if (!base) return { ok: false, reason: "no_link" };
-  if (opts.to === undefined) return { ok: true, url: base.href };
-  const to = safeStoredUrl(opts.to);
-  if (!to) return { ok: false, reason: "off_record" };
-  if (to.port !== base.port) return { ok: false, reason: "off_record" };
-  if (to.protocol === "http:" && base.protocol !== "http:") return { ok: false, reason: "off_record" };
-  if (bareHost(to.hostname) !== bareHost(base.hostname)) return { ok: false, reason: "off_record" };
-  return { ok: true, url: to.href };
+  return { ok: true, url: base.href };
 }

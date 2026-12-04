@@ -207,6 +207,133 @@ describe("after a block, neither side sees the other", () => {
   });
 });
 
+describe("a block and the plans and Crews the pair already share", () => {
+  const follow = async (a: Someone, b: Someone) => {
+    await a.shared.call("follow", { params: { userId: b.userId } });
+    await b.shared.call("follow", { params: { userId: a.userId } });
+  };
+  const memberRows = (planId: string, userId: string) =>
+    env.admin.sql`select 1 from public.plan_members where plan_id = ${planId} and user_id = ${userId}`;
+  const crewRows = (crewId: string, userId: string) =>
+    env.admin.sql`select 1 from public.crew_members where crew_id = ${crewId} and user_id = ${userId}`;
+  const texts = async (p: Someone, planId: string) =>
+    (await p.shared.call("listMessages", { params: { planId }, query: { limit: 50 } })).messages.map((m) => m.body);
+
+  it("block removes from my plans and crews", async () => {
+    const a = await someone();
+    const b = await someone();
+    await follow(a, b);
+    const t = tomorrowEvening();
+    const { plan: inPlan } = await a.shared.call("createPlan", { body: { occasion: "dinner", ...t } });
+    const { plan: maybePlan } = await a.shared.call("createPlan", { body: { occasion: "dinner", ...t } });
+    const { plan: pastPlan } = await a.shared.call("createPlan", { body: { occasion: "dinner", ...t } });
+    for (const p of [inPlan, maybePlan, pastPlan]) await b.shared.call("joinPlan", { body: { linkCode: p.linkCode! } });
+    await b.shared.call("setMyState", { params: { planId: inPlan.id }, body: { state: "in" } });
+    await b.shared.call("setMyState", { params: { planId: maybePlan.id }, body: { state: "maybe" } });
+    await env.admin.sql`update public.plans set status = 'happened' where id = ${pastPlan.id}`;
+    const { crew } = await a.shared.call("createCrew", { body: { name: "Brunch", memberIds: [b.userId] } });
+    await b.shared.call("postMessage", { params: { planId: inPlan.id }, body: { body: "before the block" } });
+
+    const notices = async (id: string) => (await env.admin.sql`select 1 from public.notifications where user_id = ${id}`).length;
+    const chatLines = async () => (await env.admin.sql`select 1 from public.plan_messages where plan_id = any(${[inPlan.id, maybePlan.id, pastPlan.id]}::uuid[])`).length;
+    const [nb, na, lines] = [await notices(b.userId), await notices(a.userId), await chatLines()];
+
+    await a.api.call("blockUser", { params: { userId: b.userId } });
+
+    expect(await memberRows(inPlan.id, b.userId)).toHaveLength(0);
+    expect(await memberRows(maybePlan.id, b.userId)).toHaveLength(0);
+    expect(await crewRows(crew.id, b.userId)).toHaveLength(0);
+    // A plan that is over keeps its rows; history is not rewritten.
+    expect(await memberRows(pastPlan.id, b.userId)).toHaveLength(1);
+    // B can no longer read or post in a plan A organises; it answers as if there were no such Plan.
+    await expectApiError(b.shared.call("listMessages", { params: { planId: inPlan.id }, query: { limit: 50 } }), 404);
+    await expectApiError(b.shared.call("postMessage", { params: { planId: inPlan.id }, body: { body: "still here?" } }), 404);
+    await expectApiError(b.shared.call("getCrew", { params: { crewId: crew.id } }), 404);
+    // A keeps the plan and the Crew, and the old messages.
+    expect(await memberRows(inPlan.id, a.userId)).toHaveLength(1);
+    expect(await crewRows(crew.id, a.userId)).toHaveLength(1);
+    // Nobody is told: no notification, no notice, no chat line.
+    expect(await notices(b.userId)).toBe(nb);
+    expect(await notices(a.userId)).toBe(na);
+    expect((await b.api.call("listMyNotices")).notices).toEqual([]);
+    expect(await chatLines()).toBe(lines);
+  });
+
+  it("block leaves others' plans alone", async () => {
+    const a = await someone();
+    const b = await someone();
+    const c = await someone();
+    await follow(a, b);
+    await follow(c, a);
+    await follow(c, b);
+    const t = tomorrowEvening();
+    // C organises: A and B both join. B organises a second plan that A joins.
+    const { plan: byC } = await c.shared.call("createPlan", { body: { occasion: "dinner", ...t } });
+    const { plan: byB } = await b.shared.call("createPlan", { body: { occasion: "dinner", ...t } });
+    await a.shared.call("joinPlan", { body: { linkCode: byC.linkCode! } });
+    await b.shared.call("joinPlan", { body: { linkCode: byC.linkCode! } });
+    await a.shared.call("joinPlan", { body: { linkCode: byB.linkCode! } });
+    await a.shared.call("setMyState", { params: { planId: byC.id }, body: { state: "in" } });
+    await b.shared.call("setMyState", { params: { planId: byC.id }, body: { state: "in" } });
+    // A Crew C owns, with A and B in it; and a Crew B owns with A in it.
+    const { crew: crewC } = await c.shared.call("createCrew", { body: { name: "Friday", memberIds: [a.userId, b.userId] } });
+    const { crew: crewB } = await b.shared.call("createCrew", { body: { name: "Sunday", memberIds: [a.userId] } });
+
+    await a.api.call("blockUser", { params: { userId: b.userId } });
+
+    for (const [plan, who] of [[byC.id, a.userId], [byC.id, b.userId], [byB.id, a.userId], [byB.id, b.userId]] as const) {
+      expect(await memberRows(plan, who)).toHaveLength(1);
+    }
+    for (const [crew, who] of [[crewC.id, a.userId], [crewC.id, b.userId], [crewB.id, a.userId], [crewB.id, b.userId]] as const) {
+      expect(await crewRows(crew, who)).toHaveLength(1);
+    }
+  });
+
+  it("plan chat hidden across a block", async () => {
+    const a = await someone();
+    const b = await someone();
+    const c = await someone();
+    await follow(c, a);
+    await follow(c, b);
+    const { plan } = await c.shared.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await a.shared.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await b.shared.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await a.shared.call("postMessage", { params: { planId: plan.id }, body: { body: "from A" } });
+    await b.shared.call("postMessage", { params: { planId: plan.id }, body: { body: "from B" } });
+    await c.shared.call("postMessage", { params: { planId: plan.id }, body: { body: "from C" } });
+    await env.admin.sql`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${plan.id}, 'system', 'locked', 'system line')`;
+
+    await a.api.call("blockUser", { params: { userId: b.userId } });
+
+    const forA = await texts(a, plan.id);
+    const forB = await texts(b, plan.id);
+    const forC = await texts(c, plan.id);
+    expect(forA).toContain("from A");
+    expect(forA).not.toContain("from B");
+    expect(forB).toContain("from B");
+    expect(forB).not.toContain("from A");
+    for (const seen of [forA, forB]) {
+      expect(seen).toContain("from C");
+      expect(seen).toContain("system line");
+    }
+    expect(forC).toEqual(expect.arrayContaining(["from A", "from B", "from C", "system line"]));
+  });
+
+  it("unblock puts nobody back", async () => {
+    const a = await someone();
+    const b = await someone();
+    await follow(a, b);
+    const { plan } = await a.shared.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await b.shared.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const { crew } = await a.shared.call("createCrew", { body: { name: "Brunch", memberIds: [b.userId] } });
+    await a.api.call("blockUser", { params: { userId: b.userId } });
+    await a.api.call("unblockUser", { params: { userId: b.userId } });
+    expect(await memberRows(plan.id, b.userId)).toHaveLength(0);
+    expect(await crewRows(crew.id, b.userId)).toHaveLength(0);
+    await expectApiError(b.shared.call("listMessages", { params: { planId: plan.id }, query: { limit: 50 } }), 404);
+  });
+});
+
 describe("nobody learns they were blocked", () => {
   it("no notification, no notice, and the same answer as a person who keeps their profile private", async () => {
     const a = await someone();

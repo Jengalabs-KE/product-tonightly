@@ -1,6 +1,7 @@
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { trendingHandlers } from "./trending";
 
 /**
  * Places and events are read as the caller (signed out: anon), so only live listings come back
@@ -62,6 +63,9 @@ interface EventRow {
 const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) });
 
 export const placeHandlers: Handlers = {
+  // Trending now (pltrend): the feed and the staff queue.
+  ...trendingHandlers,
+
   searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
       const near = query.near ? point(tx, query.near) : null;

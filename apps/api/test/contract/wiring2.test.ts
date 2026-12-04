@@ -91,16 +91,29 @@ describe("notification routes", () => {
     expect(Object.keys(notify).sort()).toEqual(["notify.alerts", "notify.drain", "notify.receipts", "notify.reminders", "notify.review_nudges", "notify.thursday_ideas"]);
     for (const k of Object.keys(notify)) expect(k in jobHandlers, k).toBe(false);
 
+    // More than one batch (100) of older queued rows, as a run of many files leaves behind: the drain
+    // takes the oldest first, so one call cannot be assumed to reach the row under test.
+    const other = await signIn(env);
+    await env.admin.sql`
+      insert into public.notifications (user_id, type, payload, created_at)
+      select ${other.userId}, 'plan_reminder', '{}', now() - interval '1 hour' from generate_series(1, 120)`;
+
     const a = await signIn(env);
     const [n] = await env.admin.sql<{ id: string }[]>`
       insert into public.notifications (user_id, type, payload) values (${a.userId}, 'plan_reminder', '{}') returning id`;
     // B24's trigger wakes the drain whenever a notification is queued.
     const [woke] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind = 'notify.drain' and state = 'queued'`;
     expect(woke!.n).toBeGreaterThan(0);
-    const out = await notify["notify.drain"]!(env.deps, { id: 0, kind: "notify.drain", payload: {}, attempts: 1, maxAttempts: 3 });
-    expect(out.processed as number).toBeGreaterThan(0);
-    const [row] = await env.admin.sql<{ state: string }[]>`select state from public.notifications where id = ${n!.id}`;
-    expect(row!.state).not.toBe("queued");
+    const state = async () =>
+      (await env.admin.sql<{ state: string }[]>`select state from public.notifications where id = ${n!.id}`)[0]!.state;
+    // Run the handler until it reaches this row: enough batches for what is queued now, and two spare.
+    const [queued] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications where state in ('queued', 'sending')`;
+    const rounds = Math.ceil(queued!.n / 100) + 2;
+    for (let i = 0; i < rounds && (await state()) === "queued"; i++) {
+      const out = await notify["notify.drain"]!(env.deps, { id: 0, kind: "notify.drain", payload: {}, attempts: 1, maxAttempts: 3 });
+      expect(out.processed as number).toBeGreaterThan(0);
+    }
+    expect(await state()).not.toBe("queued");
   });
 });
 

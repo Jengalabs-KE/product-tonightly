@@ -31,6 +31,14 @@ function expectedRoutes(): string[] {
   return tables.flatMap((t) => Object.values(t).map(key));
 }
 
+describe("repeat draft route (plg3m3)", () => {
+  it("GET /plans/:planId/repeat is in the contract and served by the app, for signed-in users", () => {
+    const def = (routes as unknown as Record<string, RouteDef>).repeatDraft;
+    expect(def).toMatchObject({ method: "GET", path: "/plans/:planId/repeat", access: "user" });
+    expect(mountedOf(buildApp({} as Deps))).toContain("GET /plans/:planId/repeat");
+  });
+});
+
 type ModuleExports = Record<string, unknown>;
 
 /** Each module folder with routes, and the handler objects or route tables it exports. */
@@ -119,6 +127,13 @@ describe("route table", () => {
       "POST /me/uploads", "GET /me/planned-with",
       "POST /ask", "GET /ask/quota", "POST /ask/:runId/feedback", "POST /ask/voice-uploads", "POST /ask/take-drafts", "POST /plans/:planId/tilly-picks",
     ]) expect(mounted.has(r), r).toBe(true);
+  });
+
+  it("link-outs: the redirect and the two staff reads are in the table, once each, and the contract lists exactly those", () => {
+    const mounted = mountedOf(buildApp(fakeDeps));
+    const linkouts = ["GET /out/:kind/:id/:target", "GET /places/:placeId/linkouts", "GET /events/:eventId/linkouts"];
+    for (const r of linkouts) expect(mounted.filter((m) => m === r).length, r).toBe(1);
+    expect(Object.values(extraRouteTables.linkouts).map(key).sort()).toEqual([...linkouts].sort());
   });
 
   it("every module is mounted except WhatsApp, which is named as mounted by its own server-main", () => {

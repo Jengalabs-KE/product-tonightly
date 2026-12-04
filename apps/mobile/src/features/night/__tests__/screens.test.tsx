@@ -1,3 +1,4 @@
+import { ApiCallError } from "@tonightly/contracts";
 import { ThemeProvider } from "@tonightly/ui-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
@@ -379,6 +380,101 @@ describe("home safe", () => {
     // Nothing more goes out once told.
     await new Promise((r) => setTimeout(r, 50));
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+  });
+
+  it("409 on 'I'm home' says the plan isn't on right now (never 'called off'), and sends nothing more by itself", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    // The organiser opened the plan again: the route answers 409, as it does for a plan called off.
+    night.failNext("nightHomeSafe", new ApiCallError(409, "conflict" as never, "This Plan isn't decided yet."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("This plan isn't on right now");
+    expect(id("home-note").textContent).not.toContain("couldn't reach");
+    expect(id("home-note").textContent).not.toContain("called off");
+    expect(id("home-done").textContent).toContain("This plan isn't on right now");
+    expect(id("home-done").textContent).not.toContain("called off");
+    expect(id("home-done").textContent).toContain("Your crew wasn't told");
+    // One button: "Check again", not the retry for a lost connection.
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(id("check-again").textContent).toBe("Check again");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
+  });
+
+  it.each([403, 404])("%i on 'I'm home' says the person is no longer on the plan, with no retry by itself", async (status) => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.failNext("nightHomeSafe", new ApiCallError(status, (status === 403 ? "forbidden" : "not_found") as never, "Not yours."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("You're no longer on this plan");
+    expect(id("home-note").textContent).not.toContain("couldn't reach");
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(id("check-again").textContent).toBe("Check again");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
+  });
+
+  it("after a refusal 'Check again' stays, also when the screen is opened again, and each tap is one route call", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const wrap = withPorts(h, { device: fakeDevice(), now: () => start + 2 * H });
+    night.failNext("nightHomeSafe", new ApiCallError(409, "conflict" as never, "This Plan isn't decided yet."), 2);
+    render(wrap(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await find("check-again");
+    cleanup();
+
+    // The screen opens again in the same run of the app: the button is still there, and nothing was sent by itself.
+    render(wrap(<HomeSafeScreen />));
+    expect((await find("check-again")).textContent).toBe("Check again");
+    expect(id("home-done").textContent).toContain("Your crew wasn't told");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
+
+    // Still refused: one more call, the same words, the button stays, no background retry.
+    fireEvent.click(id("check-again"));
+    await waitFor(() => expect(night.callsTo("nightHomeSafe")).toHaveLength(2));
+    await waitFor(() => expect(id("home-note").textContent).toContain("This plan isn't on right now"));
+    expect(id("check-again")).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+
+    // The plan is decided again: the next tap tells the crew, and the button goes.
+    fireEvent.click(id("check-again"));
+    await waitFor(() => expect(id("home-note").textContent).toContain("Your crew knows you're home"));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(3);
+    expect(id("home-done").textContent).toContain("Your crew can see it");
+    expect(screen.queryByTestId("check-again")).toBeNull();
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(night.as(ME).call("getNight", { params: { planId } })).toMatchObject({ homeSafe: [{ userId: ME }] });
+  });
+
+  it("the night card says the crew wasn't told after a refusal, and 'not posted yet' only while it is still waiting", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const wrap = withPorts(h, { device: fakeDevice(), now: () => start + 2 * H });
+    night.failNext("nightHomeSafe", new ApiCallError(403, "forbidden" as never, "Not yours."), 1);
+    render(wrap(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await find("check-again");
+    cleanup();
+
+    render(wrap(<PlanDirectionsScreen />));
+    await waitFor(() => expect(id("go-home-safe").textContent).toContain("You're home. Your crew wasn't told."));
+    expect(id("go-home-safe").textContent).not.toContain("Not posted to your crew yet");
+    cleanup();
+
+    // A new run of the app with no connection: nothing was refused in this run, so it is still waiting.
+    stopHomeSafeRetries();
+    night.setOffline(true);
+    render(wrap(<PlanDirectionsScreen />));
+    await waitFor(() => expect(id("go-home-safe").textContent).toContain("You're home. Not posted to your crew yet."));
   });
 
   it("turns the check on, sets two alerts, and 'I'm home' tells the crew with one route call and words only", async () => {

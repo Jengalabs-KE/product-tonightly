@@ -33,7 +33,7 @@ import { runCase, type CaseResult } from '../run.js';
 import { MeteredProvider, type CallRecord } from './metered.js';
 import { PosterSchema, READ_POSTER_SYSTEM, loadPosterCases, scorePoster, type PosterCase } from './sets/posters.js';
 import { TAKE_CASES } from './sets/takes.js';
-import { REPLY_CASES, REQUEST_SUMMARY, type Lang } from './sets/venue-replies.js';
+import { REQUEST_SUMMARY, VENUE_REPLY_SET, type Lang } from './sets/venue-replies.js';
 
 export type Suite = 'finder' | 'replies' | 'booking' | 'takes' | 'posters';
 export const ALL_SUITES: Suite[] = ['finder', 'replies', 'booking', 'takes', 'posters'];
@@ -164,7 +164,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     const pipeline = acc();
     let timeRight = 0;
     let timeTotal = 0;
-    for (const c of REPLY_CASES) {
+    for (const c of VENUE_REPLY_SET) {
       if (metered.capReached) break;
       try {
         const { reply, response } = await readReplyByModel(metered, c.text, REQUEST_SUMMARY);
@@ -194,7 +194,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     suiteNow = 'booking';
     const endStates: Record<string, number> = {};
     let total = 0;
-    for (const c of REPLY_CASES) {
+    for (const c of VENUE_REPLY_SET) {
       if (metered.capReached) break;
       const clock = new ManualClock('2026-12-03T11:00:00Z');
       const ids = new CounterIds();

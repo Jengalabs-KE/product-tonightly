@@ -1,13 +1,14 @@
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { scheduleWeeklyPrompt } from "../plans/repeat";
 
 const MAX_CREW = 40;
 
 /** A Crew as one of its members sees it, read as that member (row-level security applies). */
 async function readCrew(tx: Tx, crewId: string, me: string) {
-  const [c] = await tx<{ id: string; name: string; cityId: string | null; createdAt: Date }[]>`
-    select id, name, city_id, created_at from public.crews where id = ${crewId} and deleted_at is null`;
+  const [c] = await tx<{ id: string; name: string; cityId: string | null; usualDay: number | null; createdAt: Date }[]>`
+    select id, name, city_id, usual_day, created_at from public.crews where id = ${crewId} and deleted_at is null`;
   if (!c) throw notFound("No such Crew.");
   const members = await tx<{ userId: string; role: "owner" | "member"; joinedAt: Date; firstName: string | null; photoPath: string | null }[]>`
     select m.user_id, m.role, m.joined_at, p.first_name, p.photo_path
@@ -20,6 +21,7 @@ async function readCrew(tx: Tx, crewId: string, me: string) {
       id: c.id,
       name: c.name,
       cityId: c.cityId,
+      usualDay: c.usualDay,
       myRole: mine.role,
       createdAt: isoReq(c.createdAt),
       members: members.map((m) => ({ userId: m.userId, role: m.role, firstName: m.firstName, photoPath: m.photoPath, joinedAt: isoReq(m.joinedAt) })),
@@ -81,7 +83,12 @@ export const crewHandlers: Handlers = {
   updateCrew: handler("updateCrew", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       await ownerOf(tx, params.crewId, user.userId);
-      await tx`update public.crews set name = ${body.name}, updated_at = now() where id = ${params.crewId}`;
+      if (body.name !== undefined) await tx`update public.crews set name = ${body.name}, updated_at = now() where id = ${params.crewId}`;
+      if (body.usualDay !== undefined) {
+        // The usual day (ISO weekday, or null for none) drives K23: the prompt at 18:00 the evening before.
+        await tx`update public.crews set usual_day = ${body.usualDay}, updated_at = now() where id = ${params.crewId}`;
+        await scheduleWeeklyPrompt(tx, params.crewId, body.usualDay);
+      }
     });
     return deps.db.asUser(user.userId, (tx) => readCrew(tx, params.crewId, user.userId));
   }),

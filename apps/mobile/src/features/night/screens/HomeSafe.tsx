@@ -18,7 +18,7 @@ import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, homeSa
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
-import { homeSafeWaiting, onHomeSafeTold, signedInAs, tellCrew } from "../data/homeSafeTell";
+import { homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
@@ -51,6 +51,9 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; tone: "success" | "error" | "plain" } | null>(null);
   const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
+  // Set when the route said the plan isn't on right now or the person left it: no retry by itself, the
+  // "done" card says so, and "Check again" asks once more.
+  const [refusal, setRefusal] = useState<Refusal | null>(() => homeSafeRefusal(card.myId, card.planId));
 
   useEffect(() => {
     let live = true;
@@ -91,12 +94,16 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     const home = { ...base, on: true, at: base.at ?? now, homeAt: base.homeAt ?? now, told: base.told };
     await store(home);
     analytics.track("home_safe_confirmed", {}, { planId: card.planId });
-    const told = await tellCrew(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
+    const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
     setS(await loadHomeSafe(kv, card.myId, card.planId));
-    if (!told) homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
-    setNote(told
+    // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
+    if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+    setRefusal(refusalOf(outcome));
+    setNote(outcome === "told"
       ? { text: "Your crew knows you're home.", tone: "success" }
-      : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
+      : refusedText(outcome) !== null
+        ? { text: refusedText(outcome)!, tone: "error" }
+        : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
     setBusy(false);
   };
 
@@ -109,12 +116,22 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     [kv, card.myId, card.planId],
   );
 
-  /** "Try again now": only the post (no second "confirmed" event, no settings rewrite). */
+  /**
+   * "Try again now", and "Check again" after a refusal: only the post (no second "confirmed" event,
+   * no settings rewrite). One route call per tap. A refusal starts no background retry; only "couldn't
+   * reach Plansy" does, so the words "we'll keep trying" stay true.
+   */
   const tellAgain = async () => {
     setBusy(true);
-    const told = await tellCrew(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
+    const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
     setS(await loadHomeSafe(kv, card.myId, card.planId));
-    setNote(told ? { text: "Your crew knows you're home.", tone: "success" } : { text: "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", tone: "error" });
+    if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+    setRefusal(refusalOf(outcome));
+    setNote(outcome === "told"
+      ? { text: "Your crew knows you're home.", tone: "success" }
+      : refusedText(outcome) !== null
+        ? { text: refusedText(outcome)!, tone: "error" }
+        : { text: "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", tone: "error" });
     setBusy(false);
   };
 
@@ -154,8 +171,15 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
-            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it on the night card. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
-            {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button> : null}
+            <Text variant="body" color="text-2">{s?.told
+              ? "Your crew can see it on the night card. Sleep well."
+              : refusal
+                ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
+                : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
+            {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. */}
+            {s?.told ? null : refusal
+              ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="check-again">Check again</Button>
+              : <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button>}
           </View>
         </Card>
       ) : asking ? (

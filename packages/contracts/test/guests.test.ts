@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
+<<<<<<< HEAD
 import { GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, PutAvailabilityBody, guestRoutes, routes } from "../src";
+=======
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
+
+describe("pointFrom marker (pex31)", () => {
+  it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
+    for (const pointFrom of ["device", "area", "map_pick"]) {
+      expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(true);
+      expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(true);
+    }
+    expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8" }).success).toBe(true);
+    expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8" }).success).toBe(true);
+    expect(SearchQuery.parse({ lat: "-1.2", lng: "36.8" }).pointFrom).toBeUndefined();
+  });
+  it("refuses any other value", () => {
+    for (const pointFrom of ["", "gps", "named_place", "DEVICE", "home", "1"]) {
+      expect(SearchQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(false);
+      expect(FeedQuery.safeParse({ lat: "-1.2", lng: "36.8", pointFrom }).success, pointFrom).toBe(false);
+    }
+  });
+  it("a date `from` still means a date on search", () => {
+    expect(SearchQuery.safeParse({ from: "2026-12-05T18:00:00Z" }).success).toBe(true);
+    expect(SearchQuery.safeParse({ from: "device" }).success).toBe(false);
+  });
+});
+>>>>>>> origin/main
 
 describe("guest routes", () => {
   it("are six public routes in the contract, none with a user token", () => {
@@ -19,12 +45,22 @@ describe("guest routes", () => {
     expect(GuestVoteBody.safeParse({ pitchId: "00000000-0000-4000-8000-000000000000", value: "love" }).success).toBe(false);
     expect(GuestAnswerBody.safeParse({ state: "maybe" }).success).toBe(false);
   });
+  it("the reset query is optional and strict, and the route has no body", () => {
+    expect(ResetPlanLinkQuery.safeParse({}).success).toBe(true);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "true" }).success).toBe(true);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "yes" }).success).toBe(false);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "false" }).success).toBe(false);
+    expect(ResetPlanLinkQuery.safeParse({ confirm: "true", extra: "1" }).success).toBe(false);
+    expect("body" in routes.resetPlanLink).toBe(false);
+    expect("query" in routes.resetPlanLink).toBe(true);
+  });
   it("a card carries no ids of other guests", () => {
     const card = { planId: "p", status: "voting", mode: "simple", shape: "pick_place", title: null, area: null, date: null, window: null, cutoff: null,
       organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
     expect(GuestCard.safeParse(card).success).toBe(true);
     expect(GuestCard.safeParse({ ...card, guestId: "x" }).success).toBe(false);
   });
+<<<<<<< HEAD
   it("a card on a \"when?\" plan lists its slots, with a count only after the guest's own tap", () => {
     const card = { planId: "p", status: "voting", mode: "open", shape: "pick_time", title: null, area: null, date: null, window: null, cutoff: null,
       organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
@@ -42,5 +78,16 @@ describe("guest routes", () => {
     expect(PutAvailabilityBody.safeParse({ answer: "works" }).success).toBe(true);
     expect(PutAvailabilityBody.safeParse({ answer: "cant", slotIds: [] }).success).toBe(false);
     expect(PutAvailabilityBody.safeParse({ answer: "works", slotIds: [id, id, id, id] }).success).toBe(false);
+=======
+  it("the organiser's routes all need a signed-in user, and a chip is optional on the card", () => {
+    const names = Object.keys(guestAdminRoutes);
+    expect(names).toHaveLength(7);
+    for (const n of names) expect(routes[n as keyof typeof routes].access).toBe("user");
+    expect(AddNamedGuestBody.safeParse({ firstName: " " }).success).toBe(false);
+    const card = { planId: "p", status: "voting", mode: "simple", shape: "pick_place", title: null, area: null, date: null, window: null, cutoff: null,
+      organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
+    expect(GuestCard.safeParse({ ...card, chips: [{ chipId: "00000000-0000-4000-8000-000000000000", firstName: "Baraka" }] }).success).toBe(true);
+    expect(GuestCard.safeParse({ ...card, chips: [{ chipId: "x", firstName: "Baraka" }] }).success).toBe(false);
+>>>>>>> origin/main
   });
 });

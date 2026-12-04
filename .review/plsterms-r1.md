@@ -1,5 +1,5 @@
 Round: 1
-Findings: 7
+Findings: 6
 Blockers: 0
 Majors: 1
 
@@ -10,7 +10,7 @@ Reviewed: `origin/oracle/plsterms` at 9c6cc472cf8c46254fce3aa32ca73ce2b423e653, 
 - Build "Done when" with a test per edge case: yes. The five lines are in the review brief, and each has named tests (see below).
 - Builder ran the tests its diff touches and pasted counts: yes ("Test Files 16 passed (16)", "Tests 235 passed (235)"; rules-gate alone "Tests 49 passed (49)").
 - Lint: yes, pasted as passing.
-- Typecheck: run, but it failed in the builder's sandbox (36 errors, said to be missing workspace modules only). Not shown passing. See finding 5.
+- Typecheck: run, but it failed in the builder's sandbox (36 errors, said to be missing workspace modules only). It passes here once the workspace packages are built (see Tests), so this is not a finding.
 - Self-check and known limits: yes, both there and specific.
 
 ## Send paths checked
@@ -28,11 +28,9 @@ Every free-text post in the phone app (`git grep '.call("...")'` over `apps/mobi
 
 4. [minor] apps/mobile/src/features/rules-gate/RulesSheet.tsx:8 and rules.ts:22-33. The sheet is titled "Plansy community rules" and "I agree" is stored as acceptance of the rules, but it shows 10 of the document's rules and gives no way to read the rest. Left out, among others: "Review places and events you actually went to", "If you got something free ... say so in the review", "Venue owners and staff must not review their own venue or a competitor", "Post photos you took", the staff-naming limit, and the appeal and report lines. Nothing added is wrong (finding is about what is missing, not invented), but a person accepts rules they were not shown. Fix: label the list as the main points (for example "The main rules", using document words), and add "Read all the rules" once a rules page or link exists; record that link as a follow-up if it cannot be done now.
 
-5. [minor] .handover/plsterms-build.md (Tests run). Typecheck of `@tonightly/mobile` was not shown passing; the builder reports 36 errors blamed on the sandbox, with the claim that the same errors exist without the change. That claim was not shown (no before/after counts pasted). Fix: run `pnpm --filter @tonightly/mobile typecheck` where the workspace builds and paste the result. (This review runs it too; see Tests.)
+5. [minor] Scope note for the store checklist (docs/store/listing.md:352, item 4). The goal covers Takes, comments and plan chat, and that is done. Other user content still goes out with no acceptance: party details (`createParty`, NewParty.tsx:36), event poster submissions (`createSubmission`), and profile edits (`updateMyProfile`). Item 4 ("accept terms before posting") should not be marked ready on this part alone. Fix: a later part gates those, or the checklist says why they are out.
 
-6. [minor] Scope note for the store checklist (docs/store/listing.md:352, item 4). The goal covers Takes, comments and plan chat, and that is done. Other user content still goes out with no acceptance: party details (`createParty`, NewParty.tsx:36), event poster submissions (`createSubmission`), and profile edits (`updateMyProfile`). Item 4 ("accept terms before posting") should not be marked ready on this part alone. Fix: a later part gates those, or the checklist says why they are out.
-
-7. [low] apps/mobile/src/features/rules-gate/rules.ts:12. `RULES_VERSION = 1` is said to match "Version: CR-1", but the document's version is still the blank `[CR-1]` (and "Version 0.1" in its header). The word-for-word test catches a line removed from the document, not a version change or a new rule. Fix: when the document gets a real version, have rules.test.ts read the "Version:" line and fail if it does not match `RULES_VERSION`.
+6. [low] apps/mobile/src/features/rules-gate/rules.ts:12. `RULES_VERSION = 1` is said to match "Version: CR-1", but the document's version is still the blank `[CR-1]` (and "Version 0.1" in its header). The word-for-word test catches a line removed from the document, not a version change or a new rule. Fix: when the document gets a real version, have rules.test.ts read the "Version:" line and fail if it does not match `RULES_VERSION`.
 
 Process notes (not counted): the builder edited two test files outside its list (me/__tests__/screens.test.tsx, takes/__tests__/didYouGo.test.tsx), said so and why; the edits only seed acceptance before posting. It also used one Python command to edit a file, against the "Write/Edit only" brief rule, and says so. No secrets, personal data, workflow changes or `main` changes in the diff. No vendor or AI name in the diff.
 
@@ -46,7 +44,13 @@ Process notes (not counted): the builder edited two test files outside its list 
 
 ## Tests
 
-Pending: being run now. This section is filled in with the count lines when the run ends.
+Setup: `pnpm install --frozen-lockfile --config.strict-dep-builds=false`, then built analytics, geo, fixtures and huddle-engine with their own build scripts (the first test run failed to load `@tonightly/analytics` before that; nothing from the build is committed). All runs on 9c6cc472, each under `timeout`.
 
-Tests: pending
+- `pnpm --filter @tonightly/mobile exec vitest run src/features/me/__tests__/screens.test.tsx src/features/night/__tests__/screens.test.tsx src/features/rules-gate src/features/takes/__tests__/didYouGo.test.tsx` (the eight files in the brief):
+  "Test Files  8 passed (8)", "Tests  146 passed (146)".
+- `pnpm --filter @tonightly/mobile typecheck`: pass (`tsc --noEmit && tsc -p tsconfig.node.json`, no errors).
+- `pnpm --filter @tonightly/mobile lint`: pass (`eslint .`, no output).
+- Not run: none of the listed files was skipped. Nothing here exercises a real phone, so finding 1 is untested by any run.
+
+Tests: pass
 Verdict: fix needed

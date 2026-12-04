@@ -16,7 +16,7 @@ Started: 2026-12-04 05:42 EAT
 | 5 rerun | same env, `npx vitest run test/scenarios/sc-01.test.ts` alone | fail | Test Files 1 failed (1); Tests 3 failed, 1 passed, 2 expected fail (6) | the same `pending timers: expected [ 'K22', 'walkin_offer' ] to deeply equal []`, 3 times; so not load | 05:49 |
 | 6 | in `apps/admin`: `ADMIN_TEST_DB_URL=…/pdbgate6_admin npx vitest run --project db` | pass | Test Files 5 passed (5); Tests 110 passed (110); 0 skipped; 6.3 s. pdbgate6_admin shows activity after the run (2792 commits, 5 rollbacks) | none | 05:49 |
 | 7 | in `services/notify`: `NOTIFY_DB_NAME=tonightly_b24_pdbgate6 NOTIFY_DB_URL=…/tonightly_b24_pdbgate6 pnpm test:db` | pass | `Built tonightly_b24_pdbgate6 from 58 migrations.`; Test Files 5 passed (5); Tests 74 passed (74); 0 skipped; 35.1 s | none | 05:49 |
-| 8 | packages/ranking test:db (tonightly_b25_pdbgate6) | not run yet | | | |
+| 8 | `RANKING_DB_NAME=tonightly_b25_pdbgate6 bash packages/ranking/scripts/db-create.sh --fresh`, then in `packages/ranking`: `RANKING_DB_URL=…/tonightly_b25_pdbgate6 pnpm test:db` | pass | build applied all 58 migrations (`database tonightly_b25_pdbgate6 is up to date`); Test Files 6 passed (6); Tests 48 passed (48); 0 skipped; 60.7 s. The shared `tonightly_b25` does not exist on the server, so no fallback | none | 05:50 |
 
 ## Founder said
 

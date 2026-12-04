@@ -2,6 +2,8 @@
 
 Written 3 Dec 2026 for tracker row `pex02`. A spec only: no code.
 
+Good-for occasions (dates, after work, birthdays) were added on 4 Dec 2026 for UI row `pui31`. They are in part 8, and in the marked rows of parts 3 and 4. They are beta+1: switched on after the first Explore is live.
+
 **What a person gets.** Open Explore, pick a time (Now, Today, Tonight, This weekend, or a day), and see what to do: places, events and, new, **things to do** such as a forest walk, a museum, go-karting or a pottery class. Each card says, in one or two short lines, why it is there. Ask Tilly the same thing in words ("something to do Saturday afternoon with kids, outdoors, under 1,500") and you get the same cards, from the same request, ranked the same way.
 
 **Decisions this spec assumes.**
@@ -231,6 +233,7 @@ The route is `GET /explore` (new, part 7). Tilly calls the same code through `fi
 | `filters.kids` | Must be good with kids | false | `true` |
 | `filters.minAge` | The youngest person going | none | `6` |
 | `filters.setting` | `indoor`, `outdoor`, or none | none | `outdoor` |
+| `filters.goodFor` (beta+1, part 8) | Must suit these occasions: up to 2 keys from doc `21`'s ten good-for tags (`date_night`, `work_drinks`, `birthdays` and the rest). An item stays only when it holds every named tag at Fact, Checked or Strong (doc `21`, part 7) | none | `["date_night"]` |
 | `filters.bookable` | Can be booked or has tickets | false | |
 | `for` | `me`, or `{ "plan": "<planId>" }` | `me` | |
 | `limit` | How many cards | 20 (Explore), 8 (Tilly) | at most 40 |
@@ -316,6 +319,7 @@ Reasons are **built in code from facts in the row**, never written by a model (`
 | `price.free` | "Free" | The item costs nothing | No |
 | `group.fits` | "Takes groups of up to {n}" | The request or Plan has a group size and it fits | No |
 | `kids.ok` | "Good with kids" | The request asks for kids and the item is marked good with kids | No |
+| `goodfor.match` (beta+1, part 8) | "Good for {tag label}": "Good for date night", "Good for work drinks", "Good for birthdays". The label is doc `21`'s, in lower case | The request names the tag in `filters.goodFor`, and the item holds that tag at Fact, Checked or Strong (doc `21`, part 7). Never for Likely. Never on a card with a warning flag | No |
 | `fresh.checked` | "Checked {age} on the {source kind}" | Checked within 24 hours: "Checked 2 hours ago on the ticket page" | No |
 | `fresh.venue` | "Confirmed by the venue {age}" | The venue confirmed it within 7 days | No |
 | `buzz.label` | The buzz label that exists (`ranking.buzzText()`, `19`) | A buzz label applies | No |
@@ -333,7 +337,7 @@ Ages read: "just now" (under 10 minutes), "{n} minutes ago", "{n} hours ago", "y
   2. Friends: `friends.going`, `friends.saved`.
   3. Taste: `taste.follows`, `taste.been_before`, `taste.saved_similar`, `taste.matches`, `taste.asked`.
   4. Distance: `distance.minutes`.
-  5. Fit: `group.fits`, `kids.ok`.
+  5. Fit: `goodfor.match`, `group.fits`, `kids.ok`. (When the request names a good-for tag, `goodfor.match` moves up to sit right after the Time group, as doc `21` part 4 says; in the day order, right after `time.day_part`.)
   6. Price: `price.free`, `price.under_budget`.
   7. Weather: `weather.dry`, `weather.indoors`.
   8. Fresh: `fresh.venue`, `fresh.checked`.
@@ -346,7 +350,7 @@ Ages read: "just now" (under 10 minutes), "{n} minutes ago", "{n} hours ago", "y
 - **Personal reasons** (marked "Yes") show only to that person, only with personalisation on (location for `distance.minutes`), and **never on a shared screen** such as a Plan, a shared link or a group vote.
 - **A sensitive fact is never the stated reason.** A halal kitchen can show "Halal" as a fact on the card for everyone. It is never "Because you eat halal".
 - Hard limits remove items silently. With `for: me`, the reply counts them in `leftOut` with neutral words ("2 left out for your diet settings"), seen only by the person. A Plan screen shows no left-out line and its reply carries no `leftOut`: in a small group a count would hint at one member's diet or age.
-- **Buzz never sits beside a warning.** A card marked "Sold out", "Cancelled" or "Not re-checked yet" shows no buzz reason (`buzzAllowedWith`, built).
+- **Buzz never sits beside a warning.** A card marked "Sold out", "Cancelled" or "Not re-checked yet" shows no buzz reason (`buzzAllowedWith`, built). The same goes for `goodfor.match`.
 - English now. Swahili sentences come with the Swahili copy pass; codes do not change.
 - A new reason needs a code, a sentence here, and a test that builds it from a row.
 
@@ -637,7 +641,74 @@ Rows with no migration: `pex34` (reasons are code), `pex47` (uses the upload lin
 
 **No route, job, collector or look-up session in this spec fetches a Google page, an Instagram page, a Facebook page, a TikTok page or an X page,** or any other host on the refused-host list (part 5). Social facts come only through the official API into `social_posts` (`pex50`).
 
-## Ten worked Asks
+## 8. Good-for occasions (beta+1)
+
+> Q8 taken as (b) by the plan's default, 4 Dec; Nilay may override, in which case this section is dropped. (Dropping it also removes the two rows marked "beta+1" in parts 3 and 4, the note on `goodfor.match` in the night order, and Ask 11.)
+
+Written 4 Dec 2026 for UI row `pui31` (`design/PLANSY-UI-EXPLORE-2026-12-03.md`, Q8 and screen line E4). Spec only: no code.
+
+**What a person gets.** Tap **Dates**, **After work** or **Birthdays** on Explore, or ask Tilly for "date night tonight in Kilimani". You see only places that real evidence says suit that night. Each card says so in four words: "Good for date night". Tap "Why this?" and tap that line to see the evidence behind it.
+
+**This spec does not make a second tag set.** The tags, their ids, their evidence and their levels (Fact, Checked, Strong, Likely) are doc `21`'s (`docs/product/21-trending-and-good-for.md`, parts 5 to 7). This part only says how Explore uses them. Where a word below is doc `21`'s, it is used as doc `21` writes it.
+
+### When it switches on
+
+- **The four chips that exist do not change.** Kids, Groups, Outdoors and On a budget stay on `filters.kids`, `filters.groupSize`, `filters.setting` and `filters.pricePerHeadMax`. Nothing in parts 1 to 7 changes for them.
+- **The occasion chips are beta+1: switched on after the first Explore is live.** The switch is the on/off of each tag's row in doc `21`'s `good_for_tags`. While a tag is off, `filters.goodFor` ignores it and no `goodfor.match` is built for it. Tilly's intro does not claim a filter ran when it did not (part 5: the intro states only facts that are in the answer).
+
+### The tag set, by chip
+
+| Chip (UI plan) | Doc `21` key | `tags.slug` | Doc `21` label | In doc `21`? |
+| --- | --- | --- | --- | --- |
+| Dates | `date_night` | `good-for-dates` | Date night | Yes. The slug exists in `tags` today |
+| After work | `work_drinks` | `work-drinks` | Work drinks | Yes. A new tag, added by `pbp41` |
+| Birthdays | `birthdays` | `birthdays` | Birthdays | Yes. A new tag, added by `pbp41` |
+| Sundowners | none | none | none | **No.** Doc `21` has no sundowner tag, and this spec does not add one. The chip waits for Nilay's answer (Open points below) |
+
+### Where each tag comes from
+
+This is doc `21` part 5 (the tag map) and part 6 (the evidence families), read for these three tags. Every source is our own data or an allowed source; nothing here fetches a refused host.
+
+| Tag | Take picks (family 1) | What groups did (family 3) | A hard fact (family 4) | Events | Things to do |
+| --- | --- | --- | --- | --- | --- |
+| `date_night` | Takes tagged `good-for-dates` | Plans with `plans.occasion = 'date'` and 2 people "in" | None | The venue's level, at half weight | No source |
+| `work_drinks` | Takes tagged `work-drinks`; `after-work` counts at half weight | Plans with `plans.occasion = 'team_outing'` | None | The venue's level, at half weight | No source |
+| `birthdays` | Takes tagged `birthdays` | Plans with `plans.occasion = 'birthday'` | None | The venue's level, at half weight | No source |
+
+- All three can also take evidence from the other families as doc `21` part 6 sets them: Take text read by rules (family 2), our team's check (family 6, once it runs), and cleared city guides (family 8). Official-API posts (family 7) and licensed review text (family 9) are off in doc `21`.
+- **A venue never lifts its own tag** (doc `21`, the family 4 rule): a claimed venue's own claim shows as "The venue says" and never matches a filter.
+- **No Google-derived text or rating is ever evidence** (doc `21`, part 6, "Never").
+- **Which kinds can match.** Places: yes. Events: only through the venue's level at half weight, which doc `21`'s example G3 shows is often not enough. Things to do: none of the three has a source in doc `21`, so no thing to do holds them today. Doc `21` would have to add one first.
+- **None of the tags is sensitive** (doc `21`, part 5: none is on `ranking.sensitive`). No hard limit is traded for a good-for level.
+
+### How `filters.goodFor` works
+
+- **Keys.** Up to 2 keys from doc `21`'s ten (part 5). An unknown key makes the request invalid, as for any other field.
+- **Two keys mean both.** An item stays only when it holds every named tag at Fact, Checked or Strong.
+- **Likely is not enough.** A Likely item stays out unless the request also sets `filters.includeLikely` (doc `21`, part 7). Even then it gets no `goodfor.match`: doc `21` words it "May suit" (`goodfor.may_suit`), and only on the item's page and in Tilly's wording.
+- **Order of work.** Hard limits remove items first. `filters.goodFor` then keeps the rest that qualify. A good-for level never brings back an item a hard limit removed (doc `21`, part 7).
+- **It is a filter, not a hard limit.** What it removes is not counted in `leftOut` and is never named in a Plan.
+- **Windows, `where` and the other filters are unchanged.** `filters.goodFor` never changes a window.
+- **Consent.** None beyond the request. The key is a tag name with no person in it. It is kept in the parsed request like any other filter (part 3: no free text, no position).
+- **Plans.** `goodfor.match` is not personal, so it may show on a Plan's picks.
+
+### What the reason says
+
+`goodfor.match` is in part 4. Its sentence is built in code from the item's tag and level, never by a model. It sits in the Fit group, and moves up to just after the Time group when the request names the tag. Doc `21` calls the same reason `goodfor.tag` (Open points).
+
+Tapping the reason opens doc `21`'s "Why good for…" sheet, with its `gfe.*` lines, its source links and its **Not right** button. This part adds nothing to that sheet.
+
+### Tilly
+
+Tilly turns "date night", "birthday" and "after work" into keys by rules and sends the same Explore request (doc `21`, `pbp66`). She says "good for" only for Fact, Checked or Strong, and "may suit" for Likely (doc `21`, `pbp67`).
+
+### What changes in the build
+
+- **No new table and no migration here.** The tags, evidence and levels are doc `21`'s (`pbp41`, `pbp46`, `pbp49`).
+- **Server (`pui32`).** Explore reads the field and builds the reason. Tests: a request with `filters.goodFor: ["date_night"]` returns only items that hold the tag; `goodfor.match` is built from a row (part 4: a new reason needs a test); it is never built for a Likely item, a warned card or an off tag.
+- **Chips (`pui33`).** The chip row sets `filters.goodFor`.
+
+## Eleven worked Asks
 
 Each Ask shows the request, the reply and the reasons. Venue names in quotes ("Sky Deck") are made up. Public sights are named, but their prices, hours and times here are illustrations, not checked facts. The people are made up. Dates are December 2026: Thursday 3, Friday 4, Saturday 5.
 
@@ -768,6 +839,21 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
   - Thursday evening salsa night: "Starts at 19:30" · "Checked 2 hours ago on the venue page".
 - "In Westlands" is not used: the person picked Karen, and `distance.area` names only the area they picked.
 
+### Ask 11: date night tonight (beta+1)
+
+- **Who and when:** a member, personalisation on, location off, Friday 4 Dec, 15:00. The Dates chip is on, as it is once part 8 is switched on.
+- **Words:** "date night tonight in kilimani, under 3k". Tapping **Dates** with **Tonight** and "Kilimani" picked, and a budget of KES 3,000, sends the same request.
+- **Request:** `window: tonight`, `where: { areas: [kilimani] }`, `kinds: [place, event, activity]`, `filters: { goodFor: [date_night], pricePerHeadMax: 3000 }`, `for: me`.
+- **Tools:** read by rules (`date night` becomes the key `date_night`); `find_things`; `check_fresh` on the top 3.
+- **Reply:** "Tonight in Kilimani: three places good for date night, under KES 3,000 a head." The window label reads "Tonight, Fri 4 Dec, 17:00 to 05:00". Cards: "Candle & Fig"; "Moyo Wine Room"; "Terrace Nine". `leftOut: { budget: 1 }`: "1 left out over your budget".
+- **Reasons** (the night order; the request names the tag, so `goodfor.match` sits right after the Time group):
+  - "Candle & Fig" (Strong for date night): "Open till 23:00" · "Good for date night". In the sheet also: "Under your KES 3,000 a head", "Checked 4 hours ago on the venue page", "In Kilimani". Tapping "Good for date night" opens the evidence sheet: "11 Takes say so" · "4 date plans picked it".
+  - "Moyo Wine Room" (Strong): "Open till 00:00" · "Good for date night". In the sheet also: "You've been here 2 times", "Under your KES 3,000 a head", "In Kilimani". The visit line is personal, so it shows only to this member.
+  - "Terrace Nine" (Strong): "Open till 22:00" · "Good for date night". In the sheet also: "Under your KES 3,000 a head", "In Kilimani".
+- Not on the list: "Garden Nook" is only Likely for date night, so the filter leaves it out. With `filters.includeLikely` it would come after the three, with no `goodfor.match`. No event or thing to do matched: a thing to do has no source for this tag (part 8), and an event takes only half of its venue's level. The 1 left out for budget is a hard limit; the filter's own removals are not counted.
+- No friends reason appears because no friend is going to any of the three. Location is off, so there is no distance line.
+- Before beta+1 the Dates chip is not shown, and the same words give the list without the filter and without `goodfor.match`.
+
 ## Open points for the founder
 
 - **Holidays in the app database.** The plan says the Kenya calendar is built in the warehouse. The weekend window needs it live, so `pex25` copies it to `city_holidays`. If that is not wanted, the weekend window cannot honour holidays.
@@ -778,4 +864,7 @@ Each Ask shows the request, the reply and the reasons. Venue names in quotes ("S
 - **The sensitive list.** Part 4 gives a first list of sensitive tags and categories. The advocate should check it with the consent words (D7).
 - **Seen history.** Novelty's "not yet shown to you" needs a new per-person record (`ranking.item_seen`, 30 days), under the personalisation consent. If that is not wanted, novelty stays "new this week" only.
 - **Venue follows.** "Venues you follow" needs `place_follows`, which does not exist; organiser follows wait for promoter accounts (J3).
+- **Good-for occasions (Q8, part 8).** Taken as (b), the plan's default, until Nilay answers. If he answers (a), part 8 is dropped.
+- **One reason, two names.** Part 4 here calls the good-for reason `goodfor.match`, as the UI plan does. Doc `21` calls the same fact `goodfor.tag`, with the same sentence. One name should go. Doc `21` also shows `goodfor.tag` whenever the level qualifies; `goodfor.match` shows only when the request names the tag.
+- **Sundowners and things to do.** Doc `21` has no sundowner tag, and no source that lets a thing to do hold Date night, Work drinks or Birthdays. The Sundowners chip, and these three chips on things to do, wait for a change to doc `21`.
 - **Older docs.** `09` and `17` still describe vendor reads of social pages and a deep-search level 3. This spec refuses both for Explore and Tilly; those docs should be updated to match.

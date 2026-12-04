@@ -148,6 +148,8 @@ insert into public.crew_members (crew_id, user_id) values ('00000000-0000-4000-8
 insert into public.plan_availability (plan_id, user_id, answer) values (pg_temp.id('plan'), pg_temp.uid('bob'), 'works');
 insert into public.plan_results (plan_id, winning_pitch_id, locked_how, engine_version, weights_version)
 values (pg_temp.id('plan'), pg_temp.id('pitch'), 'deadline', 'test', 'test');
+-- plg3k: a private note to the organiser ("None of these work for me"), written by bob.
+insert into public.plan_organiser_notes (plan_id, user_id, body) values (pg_temp.id('plan'), pg_temp.uid('bob'), 'Test note');
 insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to)
 values ('00000000-0000-4000-8000-0000000005a1', pg_temp.id('plan'), pg_temp.uid('alice'), 600000, 'KES', 'even', 'organiser');
 insert into public.square_up_shares (square_up_id, user_id, amount_minor) values ('00000000-0000-4000-8000-0000000005a1', pg_temp.uid('bob'), 200000);
@@ -213,7 +215,7 @@ from unnest(array['plans', 'plan_members', 'votes', 'plan_private_needs', 'pitch
                   'notification_prefs', 'devices', 'follows', 'blocks', 'contact_matches', 'take_drafts', 'take_reactions',
                   'usage_counters', 'saves', 'taste_profiles', 'consents', 'field_reports', 'event_submissions',
                   'whatsapp_contacts', 'agent_runs', 'places_history', 'users',
-                  'activities', 'activity_sources', 'activity_field_values']) as name;
+                  'activities', 'activity_sources', 'activity_field_values', 'plan_organiser_notes']) as name;
 
 -- pex20: the new tables are in the check above, and nothing around them is open to the app roles.
 select is(

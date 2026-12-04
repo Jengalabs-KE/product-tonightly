@@ -12,6 +12,7 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { cantHandlers, recordCant, recordNote } from "../plans/cant";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -220,6 +221,10 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
 }
 
 export const guestHandlers: Handlers = {
+  // plg3k: the members' Can't routes (castCant, getCants, overrideCant) are mounted here because
+  // `plans/routes.ts` is not this part's file; `app.ts` spreads this object, so they are served.
+  ...cantHandlers,
+
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
@@ -275,6 +280,21 @@ export const guestHandlers: Handlers = {
         g.state = "in";
       }
       return buildCard(tx, p, g);
+    })),
+
+  /** A light guest's one Can't: it flags the place for the organiser and never removes it. No reason is stored. */
+  cantGuestPlan: handler("cantGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
+      await recordCant(tx, p.id, { kind: "guest", id: g.id }, body.pitchId);
+      return buildCard(tx, p, g);
+    })),
+
+  /** A light guest's one private note to the organiser ("None of these work for me"). Simple mode only. */
+  noteGuestPlan: handler("noteGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
+      return recordNote(tx, p.id, { kind: "guest", id: g.id }, body.body);
     })),
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>

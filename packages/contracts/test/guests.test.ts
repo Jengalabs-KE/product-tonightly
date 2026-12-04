@@ -24,9 +24,11 @@ describe("pointFrom marker (pex31)", () => {
 });
 
 describe("guest routes", () => {
-  it("are six public routes in the contract, none with a user token", () => {
+  it("are eight public routes in the contract (plg3k added Can't and the note), none with a user token", () => {
     const names = Object.keys(guestRoutes);
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(8);
+    expect(names).toContain("cantGuestPlan");
+    expect(names).toContain("noteGuestPlan");
     for (const n of names) {
       expect(routes[n as keyof typeof routes].path.startsWith("/guest/plans/:linkCode")).toBe(true);
       expect(routes[n as keyof typeof routes].access).toBe("public");

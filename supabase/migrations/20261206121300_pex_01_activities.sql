@@ -460,6 +460,20 @@ end $$;
 create trigger activity_field_values_applied after insert on public.activity_field_values
   referencing new table as new_rows for each statement execute function private.activity_values_changed();
 
+-- Is a required fact (title, kind, area, point) of this card held only by sources that are stopped?
+-- Null when every required fact that has a value row also has one from a readable source (a purge
+-- deletes its rows, and writes its own reason on the card). Otherwise the reason that fits: opted
+-- out wins over paused. A hidden card is shown again only when this is null.
+create or replace function private.activity_unreadable_facts(p uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when count(*) = 0 then null when bool_or(s.opted_out) then 'source_purged' else 'source_paused' end
+    from public.activity_field_values v
+    join public.sources s on s.id = v.source_id
+   where v.activity_id = p and v.field in ('title', 'kind', 'area_id', 'point') and (s.paused or s.opted_out)
+     and not exists (select 1 from public.activity_field_values w join public.sources ws on ws.id = w.source_id
+                      where w.activity_id = p and w.field = v.field and not ws.paused and not ws.opted_out)
+$$;
+
 -- Pausing or opting out a source stops its values being served at once; unpausing brings them back.
 create or replace function private.activity_source_switch() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -467,20 +481,30 @@ declare
   r record;
   stopped boolean := new.paused or new.opted_out;
   was text := current_setting('tonightly.activity_hide_reason', true);
+  lost boolean;
 begin
   -- A stopped source's values stop being served. A card whose title, kind, area or point came only
   -- from it is hidden and goes to a person, as a purge does (it is not left live on a city-centre point).
   perform set_config('tonightly.activity_hide_reason', case when new.opted_out then 'source_purged' else 'source_paused' end, true);
   for r in select activity_id, array_agg(distinct field) as fields
            from public.activity_field_values where source_id = new.id group by activity_id loop
-    perform private.activity_recompute_fields(r.activity_id, case when stopped then r.fields else '{}' end, stopped);
+    lost := private.activity_recompute_fields(r.activity_id, case when stopped then r.fields else '{}' end, stopped);
+    -- An opt-out is as strong as a purge: a card already hidden (paused, or held for a takedown) that
+    -- loses a required fact to it is sent to a person for that, so no later unpause or reject shows it.
+    if lost and new.opted_out then
+      update public.activities set review_reason = 'source_purged'
+       where id = r.activity_id and listing_status = 'hidden' and review_reason in ('source_paused', 'takedown');
+    end if;
   end loop;
   perform set_config('tonightly.activity_hide_reason', coalesce(was, ''), true);
   if not stopped then
-    -- Back on: a card that only this pause hid is shown again (a purge or takedown never is).
+    -- Back on: a card that only a pause hid is shown again, if no takedown request holds it and every
+    -- required fact is still held by a readable source (another source may be paused or opted out).
     update public.activities a set listing_status = 'live', review_reason = null
      where a.listing_status = 'hidden' and a.review_reason = 'source_paused'
-       and a.id in (select activity_id from public.activity_field_values where source_id = new.id);
+       and a.id in (select activity_id from public.activity_field_values where source_id = new.id)
+       and private.admin_takedown_hold('activities', a.id) is null
+       and private.activity_unreadable_facts(a.id) is null;
   end if;
   perform ranking.refresh_activities(array(select activity_id from public.activity_sources where source_id = new.id
                                            union select activity_id from public.activity_field_values where source_id = new.id));
@@ -502,6 +526,7 @@ declare
   was text := current_setting('tonightly.admin_listing', true);
   lost jsonb;
   hit uuid[];
+  lost_req uuid[] := '{}';
   r record;
   n bigint;
   hidden bigint;
@@ -522,7 +547,9 @@ begin
   get diagnostics n = row_count; rep := rep || jsonb_build_object('activity_sources', n);
 
   for r in select key as activity_id, array(select jsonb_array_elements_text(value)) as fields from jsonb_each(lost) loop
-    perform private.activity_recompute_fields(r.activity_id::uuid, r.fields, true);
+    if private.activity_recompute_fields(r.activity_id::uuid, r.fields, true) then
+      lost_req := lost_req || r.activity_id::uuid;
+    end if;
   end loop;
   perform set_config('tonightly.activity_hide_reason', '', true);
 
@@ -532,6 +559,10 @@ begin
   -- purge is the reason that counts, and the card goes to a person for it.
   update public.activities a set review_reason = p_reason
    where a.id = any (hit) and a.listing_status = 'hidden' and a.review_reason = 'source_paused';
+  -- A card already hidden for a takedown that loses its title, kind, area or point to the purge is
+  -- the purge's too: a later reject or correct must not show it on the removed facts.
+  update public.activities a set review_reason = p_reason
+   where a.id = any (lost_req) and a.listing_status = 'hidden' and a.review_reason = 'takedown';
   select count(*) into hidden from public.activities a
    where a.id = any (hit) and a.listing_status = 'hidden' and a.review_reason = p_reason;
 
@@ -672,6 +703,16 @@ begin
   raise exception 'scope must be item, source, venue or all_from_domain' using errcode = 'invalid_parameter_value';
 end $$;
 
+-- Is this a public suffix (co.ke, com, org.uk) and so a whole country's or kind's websites, not one
+-- business's site? The list covers the usual second-level suffixes under a two-letter country code
+-- and the generic top-level domains; the founder alone may opt one out.
+create or replace function private.activity_is_public_suffix(dom text) returns boolean
+language sql immutable set search_path = '' as $$
+  select d !~ '\.' or d ~ '^(co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}$'
+         or d ~ '^(com|org|net|info|biz|mobi|io|app|dev|xyz|online|site|club|shop|store|tech)$'
+    from (select regexp_replace(regexp_replace(lower(btrim(dom)), '^(https?://)?(www\.)?', ''), '[/:?#].*$', '') as d) x
+$$;
+
 -- Is this host the domain or a subdomain of it? The domain may be given as a link or with www.
 -- Compared as plain text (no wildcards), in lower case.
 create or replace function private.activity_host_in_domain(h text, dom text) returns boolean
@@ -785,7 +826,8 @@ begin
       continue when jsonb_typeof(item) <> 'object' or t.targets @> jsonb_build_array(item);
       if item ->> 'table' = 'activities' then
         update public.activities set listing_status = 'hidden', review_reason = 'takedown'
-         where id = (item ->> 'id')::uuid and listing_status = 'live' returning id into hit;
+         where id = (item ->> 'id')::uuid
+           and (listing_status = 'live' or (listing_status = 'hidden' and review_reason = 'source_paused')) returning id into hit;
       else
         execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
                        item ->> 'table') into hit using (item ->> 'id')::uuid;
@@ -817,6 +859,7 @@ declare
   reason text;
   founders_call boolean;
   dom text;
+  why text;
 begin
   if p_action is null or p_action not in ('hide', 'remove', 'correct', 'reject', 'escalate') then
     raise exception 'unknown action' using errcode = '22023';
@@ -849,6 +892,9 @@ begin
   if (p_optout_pattern is null) <> (p_optout_scope is null) then
     raise exception 'give the opt-out pattern and its scope together' using errcode = '22023';
   end if;
+  if p_optout_scope = 'domain' and v_role <> 'founder' and private.activity_is_public_suffix(p_optout_pattern) then
+    raise exception 'only the founder can opt out a whole public suffix such as co.ke' using errcode = '42501';
+  end if;
 
   new_state := case p_action when 'hide' then 'hidden' when 'remove' then 'removed' when 'correct' then 'corrected'
                              when 'reject' then 'rejected' else 'escalated' end;
@@ -874,7 +920,8 @@ begin
     if p_action = 'hide' then
       if item ->> 'table' = 'activities' then
         update public.activities set listing_status = 'hidden', review_reason = 'takedown'
-         where id = (item ->> 'id')::uuid and listing_status = 'live' returning id into hit;
+         where id = (item ->> 'id')::uuid
+           and (listing_status = 'live' or (listing_status = 'hidden' and review_reason = 'source_paused')) returning id into hit;
       else
         execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
                        item ->> 'table') into hit using (item ->> 'id')::uuid;
@@ -907,8 +954,17 @@ begin
       continue when item ->> 'table' <> 'activities'
                     and exists (select 1 from public.merges mg where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null);
       if item ->> 'table' = 'activities' then
-        update public.activities set listing_status = 'live', review_reason = null
-         where id = (item ->> 'id')::uuid and listing_status = 'hidden' and review_reason = 'takedown' returning id into hit;
+        -- Shown only if its title, kind, area and point are still held by a readable source. If a
+        -- paused or opted-out source took one, the card stays hidden under that reason (a person, or
+        -- the unpause of the source, decides), and it is not counted as shown.
+        why := private.activity_unreadable_facts((item ->> 'id')::uuid);
+        if why is not null then
+          update public.activities set review_reason = why
+           where id = (item ->> 'id')::uuid and listing_status = 'hidden' and review_reason = 'takedown';
+        else
+          update public.activities set listing_status = 'live', review_reason = null
+           where id = (item ->> 'id')::uuid and listing_status = 'hidden' and review_reason = 'takedown' returning id into hit;
+        end if;
       else
         execute format('update public.%I set listing_status = ''live'' where id = $1 and listing_status = ''hidden'' returning id',
                        item ->> 'table') into hit using (item ->> 'id')::uuid;
@@ -924,8 +980,10 @@ begin
   if p_optout_pattern is not null then
     perform private.admin_add_optout(p_optout_pattern, p_optout_scope, p_request);
   end if;
-  -- A whole-domain request or a domain opt-out also takes the domain's links off every thing to do.
-  if p_action <> 'reject' and p_action <> 'escalate' then
+  -- A whole-domain removal also takes the domain's links off every thing to do. It pauses sources that
+  -- places and events share, so it is the founder's call and only on `remove`. A curator's domain
+  -- opt-out deletes nothing: the opt-out list (source_optouts) already refuses new links.
+  if p_action = 'remove' and v_role = 'founder' then
     for dom in
       select x from (
         select p_optout_pattern as x where p_optout_scope = 'domain'
@@ -970,7 +1028,8 @@ revoke execute on function
   private.activity_recompute_fields(uuid, text[], boolean), private.activity_drop_facts(uuid[], uuid[], text),
   private.admin_remove_activity(uuid, text), private.activity_remove_by_domain(text, uuid),
   private.activity_takedown(text, text, uuid), ranking.refresh_activities(uuid[]),
-  private.activity_host_in_domain(text, text), private.activity_refuse_optout_domain()
+  private.activity_host_in_domain(text, text), private.activity_refuse_optout_domain(),
+  private.activity_unreadable_facts(uuid), private.activity_is_public_suffix(text)
   from public, anon, authenticated, service_role;
 -- The policy helper answers yes or no.
 grant execute on function private.activity_has_source(uuid) to anon, authenticated, service_role;

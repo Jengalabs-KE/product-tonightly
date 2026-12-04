@@ -19,47 +19,51 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
   return {
     async rankCandidates(planId: string): Promise<RankedCandidate[]> {
       const row = await deps.db.service(byUserId, (tx) => lockPlanRow(tx, planId, false));
-      const window = row.aStart && row.aEnd ? { start: row.aStart, end: row.aEnd } : row.wStart && row.wEnd ? { start: row.wStart, end: row.wEnd } : null;
       // Our search with the Plan as context: it applies the hard limits of every member who is in.
+      // No `openAt`: the search drops places with unknown hours. The engine checks the Plan's window
+      // below, failing closed places and flagging unknown ones.
       const city = row.citySlug ?? "nairobi";
       const res = await catalog.rankingSearch(byUserId, {
         city,
         planId,
         kinds: ["place"],
-        filters: {
-          areaIds: row.areaId ? [row.areaId] : undefined,
-          openAt: window?.start ?? undefined,
-        },
+        filters: { areaIds: row.areaId ? [row.areaId] : undefined },
         limit: 30,
       });
-      let ids = res.results.map((r) => r.id);
-      if (ids.length < 5 && row.areaId) {
-        const wider = await catalog.rankingSearch(byUserId, { city, planId, kinds: ["place"], filters: { openAt: window?.start ?? undefined }, limit: 30 });
-        ids = [...new Set([...ids, ...wider.results.map((r) => r.id)])];
-      }
-      if (!ids.length) return [];
-      return deps.db.service(byUserId, async (tx) => {
-        const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
-        const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
-        const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-        const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
-        const display = new Map(res.results.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
-        return scored.scores.map((s) => {
-          const d = display.get(s.placeId) ?? {};
-          return {
-            id: s.placeId,
-            kind: "place" as const,
-            name: s.name,
-            area: d.area,
-            priceFromKes: typeof d.price_per_head_minor === "number" ? Math.round(d.price_per_head_minor / 100) : undefined,
-            category: d.category,
-            eligible: s.eligible,
-            score: s.score,
-            publicFlags: flagsOf(s.failures, s.unknowns),
-            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
-            longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
-          };
+      /** The engine's score of these places for this group and the Plan's window. */
+      const score = (ids: string[]) =>
+        deps.db.service(byUserId, async (tx) => {
+          if (!ids.length) return [];
+          const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
+          const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
+          const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
+          return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
         });
+      let rows = res.results;
+      let scores = await score(rows.map((r) => r.id));
+      // Widen when fewer than 5 of the area's places could be open then (closed ones do not count).
+      if (row.areaId && scores.filter((s) => !s.failures.some((f) => f.kind === "hours")).length < 5) {
+        const wider = await catalog.rankingSearch(byUserId, { city, planId, kinds: ["place"], limit: 30 });
+        const inArea = new Set(rows.map((r) => r.id));
+        rows = [...rows, ...wider.results.filter((r) => !inArea.has(r.id))];
+        scores = await score(rows.map((r) => r.id));
+      }
+      const display = new Map(rows.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
+      return scores.map((s) => {
+        const d = display.get(s.placeId) ?? {};
+        return {
+          id: s.placeId,
+          kind: "place" as const,
+          name: s.name,
+          area: d.area,
+          priceFromKes: typeof d.price_per_head_minor === "number" ? Math.round(d.price_per_head_minor / 100) : undefined,
+          category: d.category,
+          eligible: s.eligible,
+          score: s.score,
+          publicFlags: flagsOf(s.failures, s.unknowns),
+          fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
+          longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
+        };
       });
     },
 

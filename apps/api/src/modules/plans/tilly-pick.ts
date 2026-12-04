@@ -118,7 +118,7 @@ async function citySlugFor(deps: Deps, userId: string, cityId: string | undefine
 
 /**
  * One place that breaks no one's limit, or nothing. The candidates come from B25's search for the
- * city, area and time. They are then scored against the whole group inside a plan made only to be
+ * city and area. They are then scored against the whole group inside a plan made only to be
  * rolled back, so the engine sees every member's private limits and `eligible` means what it means
  * for a real plan. Tilly never offers a place that fails a limit, and never a paid one (G6).
  *
@@ -127,14 +127,15 @@ async function citySlugFor(deps: Deps, userId: string, cityId: string | undefine
  */
 export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequest, createPlan: CreateLoopPlan): Promise<Proposal | Nothing> {
   if (req.settings?.tillyPicks === false) throw bad("Tilly picks are switched off for this plan.");
-  const window = { start: new Date(req.proposedWindow.start), end: new Date(req.proposedWindow.end) };
   const rt = await askRuntime(deps);
   const city = await citySlugFor(deps, userId, req.cityId);
 
+  // No `openAt`: the search drops places with unknown hours. The engine checks the window below,
+  // failing closed places and flagging unknown ones.
   const found = await rt.catalog.rankingSearch(userId, {
     city,
     kinds: ["place"],
-    filters: { areaIds: req.areaId ? [req.areaId] : undefined, openAt: window.start },
+    filters: { areaIds: req.areaId ? [req.areaId] : undefined },
     limit: 30,
   });
   const display = new Map(found.results.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));

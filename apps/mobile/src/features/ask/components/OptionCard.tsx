@@ -1,9 +1,6 @@
 import { Pressable, View } from "react-native";
-<<<<<<< HEAD
 import { openBookingSheet, type BookingItem } from "../../plan/booking";
-=======
 import { Button, Icon, IconButton, Photo, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
->>>>>>> 69504b0edfff6a0436e87cb09d3d997f684c65f6
 import type { AskOption } from "../model/contract";
 import { isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
@@ -114,20 +111,12 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
         <Cautions o={o} />
         <CautionLines o={o} />
         <Proof o={o} now={now} />
-<<<<<<< HEAD
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6, alignItems: "center" }}>
-          {canPlan ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="primary" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
-          {canBook ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
-          {tickets ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
-          <Button size="sm" variant="ghost" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
-          {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" iconWeight={h.saved ? "fill" : "regular"} selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
-=======
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[2], alignItems: "center" }}>
           {canPlan ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="tinted" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
+          {canBook ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
           {tickets ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
           <Button size="sm" kind="plain" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
           {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
->>>>>>> 69504b0edfff6a0436e87cb09d3d997f684c65f6
         </View>
       </View>
     </Surface>

@@ -67,7 +67,22 @@ pdes02's spec lists only `app.json`, assets, `icon.svg`, `layout.tsx` and the ca
 
 ## Tests
 
-Not run yet at this push; this section is updated once the targeted tests finish.
+All ran on the branch tip 2091d4cf, package by package, each wrapped in `timeout 900`:
 
-Tests: pending
-Verdict: minors only (final once tests run)
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: "Done in 6.8s", exit 0.
+- `pnpm --filter "@tonightly/web^..." run --if-present build`: geo, payments, fixtures and ui-web all "Done", exit 0.
+- `pnpm --filter @tonightly/web exec vitest run src/consumer/test/brand-assets.test.ts`: "Test Files 1 passed (1)", "Tests 24 passed (24)".
+- `pnpm --filter @tonightly/web typecheck`: `tsc --noEmit`, exit 0, no output.
+
+Round 1 checks I ran again:
+- **Cards.** I drew the cards with `CARD_OUT` (24 tests pass again) and compared each PNG with its `drawn-*.jpg`. Same picture: the biggest channel difference is 28 or 29, which is JPEG noise. So the shots match the code on this branch.
+- **Card background.** The background pixel is `#17181C`, which is `grey-950` in `brand/v2/tokens.json`.
+- **Metadata.** `apps/web/app/layout.tsx:25-28` still has the exact spec metadata: "Plansy: plans with your people", "%s · Plansy", `applicationName` "Plansy", `siteName` "Plansy", alt "Plansy".
+
+Not run, because they are outside this brief:
+- `next build` with a live `curl` of the routes. fix1b's route JPEGs stand in for it.
+- The mobile tests.
+- The full suites.
+
+Tests: pass
+Verdict: minors only

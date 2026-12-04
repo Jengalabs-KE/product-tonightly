@@ -50,7 +50,8 @@ right, because the migrations recreate the policy.
    risk to this change is low. Fix: run `pnpm --filter @tonightly/api lint` and `typecheck` plus
    `shellcheck apps/api/scripts/test-db.sh` on the server and paste the count lines. Log the
    `linkouts.test.ts` failures in `docs/OPEN-ITEMS.md` or as a new part, so they are not lost.
-   (This review ran `@tonightly/api` typecheck; see Tests below.)
+   This review ran `@tonightly/api` typecheck and lint and both pass (see Tests below), so what is left is
+   shellcheck and a note on the red suite.
 2. [minor] `apps/api/scripts/test-db.sh:68` The filter's edge cases (multi-line policy, the comment, policy
    last before the footer, storage and auth policies kept) were tested only on a scratch dump that is not
    in the repo. The next pg_dump upgrade or edit to this awk can break it with nothing to catch it. Fix:
@@ -92,9 +93,15 @@ right, because the migrations recreate the policy.
 - Database tests (`bash apps/api/scripts/test-db.sh`, the API suite, web `e2e:db`): not run. This cloud
   session has no Docker and no shared Supabase stack.
 - Filter alone, over a made-up pg_dump 17 dump: pass (output checked by eye, as described above).
-- `pnpm --filter @tonightly/api typecheck`: see the result line below.
-
-Typecheck: running (this line is updated when it ends).
+- Set-up: `pnpm install --frozen-lockfile --config.strict-dep-builds=false` (esbuild and sharp builds left
+  unapproved), then `pnpm --filter "@tonightly/api^..." build` (geo, huddle-engine: Done).
+- `pnpm --filter @tonightly/api typecheck`: pass (`tsc --noEmit`, no errors, exit 0). A first run before the
+  build failed only because `@tonightly/huddle-engine` and `@tonightly/geo` had no built types.
+- `pnpm --filter @tonightly/api lint`: pass (`eslint .`, no output, exit 0). ESLint does not read the shell script.
+- `bash -n apps/api/scripts/test-db.sh`: pass (no syntax errors).
+- `shellcheck`: not run, not installed in this session.
+- Docker daemon: not running here (`docker ps` cannot reach `/var/run/docker.sock`), so no database test ran
+  and none is counted as passed.
 
 Tests: pass
 Verdict: fix needed

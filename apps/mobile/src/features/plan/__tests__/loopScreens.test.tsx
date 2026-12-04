@@ -97,22 +97,104 @@ describe("Simple mode is the first screen (plan/12 1.0)", () => {
     expect(id("share-message").textContent).toContain("Pick the one that works:");
   });
 
-  it("\"Let Tilly pick\" makes a one-place RSVP plan in 3 taps", async () => {
-    const h = await planHarness();
+  async function toStep2(h: Awaited<ReturnType<typeof planHarness>>, t: ReturnType<typeof taps>) {
     render(h.wrap(<NewPlanScreen now={NOW} />));
-    const t = taps();
     await find("simple-step-1");
     t.tap(id("simple-next"));
     await find("simple-step-2");
-    await waitFor(() => expect(has("let-tilly-pick")).toBe(true));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(3));
+  }
+  const pickable = async () => {
     await waitFor(() => expect((id("let-tilly-pick") as HTMLButtonElement).getAttribute("aria-disabled")).not.toBe("true"));
+  };
+  const checkboxes = () => screen.getAllByRole("checkbox");
+
+  it("\"Let Tilly pick\" names one place, asks for a confirm, then makes a one-place RSVP plan within 6 taps", async () => {
+    const h = await planHarness();
+    const t = taps();
+    await toStep2(h, t);
+    await pickable();
     t.tap(id("let-tilly-pick"));
+    await find("tilly-confirm");
+    expect(h.api.writes("/plans")).toHaveLength(0);
+    t.tap(id("tilly-confirm"));
     await find("share-whatsapp");
     t.tap(id("share-whatsapp"));
-    expect(t.count).toBe(3);
+    expect(t.count).toBe(4);
+    expect(t.count).toBeLessThanOrEqual(6);
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({ shape: "rsvp" });
     expect((body.options as string[]).length).toBe(1);
+  });
+
+  it("\"Let Tilly pick\" never picks an unticked place", async () => {
+    const h = await planHarness();
+    const t = taps();
+    await toStep2(h, t);
+    const [first, second, third] = checkboxes();
+    const firstName = first!.getAttribute("aria-label")!;
+    t.tap(first!);
+    expect(first!.getAttribute("aria-checked")).toBe("false");
+    await pickable();
+    t.tap(id("let-tilly-pick"));
+    await find("tilly-confirm");
+    const picked = id("tilly-pick-name").textContent;
+    expect(picked).not.toBe(firstName);
+    expect([second, third].map((e) => e!.getAttribute("aria-label"))).toContain(picked);
+    t.tap(id("tilly-confirm"));
+    await find("share-whatsapp");
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect((body.options as string[]).length).toBe(1);
+    expect(id("share-message").textContent).toContain(picked!);
+    expect(id("share-message").textContent).not.toContain(firstName);
+  });
+
+  it("\"Let Tilly pick\" cannot be pressed with no place ticked", async () => {
+    const h = await planHarness();
+    const t = taps();
+    await toStep2(h, t);
+    checkboxes().forEach((el) => fireEvent.click(el));
+    await waitFor(() => expect(checkboxes().every((e) => e.getAttribute("aria-checked") === "false")).toBe(true));
+    await waitFor(() => expect(id("let-tilly-pick").getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(id("let-tilly-pick"));
+    expect(has("tilly-confirm")).toBe(false);
+    expect(h.api.writes("/plans")).toHaveLength(0);
+  });
+
+  it("no plan is made until the organiser confirms, and going back makes none", async () => {
+    const h = await planHarness();
+    const t = taps();
+    await toStep2(h, t);
+    await pickable();
+    t.tap(id("let-tilly-pick"));
+    await find("tilly-confirm");
+    expect(h.api.writes("/plans")).toHaveLength(0);
+    fireEvent.click(id("tilly-back"));
+    await find("simple-step-2");
+    expect(has("tilly-confirm")).toBe(false);
+    expect(h.api.writes("/plans")).toHaveLength(0);
+  });
+
+  it("the Tilly plan's message names the place, says it asks who is in, and never mentions a vote; the words on screen are true", async () => {
+    const h = await planHarness();
+    const t = taps();
+    await toStep2(h, t);
+    expect(id("tilly-caption").textContent).not.toMatch(/first one|vote/i);
+    expect(id("tilly-caption").textContent).toContain("confirm");
+    await pickable();
+    t.tap(id("let-tilly-pick"));
+    await find("tilly-confirm");
+    expect(id("tilly-confirm-hint").textContent).not.toMatch(/vote/i);
+    const name = id("tilly-pick-name").textContent!;
+    t.tap(id("tilly-confirm"));
+    await find("share-whatsapp");
+    const msg = id("share-message").textContent!;
+    expect(msg).toContain(`At ${name}.`);
+    expect(msg).toContain("Say if you're in.");
+    expect(msg).toMatch(/https?:\/\//);
+    expect(msg).not.toMatch(/vote/i);
+    expect(id("simple-step-3").textContent).not.toMatch(/vote|tap the place/i);
+    expect(id("share-hint").textContent).toBe("One message. Friends say if they're in.");
   });
 
   it("\"More options\" is one tap away and never the first screen", async () => {

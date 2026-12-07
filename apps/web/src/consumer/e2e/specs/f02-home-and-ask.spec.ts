@@ -48,7 +48,7 @@ test.describe("F-2 Home and Ask", () => {
   });
 
   test("an Ask with nothing to match says so plainly", async ({ page }) => {
-    await page.goto("/ask?q=" + encodeURIComponent("zzqx underwater karaoke"));
+    await page.goto("/ask?q=" + encodeURIComponent("zzqx qqvv"));
     // The empty state's title, or Tilly's own no-results words. No card of any kind may show.
     await expect(page.getByText(/^(Nothing matches all of that\.|Nothing on our list yet)/).first()).toBeVisible();
     await expect(page.locator("article.tn-card")).toHaveCount(0);

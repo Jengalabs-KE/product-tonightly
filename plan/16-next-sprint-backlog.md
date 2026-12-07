@@ -10,10 +10,11 @@ Order: A first (finish what is nearly done), then B (Nilay's answers unblock it)
 | --- | --- | --- |
 | R1 | Android test build (APK) pointing at staging | No Android build tools on jenga-cloud. Free routes: install the Android SDK on the server, or the EAS free tier (needs an Expo account, Nilay). Until then the phone uses the staging link in the browser |
 | R2 | No events on staging | The event reader is not switched on for staging (B5). Today feed shows "Nothing listed yet" |
-| R3 | Web header logo still says "tonightly" | Rename the web logo and footer to Plansy (Brand v2) |
+| R3 | **Rename to Plansy everywhere users see it** (Nilay, 7 Dec: "i thought we called it plansy with the full branding") | Do first at the reset. Swap the drawn wordmark, mark and app icon in `packages/ui-web/src/art/svg.ts` and `packages/ui-native` (`wordmarkSvg`, `markSvg`, `appIconSvg`) for `brand/v2/logo/plansy-wordmark*.svg`, `plansy-mark*.svg`, `plansy-icon*.svg`; aria labels in both `components/Art.tsx`. Visible text: web `Logo.tsx`, `Nav.tsx` footer, `get-the-app/page.tsx`, `TakesPanel.tsx`, venue `Shell.tsx`, `VenueHome.tsx`, `terms-full.ts`, guest `PartyApp.tsx`, `ItsOn.tsx`, `chatMine.ts`; mobile `app.json` slug and scheme stay (code names). Code names `@tonightly/*` stay. Then redeploy staging (also brings the four 7 Dec merges and 405c6e9c) |
 | R4 | Explore "All" lists everyday places first (Kenya Power, offices) | Default to going-out places; Everyday only by filter (plan/11 gap 5) |
 | R5 | OpenStreetMap hours and phones not matched on staging | Run `python -m tonightly_ingest.cli osm --area nairobi` against `tonightly_staging` (the `bin/run.sh` entry only offers `overture`) |
 | R6 | Staging fixes were stranded on a server branch for 4 days | Every staging change goes to `main` the same day |
+| R7 | **Kenyan illustrations** (Nilay, 7 Dec: "make the illustration more kenya places nice realistic it can be entertainment etc") | Redraw the stand-in place art (`artSvg` kinds in both kits) as realistic Nairobi going-out scenes: rooftop bar with the skyline, nyama choma grill, live band at a Westlands club, Karura picnic, matatu-art night, Java-style café, gig crowd. Brand v2 colours (Cobalt, Jacaranda); no real venue names or logos. Opus design, one Sonnet page check on staging |
 
 ## A. Finish work that is built but not on main
 

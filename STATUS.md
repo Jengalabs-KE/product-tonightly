@@ -2,6 +2,8 @@
 
 ## 7 Dec 2026: Plansy on staging for Nilay's review
 
+**Waiting for the reset (Tue 8 Dec 18:00 EAT, usage 95%):** the full Plansy rename (plan/16 R3), Kenyan illustrations (R7), then a staging redeploy with today's four merges.
+
 Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link https://pose-variety-representation-dale.trycloudflare.com (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
 
 ## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint

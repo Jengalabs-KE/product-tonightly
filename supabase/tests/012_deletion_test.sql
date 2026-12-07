@@ -31,6 +31,10 @@ insert into public.venue_claims (place_id, user_id, method, terms_version, statu
 insert into public.plans (id, organiser_id, title, plan_date) values ('00000000-0000-4000-8000-000000000a21', pg_temp.uid('bob'), 'Bob alone', current_date + 2);
 insert into public.crews (id, name, created_by) values ('00000000-0000-4000-8000-00000000cee2', 'Bob only crew', pg_temp.uid('bob'));
 insert into public.data_requests (user_id, type, detail) values (pg_temp.uid('bob'), 'delete', '{"keep_takes": false}');
+-- Good-for rows: a "Not right" report and a Take pick keyed to him (pbp41).
+insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values (pg_temp.uid('bob'), 'place', pg_temp.id('P1'), 'big_groups');
+insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, take_id, observed_at)
+values ('place', pg_temp.id('P1'), 'date_night', 1, ranking.goodfor_voice('person', pg_temp.uid('bob')::text), '00000000-0000-4000-8000-000000000f11', now());
 
 -- Dave cannot be deleted tonight: a later workstream's table points at him without a delete rule.
 create table public.zz_later_workstream (user_id uuid references public.users (id));
@@ -82,6 +86,9 @@ select is((select status || ':' || (ended_at is not null)::text from public.venu
 select is((select count(*)::int from public.plans where id = '00000000-0000-4000-8000-000000000a21'), 0, 'a Plan with nobody left in it is removed');
 select is((select count(*)::int from public.crews where id = '00000000-0000-4000-8000-00000000cee2'), 0, 'a Crew with nobody left in it is removed');
 select is((select count(*)::int from public.plans where id = pg_temp.id('plan')), 1, 'a Plan other people are in stays');
+select is((select count(*)::int from public.good_for_reports where reporter_id = pg_temp.uid('bob')), 0, 'their good-for reports are deleted');
+select is((select count(*)::int from public.good_for_evidence where take_id = '00000000-0000-4000-8000-000000000f11'
+             or voice_fp = ranking.goodfor_voice('person', pg_temp.uid('bob')::text)), 0, 'the good-for evidence of their deleted Take is deleted');
 
 -- Other jobs that drop a file pointer -----------------------------------------------------------------
 insert into public.take_drafts (author_id, draft_text, audio_path, created_at) values (pg_temp.uid('carol'), 'Old', 'drafts/carol-old.m4a', now() - interval '8 days');

@@ -31,6 +31,8 @@ Nilay can open Plansy on his phone and review it: a **staging link** (web app, g
    - `pdes13` after a snapshot-update part fixes the 42 `ui-native` explore snapshot failures.
    - `pbp96`'s owed tracking migration, then `MIGRATION_PENDING=false`.
    - Fix rounds already running: `pbp36`, `pex33`, `pex43`, `pex44` (land each when its check says minors only).
+   - Review-clean on the server, not yet on main (sprint sweep, 7 Dec): `pbp41b` (e6a40084), `plg3i` (25c8020b), `pui13` (604a5f63), `pex43` (8dff941f, check 2). Land each after a diff-only test run.
+   - `pbp96m`: waits for sign-off; do not land before it.
 3. **Small fixes (Sonnet, one Opus check each):**
    - `plskin` fix round 1 (4 majors).
    - `plg3c`: crew plans break when friends join by link.

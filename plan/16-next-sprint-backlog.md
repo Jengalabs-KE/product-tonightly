@@ -26,7 +26,7 @@ Order: A first (finish what is nearly done), then B (Nilay's answers unblock it)
 | A5 | Explore snapshots | `oracle/pdes13` | 42 `ui-native` snapshot failures on main | Snapshot update, merge | Sonnet |
 | A6 | Tracking plan migration | `pbp96` (landed) | Its migration is owed; `MIGRATION_PENDING` stays true | Write the migration, then switch the flag | Sonnet |
 | A7 | Fix rounds in flight on 4 Dec | `pbp36`, `pex33`, `pex43`, `pex44` | Fix or check parts running when usage stopped | Finish each; merge at "minors only" | Sonnet, Opus check |
-| A8 | Nearly ready on 5 Dec | `plg3i`, `pui13`, `pbp41b`, `pex43` | Reported nearly ready by the server merge seat | Check, merge | Sonnet |
+| A8 | Review-clean, not on main | `pbp41b` e6a40084, `plg3i` 25c8020b, `pui13` 604a5f63, `pex43` 8dff941f (check 2); `pbp96m` waits for sign-off | Review-clean on the server (sprint sweep, 7 Dec) | Check, merge | Sonnet |
 | A9 | Booking agent parts 2 and 3 | `oracle/p10b29*` | Part 1 on main (state machine, 40 fake venues) | Finish Fable review rounds, merge | Fable |
 | A10 | Unchecked fix | `oracle/pex18-build-mac` | Last major fix has no independent check | One Opus check, merge | Opus |
 | A11 | Full database run on main | server | Last full green run at `e5260c04` (gate 9) | One pgTAP and API database run on today's main | Sonnet |

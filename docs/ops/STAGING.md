@@ -125,6 +125,8 @@ Then open `http://127.0.0.1:5188` on the Mac.
 
 **Sign-in does not work on staging yet.** The API shows mock sign-in codes only when `TONIGHTLY_ENV=local` (`apps/api/src/runtime.ts:13`). Staging runs as `staging`, and Google and Apple sign-in are off. So nobody can sign in, and plans, votes and crews cannot be reached. Do not switch staging to `local`: that switches off the demo-secret refusal in `config.ts`. This needs Nilay's call and a change in the API, which is outside this set-up. Options: (a) a staging-only way to read codes for the fake `+254 000` range; (b) a seeded test sign-in. Until one is chosen, only the signed-out pages can be tried.
 
+**Update, decision 44 (7 Dec):** set `STAGING_SEED_SIGNIN=on` in `.env.staging` and redeploy. Anyone can then sign in on staging with any phone number and any 6 digits. The API refuses this switch in production.
+
 Check health with `bash infra/staging/deploy.sh status`, and the API at `http://127.0.0.1:5188/_api/health`.
 
 **Step 7 (optional, only after Nilay's yes). A link for Nilay's phone.**

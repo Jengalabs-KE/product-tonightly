@@ -1,0 +1,118 @@
+/* The new Explore's theme. Scoped to .xpl-root, the class ExploreTheme (ExploreTheme.tsx) puts on the v2 root.
+   The kit's "system" root follows only the device (prefers-color-scheme). The page's own choice wins:
+   the root layout sets <html data-theme="light|dark"> before the first paint (localStorage "tn.theme").
+   The --xpl-light-* and --xpl-dark-* values come from the kit's tokens (exploreThemeVars in ExploreTheme.tsx).
+   Same method as plan.css uses for .p2.plw-root. */
+html[data-theme="dark"] .p2.xpl-root {
+  --bg: var(--xpl-dark-bg);
+  --surface: var(--xpl-dark-surface);
+  --surface-2: var(--xpl-dark-surface-2);
+  --line: var(--xpl-dark-line);
+  --text: var(--xpl-dark-text);
+  --text-2: var(--xpl-dark-text-2);
+  --text-muted: var(--xpl-dark-text-muted);
+  --primary: var(--xpl-dark-primary);
+  --on-primary: var(--xpl-dark-on-primary);
+  --primary-soft: var(--xpl-dark-primary-soft);
+  --primary-text: var(--xpl-dark-primary-text);
+  --secondary: var(--xpl-dark-secondary);
+  --on-secondary: var(--xpl-dark-on-secondary);
+  --accent: var(--xpl-dark-accent);
+  --on-accent: var(--xpl-dark-on-accent);
+  --accent-soft: var(--xpl-dark-accent-soft);
+  --accent-text: var(--xpl-dark-accent-text);
+  --success: var(--xpl-dark-success);
+  --warning: var(--xpl-dark-warning);
+  --error: var(--xpl-dark-error);
+  --primary-fill: var(--xpl-dark-primary-fill);
+  --on-primary-fill: var(--xpl-dark-on-primary-fill);
+  --success-text: var(--xpl-dark-success-text);
+  --warning-text: var(--xpl-dark-warning-text);
+  --error-text: var(--xpl-dark-error-text);
+  --control-edge: var(--xpl-dark-control-edge);
+  --switch-on: var(--xpl-dark-switch-on);
+  --focus: var(--xpl-dark-focus);
+  --seg-thumb: var(--xpl-dark-seg-thumb);
+  --on-status: var(--xpl-dark-on-status);
+  --knob: var(--xpl-dark-knob);
+  --toast: var(--xpl-dark-toast);
+  --on-toast: var(--xpl-dark-on-toast);
+  --toast-icon: var(--xpl-dark-toast-icon);
+  --toast-action: var(--xpl-dark-toast-action);
+  /* the kit's night-first depth (v2.css, .p2.p2-dark), written with variables */
+  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-neutral-white) 10%, transparent);
+  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 55%, transparent);
+  --hair: color-mix(in srgb, var(--text) 14%, transparent);
+  --elev: 0 0 0 0.5px var(--hair);
+  --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);
+  --sheet: var(--color-neutral-grey-900);
+  --sheet-row: var(--color-neutral-grey-800);
+  --card: var(--surface-2);
+  color-scheme: dark;
+}
+html[data-theme="light"] .p2.xpl-root {
+  --bg: var(--xpl-light-bg);
+  --surface: var(--xpl-light-surface);
+  --surface-2: var(--xpl-light-surface-2);
+  --line: var(--xpl-light-line);
+  --text: var(--xpl-light-text);
+  --text-2: var(--xpl-light-text-2);
+  --text-muted: var(--xpl-light-text-muted);
+  --primary: var(--xpl-light-primary);
+  --on-primary: var(--xpl-light-on-primary);
+  --primary-soft: var(--xpl-light-primary-soft);
+  --primary-text: var(--xpl-light-primary-text);
+  --secondary: var(--xpl-light-secondary);
+  --on-secondary: var(--xpl-light-on-secondary);
+  --accent: var(--xpl-light-accent);
+  --on-accent: var(--xpl-light-on-accent);
+  --accent-soft: var(--xpl-light-accent-soft);
+  --accent-text: var(--xpl-light-accent-text);
+  --success: var(--xpl-light-success);
+  --warning: var(--xpl-light-warning);
+  --error: var(--xpl-light-error);
+  --primary-fill: var(--xpl-light-primary-fill);
+  --on-primary-fill: var(--xpl-light-on-primary-fill);
+  --success-text: var(--xpl-light-success-text);
+  --warning-text: var(--xpl-light-warning-text);
+  --error-text: var(--xpl-light-error-text);
+  --control-edge: var(--xpl-light-control-edge);
+  --switch-on: var(--xpl-light-switch-on);
+  --focus: var(--xpl-light-focus);
+  --seg-thumb: var(--xpl-light-seg-thumb);
+  --on-status: var(--xpl-light-on-status);
+  --knob: var(--xpl-light-knob);
+  --toast: var(--xpl-light-toast);
+  --on-toast: var(--xpl-light-on-toast);
+  --toast-icon: var(--xpl-light-toast-icon);
+  --toast-action: var(--xpl-light-toast-action);
+  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-neutral-white) 55%, transparent);
+  --dim: color-mix(in srgb, var(--color-neutral-grey-950) 40%, transparent);
+  --hair: color-mix(in srgb, var(--text) 12%, transparent);
+  --elev: var(--shadow-md);
+  --elev-lg: var(--shadow-lg);
+  --sheet: var(--surface);
+  --sheet-row: var(--surface);
+  --card: var(--surface);
+  color-scheme: light;
+}
+
+/* The variables the old kit's tones read (notices, badges, glass tags) that v2 does not define. Without
+   these they would come from :root, which follows data-theme on its own, and could pair one theme's
+   background with the other's text. Here each is made from the roles above, so all follow one theme. */
+.p2.xpl-root {
+  --success-soft: color-mix(in srgb, var(--success) 14%, var(--bg));
+  --warning-soft: color-mix(in srgb, var(--warning) 14%, var(--bg));
+  --error-soft: color-mix(in srgb, var(--error) 14%, var(--bg));
+  --error-strong: var(--error-text);
+  --on-glass: var(--text);
+  --scrim: var(--dim);
+  --glow-text: var(--primary-text);
+  --badge-glow: var(--primary-soft);
+  --on-badge-glow: var(--primary-text);
+}
+/* the tone text that is meant for a tinted background */
+.p2.xpl-root .tn-b-success { color: var(--success-text); }
+.p2.xpl-root .tn-b-warning { color: var(--warning-text); }

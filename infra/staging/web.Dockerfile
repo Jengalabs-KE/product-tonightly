@@ -10,7 +10,7 @@ RUN corepack enable
 WORKDIR /repo
 COPY . .
 # The API is installed too: the web app type-checks against contract files in apps/api/src.
-RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/web..." --filter "@tonightly/api..." \
+RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/web..." --filter "@tonightly/api..." --filter "@tonightly/ranking..." \
  && pnpm --filter "@tonightly/web..." build
 
 FROM node:22.23-slim

@@ -7,6 +7,8 @@ export class ApiCallError extends Error {
     readonly code: ErrorCode | "network",
     message: string,
     readonly retryAfterSeconds?: number,
+    /** Field-level detail, when the API sends it (for example `livePlanId` on a repeat 409). */
+    readonly issues?: { path: string; message: string }[],
   ) {
     super(message);
     this.name = "ApiCallError";
@@ -66,7 +68,7 @@ export function createClient(opts: ClientOptions): Client {
         const parsed = ErrorBody.safeParse(json);
         if (parsed.success) {
           const e = parsed.data.error;
-          throw new ApiCallError(res.status, e.code, e.message, e.retryAfterSeconds);
+          throw new ApiCallError(res.status, e.code, e.message, e.retryAfterSeconds, e.issues);
         }
         // A newer API may send a code this app does not know yet: keep its message.
         const loose = json as { error?: { message?: unknown } } | undefined;

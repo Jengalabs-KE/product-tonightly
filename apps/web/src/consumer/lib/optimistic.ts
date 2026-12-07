@@ -163,6 +163,9 @@ export type OptimisticToastProps = { children: string; action: string; onAction:
 
 export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options: OptimisticOptions<A>) {
   const [toast, setToast] = useState<ToastState | null>(null);
+  // True for REVERT_FADE_MS after a failed write is put back; a screen adds its `.optimistic-revert` class while it is true.
+  const [reverting, setReverting] = useState(false);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The newest patch, call and options, read when a write runs (never while drawing).
   const latest = useRef({ patch, call, options });
   useEffect(() => {
@@ -172,14 +175,24 @@ export function useOptimistic<A>(patch: Patch<A>, call: Call<A>, options: Optimi
   // pending call is still made, once, when its window closes.
   const ctl = useRef<Controller<A> | null>(null);
   useEffect(() => {
-    const made = createOptimistic<A>((a) => latest.current.patch(a), (a) => latest.current.call(a), () => latest.current.options, { toast: setToast });
+    const made = createOptimistic<A>((a) => latest.current.patch(a), (a) => latest.current.call(a), () => latest.current.options, {
+      toast: setToast,
+      beforeRevert: () => {
+        setReverting(true);
+        if (fadeTimer.current) clearTimeout(fadeTimer.current);
+        fadeTimer.current = setTimeout(() => setReverting(false), REVERT_FADE_MS);
+      },
+    });
     ctl.current = made;
-    return () => made.detach();
+    return () => {
+      made.detach();
+      if (fadeTimer.current) clearTimeout(fadeTimer.current);
+    };
   }, []);
   const run = useCallback((a: A) => ctl.current?.run(a), []);
   const dismissToast = useCallback(() => ctl.current?.dismissToast(), []);
   const toastProps: OptimisticToastProps | null = toast
     ? { children: toast.text, action: toast.action, onAction: toast.onAction, icon: toast.icon, duration: toast.kind === "undo" ? 0 : 4000, onDismiss: dismissToast }
     : null;
-  return { run, toast, toastProps, dismissToast };
+  return { run, toast, toastProps, dismissToast, reverting };
 }

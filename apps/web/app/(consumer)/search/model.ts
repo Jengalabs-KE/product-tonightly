@@ -125,6 +125,7 @@ export function toQuery(s: SearchState): SearchQueryIn {
     lat: area?.centre.lat,
     lng: area?.centre.lng,
     radiusKm: area ? AREA_RADIUS_KM : undefined,
+    pointFrom: area ? "area" : undefined,
     kinds: kind ?? undefined,
     categories: s.categories.length ? s.categories.join(",") : undefined,
     tags: s.tags.length ? s.tags.join(",") : undefined,

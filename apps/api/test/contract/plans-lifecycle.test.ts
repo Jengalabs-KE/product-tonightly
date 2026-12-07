@@ -128,7 +128,12 @@ describe("options and slots", () => {
     expect(s.allowance).toEqual({ limit: 1, used: 1, left: 0 });
     await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[1]! } }), 409, "pitch_limit");
     for (const id of extra.slice(1, 4)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: id } });
-    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } }), 409, "pool_full");
+    // A 7th place no longer bounces: it takes the room of the organiser's own oldest place (the list
+    // rules, plans-list.test.ts). The list stays at 6.
+    const seventh = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    expect(pitches).toHaveLength(6);
+    expect(pitches.map((p) => p.id)).toContain(seventh.pitch.id);
   });
 
   it("slots: up to 3 on a \"when?\" plan, replaced by the organiser; refused on shape A", async () => {

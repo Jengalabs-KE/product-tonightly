@@ -44,6 +44,10 @@ import type { RouteDef } from "./routes";
  *    that is over the light guests stay as the record of who came;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
+ *  - "We're here" (plan/12 T11): a guest who is in (and approved) on a decided plan; the plan has
+ *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that
+ *    is not decided, a guest who is not in, or a tap before the night opens (2 hours before the table
+ *    time; see apps/api plans/night-window.ts) is 409 conflict and changes nothing;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
@@ -158,6 +162,8 @@ export const guestRoutes = {
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
   claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestClaimBody, response: GuestJoinResult, status: 201, summary: "Claim a name chip: returns the guest token (shown once) and the card." }),
+  hereGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/here", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest's \"We're here\" (header x-guest-token). The plan has happened; no visit is kept." }),
 } as const;
 
 /** The organiser's guest routes (group loop). Every one is the organiser's alone. */

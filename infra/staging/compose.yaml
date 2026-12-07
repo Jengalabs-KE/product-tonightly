@@ -23,9 +23,9 @@ x-api-env: &api-env
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
   APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
   STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}
-  # Decision 44: sign in with any phone number, no code. Staging only; the API refuses it in production.
-  STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   TRUST_PROXY: "1"
+  # Decision 44: "on" lets any phone number sign in with no code. Staging only.
+  STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
 

@@ -13,6 +13,7 @@ import {
   type PlanSummary,
 } from "@/src/ui";
 import { AskBar } from "./AskBar";
+import { TillyPicks } from "./TillyPicks";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { TrendingNow } from "../explore/components/TrendingNow";
@@ -38,6 +39,9 @@ export function greeting(now: Date, name: string | null): string {
   const part = h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening";
   return name ? `${part}, ${name}` : part;
 }
+
+/** Matches `PAGE` in picks/TillyPicksView.tsx: the side padding the Tilly's picks shelf expects around it. */
+export const TILLY_PICKS_PAGE = 20;
 
 /** The plan card on a screen with no photo for it: tall enough for its words and the one button. */
 const PLAN_CARD_HEIGHT = 280;
@@ -73,6 +77,10 @@ function Tonight() {
           </ChipRow>
         </View>
         <LivePlan />
+        {/* The shelf pulls itself out by TILLY_PICKS_PAGE on both sides (it was built for a page with 20 of padding); this ScrollView has none. An empty shelf draws nothing, so the wrapper adds no height or gap. */}
+        <View style={{ paddingHorizontal: TILLY_PICKS_PAGE }}>
+          <TillyPicks />
+        </View>
         <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
         <RightNow />
         <TrendingNow compact testID="tonight-trending" />

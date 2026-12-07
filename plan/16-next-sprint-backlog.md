@@ -1,0 +1,63 @@
+# 16. Next sprint backlog (from 8 Dec 2026)
+
+Written 7 Dec 2026, when Plansy was put on staging for Nilay's review (`plan/15`). Everything here is left for the next sprint: it does **not** block the review. Small review findings stay in `docs/OPEN-ITEMS.md`.
+
+Order: A first (finish what is nearly done), then B (Nilay's answers unblock it), then C. Nothing paid until Nilay says so (decision #40).
+
+## Found in the 7 Dec staging check (do first)
+
+| # | Item | Note |
+| --- | --- | --- |
+| R1 | Android test build (APK) pointing at staging | No Android build tools on jenga-cloud. Free routes: install the Android SDK on the server, or the EAS free tier (needs an Expo account, Nilay). Until then the phone uses the staging link in the browser |
+| R2 | No events on staging | The event reader is not switched on for staging (B5). Today feed shows "Nothing listed yet" |
+| R3 | Web header logo still says "tonightly" | Rename the web logo and footer to Plansy (Brand v2) |
+| R4 | Explore "All" lists everyday places first (Kenya Power, offices) | Default to going-out places; Everyday only by filter (plan/11 gap 5) |
+| R5 | OpenStreetMap hours and phones not matched on staging | Run `python -m tonightly_ingest.cli osm --area nairobi` against `tonightly_staging` (the `bin/run.sh` entry only offers `overture`) |
+| R6 | Staging fixes were stranded on a server branch for 4 days | Every staging change goes to `main` the same day |
+
+## A. Finish work that is built but not on main
+
+| # | Item | Where | State on 7 Dec | Next step | Model |
+| --- | --- | --- | --- | --- | --- |
+| A1 | Mobile reskin, second part | `oracle/plskin` | First part merged 4 Dec. Fix round 1 owed (4 majors) | Fix, one check, merge | Sonnet fix, Opus check |
+| A2 | Crew plans break when friends join by link | `oracle/plg3c` | Last review: fix needed | Fix, one check, merge | Opus |
+| A3 | Store-review demo data | `oracle/plsdemo` | 1 major; migration `20261207130000` clashes with `pbp32`'s | Fix, renumber, merge (staging only until Nilay says, B2) | Sonnet |
+| A4 | City pack tests | `oracle/pex25` | Check minors only | Run `supabase/tests/pex_city_pack_test.sql` on the server, merge | Sonnet |
+| A5 | Explore snapshots | `oracle/pdes13` | 42 `ui-native` snapshot failures on main | Snapshot update, merge | Sonnet |
+| A6 | Tracking plan migration | `pbp96` (landed) | Its migration is owed; `MIGRATION_PENDING` stays true | Write the migration, then switch the flag | Sonnet |
+| A7 | Fix rounds in flight on 4 Dec | `pbp36`, `pex33`, `pex43`, `pex44` | Fix or check parts running when usage stopped | Finish each; merge at "minors only" | Sonnet, Opus check |
+| A8 | Nearly ready on 5 Dec | `plg3i`, `pui13`, `pbp41b`, `pex43` | Reported nearly ready by the server merge seat | Check, merge | Sonnet |
+| A9 | Booking agent parts 2 and 3 | `oracle/p10b29*` | Part 1 on main (state machine, 40 fake venues) | Finish Fable review rounds, merge | Fable |
+| A10 | Unchecked fix | `oracle/pex18-build-mac` | Last major fix has no independent check | One Opus check, merge | Opus |
+| A11 | Full database run on main | server | Last full green run at `e5260c04` (gate 9) | One pgTAP and API database run on today's main | Sonnet |
+
+## B. Waiting for Nilay
+
+| # | Decision | Recommended |
+| --- | --- | --- |
+| B1 | Escalated branches: `b44v` venue claims, `pdes12`, `plbplan`, `plg3x`, `plg47`, `plsblock` (and its migration rename) | Read the one-line summary of each in the review pack |
+| B2 | Store-review demo data: hide from real users, or staging only? | Staging only |
+| B3 | Design audit docs (`oracle/plansy-design-audit-mac`): merge without a code review? | Yes, docs only |
+| B4 | Invite card on a public link: organiser's first name, or "A friend invited you to …"? | "A friend invited you to …" |
+| B5 | Event sources on staging: switch on the nightly event reader for Ticketsasa, Mookh and Quicket after their terms are read? Luma's terms bar use without written permission | Read the three sites' terms first; Luma stays off until a partner yes |
+| B6 | The 47 decisions in `plan/PLANSY-BUILD-PLAN-2026-12-03.md` section 8 (11 already "recommended") | Answer as one pack |
+| B7 | Ratings source: paid vendor now, or a free Google key, capped, with the vendor only if the 10 Jan test fails | Free key first (when spending is allowed) |
+| B8 | Model key for Tilly and the poster reader (open-model host, $30 a month cap) | When spending is allowed |
+| B9 | Meta business verification and the D-U-N-S request (both free) | Start now: the slowest outside clocks |
+
+## C. The rest of the beta scope (plan/13 and plan/14, not yet done or not yet proven)
+
+| # | Item | Note |
+| --- | --- | --- |
+| C1 | Hold, release, change and swap a booking; the desk console (G8) | Fable; after A9 |
+| C2 | Tilly in 1:1 WhatsApp on Meta's test number (WG2 is built, off) | Needs Meta's test number (Nilay) |
+| C3 | The new look on the rest of the screens (UI-2b: Me, settings, Seen, Activity, onboarding) | Check on staging which screens still use the old kit |
+| C4 | Ratings by source on place pages (RS) | After B7 |
+| C5 | Security review (B39) | Fable; before any real users |
+| C6 | Speed and low data (B40) | Guest page and first screen |
+| C7 | Readiness sweep, every screen and role (B41) | After A and C1 to C3 |
+| C8 | Scenario tests, all 45 rows (G10) | Part on main (`plscen`, `plg3e`); finish the rest |
+| C9 | Staging: map pins and live vote totals read the main local database | Point the REST and Realtime services at `tonightly_staging`, or accept polling (docs/ops/STAGING.md, known limits) |
+| C10 | Staging: a fixed link | The quick-tunnel link changes when its container restarts. A free named tunnel needs a Cloudflare account (Nilay) |
+| C11 | Partner emails | Not before pex06's page-reader major is settled (`docs/OPEN-ITEMS.md`) |
+| C12 | Server tidy-up | About 100 old test databases and part branches; the merge seat lock from 4 Dec |

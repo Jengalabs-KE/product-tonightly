@@ -1,3 +1,5 @@
+"use client";
+
 // The v2 root of the new Explore (and only the new Explore; the place search is drawn without it).
 // The kit's ThemeProvider follows the device ("system"). The page's own choice, <html data-theme>, wins
 // over it through explore-theme.css: this wrapper carries both themes' colours from the kit's tokens as

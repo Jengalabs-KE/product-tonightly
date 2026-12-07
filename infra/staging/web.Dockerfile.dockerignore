@@ -12,6 +12,7 @@ design
 brand
 # packages/ui-web builds its theme from this one file.
 !brand/tokens.json
+!brand/v2/tokens.json
 docs
 plan
 briefs

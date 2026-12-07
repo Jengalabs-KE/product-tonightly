@@ -51,7 +51,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
     insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)
     values (${pitchId}, ${userId}, ${row.id}, ${value}, ${via}, now(), ${kind})
-    on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
+    on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
       cast_at = now(), updated_at = now()
     returning pitch_id, value, via, cast_at, kind`;
   return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: null };
@@ -80,7 +80,7 @@ export const voteHandlers: Handlers = {
       const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date }[]>`
         insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at)
         values (${params.pitchId}, ${user.userId}, ${row.id}, ${body.value}, ${body.via}, now())
-        on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, cast_at = now(), updated_at = now()
+        on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value, via = excluded.via, cast_at = now(), updated_at = now()
         returning pitch_id, value, via, cast_at`;
       await queueLockCheck(tx, row.id);
       return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: downgraded };

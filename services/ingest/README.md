@@ -133,15 +133,36 @@ INGEST_FSQ_PATH=data/fsq/ python -m tonightly_ingest.cli refresh --area nairobi 
 ```bash
 python -m tonightly_ingest.cli google-ids --limit 50              # needs GOOGLE_PLACES_API_KEY
 python -m tonightly_ingest.cli google-ids --dry-run               # count the places it would ask about
+python -m tonightly_ingest.cli google-ids --scheduled             # the daily server job (one status line)
+python -m tonightly_ingest.cli google-ids --forget                # takedown: remove every Google ID
+python -m tonightly_ingest.cli google-ids --forget --place <uuid> # takedown: one place's Google ID
 ```
 
 For live going-out places with no Google ID, one Text Search call each, asking for `places.id`
 only, biased to within 100 m of the place. The ID is kept (in `place_external_ids`, system
 `google`) only when exactly one result comes back. Nothing else from Google is kept or shown on our
-map. With no key it does nothing and says so. `--limit` caps a run (default 50) and `--daily-cap`
-caps a day (default 200, counted in `data/google-ids-usage.json`). A 429 or 403 stops the run. A
-paused `google` source does nothing. The key is never printed. A place with no single answer is not
-asked about again for 90 days.
+map. With no key it does nothing and says so. The key is never printed. A place with no single
+answer is not asked about again for 90 days.
+
+**Never a charge.** Google bills a Text Search call at the dearest SKU among the fields it asks for.
+Asked for `places.id` alone it is "Text Search Essentials (IDs Only)", which Google lists at no
+charge with no monthly cap (checked 9 Dec 2026). Any other field is billed. So every call is checked
+before it is sent (the fixed Text Search URL, the field mask exactly `places.id`), and a reply that
+carries any field beyond `id` stops the run and keeps nothing from it. As a second guard in case the
+price changes, `--monthly-cap` (default 5,000) and `--daily-cap` (default 200) stop the run, counted
+per UTC month and day in `data/google-ids-usage.json`; `--limit` caps one run (default 50; with
+`--scheduled`, the day's cap). A 429 stops the run; a 403 stops it as an alert.
+
+**Off by default.** The migration `20261209230000_ps201_gpl_google_off_by_default.sql` pauses the
+`google` source. A paused source makes no call. An admin turns it on with the source switch once the
+key exists.
+
+**Takedown.** An opted-out `google` source has every stored Google ID removed on the next run, with no
+call. A place under a takedown hold loses its Google ID at the start of every run. `--forget` removes
+them at once, with no key needed.
+
+**Exit codes** (for the scheduler's alert): 0 done or nothing to do (no key, source off, a cap used
+up), 2 no database, 3 a person must look (a 403, a refused or possibly billed call, a network failure).
 
 ## Credits
 
@@ -156,9 +177,10 @@ Every stored row keeps its licence and credit in `place_sources`:
 
 1. **Foursquare token.** The FSQ OS Places download needs a Foursquare or Hugging Face account and
    token (his decision D4). Once the file is in the data folder, set `INGEST_FSQ_PATH` to it.
-2. **Google billing and key.** The "IDs Only" Text Search calls have no free cap, so they need a
-   Google Cloud billing account and a Places API key (his decision D2). Set it as
-   `GOOGLE_PLACES_API_KEY` on the server only, never in git.
+2. **Google billing and key.** The "IDs Only" Text Search calls are free with no cap, but Google
+   still needs a Cloud billing account before it issues a Places API key (his decision D2). Set it as
+   `GOOGLE_PLACES_API_KEY` on the server only, never in git, then turn the `google` source on in the
+   admin console. Restricting the key to the Places API (New) in Google's console is a further guard.
 
 ## Categories
 

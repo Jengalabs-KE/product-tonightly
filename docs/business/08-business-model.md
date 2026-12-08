@@ -2,7 +2,7 @@
 
 Version 1, 8 Dec 2026 (plan/19 rows B1 and B2). This is one current business model. It is built from files 01, 02, 03 and 06 and the 8 Dec decisions: free data first (DECISIONS #46), free AI hosts (plan/19 FA1 to FA5), and no paid data vendor. Where it replaces a figure in 01 to 06, section 8 says so.
 
-Readable copy: (none yet; see the hand-over `.handover/pbb1-build.md`).
+Readable copy (private page; no Claude Doc tool was attached in this session, decision 142): https://claude.ai/artifact/VpvLV6CfQvickw8B9ej18y
 
 **How figures are marked.** Every figure carries one mark:
 

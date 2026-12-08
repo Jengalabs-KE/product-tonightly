@@ -50,6 +50,10 @@ SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com"
 # carries an Authorization header (the adapters send one; nothing else does), never followed through a redirect, and
 # with no robots.txt check: robots.txt governs crawlers of public pages, not token-authenticated API calls.
 API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com")
+# pdrdt (Reddit mention counts): the official API host, and the one token address on www.reddit.com. The token
+# address takes only a form-encoded POST with an Authorization header; every reddit.com page stays refused (sites.py).
+API_HOSTS += ("oauth.reddit.com",)
+TOKEN_URLS = ("https://www.reddit.com/api/v1/access_token",)
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
@@ -130,6 +134,7 @@ _OPENER = _http_only_opener()
 
 
 KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage")
+KEEP_HEADERS += ("x-ratelimit-used", "x-ratelimit-remaining", "x-ratelimit-reset")  # pdrdt: Reddit's rate-limit headers
 MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
 HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
@@ -266,15 +271,22 @@ class PoliteFetcher:
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
-    def post(self, url: str, headers: dict[str, str] | None = None, json_body: dict | None = None) -> Response:
+    def post(self, url: str, headers: dict[str, str] | None = None, json_body: dict | None = None,
+             form_body: dict[str, str] | None = None) -> Response:
         """POST a JSON body under the same rules as `get`. Only the official API hosts, with a token, are
-        accepted: nothing else on the web is ever sent a POST."""
+        accepted: nothing else on the web is ever sent a POST. `form_body` (a form-encoded body) is only for
+        an exact token address in TOKEN_URLS, with an Authorization header."""
         host = urlsplit(url).hostname or ""
+        if form_body is not None:
+            if not (url in TOKEN_URLS and _has_auth(headers)):
+                raise Blocked(f"{url.split('?')[0]}: a form POST is only for an official token address, with credentials")
+            return self._api_call("POST", url, headers, None, form_body)
         if not (is_api_host(host) and _has_auth(headers)):
             raise Blocked(f"{url}: POST is only for the official API hosts, with a token")
         return self._api_call("POST", url, headers, json_body)
 
-    def _api_call(self, method: str, url: str, headers: dict[str, str] | None, json_body: dict | None) -> Response:
+    def _api_call(self, method: str, url: str, headers: dict[str, str] | None, json_body: dict | None,
+                  form_body: dict[str, str] | None = None) -> Response:
         """A token-authenticated call to an official API host (API_HOSTS). Same checks as `_get_one` (private
         address, opt-out, held host, resting host, spacing, server-error back-off) except robots.txt. Never
         cached, never redirected (the token would go with it). A 4xx answer comes back as a Response so the
@@ -301,7 +313,12 @@ class PoliteFetcher:
                 self.sleep(wait)
         sent = {"User-Agent": self.user_agent, "Accept": "application/json", **(headers or {})}
         try:
-            if method == "POST":
+            if method == "POST" and form_body is not None:
+                from urllib.parse import urlencode
+
+                sent["Content-Type"] = "application/x-www-form-urlencoded"
+                resp = self.post_transport(url, sent, urlencode(form_body).encode(), self.timeout)
+            elif method == "POST":
                 sent.setdefault("Content-Type", "application/json")
                 resp = self.post_transport(url, sent, json.dumps(json_body or {}).encode(), self.timeout)
             else:

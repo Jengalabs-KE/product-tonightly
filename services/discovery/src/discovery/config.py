@@ -135,7 +135,8 @@ class CityConfig:
 
     def select(self, name: str) -> list[SourceConfig]:
         """Sources matching an adapter name, a source id, or 'all'."""
-        enabled = [s for s in self.sources if s.enabled]
+        # pdrdt: the Reddit mention-count job runs on its own schedule (`discovery reddit-counts`), never in a run.
+        enabled = [s for s in self.sources if s.enabled and s.adapter != "reddit_counts"]
         if name == "all":
             return enabled
         return [s for s in enabled if s.adapter == name or s.id == name]

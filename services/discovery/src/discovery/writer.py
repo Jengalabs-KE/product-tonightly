@@ -90,6 +90,7 @@ SOURCE_KIND = {
     "poster": ("form", "public_page"),
     "whatsapp_posters": ("form", "public_page"),
     "submissions": ("form", "public_page"),
+    "reddit_counts": ("partner", "partner"),  # pdrdt: an official API under the provider's terms; counts only
 }
 RISK = {"low": 1, "low-medium": 2, "medium": 2, "medium-high": 3, "high": 3}
 

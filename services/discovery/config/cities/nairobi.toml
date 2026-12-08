@@ -328,3 +328,25 @@ onboarded = false
 # B31 writes form submissions to the queue itself; not crawled here.
 enabled = false
 dir = "var/inbox/submissions"
+
+# --- pdrdt: Reddit mention counts (its own hourly job: `discovery reddit-counts`, deploy/reddit-counts.sh) ---
+# Official Data API only (oauth.reddit.com, application-only token). Counts of known places and live events
+# per subreddit and day; no username, post id, link or text is kept. OFF: switched off, and the terms gate is
+# closed until Nilay has Reddit's written approval (README, "Reddit mention counts"). Keys by name only:
+# PLANSY_REDDIT_CLIENT_ID, PLANSY_REDDIT_CLIENT_SECRET (server env file, never in git).
+[[sources]]
+id = "reddit:nairobi"
+adapter = "reddit_counts"
+source_type = "curated_social"
+licence = "reddit-data-api-terms"
+risk_tier = "medium"
+onboarded = false
+enabled = false
+terms_approved = false
+cadence = "hourly"
+subreddits = ["Nairobi", "Kenya"]
+count_comments = false
+window_days = 2
+max_calls_per_run = 30
+ratelimit_reserve = 5
+alert_after_failures = 3

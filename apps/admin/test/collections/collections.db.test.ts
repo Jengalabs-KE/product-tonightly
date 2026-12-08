@@ -53,9 +53,116 @@ describe("starting a collection", () => {
     expect(codeOf(await db.run("curator", "collection.start", { slug: "friday-westlands" }))).toBe("conflict");
   });
 
-  it("an events collection is not filled by hand; a collection with no loaded rules is not found", async () => {
-    expect(msg(await db.run("curator", "collection.start", { slug: "live-music-week" }))).toMatch(/events feed/);
+  it("an events collection starts the same way; a collection with no loaded rules is not found", async () => {
+    const id = await db.start("live-music-week");
+    expect(await db.row(id)).toMatchObject({ published: false, slug: "live-music-week", items: [] });
     expect(codeOf(await db.run("curator", "collection.start", { slug: "no-such-collection" }))).toBe("not_found");
+  });
+});
+
+describe("events collections", () => {
+  const SLUG = "live-music-week";
+  const ok = () => db.confirmAll(SLUG);
+  const add = (c: string, eventId: string, confirmed: string[] = ok()) => db.run("curator", "collection.addEvent", { collectionId: c, eventId, confirmed });
+  async function fillEvents(c: string, n: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const e = await db.event();
+      await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: ok() });
+      ids.push(e);
+    }
+    return ids;
+  }
+
+  it("takes an upcoming live event once, with every by-hand rule confirmed, and the audit keeps it", async () => {
+    const c = await db.start(SLUG);
+    const e = await db.event();
+    expect(msg(await add(c, e, []))).toMatch(/confirm each rule/);
+    await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: ok() });
+    expect((await db.row(c)).items).toMatchObject([{ event_id: e }]);
+    expect((await db.audit("admin.collection.add", c))[0]!.detail).toMatchObject({ event_id: e, confirmed: ok() });
+    expect(codeOf(await add(c, e))).toBe("conflict");
+  });
+
+  it("refuses a past, cancelled or hidden event and one in another city, with the reason", async () => {
+    const c = await db.start(SLUG);
+    expect(msg(await add(c, await db.event({ inDays: -3 })))).toMatch(/it is over/);
+    expect(msg(await add(c, await db.event({ status: "cancelled" })))).toMatch(/it is cancelled/);
+    expect(msg(await add(c, await db.event({ listing: "hidden" })))).toMatch(/its listing is hidden/);
+    expect(msg(await add(c, await db.event({ cityId: null })))).toMatch(/another city/);
+    expect((await db.row(c)).items).toEqual([]);
+  });
+
+  it("venues and events do not mix", async () => {
+    const events = await db.start(SLUG);
+    expect(msg(await db.run("curator", "collection.add", { collectionId: events, placeId: await db.venue(), confirmed: [] }))).toMatch(/holds events/);
+    const places = await db.start("new-this-month");
+    expect(msg(await add(places, await db.event(), []))).toMatch(/holds venues/);
+    expect(codeOf(await db.run("member", "collection.addEvent", { collectionId: events, eventId: await db.event(), confirmed: ok() }))).toBe("forbidden");
+  });
+
+  it("publishes at the minimum, and a removal below it takes the collection down", async () => {
+    const c = await db.start(SLUG);
+    const min = defOf(SLUG).min_items;
+    const ids = await fillEvents(c, min - 1);
+    expect(msg(await db.run("curator", "collection.publish", { collectionId: c }))).toMatch(/too few events/);
+    ids.push(...(await fillEvents(c, 1)));
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect((await db.row(c)).published).toBe(true);
+    const out = await db.okc("curator", "collection.removeEvent", { collectionId: c, eventId: ids[0]!, reason: "Moved to another week" });
+    expect(out).toMatchObject({ items: min - 1, unpublished: true });
+    expect((await db.row(c)).published).toBe(false);
+  });
+
+  it("an event cancelled after it was added stops the publish, by name", async () => {
+    const c = await db.start(SLUG);
+    const ids = await fillEvents(c, defOf(SLUG).min_items);
+    await db.q(`update public.events set status = 'cancelled', title = 'Fixture Cancelled Night' where id = $1`, [ids[2]!]);
+    expect(msg(await db.run("curator", "collection.publish", { collectionId: c }))).toMatch(/Fixture Cancelled Night \(it is cancelled\)/);
+  });
+});
+
+describe("what the curator publishes reaches the app's feed", () => {
+  const list = async (): Promise<string[]> =>
+    (await db.q<{ id: string }>(`select id from ranking.feed(null, 'collections', jsonb_build_object('city', 'nairobi'))`)).map((r) => r.id);
+  const open = async (id: string): Promise<string[]> =>
+    (
+      await db.q<{ id: string }>(`select id from ranking.feed(null, 'collections', jsonb_build_object('city', 'nairobi', 'collection_id', $1::text))`, [id])
+    ).map((r) => r.id);
+
+  it("a published collection of events is listed and opens with its events", async () => {
+    const c = await db.start("big-events-2027");
+    const ids: string[] = [];
+    for (let i = 0; i < defOf("big-events-2027").min_items; i++) {
+      const e = await db.event({ inDays: 40 + i });
+      await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: db.confirmAll("big-events-2027") });
+      ids.push(e);
+    }
+    expect(await list()).not.toContain(c);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect(await list()).toContain(c);
+    expect((await open(c)).sort()).toEqual([...ids].sort());
+  });
+
+  it("a published collection of venues is listed and opens with its venues; a draft is not", async () => {
+    const c = await db.start("new-this-month");
+    const ids = await db.fill(c, "new-this-month", 5);
+    expect(await list()).not.toContain(c);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect(await list()).toContain(c);
+    expect((await open(c)).sort()).toEqual([...ids].sort());
+  });
+
+  it("publishing the real collection takes its demo stand-in down", async () => {
+    const demo = randomUUID();
+    await db.q(
+      `insert into public.curated_collections (id, city_id, title, slug, items, published) values ($1, $2, 'New (demo)', 'demo-new-this-month', '[]', true)`,
+      [demo, db.world.nairobi],
+    );
+    const c = await db.start("new-this-month");
+    await db.fill(c, "new-this-month", 5);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect((await db.row(demo)).published).toBe(false);
   });
 });
 

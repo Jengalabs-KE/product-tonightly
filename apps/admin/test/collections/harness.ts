@@ -14,7 +14,7 @@ import { parseCollections, type CollectionDef } from "../../src/collections/defs
 import { manualRules } from "../../src/collections/rules.ts";
 import { Db, type Who } from "../db/harness.ts";
 
-const SQL = join(import.meta.dirname, "../../src/collections/sql/b21_02_collections.sql");
+const SQL = join(import.meta.dirname, "../../../../supabase/migrations/20261208171000_ps14_collections.sql");
 export const TOML = join(import.meta.dirname, "../../../../ops/collections/collections.toml");
 
 export const definitions = (): CollectionDef[] => parseCollections(readFileSync(TOML, "utf8"));
@@ -79,6 +79,24 @@ export class CollectionsDb extends Db {
     return id;
   }
 
+  /** A made-up event in Nairobi: `inDays` from now (negative is past). */
+  async event(o: { inDays?: number; status?: string; listing?: string; cityId?: string | null } = {}): Promise<string> {
+    const id = randomUUID();
+    await this.q(
+      `insert into public.events (id, city_id, title, venue_text, starts_at, status, listing_status)
+       values ($1, $2, $3, 'Fixture hall', now() + ($4::numeric * interval '1 day'), $5, $6)`,
+      [
+        id,
+        o.cityId === undefined ? this.world.nairobi : o.cityId,
+        `Fixture night ${id.slice(0, 6)}`,
+        o.inDays ?? 3,
+        o.status ?? "scheduled",
+        o.listing ?? "live",
+      ],
+    );
+    return id;
+  }
+
   /** The keys a curator ticks for a collection: every rule that only a person can check. */
   confirmAll(slug: string): string[] {
     return manualRules(defOf(slug)).map((r) => r.key);
@@ -100,7 +118,7 @@ export class CollectionsDb extends Db {
     return ids;
   }
 
-  async row(collection: string): Promise<{ published: boolean; published_at: string | null; items: { place_id: string }[]; slug: string; title: string }> {
+  async row(collection: string): Promise<{ published: boolean; published_at: string | null; items: { place_id?: string; event_id?: string }[]; slug: string; title: string }> {
     return this.one(`select published, published_at, items, slug, title from public.curated_collections where id = $1`, [collection]);
   }
 }

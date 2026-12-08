@@ -37,6 +37,16 @@ export const collectionActions = {
     input: z.object({ collectionId: uuid, placeId: uuid, reason }),
     sql: { fn: "admin_collection_remove", args: ["collectionId", "placeId", "reason"] },
   },
+  "collection.addEvent": {
+    roles: COLLECTION_ROLES,
+    input: z.object({ collectionId: uuid, eventId: uuid, confirmed: z.array(ruleKey).max(40).default([]) }),
+    sql: { fn: "admin_collection_add_event", args: ["collectionId", "eventId", "confirmed:text[]"] },
+  },
+  "collection.removeEvent": {
+    roles: COLLECTION_ROLES,
+    input: z.object({ collectionId: uuid, eventId: uuid, reason }),
+    sql: { fn: "admin_collection_remove_event", args: ["collectionId", "eventId", "reason"] },
+  },
   "collection.publish": {
     roles: COLLECTION_ROLES,
     input: z.object({ collectionId: uuid }),

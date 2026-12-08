@@ -6,7 +6,8 @@ The timetable (plan row pbp23, freshness table in the build plan):
 
     OpenStreetMap   run weekly (7 days),   late after 8 days
     Overture Maps   run monthly (30 days), late after 35 days
-    Wikidata        run monthly (30 days), late after 35 days; there is no Wikidata importer yet
+    Wikidata        run monthly (30 days), late after 35 days; skipped (not an error) while its source
+                    is switched off or INGEST_CONTACT is unset (wikidata.py)
 
 A run pulls the source, compares it with the last accepted run (added, changed, vanished), loads it
 with the existing importers, and writes a run record. Nothing is ever deleted. A place that is no
@@ -35,9 +36,10 @@ from typing import Any, Literal
 
 import duckdb
 
-from . import osm, overture
+from . import osm, overture, wikidata
 from .areas import BBox
 from .load import load_places
+from .wikidata import SourceSkipped
 
 DRIFT_LIMIT_PERCENT = 5  # a count more than this far from the last accepted run stops the run
 REVIEW_DAYS = 7  # a "may have closed" item is due for a person within this many days
@@ -56,7 +58,7 @@ class Schedule:
 SCHEDULE: dict[str, Schedule] = {
     "osm": Schedule(timedelta(days=7), timedelta(days=8)),
     "overture": Schedule(timedelta(days=30), timedelta(days=35)),
-    "wikidata": Schedule(timedelta(days=30), timedelta(days=35), has_importer=False),
+    "wikidata": Schedule(timedelta(days=30), timedelta(days=35)),
 }
 
 Freshness = Literal["never", "fresh", "due", "late"]
@@ -277,12 +279,48 @@ def pull_overture(area: str, bbox: BBox, data_dir: Path, input_path: str | None 
     return Pulled(release, snapshot_overture(rows), apply)
 
 
+def snapshot_wikidata(places: Iterable[wikidata.WikidataPlace]) -> dict[str, str]:
+    return {p.qid: fingerprint({**p.fields(), "lng": p.lng, "lat": p.lat}) for p in places}
+
+
+def pull_wikidata(
+    area: str, bbox: BBox, data_dir: Path, input_path: str | None = None, *, contact: str | None = None,
+    source_check: Callable[[], str | None] | None = None, http: wikidata.Http | None = None,
+) -> Pulled:
+    """The switch is read first; a stopped source or a missing contact raises SourceSkipped before
+    any request. With no way to read the switch (a dry run with no database), only --input runs."""
+    if source_check is not None:
+        stopped = source_check()
+        if stopped:
+            raise SourceSkipped(f"{stopped}; nothing fetched or written")
+    if input_path:
+        path = Path(input_path)
+    else:
+        if source_check is None:
+            raise SourceSkipped("no database to read the source switch from, so nothing is fetched; "
+                                "pass --wikidata-input or set DATABASE_URL")
+        path = Path(data_dir) / f"wikidata-{area}.json"
+        wikidata.fetch(bbox, path, contact=contact, **({"http": http} if http else {}))
+    rows, fetched_at, version = wikidata.read_reply(path)  # a partial reply raises: the run ends as `error`
+    places = list(wikidata.shape(rows, bbox, fetched_at, version))
+
+    def apply(conn: Any) -> str:
+        report = wikidata.load_wikidata(conn, places, bbox)
+        return ", ".join(f"{k} {v}" for k, v in report.__dict__.items() if v)
+
+    return Pulled(version, snapshot_wikidata(places), apply)
+
+
 def make_pullers(
-    bbox: BBox, data_dir: Path, osm_input: str | None = None, overture_input: str | None = None
+    bbox: BBox, data_dir: Path, osm_input: str | None = None, overture_input: str | None = None, *,
+    wikidata_input: str | None = None, contact: str | None = None,
+    wikidata_check: Callable[[], str | None] | None = None,
 ) -> dict[str, Puller]:
     return {
         "osm": lambda area: pull_osm(area, bbox, data_dir, osm_input),
         "overture": lambda area: pull_overture(area, bbox, data_dir, overture_input),
+        "wikidata": lambda area: pull_wikidata(area, bbox, data_dir, wikidata_input, contact=contact,
+                                               source_check=wikidata_check),
     }
 
 
@@ -373,7 +411,7 @@ Connect = Callable[[], AbstractContextManager[Any]]
 @dataclass
 class Outcome:
     source: str
-    state: str  # not_due | no_importer | ok | accepted | drift | error | dry_run
+    state: str  # not_due | no_importer | skipped | ok | accepted | drift | error | dry_run
     freshness: Freshness = "never"
     record: RunRecord | None = None
     diff: Diff = field(default_factory=Diff)
@@ -415,8 +453,8 @@ def run_due(
         if state == "fresh" and not force:
             outcomes.append(Outcome(source, "not_due", state, message=_next_due(source, last)))
             continue
-        if not SCHEDULE[source].has_importer:
-            outcomes.append(Outcome(source, "no_importer", state, message="due, but there is no importer yet; not run"))
+        if not SCHEDULE[source].has_importer or source not in pullers:
+            outcomes.append(Outcome(source, "no_importer", state, message="due, but no importer given; not run"))
             continue
         outcomes.append(_run_one(
             source, area, state, last, log, pullers[source], clock, now,
@@ -483,6 +521,8 @@ def _run_one(
         status = "accepted" if drift.state == "drift" else "ok"
         finish(status, marked=marked, note=note, **facts)
         return Outcome(source, status, state, record, diff, drift.total, drift, message=note)
+    except SourceSkipped as skip:  # switched off or no contact: not an error, no run record, stays due
+        return Outcome(source, "skipped", state, message=f"skipped: {skip}")
     except Exception as exc:  # one source failing must not stop the others
         finish("error", note=f"{type(exc).__name__}: {exc}")
         return Outcome(source, "error", state, record, message=record.note)
@@ -499,7 +539,7 @@ def exit_code(outcomes: Iterable[Outcome]) -> int:
 
 
 def describe(o: Outcome) -> str:
-    if o.state in ("not_due", "no_importer"):
+    if o.state in ("not_due", "no_importer", "skipped"):
         return f"{o.source:<9} {o.message}"
     if o.state == "error":
         return f"{o.source:<9} FAILED: {o.message}"

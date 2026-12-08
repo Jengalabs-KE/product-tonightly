@@ -241,6 +241,55 @@ describe("move: cutoff of an older plan", () => {
     expect(s!.movedAt).not.toBeNull();
   });
 
+  /** An open-vote Plan (no preset) with one friend, made three days ago. */
+  async function oldOpenPlan() {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", mode: "open", ...tomorrowEvening() } });
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await env.admin.sql`update public.plans set created_at = now() - interval '3 days' where id = ${plan.id}`;
+    return { org, friend, plan };
+  }
+  const suggest = async (who: Who, planId: string) => {
+    const [placeId] = await seedPlaces(env, 1);
+    return who.client.call("createPitch", { params: { planId }, body: { placeId: placeId! } });
+  };
+
+  it("a friend can still suggest after an older open-vote plan is moved to tonight", async () => {
+    const { org, friend, plan } = await oldOpenPlan();
+    await move(org, plan.id, windowFromNow(3 * HOUR, 3 * HOUR));
+    expect((await suggest(friend, plan.id)).pitch.id).toBeTruthy();
+  });
+
+  it("suggestions are refused once the new cutoff after a move has passed", async () => {
+    const { org, friend, plan } = await oldOpenPlan();
+    await move(org, plan.id, windowFromNow(3 * HOUR, 3 * HOUR));
+    // The new cutoff arrives (set as the organiser's own deadline, so the test does not depend on the clock).
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await expectApiError(suggest(friend, plan.id), 409);
+  });
+
+  it("a missing or unreadable moved_at falls back to the made time", async () => {
+    for (const bad of ["to_jsonb('not a date'::text)", "to_jsonb(42)", "'null'::jsonb"]) {
+      const { org, friend, plan } = await oldOpenPlan();
+      await move(org, plan.id, windowFromNow(3 * HOUR, 3 * HOUR));
+      await env.admin.sql.unsafe(`update public.plans set settings = jsonb_set(settings, '{moved_at}', ${bad}) where id = '${plan.id}'`);
+      await expectApiError(suggest(friend, plan.id), 409);
+    }
+  });
+
+  it("a plan never moved closes suggestions as before", async () => {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", mode: "open", ...tomorrowEvening() } });
+    const f1 = await signIn(env);
+    const f2 = await signIn(env);
+    await f1.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await f2.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    expect((await suggest(f1, plan.id)).pitch.id).toBeTruthy();
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await expectApiError(suggest(f2, plan.id), 409);
+  });
+
   it("a plan never moved keeps its own cutoff", async () => {
     const { org, plan } = await loopPlan({ friends: 1 });
     const [s] = await env.admin.sql<{ movedAt: string | null }[]>`select settings ->> 'moved_at' as moved_at from public.plans where id = ${plan.id}`;

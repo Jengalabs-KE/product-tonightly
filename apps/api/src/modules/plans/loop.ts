@@ -16,7 +16,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
-import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
+import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
@@ -41,12 +41,6 @@ function loopState(status: string): v2.PlanState {
 /** The table time: the agreed window's start, else the proposed one's (shape A and D's fixed time). */
 function tableTime(row: PlanRow): number {
   return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
-}
-
-/** When the organiser last moved the plan to another day (`settings.moved_at`, set by move.ts), or 0. */
-function movedAtOf(row: PlanRow): number {
-  const at = typeof row.settings.moved_at === "string" ? Date.parse(row.settings.moved_at) : NaN;
-  return Number.isFinite(at) ? at : 0;
 }
 
 /** Reads everything the v2 engine needs for one Plan. Service key only. */
@@ -140,9 +134,9 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     shape: row.shape,
     state: loopState(row.status),
     organiserId: row.organiserId ?? "",
-    // K1 counts from the later of "made" and "moved to another day": a plan made earlier and moved
-    // to tonight still gets a cutoff in the future. (Only the cutoff reads this; K5 uses sharedAt.)
-    createdAt: Math.max(row.createdAt.getTime(), movedAtOf(row)),
+    // The loop starts at the later of "made" and "moved to another day": a plan made earlier and moved
+    // to tonight still gets a cutoff in the future. K1, and K4 for shape D, read this; K5 uses sharedAt.
+    createdAt: loopStartOf(row),
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),

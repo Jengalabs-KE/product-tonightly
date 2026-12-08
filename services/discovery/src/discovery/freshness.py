@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
+from .adapters.eventbrite import recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .fetch import Fetcher, FetchError, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
@@ -167,36 +168,46 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     far = now + timedelta(days=3650)
     order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
     for item in order:
-        url = recheck_url(item)
         before = str(item.status)
-        if url is None:
-            results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
-            if not dry_run:
-                store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
-            continue
-        if optout.url_blocked(url):
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
-            continue
-        if _url_held(fetcher, url):
-            # A switched-off ticket site: no request and no page counted against the tick's budget.
-            # Look again tomorrow so it leaves the queue and cannot starve the other events.
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped: site switched off"))
-            if not dry_run:
+        api = recheck_event(item, fetcher, store)  # Eventbrite: through its API, never its web page
+        if api is not None and (api.skip or api.error):
+            note = api.skip or f"error: {api.error}"
+            results.append(RecheckResult(item.id, item.display_name, api.url or None, api.http_status, before, before, note))
+            if api.skip and not dry_run:
                 store.update_item(item, now, next_check_at=now + timedelta(days=1))
             continue
-        try:
-            resp = fetcher.get(url)
-            status_code, html = resp.status, resp.text
-        except SourceBlocked as e:
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
-            continue
-        except FetchError as e:
-            m = re.search(r"HTTP (\d{3})", str(e))
-            if not m:
+        if api is not None:
+            url, status_code, detected = api.url, api.http_status, api.detected
+        else:
+            url = recheck_url(item)
+            if url is None:
+                results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
+                continue
+            if optout.url_blocked(url):
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
+                continue
+            if _url_held(fetcher, url):
+                # A switched-off ticket site: no request and no page counted against the tick's budget.
+                # Look again tomorrow so it leaves the queue and cannot starve the other events.
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped: site switched off"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                continue
+            try:
+                resp = fetcher.get(url)
+                status_code, html = resp.status, resp.text
+            except SourceBlocked as e:
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                 continue
-            status_code, html = int(m.group(1)), ""
-        detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
+            except FetchError as e:
+                m = re.search(r"HTTP (\d{3})", str(e))
+                if not m:
+                    results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                    continue
+                status_code, html = int(m.group(1)), ""
+            detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
         cols: dict = {}

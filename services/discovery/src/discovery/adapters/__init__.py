@@ -7,6 +7,7 @@ from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
 from .social_fbtt import FbPageConnectedAdapter, TikTokConnectedAdapter
+from .ig_hashtag import IgHashtagAdapter
 from .social_ig import IgBusinessDiscoveryAdapter, IgConnectedAdapter
 from .submissions import SubmissionsAdapter
 from .ticketing import TicketingAdapter
@@ -26,6 +27,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "ig_connected": IgConnectedAdapter,  # a claimed venue's own Instagram posts, off until a venue connects
     "fb_page_connected": FbPageConnectedAdapter,  # a claimed venue's own Facebook Page: events and posts (off by default)
     "tiktok_connected": TikTokConnectedAdapter,  # a claimed venue's own TikTok videos (off by default)
+    "ig_hashtag": IgHashtagAdapter,  # counts only, by `discovery ig-hashtags`; off until Meta verifies the app
 }
 
 __all__ = [

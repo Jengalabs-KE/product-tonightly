@@ -166,7 +166,7 @@ export function stripPng(b: Uint8Array): Stripped {
 
 export function stripWebp(b: Uint8Array): Stripped {
   if (b.length < 12 || ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 4) !== "WEBP") throw new ImageMetaError("not a webp file");
-  const riffEnd = 8 + (b[4]! | (b[5]! << 8) | (b[6]! << 16) | ((b[7]! << 24) >>> 0));
+  const riffEnd = 8 + ((b[4]! | (b[5]! << 8) | (b[6]! << 16) | (b[7]! << 24)) >>> 0);
   if (riffEnd > b.length || riffEnd < 12) throw new ImageMetaError("the webp file is damaged");
   const chunks: Uint8Array[] = [];
   const removed: string[] = [];
@@ -174,11 +174,12 @@ export function stripWebp(b: Uint8Array): Stripped {
   while (i < riffEnd) {
     if (i + 8 > riffEnd) throw new ImageMetaError("the webp file ends early");
     const type = ascii(b, i, 4);
-    const len = b[i + 4]! | (b[i + 5]! << 8) | (b[i + 6]! << 16) | ((b[i + 7]! << 24) >>> 0);
+    const len = (b[i + 4]! | (b[i + 5]! << 8) | (b[i + 6]! << 16) | (b[i + 7]! << 24)) >>> 0;
     const end = i + 8 + len + (len & 1);
     if (i + 8 + len > riffEnd) throw new ImageMetaError("the webp file ends early");
     if (type === "EXIF" || type === "XMP ") removed.push(type.trim());
     else chunks.push(b.subarray(i, Math.min(end, riffEnd)));
+    if (end <= i) throw new ImageMetaError("the webp file is damaged");
     i = end;
   }
   if (riffEnd < b.length) removed.push("trailer");

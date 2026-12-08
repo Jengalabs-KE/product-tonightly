@@ -44,6 +44,17 @@ export function tableTimeOf(row: PlanRow): number {
   return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
 }
 
+/** When the organiser last moved the plan to another day (`settings.moved_at`, set by move.ts), or 0. */
+export function movedAtOf(row: PlanRow): number {
+  const at = typeof row.settings.moved_at === "string" ? Date.parse(row.settings.moved_at) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
+/** When the loop started: the later of "made" and "moved to another day". K1, K3 and K4 count from here. */
+export function loopStartOf(row: PlanRow): number {
+  return Math.max(row.createdAt.getTime(), movedAtOf(row));
+}
+
 /** The parts of the v2 Plan that the clock rules (K1, K3, K4) read. */
 function clockPlan(row: PlanRow): v2.Plan {
   const table = tableTimeOf(row);
@@ -54,7 +65,7 @@ function clockPlan(row: PlanRow): v2.Plan {
     shape: row.shape,
     state: "open",
     organiserId: row.organiserId ?? "",
-    createdAt: row.createdAt.getTime(),
+    createdAt: loopStartOf(row),
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),
@@ -66,7 +77,7 @@ function clockPlan(row: PlanRow): v2.Plan {
 /** K3: when friends stop suggesting. Undefined when the plan has no cutoff (shape D). */
 export function suggestionsCloseAt(row: PlanRow): number | undefined {
   const cutoff = v2.cutoffOf(clockPlan(row));
-  return cutoff === undefined ? undefined : v2.k3SuggestionsClose(row.createdAt.getTime(), cutoff);
+  return cutoff === undefined ? undefined : v2.k3SuggestionsClose(loopStartOf(row), cutoff);
 }
 
 /**

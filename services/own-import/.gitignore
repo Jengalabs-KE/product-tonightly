@@ -1,0 +1,8 @@
+# Delivered files never go in git (plan/20 section 2.1), and neither does anything from the founder's
+# own tools: logins, sessions, cookies and configs stay on his machine.
+inbox/
+out/
+*.session
+*.session-*
+*.cookies
+*.cfg

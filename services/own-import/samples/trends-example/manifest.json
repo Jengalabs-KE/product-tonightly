@@ -1,0 +1,11 @@
+{
+  "source_key": "own.instagram.example",
+  "kind": "trends",
+  "format": "own-trends-v1",
+  "platform": "instagram",
+  "market": "KE",
+  "collected_from": "2026-12-06",
+  "collected_to": "2026-12-06",
+  "records": 2,
+  "data_sha256": "1df5c9ecde39212d6812201b8569bc1152aceafbba47a335622204404451361d"
+}

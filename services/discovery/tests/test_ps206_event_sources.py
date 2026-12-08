@@ -511,6 +511,50 @@ def test_the_recheck_never_opens_a_luma_page_and_it_leaves_the_queue_for_a_day(m
     assert not [i for i in store.due_for_recheck(now + timedelta(hours=1)) if i.id == "evt_l"]
 
 
+# ------------------------------------------------------------------ 7. coverage reads what people see (public.events)
+
+
+def test_coverage_counts_a_published_form_submission_and_not_a_removed_listing():
+    from discovery.event_coverage import NO_SOURCE_ROW, count_rows
+
+    now = datetime(2026, 12, 3, 9, tzinfo=NAIROBI)
+    soon = now + timedelta(days=2)
+    rows = [
+        # a form submission a curator published: in public.events, never in discovery_items
+        {"starts_at": soon, "status": "scheduled", "listing_status": "live", "area": "Westlands", "sources": ["submissions"]},
+        # an admin removed it in public.events (its discovery item may still say live)
+        {"starts_at": soon, "status": "scheduled", "listing_status": "removed", "area": "Westlands", "sources": ["luma:nairobi"]},
+        {"starts_at": soon, "status": "scheduled", "listing_status": "hidden", "area": "CBD", "sources": ["ical:venues"]},
+        # live with no source row: counted, under a named bucket
+        {"starts_at": soon.isoformat(), "status": "scheduled", "listing_status": "live", "area": None, "sources": []},
+        {"starts_at": soon, "status": "cancelled", "listing_status": "live", "area": "CBD", "sources": ["ical:venues"]},
+        {"starts_at": now + timedelta(days=20), "status": "scheduled", "listing_status": "live", "area": "CBD", "sources": ["x"]},
+    ]
+    cov = count_rows(rows, now, NAIROBI, ["Westlands", "CBD"])
+    assert cov.total == 2
+    assert cov.by_area == {"Westlands": 1, "CBD": 0, NO_AREA: 1}
+    assert cov.by_source == {"submissions": 1, NO_SOURCE_ROW: 1}
+
+
+@pytest.mark.postgres
+def test_coverage_sql_runs_on_postgres():
+    import os
+
+    url = os.environ.get("DISCOVERY_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("set DISCOVERY_TEST_DATABASE_URL to run on Postgres")
+    from discovery.db import connect_postgres
+    from discovery.event_coverage import public_event_rows
+
+    conn = connect_postgres(url)
+    conn.no_commit = True
+    try:
+        assert public_event_rows(conn, "no-such-city", datetime(2026, 12, 3, 9, tzinfo=NAIROBI), NAIROBI) == []
+    finally:
+        conn.raw.rollback()
+        conn.close()
+
+
 def test_with_a_full_permission_the_luma_feed_is_still_read_and_the_link_stays_a_link(now):
     ctx = fixture_ctx(now)
     ctx.fetcher.held_hosts |= ctx.city.held_hosts()

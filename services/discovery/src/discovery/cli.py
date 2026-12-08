@@ -252,10 +252,18 @@ def cmd_undo_merge(args) -> int:
 
 def cmd_events_coverage(args) -> int:
     """Live events starting in the next 14 days, counted by area and by source (plan/19 item 2.6)."""
-    from .event_coverage import count_events, live_events, render
+    from .event_coverage import count_events, count_rows, live_events, public_event_rows, render
 
     city = load_city(args.city, Path(args.config_dir) if getattr(args, "config_dir", None) else None)
-    cov = count_events(live_events(_store(args)), _now(args, city.tz), city.tz, city.areas, days=args.days)
+    store = _store(args)
+    now = _now(args, city.tz)
+    if store.db.is_pg:
+        # What people see: public.events (live listings, including published form submissions), not the
+        # discovery store. The store is the offline and fixture path only.
+        rows = public_event_rows(store.db, city.id, now, city.tz, days=args.days)
+        cov = count_rows(rows, now, city.tz, city.areas, days=args.days)
+    else:
+        cov = count_events(live_events(store), now, city.tz, city.areas, days=args.days)
     print(json.dumps(cov.as_dict(), indent=2) if args.json else render(cov, city.name))
     return 0
 

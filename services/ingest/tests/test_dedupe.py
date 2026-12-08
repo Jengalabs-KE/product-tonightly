@@ -16,9 +16,13 @@ LAT, LNG = -1.2900, 36.8000
 
 
 def place(key, name, north_m=0.0, *, category="drinks", status="open", phone=None, website=None,
-          created="2026-06-01", overture=False, used=False, holds_merged=False, blocked=False) -> Place:
-    v = Venue(key, name, LNG, LAT + north_m * M, category, status, phone, website, blocked=blocked)
-    return Place(v, created=created, overture=overture, used=used, holds_merged=holds_merged)
+          created="2026-06-01", overture=False, used=False, holds_merged=False, blocked=False,
+          sources=None, brand=False) -> Place:
+    v = Venue(key, name, LNG, LAT + north_m * M, category, status, phone, website, brand=brand, blocked=blocked)
+    if sources is None:
+        sources = {"overture"} if overture else set()
+    return Place(v, created=created, overture=overture, used=used, holds_merged=holds_merged,
+                 sources=frozenset(sources))
 
 
 def merged_pairs(p):
@@ -44,7 +48,7 @@ def test_same_venue_from_two_sources_is_one_merge():
 
 def test_same_venue_twice_from_one_source_is_one_merge_keeping_the_oldest():
     a = place("a", "Test Kahawa Corner", 0, category="food", overture=True, created="2026-03-01")
-    b = place("b", "Test Kahawa Corner", 30, category="food", overture=True, created="2026-02-01")
+    b = place("b", "Test Kahawa Corner", 25, category="food", overture=True, created="2026-02-01")
     p = plan([a, b])
     assert merged_pairs(p) == {("b", "a")}
 
@@ -224,7 +228,8 @@ class FakeConn:
 
 
 def row(key, name, north_m, overture=False, created="2026-06-01"):
-    return (key, name, LNG, LAT + north_m * M, "drinks", "open", None, None, False, created, overture, False, False)
+    return (key, name, LNG, LAT + north_m * M, "drinks", "open", None, None, False, created, overture, False, False,
+            ["overture"] if overture else ["osm"], False)
 
 
 ROWS = [
@@ -268,3 +273,39 @@ def test_cli_needs_a_database_url(monkeypatch, capsys):
     assert dedupe.main(["--area", "nairobi", "--dry-run"]) == 2
     with pytest.raises(SystemExit):
         dedupe.main(["--area", "atlantis"])
+
+
+# Two records of one source (finding 4) ----------------------------------------------------------
+
+def test_same_source_same_name_120m_apart_is_asked_not_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 120, category="food", overture=True)
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
+def test_same_source_within_30m_is_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 28, category="food", overture=True)
+    assert len(plan([a, b]).merges) == 1
+
+
+def test_same_source_far_apart_with_a_unique_phone_is_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True, phone="0700000042")
+    b = place("b", "Test Chicken Hut", 120, category="food", overture=True, phone="+254 700 000 042")
+    assert len(plan([a, b]).merges) == 1
+
+
+def test_a_branded_pair_phone_is_no_proof():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True, sources={"osm"}, phone="0700000042", brand=True)
+    b = place("b", "Test Chicken Hut", 120, category="food", overture=True, sources={"osm"}, phone="0700000042", brand=True)
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
+def test_two_sources_120m_apart_still_merge_by_name():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 120, category="food", sources={"osm"})
+    assert len(plan([a, b]).merges) == 1

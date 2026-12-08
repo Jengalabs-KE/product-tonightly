@@ -35,6 +35,7 @@ from .areas import AREAS, BBox
 from .match import CLOSED, Pair, Venue, _contact_keys, _Grid, _numbers, _pair, _rank, verdict
 
 CLOSE_GAP = 0.05  # a second candidate whose name score is this close to the best one: ask a person
+SAME_SOURCE_M = 30  # two records of one source merge by themselves only this close (or with a unique contact)
 STAFF_SOURCE = "staff"  # the job's queue rows are our own checks
 
 
@@ -47,6 +48,7 @@ class Place:
     overture: bool = False  # keyed by Overture: its reloads keep refreshing this record
     used: bool = False  # saves, Takes, pitches, bookings, a claim or venue staff
     holds_merged: bool = False  # other records are already merged into this one
+    sources: frozenset[str] = frozenset()  # outside IDs the record holds (overture, osm, fsq)
 
     @property
     def key(self) -> str:
@@ -184,6 +186,10 @@ def plan(
                     reason = "numbered_branch"
                 elif (a.venue.status == CLOSED) != (v.status == CLOSED):
                     reason = "status_conflict"
+                elif a.sources & by_key[v.key].sources and p.distance_m > SAME_SOURCE_M and not p.contact:
+                    # Two records of one source are more often two real outlets (a food court and
+                    # the street outside) than one venue: only a person joins them from afar.
+                    reason = "same_source_apart"
                 else:
                     auto[k] = p
                     continue
@@ -259,7 +265,12 @@ SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked,
        p.created_at, p.source_ids ? 'overture' AS overture, private.place_in_use(p.id) AS used,
        EXISTS (SELECT 1 FROM public.merges m
-                WHERE m.kind = 'place' AND m.kept_id = p.id AND m.undone_at IS NULL) AS holds_merged
+                WHERE m.kind = 'place' AND m.kept_id = p.id AND m.undone_at IS NULL) AS holds_merged,
+       ARRAY(SELECT k FROM jsonb_object_keys(p.source_ids) k) AS sources,
+       -- OSM's brand tag, kept in the source's raw facts: the phone and website are the chain's
+       EXISTS (SELECT 1 FROM public.place_sources s
+                WHERE s.place_id = p.id AND s.source = 'osm'
+                  AND (s.raw_facts -> 'tags' ? 'brand' OR s.raw_facts -> 'tags' ? 'brand:wikidata')) AS brand
 FROM public.places p
 WHERE p.listing_status IN ('live', 'removed')
   AND p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
@@ -289,7 +300,8 @@ def load_places(conn, bbox: BBox) -> tuple[list[Place], set[str], set[str]]:
     with conn.cursor() as cur:
         cur.execute(PLACES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
         places = [
-            Place(Venue(*r[:8], blocked=r[8]), created=r[9], overture=r[10], used=r[11], holds_merged=r[12])
+            Place(Venue(*r[:8], brand=r[14], blocked=r[8]), created=r[9], overture=r[10], used=r[11],
+                  holds_merged=r[12], sources=frozenset(r[13] or ()))
             for r in cur.fetchall()
         ]
         cur.execute(SPLIT_SQL)

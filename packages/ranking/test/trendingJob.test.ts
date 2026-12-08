@@ -108,7 +108,7 @@ describe("runTrendingHourly: ps22 pitch, pick and the lift", () => {
     });
     await runTrendingHourly(db, HOUR);
     expect(stored.lists.map((l) => l.id)).toEqual(["small", "big"]);
-    expect(stored.lists[0]!.score).toBeCloseTo(35 / 20, 3);
+    expect(stored.lists[0]!.score).toBeCloseTo(37 / 21, 3);
     expect(stored.lists[1]!.score).toBeCloseTo(1, 3);
   });
 

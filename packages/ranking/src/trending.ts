@@ -90,7 +90,8 @@ export interface TrendingOptions {
    * The most one signal may give of an item's score (default 0.6). The largest weighted, decayed signal is
    * cut back to `rest * share / (1 - share)`, where `rest` is the sum of the others, so the excess is dropped.
    * A share of 1 or more means no cap; a share of 0 or less, or one that is not a number, gives the default.
-   * Only the score is capped: raw counts and reasons stay raw. Below 0.5 only the largest signal is cut.
+   * Only the score (`heat`, the floor and tie-break) is capped: raw counts and reasons stay raw, and the
+   * lift is built from uncapped weighted counts. Below 0.5 only the largest signal is cut.
    */
   maxSignalShare?: number;
   /** Items per list. Default 20. */
@@ -199,30 +200,27 @@ export function liftOf(recent: number, normal: number, c: number = DEFAULT_LIFT_
 }
 
 /**
- * Weighted counts per signal kind (the Plan signals together), with no decay, then the share cap: the
- * "level" of an item over a stretch of time. Unknown signals, and `new_source` on a place, are ignored.
+ * The weighted sum of counts, with no decay and no share cap: the "level" of an item over a stretch of
+ * time. It is uncapped on purpose, so a rise in an item's biggest signal shows in the lift, and the recent
+ * week and the history are read by the same rule. The share cap applies to `heat` only.
+ * Unknown signals, bad counts, and `new_source` on a place are ignored.
  */
 export function weightedLevel(
   counts: Partial<Record<TrendingSignal, number>> | ReadonlyMap<TrendingSignal, number>,
   kind: TrendingKind,
   weights: Readonly<Record<TrendingSignal, number>> = DEFAULT_WEIGHTS,
-  share: number = DEFAULT_MAX_SIGNAL_SHARE,
 ): number {
   const entries: [string, unknown][] = counts instanceof Map ? [...counts.entries()] : Object.entries(counts ?? {});
-  const parts = new Map<string, number>();
+  let sum = 0;
   for (const [s, raw] of entries) {
     const signal = s as TrendingSignal;
     if (!TRENDING_SIGNALS.includes(signal)) continue;
     if (signal === "new_source" && kind !== "event") continue;
     const n = Math.floor(Number(raw));
     if (!Number.isFinite(n) || n <= 0) continue;
-    const k = signalKind(signal);
-    parts.set(k, (parts.get(k) ?? 0) + weights[signal] * n);
+    sum += weights[signal] * n;
   }
-  // One kind alone is still a level (a venue whose history is all saves has a normal level); the share
-  // cap only trims the largest kind when there are others to compare it with.
-  if (parts.size === 1) return [...parts.values()][0]!;
-  return capSignalShare(parts.values(), share);
+  return sum;
 }
 
 /** One item's place in the three T22 rows. */
@@ -276,7 +274,7 @@ interface Rise {
 
 /**
  * The normal level of every item the inputs hold, and the lift of each item that has recent counts.
- * - recent: the weighted count inside the window (no decay; Plan signals together; share cap).
+ * - recent: the weighted count inside the window (no decay; no share cap).
  * - own normal: the weighted count in the baseline days, scaled to one window (28 days / 7 = 4).
  * - category normal: the mean own normal of the items with history of the same city, kind and category.
  * - normal: the item's own normal when it has history; otherwise its category's (0 for an empty one).
@@ -286,7 +284,6 @@ function riseLevels(
   acc: ReadonlyMap<string, Acc>,
   opts: TrendingOptions,
   weights: Readonly<Record<TrendingSignal, number>>,
-  share: number,
 ): Map<string, Rise> {
   const baseline = opts.baseline ?? new Map<string, Partial<Record<TrendingSignal, number>>>();
   const windowH = opts.windowHours ?? 168;
@@ -312,7 +309,7 @@ function riseLevels(
       ([s, n]) => TRENDING_SIGNALS.includes(s as TrendingSignal) && !(s === "new_source" && kind !== "event") && Math.floor(Number(n)) > 0,
     );
     if (!hasAny) continue;
-    const normal = weightedLevel(counts, kind, weights, share) * scale;
+    const normal = weightedLevel(counts, kind, weights) * scale;
     own.set(k, normal);
     const g = groupOf(k, kind, acc.get(k)?.cityId);
     if (g) {
@@ -325,7 +322,7 @@ function riseLevels(
 
   const out = new Map<string, Rise>();
   for (const [k, a] of acc) {
-    const recent = weightedLevel(a.bySignal, a.kind, weights, share);
+    const recent = weightedLevel(a.bySignal, a.kind, weights);
     const hasHistory = own.has(k);
     const ownNormal = own.get(k) ?? 0;
     const g = groupOf(k, a.kind, a.cityId);
@@ -383,7 +380,7 @@ export function scoreTrending(
     a.bySignal.set(o.signal, (a.bySignal.get(o.signal) ?? 0) + count);
   }
 
-  const rise = opts.baseline ? riseLevels(acc, opts, weights, maxShare) : null;
+  const rise = opts.baseline ? riseLevels(acc, opts, weights) : null;
 
   const lists = new Map<string, TrendingList>();
   for (const a of acc.values()) {

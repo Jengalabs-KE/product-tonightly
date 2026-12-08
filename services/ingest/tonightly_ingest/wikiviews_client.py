@@ -188,7 +188,7 @@ class Client:
             return self._robots[host]
         resp = self._send(f"https://{host}/robots.txt")
         result: RobotFileParser | bool
-        if resp.status == 200 and not (b"<html" in resp.body[:2048].lower()):
+        if resp.status == 200 and b"<html" not in resp.body[:2048].lower():
             rp = RobotFileParser()
             rp.parse(resp.body.decode("utf-8", "replace").lstrip("﻿").splitlines())
             rp.modified()  # can_fetch answers "no" to everything until the file counts as read

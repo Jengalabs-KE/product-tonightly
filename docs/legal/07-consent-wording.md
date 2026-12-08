@@ -34,6 +34,7 @@ Every consent the app asks for is written here, word for word, with an ID and a 
 | C-WAG | `whatsapp_group` **(new type, see note)** | Each time a person asks to join a Plansy Plan group, in their own 1:1 chat or on the plan link page, before they get the group invite link | Consent, per Plan group (DRAFT for the advocate) | 1 |
 | C-WAG-T | `whatsapp_group` (pilot only) | Hand-run Plan group test in pilot stage A (WG-T), before the desk adds or invites anyone | Consent, per test plan (DRAFT for the advocate) | 1 |
 | C-POS | `poster_reuse` **(stored on `event_submissions`)** | When a promoter or user submits a poster | Consent | 1 |
+| C-PHO | people in a Take photo (stored on `take_media.people_consent`, not built yet) | Each time an author adds a photo to a Take, or edits one that has no answer | The author's statement that people in the photo agreed (DRAFT for the advocate, `docs/product/23` question 2) | 1 |
 | C-WL | waitlist (stored on `waitlist`) | Landing site sign-up (B05) | Consent | 1 |
 | V-OPT | venue messaging opt-in (stored on `venue_messaging_optins`) | Venue claim flow | Consent of the business | 1 |
 
@@ -194,6 +195,18 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body (to a user forwarding someone else's poster):** Thanks! We'll use the details to list the event. We won't show the poster unless the organiser agrees.
 - **Note:** no question to the forwarding user; the poster is deleted 30 days after a decision unless the owner agreed (`plan/02`).
 
+## C-PHO v1: who is in this photo (Takes)
+
+> **DRAFT for the advocate.** Added 8 Dec 2026 for T32 (`docs/product/23-review-integrity-and-photo-consent.md`, section 3). Not live: P2 step 2.4 builds it.
+
+- **Drafted:** 8 Dec 2026. **Status:** draft.
+- **Asked:** for each photo, when the author adds it to a Take; and once for each older photo with no answer.
+- **Title:** Who's in this photo?
+- **Body:** Only post people who agreed to be in it. Never post a photo where a child can be recognised. If someone asks us to remove a photo of them, we take it down.
+- **Buttons (same size, nothing pre-selected):** [No one I could recognise] [People who agreed to be posted]
+- **If neither:** the photo is saved but only you can see it: "Only you can see this photo. Tell us who is in it to share it."
+- **Note:** not a data consent from the people in the photo; it records the author's statement, with the time and this version, on `take_media.people_consent` (`no_people` or `people_agreed`; `unset` until answered). Whether this is enough under s.32 is advocate question 2 in `docs/product/23`.
+
 ## C-WL v1: waitlist (landing site)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
@@ -219,3 +232,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | 29 Nov 2026 | All v1 | First draft | B37 |
 | 30 Nov 2026 | C-CON v1 (still draft, never live) | Body no longer says "we never see your contacts": scrambled numbers can be guessed (`dpia/02`), so the promise was too strong | B37 review |
 | 30 Nov 2026 | C-WAC v1, C-WAG v1, C-WAG-T v1 (new, draft for the advocate); C-WAR "asked when" now includes the 1:1 chat | Decision 36: free 1:1 WhatsApp planning, Plan groups, hand-run test (audit B48 s.4) | WG3 |
+| 8 Dec 2026 | C-PHO v1 (new, draft for the advocate) | T32: the line an author sees when adding a photo to a Take (`docs/product/23`) | ps32 |

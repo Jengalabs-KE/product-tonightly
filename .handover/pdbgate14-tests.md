@@ -25,7 +25,13 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps14 | 6fb8364e | admin collections database tests | pass | 2 files, 53 passed |
 | oracle/ps14 | 6fb8364e | test_seed_demo_collections.py | pass | 15 tests OK, none skipped |
 | oracle/ps14 | 6fb8364e | infra/staging/test-staging.sh | pass | 18 checks ok |
-| oracle/ps11 | | | | |
+| oracle/ps11 | 435e6264 | test-db.sh (fresh database) | pass | - |
+| oracle/ps11 | 435e6264 | turbo lint, typecheck (api, contracts, mobile, notify, web) | pass | - |
+| oracle/ps11 | 435e6264 | turbo test @tonightly/api | **FAIL** | files 3 failed, 58 passed; tests 14 failed, 708 passed, 11 expected fail, 2 skipped (735) |
+| oracle/ps11 | 435e6264 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 59 passed; tests 2 failed, 1202 passed, 3 skipped (1207) |
+| oracle/ps11 | 435e6264 | turbo test contracts, notify, web | pass | contracts 27; notify 221; web 731 passed |
+| oracle/ps11 | 435e6264 | pgTAP | pass | 32 files, 3979 ok, 0 not ok, 0 errors |
+| oracle/ps11 | 435e6264 | infra/staging/test-staging.sh | pass | 19 checks ok |
 | oracle/ps15 | | | | |
 | oracle/ps115 | | | | |
 | oracle/ps16 | | | | |
@@ -76,6 +82,13 @@ approved). All packages are installed and the later commands run, so it is not c
 - `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > with no plan there is nothing to record into > Message them on
   WhatsApp opens the written message; They said yes is not saved and the sheet says so. `TestingLibraryElementError: Unable
   to find an accessible element with the role "button" and name "Message them on WhatsApp"`. Base run: pending.
+
+### oracle/ps11 (run 9 Dec 01:57 to 02:31)
+
+- The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/features/me/__tests__/reskin.test.tsx` > each screen renders in light and dark > Take after a plan: a
+  snapshot in each theme, and the two differ. `Snapshot … > dark 1 mismatched`. Base run: pending.
 
 ## Founder said
 nothing

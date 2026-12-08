@@ -12,13 +12,15 @@ Full table, migration report and notes: `.handover/pdbgate3-results.md`.
   The one failure (`wiring.test.ts`, "Events tonight") is a time-of-day fault in the test: it fails from 04:00 to
   05:00 Nairobi, which is when this ran.
 - pltrend fb3d5a0c: every named test passed.
-- plmon 5718ddaa: every named test passed (monitoring script 30/0).
+- plmon 5718ddaa: passed, with the drill's failure checks untested (monitoring script 30/0; 13 of part 2's 16
+  tests ran nowhere).
 - Migrations: no duplicate numbers. `20261205160000_pltrend_01` sorts before main's newest (20261206121200).
 - No product code or tests changed. Nothing pushed. All own databases dropped.
 
 ## Not run
 
-- Monitoring script part 2 (no Postgres server binaries on the server; part 3 ran instead).
+- Monitoring script part 2 (no Postgres server binaries on the server). 13 of its 16 tests ran nowhere; part 3 is
+  not a stand-in. The 13 are listed under "Notes on plmon" in `pdbgate3-results.md`.
 - apps/admin `test/collections` database tests and other suites the gate did not name (list in the results file).
 
 ## Where this differs from the brief

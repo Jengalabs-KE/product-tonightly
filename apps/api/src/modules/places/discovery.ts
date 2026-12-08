@@ -126,6 +126,7 @@ export const discoveryHandlers: Handlers = {
         includeWeekend: q.includeWeekend,
         collectionId: q.collectionId,
         occasion: q.occasion,
+        areaId: q.areaId, // ps25
       })
       .catch(fromRanking);
   }),

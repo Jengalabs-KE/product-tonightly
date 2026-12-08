@@ -14,6 +14,7 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
+import { isEventCurrent, suggestFrom } from "../freshness/rules";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
@@ -343,11 +344,14 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
   }
 
   async searchEvents(q: EventQuery): Promise<Costed<TonightEvent[]>> {
+    // ps25: Tilly never suggests an event that has started (docs/product/23).
+    const now = new Date();
+    const from = suggestFrom(q.from, now);
     if (q.venueId) {
       const venueId = q.venueId;
       const rows = await this.deps.db.service(null, async (tx) => tx<{ id: string }[]>`
         select id from public.events where place_id = ${venueId} and listing_status = 'live'
-           and starts_at < ${q.to}::timestamptz and coalesce(ends_at, starts_at + interval '3 hours') > ${q.from}::timestamptz
+           and starts_at < ${q.to}::timestamptz and starts_at >= ${from}::timestamptz
          order by starts_at limit 20`);
       return { data: await this.eventsByIds(rows.map((r) => r.id)), costUsd: 0 };
     }
@@ -358,10 +362,11 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       kinds: ["event"],
       q: tags.map(words).join(" "),
       parse: false,
-      filters: { categories: q.categories, areaIds: await this.areaIds(q.areas, city), from: q.from, to: q.to },
+      filters: { categories: q.categories, areaIds: await this.areaIds(q.areas, city), from, to: q.to },
       limit: Math.min(q.limit ?? 30, 40),
     });
-    const events = await this.eventsByIds(res.results.map((r) => r.id));
+    // An explicit `from` keeps events still on at it; a suggestion must not have started.
+    const events = (await this.eventsByIds(res.results.map((r) => r.id))).filter((e) => isEventCurrent({ startsAt: e.start }, now));
     const want = tags.map((t) => words(t).toLowerCase());
     const kept = want.length ? events.filter((e) => want.some((w) => [e.title, ...e.tags.map(words)].join(" ").toLowerCase().includes(w))) : events;
     return { data: kept, costUsd: 0 };

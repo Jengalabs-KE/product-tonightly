@@ -55,9 +55,19 @@ export const PlaceSearchQuery = z.strictObject({
   near: Near.optional(),
   radiusM: z.coerce.number().int().min(100).max(50_000).default(3000),
   cityId: Uuid.optional(),
+  /** One area of the city (ps25). Missing: every area. */
+  areaId: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export const PlaceList = z.object({ places: z.array(PlaceCard) });
+
+/** The areas of a city (ps25), for the area switcher: by city slug (default Nairobi) or ID. */
+export const AreaListQuery = z.strictObject({
+  city: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word").default("nairobi"),
+  cityId: Uuid.optional(),
+});
+export const Area = z.object({ id: Uuid, name: z.string(), slug: z.string() });
+export const AreaList = z.object({ areas: z.array(Area) });
 
 export const EventCard = z.object({
   id: Uuid,
@@ -87,10 +97,13 @@ export const Event = EventCard.extend({
 });
 export const EventResponse = z.object({ event: Event });
 export const EventListQuery = z.strictObject({
+  /** Missing: events that start from now on (an event leaves the list when it starts, ps25). */
   from: IsoTime.optional(),
   to: IsoTime.optional(),
   cityId: Uuid.optional(),
   placeId: Uuid.optional(),
+  /** One area of the city, through the event's place (ps25). Missing: every area. */
+  areaId: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export const EventList = z.object({ events: z.array(EventCard) });

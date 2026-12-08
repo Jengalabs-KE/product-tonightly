@@ -245,6 +245,7 @@ export function createRanking(opts: RankingOptions) {
       include_weekend: req.includeWeekend,
       collection_id: req.collectionId,
       occasion: req.occasion,
+      area_id: req.areaId,
     });
     const rows = (await db.query<FeedItem>(
       "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb)",

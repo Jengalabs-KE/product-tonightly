@@ -3,6 +3,7 @@ import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
 import { buzzForDetail } from "../buzz/read";
+import { eventWindow } from "../freshness/rules";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -80,6 +81,7 @@ export const placeHandlers: Handlers = {
          where true
            ${query.category ? tx`and p.category = ${query.category}` : tx``}
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
+           ${query.areaId ? tx`and p.area_id = ${query.areaId}` : tx``}
            ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}
            ${near ? tx`and extensions.st_dwithin(p.location, ${near}, ${query.radiusM})` : tx``}
          order by ${query.q ? tx`extensions.similarity(p.name, ${query.q}) desc,` : tx``}
@@ -122,12 +124,15 @@ export const placeHandlers: Handlers = {
   }),
 
   listEvents: handler("listEvents", async ({ deps, auth, query }) => {
+    // ps25: no `from` = events that start from now on; an explicit range is the caller's.
+    const w = eventWindow(query, new Date(), 14);
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<EventRow[]>`
       select ${EVENT_CARD(tx)} from public.events e
-       where e.starts_at >= ${query.from ?? tx`now() - interval '6 hours'`}
-         and e.starts_at < ${query.to ?? tx`now() + interval '14 days'`}
+       where e.starts_at >= ${w.from}
+         and e.starts_at < ${w.to}
          ${query.cityId ? tx`and e.city_id = ${query.cityId}` : tx``}
          ${query.placeId ? tx`and e.place_id = ${query.placeId}` : tx``}
+         ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
     return { events: rows.map(eventCard) };
   }),

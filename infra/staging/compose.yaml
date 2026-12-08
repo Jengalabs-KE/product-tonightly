@@ -23,6 +23,8 @@ x-api-env: &api-env
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
   APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
   STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}
+  # Optional, the same value on the web service: lets the API count each guest's own address.
+  GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}
   TRUST_PROXY: "1"
   # Decision 44: "on" lets any phone number sign in with no code. Staging only.
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
@@ -77,6 +79,8 @@ services:
       # Server-side calls go straight to the API on the private network.
       API_URL: http://api:5185
       TONIGHTLY_API_URL: http://api:5185
+      # Optional, the same value as on the API.
+      GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}
     restart: unless-stopped
     networks: [staging]
     mem_limit: 768m

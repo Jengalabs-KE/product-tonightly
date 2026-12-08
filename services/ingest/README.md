@@ -176,7 +176,14 @@ bin/run.sh geonames-takedown --geonameid 123456 --reason "takedown request ref"
 bin/run.sh geonames-takedown --name "Some Estate" --reason "takedown request ref"
 ```
 
-Staff can do the same in SQL: `select private.area_name_takedown('123456', null, 'reason');`.
+The same in SQL, run with the service key (the admin API acting for staff, or the operator on the
+service connection): `select private.area_name_takedown('123456', null, 'reason');`. App users, staff
+included, cannot call it through the app roles.
+
+A purge of the whole source (`select private.purge_source((select id from public.sources where key =
+'geonames'));`, service key) deletes every GeoNames name and every old version of one, in the same
+transaction, and counts them in the purge report (`area_names`, `area_names_history`). Takedown
+records stay, so a taken-down name stays hidden if the source is ever loaded again.
 
 ### Kill switch
 

@@ -132,6 +132,8 @@ begin
       union select place_id from curated
       union select place_id from bubble
       union select place_id from near_taste
+      -- ps25: an area asked for adds its own places, so a person far from it still gets that area (no area: no rows here).
+      union select ad.place_id from ranking.place_docs ad where areas is not null and ad.city_id = c.city_id and ad.area_id = any (areas)
       union select p.id from public.places p join ranking.place_docs nd on nd.place_id = p.id and not nd.is_bulk
              where p.city_id = c.city_id and p.listing_status = 'live' and p.first_seen > c.at - make_interval(days => new_days)
       union select m.id from ranking.momentum m
@@ -1104,3 +1106,20 @@ begin
     order by x.total desc, (x.e).id;
   end if;
 end $$;
+
+-- Trending now: an event leaves the public row when it starts, like every other list (ps25 review round 1,
+-- finding 1). ranking.trending_live (and the job's inputs) keep an event until it ends; that is unchanged,
+-- so staff still see it. Copied whole from 20261206130000_pltrend_01_trending_now.sql; one added line.
+-- create or replace keeps the grants.
+create or replace function ranking.trending_feed(p_city uuid, p_kind text, p_limit integer default 20)
+returns table (kind text, id uuid, rank integer, reasons jsonb, is_new boolean, published_at timestamptz, hour timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select l.kind, l.id, l.rank, l.reasons, l.is_new, q.published_at, l.hour
+    from ranking.trending_entries q
+    join ranking.trending_lists l on l.kind = q.kind and l.id = q.item_id
+   where q.status = 'published' and q.city_id = p_city and q.kind = p_kind
+     and ranking.trending_live(l.kind, l.id, now())
+     and (l.kind <> 'event' or exists (select 1 from public.events e where e.id = l.id and e.starts_at >= now()))
+   order by l.rank, l.id
+   limit least(greatest(coalesce(p_limit, 20), 0), 50)
+$$;

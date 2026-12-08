@@ -4,9 +4,17 @@ Blockers: 0
 Majors: 0
 1. [minor] apps/api/src/modules/plans/slots.ts:136 Shape B and C plans locked between ae68aa8b and this fix keep a stored re-pick close (`plans.repick_close_at`, K16) counted from the window start, not the slot. `createAsk` (repick.ts:199) refuses with "too late" from that stored time, so on such a plan with a slot later than the window start a friend's ask is refused up to the slot's offset early (window 17:00, slot 19:00: closed at 15:30, not 17:30). K13 and K22 heal themselves: their handlers re-read the table time when they fire and re-arm as "early" (timers.ts:149, 176). Only staging test data can hold such plans (no real users yet), so minor. Fix: a one-off staging step that recomputes `repick_close_at` for live locked B/C plans (or re-create them), or note in STATUS that staging B/C plans locked before the merge should be ignored.
 2. [low] .handover/plmainfx-fix1.md:2 names the model by its vendor ID ("claude-sonnet-5-5"). Decision 146 asks for no AI vendor mention in files; earlier hand-overs do the same, so this is house habit. Fix: write the model family and effort only ("Sonnet, medium").
-Tests: fail
-Tests note: not run yet; this report is updated after the targeted runs.
+Tests: pass
 Verdict: minors only
+
+## Tests run (this session, local Supabase stack in Docker, database `tonightly_api_test`)
+- `vitest run test/contract/plans-cancel.test.ts test/scenarios/shapes-bc.test.ts`: `Test Files 2 passed (2)`, `Tests 36 passed | 2 expected fail (38)`.
+- The same shapes-bc file with the 3 new lines of `slots.ts` taken out (local only, restored, never committed): `15 failed | 1 passed | 2 expected fail`, both new tests among the failures (K13 at slot minus 4 hours). So the tests catch the bug.
+- Importers of `slots.ts`: `vitest run test/contract/plans test/guests test/integration/plan-flow.test.ts`: `Test Files 16 passed (16)`, `Tests 257 passed (257)`.
+- Every walk that shares the changed driver: `vitest run test/scenarios`: `Test Files 7 passed (7)`, `Tests 33 passed | 11 expected fail (44)`.
+- `@tonightly/api` lint (`eslint .`) and typecheck (`tsc --noEmit`): clean. Run as the package's own scripts: `turbo run` failed to spawn here ("Exec format error"), a local tool problem, not the code.
+- Set-up note: the tests need `@tonightly/geo` and `@tonightly/huddle-engine` built first (`pnpm --filter ... run build`).
+- Full suite and GitHub Actions: not run.
 
 ## Round 1 earned (decision 144 (6))
 - The fix brief's "Done when" has one test per line (pasted in the review brief): yes.

@@ -67,13 +67,13 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
     )
     : await orUnavailable(
       serverApi(300).call("searchPlaces", {
-        query: { q: q.length >= 2 ? q : undefined, category, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
+        // No kind and no name search: the server leaves everyday places out (a name search can still find one).
+        query: { q: q.length >= 2 ? q : undefined, category, goingOut: !category && q.length < 2 ? true : undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
       }),
       { places: [] },
     );
-  // Going-out places only (plan/17 F2): browsing with no kind picked leaves out everyday places. A
-  // search by name still finds one.
-  const places = value.places.filter((p) => (p.status !== "closed_permanently" || q.length >= 2) && (q.length >= 2 || category || p.category !== "other"));
+  // Everyday places are left out by the server (goingOut), so the page only hides closed-for-good places.
+  const places = value.places.filter((p) => p.status !== "closed_permanently" || q.length >= 2);
   const noChips = href(sp, chipFields(NO_CHIPS));
   const withArea = places.map((p) => ({ p, area: areaNameAt(p.location) }));
   const pins = withArea.map(({ p, area: a }) => ({ id: p.id, name: p.name, href: placeHref(p), meta: joinMeta([kindLabel(p.category, p.subcategory), a, priceLine(p)]), lat: p.location.lat, lng: p.location.lng }));

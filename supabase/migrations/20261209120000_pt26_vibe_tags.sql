@@ -17,14 +17,19 @@
 --        * filters.min_rating now means the rating people see (Takes, at least ratings.min_takes_for_number
 --          of them, one decimal), so a place with no shown rating is left out. Before, it compared the
 --          shrunk quality score, which every place has (the city average), so "4 or more" could keep
---          places nobody had rated. No caller in the code sends min_rating without meaning this
---          ("Rated 4 or more on Plansy").
+--          places nobody had rated. Web and phone Search also send min_rating ("Plansy rating 4 and
+--          up"), so they get the shown-rating meaning too.
 --      Open now already leaves out unknown hours (ranking.open_from is null for them) and a price cap
 --      already leaves out an unknown price (null <= cap is not true): both unchanged.
 --
--- Going-out only (plan/17 F2): Explore on web and phone sends the going-out categories (every category
--- but 'other') when no kind is picked, so no chip mix brings back an everyday place. The search itself
--- still lets a caller ask for everything; the F2 build decides if the default moves here.
+-- Going-out only (plan/17 F2): filters.going_out = true leaves places of category 'other' (everyday
+-- places) out, in every place candidate branch and in the final filter, so everyday places cannot use
+-- up a branch limit. Events are not touched. On its own it is not a filter: place_only and has_filters
+-- do not change. A caller that does not send it gets the same results as before.
+--
+-- Merge with ps25: ranking.search is replaced here in full and this file sorts after ps25's
+-- 20261209092500_ps25_freshness.sql, so this copy carries ps25's event start-time rule too (ev_explicit,
+-- ev_from, the three event candidate clauses and the window check in the event rows step).
 
 -- 1. The four vibe tags --------------------------------------------------------------------------------
 
@@ -86,7 +91,12 @@ declare
   max_price bigint := ranking.clamp(ranking.as_num(f ->> 'max_price_minor'), 0, 1e12)::bigint;
   max_band smallint := ranking.clamp(ranking.as_num(f ->> 'max_price_band'), 1, 4)::smallint;
   bookable boolean := coalesce(f ->> 'bookable' = 'true', false);
-  ev_from timestamptz := coalesce(ranking.as_time(f ->> 'from'), c.at - interval '3 hours');
+  -- ps25: an explicit `from` keeps "on during the range"; no `from` means "starts from now on".
+  ev_explicit boolean := ranking.as_time(f ->> 'from') is not null;
+  ev_from timestamptz := coalesce(ranking.as_time(f ->> 'from'), c.at);
+  -- pt26: leave everyday places (category 'other') out. On its own it is not a filter: it does not
+  -- change place_only or has_filters, and events are not touched.
+  going_out boolean := coalesce(f ->> 'going_out' = 'true', false);
   ev_to timestamptz := coalesce(ranking.as_time(f ->> 'to'), c.at + interval '60 days');
   -- Filters only places have: with any of these set, events are left out.
   place_only boolean := jsonb_typeof(f -> 'tags_all') = 'array' and jsonb_array_length(f -> 'tags_all') > 0
@@ -145,22 +155,27 @@ begin
       -- Word matches: the 1,000 best by text rank go on to the full score.
       (select d.place_id from ranking.place_docs d
         where d.city_id = c.city_id and q_or is not null and d.doc operator(pg_catalog.@@) q_or
+          and (not going_out or d.category <> 'other')
         order by ts_rank_cd('{0.1, 0.3, 0.5, 1.0}', d.doc, q_or, 32) desc limit 1000)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
+         and (not going_out or d.category <> 'other')
       union
       select vn.id from ranking.vector_neighbours('place', case when use_vec then qv end, c.city_id, 60) vn
+       where not going_out or not exists (select 1 from ranking.place_docs g where g.place_id = vn.id and g.category = 'other')
       union
       -- Browsing (no words): the 2,000 nearest by the location index, and, when chips are set, up to
       -- 5,000 that match the chips anywhere in the city (an area chip far away, a rare type).
       (select d.place_id from ranking.place_docs d
         where browse and d.city_id = c.city_id
+          and (not going_out or d.category <> 'other')
           and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
         order by d.location operator(extensions.<->) c.origin limit 2000)
       union
       (select d.place_id from ranking.place_docs d
         where browse and has_filters and d.city_id = c.city_id
+          and (not going_out or d.category <> 'other')
           and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
           and (cardinality(cats) = 0 or d.category = any (cats))
           and (cardinality(subs) = 0 or d.features && array(select 't:' || x from unnest(subs) x))
@@ -177,21 +192,25 @@ begin
          join public.tags t on t.id = pt.tag_id and t.slug = vibes[1]
          join ranking.place_docs d on d.place_id = pt.place_id
         where browse and cardinality(vibes) > 0 and pt.origin = 'takes' and pt.weight > 0 and d.city_id = c.city_id
+          and (not going_out or d.category <> 'other')
           and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
         order by d.location operator(extensions.<->) c.origin limit 5000)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(tags_any) > 0
          and d.tag_slugs && tags_any
+         and (not going_out or d.category <> 'other')
       union
       -- A word that leans to a category ("dinner", "sundowners"): the nearest places of that category.
       (select d.place_id from ranking.place_docs d
         where cardinality(boost_cats) > 0 and d.city_id = c.city_id and d.category = any (boost_cats)
+          and (not going_out or d.category <> 'other')
         order by d.location operator(extensions.<->) c.origin limit 300)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(boost_subs) > 0
          and d.features && array(select 't:' || s from unnest(boost_subs) s)
+         and (not going_out or d.category <> 'other')
     ),
     rows as (
       select row(d.place_id, d.city_id, d.area_id, d.category, d.subcategory, d.location, d.name_norm, d.features, d.feat_sv, d.tag_slugs, d.tag_strength, d.diet_yes, d.diet_no, d.allergen_safe, d.allergen_unsafe, d.week_open, d.specials, d.own_rating, d.take_count, d.quality, d.source_label, d.is_bulk)::ranking.pdoc as d,
@@ -220,6 +239,7 @@ begin
       where p.listing_status = 'live' and p.status <> 'closed_permanently'
         and not (p.id = any (exclude_ids))
         and not ranking.place_breaks(d.diet_no, d.allergen_unsafe, d.features, p.age_limit, p.price_per_head_minor, p.group_capacity, c)
+        and (not going_out or p.category <> 'other')
         and (cardinality(cats) = 0 or p.category = any (cats))
         and (cardinality(subs) = 0 or ranking.norm(p.subcategory) = any (subs))
         and (cardinality(tags_all) = 0 or d.tag_slugs @> tags_all)
@@ -282,17 +302,20 @@ begin
     return query
     with cand as (
       select d.event_id from ranking.event_docs d
-       where d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
+       where d.city_id = c.city_id and d.starts_at < ev_to
+         and (d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))
          and q_or is not null and d.doc operator(pg_catalog.@@) q_or
       union
       select d.event_id from ranking.event_docs d
-       where d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
+       where d.city_id = c.city_id and d.starts_at < ev_to
+         and (d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))
          and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
       union
       select vn.id from ranking.vector_neighbours('event', case when use_vec then qv end, c.city_id, 60) vn
       union
       select d.event_id from ranking.event_docs d
-       where browse and d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
+       where browse and d.city_id = c.city_id and d.starts_at < ev_to
+         and (d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))
     ),
     rows as (
       select row(d.event_id, d.city_id, d.place_id, d.area_id, d.category, d.subcategories, d.location, d.starts_at, d.ends_at, d.name_norm, d.features, d.feat_sv, d.organiser_norm, d.organiser_events, d.source_reliability)::ranking.edoc as d,
@@ -320,6 +343,9 @@ begin
       left join ranking.place_docs vd on vd.place_id = e.place_id
       where e.listing_status = 'live' and e.status <> 'cancelled'
         and not (e.id = any (exclude_ids))
+        -- ps25: the time window holds for every candidate, meaning-search ones included.
+        and d.starts_at < ev_to
+        and (d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))
         -- An event at a place that is not live (taken down, purged) is not shown.
         and (e.place_id is null or vp.listing_status = 'live')
         and not ranking.event_breaks(e.age_limit, vp.age_limit, e.price_from_minor, d.features, vd.features, c)

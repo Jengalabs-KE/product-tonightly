@@ -80,6 +80,7 @@ export const placeHandlers: Handlers = {
           from public.places p
          where true
            ${query.category ? tx`and p.category = ${query.category}` : tx``}
+           ${query.goingOut ? tx`and p.category <> 'other'` : tx``}
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
            ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}
            ${near ? tx`and extensions.st_dwithin(p.location, ${near}, ${query.radiusM})` : tx``}

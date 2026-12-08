@@ -40,14 +40,6 @@ export const VIBE_TAGS = [
 export type VibeSlug = (typeof VIBE_TAGS)[number]["slug"];
 export const VibeSlug = z.enum(VIBE_TAGS.map((v) => v.slug) as [VibeSlug, ...VibeSlug[]]);
 
-/**
- * Going-out places only (plan/17 F2): every category but "other" (everyday shops, services, offices).
- * Explore sends these when no kind of place is picked. Keep in step with packages/core CATEGORIES.
- */
-export const GOING_OUT_CATEGORIES = [
-  "food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways",
-] as const;
-
 const Slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word");
 const Word = z.string().trim().min(1).max(40);
 
@@ -102,6 +94,8 @@ export const SearchQuery = z
     radiusKm: z.coerce.number().min(0.1).max(100).optional(),
     maxTravelMin: z.coerce.number().int().min(1).max(240).optional(),
     openNow: QBool.optional(),
+    /** Going-out only: leave everyday places (category "other") out. Not a filter on its own; events are not touched. */
+    goingOut: QBool.optional(),
     minRating: z.coerce.number().min(0).max(5).optional(),
     maxPriceMinor: z.coerce.number().int().min(0).max(100_000_000).optional(),
     maxPriceBand: z.coerce.number().int().min(1).max(4).optional(),

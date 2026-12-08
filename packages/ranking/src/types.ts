@@ -49,6 +49,8 @@ export interface SearchFilters {
   radiusKm?: number;
   maxTravelMin?: number;
   openNow?: boolean;
+  /** Leave everyday places (category "other") out. Places only. Not a filter on its own. */
+  goingOut?: boolean;
   openAt?: Date | string;
   openForMin?: number;
   /** 0–5: the rating people see (from Takes). A place with no shown rating is left out (pt26). */

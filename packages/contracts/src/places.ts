@@ -54,6 +54,8 @@ const Near = z
 export const PlaceSearchQuery = z.strictObject({
   q: z.string().trim().min(2).max(80).optional(),
   category: z.string().regex(/^[a-z_]+$/).optional(),
+  /** Leave everyday places (category "other") out. Ignored when `category` is set. */
+  goingOut: z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1").optional(),
   near: Near.optional(),
   radiusM: z.coerce.number().int().min(100).max(50_000).default(3000),
   cityId: Uuid.optional(),

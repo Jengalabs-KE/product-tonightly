@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOING_OUT_CATEGORIES, PlaceResponse, SearchQuery, VIBE_TAGS } from "../src";
+import { PlaceResponse, PlaceSearchQuery, SearchQuery, VIBE_TAGS } from "../src";
 
 describe("pt26 vibe tags and Explore chips in the contract", () => {
   it("has the four vibe tags, each a shared tag slug with what the apps show", () => {
@@ -18,9 +18,18 @@ describe("pt26 vibe tags and Explore chips in the contract", () => {
     expect(q.vibes).toBeUndefined();
   });
 
-  it("going out is every category but everyday", () => {
-    expect(GOING_OUT_CATEGORIES).not.toContain("other");
-    expect(GOING_OUT_CATEGORIES).toHaveLength(10);
+  it("goingOut reads like openNow in the query string, and is off when not sent", () => {
+    for (const v of ["true", "1"]) {
+      expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(true);
+      expect(PlaceSearchQuery.parse({ goingOut: v }).goingOut).toBe(true);
+    }
+    for (const v of ["false", "0"]) {
+      expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(false);
+      expect(PlaceSearchQuery.parse({ goingOut: v }).goingOut).toBe(false);
+    }
+    expect(SearchQuery.parse({}).goingOut).toBeUndefined();
+    expect(PlaceSearchQuery.parse({}).goingOut).toBeUndefined();
+    expect(SearchQuery.safeParse({ goingOut: "maybe" }).success).toBe(false);
   });
 
   it("a place reply may carry vibes; an older reply without them still parses", () => {

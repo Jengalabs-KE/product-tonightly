@@ -93,6 +93,7 @@ export const discoveryHandlers: Handlers = {
           radiusKm: q.radiusKm,
           maxTravelMin: q.maxTravelMin,
           openNow: q.openNow,
+          goingOut: q.goingOut,
           minRating: q.minRating,
           maxPriceMinor: q.maxPriceMinor,
           maxPriceBand: q.maxPriceBand as 1 | 2 | 3 | 4 | undefined,

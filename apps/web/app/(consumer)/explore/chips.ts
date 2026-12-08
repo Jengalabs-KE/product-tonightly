@@ -2,7 +2,7 @@
 // They live in the address (?open=1&near=1&price=1&rated=1&vibe=chill,good-for-dates), so a reload or a
 // shared link keeps them. Any chip on sends the search to GET /search, which filters on the server over
 // every place, not just the first page; with none on, Explore asks GET /places exactly as before.
-import { GOING_OUT_CATEGORIES, VIBE_TAGS, type RequestOf, type ResponseOf } from "@tonightly/contracts";
+import { VIBE_TAGS, type RequestOf, type ResponseOf } from "@tonightly/contracts";
 
 export type RawSP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -69,7 +69,9 @@ export function chipQuery(o: { chips: Chips; q?: string; category?: string; cent
     pointFrom: "area",
     q: o.q && o.q.length >= 2 ? o.q : undefined,
     kinds: "place",
-    categories: o.category ?? GOING_OUT_CATEGORIES.join(","),
+    // A kind the person picked narrows to it; otherwise the server leaves everyday places out.
+    categories: o.category || undefined,
+    goingOut: o.category ? undefined : "true",
     // Within 2 km of the area (or the centre); an area alone keeps the 3 km it always had.
     radiusKm: c.near ? NEAR_KM : o.areaPicked ? 3 : undefined,
     openNow: c.open ? "true" : undefined,

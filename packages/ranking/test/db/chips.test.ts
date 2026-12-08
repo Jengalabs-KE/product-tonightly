@@ -6,13 +6,11 @@ import { AT, inTx, newPerson, openDb, ranking } from "./setup.js";
 /**
  * pt26 (plan/17 T26): the Explore quick chips on the search SQL. Open now, distance, price, rating and
  * the vibe tags each narrow the results; together they mean all of them; unknown hours, price or
- * rating never pass a chip; Explore's going-out categories never let an everyday place in; a vibe
+ * rating never pass a chip; Explore's goingOut never lets an everyday place in; a vibe
  * chip only counts tags from live Takes. Made-up places in a made-up city, rolled back after each test.
  * Run with the other database tests: `pnpm --filter @tonightly/ranking test:db`.
  */
 
-/** What Explore sends when no kind of place is picked (packages/contracts GOING_OUT_CATEGORIES). */
-const GOING_OUT = ["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"];
 const OPEN = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["10:00", "23:00"]]]));
 const CENTRE = { lat: -1.2921, lng: 36.8219 };
 
@@ -81,10 +79,11 @@ async function town() {
   return { a, b, c, d };
 }
 
-async function find(filters: SearchFilters, categories: string[] | undefined = GOING_OUT): Promise<string[]> {
+/** What Explore sends: goingOut, unless the test turns it off (a caller that sends nothing new). */
+async function find(filters: SearchFilters, goingOut: boolean | undefined = true, q?: string): Promise<string[]> {
   const r = await ranking(db).search(null, {
-    city: "pt26-db", lat: CENTRE.lat, lng: CENTRE.lng, at: AT, kinds: ["place"], limit: 49,
-    filters: { ...filters, ...(categories ? { categories } : {}) },
+    city: "pt26-db", lat: CENTRE.lat, lng: CENTRE.lng, at: AT, kinds: ["place"], limit: 49, q,
+    filters: { ...filters, ...(goingOut ? { goingOut } : {}) },
   });
   return r.results.map((x) => x.id).sort();
 }
@@ -99,12 +98,41 @@ const CHIPS: Record<string, SearchFilters> = {
 };
 
 describe("Explore chips on search", () => {
-  it("with no chip, the going-out categories leave out the everyday place, and nothing else changes", () =>
+  it("with no chip, goingOut leaves out the everyday place, and nothing else changes", () =>
     inTx(db, async () => {
       const { a, b, c, d } = await town();
       expect(await find({})).toEqual(sorted(a, b, d));
-      // A caller that sends no categories still gets everything, as before.
+      // A caller that sends no goingOut still gets everything, as before.
       expect(await find({}, undefined)).toEqual(sorted(a, b, c, d));
+    }));
+
+  it("typed \"nightlife\" with goingOut narrows to nightlife (the word's category is kept)", () =>
+    inTx(db, async () => {
+      const { a, b, d } = await town();
+      const nl = await idOf(
+        `insert into public.places (name, category, location, listing_status, source_ids, city_id, currency)
+         select 'Test Echo Club', 'nightlife', location, 'live', '{}', city_id, 'KES' from public.places where id = $1 returning id`, [a]);
+      await db.query("select ranking.refresh_places($1::uuid[])", [[nl]]);
+      expect(await find({}, true, "nightlife")).toEqual([nl]);
+      expect(a).not.toBe(nl);
+      expect([b, d]).not.toContain(nl);
+    }));
+
+  it("everyday places cannot use up the limit: goingOut still fills the list", () =>
+    inTx(db, async () => {
+      const { a, b, d } = await town();
+      const cityId = await idOf("select city_id as id from public.places where id = $1", [a]);
+      // Twelve everyday places closer to the centre than any going-out one.
+      const ids: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        ids.push(await idOf(
+          `insert into public.places (name, category, location, listing_status, source_ids, city_id, currency)
+           values ($1, 'other', extensions.st_setsrid(extensions.st_makepoint($2, $3), 4326)::extensions.geography, 'live', '{}', $4, 'KES') returning id`,
+          [`Test Shop ${i}`, CENTRE.lng, CENTRE.lat - (i + 1) / 111_000, cityId]));
+      }
+      await db.query("select ranking.refresh_places($1::uuid[])", [ids]);
+      const r = await ranking(db).search(null, { city: "pt26-db", lat: CENTRE.lat, lng: CENTRE.lng, at: AT, kinds: ["place"], limit: 3, filters: { goingOut: true } });
+      expect(r.results.map((x) => x.id).sort()).toEqual(sorted(a, b, d));
     }));
 
   it("each chip narrows the results on its own", () =>

@@ -1,7 +1,7 @@
 // pt26: the Explore quick chips on the web. Open now, distance, price, rating and the vibe tags: each
 // narrows the search on the server, together they mean all of them, they show as selected, clear in one
 // tap and survive a reload through the address. Made-up places only, no real venue or person.
-import { GOING_OUT_CATEGORIES, SearchQuery } from "@tonightly/contracts";
+import { SearchQuery } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chipFields, chipQuery, fromRanked, NO_CHIPS, parseChips, toggled } from "./chips";
@@ -82,10 +82,15 @@ describe("the search a chip asks for", () => {
 
   it("asks for going-out places only unless a kind is picked, from the area's centre, never the person's position", () => {
     const q = chipQuery({ ...base, chips: { ...NO_CHIPS, open: true } });
-    expect(q.categories).toBe(GOING_OUT_CATEGORIES.join(","));
-    expect(q.categories).not.toContain("other");
+    // The going-out rule is the server's (goingOut), never a list sent as categories: a typed
+    // "nightlife" still narrows to nightlife.
+    expect(q.categories).toBeUndefined();
+    expect(q.goingOut).toBe("true");
+    expect(SearchQuery.parse(q).goingOut).toBe(true);
     expect(q.pointFrom).toBe("area");
-    expect(chipQuery({ ...base, category: "drinks", chips: { ...NO_CHIPS, open: true } }).categories).toBe("drinks");
+    const picked = chipQuery({ ...base, category: "drinks", chips: { ...NO_CHIPS, open: true } });
+    expect(picked.categories).toBe("drinks");
+    expect(picked.goingOut).toBeUndefined();
     expect(chipQuery({ ...base, areaPicked: true, chips: { ...NO_CHIPS, open: true } }).radiusKm).toBe(3);
   });
 

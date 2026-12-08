@@ -4,7 +4,7 @@
  * state ("coming soon"), never a list built some other way. Search still has a basic version built from
  * the contracts routes (GET /places, GET /events) for when `GET /search` is not mounted.
  */
-import { GOING_OUT_CATEGORIES, type Client } from "@tonightly/contracts";
+import { type Client } from "@tonightly/contracts";
 import { isMissingRoute, type HubCaller } from "./call";
 import { fromContractEvent, fromContractPlace, fromRanking, withDistance, type HubItem } from "./cards";
 import type { FeedName } from "./routes";
@@ -161,7 +161,9 @@ export function searchQuery(q: string, f: Filters, where: Where, offset = 0, lim
   const words = [q.trim(), ...(f.areas ?? [])].filter(Boolean).join(" ");
   return {
     q: words || undefined, lat: where.lat, lng: where.lng, pointFrom: markerOf(where), kinds: f.kinds,
-    categories: (f.categories?.length ? f.categories : GOING_OUT_CATEGORIES).join(","), openNow: f.openNow || undefined,
+    // A kind the person picked narrows to it; otherwise the server leaves everyday places out.
+    categories: f.categories?.length ? f.categories.join(",") : undefined, goingOut: f.categories?.length ? undefined : "true",
+    openNow: f.openNow || undefined,
     maxPriceMinor: f.maxPriceMinor, diets: f.diets, allergenFree: f.allergenFree, bookable: f.bookable || undefined,
     minRating: f.minRating, radiusKm: f.radiusKm, vibes: f.vibes?.length ? f.vibes.join(",") : undefined, offset, limit,
   };

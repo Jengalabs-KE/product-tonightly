@@ -1,4 +1,4 @@
-import { GOING_OUT_CATEGORIES, SearchQuery } from "@tonightly/contracts";
+import { SearchQuery } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import { filterCount } from "../components/FiltersSheet";
 import { anyQuick, clearQuick, isOn, toggleQuick } from "../components/QuickChips";
@@ -46,10 +46,11 @@ describe("quick chips", () => {
 });
 
 describe("going-out places only", () => {
-  it("with no kind of night picked, asks for every category but everyday", () => {
-    expect(searchQuery("", {}, where).categories).toBe(GOING_OUT_CATEGORIES.join(","));
-    expect(searchQuery("", toggleQuick({}, "open"), where).categories).not.toContain("other");
-    expect(searchQuery("", { categories: ["drinks"] }, where).categories).toBe("drinks");
+  it("with no kind of night picked, asks the server to leave everyday places out (no category list)", () => {
+    expect(searchQuery("", {}, where)).toMatchObject({ categories: undefined, goingOut: "true" });
+    expect(searchQuery("nightlife", toggleQuick({}, "open"), where)).toMatchObject({ categories: undefined, goingOut: "true" });
+    expect(SearchQuery.parse(searchQuery("", {}, where)).goingOut).toBe(true);
+    expect(searchQuery("", { categories: ["drinks"] }, where)).toMatchObject({ categories: "drinks", goingOut: undefined });
   });
 
   it("no new filter sent when no chip is on", () => {

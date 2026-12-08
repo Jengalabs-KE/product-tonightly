@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canAnswerStillComing,
   countGoing,
+  expectedGoing,
   headCountOf,
   isAskedStillComing,
   isGoing,
@@ -96,21 +97,59 @@ describe("T35: when the check is due", () => {
 });
 
 describe("T35: the resize offer", () => {
+  const o = (bookedFor: number | null, going: number, drops: number, headCount: number | null = null, viewer: "organiser" | "co_organiser" | "other" = "organiser") =>
+    resizeOffer({ bookedFor, going, drops, headCount, viewer });
+
   it("shows to the organiser and co-organiser only", () => {
-    expect(resizeOffer({ bookedFor: 6, going: 4, viewer: "organiser" })).toEqual({ show: true, bookedFor: 6, going: 4, push: true });
-    expect(resizeOffer({ bookedFor: 6, going: 4, viewer: "co_organiser" })).toEqual({ show: true, bookedFor: 6, going: 4, push: true });
-    expect(resizeOffer({ bookedFor: 6, going: 4, viewer: "other" })).toEqual({ show: false });
+    expect(o(6, 4, 2)).toEqual({ show: true, bookedFor: 6, going: 4, push: true });
+    expect(o(6, 4, 2, null, "co_organiser")).toEqual({ show: true, bookedFor: 6, going: 4, push: true });
+    expect(o(6, 4, 2, null, "other")).toEqual({ show: false });
+    expect(o(null, 2, 0)).toEqual({ show: false });
   });
 
-  it("only when the booking is for more people than are going", () => {
-    expect(resizeOffer({ bookedFor: 4, going: 4, viewer: "organiser" })).toEqual({ show: false });
-    expect(resizeOffer({ bookedFor: 4, going: 5, viewer: "organiser" })).toEqual({ show: false });
-    expect(resizeOffer({ bookedFor: null, going: 2, viewer: "organiser" })).toEqual({ show: false });
+  it("hand-set 8, booked 8, 5 in the app, no drop-out: no offer, no push", () => {
+    expect(o(8, 5, 0, 8)).toEqual({ show: false });
+  });
+
+  it("the same with 2 drop-outs: offer 8 and 6, pushed", () => {
+    expect(o(8, 5, 2, 8)).toEqual({ show: true, bookedFor: 8, going: 6, push: true });
+  });
+
+  it("one drop-out: offer in the app, no push", () => {
+    expect(o(8, 5, 1, 8)).toEqual({ show: true, bookedFor: 8, going: 7, push: false });
+  });
+
+  it("no hand-set count, booked for more than are in the app, no drop-out: no offer", () => {
+    expect(o(8, 5, 0)).toEqual({ show: false });
+    expect(o(8, 3, 0, null)).toEqual({ show: false });
+  });
+
+  it("a hand-set count lower than the booking still offers, and is never written", () => {
+    expect(o(8, 5, 0, 6)).toEqual({ show: true, bookedFor: 8, going: 6, push: true });
+    expect(o(8, 7, 0, 6)).toEqual({ show: true, bookedFor: 8, going: 7, push: false });
+    expect(o(8, 8, 0, 6)).toEqual({ show: false });
+  });
+
+  it("after a resize the same drop-outs are not subtracted again (drops restart from the new size)", () => {
+    expect(o(6, 5, 0, 8)).toEqual({ show: false });
+    expect(o(6, 4, 0)).toEqual({ show: false });
+  });
+
+  it("someone who comes back, or a new joiner who fills the place, removes the offer", () => {
+    expect(o(8, 6, 2, 8)).toMatchObject({ show: true });
+    expect(o(8, 6, 1, 8)).toMatchObject({ show: true, going: 7 }); // one came back: drops 1
+    expect(o(8, 8, 2, 8)).toEqual({ show: false }); // joiners fill the places
+    expect(o(8, 7, 0, 8)).toEqual({ show: false }); // drop-out came back: no drops
+  });
+
+  it("a Maybe does not count: only the people Going are passed in", () => {
+    expect(expectedGoing({ bookedFor: 6, going: 4, drops: 0 })).toBe(6);
+    expect(expectedGoing({ bookedFor: 6, going: 4, drops: 3 })).toBe(4);
   });
 
   it("a difference of 1 is in the app only; 2 or more is pushed", () => {
-    expect(resizeOffer({ bookedFor: 6, going: 5, viewer: "organiser" })).toEqual({ show: true, bookedFor: 6, going: 5, push: false });
-    expect(resizeOffer({ bookedFor: 6, going: 4, viewer: "organiser" })).toMatchObject({ push: true });
-    expect(resizeOffer({ bookedFor: 6, going: 0, viewer: "organiser" })).toMatchObject({ push: true });
+    expect(o(6, 5, 1)).toEqual({ show: true, bookedFor: 6, going: 5, push: false });
+    expect(o(6, 4, 2)).toMatchObject({ push: true });
+    expect(o(6, 0, 6)).toMatchObject({ push: true });
   });
 });

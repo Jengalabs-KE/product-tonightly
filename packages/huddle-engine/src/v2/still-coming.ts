@@ -77,21 +77,44 @@ export type ResizeOffer =
   | { show: true; bookedFor: number; going: number; push: boolean };
 
 /**
+ * The people the booking now expects: counted from the booked size, not from the app's list (the
+ * organiser may book for friends who are not in the app, or set the head count by hand).
+ * `drops` are people who left Going after the booking's size was last set and are not Going now.
+ * `expected = max(countedIn, min(headCount ?? bookedFor, bookedFor - drops))`.
+ */
+export function expectedGoing(input: {
+  bookedFor: number;
+  /** People marked Going in the app now (members and guests). */
+  going: number;
+  /** The head count set by hand, or null. Read only. */
+  headCount?: number | null;
+  /** People who left Going since the booking's size was last set and are not Going now. */
+  drops: number;
+}): number {
+  const base = input.headCount ?? input.bookedFor;
+  return Math.max(input.going, Math.min(base, input.bookedFor - input.drops));
+}
+
+/**
  * The organiser's "resize the booking?" offer. Shown to the organiser and co-organiser only, and
- * only when the booking is for more people than are going now. Pushed only when the two numbers
- * differ by 2 or more; a difference of 1 stays in the app.
+ * only when the booking is for more people than are expected now (`expectedGoing`: the booked
+ * size less the drop-outs since it was set). Pushed only when the two numbers differ by 2 or
+ * more; a difference of 1 stays in the app. The offer's `going` is the expected number.
  */
 export function resizeOffer(input: {
   bookedFor: number | null;
   going: number;
+  headCount?: number | null;
+  drops: number;
   viewer: "organiser" | "co_organiser" | "other";
 }): ResizeOffer {
   if (input.viewer === "other" || input.bookedFor === null) return { show: false };
-  if (input.bookedFor <= input.going) return { show: false };
+  const expected = expectedGoing({ bookedFor: input.bookedFor, going: input.going, headCount: input.headCount, drops: input.drops });
+  if (input.bookedFor <= expected) return { show: false };
   return {
     show: true,
     bookedFor: input.bookedFor,
-    going: input.going,
-    push: input.bookedFor - input.going >= LIMITS.headCountSendFrom,
+    going: expected,
+    push: input.bookedFor - expected >= LIMITS.headCountSendFrom,
   };
 }

@@ -174,12 +174,78 @@ export async function adviseTilly<T extends { id: string; notices?: string[] }>(
   return items.map((i) => withNote(i, noteFor(advice.advisories, advice.areas.get(`${kind}:${i.id}`), from, addDays(from, NAMED_DAYS))));
 }
 
-/** Events for a suggestion, each on its own start: hidden areas' events go. (An event has no notice field in the finder yet.) */
-export async function adviseTillyEvents<T extends { id: string; start: string }>(deps: Deps, where: string, items: T[]): Promise<T[]> {
+/**
+ * Events for a suggestion, each on its own start: hidden areas' events go; a warned area's events stay
+ * with the staff message as a notice, whether or not the event has a venue (finding 4).
+ */
+export async function adviseTillyEvents<T extends { id: string; start: string; notices?: string[] }>(deps: Deps, where: string, items: T[]): Promise<T[]> {
   if (!items.length) return items;
   const ref = (e: T) => ({ kind: "event" as const, id: e.id, at: new Date(e.start) });
   const advice = await advise(deps, where, items.map(ref));
-  return applyTo(advice, items, ref).kept.map((k) => k.item);
+  return applyTo(advice, items, ref).kept.map(({ item, note }) => (note ? { ...item, notices: [...(item.notices ?? []), note.message] } : item));
+}
+
+/**
+ * The version of the advisory set, for the finder's answer-cache key: the Nairobi day and every
+ * advisory not lifted and not over. It changes when staff raise or lift one, and when a new day
+ * begins. A failed read is logged and thrown: the finder then does not use or fill its cache.
+ */
+export async function advisoryVersion(deps: Deps, where: string, now: Date): Promise<string> {
+  try {
+    const today = nairobiDay(now);
+    const list = await readAdvisories(deps, { fromDay: addDays(today, -1) });
+    return `${today}|${list.map((a) => a.id).sort().join(",")}`;
+  } catch (e) {
+    deps.log.error("advisory.read_failed", { where, error: e instanceof Error ? e.message : String(e) });
+    throw e;
+  }
+}
+
+/** What the finder asks about one option (ps30 fix 1): a record by id, or a live find by its area. */
+export interface OptionTarget {
+  refId: string;
+  origin: "database" | "live";
+  kind: "place" | "event";
+  /** The area's name (a live find has no id). */
+  area?: string;
+  startsAt?: string;
+}
+
+/**
+ * Is the option left out for the outing's days, and which notice does it carry? Records are judged
+ * by their own area (places over the window's days, an event on its own start); a live find by the
+ * area name its page gave, through `areaIdOf`. A failed read lets it through and is logged.
+ */
+export async function optionAdvice(
+  deps: Deps,
+  where: string,
+  t: OptionTarget,
+  when: { from: Date; to: Date },
+  areaIdOf: (name: string) => Promise<string | undefined>,
+): Promise<{ allowed: boolean; notices: string[] }> {
+  const pass = { allowed: true, notices: [] as string[] };
+  const own = t.origin === "database" && !t.refId.startsWith("live:");
+  const at = t.kind === "event" && t.startsAt && !Number.isNaN(new Date(t.startsAt).getTime()) ? new Date(t.startsAt) : undefined;
+  const moments = at ? [at] : momentsOf(when);
+  try {
+    let advice: Advice;
+    let areaId: string | null | undefined;
+    if (own) {
+      advice = await advise(deps, where, [{ kind: t.kind, id: t.refId, at: moments[0]! }]);
+      areaId = advice.areas.get(`${t.kind}:${t.refId}`);
+    } else {
+      areaId = t.area ? await areaIdOf(t.area) : undefined;
+      if (!areaId) return pass;
+      advice = { advisories: await readAdvisories(deps, { fromDay: addDays(nairobiDay(moments[0]!), -1) }), areas: new Map(), ok: true };
+    }
+    if (!advice.ok || !advice.advisories.length) return pass;
+    const d = decideMoments(advice.advisories, areaId, moments);
+    if (d.action === "hide") return { allowed: false, notices: [] };
+    return { allowed: true, notices: d.action === "warn" ? [d.advisory.message] : [] };
+  } catch (e) {
+    deps.log.error("advisory.read_failed", { where, error: e instanceof Error ? e.message : String(e) });
+    return pass;
+  }
 }
 
 export interface HiddenArea {

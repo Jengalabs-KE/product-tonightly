@@ -14,7 +14,7 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
-import { adviseTilly, adviseTillyEvents, hiddenAreas } from "../advisory/apply";
+import { advisoryVersion, adviseTilly, adviseTillyEvents, hiddenAreas, optionAdvice, type OptionTarget } from "../advisory/apply";
 import type { When } from "../advisory/rules";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
@@ -422,6 +422,26 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     return suggest ? adviseTillyEvents(this.deps, "ask:events", events) : events;
   }
 
+  // ---------- area advisories for the finder (ps30 fix 1) ----------
+  // The finder reads these three through its tools (router.ts `hooks`), so no other wiring is needed.
+
+  /** Is this option left out over the outing's days, and which notice does it carry? */
+  async optionAllowed(t: OptionTarget, when: { from: Date; to: Date }): Promise<{ allowed: boolean; notices: string[] }> {
+    return optionAdvice(this.deps, "ask:option", t, when, async (name) => (await this.areaIds([name], "nairobi"))?.[0]);
+  }
+
+  /** The areas the person named, all left out over the window: why, and other areas. */
+  async hiddenArea(areas: string[], when: { from: Date; to: Date }): Promise<{ sentence: string; reason: string } | undefined> {
+    const ids = (await this.areaIds(areas, "nairobi")) ?? [];
+    const h = await hiddenAreas(this.deps, "ask:older", ids, when);
+    return h ? { sentence: h.sentence, reason: h.reason } : undefined;
+  }
+
+  /** Changes when an advisory is raised or lifted, or a new Nairobi day begins (the finder's answer cache key). */
+  async advisoryVersion(): Promise<string> {
+    return advisoryVersion(this.deps, "ask:cache", this.now());
+  }
+
   /** The full record behind an event card. */
   async getEvent(id: string): Promise<TonightEvent | undefined> {
     return (await this.eventsByIds([id]))[0];
@@ -475,7 +495,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       const wide = { from: new Date(now.getTime() - 12 * 3600_000), to: new Date(now.getTime() + 14 * 86_400_000), parts: [], checkHours: false, tonight: false, at: w.start };
       const closest = req.categories.length || hidden ? (await this.things(req, city, tz, wide, opts, {})).slice(0, limitOf(req)) : [];
       reply.empty = { closest, sentence: closest.length ? "I couldn't find that. These are the closest things." : "I couldn't find that. Try another area or day." };
-      if (hidden) reply.empty = { closest: closest.map((c) => ({ ...c, reasons: [{ code: "area_advisory", sentence: hidden.reason }, ...c.reasons] })), sentence: hidden.sentence };
+      if (hidden) reply.empty = { closest: closest.map((c) => ({ ...c, reasons: [{ code: "area_advisory", sentence: hidden.reason }, ...c.reasons] })), sentence: hidden.sentence, reason: "area_advisory" };
     }
     return reply;
   }

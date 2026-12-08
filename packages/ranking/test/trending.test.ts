@@ -461,7 +461,7 @@ describe("ps22: pitch and pick signals", () => {
 describe("ps22: one score from the rise (lift)", () => {
   const drinks = (...ids: string[]) => new Map(ids.map((id) => [`place:${id}`, { cityId: NBO, category: "drinks" }]));
   // Big venue: 28 days of 400 saves and 200 Takes (normal 350 a week), and the same this week.
-  // Small bar: 28 days of 20 saves and 8 Takes (normal 15 a week), and double that this week.
+  // Small bar: 28 days of 20 saves and 8 Takes (normal 16 a week), and double that this week.
   const week = [obs("big", "save", 100, 2), obs("big", "take", 50, 2), obs("small", "save", 10, 2), obs("small", "take", 4, 2)];
   const baseline = new Map<string, Partial<Record<TrendingSignal, number>>>([
     ["place:big", { save: 400, take: 200 }],
@@ -513,6 +513,53 @@ describe("ps22: one score from the rise (lift)", () => {
       const x = items.find((i) => i.id === "x")!;
       expect(x.lift).toBeCloseTo(1, 6);
       expect(trendRowOf(x)).toBe("reliable");
+    });
+  });
+
+  describe("one Plan cannot carry an item (the Plan part is bounded in the lift)", () => {
+    // One Plan of 8: 8 RSVPs (32), 1 pick (3), 1 pitch (2) = 37 weighted, plus one save (2).
+    const onePlan = (id: string) => [obs(id, "rsvp", 8, 2), obs(id, "pick", 1, 2), obs(id, "pitch", 1, 2), obs(id, "save", 1, 2)];
+
+    it("one Plan of 8 + 1 save stays Reliable and ranks below a place that truly doubled", () => {
+      // Quiet place: history 20 saves + 4 Takes, normal (40 + 12) / 4 = 13.
+      // Doubled place: history 80 saves + 16 Takes, normal (160 + 48) / 4 = 52; this week 40 + 8: 80 + 24 = 104.
+      const base = new Map<string, Partial<Record<TrendingSignal, number>>>([
+        ["place:quiet", { save: 20, take: 4 }],
+        ["place:doubled", { save: 80, take: 16 }],
+      ]);
+      const items = scoreTrending([...onePlan("quiet"), obs("doubled", "save", 40, 2), obs("doubled", "take", 8, 2)], { now: NOW, baseline: base })[0]!.items;
+      const quiet = items.find((i) => i.id === "quiet")!;
+      const doubled = items.find((i) => i.id === "doubled")!;
+      // rest 2; Plan part 37 bounded to 2 x 0.6 / 0.4 = 3; recent 5; (5 + 5) / (13 + 5).
+      expect(quiet.lift).toBeCloseTo(10 / 18, 3);
+      expect(trendRowOf(quiet)).toBe("reliable");
+      expect(doubled.lift).toBeCloseTo(109 / 57, 3);
+      expect(items.map((i) => i.id)).toEqual(["doubled", "quiet"]);
+    });
+
+    it("one Plan cannot top New and rising", () => {
+      // No history, empty category: Plan part bounded to 3, recent 2 + 3 = 5, (5 + 5) / 5 = 2.0 (was 8.8).
+      // The busy new place: 10 saves + 5 Takes + 10 link-outs = 20 + 15 + 10 = 45; (45 + 5) / 5 = 10.
+      const items = scoreTrending([...onePlan("planned"), obs("busy", "save", 10, 2), obs("busy", "take", 5, 2), obs("busy", "link_out", 10, 2)], { now: NOW, baseline: new Map() })[0]!.items;
+      const planned = items.find((i) => i.id === "planned")!;
+      expect(planned.hasHistory).toBe(false);
+      expect(planned.lift).toBeCloseTo(2.0, 3);
+      expect(items.find((i) => i.id === "busy")!.lift).toBeCloseTo(10, 3);
+      expect(items.map((i) => i.id)).toEqual(["busy", "planned"]);
+    });
+
+    it("an item whose usual week has the same Plan counts stays at lift 1 and Reliable", () => {
+      // History 4 saves + 100 RSVPs: normal (8 + 400) / 4 = 102 (Plan part 100). This week 1 save + 25 RSVPs: 2 + 100.
+      // The bound keeps the item's own Plan level: 2 + min(100, max(3, 100)) = 102.
+      const items = scoreTrending([obs("x", "save", 1, 2), obs("x", "rsvp", 25, 2)], { now: NOW, baseline: new Map([["place:x", { save: 4, rsvp: 100 }]]) })[0]!.items;
+      expect(items[0]!.lift).toBeCloseTo(1, 6);
+      expect(trendRowOf(items[0]!)).toBe("reliable");
+    });
+
+    it("a Plan rise beyond the item's own usual Plan level is still bounded by the other signals", () => {
+      // Usual Plan part 100; this week 40 RSVPs (160) + 20 saves (40): bound max(40 x 1.5 = 60, 100) = 100; recent 140.
+      const items = scoreTrending([obs("x", "save", 20, 2), obs("x", "rsvp", 40, 2)], { now: NOW, baseline: new Map([["place:x", { save: 4, rsvp: 100 }]]) })[0]!.items;
+      expect(items[0]!.lift).toBeCloseTo(145 / 107, 3);
     });
   });
 

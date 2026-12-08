@@ -2,14 +2,14 @@
 const timeChips = on => chips(['Right now', 'Tonight', 'Tomorrow', 'This weekend', 'Late night'].map((l, i) =>
   chip(l, { on: i === on, icon: i === 0 ? 'bolt' : '', go: ['today-late', 'today', 'today', 'today-weekend', 'today-late'][i] })));
 const todayTop = (o = {}) => `
-  <div class="lt" style="padding-bottom:0"><div><h1>Today</h1><a class="row fn t-2" data-go="area-switch" style="gap:4px;margin-top:2px">${o.when || 'Thursday evening'} · <b class="pt" style="font-weight:600">${o.area || 'Westlands'}</b>${ic('chevD', 'sm')}</a></div><div class="row">${gb('link', { go: 'paste-link' })}${gb('bell', { go: 'activity', dot: true })}</div></div>
-  <div class="pad mt-3"><a class="search" data-go="tilly-entry">${ic('sparkle', 'sm')}<span>Ask Tilly: “cheap rooftop for 6 tonight”</span></a></div>
+  <div class="lt" style="padding-bottom:0"><div><h1>Today</h1><x-a class="row fn t-2" data-go="area-switch" style="gap:4px;margin-top:2px">${o.when || 'Thursday evening'} · <b class="pt" style="font-weight:600">${o.area || 'Westlands'}</b>${ic('chevD', 'sm')}</x-a></div><div class="row">${gb('link', { go: 'paste-link' })}${gb('bell', { go: 'activity', dot: true })}</div></div>
+  <div class="pad mt-3"><x-a class="search" data-go="tilly-entry">${ic('sparkle', 'sm')}<span>Ask Tilly: “cheap rooftop for 6 tonight”</span></x-a></div>
   <div class="mt-3">${timeChips(o.chip === undefined ? 1 : o.chip)}</div>`;
 
-const livePlan = () => `<a class="pad mt-4" data-go="plan-join" style="display:block"><div class="art" style="height:190px">${artImg('nyama-choma')}<div class="scrim"></div><span class="tl">${tag('Your plan', 'glass')}</span>
-  <div class="ov"><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">5 joined · 2 pitches · pitching closes 6pm</div><div class="row mt-2">${avs(PEOPLE.slice(0, 4), 1)}<span class="grow"></span><span class="btn sm on-art tint">Pitch a spot</span></div></div></div></a>`;
+const livePlan = () => `<x-a class="pad mt-4" data-go="plan-join" style="display:block"><div class="art" style="height:190px">${artImg('nyama-choma')}<div class="scrim"></div><span class="tl">${tag('Your plan', 'glass')}</span>
+  <div class="ov"><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">5 joined · 2 pitches · pitching closes 6pm</div><div class="row mt-2">${avs(PEOPLE.slice(0, 4), 1)}<span class="grow"></span><span class="btn sm on-art tint">Pitch a spot</span></div></div></div></x-a>`;
 
-const socialCard = (p, n, src) => `<a class="pc"${go('social-sources')}><div class="art">${artImg(p.art)}<span class="tr"><span class="match">${p.m}%</span></span></div><div class="nm ell">${p.n}</div><div class="fn"><b class="tnum">${n}</b> <span class="mu">mentions this week</span></div><div class="cp mu ell">${src}</div></a>`;
+const socialCard = (p, n, src) => `<x-a class="pc"${go('social-sources')}><div class="art">${artImg(p.art)}<span class="tr"><span class="match">${p.m}%</span></span></div><div class="nm ell">${p.n}</div><div class="fn"><b class="tnum">${n}</b> <span class="mu">mentions this week</span></div><div class="cp mu ell">${src}</div></x-a>`;
 
 const trendRow = (tabOn = 0) => `<div class="sec">${sh('Trending near you', { see: 'explore', sub: 'Rising against each place’s own normal week' })}
   <div class="pad" style="margin-bottom:12px">${seg([['Trending', 'today'], ['New and rising', 'today-new'], ['Reliable', 'today-reliable']], tabOn)}</div>
@@ -20,13 +20,13 @@ const socialRow = () => `<div class="sec">${sh('Talked about online', { see: 'so
   <div class="shelf">${socialCard(P.sauti, '120+', 'Ticket site, news, Plansy')}${socialCard(P.mlima, '80+', 'News and guides, Plansy')}${socialCard(P.stage, '40+', 'Posters, Plansy')}</div></div>`;
 
 const whatsOn = () => `<div class="sec">${sh('What’s on nearby', { see: 'explore' })}<div class="shelf">${eventCard(E.benga)}${eventCard(E.sundown)}${eventCard(E.market)}</div></div>`;
-const wantRow = (guest) => `<div class="sec">${sh('Want to go', { see: 'me', sub: guest ? 'Saved on this phone only' : '' })}<div class="shelf">${placeCard(P.leaf, { size: 'sq', tag: tag('From a link', 'glass', 'link') })}${placeCard(P.sauti, { size: 'sq' })}${guest ? '' : placeCard(P.chapo, { size: 'sq' })}<a class="pc sq" data-go="paste-link"><div class="art" style="display:flex;align-items:center;justify-content:center;background:var(--fill)">${ic('link', 'lg')}</div><div class="nm">Paste a link</div><div class="mt">From TikTok, Instagram, a site</div></a></div></div>`;
-const visitedRow = () => `<div class="sec">${sh('Visited', { see: 'me' })}<div class="shelf">${[P.moto, P.kona, P.chapo].map((p, i) => `<a class="pc sq"${go(i === 0 ? 'take-new' : 'place')}><div class="art">${artImg(p.art)}</div><div class="nm ell">${p.n}</div><div class="mt ${i === 0 ? 'pt' : ''}">${i === 0 ? 'Leave a Take' : ['', 'Last Sat', '2 weeks ago'][i]}</div></a>`).join('')}</div></div>`;
+const wantRow = (guest) => `<div class="sec">${sh('Want to go', { see: 'me', sub: guest ? 'Saved on this phone only' : '' })}<div class="shelf">${placeCard(P.leaf, { size: 'sq', tag: tag('From a link', 'glass', 'link') })}${placeCard(P.sauti, { size: 'sq' })}${guest ? '' : placeCard(P.chapo, { size: 'sq' })}<x-a class="pc sq" data-go="paste-link"><div class="art" style="display:flex;align-items:center;justify-content:center;background:var(--fill)">${ic('link', 'lg')}</div><div class="nm">Paste a link</div><div class="mt">From TikTok, Instagram, a site</div></x-a></div></div>`;
+const visitedRow = () => `<div class="sec">${sh('Visited', { see: 'me' })}<div class="shelf">${[P.moto, P.kona, P.chapo].map((p, i) => `<x-a class="pc sq"${go(i === 0 ? 'take-new' : 'place')}><div class="art">${artImg(p.art)}</div><div class="nm ell">${p.n}</div><div class="mt ${i === 0 ? 'pt' : ''}">${i === 0 ? 'Leave a Take' : ['', 'Last Sat', '2 weeks ago'][i]}</div></x-a>`).join('')}</div></div>`;
 const picksRow = () => `<div class="sec">${sh('Our picks for Westlands', { sub: 'Chosen by the Plansy team each month. Nobody pays to be here.' })}<div class="shelf">${placeCard(P.mlima, { size: 'tall' })}${placeCard(P.sauti, { size: 'tall' })}${placeCard(P.kona, { size: 'tall' })}</div></div>`;
 const friendsRow = () => `<div class="sec">${sh('Friends lately', { see: 'takes' })}<div class="pad col" style="gap:8px">
-  <a class="card row" data-go="takes" style="gap:12px">${av('Zawadi N')}<span class="grow sbd"><b>Zawadi</b> left a Take at <b>Sauti Lounge</b><br><span class="fn mu">“Benga band was so good” · Live music · Loud</span></span></a>
-  <a class="card row" data-go="place" style="gap:12px">${av('Otieno O')}<span class="grow sbd"><b>Otieno</b> and 3 others saved <b>Mlima Rooftop</b><br><span class="fn mu">2 hours ago</span></span></a></div></div>`;
-const collectionsRow = () => `<div class="sec">${sh('Collections')}<div class="shelf">${[['cover-jacaranda', 'Sundowners'], ['cover-late-night', 'After 11pm'], ['nyama-choma', 'Choma Sundays']].map(([a, n]) => `<a class="pc" data-go="explore"><div class="art" style="height:120px">${artImg(a)}<div class="scrim"></div><div class="ov hl">${n}</div></div></a>`).join('')}</div></div>`;
+  <x-a class="card row" data-go="takes" style="gap:12px">${av('Zawadi N')}<span class="grow sbd"><b>Zawadi</b> left a Take at <b>Sauti Lounge</b><br><span class="fn mu">“Benga band was so good” · Live music · Loud</span></span></x-a>
+  <x-a class="card row" data-go="place" style="gap:12px">${av('Otieno O')}<span class="grow sbd"><b>Otieno</b> and 3 others saved <b>Mlima Rooftop</b><br><span class="fn mu">2 hours ago</span></span></x-a></div></div>`;
+const collectionsRow = () => `<div class="sec">${sh('Collections')}<div class="shelf">${[['cover-jacaranda', 'Sundowners'], ['cover-late-night', 'After 11pm'], ['nyama-choma', 'Choma Sundays']].map(([a, n]) => `<x-a class="pc" data-go="explore"><div class="art" style="height:120px">${artImg(a)}<div class="scrim"></div><div class="ov hl">${n}</div></div></x-a>`).join('')}</div></div>`;
 
 function todayBody(o = {}) {
   return todayTop(o) + (o.guest ? '' : livePlan()) + picksRow() + trendRow(o.trendTab || 0) + socialRow() + whatsOn() + wantRow(o.guest) + (o.guest ? '' : visitedRow()) + friendsRow() + collectionsRow() + '<div style="height:24px"></div>';
@@ -41,7 +41,7 @@ screen('today-reliable', { t: 'Today: Reliable', row: '3.1', f: 'T22', d: 'The t
 
 screen('today-late', { t: 'Today, 11pm: Right now', row: '3.1', f: 'T24, T30', d: 'Right now mode at 11pm: only places open now and walkable; late rows first; an area advisory with a hide switch.' }, () => phone(`
   ${todayTop({ when: 'Thursday, 11:04pm', chip: 0 })}
-  <div class="pad mt-4">${callout('wn', 'info', '<b>Heads up in Westlands tonight</b><br>Road works on a main road until 2am (made-up example). Places past it are hidden. <a class="pt" data-go="today">Show them</a>')}</div>
+  <div class="pad mt-4">${callout('wn', 'info', '<b>Heads up in Westlands tonight</b><br>Road works on a main road until 2am (made-up example). Places past it are hidden. <x-a class="pt" data-go="today">Show them</x-a>')}</div>
   <div class="sec">${sh('Open now, within 15 minutes', { sub: 'Right now: only places that take walk-ins at this hour' })}<div class="grp" style="margin:0 16px">${listCard(P.kona)}${listCard(P.stage)}${listCard(P.mlima)}</div></div>
   <div class="sec">${sh('Late eats')}<div class="shelf">${placeCard(P.moto)}${placeCard(P.stage)}</div></div>
   <div class="sec">${sh('Still on tonight')}<div class="shelf">${eventCard(E.dj)}${eventCard(E.benga)}</div></div>`, { tab: 'today' }));
@@ -54,14 +54,14 @@ screen('today-weekend', { t: 'Today, Saturday 11am', row: '3.1', f: 'T24', d: 'S
 
 screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', d: 'No account: the same rows, minus your plan and Visited. Saves stay on this phone. One quiet invite to make an account.' }, () => phone(`
   ${todayTop({})}
-  <a class="banner mt-4" data-go="signup-phone">${ic('phone', 'sm')}<span class="grow"><b>No account yet.</b> Your 2 saves are on this phone. Make an account to plan with friends.</span><span class="pt fn-em">Create</span></a>
+  <x-a class="banner mt-4" data-go="signup-phone">${ic('phone', 'sm')}<span class="grow"><b>No account yet.</b> Your 2 saves are on this phone. Make an account to plan with friends.</span><span class="pt fn-em">Create</span></x-a>
   ${picksRow()}${trendRow()}${socialRow()}${whatsOn()}${wantRow(true)}${collectionsRow()}`, { tab: 'today' }));
 
 screen('today-empty', { t: 'Today, thin data', row: '3.1', f: 'F7, T22, T29', d: 'A new area with little activity: Trending says so plainly and shows nothing; our picks fill the space.' }, () => phone(`
   ${todayTop({ area: 'Karen' })}
   ${picksRow().replace('Westlands', 'Karen')}
-  <div class="sec">${sh('Trending near you')}<div class="pad"><div class="card row" style="gap:12px">${ic('trend', 'lg')}<span class="grow sbd">Not enough going on in Karen yet to call anything trending. We show this list once 5 places are moving. <a class="pt" data-go="area-switch">Try Westlands</a></span></div></div></div>
-  <div class="sec">${sh('Talked about online')}<div class="pad"><div class="card sbd t-2">No source has talked about places in Karen this week. <a class="pt" data-go="social-sources">How we count</a></div></div></div>
+  <div class="sec">${sh('Trending near you')}<div class="pad"><div class="card row" style="gap:12px">${ic('trend', 'lg')}<span class="grow sbd">Not enough going on in Karen yet to call anything trending. We show this list once 5 places are moving. <x-a class="pt" data-go="area-switch">Try Westlands</x-a></span></div></div></div>
+  <div class="sec">${sh('Talked about online')}<div class="pad"><div class="card sbd t-2">No source has talked about places in Karen this week. <x-a class="pt" data-go="social-sources">How we count</x-a></div></div></div>
   <div class="sec">${sh('What’s on nearby')}<div class="shelf">${eventCard(E.sundown)}</div></div>`, { tab: 'today' }));
 
 screen('today-loading', { t: 'Today, loading and a failed row', row: '3.1', f: 'F7', d: 'Rows load one by one with skeletons. A row that fails says so alone and keeps the list we had.' }, () => phone(`

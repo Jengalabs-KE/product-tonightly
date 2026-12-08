@@ -74,11 +74,11 @@ const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="no
 
 /* ---------- small parts ---------- */
 const go = id => id ? ` data-go="${id}"` : '';
-const btn = (label, o = {}) => `<a class="btn ${o.kind || 'fill'} ${o.size || ''} ${o.auto ? 'auto' : ''} ${o.cls || ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}</a>`;
-const chip = (label, o = {}) => `<a class="chip ${o.on ? 'on' : ''} ${o.sm ? 'sm' : ''} ${o.line ? 'line' : ''} ${o.glass ? 'glass' : ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}${o.down ? ic('chevD', 'sm') : ''}</a>`;
+const btn = (label, o = {}) => `<x-a class="btn ${o.kind || 'fill'} ${o.size || ''} ${o.auto ? 'auto' : ''} ${o.cls || ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}</x-a>`;
+const chip = (label, o = {}) => `<x-a class="chip ${o.on ? 'on' : ''} ${o.sm ? 'sm' : ''} ${o.line ? 'line' : ''} ${o.glass ? 'glass' : ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}${o.down ? ic('chevD', 'sm') : ''}</x-a>`;
 const chips = (items, wrap) => `<div class="chips ${wrap ? 'wrap' : ''}">${items.join('')}</div>`;
 const tag = (t, tone = '', icon) => `<span class="tag ${tone}">${tone === 'live' ? '<span class="live"></span>' : ''}${icon ? ic(icon) : ''}${t}</span>`;
-const gb = (icon, o = {}) => `<a class="gb ${o.art ? 'on-art' : ''}"${go(o.go)}>${ic(icon, 'sm')}${o.dot ? '<span class="dot"></span>' : ''}</a>`;
+const gb = (icon, o = {}) => `<x-a class="gb ${o.art ? 'on-art' : ''}"${go(o.go)}>${ic(icon, 'sm')}${o.dot ? '<span class="dot"></span>' : ''}</x-a>`;
 const seg = (items, on) => `<div class="seg">${items.map((x, i) => { const [l, g] = Array.isArray(x) ? x : [x]; return `<span class="${i === on ? 'on' : ''}"${go(g)}>${l}</span>`; }).join('')}</div>`;
 const sw = on => `<span class="sw ${on ? 'on' : ''}"></span>`;
 const rad = on => `<span class="rad ${on ? 'on' : ''}"></span>`;
@@ -86,8 +86,8 @@ const ck = on => `<span class="ck ${on ? 'on' : ''}">${on ? ic('check') : ''}</s
 const artImg = key => `<img src="art/${key}.svg" alt="" loading="lazy">`;
 const av = (name, cls = '') => `<span class="av ${cls}">${name.split(' ').map(w => w[0]).join('').slice(0, 2)}</span>`;
 const avs = (names, more) => `<span class="avs">${names.map(n => av(n)).join('')}${more ? `<span class="av plus">+${more}</span>` : ''}</span>`;
-const sh = (title, o = {}) => `<div class="sh-h"><span class="t2">${title}</span>${o.see ? `<a class="see"${go(o.see)}>${o.seeLabel || 'See all'}</a>` : ''}</div>${o.sub ? `<div class="sh-sub">${o.sub}</div>` : ''}`;
-const li = o => `<a class="li ${o.lead ? 'lead' : ''}"${go(o.go)}>${o.lead || ''}<span class="tt"><b class="${o.hl ? 'hl' : ''}">${o.t}</b>${o.s ? `<span>${o.s}</span>` : ''}</span>${o.val ? `<span class="val">${o.val}</span>` : ''}${o.right || ''}${o.sw !== undefined ? sw(o.sw) : ''}${o.tick ? `<span class="tick">${ic('check')}</span>` : ''}${o.chev ? `<span class="chev">${ic('chevR', 'sm')}</span>` : ''}</a>`;
+const sh = (title, o = {}) => `<div class="sh-h"><span class="t2">${title}</span>${o.see ? `<x-a class="see"${go(o.see)}>${o.seeLabel || 'See all'}</x-a>` : ''}</div>${o.sub ? `<div class="sh-sub">${o.sub}</div>` : ''}`;
+const li = o => `<x-a class="li ${o.lead ? 'lead' : ''}"${go(o.go)}>${o.lead || ''}<span class="tt"><b class="${o.hl ? 'hl' : ''}">${o.t}</b>${o.s ? `<span>${o.s}</span>` : ''}</span>${o.val ? `<span class="val">${o.val}</span>` : ''}${o.right || ''}${o.sw !== undefined ? sw(o.sw) : ''}${o.tick ? `<span class="tick">${ic('check')}</span>` : ''}${o.chev ? `<span class="chev">${ic('chevR', 'sm')}</span>` : ''}</x-a>`;
 const grp = (rows, head, foot) => `${head ? `<div class="gh">${head}</div>` : ''}<div class="grp">${rows.join('')}</div>${foot ? `<div class="gf">${foot}</div>` : ''}`;
 const tile = (c, i) => `<span class="icon-tile" style="background:var(--${c})">${ic(i)}</span>`;
 const empty = (art, h, p, action) => `<div class="empty"><img src="art/${art}.svg" alt="">${h ? `<h3>${h}</h3>` : ''}${p ? `<p>${p}</p>` : ''}${action ? `<div class="mt-4" style="width:100%">${action}</div>` : ''}</div>`;
@@ -105,7 +105,7 @@ function statusBar(onArt) {
   return `<div class="sb ${onArt ? 'on-art' : ''}"><span>9:41</span><i>${ic('data', 'sm')}${ic('wifi', 'sm')}<svg viewBox="0 0 28 14" style="width:27px;height:13px"><rect x=".5" y=".5" width="23" height="13" rx="4" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="9" rx="2" fill="currentColor"/><rect x="25" y="4.5" width="2" height="5" rx="1" fill="currentColor" opacity=".4"/></svg></i></div>`;
 }
 function tabBar(on) {
-  return `<nav class="tb">${TABS.map(t => `<a class="${t.k === on ? 'on' : ''}"${go(t.go)}>${ic(t.i)}${t.l}${t.dot ? '<span class="dot"></span>' : ''}</a>`).join('')}</nav>`;
+  return `<nav class="tb">${TABS.map(t => `<x-a class="${t.k === on ? 'on' : ''}"${go(t.go)}>${ic(t.i)}${t.l}${t.dot ? '<span class="dot"></span>' : ''}</x-a>`).join('')}</nav>`;
 }
 /* phone(body, {tab, dock, onArt, notop, white, over, scroll}) */
 function phone(body, o = {}) {
@@ -140,13 +140,13 @@ const PEOPLE = ['Amani K', 'Wanjiku M', 'Otieno O', 'Zawadi N', 'Kip R', 'Njeri 
 // placeCard(place, {size:'', 'tall','wide','sq', go, rank, tag})
 function placeCard(p, o = {}) {
   const t = o.tag ? `<span class="tl">${o.tag}</span>` : '';
-  return `<a class="pc ${o.size || ''}"${go(o.go || 'place')} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
-    `${o.size === 'tall' ? `<div class="reason">${p.why}</div>` : `<div class="nm ell">${p.n}</div><div class="mt ell">${p.k} · ${p.a} · ${p.price}</div><div class="reason ell">${p.why}</div>`}</a>`;
+  return `<x-a class="pc ${o.size || ''}"${go(o.go || 'place')} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
+    `${o.size === 'tall' ? `<div class="reason">${p.why}</div>` : `<div class="nm ell">${p.n}</div><div class="mt ell">${p.k} · ${p.a} · ${p.price}</div><div class="reason ell">${p.why}</div>`}</x-a>`;
 }
 function eventCard(e, o = {}) {
-  return `<a class="pc ${o.size || ''}"${go(o.go || 'event')}><div class="art">${artImg(e.art)}<span class="tl">${tag(e.when, 'glass')}</span><span class="tr"><span class="match">${e.m}%</span></span></div><div class="nm ell">${e.n}</div><div class="mt ell">${e.at} · ${e.price}</div></a>`;
+  return `<x-a class="pc ${o.size || ''}"${go(o.go || 'event')}><div class="art">${artImg(e.art)}<span class="tl">${tag(e.when, 'glass')}</span><span class="tr"><span class="match">${e.m}%</span></span></div><div class="nm ell">${e.n}</div><div class="mt ell">${e.at} · ${e.price}</div></x-a>`;
 }
 function listCard(p, o = {}) {
-  return `<a class="li"${go(o.go || 'place')} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a} · ${p.km}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></a>`;
+  return `<x-a class="li"${go(o.go || 'place')} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a} · ${p.km}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
 }
 const skelCard = (w = 220, h = 148) => `<div style="width:${w}px;flex:none"><div class="sk" style="height:${h}px;border-radius:16px"></div><div class="sk ln mt-2" style="width:70%"></div><div class="sk ln mt-2" style="width:45%"></div></div>`;

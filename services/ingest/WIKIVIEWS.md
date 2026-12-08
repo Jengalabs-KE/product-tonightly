@@ -100,7 +100,13 @@ Coverage, shown by `link` and `status`:
 - **doubtful pairs skipped:** item and article pairs that came close but failed a rule, by reason (far, doubtful_name, person, chain, road, area, two_articles, article_shared, ...).
 - **not eligible:** items never considered.
 
-A stored link whose article is gone, renamed (same page id, new title) or no longer passes is dropped the next time `link` searches that language in full. "In full" means no geosearch tile of that language came back at the 500-result cap: a cut-off answer drops nothing (the run records `languages_cut_off`), and neither does a run cut short. A dropped link is marked inactive (`active = false`): its views stay, nothing is fetched for it, and a later good search makes it active again. Readers (ps208) must read links with `active and not blocked`. Only a takedown or a purge deletes links and views.
+What `link` does with a stored link, in this order:
+
+1. **Item no longer eligible** (event ended or cancelled, place closed for good, item no longer live or gone): the link is dropped, whatever the search found, also when the search was cut short. This is judged from the item's own state, so an item that is only outside the `--area` searched is left alone.
+2. **Renamed** (same page id, new title): whenever an answer lists it, cut off or not, the stored row takes the new title. Its views stay.
+3. **Article not listed** (gone, or no longer passes the rules): dropped only where the search was complete. A geosearch circle that comes back at the 500-result cap is split into four smaller circles that cover it, again and again, to at most 4 levels and 120 extra requests per run (all languages together), at the same slow request rate. Only a circle still full at that limit counts as cut off (`circles_still_full`, `languages_cut_off`): the stored links of items within reach of it (the link distance limit beyond its edge) are kept. A link elsewhere in the same language is dropped. A language not searched to the end (the run stopped early) drops nothing, and neither does an item outside the area searched.
+
+A dropped link is marked inactive (`active = false`): its views stay, nothing is fetched for it, and a later good search makes it active again. The two "one article per item and language" and "one item per article" rules cover active links only, so an inactive row never blocks a new link and is never deleted to make room. If waking an old row would give an item or an article a second active link, the active link wins and the old row stays inactive (`links_refused_taken`). Readers (ps208) must read links with `active and not blocked`. Only a takedown or a purge deletes links and views.
 
 ## Commands
 

@@ -36,10 +36,14 @@ create table ranking.wikipedia_article_links (
   active           boolean not null default true,  -- false: `link` no longer finds the article; views kept, nothing fetched
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
-  check ((kind = 'place') = (place_id is not null) and (kind = 'event') = (event_id is not null)),
-  unique (kind, item_id, lang),             -- one article per item and language
-  unique (lang, page_id)                    -- one item per article
+  check ((kind = 'place') = (place_id is not null) and (kind = 'event') = (event_id is not null))
 );
+-- The two rules hold for active links only, so a dropped (inactive) link keeps its row and its views
+-- while the item or the article is linked to something else; nothing ever has to delete it.
+create unique index wikipedia_article_links_item_idx on ranking.wikipedia_article_links (kind, item_id, lang)
+  where active;                             -- one article per item and language
+create unique index wikipedia_article_links_article_idx on ranking.wikipedia_article_links (lang, page_id)
+  where active;                             -- one item per article
 create index wikipedia_article_links_source_idx on ranking.wikipedia_article_links (source_id);
 create trigger wikipedia_article_links_touch before update on ranking.wikipedia_article_links
   for each row execute function public.touch_updated_at();

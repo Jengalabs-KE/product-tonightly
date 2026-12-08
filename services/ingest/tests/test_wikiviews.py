@@ -346,8 +346,8 @@ def test_reconcile_drops_renamed_and_deleted_articles():
     old = [_lk(page=1, title="Kifaru Grill"), _lk(item="p2", page=2, title="Mbuni Lounge")]
     fresh = [_lk(page=1, title="Kifaru Grill (restaurant)")]  # renamed; page 2 gone
     rec = reconcile(old, fresh, ["en"])
-    assert sorted(rec.drop) == [("place", "p1", 1), ("place", "p2", 2)]
-    assert [lk.title for lk in rec.add] == ["Kifaru Grill (restaurant)"]
+    assert rec.drop == [("place", "p2", 2)]  # page 2 is gone
+    assert [lk.title for lk in rec.rename] == ["Kifaru Grill (restaurant)"] and rec.add == []  # same page: renamed
 
 
 def test_reconcile_keeps_links_of_a_language_not_searched_in_full():
@@ -423,6 +423,7 @@ class FakeStore:
         self.views: dict[tuple[str, date], int] = {}
         self.items_list: list[Item] = []
         self.url_optouts: list[str] = []  # public.source_optouts, scope url (stored lower-cased)
+        self.gone: set[tuple[str, str]] = set()  # (kind, item_id) of items ended, closed or removed
 
     def ensure_source(self):
         if self.src is None:
@@ -442,6 +443,9 @@ class FakeStore:
     def links(self):
         return list(self.stored)
 
+    def ineligible_items(self):
+        return set(self.gone)
+
     def apply_links(self, add, drop, src, fetched_at):
         assert not (src.paused or src.opted_out)
         self.writes.append("links")
@@ -450,7 +454,8 @@ class FakeStore:
                                          s.active and not (s.link.kind, s.link.item_id, s.link.page_id)
                                          == (kind, item_id, page_id)) for s in self.stored]
         for lk in add:
-            same = [s for s in self.stored if s.link.article_key == lk.article_key and s.link.item_id == lk.item_id]
+            same = [s for s in self.stored if (s.link.kind, s.link.item_id, s.link.lang, s.link.page_id)
+                    == (lk.kind, lk.item_id, lk.lang, lk.page_id)]
             if same:  # found again: active again
                 self.stored = [wv.StoredLink(s.id, lk, s.checked_through, s.blocked, True) if s in same else s
                                for s in self.stored]
@@ -702,11 +707,11 @@ def test_a_full_tile_means_the_language_is_not_searched_in_full_and_nothing_is_d
     sw_old = wv.StoredLink("L2", _lk(item="p1", page=6, title="Kifaru", lang="sw"), date(2026, 12, 6))
     store.stored = [en_old, sw_old]
     store.views[("L1", date(2026, 12, 6))] = 40
-    t = _link_transport(_geo_answer(500), {"query": {"geosearch": []}})  # en cut off at 500; sw answered in full
+    t = _link_transport(_geo_answer(500), {"query": {"geosearch": []}})  # en full at every size; sw answered in full
     out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
     assert out.code == 0
     assert store.last_counts["full_tiles"] == 1 and store.last_counts["languages_cut_off"] == ["en"]
-    assert store.last_counts["languages_searched"] == ["sw"]
+    assert store.last_counts["languages_searched"] == ["en", "sw"]  # en is protected only near its full circles
     by_id = {s.id: s for s in store.stored}
     assert by_id["L1"].active  # the cut-off answer does not list it, but it is kept
     assert not by_id["L2"].active  # sw was searched in full and no longer lists it
@@ -776,3 +781,178 @@ def test_takedown_and_purge_still_delete_links_and_views():
     src = inspect.getsource(wv.PgStore.takedown)
     assert "delete from ranking.wikipedia_article_links" in src
     assert "active = false" not in src
+    # and `link` (drop, rename, reactivate) never deletes a link or its views
+    assert "delete from" not in inspect.getsource(wv.PgStore.apply_links)
+
+
+# --- fix2: a full tile is split; ended items are dropped; renames always apply -------------------------------
+
+M_PER_DEG = 111_320
+
+
+class WorldTransport:
+    """A made-up Wikipedia: geosearch answers with the articles (lat, lng, page_id, title) inside the circle
+    asked for, nearest first, at most 500. Robots.txt is open. Records every call."""
+
+    def __init__(self, world, sw=()):
+        self.world, self.sw = list(world), list(sw)
+        self.calls: list[tuple[str, dict]] = []
+
+    def geo_calls(self, lang="en"):
+        return [u for u, _ in self.calls if u.startswith(f"https://{lang}.wikipedia.org/w/api.php")]
+
+    def __call__(self, url, headers):
+        import re
+        from urllib.parse import unquote
+
+        self.calls.append((url, headers))
+        if url.endswith("/robots.txt"):
+            return Response(200, {}, OPEN_ROBOTS)
+        m = re.search(r"gscoord=([-\d.]+)\|([-\d.]+)&gsradius=(\d+)&gslimit=(\d+)", unquote(url))
+        lat, lng, radius, limit = float(m[1]), float(m[2]), int(m[3]), int(m[4])
+        world = self.world if url.startswith("https://en.") else self.sw
+        from tonightly_ingest.wikiviews_link import distance_m
+
+        hits = sorted((distance_m(lat, lng, a, b), pid, t, a, b) for a, b, pid, t in world
+                      if distance_m(lat, lng, a, b) <= radius)[:limit]
+        return _ok({"query": {"geosearch": [{"pageid": pid, "ns": 0, "title": t, "lat": a, "lon": b,
+                                             "type": "landmark"} for _, pid, t, a, b in hits]}})
+
+
+def _line(n, north_m, span_m, first_id=1000):
+    """n made-up articles on a north-south line, `span_m` long, centred `north_m` north of the test place."""
+    return [(LAT + (north_m - span_m / 2 + span_m * i / n) / M_PER_DEG, LNG, first_id + i, f"Far Thing {i}")
+            for i in range(n)]
+
+
+def _stored_link(store, item="p1", page=5, title="Kifaru Grill", lang="en", views=40):
+    store.stored.append(wv.StoredLink(f"L{len(store.stored) + 1}", _lk(item=item, page=page, title=title, lang=lang),
+                                      date(2026, 12, 6)))
+    store.views[(store.stored[-1].id, date(2026, 12, 6))] = views
+
+
+def test_split_circle_gives_four_smaller_circles_that_cover_the_parent():
+    from tonightly_ingest.wikiviews_link import distance_m as dm
+    from tonightly_ingest.wikiviews_link import split_circle
+
+    parent = (LAT, LNG, 5000.0)
+    kids = split_circle(parent)
+    assert len(kids) == 4 and all(k[2] < parent[2] for k in kids)
+    import math
+
+    for deg in range(0, 360, 5):  # points on and inside the parent's edge are in some child
+        for frac in (0.5, 1.0):
+            lat = LAT + frac * 5000 * math.cos(math.radians(deg)) / M_PER_DEG
+            lng = LNG + frac * 5000 * math.sin(math.radians(deg)) / (M_PER_DEG * math.cos(math.radians(LAT)))
+            assert any(dm(lat, lng, k[0], k[1]) <= k[2] for k in kids), (deg, frac)
+
+
+def test_a_full_tile_is_split_and_a_link_that_no_longer_passes_is_dropped():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    _stored_link(store)  # its article is not in the made-up world any more
+    t = WorldTransport(_line(520, 500, 4400))  # 520 articles in the tile: full at 5 km, under the cap once split
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    c = store.last_counts
+    assert out.code == 0 and c["full_tiles"] == 1 and c["split_requests"] > 0
+    assert c["circles_still_full"] == 0 and c["languages_cut_off"] == [] and c["languages_searched"] == ["en", "sw"]
+    assert [s.active for s in store.stored] == [False] and c["links_dropped"] == 1  # dropped, as in a full search
+    assert store.views == {("L1", date(2026, 12, 6)): 40}  # views kept
+
+
+def test_a_tile_still_full_at_the_limit_protects_only_the_items_near_it():
+    store = FakeStore(paused=False)
+    north = 3500  # a pile of 600 articles at one point: no circle can ever get under the cap
+    store.items_list = [place("p1", "Kifaru Grill"),
+                        place("p2", "Mbuni Lounge", lat=LAT + north / M_PER_DEG, lng=LNG)]
+    _stored_link(store, "p1", 5, "Kifaru Grill")  # item far from the pile
+    _stored_link(store, "p2", 6, "Mbuni Lounge")  # item at the pile
+    pile = [(LAT + north / M_PER_DEG, LNG, 2000 + i, f"Pile {i}") for i in range(600)]
+    t = WorldTransport(pile)
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    c = store.last_counts
+    assert c["circles_still_full"] >= 1 and c["languages_cut_off"] == ["en"]
+    by_id = {s.id: s.active for s in store.stored}
+    assert by_id == {"L1": False, "L2": True}  # p1's link is dropped, p2's is kept: it may be in the cut-off part
+
+
+def test_splitting_stops_at_the_limit_when_every_answer_is_full():
+    from tonightly_ingest.wikiviews_link import SPLIT_MAX_DEPTH, SPLIT_MAX_REQUESTS
+
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    t = _link_transport(_geo_answer(500), {"query": {"geosearch": []}})  # every English answer is full
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    en = [u for u, _ in t.calls if u.startswith("https://en.wikipedia.org/w/api.php")]
+    sw = [u for u, _ in t.calls if u.startswith("https://sw.wikipedia.org/w/api.php")]
+    assert len(en) == 1 + SPLIT_MAX_REQUESTS  # one tile, then only the budgeted splits
+    assert store.last_counts["split_requests"] == SPLIT_MAX_REQUESTS
+    assert SPLIT_MAX_DEPTH == 4 and store.last_counts["circles_still_full"] > 0
+    assert len(sw) == 1  # sw answers under the cap: asked once, never split
+
+
+def test_the_depth_limit_alone_also_stops_splitting():
+    from tonightly_ingest.wikiviews import SplitBudget, search_circle
+    from tonightly_ingest.wikiviews_link import SPLIT_MAX_DEPTH
+
+    t = WorldTransport([(LAT, LNG, 3000 + i, f"Crowd {i}") for i in range(600)])  # one pile: always full
+    budget = SplitBudget(10_000)  # plenty of requests: only the depth can stop it
+    full, first_full = search_circle(client(t), "en", (LAT, LNG, 5000.0), {}, budget)
+    assert first_full and len(full) == 4  # at the pile's own point all four children of the last level are full
+    assert len(t.geo_calls()) <= sum(4 ** d for d in range(SPLIT_MAX_DEPTH + 1))
+
+
+def test_an_ended_or_closed_item_is_dropped_even_when_the_search_is_cut_short():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    _stored_link(store, "p1", 5, "Kifaru Grill")  # the place is still open
+    _stored_link(store, "e9", 7, "Old Festival")  # its event ended: ITEMS_SQL no longer lists it
+    store.stored[-1] = wv.StoredLink("L2", Link("event", "e9", "en", "Old Festival", 7, "geo+exact_name", 10.0, 1.0),
+                                     date(2026, 12, 6))
+    store.gone = {("event", "e9")}
+    t = FakeTransport({"https://en.wikipedia.org/robots.txt": Response(200, {}, WIKI_ROBOTS)})  # the run stops at once
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    assert out.code == 3 and store.last_state == "stopped" and store.last_counts["languages_searched"] == []
+    assert {s.id: s.active for s in store.stored} == {"L1": True, "L2": False}  # only the ended event is dropped
+    assert store.views[("L2", date(2026, 12, 6))] == 40  # views kept
+
+
+def test_an_item_only_outside_the_area_searched_is_left_alone():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    _stored_link(store, "p1", 5, "Kifaru Grill")
+    _stored_link(store, "pfar", 8, "Mombasa Grill")  # a live place the Nairobi box does not list
+    t = WorldTransport([(LAT, LNG, 5, "Kifaru Grill")])
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    assert {s.id: s.active for s in store.stored} == {"L1": True, "L2": True}  # not searched, not ineligible
+    # a gone item is dropped wherever it is
+    store.gone = {("place", "pfar")}
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(WorldTransport([(LAT, LNG, 5, "Kifaru Grill")])))
+    assert {s.id: s.active for s in store.stored} == {"L1": True, "L2": False}
+
+
+def test_a_renamed_article_takes_its_new_title_from_a_cut_off_answer_and_keeps_its_views():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    _stored_link(store, "p1", 5, "Kifaru Grill")
+    pile = [(LAT + 3500 / M_PER_DEG, LNG, 4000 + i, f"P{i}") for i in range(600)]  # always full
+    t = WorldTransport(pile + [(LAT + NEAR, LNG, 5, "Kifaru Grill (restaurant)")])
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    c = store.last_counts
+    assert c["circles_still_full"] >= 1 and c["links_renamed"] == 1
+    assert [(s.link.title, s.active) for s in store.stored] == [("Kifaru Grill (restaurant)", True)]
+    assert store.views == {("L1", date(2026, 12, 6)): 40}  # the views stay with the renamed row
+
+
+def test_reconcile_rules_in_order():
+    old = [_lk(item="p1", page=1), _lk(item="p2", page=2), _lk(item="p3", page=3, title="Old Name")]
+    fresh = [_lk(item="p3", page=3, title="New Name")]
+    # p1 gone: dropped whatever the search found; p3 renamed with no language searched in full
+    rec = reconcile(old, fresh, [], ineligible={("place", "p1")})
+    assert rec.drop == [("place", "p1", 1)]
+    assert [lk.title for lk in rec.rename] == ["New Name"] and rec.add == []
+    assert [lk.item_id for lk in rec.keep] == ["p2"]  # language not searched: p2 stays
+    # a gone item with a fresh link is not re-added
+    rec = reconcile([_lk(item="p1", page=1)], [_lk(item="p1", page=1, title="Other")], ["en"],
+                    ineligible={("place", "p1")})
+    assert rec.drop == [("place", "p1", 1)] and rec.add == [] and rec.rename == []

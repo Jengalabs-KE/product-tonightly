@@ -4,14 +4,15 @@ Reviewer: a fresh session (Opus 5.5, effort high) that did not write this code.
 Scope: the resolution of `supabase/tests/001_coverage_test.sql` only (merge 44ae7e3d, parents fc28d986 task side and
 69504b0e main; resolution f2786a2a; branch head e6a40084).
 
-Status of this file: draft, pgTAP run still to try. Final lines below are updated at the end.
-
 Round: 3
 Findings: 0
 Blockers: 0
 Majors: 0
-Tests: pending
-Verdict: clean (pending tests)
+Tests: pass
+Verdict: clean
+
+The conflict was resolved correctly. Both sides' additions are in the file once each, nothing else changed, no
+marker is left, and pgTAP on the merged file passes: 1563 of 1563.
 
 ## What was checked
 
@@ -48,3 +49,21 @@ Verdict: clean (pending tests)
      activity rows at lines 186 to 193.
 7. Rules: no conflict marker, no secrets or real people's data (fixture values are test hashes and example.com
    links), no change to `main`, no vendor name in the resolved file or the resolution commit message.
+
+## Tests that ran
+
+- Marker grep on e6a40084: prints nothing. Pass.
+- pgTAP on `supabase/tests/001_coverage_test.sql` at the branch head (the checkout's `supabase/` is the same as
+  e6a40084). Pass: plan `1..1563`, 1563 `ok`, 0 `not ok`, no SQL error (run with `ON_ERROR_STOP`).
+  The merged checks are among them, for example: "fixture has rows in good_for_reports", "... in activities",
+  "... in activity_sources", "... in activity_field_values", the five pex20 checks (tests 1559 to 1563), and the
+  grant checks that hold both sides' lists (signed-out read list, service-only list, function list).
+
+How it ran, so the server gate can weigh it: Docker in this session, the `supabase/postgres:17.4.1.054` image alone
+(Postgres 17, PostGIS, pgvector, pgTAP, the Supabase roles), no network, no published port. All 64 migrations were
+applied in name order (each in one transaction), then `supabase/seed.sql`, then the test file with `psql`.
+It was not `supabase test db`: the Auth, Storage and Realtime services were not running, so a small test-only
+stand-in (not in the repo) added what their own migrations would create: `auth.jwt()`, the `public`,
+`file_size_limit`, `allowed_mime_types` and `avif_autodetection` columns of `storage.buckets`, and
+`realtime.messages`, `realtime.topic()` and `realtime.send()`. None of these is something this test checks.
+The full `supabase test db` run stays with the server's database gate. No other test file was run.

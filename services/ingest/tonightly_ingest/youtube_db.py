@@ -43,9 +43,8 @@ with ev as (
          e.listing_status, e.status, e.starts_at, null::timestamptz as last_read,
          (e.listing_status = 'removed') as removed,
          (private.admin_takedown_hold('events', e.id) is not null) as held,
-         (exists (select 1 from ranking.youtube_optouts o where o.kind = 'event' and o.id = e.id)
-          or exists (select 1 from ranking.buzz_optouts o where o.kind = 'event' and o.id = e.id)) as opted_out,
-         e.performers
+         ranking.youtube_item_blocked('event', e.id) as opted_out,
+         e.performers, coalesce(p.name, '') as venue
     from public.events e left join public.places p on p.id = e.place_id
    where e.listing_status = 'live' and e.status not in ('cancelled', 'postponed')
      and e.starts_at >= %(now)s and e.starts_at < %(now)s + make_interval(days => %(event_days)s)
@@ -60,11 +59,8 @@ with ev as (
            where c.kind = 'place' and c.item_id = p.id) as last_read,
          (p.listing_status = 'removed') as removed,
          (private.admin_takedown_hold('places', p.id) is not null) as held,
-         (exists (select 1 from ranking.youtube_optouts o where o.kind = 'place' and o.id = p.id)
-          or exists (select 1 from ranking.buzz_optouts o where o.kind = 'place' and o.id = p.id)
-          or exists (select 1 from public.source_optouts o
-                      where o.scope = 'venue' and o.pattern = p.id::text)) as opted_out,
-         '{}'::text[] as performers
+         ranking.youtube_item_blocked('place', p.id) as opted_out,
+         '{}'::text[] as performers, ''::text as venue
     from public.places p
    where p.listing_status = 'live' and p.status <> 'closed_permanently' and p.category = any(%(cats)s)
      and p.location OPERATOR(extensions.&&)
@@ -81,7 +77,7 @@ insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, 
                                     fetched_at, expires_at)
 select %(kind)s, %(item_id)s::uuid, %(day)s, %(source_id)s::uuid, %(video_count)s, %(view_total)s, %(query)s,
        %(api_method)s, %(fetched_at)s, %(expires_at)s
- where not exists (select 1 from ranking.youtube_optouts o where o.kind = %(kind)s and o.id = %(item_id)s::uuid)
+ where not ranking.youtube_item_blocked(%(kind)s, %(item_id)s::uuid)
 on conflict (kind, item_id, day, source_id) do update set
   video_count = excluded.video_count, view_total = excluded.view_total, query = excluded.query,
   api_method = excluded.api_method, fetched_at = excluded.fetched_at, expires_at = excluded.expires_at
@@ -113,6 +109,12 @@ class YoutubeDb:
             cur.execute("delete from ranking.youtube_calls where called_at < %s - interval '7 days'", (now,))
         return n
 
+    def delete_blocked(self) -> int:
+        """Delete the counts of items removed, held or opted out in any list (ranking.youtube_item_blocked)."""
+        with self.conn.cursor() as cur:
+            cur.execute("select ranking.youtube_delete_blocked()")
+            return int(cur.fetchone()[0])
+
     # reading ---------------------------------------------------------------------------------
     def place_words(self, area: str) -> list[str]:
         with self.conn.cursor() as cur:
@@ -131,7 +133,7 @@ class YoutubeDb:
             rows = cur.fetchall()
         return [Item(kind=r[0], id=str(r[1]), name=r[2], category=r[3], lat=r[4], lng=r[5], listing_status=r[6],
                      status=r[7], starts_at=r[8], last_read=r[9], removed=r[10], held=r[11], opted_out=r[12],
-                     performers=tuple(r[13] or ())) for r in rows]
+                     performers=tuple(r[13] or ()), venue=r[14] or "") for r in rows]
 
     # budget ledger ---------------------------------------------------------------------------
     def calls_today(self, day: date) -> tuple[int, int]:

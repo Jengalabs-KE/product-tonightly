@@ -97,6 +97,69 @@ values ('place', pg_temp.id('P1'), '00000000-0000-4000-8000-00000000d7b1');
 select is((select count(*) from ranking.youtube_counts where item_id = pg_temp.id('P1')), 0::bigint,
           'an opt-out deletes the item''s counts at once');
 
+-- 6b. Every takedown path deletes counts in the same transaction ------------------------------------
+create or replace function pg_temp.put(k text, i uuid) returns void language sql as $$
+  insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total, query, api_method,
+                                      fetched_at, expires_at)
+  values (k, i, current_date, pg_temp.yt(), 1, 5, 'q', 'search.list+videos.list', now(), now() + interval '29 days')
+$$;
+create or replace function pg_temp.n(i uuid) returns bigint language sql as $$
+  select count(*) from ranking.youtube_counts where item_id = i
+$$;
+insert into public.places (id, name, category, location, listing_status, source_ids)
+select ('00000000-0000-4000-8000-00000000e0' || n)::uuid, 'Pdytb Takedown Place ' || n, 'drinks',
+       extensions.st_setsrid(extensions.st_makepoint(36.8101, -1.2671), 4326)::extensions.geography, 'live', '{}'
+  from unnest(array['01', '02', '03', '04', '05', '06', '07']) n;
+insert into public.events (id, title, category, starts_at, place_id, organiser_name, listing_status)
+values ('00000000-0000-4000-8000-00000000e101', 'Pdytb Removed Event', 'events', now() + interval '2 days', null, null, 'live'),
+       ('00000000-0000-4000-8000-00000000e102', 'Pdytb Organiser Event', 'events', now() + interval '2 days', null,
+        'Pdytb Org Ltd', 'live');
+select pg_temp.put('place', ('00000000-0000-4000-8000-00000000e0' || n)::uuid)
+  from unnest(array['01', '02', '03', '04', '05', '06', '07']) n;
+select pg_temp.put('event', '00000000-0000-4000-8000-00000000e101');
+select pg_temp.put('event', '00000000-0000-4000-8000-00000000e102');
+select is(ranking.youtube_item_blocked('place', '00000000-0000-4000-8000-00000000e001'), false,
+          'an ordinary place is not blocked');
+
+select lives_ok($$select private.admin_remove_listing('places', '00000000-0000-4000-8000-00000000e001', 'takedown')$$,
+                'the console removes a place');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e001'), 0::bigint,
+          'removing a place through admin_remove_listing deletes its counts at once');
+update public.events set listing_status = 'removed' where id = '00000000-0000-4000-8000-00000000e101';
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e101'), 0::bigint,
+          'an event moved to removed loses its counts at once');
+
+insert into ranking.buzz_optouts (kind, id) values ('place', '00000000-0000-4000-8000-00000000e002');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e002'), 0::bigint, 'a buzz opt-out deletes the counts at once');
+
+insert into public.takedown_requests (channel, scope, targets)
+values ('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', '00000000-0000-4000-8000-00000000e003')));
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e003'), 0::bigint,
+          'an open takedown request deletes the counts of the items it names at once');
+
+-- a venue opt-out as private.admin_add_optout stores it: lower-cased, trimmed venue NAME
+select lives_ok($$select private.admin_add_optout('  Pdytb Takedown Place 04 ', 'venue', null)$$, 'a venue opt-out is added');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e004'), 0::bigint,
+          'a venue opt-out (stored as a lower-cased name) deletes the place''s counts at once');
+select is(ranking.youtube_item_blocked('place', '00000000-0000-4000-8000-00000000e004'), true,
+          'the shared rule sees a venue-name opt-out');
+
+insert into public.discovery_optouts (kind, value) values ('place_ids', '00000000-0000-4000-8000-00000000e005');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e005'), 0::bigint, 'a place_ids opt-out deletes the counts at once');
+insert into public.discovery_optouts (kind, value) values ('venues', 'pdytb takedown place 06');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e006'), 0::bigint, 'a venues opt-out deletes the counts at once');
+insert into public.discovery_optouts (kind, value) values ('organisers', 'pdytb org ltd');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e102'), 0::bigint,
+          'an organisers opt-out deletes an event''s counts at once');
+
+-- The job's own sweep (every run): rows stored before a block still go.
+alter table ranking.buzz_optouts disable trigger user;
+insert into ranking.buzz_optouts (kind, id) values ('place', '00000000-0000-4000-8000-00000000e007');
+alter table ranking.buzz_optouts enable trigger user;
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e007'), 1::bigint, 'setup: the count is still there');
+select is(ranking.youtube_delete_blocked(), 1::bigint, 'the job''s sweep deletes counts of blocked items');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e007'), 0::bigint, 'and the count is gone');
+
 -- 7. Purge: the whole source ------------------------------------------------------------------------
 insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total, query, api_method,
                                     fetched_at, expires_at)

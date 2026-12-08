@@ -38,6 +38,7 @@ class FakeDb:
         self.saved: list[yt.CountRow] = []
         self.calls: list[tuple[date, str, int]] = []
         self.expired_deleted = 0
+        self.blocked_deleted = 0
         self.taken: list[tuple] = []
         self.commits = 0
 
@@ -47,6 +48,10 @@ class FakeDb:
     def delete_expired(self, now):
         self.expired_deleted += 1
         return 2
+
+    def delete_blocked(self):
+        self.blocked_deleted += 1
+        return 4
 
     def place_words(self, area):
         return PLACE_WORDS
@@ -346,6 +351,44 @@ def test_names_that_could_be_people_are_not_searched(name, performers, person):
     assert yt.looks_like_person(name, performers) is person
 
 
+def test_event_words_are_not_venue_evidence():
+    assert yt.looks_like_person("DJ Kalonje Live") is True
+    assert yt.looks_like_person("DJ Kalonje Concert Night") is True
+    assert yt.looks_like_person("Wanjiku's Party") is True
+    assert yt.EVENT_WORDS >= {"live", "concert", "show", "tour", "party", "night", "nights", "fest", "festival",
+                              "experience", "edition"}
+    assert not yt.EVENT_WORDS & yt.EVENT_PLACE_WORDS
+
+
+@pytest.mark.parametrize("title", [
+    "DJ Kalonje Live",
+    "Nviiri the Storyteller Live in Concert",
+    "Bensoul Album Launch Party",
+])
+def test_events_with_only_event_words_are_not_searched(title, allowed):
+    ev = event("e-x", title, 5)
+    assert yt.why_not(ev, NAIROBI, NOW) == "event title names no place"
+    assert yt.pick([ev], NAIROBI, 5, NOW) == []
+    db = FakeDb([ev])
+    rc, lines = run(db, fail_transport)  # a request would fail the test
+    assert rc == 0 and db.saved == []
+    assert any("Skipped 1 candidates: event title names no place" in line for line in lines)
+    assert not any(w in line for line in lines for w in ("Kalonje", "Nviiri", "Bensoul"))  # no name in the log
+
+
+def test_event_with_a_real_place_word_or_known_venue_is_still_searched():
+    assert yt.why_not(event("e1", "Jazz Night at Kifaru Lounge", 5), NAIROBI, NOW) is None
+    assert yt.why_not(event("e2", "Sunday Brunch Garden Party", 5), NAIROBI, NOW) is None
+    assert yt.why_not(event("e3", "Nviiri Live at Carnivore", 5, venue="Carnivore"), NAIROBI, NOW) is None
+    assert yt.why_not(event("e4", "Nviiri Live at Alchemist", 5, venue="Alchemist Bar"), NAIROBI, NOW) is None
+    # a venue that is not in the title is no evidence
+    assert yt.why_not(event("e5", "Nviiri Live in Concert", 5, venue="Carnivore"), NAIROBI, NOW) \
+        == "event title names no place"
+    # an event word alone, or a venue named only by a filler word, is no evidence
+    assert yt.why_not(event("e6", "Bensoul Live", 5, venue="Live"), NAIROBI, NOW) == "event title names no place"
+    assert yt.why_not(event("e7", "Bensoul and Friends", 5, venue="The"), NAIROBI, NOW) == "event title names no place"
+
+
 def test_pick_skips_removed_held_opted_out_and_others():
     items = [
         place("p-ok", "Kifaru Lounge"),
@@ -358,11 +401,11 @@ def test_pick_skips_removed_held_opted_out_and_others():
         place("p-far", "Mombasa Bar", lat=-4.04, lng=39.66),
         place("p-nowhere", "Nowhere Bar", lat=None, lng=None),
         place("p-person", "John Kamau"),
-        event("e-past", "Old Party", -2),
-        event("e-far", "Later Party", 24 * 30),
-        event("e-cancel", "Cancelled Party", 5, status="cancelled"),
-        event("e-held", "Held Party", 5, held=True),
-        event("e-opt", "Optout Party", 5, opted_out=True),
+        event("e-past", "Old Party at Kifaru Lounge", -2),
+        event("e-far", "Later Party at Kifaru Lounge", 24 * 30),
+        event("e-cancel", "Cancelled Party at Kifaru Lounge", 5, status="cancelled"),
+        event("e-held", "Held Party at Kifaru Lounge", 5, held=True),
+        event("e-opt", "Optout Party at Kifaru Lounge", 5, opted_out=True),
     ]
     assert [i.id for i in yt.pick(items, NAIROBI, 50, NOW)] == ["p-ok"]
 
@@ -373,8 +416,8 @@ def test_pick_order_events_soonest_then_places_longest_unread():
         place("p-a", "Alpha Bar", last_read=NOW - timedelta(days=5)),
         place("p-new2", "Echo Bar"),
         place("p-new1", "Delta Bar"),
-        event("e-2", "Second Party", 48),
-        event("e-1", "First Party", 3),
+        event("e-2", "Second Party at Kifaru Lounge", 48),
+        event("e-1", "First Party at Kifaru Lounge", 3),
     ]
     assert [i.id for i in yt.pick(items, NAIROBI, 10, NOW)] == ["e-1", "e-2", "p-new1", "p-new2", "p-a", "p-b"]
     assert [i.id for i in yt.pick(items, NAIROBI, 3, NOW)] == ["e-1", "e-2", "p-new1"]
@@ -386,6 +429,33 @@ def test_removed_held_opted_out_items_are_never_searched_in_a_run(allowed):
                  place("p-gone", "Gone Lounge Westlands", removed=True, listing_status="removed")])
     rc, _ = run(db, fail_transport)
     assert rc == 0 and db.saved == []
+
+
+@pytest.mark.parametrize("paused,opted_out", [(True, False), (False, True), (False, False)])
+def test_every_run_deletes_blocked_counts_even_while_forbidden_and_paused(paused, opted_out):
+    # The shipped verdict is forbidden: no request, but the blocked-item delete still runs and is committed.
+    assert yt.VERDICT == "forbidden"
+    db = FakeDb([], paused=paused, opted_out=opted_out)
+    rc, lines = run(db, fail_transport)
+    assert rc == 0 and db.blocked_deleted == 1 and db.expired_deleted == 1 and db.commits >= 1
+    assert any("removed, held or opted-out items deleted: 4" in line for line in lines)
+
+
+def test_blocked_delete_runs_before_the_verdict_and_the_dry_run():
+    order: list[str] = []
+
+    class Spy(FakeDb):
+        def delete_blocked(self):
+            order.append("blocked")
+            return super().delete_blocked()
+
+        def commit(self):
+            order.append("commit")
+            super().commit()
+
+    db = Spy([])
+    run(db, fail_transport, dry_run=True)
+    assert order[:2] == ["blocked", "commit"]
 
 
 # Rows ----------------------------------------------------------------------------------------------

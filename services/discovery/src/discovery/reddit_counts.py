@@ -67,7 +67,8 @@ VENUE_WORDS = frozenset("""
 bar club lounge cafe coffee restaurant hotel house kitchen grill pub inn garden gardens market terrace rooftop
 bistro eatery diner bakery brewery tavern grille steakhouse pizzeria sushi tea deli canteen joint spot base
 festival fest night nights live concert show party sessions tour expo fair mall centre center theatre theater
-cinema arena stadium gallery museum park lodge resort beach studio hall
+cinema arena stadium gallery museum park lodge resort beach studio hall picnic brunch jazz comedy karaoke quiz gig
+dinner lunch tasting rave carnival screening workshop social mixer
 """.split())
 
 
@@ -394,6 +395,7 @@ class RedditCounts:
                     lr = ListingResult(sub, ENDPOINTS[kind].format(sub=sub))
                     tally: dict[tuple[str, str, str], int] = {}
                     tallies.append((lr, tally))
+                    rep.listings.append(lr)
                     calls = self._read_listing(lr, tally, kind, headers, matchers, s, calls, window_start, today, tz)
                     if lr.stopped and not lr.stopped.startswith("page cap"):
                         # A 429, a rate-limit header, an error or the call cap stops the whole run; no retry now.

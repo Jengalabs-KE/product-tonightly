@@ -33,7 +33,8 @@ import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type Ti
  * TILLY_MODEL_CHAIN is set. See `chainFromEnv`.
  */
 export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProvider {
-  const kind = (env.TILLY_MODEL_PROVIDER ?? 'fixture').toLowerCase();
+  // An empty string means unset: compose passes "" for names the founder has not set.
+  const kind = (env.TILLY_MODEL_PROVIDER?.trim() || 'fixture').toLowerCase();
   const prices = parsePrices(env.TILLY_MODEL_PRICES);
 
   if (kind === 'fixture') {

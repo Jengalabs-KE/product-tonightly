@@ -36,7 +36,8 @@ export interface LiveSetup {
 }
 
 function mode(v: string | undefined, live: string[], name: string): Mode {
-  const k = (v ?? 'fixture').toLowerCase();
+  // An empty string means unset: compose passes "" for names the founder has not set.
+  const k = (v?.trim() || 'fixture').toLowerCase();
   if (k === 'fixture') return 'fixture';
   if (k === 'off') return 'off';
   if (live.includes(k)) return 'live';
@@ -119,7 +120,7 @@ export function describeLive(env: NodeJS.ProcessEnv = process.env): Record<strin
     chain.bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS }).join(', ') || 'none (rules or a person)';
   }
   return {
-    model: `${env.TILLY_MODEL_PROVIDER ?? 'fixture'}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,
+    model: `${env.TILLY_MODEL_PROVIDER || 'fixture'}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,
     ...chain,
     tierS: env.TILLY_MODEL_SMALL ? 'set' : 'unset',
     tierL: env.TILLY_MODEL_LARGE ?? env.TILLY_MODEL_MEDIUM ? 'set' : 'falls back to S',

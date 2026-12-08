@@ -117,6 +117,85 @@ def test_v1_rules_would_have_merged_hard_negatives_that_v2_keeps_apart(now):
         assert v is None or v.outcome == APART, pid
 
 
+# ---------------------------------------------------------------- review round 1 attacks (pex12 fix1)
+
+ATTACKS = SET["attacks"]
+GROUPS = SET["groups"]
+
+
+@pytest.mark.parametrize("pair", ATTACKS, ids=[p["id"] for p in ATTACKS])
+def test_attack_pairs_of_different_events_never_merge(pair, now):
+    got, _ = outcome(pair, now)
+    assert got != "merge", pair["note"]
+    assert got == pair["expect"], pair["note"]
+
+
+def _group(g: dict, now: datetime) -> list[Event]:
+    return [sighting(g["id"], k, spec, now) for k, spec in g["members"].items()]
+
+
+@pytest.mark.parametrize("g", GROUPS, ids=[g["id"] for g in GROUPS])
+def test_groups_of_three_and_four_never_chain_through_a_third(g, now):
+    items = _group(g, now)
+    for order in (items, list(reversed(items))):
+        res = dedupe(order, now)
+        for x, y in g["never_together"]:
+            for cl in res.clusters:
+                ids = {m.id for m in cl.members}
+                assert not {f"{g['id']}-{x}", f"{g['id']}-{y}"} <= ids, (g["note"], x, y)
+
+
+def test_a_chain_of_neighbours_still_merges_what_is_sure(now):
+    """A4b: the first two (an hour apart, one title, one venue) are one event; the ends are not joined."""
+    g = next(x for x in GROUPS if x["id"] == "A4b")
+    res = dedupe(_group(g, now), now)
+    assert len(res.clusters) < 4
+    assert max(len(cl.members) for cl in res.clusters) == 2
+
+
+def test_the_attacks_add_no_wrong_merge_to_the_set(now):
+    wrong = [p["id"] for p in ATTACKS if outcome(p, now)[0] == "merge"]
+    assert wrong == []
+
+
+def test_doors_and_show_an_hour_apart_still_merge(now):
+    pair = next(p for p in PAIRS if p["id"] == "s06")
+    assert outcome(pair, now)[0] == "merge"
+
+
+def test_two_shows_2h30_apart_with_no_link_go_to_a_person_with_the_reason(now):
+    pair = next(p for p in ATTACKS if p["id"] == "A1")
+    got, res = outcome(pair, now)
+    assert got == "ask"
+    (_, _, _, why), = res.review_pairs
+    assert "90 minutes apart" in why
+
+
+def test_an_organiser_link_is_not_a_sure_key(now):
+    for pid in ("A3", "A3b", "A3c"):
+        pair = next(p for p in ATTACKS if p["id"] == pid)
+        a, b = sighting(pid, "a", pair["a"], now), sighting(pid, "b", pair["b"], now)
+        assert event_verdict(a, b) is None, pid
+
+
+def test_a_link_of_unknown_kind_is_a_sure_key_when_the_titles_are_alike(now):
+    pair = next(p for p in ATTACKS if p["id"] == "A3d")
+    a = sighting("k", "a", {**pair["a"], "t": "Jazz Brunch"}, now)
+    b = sighting("k", "b", {**pair["b"], "t": "Jazz Brunch Special", "s": "2026-12-06T10:00"}, now)
+    v = event_verdict(a, b)
+    assert v is not None and v.outcome == SAME and v.why == "same ticket link"
+
+
+def test_a_kept_apart_pair_stays_apart_through_a_third(now):
+    """A person split a and b; a third record that looks like both cannot join them again."""
+    a, b = _pair("s05", now)
+    c = sighting("s05", "c", next(p for p in PAIRS if p["id"] == "s05")["a"], now)
+    c.sources = [SourceLink("venue-baraka", SourceType("venue_website"), "https://x.test/c", "test", now, None)]
+    res = dedupe([a, b, c], now, keep_apart={frozenset((a.id, b.id))})
+    for cl in res.clusters:
+        assert not {a.id, b.id} <= {m.id for m in cl.members}
+
+
 # ---------------------------------------------------------------- matching against live events
 
 

@@ -264,15 +264,23 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
 
 # Events, v2 (pex12). Three outcomes for a pair of sightings:
 #   same   merge them. A sure key (the same listing at one source, or the same ticket link) whose facts
-#          agree, or the same venue, a start within 3 hours and titles alike (0.85 or more).
-#   ask    a person decides ("Same event?"). A sure key whose sources disagree on the start, the venue
-#          or the acts; or the same venue and time with titles only partly alike (0.6 to 0.85), a
-#          session word on one side only, or different acts.
-#   apart  never merged: another date of a series on one link, two links on one ticket site, two IDs
-#          at one source, two named sessions (early and late show, part 1 and part 2).
+#          agree and whose starts are within 90 minutes, or the same venue, a start within 90 minutes
+#          and titles alike (0.85 or more).
+#   ask    a person decides ("Same event?"). A sure key whose sources disagree on the start (over 90
+#          minutes), the venue or the acts, or where one title names a session and the other does not;
+#          or the same venue with starts 90 minutes to 3 hours apart, or titles only partly alike
+#          (0.6 to 0.85), a session word on one side only, or different acts.
+#   apart  never merged: another date of a series on one link (over 24 hours), two links on one ticket
+#          site, two IDs at one source, two named sessions (early and late show, part 1 and part 2),
+#          also on one shared link.
+# A ticket link is a sure key only if it is on a known ticket site's event path (/e/<slug>) or the
+# titles are loosely alike (0.6). Link-in-bio, social, chat, organiser and venue links are never a key.
+# A group never holds two records that the rules did not call "same" (or a person did not confirm),
+# so a merge cannot chain two doubtful records together through a third.
 # A wrong merge hides a real event, so anything in doubt goes to a person, not into a merge.
 SAME, ASK, APART = "same", "ask", "apart"
 SERIES_GAP = timedelta(hours=24)  # a shared link further apart than this is another date of a series
+SAME_START = timedelta(minutes=90)  # sources of one event agree on the start within this (doors and show: 60 min)
 MERGE_TITLE = 0.85
 ASK_TITLE = 0.6
 FAR_M = 1000  # two map points further apart than this are two venues, whatever the names say
@@ -335,7 +343,9 @@ def _sure_key(a: Event, b: Event) -> str:
     if ids_a & ids_b:
         return "same listing at " + min(ids_a & ids_b)[0]
     ua, ub = norm_url(a.ticket_url), norm_url(b.ticket_url)
-    if ua and ua == ub and not _generic_url(ua):
+    # A link on a known ticket site's event path is one event's page. Any other link is a sure key
+    # only when the titles are loosely alike: a shared link of unknown kind may be a whole organiser's.
+    if ua and ua == ub and not _generic_url(ua) and (_event_page(ua) or similarity(a.title, b.title) >= ASK_TITLE):
         return "same ticket link"
     return ""
 
@@ -351,9 +361,15 @@ def event_verdict(a: Event, b: Event) -> EventVerdict | None:
     if key:
         if gap is not None and gap > SERIES_GAP:
             return EventVerdict(APART, 0.0, f"another date on the same link ({key})")
+        # Two named sessions on one ticket page (early and late show) are two events.
+        conflict = _session_conflict(a.title, b.title)
+        if conflict == "both":
+            return EventVerdict(APART, 0.0, f"the titles name different sessions ({key})")
         doubts = []
-        if gap is not None and gap > EVENT_WINDOW:
+        if gap is not None and gap > SAME_START:
             doubts.append(f"the start ({_hm(a.start)} or {_hm(b.start)})")  # type: ignore[union-attr]
+        if conflict == "one":
+            doubts.append("one title names a session the other does not")
         if _venue_relation(a, b) == APART:
             doubts.append(f"the venue ({a.venue_name or a.venue_place_id or '?'} or {b.venue_name or b.venue_place_id or '?'})")
         if _acts_differ(a, b):
@@ -380,6 +396,9 @@ def event_verdict(a: Event, b: Event) -> EventVerdict | None:
         return EventVerdict(APART, 0.0, "the titles name different sessions")
     base = f"same venue, start within 3h, title similarity {sim:.2f}"
     doubts = []
+    if gap > SAME_START:
+        # Early and late shows with plain titles look alike: a gap over 90 minutes is for a person.
+        doubts.append(f"the starts are over 90 minutes apart ({_hm(a.start)} or {_hm(b.start)})")  # type: ignore[union-attr]
     if sim < MERGE_TITLE:
         doubts.append("the titles are only partly alike")
     if conflict == "one":
@@ -454,10 +473,38 @@ def match_live_event(item: Event, live: Iterable[LiveEvent]) -> LiveMatch | None
     return None
 
 
+# Links that name a person, a page or a chat, not one event: link-in-bio pages, social profiles, chat links.
+_PROFILE_HOSTS = {
+    "linktr.ee", "linkin.bio", "bio.link", "beacons.ai", "lnk.bio", "taplink.cc", "campsite.bio", "carrd.co",
+    "instagram.com", "facebook.com", "fb.com", "fb.me", "m.facebook.com", "tiktok.com", "x.com", "twitter.com",
+    "wa.me", "api.whatsapp.com", "chat.whatsapp.com", "whatsapp.com", "t.me", "telegram.me", "bit.ly",
+}
+# First path words of an organiser, venue, profile or group page on a ticket site.
+_PROFILE_SEGMENTS = {
+    "o", "org", "orgs", "organiser", "organisers", "organizer", "organizers", "venue", "venues", "v", "p",
+    "profile", "profiles", "u", "user", "users", "page", "pages", "host", "hosts", "promoter", "promoters",
+    "community", "communities", "group", "groups", "channel", "channels", "artist", "artists", "club", "clubs",
+}
+# First path words of one event's page on a ticket site (needs a slug or an ID after it).
+_EVENT_SEGMENTS = {"e", "event", "events", "ticket", "tickets", "t", "show", "shows", "listing", "listings"}
+
+
 def _generic_url(u: str) -> bool:
-    """A home page or a feed link says nothing about which event it is."""
-    path = u.split("/", 1)[1] if "/" in u else ""
-    return path in ("", "events", "event", "tickets", "whats-on")
+    """A link that says nothing about which one event it is: a home page or feed, a link-in-bio or social
+    profile, a chat link, or an organiser or venue page."""
+    host, _, path = u.partition("/")
+    if host in _PROFILE_HOSTS or any(host.endswith("." + h) for h in _PROFILE_HOSTS):
+        return True
+    if path in ("", "events", "event", "tickets", "whats-on"):
+        return True
+    first = path.split("/", 1)[0]
+    return first in _PROFILE_SEGMENTS or first.startswith("@")
+
+
+def _event_page(u: str) -> bool:
+    """A known ticket-site event path: /e/<slug>, /events/<id>, /tickets/<slug>."""
+    parts = u.split("/")[1:]
+    return len(parts) >= 2 and parts[0] in _EVENT_SEGMENTS and bool(parts[1])
 
 
 def place_match(a: Place, b: Place) -> tuple[float, str] | None:
@@ -521,15 +568,37 @@ def dedupe(
             i = parent[i]
         return i
 
-    doubt: set[frozenset[str]] = set()  # event pairs judged "ask" or "apart": no merge may join them through a third
+    by_item = {it.id: it for it in items}
+    verdict_cache: dict[frozenset[str], EventVerdict | None] = {}
 
-    def union(i: int, j: int, why: str, score: float) -> bool:
+    def pair_ok(x: str, y: str) -> bool:
+        """Two records may share a group only if a person said so, or the rules call them the same.
+
+        No verdict (never compared, too little to tell) and "ask" or "apart" all say no, so a merge
+        cannot chain two doubtful records together through a third.
+        """
+        key = frozenset((x, y))
+        if key in same:
+            return True
+        if key in keep_apart:
+            return False
+        if key not in verdict_cache:
+            verdict_cache[key] = event_verdict(by_item[x], by_item[y])  # type: ignore[arg-type]
+        v = verdict_cache[key]
+        return v is not None and v.outcome == SAME
+
+    def union(i: int, j: int, why: str, score: float, forced: bool = False) -> bool:
         ri, rj = find(i), find(j)
         if ri == rj:
             reasons.setdefault(ri, []).append(why)
             return True
-        if any(frozenset((x, y)) in keep_apart or frozenset((x, y)) in doubt for x in group[ri] for y in group[rj]):
-            return False
+        if not forced:
+            for x in group[ri]:
+                for y in group[rj]:
+                    if frozenset((x, y)) in keep_apart:
+                        return False
+                    if isinstance(by_item[x], Event) and isinstance(by_item[y], Event) and not pair_ok(x, y):
+                        return False
         parent[rj] = ri
         group[ri] |= group.pop(rj)
         reasons[ri] = reasons.get(ri, []) + reasons.pop(rj, []) + [why]
@@ -541,7 +610,7 @@ def dedupe(
     for pair in same:
         a, b = tuple(pair) if len(pair) == 2 else (None, None)
         if a in index and b in index:
-            union(index[a], index[b], "a person confirmed these are the same", 1.0)
+            union(index[a], index[b], "a person confirmed these are the same", 1.0, forced=True)
     events = [(i, it) for i, it in enumerate(items) if isinstance(it, Event)]
     places = [(i, it) for i, it in enumerate(items) if isinstance(it, Place) and it.kind == ItemKind.PLACE]
     # Events: bucket by day to keep this cheap; start-less events are compared with everything.
@@ -560,9 +629,9 @@ def dedupe(
     verdicts = []
     for i, j in sorted(pairs):
         v = event_verdict(items[i], items[j])  # type: ignore[arg-type]
+        verdict_cache[frozenset((items[i].id, items[j].id))] = v
         if v:
             verdicts.append((i, j, v))
-    doubt |= {frozenset((items[i].id, items[j].id)) for i, j, v in verdicts if v.outcome != SAME}
     # Strongest evidence first, so a sure key is never blocked by a weaker match made before it.
     for i, j, v in sorted((t for t in verdicts if t[2].outcome == SAME), key=lambda t: (-t[2].score, t[0], t[1])):
         if not union(i, j, v.why, v.score) and frozenset((items[i].id, items[j].id)) not in keep_apart:

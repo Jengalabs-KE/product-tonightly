@@ -153,7 +153,8 @@ export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './
 export { AuditLog, type AuditEntry } from './audit/log.js';
 export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
-export { providerFromEnv, compatFromEnv, parsePrices } from './model/config.js';
+export { providerFromEnv, compatFromEnv, chainFromEnv, parsePrices, CHAIN_HOSTS, FREE_PRICE, type ChainSetup } from './model/config.js';
+export { FallbackProvider, type ChainHost, type FallbackConfig } from './model/fallback-provider.js';
 export { OpenAICompatProvider } from './model/openai-compat.js';
 export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.js';
 export { replayFetch, recordingFetch } from './model/http-cassette.js';

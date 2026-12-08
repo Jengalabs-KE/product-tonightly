@@ -299,6 +299,8 @@ export const FREE_TOOLS: Record<string, string> = {
 export const PASS_THROUGH_FILES: readonly string[] = [
   'services/agents/src/model/fixture-provider.ts',
   'services/agents/src/live/spend-cap.ts',
+  // The free-host chain: hands each request to one openai-compat host after another (plan/19 row 1.11).
+  'services/agents/src/model/fallback-provider.ts',
   'services/agents/eval/run.ts',
   'services/agents/eval/bakeoff/metered.ts',
 ];
@@ -315,7 +317,8 @@ export const FREE_NETWORK_FILES: Record<string, string> = {
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
   // Our own Supabase Storage (REST with the service key). They take `fetch` as a default argument.
   'services/agents/src/model/http-cassette.ts': 'Records or replays exchanges for the eval: it wraps the fetch it is given and adds no call of its own',
-  'apps/api/src/lib/providers.ts': 'Deletes objects in our own Supabase Storage: no fee per call',
+  'services/agents/src/model/config.ts': 'Builds the free-host chain: passes a test fetch to the openai-compat adapter (listed above) and makes no call of its own; the chain hosts are priced at 0',
+  'apps/api/src/lib/providers.ts':'Deletes objects in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/ask/voice.ts': 'Voice-note bucket in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/submissions/posters.ts': 'Poster bucket in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/system/uploads.ts': 'One-time upload links in our own Supabase Storage: no fee per call',

@@ -6,7 +6,8 @@
  *
  * | Tier | Variables | Notes |
  * | --- | --- | --- |
- * | S, L (chat) | TILLY_MODEL_PROVIDER, TILLY_MODEL_BASE_URL, TILLY_MODEL_API_KEY, TILLY_MODEL_SMALL (S), TILLY_MODEL_LARGE (L), TILLY_MODEL_PRICES | `model/config.ts`. Tier S = `small`; tier L = `medium` and `large` |
+ * | S, L (chat) | TILLY_MODEL_PROVIDER (fixture, off, http, openai-compat), TILLY_MODEL_BASE_URL, TILLY_MODEL_API_KEY, TILLY_MODEL_SMALL (S), TILLY_MODEL_LARGE (L), TILLY_MODEL_PRICES | `model/config.ts`. Tier S = `small`; tier L = `medium` and `large` |
+ * | Free chain | TILLY_MODEL_CHAIN, GROQ_API_KEY, CEREBRAS_API_KEY, GEMINI_API_KEY, TILLY_GROQ_MODEL, TILLY_CEREBRAS_MODEL, TILLY_GEMINI_MODEL, TILLY_BOOKING_HOSTS | With openai-compat. `model/config.ts` `chainFromEnv`; no usable host = mode off (rules) |
  * | STT | TILLY_STT_PROVIDER (fixture, compat, off), TILLY_STT_BASE_URL, TILLY_STT_API_KEY, TILLY_STT_MODEL, TILLY_STT_PRICE_PER_MIN, TILLY_STT_MIN_SECONDS | Any `/audio/transcriptions` host or our own server |
  * | EMB | EMBEDDINGS_URL, EMBEDDINGS_API_KEY, EMBEDDINGS_MODEL | B25's embedder (packages/ranking); the finder uses it through search |
  * | Search | TILLY_SEARCH_PROVIDER (fixture, brave, off), TILLY_BRAVE_API_KEY, TILLY_SEARCH_PRICE_PER_CALL | Brave Search API |
@@ -14,7 +15,7 @@
  *
  * Keys are read here and passed to their adapter only. `describeLive` shows what is set up without them.
  */
-import { providerFromEnv } from '../model/config.js';
+import { chainFromEnv, chainNames, providerFromEnv } from '../model/config.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
 import { PoliteReader } from './page-reader.js';
@@ -43,8 +44,9 @@ function mode(v: string | undefined, live: string[], name: string): Mode {
 }
 
 export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean> } = {}): LiveSetup {
-  // 'openai-compat' joins when B47's adapter is merged.
-  const modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http'], 'TILLY_MODEL_PROVIDER');
+  let modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http', 'openai-compat'], 'TILLY_MODEL_PROVIDER');
+  // The free-host chain with no host that has both a key and a model: no model, so the rules answer.
+  if (modelMode === 'live' && isCompat(env) && chainNames(env).length && !chainFromEnv(env).provider) modelMode = 'off';
   const searchMode = mode(env.TILLY_SEARCH_PROVIDER, ['brave'], 'TILLY_SEARCH_PROVIDER');
   const pagesMode = mode(env.TILLY_READER, ['own'], 'TILLY_READER');
   const sttMode = mode(env.TILLY_STT_PROVIDER, ['compat'], 'TILLY_STT_PROVIDER');
@@ -89,6 +91,10 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
   };
 }
 
+function isCompat(env: NodeJS.ProcessEnv): boolean {
+  return (env.TILLY_MODEL_PROVIDER ?? '').toLowerCase() === 'openai-compat';
+}
+
 function num(v: string | undefined, d: number): number {
   if (v === undefined || v === '') return d;
   const n = Number(v);
@@ -106,8 +112,15 @@ export function describeLive(env: NodeJS.ProcessEnv = process.env): Record<strin
       return 'invalid';
     }
   };
+  const chain: Record<string, string> = {};
+  if (isCompat(env) && chainNames(env).length) {
+    const c = chainFromEnv(env);
+    chain.chain = [...c.used.map((h) => `${h} ready`), ...c.skipped.map((s) => `${s.host} skipped (${s.why})`)].join(', ') || 'none';
+    chain.bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS }).join(', ') || 'none (rules or a person)';
+  }
   return {
     model: `${env.TILLY_MODEL_PROVIDER ?? 'fixture'}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,
+    ...chain,
     tierS: env.TILLY_MODEL_SMALL ? 'set' : 'unset',
     tierL: env.TILLY_MODEL_LARGE ?? env.TILLY_MODEL_MEDIUM ? 'set' : 'falls back to S',
     stt: `${env.TILLY_STT_PROVIDER ?? 'fixture'}${env.TILLY_STT_BASE_URL ? ` @ ${host(env.TILLY_STT_BASE_URL)}` : ''}`,

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { FixtureProvider, RecordingProvider, type RecordingSet } from './fixture-provider.js';
+import { FallbackProvider, type ChainHost, type FallbackConfig } from './fallback-provider.js';
 import { HttpChatProvider } from './http-provider.js';
 import { OpenAICompatProvider, type CompatEndpoint, type JsonMode } from './openai-compat.js';
 import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type TierPrice } from './provider.js';
@@ -27,6 +28,9 @@ import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type Ti
  * TILLY_MODEL_PRICES     may also carry "vision": {"inputPerM":..,"outputPerM":..}
  * TILLY_MODEL_EXTRA_BODY optional JSON merged into every request body (for example {"reasoning_effort":"low"})
  * TILLY_MODEL_NAME       label for reports, for example "deepinfra"
+ *
+ * The free-host chain (plan/19 row 1.11), used when TILLY_MODEL_PROVIDER=openai-compat and
+ * TILLY_MODEL_CHAIN is set. See `chainFromEnv`.
  */
 export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProvider {
   const kind = (env.TILLY_MODEL_PROVIDER ?? 'fixture').toLowerCase();
@@ -56,6 +60,12 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProv
   }
 
   if (kind === 'openai-compat') {
+    if (chainNames(env).length) {
+      // The free-host chain. With no usable host, behave as with no model: the rules answer.
+      const chain = chainFromEnv(env);
+      const p: ModelProvider = chain.provider ?? new FixtureProvider({}, prices);
+      return env.TILLY_RECORD === '1' && chain.provider ? new RecordingProvider(p) : p;
+    }
     const p = compatFromEnv(env, prices);
     return env.TILLY_RECORD === '1' ? new RecordingProvider(p) : p;
   }
@@ -132,6 +142,97 @@ export function compatFromEnv(env: NodeJS.ProcessEnv, prices: Record<ModelTier, 
     };
   }
   return new OpenAICompatProvider({ tiers, vision, name: env.TILLY_MODEL_NAME ?? 'openai-compat' });
+}
+
+/**
+ * The hosts the chain knows. Base URLs checked against each host's own docs on 8 Dec 2026. There is
+ * no default model: model ids change often on free tiers, so each is a setting (TILLY_<HOST>_MODEL).
+ */
+export const CHAIN_HOSTS: Record<string, { baseUrl: string; keyVar: string }> = {
+  groq: { baseUrl: 'https://api.groq.com/openai/v1', keyVar: 'GROQ_API_KEY' },
+  cerebras: { baseUrl: 'https://api.cerebras.ai/v1', keyVar: 'CEREBRAS_API_KEY' },
+  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', keyVar: 'GEMINI_API_KEY' },
+};
+
+/** Free hosts cost nothing: every tier is priced at 0. */
+export const FREE_PRICE: TierPrice = { inputPerM: 0, outputPerM: 0 };
+
+/** Per host, a short wait: three slow hosts must still leave time for the rules inside one Ask. */
+const CHAIN_TIMEOUT_MS = 8_000;
+
+export function chainNames(env: NodeJS.ProcessEnv): string[] {
+  return (env.TILLY_MODEL_CHAIN ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+}
+
+export interface ChainSetup {
+  /** Undefined when no host in the chain has both a key and a model. */
+  provider?: FallbackProvider;
+  /** Hosts in use, in order. */
+  used: string[];
+  /** Hosts left out, and why (never a key). */
+  skipped: { host: string; why: string }[];
+}
+
+/**
+ * Builds the free-host chain.
+ *
+ * TILLY_MODEL_CHAIN        host order, for example "groq,cerebras,gemini"
+ * GROQ_API_KEY, CEREBRAS_API_KEY, GEMINI_API_KEY   each host's own key (set on the server only)
+ * TILLY_GROQ_MODEL, TILLY_CEREBRAS_MODEL, TILLY_GEMINI_MODEL   model per host (no default)
+ * TILLY_GROQ_BASE_URL, ...  optional base URL override
+ * TILLY_GROQ_JSON_MODE, ... optional "json_object" (default) or "prompt"
+ * TILLY_BOOKING_HOSTS      hosts allowed to read booking replies; default none (plan row 1.13)
+ * TILLY_MODEL_TIMEOUT_MS   per host, default 8000
+ *
+ * A host with no key or no model is skipped. Each host gets only its own key, and no retries.
+ */
+export function chainFromEnv(
+  env: NodeJS.ProcessEnv,
+  opts: { fetchImpl?: typeof fetch; now?: () => number; onEvent?: FallbackConfig['onEvent'] } = {},
+): ChainSetup {
+  const names = chainNames(env);
+  const timeoutMs = env.TILLY_MODEL_TIMEOUT_MS ? Number(env.TILLY_MODEL_TIMEOUT_MS) : CHAIN_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ModelError('TILLY_MODEL_TIMEOUT_MS must be a number above 0', 'config');
+  const hosts: ChainHost[] = [];
+  const skipped: ChainSetup['skipped'] = [];
+  for (const name of names) {
+    const known = CHAIN_HOSTS[name];
+    if (!known) throw new ModelError(`TILLY_MODEL_CHAIN names an unknown host "${name}" (known: ${Object.keys(CHAIN_HOSTS).join(', ')})`, 'config');
+    if (hosts.some((h) => h.name === name)) continue;
+    const H = name.toUpperCase();
+    const apiKey = env[known.keyVar];
+    const model = env[`TILLY_${H}_MODEL`];
+    if (!apiKey) {
+      skipped.push({ host: name, why: `${known.keyVar} is not set` });
+      continue;
+    }
+    if (!model) {
+      skipped.push({ host: name, why: `TILLY_${H}_MODEL is not set` });
+      continue;
+    }
+    const ep: CompatEndpoint = {
+      baseUrl: env[`TILLY_${H}_BASE_URL`] || known.baseUrl,
+      model,
+      apiKey,
+      price: FREE_PRICE,
+      jsonMode: jsonMode(env[`TILLY_${H}_JSON_MODE`]),
+    };
+    const provider = new OpenAICompatProvider({
+      tiers: { small: ep, medium: ep, large: ep },
+      retries: 0,
+      timeoutMs,
+      name,
+      fetchImpl: opts.fetchImpl,
+      // Never used with retries 0; a guard so a future change cannot make a person's Ask wait.
+      sleep: async () => {
+        throw new ModelError('The model chain never waits inside an Ask', 'config');
+      },
+    });
+    hosts.push({ name, provider, apiKey });
+  }
+  const bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS });
+  const provider = hosts.length ? new FallbackProvider({ hosts, bookingHosts, now: opts.now, onEvent: opts.onEvent }) : undefined;
+  return { provider, used: hosts.map((h) => h.name), skipped };
 }
 
 function jsonMode(raw: string | undefined): JsonMode | undefined {

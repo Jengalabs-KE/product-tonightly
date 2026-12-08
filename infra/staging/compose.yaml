@@ -28,6 +28,17 @@ x-api-env: &api-env
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+  # Tilly's free model hosts (plan/19 row 1.11). All empty = no model, the rules answer (as before).
+  # Keys are typed into .env.staging on the server only (docs/ops/STAGING.md, "Turn on Tilly's free hosts").
+  TILLY_MODEL_PROVIDER: ${TILLY_MODEL_PROVIDER:-}
+  TILLY_MODEL_CHAIN: ${TILLY_MODEL_CHAIN:-}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  TILLY_GROQ_MODEL: ${TILLY_GROQ_MODEL:-}
+  TILLY_CEREBRAS_MODEL: ${TILLY_CEREBRAS_MODEL:-}
+  TILLY_GEMINI_MODEL: ${TILLY_GEMINI_MODEL:-}
+  TILLY_BOOKING_HOSTS: ${TILLY_BOOKING_HOSTS:-}
 
 services:
   api:

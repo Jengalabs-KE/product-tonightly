@@ -44,7 +44,7 @@ screen('explore-filtered', { t: 'Explore, filtered', row: '3.2', f: 'T26', d: 'O
 
 screen('explore-map', { t: 'Map', row: '3.2', f: 'F10', d: 'A full-screen drawn map: photo pins with names, events as rounded squares, quiet dots for the rest. Free to draw (no paid tiles). Tap a pin, the place opens.' }, () => phone(`
   <div class="map">${mapSvg()}</div>${mapPins(false)}${mapChrome()}
-  <div class="sheet" style="z-index:12;height:150px;padding-bottom:0"><div class="grab"></div><div class="pad row"><span class="hl grow">34 places open now</span><x-a class="fn-em pt" data-go="explore-filtered">List</x-a></div><div class="shelf mt-3">${listCard(P.mlima)}</div></div>`, { tab: 'explore', notop: true }));
+  <div class="sheet" style="z-index:12;bottom:83px;padding-bottom:4px;border-radius:24px 24px 0 0;box-shadow:var(--elev)"><div class="grab"></div><div class="pad row"><span class="hl grow">34 places open now</span><x-a class="fn-em pt" data-go="explore-filtered">List</x-a></div>${listCard(P.mlima)}</div>`, { tab: 'explore', notop: true }));
 
 screen('explore-map-pin', { t: 'Map, pin tapped', row: '3.2', f: 'F10, T23, T44', d: 'The tapped pin grows and the place card rises: score, reason, booking status. Tap the card for the full page.' }, () => phone(`
   <div class="map">${mapSvg()}</div>${mapPins(true)}${mapChrome()}

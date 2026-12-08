@@ -149,9 +149,10 @@
 .li+.li::before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--hair)}
 .li.lead+.li::before,.li.lead::before{left:60px}
 .li .tt{flex:1;min-width:0}
-.li .tt b{display:block;font:var(--t-body-lg);font-weight:400}
-.li .tt b.hl{font:var(--t-headline)}
-.li .tt span{display:block;font:var(--t-footnote);color:var(--text-muted)}
+.li .tt>b{display:block;font:var(--t-body-lg);font-weight:400}
+.li .tt>b.hl{font:var(--t-headline)}
+.li .tt>span{display:block;font:var(--t-footnote);color:var(--text-muted)}
+.li .tt>span.reason{color:var(--text-2)}
 .li .val{color:var(--text-muted);font:var(--t-body-lg)}
 .li .chev{color:var(--control-edge)}
 .li .tick{color:var(--primary-text)}

@@ -27,7 +27,7 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture, refresh
+from . import fsq, hours, match, osm, overture, refresh
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -127,6 +127,56 @@ def cmd_osm(args: argparse.Namespace) -> int:
     return 0
 
 
+FSQ_WAITING = ("No Foursquare open places file: pass --input or set INGEST_FSQ_PATH. The download needs a "
+               "Foursquare or Hugging Face account and token, which is waiting on Nilay. Nothing was loaded.")
+
+
+def fsq_path(arg: str | None) -> Path | None:
+    value = arg or os.environ.get("INGEST_FSQ_PATH")
+    return Path(value) if value else None
+
+
+def cmd_fsq(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    path = fsq_path(args.input)
+    if path is None:
+        print(FSQ_WAITING)
+        return 0
+    places, version = fsq.read_file(path, bbox)
+    going_out = sum(1 for p in places if p.going_out)
+    print_categories(
+        f"Shaped {len(places):,} named places from Foursquare {path.name} ({args.area}); "
+        f"{going_out:,} going-out, {sum(1 for p in places if p.closed):,} with a closed date",
+        Counter(p.category for p in places),
+    )
+
+    if args.dry_run:
+        ov_path = Path(args.overture_input) if args.overture_input else cached_overture(args.area)
+        if ov_path is None:
+            print("No Overture extract to match against: pass --overture-input or run the overture step first.",
+                  file=sys.stderr)
+            return 2
+        result = match.match([fsq.as_venue(p) for p in places], overture_venues_from_file(ov_path, args.area))
+        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, result))
+        if args.review_file:
+            write_review(Path(args.review_file), result)
+        print(f"\nDry run: nothing written to the database. Credit: {fsq.ATTRIBUTION}")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        report, result = fsq.load_fsq(conn, places, bbox, version)
+        conn.commit()
+    print_counts(f"Foursquare open places load ({args.area})", report.__dict__)
+    if args.review_file:
+        write_review(Path(args.review_file), result)
+    print(f"\nCredit: {fsq.ATTRIBUTION}")
+    return 0
+
+
 def cmd_hours(args: argparse.Namespace) -> int:
     db_url = args.db_url or os.environ.get("DATABASE_URL")
     if not db_url:
@@ -196,6 +246,17 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     q.add_argument("--dry-run", action="store_true", help="Shape and match, but do not write to the database")
     q.set_defaults(func=cmd_osm)
+
+    f = sub.add_parser("fsq", help="Load Foursquare open places from a local file and join them to places held")
+    f.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    f.add_argument("--input", help="Foursquare Parquet file, folder of Parquet files, or ndjson "
+                                   "(default: $INGEST_FSQ_PATH)")
+    f.add_argument("--overture-input",
+                   help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
+    f.add_argument("--review-file", help="Also write the unsure matches to this JSON-lines file")
+    f.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    f.add_argument("--dry-run", action="store_true", help="Shape and match, but do not write to the database")
+    f.set_defaults(func=cmd_fsq)
 
     h = sub.add_parser("hours", help="Give places with no hours the opening hours their OpenStreetMap record holds")
     h.add_argument("--area", choices=sorted(AREAS), help="Only places inside this area's box (default: every place)")

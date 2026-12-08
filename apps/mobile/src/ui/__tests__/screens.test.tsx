@@ -133,7 +133,7 @@ describe("each screen renders in light and dark", () => {
     { name: "Tonight", hub: true, element: () => <TonightScreen />, ready: () => screen.findByText("Events tonight") },
     { name: "Explore", hub: true, element: () => <ExploreScreen />, ready: () => screen.findByTestId("explore-search") },
     { name: "Explore feed (New this week)", hub: true, element: () => <ExploreScreen />, params: () => ({ feed: "new_this_week" }), ready: () => screen.findByRole("button", { name: "Back" }) },
-    { name: "Place", hub: true, element: () => <PlaceScreen />, params: () => ({ placeId: "__first_place__" }), ready: () => screen.findByText("Details checked 3 days ago") },
+    { name: "Place", hub: true, element: () => <PlaceScreen />, params: () => ({ placeId: "__first_place__" }), ready: () => screen.findByText("Checked 1 Dec 2026") },
     { name: "Event", hub: true, element: () => <EventScreen />, params: () => ({ eventId: "__first_event__" }), ready: () => screen.findByText("Get tickets") },
     { name: "Ask (empty)", element: () => <AskScreen />, ready: () => screen.findByTestId("quota-line") },
     { name: "Ask (answer)", element: () => <AskScreen />, params: () => ({ q: "Rooftop for 6 on Friday, halal, under 2k" }), ready: () => screen.findByTestId("turn-done") },

@@ -15,6 +15,7 @@
  * local runs, and a token of a suspended account (the database refuses those too).
  */
 import { z } from "zod";
+import { advisoryActions } from "../advisory/contract.ts";
 
 export const STAFF_ROLES = ["curator", "moderator", "ops", "founder"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -228,6 +229,7 @@ export const adminActions = {
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),
     sql: { fn: "admin_staff_set", args: ["userId", "role", "grant"] },
   },
+  ...advisoryActions, // ps30 area advisories (ops and founder)
 } as const satisfies Record<string, { roles: readonly StaffRole[]; input: z.ZodTypeAny; sql: { fn: string; args: readonly string[] } }>;
 
 export type AdminActionName = keyof typeof adminActions;

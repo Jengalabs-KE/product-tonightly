@@ -17,6 +17,8 @@ export const SCREENS = {
   moderation: { path: "/moderation", title: "Moderation", code: "X5", roles: ["moderator", "founder"] },
   takedowns: { path: "/takedowns", title: "Takedowns", code: "X6", roles: ["curator", "ops", "founder"] },
   agents: { path: "/agents", title: "Agents", code: "X7", roles: ["ops", "founder"] },
+  // Area advisories (ps30): warn or hide an area on given days.
+  advisories: { path: "/advisories", title: "Area advisories", roles: ["ops", "founder"] },
   bookings: { path: "/bookings", title: "Bookings desk", code: "X8", roles: ["ops", "founder"] },
   quality: { path: "/quality", title: "Data quality", code: "X9", roles: ["curator", "ops", "founder"] },
   cost: { path: "/cost", title: "Cost", code: "X10", roles: ["ops", "founder"] },

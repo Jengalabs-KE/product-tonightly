@@ -199,6 +199,48 @@ describe('free-host chain: settings', () => {
     expect(providerFromEnv({})).toBeInstanceOf(FixtureProvider);
   });
 
+  // Compose passes every new name as "" when .env.staging does not set it.
+  const COMPOSE_EMPTY: NodeJS.ProcessEnv = {
+    TILLY_MODEL_PROVIDER: '',
+    TILLY_MODEL_CHAIN: '',
+    GROQ_API_KEY: '',
+    CEREBRAS_API_KEY: '',
+    GEMINI_API_KEY: '',
+    TILLY_GROQ_MODEL: '',
+    TILLY_CEREBRAS_MODEL: '',
+    TILLY_GEMINI_MODEL: '',
+    TILLY_BOOKING_HOSTS: '',
+  };
+
+  it('every compose name set to "" behaves as unset (fixtures, no throw)', () => {
+    const live = liveFromEnv(COMPOSE_EMPTY);
+    expect(live.modes.model).toBe('fixture');
+    expect(live.model).toBeInstanceOf(FixtureProvider);
+    expect(providerFromEnv(COMPOSE_EMPTY)).toBeInstanceOf(FixtureProvider);
+    expect(describeLive(COMPOSE_EMPTY).model).toBe('fixture');
+  });
+
+  it('an empty TILLY_MODEL_PROVIDER switches off even with the chain and keys filled in', () => {
+    const env = { ...FULL_ENV, TILLY_MODEL_PROVIDER: '' };
+    expect(liveFromEnv(env).modes.model).toBe('fixture');
+    expect(providerFromEnv(env)).toBeInstanceOf(FixtureProvider);
+  });
+
+  it('openai-compat with the optional names empty skips that host and books nowhere', () => {
+    const env = { ...FULL_ENV, TILLY_BOOKING_HOSTS: '', GEMINI_API_KEY: '', TILLY_CEREBRAS_MODEL: '' };
+    const live = liveFromEnv(env);
+    expect(live.modes.model).toBe('live');
+    const c = chainFromEnv(env);
+    expect(c.used).toEqual(['groq']);
+    expect(c.skipped.map((s) => s.host)).toEqual(['cerebras', 'gemini']);
+    expect(describeLive(env).bookingHosts).toBe('none (rules or a person)');
+  });
+
+  it('a wrong non-empty provider name still throws', () => {
+    expect(() => liveFromEnv({ TILLY_MODEL_PROVIDER: 'bogus' })).toThrow(/must be one of/);
+    expect(() => providerFromEnv({ TILLY_MODEL_PROVIDER: 'bogus' })).toThrow(/Unknown TILLY_MODEL_PROVIDER/);
+  });
+
   it('a full chain starts and counts as live', () => {
     const live = liveFromEnv(FULL_ENV);
     expect(live.modes.model).toBe('live');

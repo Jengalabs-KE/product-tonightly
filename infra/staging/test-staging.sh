@@ -36,6 +36,9 @@ check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
 absent ps14 "demo collections are never part of a deploy" "$HERE/deploy.sh" 'seed-demo-collections'
 check ps14 "demo collections are a dry run unless asked" "$HERE/seed-demo-collections.sh" 'DRY RUN IS THE DEFAULT.'
+check ps14 "staff actions are off unless the auth server is named" "$HERE/compose.yaml" 'ADMIN_AUTH_URL: ${ADMIN_AUTH_URL:-}'
+check ps14 "staff actions are off unless the anon key is given" "$HERE/compose.yaml" 'ADMIN_AUTH_ANON_KEY: ${ADMIN_AUTH_ANON_KEY:-}'
+check ps14 "runbook names the staff action settings" "$ROOT/docs/ops/STAGING.md" 'ADMIN_AUTH_ANON_KEY'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then

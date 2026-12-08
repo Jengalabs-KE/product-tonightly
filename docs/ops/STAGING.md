@@ -89,6 +89,7 @@ Git ignores this file. It never leaves the server.
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
 | `STAFF_GATEWAY_SECRET` | Empty on staging |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
+| `ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY` | Empty until someone sets up staff actions (see "Staff actions" below) |
 
 **Step 4. Build the staging database, once.**
 
@@ -144,6 +145,30 @@ Then rebuild the web app for that link, because the browser needs the API's publ
 Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step.
 
 **Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
+
+## Staff actions (publishing collections)
+
+The API serves the admin console's collection actions at `POST /admin/actions/{name}`. It is **closed** until both settings below are filled. Staging does not run the console, and **the console cannot yet be pointed at staging** (see the last point), so filling these settings does not by itself put any collection on staging.
+
+What the API checks on every call: the token with the auth server; an active account with the curator or founder role in `tonightly_staging`; and a second factor (`aal2`). The app's own sign-in, including the seeded sign-in, is never accepted.
+
+| Where | Name | What to put (values stay on the server) |
+| --- | --- | --- |
+| `.env.staging` (API) | `ADMIN_AUTH_URL` | The base address of the auth server staff sign in to, as the API container reaches it (for the server's stack: its gateway on `supabase_network_tonightly`) |
+| `.env.staging` (API) | `ADMIN_AUTH_ANON_KEY` | That auth server's public anon key |
+| `.env.staging` (API) | `STAFF_GATEWAY_SECRET` | Empty on staging. If set, the console needs the same value |
+| Console | `ADMIN_API_URL` | The API's address (`<STAGING_PUBLIC_URL>/_api`) |
+| Console | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | The same auth server and anon key |
+| Console | `STAFF_GATEWAY_SECRET` | Only if the API has one (production requires it) |
+| Console | `ADMIN_GATEWAY_HEADER`, `ADMIN_REQUIRE_MFA` | As the console's own settings file says: a production build opens only behind an access gateway |
+
+Steps for the person who sets it up (each changes staging, so each waits for Nilay's yes):
+
+1. Turn on TOTP (the second factor) on the auth server. Without it every call is refused.
+2. Make the staff account on the auth server and note its user ID. Never put the email or ID in git or chat.
+3. In `tonightly_staging`, add that same ID to `auth.users`, `public.users` (active) and `public.staff_roles` (`founder` to load the rules, `curator` to build and publish).
+4. Fill the two API settings in `.env.staging` and run step 5 (deploy).
+5. **Still to be solved before a curator can use the console on staging:** the console reads its screens through the stack's REST API, which serves the main local database, not `tonightly_staging` (the same limit as the web map below). It needs a REST and auth service on the staging database, or a console that reads through our API.
 
 ## Roll back
 

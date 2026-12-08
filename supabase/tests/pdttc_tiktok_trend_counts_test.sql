@@ -86,6 +86,70 @@ select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplaceja
 select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacejazznight'), 0,
           'a taken-down hashtag is never added again');
 
+
+-- Venue opt-outs of every kind (id, outside id, name, domain, handle; source_optouts and discovery_optouts).
+insert into public.places (id, name, category, location, listing_status, website, instagram) values
+  ('00000000-0000-4000-8000-0000000d7a05', 'Testplace Name Optout Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.75, -1.25), 4326)::extensions.geography, 'live',
+   'https://www.testplace-domain.invalid/x', 'https://instagram.com/testplace_handle'),
+  ('00000000-0000-4000-8000-0000000d7a06', 'Testplace Discovery Optout Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.74, -1.24), 4326)::extensions.geography, 'live', null, null),
+  ('00000000-0000-4000-8000-0000000d7a07', 'Testplace Domain Optout Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.73, -1.23), 4326)::extensions.geography, 'live',
+   'https://www.testplace-domain.invalid/x', null);
+select ok(not ranking.tiktok_venue_opted_out('00000000-0000-4000-8000-0000000d7a05'), 'no opt-out yet');
+insert into public.source_optouts (pattern, scope) values ('Testplace  NAME optout bar', 'venue');
+select ok(ranking.tiktok_venue_opted_out('00000000-0000-4000-8000-0000000d7a05'), 'a name opt-out is found');
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a05', 'place', 'testplacenameoptoutbar', 5);
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacenameoptoutbar'), 0,
+          'a name-opted-out place is never stored');
+insert into public.discovery_optouts (kind, value) values ('place_ids', '00000000-0000-4000-8000-0000000d7a06');
+select ok(ranking.tiktok_venue_opted_out('00000000-0000-4000-8000-0000000d7a06'), 'a discovery_optouts place id is found');
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a06', 'place', 'testplacediscoveryoptoutbar', 5);
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacediscoveryoptoutbar'), 0,
+          'a discovery-opted-out place is never stored');
+select ok(not ranking.tiktok_venue_opted_out('00000000-0000-4000-8000-0000000d7a07'), 'domain not opted out yet');
+insert into public.source_optouts (pattern, scope) values ('testplace-domain.invalid', 'domain');
+select ok(ranking.tiktok_venue_opted_out('00000000-0000-4000-8000-0000000d7a07'), 'a domain opt-out is found');
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a07', 'place', 'testplacedomainoptoutbar', 5);
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacedomainoptoutbar'), 0,
+          'a domain-opted-out place is never stored');
+
+-- Rows already stored go when the item is removed, held or opts out; other items' rows stay.
+insert into public.places (id, name, category, location, listing_status) values
+  ('00000000-0000-4000-8000-0000000d7a08', 'Testplace Later Removed Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.72, -1.22), 4326)::extensions.geography, 'live'),
+  ('00000000-0000-4000-8000-0000000d7a09', 'Testplace Later Held Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.71, -1.21), 4326)::extensions.geography, 'live'),
+  ('00000000-0000-4000-8000-0000000d7a0a', 'Testplace Later Optout Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.70, -1.20), 4326)::extensions.geography, 'live'),
+  ('00000000-0000-4000-8000-0000000d7a0b', 'Testplace Stays Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.69, -1.19), 4326)::extensions.geography, 'live');
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a08', 'place', 'testplacelaterremovedbar', 5);
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a09', 'place', 'testplacelaterheldbar', 5);
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a0a', 'place', 'testplacelateroptoutbar', 5);
+select pg_temp.put('00000000-0000-4000-8000-0000000d7a0b', 'place', 'testplacestaysbar', 5);
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag like 'testplacelater%' or hashtag = 'testplacestaysbar'), 4,
+          'four rows before the removals');
+update public.places set listing_status = 'removed' where id = '00000000-0000-4000-8000-0000000d7a08';
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacelaterremovedbar'), 0,
+          'removing a place deletes its rows');
+insert into public.takedown_requests (channel, scope, targets)
+values ('email', 'item', '[{"table": "places", "id": "00000000-0000-4000-8000-0000000d7a09"}]');
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacelaterheldbar'), 0,
+          'a takedown request that covers a place deletes its rows');
+insert into public.source_optouts (pattern, scope) values ('Testplace Later Optout Bar', 'venue');
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacelateroptoutbar'), 0,
+          'a venue opt-out deletes its rows');
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacestaysbar'), 1,
+          'other items'' rows stay');
+select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplacejazznightnairobi', 5);
+update public.events set listing_status = 'removed' where id = '00000000-0000-4000-8000-0000000d7e01';
+select is((select count(*)::int from ranking.tiktok_trend_counts where kind = 'event'), 0,
+          'removing an event deletes its rows');
+delete from ranking.tiktok_trend_counts where hashtag = 'testplacestaysbar';
+update public.events set listing_status = 'live' where id = '00000000-0000-4000-8000-0000000d7e01';
+
 -- Purge.
 select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplacejazznightnairobi', 5);
 select is((select count(*)::int from ranking.tiktok_trend_counts), 1, 'one row before the purge');

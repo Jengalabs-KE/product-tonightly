@@ -32,6 +32,18 @@ VENUE_WORDS = frozenset(
     "square plaza court place lab den yard grounds stadium festival fest night nights party live "
     "experience show expo fair carnival concert tour edition".split()
 )
+# Time and genre words. A name made only of these, venue, type and generic words ("Ladies Night",
+# "Live Music", "Brunch") is a hashtag that trends for the whole country, never one place or event.
+LOOSE_WORDS = frozenset(
+    "ladies ladys men gents girls boys karaoke music musical monday tuesday wednesday thursday friday saturday "
+    "sunday weekend weekday brunch lunch dinner breakfast sundowner happy hour hours late early day daytime "
+    "afternoon evening morning midnight jazz afrobeats afrobeat amapiano gengetone genge hiphop rnb reggae "
+    "dancehall house techno rock blues soul gospel comedy standup open mic sports sport football rugby "
+    "buffet bbq barbecue nyama choma tasting wine beer cocktail cocktails dj djs band bands dance dancing "
+    "salsa quiz trivia games game poker pool pizza burger burgers sushi food drinks drink eats vibes vibe "
+    "kenya african africa".split()
+)
+_NOT_A_NAME = GENERIC | frozenset(TYPE_WORDS) | VENUE_WORDS | LOOSE_WORDS
 
 # The only fields read from a parsed trend item. Any other key (creator, handle, sound artist,
 # video, avatar, ...) is ignored.
@@ -98,18 +110,23 @@ def _words(name: str) -> list[str]:
 
 
 def may_be_person(name: str) -> bool:
-    """Two or three plain words, no digits, no venue or generic word: could be someone's name."""
+    """Plain words (one, two, three, or four and more), no digits, no venue or generic word: could be
+    someone's name. A name with a venue word ("Java House") or a digit is not treated as a person."""
     words = _words(name)
-    if not 2 <= len(words) <= 3:
+    if not words:
         return False
-    if any(w.isdigit() or any(c.isdigit() for c in w) for w in words):
+    if any(any(c.isdigit() for c in w) for w in words):
         return False
     return not any(w in GENERIC or w in TYPE_WORDS or w in VENUE_WORDS for w in words)
 
 
 def name_keys(name: str) -> set[str]:
-    """Hashtags that clearly name this target: the full name, optionally with a city suffix."""
-    base = "".join(_words(name))
+    """Hashtags that clearly name this target: the full name, optionally with a city suffix.
+    None for a name made only of generic, type, venue, time or genre words ("Rooftop Bar", "Ladies Night")."""
+    words = _words(name)
+    if not words or all(w in _NOT_A_NAME for w in words):
+        return set()
+    base = "".join(words)
     if len(base) < MIN_KEY_LEN:
         return set()
     return {base + s for s in CITY_SUFFIXES}

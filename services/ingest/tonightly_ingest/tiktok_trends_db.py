@@ -77,10 +77,13 @@ def get_source(conn: Any) -> SourceState:
     return SourceState(id=row[0], key=row[1], paused=row[2], opted_out=row[3], market_on=row[4])
 
 
+# A place's venue opt-out is the full test (id, outside id, name, domain, url, handle; source_optouts
+# and discovery_optouts) in ranking.tiktok_venue_opted_out. An event keeps its own id check only.
 _BLOCKED_SQL = """(
      exists (select 1 from ranking.tiktok_trend_optouts o where o.kind = '{kind}' and o.value = x.id::text)
   or exists (select 1 from ranking.buzz_optouts b where b.kind = '{kind}' and b.id = x.id)
   or exists (select 1 from public.source_optouts s where s.scope = 'venue' and s.pattern = x.id::text)
+  or {venue_test}
   or x.listing_status = 'removed'
   or private.admin_takedown_hold('{table}', x.id) is not null)"""
 
@@ -91,14 +94,15 @@ def load_targets(conn: Any) -> list[Target]:
     out: list[Target] = []
     with conn.cursor() as cur:
         cur.execute(
-            "select x.id::text, x.name, x.listing_status = 'live', " + _BLOCKED_SQL.format(kind="place", table="places")
+            "select x.id::text, x.name, x.listing_status = 'live', " + _BLOCKED_SQL.format(kind="place", table="places",
+                                                          venue_test="ranking.tiktok_venue_opted_out(x.id)")
             + " from public.places x join public.cities c on c.id = x.city_id where c.slug = %s",
             (CITY_SLUG,),
         )
         out += [Target("place", r[0], r[1], live=r[2], blocked=r[3]) for r in cur.fetchall()]
         cur.execute(
             "select x.id::text, x.title, x.listing_status = 'live', "
-            + _BLOCKED_SQL.format(kind="event", table="events")
+            + _BLOCKED_SQL.format(kind="event", table="events", venue_test="false")
             + ", x.starts_at, x.ends_at, x.performers, x.organiser_name"
             " from public.events x join public.cities c on c.id = x.city_id"
             " where c.slug = %s and coalesce(x.ends_at, x.starts_at) >= now() - interval '1 day'",

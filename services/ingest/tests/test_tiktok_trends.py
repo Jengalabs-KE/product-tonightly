@@ -24,6 +24,7 @@ from tonightly_ingest.tiktok_trends_match import (
     hashtag_key,
     match_items,
     may_be_person,
+    name_keys,
     shape_rows,
     to_item,
 )
@@ -279,6 +280,40 @@ def test_person_like_names_and_performers_are_dropped():
     assert match_items(items("mamawanjiru", "alexexample", "alexexamplenairobi"), [person_place, EVENT], NOW, rep) == []
     assert rep.dropped["person_name"] == 3
     assert may_be_person("Jane Doe") and not may_be_person("Java House") and not may_be_person("Sky Bar")
+
+
+@pytest.mark.parametrize("kind,name,tags", [
+    ("place", "Rooftop Bar", ("rooftopbar", "rooftopbarnairobi")),
+    ("place", "Sports Bar", ("sportsbar",)),
+    ("place", "Nairobi Club", ("nairobiclub",)),
+    ("place", "Brunch", ("brunch", "brunchnairobi")),
+    ("event", "Ladies Night", ("ladiesnight",)),
+    ("event", "Karaoke Night", ("karaokenight",)),
+    ("event", "Live Music", ("livemusic", "livemusicnairobi")),
+])
+def test_generic_names_get_no_hashtag_key(kind, name, tags):
+    t = Target(kind, "00000000-0000-4000-8000-0000000000aa", name, starts_at=NOW + timedelta(days=2))
+    assert name_keys(name) == set()
+    rep = MatchReport()
+    assert match_items(items(*tags), [t], NOW, rep) == []
+    assert rep.dropped["no_match"] == len(tags)
+
+
+def test_distinctive_names_with_generic_words_still_match():
+    t = Target("place", "00000000-0000-4000-8000-0000000000ab", "Zuri Rooftop Bar")
+    assert "zurirooftopbar" in name_keys("Zuri Rooftop Bar")
+    assert [i.hashtag for i, _ in match_items(items("zurirooftopbar"), [t], NOW)] == ["zurirooftopbar"]
+
+
+def test_one_word_and_four_word_person_like_names_are_dropped():
+    assert may_be_person("Wanjiku") and may_be_person("Mary Wambui Kamau Njeri")
+    assert not may_be_person("Java House") and not may_be_person("Zuri Rooftop Bar")
+    assert not may_be_person("Club 254") and not may_be_person("The Mary and Joseph Kamau Njeri")
+    ones = Target("place", "00000000-0000-4000-8000-0000000000ac", "Wanjiku")
+    four = Target("place", "00000000-0000-4000-8000-0000000000ad", "Mary Wambui Kamau Njeri")
+    rep = MatchReport()
+    assert match_items(items("wanjiku", "marywambuikamaunjeri"), [ones, four], NOW, rep) == []
+    assert rep.dropped["person_name"] == 2
 
 
 def test_short_names_never_match_and_partial_hashtags_dont_either():

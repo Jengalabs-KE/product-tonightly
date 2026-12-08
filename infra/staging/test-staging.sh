@@ -34,6 +34,12 @@ check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.ya
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
+# Tilly's free-host chain (plan/19 row 1.11): names only, empty by default, so staging starts as before.
+for n in TILLY_MODEL_PROVIDER TILLY_MODEL_CHAIN GROQ_API_KEY CEREBRAS_API_KEY GEMINI_API_KEY TILLY_GROQ_MODEL TILLY_CEREBRAS_MODEL TILLY_GEMINI_MODEL TILLY_BOOKING_HOSTS; do
+  check 1.11 "compose passes $n with an empty default" "$HERE/compose.yaml" "  $n: \${$n:-}"
+  if grep -qxE -- "$n=" "$HERE/staging.env.example"; then echo "ok   [1.11] example lists $n with no value"; else echo "FAIL [1.11] example lists $n with no value"; fail=1; fi
+done
+absent 1.11 "no key value in the example" "$HERE/staging.env.example" '^(GROQ|CEREBRAS|GEMINI)_API_KEY=.+'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then

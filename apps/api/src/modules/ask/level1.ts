@@ -6,9 +6,11 @@
  * - **No model host switched on** (`TILLY_MODEL_PROVIDER` unset, `fixture` or `off`): the finder's rules
  *   read the Ask and our places and events answer it. Nothing is booked against the person's month or
  *   the company breakers, because nothing is paid, and level 2 (the live web) does not run on this route.
- * - **A model host switched on** (`TILLY_MODEL_PROVIDER=http`, with its key): the same call goes through
+ * - **A model host switched on** (`TILLY_MODEL_PROVIDER=http` or `openai-compat`, with its key; on staging the
+ *   free-host chain, `TILLY_MODEL_CHAIN=groq,cerebras,gemini`, plan/19 row 1.11): the same call goes through
  *   the model's parse behind the existing switch, the per-person month and the company breakers
- *   (router.ts `paidStep`). If the breaker trips, the finder falls back to the rules by itself.
+ *   (router.ts `paidStep`). If the breaker trips, or every free host is at its limit, the finder falls back
+ *   to the rules by itself. A chain with no host that has both a key and a model counts as `off`: rules.
  *
  * Adding a key later changes only the settings. Either way every card is a hub record: its place or
  * event id and the date it was checked, never anything made up (`verifyCards`). Level 2 (the live web)

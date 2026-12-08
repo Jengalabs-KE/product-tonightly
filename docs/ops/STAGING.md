@@ -145,6 +145,28 @@ Send Nilay the link. If the tunnel container restarts, the link changes; repeat 
 
 **Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
 
+**Optional: turn on Tilly's free model hosts (plan/19 rows 1.10 and 1.11).** With nothing set, Tilly reads every Ask by its rules, as before. With the free hosts on, Tilly tries Groq, then Cerebras, then Gemini Flash-Lite. When one hits its free limit, the same Ask goes straight to the next, with no waiting. When all are at their limit, the rules answer. The free hosts cost $0.
+
+1. Nilay makes the three free keys (Groq console, Cerebras cloud, Google AI Studio) in his own accounts.
+2. On the server, open the settings file in an editor and type the values in. Never on a command line, in chat or in git:
+   ```bash
+   nano infra/staging/.env.staging
+   chmod 600 infra/staging/.env.staging
+   ```
+   Set these names:
+   ```
+   TILLY_MODEL_PROVIDER=openai-compat
+   TILLY_MODEL_CHAIN=groq,cerebras,gemini
+   GROQ_API_KEY=...            CEREBRAS_API_KEY=...            GEMINI_API_KEY=...
+   TILLY_GROQ_MODEL=...        TILLY_CEREBRAS_MODEL=...        TILLY_GEMINI_MODEL=...
+   TILLY_BOOKING_HOSTS=
+   ```
+   Pick each model from the host's own models page on the day. On 8 Dec 2026 those pages listed, for example, `openai/gpt-oss-20b` (Groq), `gpt-oss-120b` (Cerebras) and `gemini-3.1-flash-lite` (Gemini); free-tier models change often, so check first. A host with no key or no model is skipped. Leave `TILLY_BOOKING_HOSTS` empty: no free host reads venue booking replies until one passes the booking bake-off (plan row 1.13).
+3. Redeploy: `bash infra/staging/deploy.sh deploy --apply`. Only the `api` and `worker` containers read these settings.
+4. Check: Ask something on staging. It should answer, and it should still answer if every host is at its limit. (`describeLive` in `services/agents/src/live/config.ts` reports `chain: groq ready, ...` without keys, but the API does not print it at start yet.) A typo in `TILLY_MODEL_CHAIN` stops the API at start: read `deploy.sh status` and the API log.
+
+To switch it off again, empty `TILLY_MODEL_PROVIDER` and redeploy. To change a key, see `docs/runbooks/rotate-a-key.md`.
+
 ## Roll back
 
 | Problem | Command |

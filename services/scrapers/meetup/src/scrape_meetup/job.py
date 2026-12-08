@@ -134,9 +134,10 @@ def run_job(
     if not gate.open:
         return report
     options: dict[str, Any] = {"job": cfg, "getter": fetcher, "start": list(cfg.pages),
-                               "outcome": report.outcome, "notes": report.notes}
+                               "outcome": report.outcome, "notes": report.notes, "blocked_pages": []}
     report.pipeline = run(job_city(cfg, options, city), cfg.source_id, store=store, fetcher=fetcher, optout=optout,
                           now=now, data_dir=Path(fixtures or "."), dry_run=dry_run, link_check=False, stopped=stopped)
+    _hide_blocked(report, options, store, optout, now, dry_run)
     return report
 
 
@@ -152,12 +153,27 @@ def _run_fixtures(cfg: JobConfig, root: Path, *, store: Store, optout: OptOutLis
         return report
     reader = FixtureReader.load(root)
     options: dict[str, Any] = {"job": cfg, "getter": reader, "start": list(reader.index),
-                               "outcome": report.outcome, "notes": report.notes}
+                               "outcome": report.outcome, "notes": report.notes, "blocked_pages": []}
     refuse = _refusing_transport
     report.pipeline = run(job_city(cfg, options, city), cfg.source_id, store=store,
                           fetcher=PoliteFetcher(transport=refuse, optout=optout), optout=optout, now=now,
                           data_dir=root, dry_run=dry_run, link_check=False, stopped=stopped)
+    _hide_blocked(report, options, store, optout, now, dry_run)
     return report
+
+
+def _hide_blocked(report: JobReport, options: dict[str, Any], store: Store, optout: OptOutList, now: datetime,
+                  dry_run: bool) -> None:
+    """A record already stored for an event page dropped because its organiser or group is opted out is hidden
+    too (a takedown of that page). Not on a dry run. Nothing here names the organiser."""
+    if dry_run:
+        return
+    for url in dict.fromkeys(options.get("blocked_pages", [])):
+        stored = store.db.execute(
+            "select 1 from discovery_items where visibility != 'taken_down' and payload like ?", (f"%{url}%",)
+        ).fetchone()
+        if stored is not None:
+            store.takedown(optout, now, reason="organiser or group opted out", requested_by="scrape:meetup", url=url)
 
 
 def _refusing_transport(url: str, headers: dict[str, str], timeout: float) -> Response:

@@ -10,6 +10,7 @@ that showed one.
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from discovery import taxonomy
 from discovery.adapters import REGISTRY
@@ -21,6 +22,7 @@ from discovery.normalise import area_for
 from .crawl import CrawlOutcome, crawl
 
 ADAPTER_NAME = "meetup"
+OPTED_OUT = "opted-out organiser or group (not kept)"
 
 KEEP_FIELDS = (
     "title", "start", "end", "venue_name", "address", "lat", "lng",
@@ -74,12 +76,31 @@ class MeetupAdapter(BaseAdapter):
             raw = reader._event(url, node, types)
             if raw is None:
                 continue
-            why = self._not_kept_because(raw.fields)
+            why = self._opted_out(url, raw.fields) or self._not_kept_because(raw.fields)
             if why:
+                if why == OPTED_OUT:
+                    self.blocked_pages.append(url)
                 self.not_kept.append((raw.fields.get("title") or url, why))
                 continue
             out.append(self._facts_only(url, raw))
         return out
+
+    @property
+    def blocked_pages(self) -> list[str]:
+        """Event pages dropped for an opted-out organiser or group; the job hides any record stored for them."""
+        return self.opt.setdefault("blocked_pages", [])
+
+    def _opted_out(self, url: str, f: dict[str, Any]) -> str | None:
+        """Checked on the raw organiser (an Organization only), before the field is dropped. The name is never
+        stored, logged or printed: the reason says only that the organiser is opted out."""
+        optout = self.ctx.optout
+        if optout.organiser_blocked(f.get("organiser")):
+            return OPTED_OUT
+        parts = urlsplit(url)
+        group = parts.path.strip("/").split("/")[0]
+        if group and optout.url_blocked(f"{parts.scheme}://{parts.netloc}/{group}/"):
+            return OPTED_OUT
+        return None
 
     def _not_kept_because(self, f: dict[str, Any]) -> str | None:
         if f.get("online") or f.get("schema_status") == "online":

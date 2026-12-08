@@ -144,3 +144,70 @@ def test_fixtures_dry_run_cli_prints_a_summary(capsys):
     out = capsys.readouterr().out
     assert "from fixtures, no network" in out
     assert "Live gate is closed" in out
+
+
+READERS_GROUP = "https://www.meetup.com/nairobi-example-readers/"
+READERS_NAME = "Nairobi Example Readers"  # made-up organiser of the Kilimani fixture event
+
+
+def _dump_written_by_the_job(store) -> str:
+    """Every table the job writes to. The opt-out list and the takedown record hold the target by design."""
+    out = []
+    for (table,) in store.db.execute("select name from sqlite_master where type='table'").fetchall():
+        if table in ("discovery_optouts", "discovery_takedowns"):
+            continue
+        for row in store.db.execute(f"select * from {table}").fetchall():
+            out.append(json.dumps([str(v) for v in tuple(row)]))
+    return "\n".join(out)
+
+
+def test_group_takedown_hides_stored_events_at_once_and_they_stay_hidden(store, optout):
+    run_fixtures(store, optout)
+    assert visible(store)["Saturday Book Swap"] != "taken_down"
+    res = store.takedown(optout, NOW, reason="group asked", requested_by="organiser", url=READERS_GROUP)
+    assert res.items_hidden == 1
+    v = visible(store)
+    assert v["Saturday Book Swap"] == "taken_down"
+    assert v["Maker Night: build a weather station"] != "taken_down"
+    again = run_fixtures(store, optout)
+    assert again.ran
+    assert visible(store)["Saturday Book Swap"] == "taken_down"
+
+
+def test_group_takedown_does_not_hide_a_group_with_the_same_first_letters(store, optout):
+    run_fixtures(store, optout)
+    before = visible(store)
+    for target in ("https://www.meetup.com/nairobi-example", "https://www.meetup.com/nairobi-example-read",
+                   "https://www.meetup.com/nairobi-example-maker"):
+        res = store.takedown(optout, NOW, reason="test", requested_by="organiser", url=target)
+        assert res.items_hidden == 0
+    assert visible(store) == before
+
+
+def test_organiser_takedown_stops_new_events_and_hides_the_stored_one_when_read_again(store, optout):
+    run_fixtures(store, optout)
+    store.takedown(optout, NOW, reason="organiser asked", requested_by="organiser", organiser=READERS_NAME)
+    assert visible(store)["Saturday Book Swap"] != "taken_down"  # stored facts do not name the organiser
+    again = run_fixtures(store, optout)
+    assert again.ran
+    assert visible(store)["Saturday Book Swap"] == "taken_down"
+    assert visible(store)["Maker Night: build a weather station"] != "taken_down"
+    assert any("opted-out" in why for _, why in again.pipeline.dropped)
+    assert READERS_NAME not in again.summary()
+    assert READERS_NAME not in _dump_written_by_the_job(store)
+
+
+def test_organiser_on_the_opt_out_list_means_no_new_event_is_stored(store, optout):
+    optout.add("organisers", READERS_NAME)
+    rep = run_fixtures(store, optout)
+    assert rep.ran
+    assert "Saturday Book Swap" not in visible(store)
+    assert READERS_NAME not in rep.summary()
+    assert READERS_NAME not in _dump_written_by_the_job(store)
+
+
+def test_organiser_dry_run_changes_nothing(store, optout):
+    run_fixtures(store, optout)
+    optout.add("organisers", READERS_NAME)
+    run_fixtures(store, optout, dry_run=True)
+    assert visible(store)["Saturday Book Swap"] != "taken_down"

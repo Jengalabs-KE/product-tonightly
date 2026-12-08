@@ -354,6 +354,53 @@ select ok((select targets @> to_jsonb('done:excerpt:' || pg_temp.t('XB')) and no
 select is((select count(*)::int from public.place_review_excerpts where id in (pg_temp.t('X2'), pg_temp.t('XP'))), 2,
           'R7: excerpts that were not named stay');
 
+-- 3c. One notice names a listing and an excerpt on another place (round 2, finding 1) --------------------
+-- R8: place P and "item:excerpt:EA" (an excerpt on W). Staff press remove first, the normal step. The
+-- listing goes, but the request stays open (hidden) while EA is up; acting on EA then closes it.
+-- R9: place Q and two excerpts (EB, EC). p_close true on EB closes the request although EC is left.
+insert into public.takedown_requests (id, channel, scope, targets, received_at, legal_notice) values
+  (pg_temp.r('R8'), 'email', 'item', '[]', clock_timestamp(), false),
+  (pg_temp.r('R9'), 'email', 'item', '[]', clock_timestamp(), false);
+select set_config('tonightly.recompute', 'on', true);
+insert into public.places (id, name, category, location, listing_status, source_ids) values
+  ('00000000-0000-4000-8000-00000e2013a1', 'Drill Mixed Notice Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.794, -1.294), 4326)::extensions.geography, 'live', '{}'),
+  ('00000000-0000-4000-8000-00000e2013a2', 'Drill Mixed Notice Cafe', 'food',
+   extensions.st_setsrid(extensions.st_makepoint(36.795, -1.295), 4326)::extensions.geography, 'live', '{}');
+select set_config('tonightly.recompute', 'off', true);
+insert into public.place_review_excerpts (id, place_id, source_id, body, rating, market) values
+  ('00000000-0000-4000-8000-00000e2013b1', pg_temp.t('W'), pg_temp.src('vendor_td'), 'Drill mixed notice review EA', 3, 'KE'),
+  ('00000000-0000-4000-8000-00000e2013b2', pg_temp.t('W'), pg_temp.src('vendor_td'), 'Drill mixed notice review EB', 3, 'KE'),
+  ('00000000-0000-4000-8000-00000e2013b3', pg_temp.t('W'), pg_temp.src('vendor_td'), 'Drill mixed notice review EC', 3, 'KE');
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R8'),
+         jsonb_build_array(jsonb_build_object('table', 'places', 'id', '00000000-0000-4000-8000-00000e2013a1'),
+                           'item:excerpt:00000000-0000-4000-8000-00000e2013b1'));
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R9'),
+         jsonb_build_array(jsonb_build_object('table', 'places', 'id', '00000000-0000-4000-8000-00000e2013a2'),
+                           'item:excerpt:00000000-0000-4000-8000-00000e2013b2', 'item:excerpt:00000000-0000-4000-8000-00000e2013b3'));
+select private.admin_takedown_act(pg_temp.uid('sam'), pg_temp.r('R8'), 'remove', 'organiser asked, listing first');
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-00000e2013a1'), 'removed',
+          'R8: the listing is removed by the remove');
+select is((select state from public.takedown_requests where id = pg_temp.r('R8')), 'hidden',
+          'R8: remove leaves the request open (hidden) while the named excerpt is up');
+select ok((select hidden_at is not null and due_at is not null from public.takedown_requests where id = pg_temp.r('R8')),
+          'R8: hidden_at is set and the 24-hour due time stays');
+select ok(exists (select 1 from public.takedown_requests where id = pg_temp.r('R8') and state in ('received', 'hidden', 'escalated') and due_at is not null),
+          'R8 still counts as an open request for the overdue alert');
+select is((select count(*)::int from public.place_review_excerpts where id = '00000000-0000-4000-8000-00000e2013b1'), 1,
+          'R8: the excerpt on the other place is still up');
+select private.admin_takedown_item(pg_temp.uid('sam'), pg_temp.r('R8'), 'excerpt', '00000000-0000-4000-8000-00000e2013b1', 'organiser asked, then the excerpt');
+select is((select count(*)::int from public.place_review_excerpts where id = '00000000-0000-4000-8000-00000e2013b1'), 0,
+          'R8: acting on the item is allowed and removes the excerpt');
+select is((select state from public.takedown_requests where id = pg_temp.r('R8')), 'removed', 'R8 closes when the last item is done');
+-- p_close true still closes with an item left (staff decide nothing else is needed).
+select private.admin_takedown_act(pg_temp.uid('sam'), pg_temp.r('R9'), 'remove');
+select is((select state from public.takedown_requests where id = pg_temp.r('R9')), 'hidden', 'R9: remove leaves the request open');
+select private.admin_takedown_item(pg_temp.uid('sam'), pg_temp.r('R9'), 'excerpt', '00000000-0000-4000-8000-00000e2013b2', 'staff closes it', true);
+select is((select state from public.takedown_requests where id = pg_temp.r('R9')), 'removed', 'R9: p_close true closes with an item left (by design)');
+select is((select count(*)::int from public.place_review_excerpts where id = '00000000-0000-4000-8000-00000e2013b3'), 1,
+          'R9: the other excerpt was not touched');
+
 -- 4. Take TK on K: a notice about one Take (personal data in its text) ---------------------------------
 select private.admin_takedown_item(pg_temp.uid('mo'), pg_temp.r('R3'), 'take', pg_temp.t('TK'), 'personal data in the text');
 select is((select status || ':' || coalesce(body, '<none>') from public.takes where id = pg_temp.t('TK')), 'removed:<none>',

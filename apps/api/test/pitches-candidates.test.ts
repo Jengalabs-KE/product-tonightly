@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { planExploreRequest, SuggestAgent } from "../../../services/agents/src/suggest/agent";
 import { DbCatalog } from "../src/modules/ask/catalog";
 import { suggestPorts } from "../src/modules/ask/suggest";
-import { askEnv, seedEvent, seedTagged, type AskEnv } from "../src/modules/ask/test/helpers";
+import { askEnv, call, seedEvent, seedTagged, type AskEnv } from "../src/modules/ask/test/helpers";
 import { explorePicksPort } from "../src/modules/pitches/candidates";
 import { nairobi, signIn, tomorrowEvening } from "./helpers";
 
@@ -97,6 +97,35 @@ describe("Tilly's picks from the Plan's Explore request", () => {
     expect(JSON.stringify(request)).not.toMatch(/limits|diet|allerg/i);
     expect(request.for).toEqual({ plan: planId });
     for (const p of r.picks) expect(p.reason).toMatch(/^(Fits everyone's needs|Worth a look)/);
+  });
+
+  it("through POST /plans/:planId/tilly-picks: every pick is a card of the Explore reply; none ended; no private limit shown", async () => {
+    const { area, amani, planId } = await setup();
+    const good = await seedTagged(env, { area: area.name, tag: "pbp64-route-good", category: "food", n: 5, priceKes: 1500 });
+    const dear = await seedTagged(env, { area: area.name, tag: "pbp64-route-dear", category: "food", n: 2, priceKes: 4500 });
+    const [closed] = await seedTagged(env, { area: area.name, tag: "pbp64-route-closed", category: "food", n: 1, priceKes: 1500 });
+    await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${closed!}`;
+
+    const res = await call(env, { token: amani.token }, "POST", `/plans/${planId}/tilly-picks`, { trigger: "picks" });
+    expect(res.status).toBe(200);
+    const r = res.json as { kind: string; picks: { placeId: string | null; eventId: string | null }[] };
+    if (r.kind !== "picked") throw new Error(`expected picks, got ${r.kind}`);
+    expect(r.picks.length).toBeGreaterThan(0);
+
+    const catalog = new DbCatalog(env.deps);
+    const port = explorePicksPort(env.deps, catalog, amani.userId);
+    const request = planExploreRequest(await port.planFacts(planId));
+    const reply = await catalog.findThings(request, { limits: await port.groupLimits(planId) });
+    const inReply = new Set(reply.cards.map((c) => c.id));
+    for (const p of r.picks) {
+      const id = (p.placeId ?? p.eventId)!;
+      expect(inReply.has(id), id).toBe(true);
+      expect(good).toContain(id);
+      expect(dear).not.toContain(id);
+      expect(id).not.toBe(closed);
+    }
+    const seen = JSON.stringify(r);
+    for (const s of [SECRET_ALLERGY, SECRET_NOT_TONIGHT, OWNER_NAME, "200000", "budgetCap"]) expect(seen, s).not.toContain(s);
   });
 
   it("picks nothing from outside the reply: a good place in another area is not offered", async () => {

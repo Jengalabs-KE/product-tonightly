@@ -267,7 +267,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       select p.id from public.places p join public.cities c on c.id = p.city_id
        where c.slug = ${citySlug(city)} and p.listing_status = 'live' and p.status not in ('closed_permanently', 'closed_temporarily')
          and lower(p.name) = lower(${name.slice(0, 120)})
-       order by p.last_verified desc nulls last limit 1`);
+       -- Two places with one name: the one for going out. An everyday match is still returned, so a web
+       -- find of it is not taken for a new place (the answer leaves it out, stream.ts).
+       order by private.is_going_out(p.category, p.subcategory) desc, p.last_verified desc nulls last limit 1`);
     return row ? this.get(row.id) : undefined;
   }
 

@@ -34,7 +34,7 @@ export {
   type ExploreCardBuzz, type ExploreCardKind, type ExploreCardProps, type ExploreCardSocial, type ExploreCardTag, type ExploreCardWarning,
 } from "./exploreCard";
 export { exploreCardStories } from "./exploreCardStories";
-export { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
+export { MAX_CARD_REASONS, safeHref, shownReasons, sourceText, type ExploreReason } from "../explore/model";
 // good-for chips and buzz (UI plan row pui04)
 export { GoodForChips, GOOD_FOR, type GoodForChipsProps, type GoodForId, type GoodForOption } from "./goodFor";
 export { BuzzLine, BuzzPill, BuzzSheet, type BuzzIconKind, type BuzzLineProps, type BuzzPillProps, type BuzzSheetLike, type BuzzSheetProps, type BuzzTextLike } from "./buzz";

@@ -15,6 +15,15 @@ export const UPLOAD_BUCKETS = {
   profile_photo: { bucket: "avatars", maxBytes: 2 * 1024 * 1024 },
 } as const;
 
+/**
+ * Venue photos (ps204): a private bucket of their own, under "<place id>/<random id>.<ext>", for
+ * staff of a verified claim only (places/photos.ts checks that before asking for a link).
+ */
+export const VENUE_PHOTO_BUCKET = "venue-photos" as const;
+export const VENUE_PHOTO_MAX_BYTES = 6 * 1024 * 1024;
+/** Venue photo links one person may ask for in a day. */
+export const VENUE_PHOTO_UPLOADS_PER_DAY = 30;
+
 /** How long a signed read link lasts (seconds). */
 export const READ_LINK_SECONDS = 3600;
 
@@ -100,6 +109,43 @@ export async function signedRead(signer: UploadSigner | null, bucket: string, pa
   } catch {
     return null;
   }
+}
+
+/** The file name ending for an image type the upload routes accept. */
+export function imageExt(contentType: string): string | null {
+  return EXT[contentType] ?? null;
+}
+
+/**
+ * A one-time link to upload a venue photo. The caller has already checked that `userId` may manage
+ * the place's photos. Same pattern as createUploadLink: sign first, then count and write under a
+ * per-person lock, so parallel calls cannot pass the daily cap together.
+ */
+export async function venuePhotoUploadLink(deps: Deps, userId: string, placeId: string, contentType: string, bytes: number) {
+  const ext = imageExt(contentType);
+  if (!ext) throw new ApiError(400, "bad_request", "Use a JPEG, PNG or WebP photo.");
+  if (bytes > VENUE_PHOTO_MAX_BYTES) throw new ApiError(400, "bad_request", `That file is too big. The limit is ${Math.floor(VENUE_PHOTO_MAX_BYTES / 1024 / 1024)} MB.`);
+  const signer = signerFor(deps);
+  if (!signer) throw new ApiError(503, "unavailable", "Photo uploads are not switched on here yet.");
+  const path = `${placeId}/${randomUUID()}.${ext}`;
+  const link = await signer.signUpload(VENUE_PHOTO_BUCKET, path);
+  await deps.db.service(userId, async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${"upload_links:" + userId}, 0))`;
+    const [n] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.upload_links
+       where user_id = ${userId} and bucket = ${VENUE_PHOTO_BUCKET} and created_at > now() - interval '1 day'`;
+    if (n!.n >= VENUE_PHOTO_UPLOADS_PER_DAY) throw new ApiError(429, "rate_limited", "That's a lot of photos for one day. Try again tomorrow.");
+    await tx`insert into public.upload_links (bucket, path, user_id) values (${VENUE_PHOTO_BUCKET}, ${path}, ${userId})`;
+  });
+  return {
+    bucket: VENUE_PHOTO_BUCKET,
+    path,
+    uploadUrl: link.url,
+    method: "PUT" as const,
+    headers: { "content-type": contentType },
+    expiresAt: link.expiresAt.toISOString(),
+    maxBytes: VENUE_PHOTO_MAX_BYTES,
+  };
 }
 
 function signerFor(deps: Deps): UploadSigner | null {

@@ -84,7 +84,13 @@ export const CreateSquareUpBody = z.strictObject({
 });
 
 export const ShareState = z.enum(["owed", "marked_paid", "confirmed", "waived"]);
-export const ShareAction = z.enum(["mark_paid", "confirm", "not_received", "waive", "remind"]);
+/**
+ * ps34 T40: "paid_cash" is "Paid in cash". Said by the person who owes, it marks their share paid; said by the
+ * collector (who paid the bill), it confirms the share at once.
+ */
+export const ShareAction = z.enum(["mark_paid", "confirm", "not_received", "waive", "remind", "paid_cash"]);
+/** How a share was paid back: by M-Pesa to the collector, or in cash. Plansy never holds the money. */
+export const PaidIn = z.enum(["mpesa", "cash"]);
 
 export const SquareUpLine = z.object({
   userId: Uuid,
@@ -94,6 +100,12 @@ export const SquareUpLine = z.object({
   due: z.number().int(),
   state: ShareState,
   remindersSent: z.number().int().min(0).max(2),
+  /** ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id. */
+  guest: z.boolean().optional(),
+  /** The guest's first name; null for members (the app has their profile). */
+  name: z.string().nullable().optional(),
+  /** How it was paid, once it was. */
+  paidIn: PaidIn.nullable().optional(),
 });
 
 export const SquareUpView = z.object({
@@ -116,6 +128,10 @@ export const SquareUpView = z.object({
 export type SquareUpView = z.infer<typeof SquareUpView>;
 
 export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
+
+/** ps34 T40: a guest marks their own share paid from the plan link, by M-Pesa or in cash. */
+export const GuestPaidBody = z.strictObject({ paidIn: PaidIn });
+const SquareUpLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
 // Upload links ---------------------------------------------------------------------------------------
 
@@ -177,6 +193,12 @@ export const squareUpRoutes = {
     response: SquareUpResponse, status: 200, summary: "The collector's split reached the plan chat." }),
   discardSquareUp: r({ method: "DELETE", path: "/plans/:planId/square-up", access: "user", limit: "write", params: PlanParams,
     response: Ok, status: 200, summary: "The collector starts over, only while nobody else has paid." }),
+  getGuestSquareUp: r({ method: "GET", path: "/guest/plans/:linkCode/square-up", access: "public", limit: "read",
+    params: SquareUpLinkParams, response: SquareUpResponse, status: 200,
+    summary: "A guest (x-guest-token) sees the Square up: who has paid and the collector's M-Pesa number (ps34 T40)." }),
+  guestPaidSquareUp: r({ method: "POST", path: "/guest/plans/:linkCode/square-up/paid", access: "public", limit: "write",
+    params: SquareUpLinkParams, body: GuestPaidBody, response: SquareUpResponse, status: 200,
+    summary: "A guest marks their own share paid, by M-Pesa or in cash (ps34 T40)." }),
 } as const;
 
 export const uploadRoutes = {

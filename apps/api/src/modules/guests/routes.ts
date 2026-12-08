@@ -90,6 +90,14 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
  * A header that is not a token, a token of another plan, a removed guest, or a token from before
  * the link was reset: 401, on reads too.
  */
+/** ps34 T40: the guest behind a plan link and token, for the guest's Square up (modules/squareup). */
+export async function guestByLink(tx: Tx, code: string, header: string | undefined): Promise<{ planId: string; guestId: string; firstName: string }> {
+  const p = await loadPlan(tx, code);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  return { planId: p.id, guestId: g.id, firstName: g.firstName };
+}
+
 async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();

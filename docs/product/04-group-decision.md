@@ -311,3 +311,60 @@ Today's rules for the group flow behind the plan screens (plan/19 3b.3; F13, F20
 - Hard limits broken: 0.
 
 The test `packages/huddle-engine/test/v2/simulate.test.ts` runs the same seed on every test run, so a rule change that breaks a hard limit fails there.
+
+## After the decision: messages, booking and the bill (ps34, 9 Dec)
+
+The rules below are code, each with tests. The numbers live in one place per package (`FLOW_TIMES` in
+`packages/huddle-engine/src/v2/ktable.ts`, `BOOKING_TRUST` in `packages/huddle-engine/src/booking-trust.ts`,
+`LIMITS` in `services/agents/src/booking/state-machine.ts`).
+
+### Reminders, headcount and alerts (T34, T35, T37; `huddle-engine/src/v2/night.ts`)
+
+- **N1 Reminders** go only to people who owe an answer: in, able to vote, reachable, and silent. The organiser
+  never gets one. Two at most: halfway to the cutoff and an hour before it, at least 20 minutes apart. A slot
+  that is past or too close is left out (so a plan made late in the day may get one). Each person gets each
+  slot once. Locking the plan stops them.
+- **N2 "Nudge N people"** is the organiser's button: the same people, each at most once an hour.
+- **N3 "Still coming?"** goes to members who are Going, 2 hours 30 before the table (never inside the last hour),
+  once. "No" sets them out and changes the headcount; if a table is held, the organiser gets a resize offer
+  (a change of one is told on arrival, more needs one tap). "Late" tells the organiser.
+- **N4 The pinned note and change alerts** (time, place, booking confirmed or given up) reach Going and Maybe
+  only, not the person who made the change, and not named guests (they have no app).
+
+### Venue request and the time-out ladder (T43; `services/agents/src/booking/ladder.ts`)
+
+- **L1** The request is one line: "Table for 6, Fri 8pm, Amani. Reply 1 = yes, 2 = other time, 3 = full".
+  "1" and "3" are read by rules; "2" with a time is a counter-offer; "2" alone goes to the reader, which asks
+  which time.
+- **L2** WhatsApp the venue, wait (20 minutes at peak, 30 otherwise), nudge once, call at 45 minutes, then the
+  next best place. A "no" or "full" goes straight to the next best. The hard stop is 2 hours before the table.
+- **L3** A venue that is not bookable skips the WhatsApp rungs: call, then the next best.
+- **L4** Nothing is "booked" without the venue's reply, or the organiser's own word on the self route
+  ("Confirmed by you").
+- **Wrong booking, undo**: the organiser takes back a self booking within 30 minutes of recording it. Nothing
+  goes to the venue, it is not a cancel, and it never counts as an open table or a no-show. After 30 minutes it
+  is a cancel.
+
+### Who may book, and the bookable line (T45; enforced by the server)
+
+- **B1** An organiser holds at most 2 tables at once on their other plans (a request on the go, or a confirmed
+  table still ahead). A third is refused.
+- **B2** No-shows count for 90 days: at 2, walk-in only; at 3, bookings are paused.
+- **B3** A venue's record is counted from the requests sent to it in the last 180 days: answered out of asked,
+  and the median time to the first answer. Under 3 requests it is new, and bookable.
+- **B4** Bookable when it answers at least 60% of requests with a median inside 45 minutes. The line under the
+  place says so ("Plansy can ask for a table here. Answers 3 of 4 requests, usually in 20 min.") or says
+  "Call them yourself".
+
+### The bill split (T40; `apps/api/src/modules/squareup`)
+
+- Equal, or pick your items, from a typed bill. Service charge and VAT are typed as extra lines and shared in
+  proportion to what each person had (or equally, if the collector picks that). Shares add up to the bill to the
+  shilling.
+- Guests who came by the plan link are in the split by name. They see the list and the collector's M-Pesa
+  number on the link, and mark their own share paid (M-Pesa or cash).
+- Who has paid: only the person who owes a share marks it paid; only the collector (who paid the bill)
+  confirms, says not received, lets someone off, or reminds (members only). "Paid in cash" from the payer waits
+  for the collector; from the collector it is confirmed at once.
+- Plansy never holds money: people send M-Pesa to the collector's own number. The number is shown only while
+  the split is open.

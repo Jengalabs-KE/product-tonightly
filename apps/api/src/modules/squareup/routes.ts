@@ -19,6 +19,7 @@ import type { SquareUpSplit, SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { guestByLink } from "../guests/routes";
 import { requireMember } from "../plans/read";
 import { queueNotification } from "../whatsapp/notify-lib";
 import { squareUp, SquareUpError, type SquareUpInput } from "../../../../../services/payments/src/squareup";
@@ -50,11 +51,43 @@ interface Row {
   postedAt: Date | null;
   createdAt: Date;
 }
+/** One share: a member's (user id) or, ps34 T40, a guest's who came by link (guest id). */
 interface ShareRow {
-  userId: string;
+  id: string;
+  guest: boolean;
+  name: string | null;
   amountMinor: number;
   state: Share["state"];
   remindersSent: number;
+  paidIn: "mpesa" | "cash" | null;
+}
+
+async function shares(tx: Tx, squareUpId: string, only?: string, forUpdate = false): Promise<ShareRow[]> {
+  const one = (col: string) => (only ? tx`and ${tx(col)} = ${only}` : tx``);
+  const lock = forUpdate ? tx`for update` : tx``;
+  const members = await tx<ShareRow[]>`
+    select user_id as id, false as guest, null::text as name, amount_minor, state, reminders_sent, paid_in
+      from public.square_up_shares where square_up_id = ${squareUpId} ${one("user_id")} ${lock}`;
+  const guests = await tx<ShareRow[]>`
+    select s.guest_id as id, true as guest, g.first_name as name, s.amount_minor, s.state, s.reminders_sent, s.paid_in
+      from public.square_up_guest_shares s join public.plan_guests g on g.id = s.guest_id
+     where s.square_up_id = ${squareUpId} ${one("s.guest_id")} ${forUpdate ? tx`for update of s` : tx``}`;
+  return [...members, ...guests];
+}
+
+async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, paidIn: "mpesa" | "cash" | null): Promise<void> {
+  if (s.guest)
+    await tx`update public.square_up_guest_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
+              updated_at = now() where square_up_id = ${squareUpId} and guest_id = ${s.id}`;
+  else
+    await tx`update public.square_up_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
+              updated_at = now() where square_up_id = ${squareUpId} and user_id = ${s.id}`;
+}
+
+/** Settled once nobody owes: every share confirmed or let off, members and guests alike. */
+async function settleIfDone(tx: Tx, squareUpId: string): Promise<void> {
+  const left = (await shares(tx, squareUpId)).filter((x) => x.state !== "confirmed" && x.state !== "waived").length;
+  if (left === 0) await tx`update public.square_ups set status = 'settled', pay_to_number = null, updated_at = now() where id = ${squareUpId}`;
 }
 
 async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
@@ -67,10 +100,9 @@ async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row |
 
 async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | null }> {
   if (!r) return { squareUp: null };
-  const shares = await tx<ShareRow[]>`
-    select user_id, amount_minor, state, reminders_sent from public.square_up_shares where square_up_id = ${r.id}`;
+  const all = await shares(tx, r.id);
   const order = r.draft?.members ?? [];
-  shares.sort((a, b) => (order.indexOf(a.userId) + 1 || 999) - (order.indexOf(b.userId) + 1 || 999));
+  all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
   const total = r.totalMinor / 100;
   const tip = r.tipMinor / 100;
   return {
@@ -86,7 +118,10 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       billShillings: total - tip,
       tipShillings: tip,
       totalShillings: total,
-      lines: shares.map((s) => ({ userId: s.userId, share: s.amountMinor / 100, due: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent })),
+      lines: all.map((s) => ({
+        userId: s.id, share: s.amountMinor / 100, due: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent,
+        guest: s.guest, name: s.name, paidIn: s.paidIn,
+      })),
       postedAt: r.postedAt ? r.postedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
     },
@@ -110,7 +145,7 @@ function toInput(s: SquareUpSplit): SquareUpInput {
   };
 }
 
-const shareOf = (s: ShareRow): Share => ({ memberId: s.userId, amount: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent });
+const shareOf = (s: ShareRow): Share => ({ memberId: s.id, amount: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent });
 
 export const squareUpHandlers: Handlers = {
   getSquareUp: handler("getSquareUp", ({ deps, user, params }) =>
@@ -127,7 +162,11 @@ export const squareUpHandlers: Handlers = {
       if (members[0] !== user.userId) throw bad("The person who paid the bill comes first in the split.");
       const inPlan = await tx<{ userId: string }[]>`
         select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])`;
-      if (inPlan.length !== members.length) throw bad("Someone in the split isn't in this Plan.");
+      // ps34 T40: guests who came by the plan link are in the split too, by their guest id.
+      const guests = await tx<{ id: string }[]>`
+        select id from public.plan_guests where plan_id = ${params.planId} and join_approved and id = any (${members}::uuid[])`;
+      const guestIds = new Set(guests.map((g) => g.id));
+      if (inPlan.length + guests.length !== members.length) throw bad("Someone in the split isn't in this Plan.");
       const open = await current(tx, params.planId, true);
       if (open?.status === "open") throw new ApiError(409, "conflict", "This Plan already has a Square up. Start over first.");
 
@@ -148,6 +187,12 @@ export const squareUpHandlers: Handlers = {
         let s = newShare(l.memberId, l.due);
         // Paying the collector back: they paid the bill, so their own part is settled.
         if (l.memberId === user.userId && s.state === "owed") s = confirmReceived(s, { kind: "organiser", memberId: user.userId });
+        if (guestIds.has(l.memberId)) {
+          // A guest has no app: they see their part on the plan link.
+          await tx`insert into public.square_up_guest_shares (square_up_id, guest_id, amount_minor, state)
+                   values (${row!.id}, ${l.memberId}, ${s.amount * 100}, ${s.state})`;
+          continue;
+        }
         await tx`insert into public.square_up_shares (square_up_id, user_id, amount_minor, state)
                  values (${row!.id}, ${l.memberId}, ${s.amount * 100}, ${s.state})`;
         if (s.state === "owed")
@@ -161,36 +206,45 @@ export const squareUpHandlers: Handlers = {
       await requireMember(tx, params.planId, user.userId);
       const r = await current(tx, params.planId, true);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
-      const [s] = await tx<ShareRow[]>`
-        select user_id, amount_minor, state, reminders_sent from public.square_up_shares
-         where square_up_id = ${r.id} and user_id = ${params.userId} for update`;
+      const [s] = await shares(tx, r.id, params.userId, true);
       if (!s) throw notFound("They're not in this Square up.");
       const collector = { kind: "organiser" as const, memberId: user.userId };
+      const isCollector = user.userId === r.createdBy;
+      const own = !s.guest && params.userId === user.userId;
       if (body.action === "mark_paid") {
-        if (params.userId !== user.userId) throw forbidden("Only the person who owes a share can mark it paid.");
-      } else if (user.userId !== r.createdBy) {
+        if (!own) throw forbidden("Only the person who owes a share can mark it paid.");
+      } else if (body.action === "paid_cash") {
+        if (!own && !isCollector) throw forbidden("Only the person who owes a share, or who paid the bill, can say it was paid in cash.");
+      } else if (!isCollector) {
         throw forbidden("Only the person who paid the bill can do that.");
       }
+      if (body.action === "remind" && s.guest) throw new ApiError(409, "conflict", "A guest has no app to remind: send them the plan link.");
       let next: Share;
+      let paidIn = s.paidIn;
       try {
         const cur = shareOf(s);
-        next =
-          body.action === "mark_paid" ? markPaid(cur, { kind: "payer", memberId: user.userId }) :
-          body.action === "confirm" ? confirmReceived(cur, collector) :
-          body.action === "not_received" ? notReceived(cur, collector) :
-          body.action === "waive" ? waive(cur, collector) :
-          recordReminder(cur);
+        if (body.action === "paid_cash") {
+          // The collector's word is the confirmation; the payer's is a "paid" for the collector to confirm.
+          next = isCollector ? confirmReceived(cur, collector) : markPaid(cur, { kind: "payer", memberId: user.userId });
+          paidIn = "cash";
+        } else {
+          next =
+            body.action === "mark_paid" ? markPaid(cur, { kind: "payer", memberId: user.userId }) :
+            body.action === "confirm" ? confirmReceived(cur, collector) :
+            body.action === "not_received" ? notReceived(cur, collector) :
+            body.action === "waive" ? waive(cur, collector) :
+            recordReminder(cur);
+          if (body.action === "mark_paid") paidIn = "mpesa";
+          if (body.action === "not_received" || body.action === "waive") paidIn = null;
+        }
       } catch (e) {
         if (e instanceof ShareError) throw new ApiError(409, "conflict", `That can't be done now: ${e.message}.`);
         throw e;
       }
-      await tx`update public.square_up_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, updated_at = now()
-                where square_up_id = ${r.id} and user_id = ${params.userId}`;
+      await saveShare(tx, r.id, s, next, paidIn);
       if (body.action === "remind")
         await queueNotification(tx, { userId: params.userId, type: "squareup_reminder", payload: { planId: params.planId }, dedupeKey: `squareup_reminder:${r.id}:${next.remindersSent}` });
-      const [left] = await tx<{ n: number }[]>`
-        select count(*)::int as n from public.square_up_shares where square_up_id = ${r.id} and state not in ('confirmed', 'waived')`;
-      if (left!.n === 0) await tx`update public.square_ups set status = 'settled', pay_to_number = null, updated_at = now() where id = ${r.id}`;
+      await settleIfDone(tx, r.id);
       return view(tx, await current(tx, params.planId));
     })),
 
@@ -210,11 +264,35 @@ export const squareUpHandlers: Handlers = {
       const r = await current(tx, params.planId, true);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       if (r.createdBy !== user.userId) throw forbidden("Only the person who paid the bill can start over.");
-      const [paid] = await tx<{ n: number }[]>`
-        select count(*)::int as n from public.square_up_shares
-         where square_up_id = ${r.id} and user_id <> ${r.createdBy} and amount_minor > 0 and state in ('marked_paid', 'confirmed')`;
-      if (paid!.n > 0) throw new ApiError(409, "conflict", "Someone has already paid, so this Square up can't start over.");
+      const paid = (await shares(tx, r.id)).filter((x) => x.id !== r.createdBy && x.amountMinor > 0 && (x.state === "marked_paid" || x.state === "confirmed"));
+      if (paid.length > 0) throw new ApiError(409, "conflict", "Someone has already paid, so this Square up can't start over.");
       await tx`update public.square_ups set status = 'cancelled', pay_to_number = null, updated_at = now() where id = ${r.id}`;
       return { ok: true as const };
+    })),
+
+  // ps34 T40: guests by link. The token is the guest page's (x-guest-token); they see the list and pay back.
+  getGuestSquareUp: handler("getGuestSquareUp", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const g = await guestByLink(tx, params.linkCode, c.req.header("x-guest-token"));
+      return view(tx, await current(tx, g.planId));
+    })),
+
+  guestPaidSquareUp: handler("guestPaidSquareUp", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const g = await guestByLink(tx, params.linkCode, c.req.header("x-guest-token"));
+      const r = await current(tx, g.planId, true);
+      if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
+      const [s] = await shares(tx, r.id, g.guestId, true);
+      if (!s || !s.guest) throw notFound("You're not in this Square up.");
+      let next: Share;
+      try {
+        next = markPaid(shareOf(s), { kind: "payer", memberId: g.guestId });
+      } catch (e) {
+        if (e instanceof ShareError) throw new ApiError(409, "conflict", `That can't be done now: ${e.message}.`);
+        throw e;
+      }
+      await saveShare(tx, r.id, s, next, body.paidIn);
+      await settleIfDone(tx, r.id);
+      return view(tx, await current(tx, g.planId));
     })),
 };

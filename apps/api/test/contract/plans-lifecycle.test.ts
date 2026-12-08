@@ -60,8 +60,10 @@ describe("create: Simple mode by preset", () => {
     expect(plan.deadline).toBe(plan.loop!.cutoff);
     const timers = await env.admin.sql<{ kind: string; due: Date }[]>`
       select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null order by kind`;
-    // K1, K2, and the two reminders to people who have not answered (ps34 T34).
-    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm", "plan_nudge", "plan_nudge"]);
+    // ps34 T34: one or two reminders, as the time of day leaves room for them before the cutoff.
+    expect(timers.map((t) => t.kind).filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(timers.filter((t) => t.kind === "plan_nudge").length).toBeGreaterThanOrEqual(1);
+    expect(timers.filter((t) => t.kind === "plan_nudge").length).toBeLessThanOrEqual(2);
     expect(timers.find((t) => t.kind === "plan_deadline")!.due.getTime()).toBe(cutoff);
     expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop?.mode).toBe("simple");
 

@@ -73,8 +73,11 @@ async function addTimer(planId: string, kind: string) {
 describe("cancel (T12)", () => {
   it("from an open plan: cancelled, no timer left, one change logged, and nothing to send", async () => {
     const p = await loopPlan();
-    // K1, K2, and the two reminders to people who have not answered (ps34 T34).
-    expect((await pending(p.planId)).map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm", "plan_nudge", "plan_nudge"]);
+    // ps34 T34: one or two reminders, as the time of day leaves room for them before the cutoff.
+    const kinds = (await pending(p.planId)).map((t) => t.kind);
+    expect(kinds.filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(kinds.filter((k) => k === "plan_nudge").length).toBeGreaterThanOrEqual(1);
+    expect(kinds.filter((k) => k === "plan_nudge").length).toBeLessThanOrEqual(2);
     // Kinds other parts add are stopped too: the list is not fixed.
     await addTimer(p.planId, "plan_expire");
     await addTimer(p.planId, "walkin_offer");

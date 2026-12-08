@@ -1,8 +1,8 @@
 # Plansy: business model
 
-Version 1, 8 Dec 2026 (plan/19 rows B1 and B2). This is one current business model. It is built from files 01, 02, 03 and 06 and the 8 Dec decisions: free data first (DECISIONS #46), free AI hosts (plan/19 FA1 to FA5), and no paid data vendor. Where it replaces a figure in 01 to 06, section 8 says so.
+Version 2, 9 Dec 2026 (version 1, 8 Dec; version 2 fixes review round 1). Plan/19 rows B1 and B2. This is one current business model. It is built from files 01, 02, 03 and 06 and the 8 Dec decisions: free data first (DECISIONS #46), free AI hosts (plan/19 FA1 to FA5), and no paid data vendor. Where it replaces a figure in 01 to 06, section 8 says so.
 
-Readable copy (private page; no Claude Doc tool was attached in this session, decision 142): https://claude.ai/artifact/VpvLV6CfQvickw8B9ej18y
+Readable copy (private page): https://claude.ai/artifact/VpvLV6CfQvickw8B9ej18y
 
 **How figures are marked.** Every figure carries one mark:
 
@@ -20,7 +20,7 @@ A worked-out figure takes the weakest mark of its inputs. Almost every worked fi
 
 1. **Link-outs** from launch: hotel, experience, ticket and table-booking affiliates and ride referrals. About KES 17 a user a month in 2027 [assumed, file 03].
 2. **Promoted placements and featured events** from Dec 2027, always marked "Promoted", prepaid and self-serve [confirmed, DECISIONS #20].
-3. **Plansy Plus, Plus Group and the Plan pass** from Jan 2028: KES 299 a month, KES 799 a month and KES 99 a plan [prices assumed, file 06; start date confirmed by DECISIONS #36, audit B-13].
+3. **Plansy Plus, Plus Group and the Plan pass** from Jan 2028: KES 299 a month, KES 799 a month and KES 99 a plan [prices and the Jan 2028 start assumed, file 06; that Plus Group is not brought forward is confirmed, DECISIONS #36, audit B-13].
 4. **Brands and Teams accounts**: later upside, not counted.
 5. **Venues: nothing today.** Venue fees and venue plans are parked [confirmed, DECISIONS #37]. Section 6 shows them as a separate scenario, and section 7 asks Nilay whether and when to un-park them.
 
@@ -28,7 +28,7 @@ A worked-out figure takes the weakest mark of its inputs. Almost every worked fi
 
 **Break-even.** A lean team (founder plus one verifier) breaks even at about 6,000 monthly users in 2028 [assumed]. A small paid team needs about 138,000 in 2028 and about 242,000 in 2029 [assumed].
 
-**Three years (base case, decisions as they stand).** Revenue rises from KES 1.8M in 2027 to KES 122.9M in 2029. The result is a loss of KES 8.3M in 2027 and KES 4.4M in 2029. Total losses come to KES 27.3M by the end of 2029 [all assumed]. **With venue income un-parked from 2028**, 2029 turns into a KES 20.7M profit and the three years about break even [assumed]. This is the strongest lever in the model. It is also the one Nilay ruled out on 30 Nov, because collecting from venues is hard in Kenya.
+**Three years (base case: file 03's small paid team; the team size is still open, file 03 section 6).** Revenue rises from KES 1.8M in 2027 to KES 122.9M in 2029. The result is a loss of KES 8.3M in 2027 and KES 4.4M in 2029. Total losses come to KES 27.3M by the end of 2029 [all assumed]. **In the low case** (founder plus one verifier, Nairobi only, which file 03 recommends until the Oct 2027 gate) the three years end about KES +4.0M, needing about KES 1.5M at the deepest point in May 2028 [assumed, file 03 low case, before the 8 Dec savings]. **With venue income un-parked from 2028**, 2029 turns into a KES 20.7M profit and the three years about break even [assumed]. This is the strongest lever in the model. It is also the one Nilay ruled out on 30 Nov, because collecting from venues is hard in Kenya.
 
 **What Nilay decides (section 7).** Option B is recommended: free for everyone, with Plus, Plus Group and the Plan pass from Jan 2028. Venues stay free except for prepaid promoted spots, and a venue-pay test runs at the Oct 2027 gate. **Safe default:** nothing changes from what stands, and no money is taken until row B3 says yes.
 
@@ -39,7 +39,7 @@ A worked-out figure takes the weakest mark of its inputs. Almost every worked fi
 | Who | Pays for | Starts | Status today |
 | --- | --- | --- | --- |
 | **Friends (users)** | Nothing for the core app | Launch, Apr 2027 [confirmed, DECISIONS #3] | Stands [confirmed, DECISIONS #33] |
-| **Users who want more** | Plansy Plus (more Tilly, priority booking, bigger groups, no promoted cards); Plus Group (the organiser's crew gets Plus perks, plus 4 WhatsApp Plan groups a month); Plan pass (one Plan group) | Jan 2028 | Stands; not brought forward [confirmed, DECISIONS #36, audit B-13]. Payment by M-Pesa is design only (row B3) |
+| **Users who want more** | Plansy Plus (more Tilly, priority booking, bigger groups, no promoted cards); Plus Group (the organiser's crew gets Plus perks, plus 4 WhatsApp Plan groups a month); Plan pass (one Plan group) | Jan 2028 [assumed, file 06] | Plus Group not brought forward [confirmed, DECISIONS #36, audit B-13]; the Plus and Plan pass start is [assumed, files 03 and 06]. Payment by M-Pesa is design only (row B3) |
 | **Hotels, experience sellers, ticket sellers, partner booking systems, ride apps** | An affiliate share when a user clicks out and buys | Hotels, experiences and rides Jun 2027; tickets and table booking Jul 2027 [assumed, file 03] | In the plan. No deal signed yet [secondary, file 03]. Kenyan ticket sites have no public affiliate programmes [secondary, file 02 hub research] |
 | **Venues, hotels and organisers who choose to** | Promoted placements, always marked | Dec 2027 [confirmed, DECISIONS #20] | Stands. This is the one venue payment that already stands, and it is optional and prepaid |
 | **Event organisers** | Featured events and expo packages | Dec 2027 [confirmed, DECISIONS #20] | Stands |
@@ -66,7 +66,7 @@ All prices are starting points to test, not decisions, unless marked confirmed.
 | | Free | Plansy Plus | Plus Group | Plan pass |
 | --- | --- | --- | --- | --- |
 | Price | KES 0 [confirmed, DECISIONS #33] | KES 299 a month, or KES 2,500 a year [assumed, file 06] | KES 799 a month, or KES 6,900 a year [assumed, file 06] | KES 99 once [assumed, file 06] |
-| Starts | Launch | Jan 2028 [confirmed, DECISIONS #36] | Jan 2028 [confirmed, DECISIONS #36] | Jan 2028 [confirmed, DECISIONS #36] |
+| Starts | Launch | Jan 2028 [assumed, file 06] | Jan 2028 [assumed, file 06; not brought forward, confirmed, DECISIONS #36] | Jan 2028 [assumed, file 06] |
 
 What each tier includes, with limits, is in section 7 (the B2 decision row).
 
@@ -103,7 +103,7 @@ Read first-hand on 8 Dec 2026 unless marked otherwise. We signed up for nothing.
 
 | Free limit | Hard number | Source | Mark |
 | --- | --- | --- | --- |
-| Groq free plan, per model (gpt-oss-120b, gpt-oss-20b, qwen3.8-27b) | 30 requests a minute; 1,000 requests a day; 8,000 tokens a minute; 200,000 tokens a day | https://console.groq.com/docs/rate-limits, read 8 Dec 2026. The page calls this "a high level summary"; each account's own limits page is the final word | [confirmed] |
+| Groq free plan, per model (gpt-oss-120b, gpt-oss-20b, qwen3.8-27b) | 30 requests a minute; 1,000 requests a day; 8,000 tokens a minute; 200,000 tokens a day | https://console.groq.com/docs/rate-limits, read 8 Dec 2026. The page calls this "a high level summary"; each account's own limits page is the final word. The page says "the limits shown below are the base limits for the Developer plan" and "Rate limits apply at the organization level", so it is not certain these are the free plan's, or that the three models' daily tokens add up | [secondary] until the account's own limits page is read |
 | Cerebras | **No free tier that renews.** A one-off trial of $5 credit for 30 days, which needs a verified payment method | https://inference-docs.cerebras.ai/support/rate-limits, read 8 Dec 2026 | [confirmed] |
 | Gemini Flash-Lite, free tier | Free of charge. Limits are shown only on each project's own page, not publicly. **Free-tier prompts may be used to improve Google's products** | https://aistudio.google.com/docs/pricing and /docs/rate-limits, read 8 Dec 2026 | [confirmed] that it is free and prompts may be used; the limit itself is not published |
 | Gemini Flash-Lite requests a day | about 1,000 a day | Our estimate until Nilay's project page shows the real figure | [assumed] |
@@ -140,13 +140,13 @@ In 2028 and 2029 the variable part falls to 9/11 and 8/11 of this as caching gro
 
 **Cost per plan** (a group of 4, one night) [assumed]: about 10 Tilly turns (KES 0 on free hosts, about KES 0.5 paid) plus about 6 WhatsApp messages (KES 3.1) comes to **about KES 3–4 a plan**. A Plan group in WhatsApp group mode costs about KES 40 a plan [secondary, audit 5.2 via file 06].
 
-**Cost per paying user** [assumed, file 02]: Plus brings in KES 229 a month after 10% payment fees (KES 30) and its extra cost to serve (KES 40). Plus Group brings in KES 599 a month (fees KES 80, cost KES 120), and a Plan pass KES 49 (fees KES 10, cost KES 40).
+**Cost per paying user** [assumed, file 02]: Plus brings in KES 229 a month after 10% payment fees (KES 30) and its typical extra cost to serve (KES 40). The worst case at Plus's caps (200 Tilly turns and 60 live searches a month, file 06) is about KES 170: 60 live asks × 3 searches × $0.005 = KES 116 (KES 155 at file 06's $0.02 a request), plus 200 turns × about KES 0.06 = KES 12 [assumed]. That stays under the KES 269 left after fees, so even the heaviest Plus user covers their own cost [assumed]. Plus Group brings in KES 599 a month (fees KES 80, cost KES 120), and a Plan pass KES 49 (fees KES 10, cost KES 40).
 
 ### 4.3 How far the free AI limits go, and what passing them costs
 
 | Step | Figure | Mark |
 | --- | --- | --- |
-| Free Tilly turns a day: Groq, 3 models × 59 turns | about 176 | [assumed] from the [confirmed] Groq limits and the 3,400-token turn |
+| Free Tilly turns a day: Groq, 3 models × 59 turns | about 176 | [assumed] from the [secondary] Groq limits and the 3,400-token turn. Groq applies limits per organisation, so if the three models share one daily pool, this is about 59 |
 | Plus Gemini Flash-Lite | about 1,000 | [assumed] |
 | **Free turns a day in all** | **about 1,176** | [assumed] |
 | Model calls per user a month: 15 turns + 3 live asks × 3 calls + 0.1 bookings × 6 turns | 24.6, about 0.82 a day | [assumed, file 02 drivers] |
@@ -160,7 +160,7 @@ In 2028 and 2029 the variable part falls to 9/11 and 8/11 of this as caching gro
 
 **What the free hosts are worth.** In the three-year model, assuming no free AI at all changes the total by only about KES 0.3M [assumed]. Free hosts matter for the beta and for the months before launch, when decision 40 allows nothing paid. They do not change the business.
 
-**Terms to check before real users.** Free tiers may keep prompts, and Gemini says it may use them. So no personal data goes in any prompt (FA5). Nobody has checked whether each free tier allows commercial production use. A host that fails the booking-reply rules is not used for bookings (FA4).
+**Terms of the free tiers.** Google's terms (https://aistudio.google.com/docs/terms, read 8 Dec 2026 by the review) allow business use, and say "Do not submit sensitive, confidential, or personal information to the Unpaid Services". They also say only Paid Services may serve users in the EEA, Switzerland or the UK [secondary]. Groq's terms page returned 404 on 8 Dec 2026, so Groq's terms are not checked. So no personal data goes in any prompt (FA5, a must). A host that fails the booking-reply rules is not used for bookings (FA4).
 
 ### 4.4 Hub cost per city (fixed), after the 8 Dec decisions
 
@@ -235,29 +235,29 @@ This is a yearly model on monthly users. It is simpler than file 03's monthly ca
 | User-months in the year | 109,300 | 824,922 | 2,933,101 | [assumed]; 2028–29 grow at a steady monthly rate |
 | Cities | 1 | 2 | 4 | [assumed, file 03] |
 
-### 6.2 Base case: decisions as they stand (KES thousands)
+### 6.2 Base case: file 03's small paid team, team size still open (KES thousands)
 
 | | 2027 | 2028 | 2029 |
 | --- | ---: | ---: | ---: |
-| Link-outs and affiliates (from Jul 2027) | 1,673 | 16,317 | 66,699 |
+| Link-outs and affiliates (hotels, experiences and rides from Jun 2027; tickets and tables from Jul) | 1,733 | 16,317 | 66,699 |
 | Promoted placements | 30 | 2,475 | 17,599 |
 | Featured event listings | 70 | 3,500 | 11,410 |
 | Plansy Plus | 0 | 2,467 | 13,155 |
 | Plus Group | 0 | 1,977 | 11,718 |
 | Plan passes | 0 | 408 | 2,323 |
 | Venue income | 0 | 0 | 0 |
-| **Income** | **1,773** | **27,144** | **122,903** |
+| **Income** | **1,833** | **27,144** | **122,903** |
 | Users (variable cost, free WhatsApp Plan mode, paid tiers' fees and cost to serve) | 1,372 | 10,506 | 37,356 |
 | Team and verification | 6,270 | 21,360 | 61,200 |
 | Marketing | 1,430 | 6,000 | 14,400 |
 | Hub, tech, legal, new cities | 1,024 | 3,914 | 14,309 |
 | **Costs** | **10,096** | **41,781** | **127,265** |
-| **Result** | **−8,323** | **−14,637** | **−4,361** |
-| Cumulative | −8,323 | −22,960 | −27,321 |
+| **Result** | **−8,263** | **−14,637** | **−4,361** |
+| Cumulative | −8,263 | −22,900 | −27,261 |
 
 All [assumed]. Rounded to the nearest thousand from the model, so a total can differ from the sum of its rows by 1. About KES 129 = $1 [assumed]: 2029 income is about $953,000.
 
-The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. With the 8 Dec savings (about KES 2.5M over the three years, versus file 03's KES −29.8M at the end of 2029), it is **about KES 37M** [assumed].
+The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. This file ends 2029 about KES 2.5M better than file 03 (KES −29.8M). That gap is not all 8 Dec savings: it also holds method changes (featured listings rising in a straight line, about +KES 0.38M in 2028; June 2027 link-outs, now included) and it is complete only in Dec 2029, five months after the deepest point. So the deepest point is **about KES 37–38M** [assumed].
 
 ### 6.3 Scenario: venue income un-parked from Jan 2028 (KES thousands)
 
@@ -269,16 +269,16 @@ This scenario is labelled and kept apart. It needs a new founder decision; DECIS
 
 | | 2027 | 2028 | 2029 |
 | --- | ---: | ---: | ---: |
-| Income in 6.2 | 1,773 | 27,144 | 122,903 |
+| Income in 6.2 | 1,833 | 27,144 | 122,903 |
 | Venue Pro (venue-months × KES 2,500) [assumed] | 0 | 4,875 | 20,375 |
 | Fee per seated booking | 0 | 2,970 | 17,599 |
-| **Income** | **1,773** | **34,989** | **160,877** |
+| **Income** | **1,833** | **34,989** | **160,877** |
 | Costs in 6.2 | 10,096 | 41,781 | 127,265 |
 | Venue sales team | 0 | 3,600 | 7,200 |
 | Venue income not collected (15%) | 0 | 1,177 | 5,696 |
 | **Costs** | **10,096** | **46,557** | **140,161** |
-| **Result** | **−8,323** | **−11,569** | **+20,716** |
-| Cumulative | −8,323 | −19,892 | +824 |
+| **Result** | **−8,263** | **−11,569** | **+20,716** |
+| Cumulative | −8,263 | −19,832 | +884 |
 
 All [assumed]. Rounded to the nearest thousand, so a total can differ from its rows by 1.
 
@@ -290,9 +290,10 @@ Total result for 2027–29 (cumulative at the end of 2029), one change at a time
 | --- | --- |
 | Base case (6.2) | KES −27.3M [assumed] |
 | **Link-out, promoted and featured income at half** | **KES −87.2M** [assumed] |
-| **Nobody pays for Plus, Plus Group or Plan passes** | **KES −50.9M** [assumed] |
-| **Venue income un-parked from 2028 (6.3)** | **KES +0.8M** [assumed] |
-| No free AI hosts at all (every Tilly call paid) | KES −27.6M [assumed] |
+| **Nobody pays for Plus, Plus Group or Plan passes** | **KES −50.8M** [assumed] |
+| **Venue income un-parked from 2028 (6.3)** | **KES +0.9M** [assumed] |
+| No free AI hosts at all (every Tilly call paid) | KES −27.5M [assumed] |
+| Low case instead of base (founder plus one verifier, Nairobi only; file 03, before the 8 Dec savings) | about KES +4.0M [assumed, file 03] |
 
 1. **Link-out income per user** is still the biggest single driver. No affiliate deal is signed yet.
 2. **Whether people pay for Plus from 2028.** These are about a fifth of 2029 income.
@@ -306,21 +307,23 @@ Free AI hosts barely move the three-year result, but they carry the beta at no c
 
 **Question.** What is free, what is paid, and do we un-park venue income? If so, when?
 
-| | **A. Free for everyone until the gate** | **B. Free + Plansy Plus family; venues free (recommended)** | **C. B plus venue plans from Jan 2028** | **D. B with Plus brought forward to launch** |
+| | **A. No paid user tiers through 2029** | **B. Free + Plansy Plus family; venues free (recommended)** | **C. B plus venue plans from Jan 2028** | **D. B with Plus brought forward to launch** |
 | --- | --- | --- | --- | --- |
-| Free users get | Everything below with no paid tier: plans and the full group flow; Explore; Tilly with 20 messages a day, 5 of them live searches; groups up to 15; promoted cards shown (from Dec 2027) | Plans and the full group flow (vote, swipe, Simply decide, bill split); Explore; Today; bookings by WhatsApp; **Tilly: 20 messages a day, of which 5 live searches** [5 confirmed, DECISIONS #18; 20 assumed]; **groups up to 15 people** [assumed]; 4 plans a month run by Tilly in 1:1 WhatsApp [confirmed, DECISIONS #36]; marked promoted cards | As B | As B |
-| Plansy Plus | None | **KES 299 a month or KES 2,500 a year** [assumed]: Tilly 100 messages a day, 20 live searches; **priority booking** on busy nights; **groups up to 40**; **no promoted cards**; full group memory; early access to tickets where partners offer it | As B | As B, on sale from Apr 2027 |
+| Free users get | Everything in B's Free column, with no paid tier | Plans and the full group flow (vote, swipe, Simply decide, bill split) **for any group size**; Explore; Today; bookings by WhatsApp; **Tilly: 20 messages a day, of which 5 live searches** [5 confirmed, DECISIONS #18; 20 assumed]; group-flow steps never count against it (invites, votes, swipes, "Let Tilly pick", reminders); **Tilly sends reminders and nudges for up to 15 people in a plan** [assumed]: anyone past 15 still joins, votes and decides, and the organiser shares the link; 4 plans a month run by Tilly in 1:1 WhatsApp [confirmed, DECISIONS #36]; marked promoted cards | As B | As B |
+| Plansy Plus | None | **KES 299 a month or KES 2,500 a year** [assumed]: Tilly 200 turns and 60 live searches a month (about 6 and 2 a day) [assumed, file 06]; **priority booking** on busy nights; **Tilly messages up to 40 people in a plan**; **no promoted cards**; full group memory; early access to tickets where partners offer it | As B | As B, on sale from Apr 2027 |
 | Plus Group | None | **KES 799 a month** [assumed]: Plus for the organiser and up to 10 crew members inside their plans; 4 WhatsApp Plan groups a month; venue group perks in kind | As B | As B |
 | Plan pass | None | **KES 99** for one Plan group [assumed] | As B | As B |
 | Venues | Free claim | **Free claim; prepaid promoted spots from Dec 2027** (DECISIONS #20) | Free claim; **Venue Pro KES 2,500 a month; KES 100 per seated booking**; Premium KES 7,500 later [all assumed]; only after a test with the 50 busiest WhatsApp-booking venues | As B |
 | Plus starts | — | Jan 2028 | Jan 2028 | Apr 2027 |
-| Three-year result (cumulative, end 2029) | about KES −50.9M (no paid tiers) [assumed] | **KES −27.3M** [assumed] | **KES +0.8M** [assumed] | a little better than B; not modelled |
+| Three-year result (cumulative, end 2029) | about KES −50.8M (no paid tiers) [assumed] | **KES −27.3M** [assumed] | **KES +0.9M** [assumed] | about KES −27.0M before the cost of an early M-Pesa checkout and 15–30% store fees [assumed]: Plus at 1% of users from Apr 2027 adds about KES 0.25M net in 2027 |
 | Main risk | Income rests on link-outs alone | Link-outs and Plus uptake are both untested | Collecting from venues, which Nilay ruled out on 30 Nov as hard to manage and not working in Kenya | Charging before the product has earned it; needs M-Pesa checkout live by launch (B3); Apple and Google take 15–30% in-app [secondary, file 06] |
 | Needs | Nothing new | Nothing new: matches DECISIONS #20, #33, #36, #37 | A new founder decision replacing #37 | B3 yes, and bringing Plus Group forward (audit B-13 said "not yet") |
 
+**Under every option, no limit ever stops anyone joining a plan or the group deciding.** Limits apply to Tilly's extras (asks, live searches, the people Tilly messages), never to who can join, vote or decide. The B2 screens (task pdub) draw a voting limit of 12 as an example; under this row the limit is on the people Tilly messages, and the screens follow whichever Nilay picks.
+
 **Recommendation: B, and decide on venue income at the Oct 2027 gate.**
 
-B matches every decision that stands. It keeps the whole group flow free, which is what makes friends invite friends. It puts the costly extras (more Tilly, priority booking) in Plus, so heavy users fund their own cost.
+B matches every decision that stands. It keeps the whole group flow free, which is what makes friends invite friends. It puts the costly extras (more Tilly, priority booking) in Plus, with monthly caps that keep the heaviest Plus user's cost (about KES 170) under the KES 269 left after fees (section 4.2), so heavy users fund their own cost.
 
 For venue income: do not un-park it now. Ask the 50 busiest WhatsApp-booking venues in Sep–Oct 2027 whether they would pay KES 2,500 a month or KES 100 a seated booking [assumed prices]. If at least 15 say yes [assumed threshold] and Plansy is already sending them bookings, take option C to Nilay as a new decision for Jan 2028. Section 6.4 shows why the question matters: venue income is worth about KES 28M over three years in the model [assumed].
 
@@ -329,7 +332,7 @@ For venue income: do not un-park it now. Ask the 50 busiest WhatsApp-booking ven
 - Nothing is sold and no money is taken until row B3 gets a yes.
 - Venue income stays parked (DECISIONS #37).
 - The plan flag and the free limits are built with Plus switched off.
-- The Free limits above apply to Tilly from the beta.
+- Free limits stay as file 06 and DECISIONS #18 set them (Tilly 40 turns a month as a soft cap; 5 live searches a day) until Nilay picks an option. No group cap applies.
 
 **Also for Nilay (not a tier choice):** Cerebras has no free tier that renews (section 4.1). Using it means adding a payment card for a $5 trial. Until he says yes, the free chain is Groq, then Gemini Flash-Lite.
 
@@ -348,9 +351,9 @@ Files 01 to 07 were not edited. Where this file differs, this file is the curren
 | 02, section 3, planning figure | KES 11 a user (+2.5 Plan mode) | KES 9.6 inside the free limits; KES 13.3 past them (section 4.2) [assumed] |
 | 02, section 4, hub cost | KES 24,000 a city a month AI extraction; vendor KES 1,900 a month | About KES 10,600 a city a month [assumed]; vendor KES 0 [confirmed, DECISIONS #46] (section 4.4) |
 | 02, section 8, break-even | 7,000 (lean 2028) to 246,000 (base 2029) users | About 6,000 to 242,000 (section 5) |
-| 03, sections 1.4 and 3 | Data vendor and hub at KES 24,000; base 2029 net KES −5.7M; deepest cash KES −39.6M | No vendor [confirmed, DECISIONS #46]; hub KES 10,600; base 2029 result KES −4.4M; deepest cash about KES −37M (section 6.2) [assumed] |
+| 03, sections 1.4 and 3 | Data vendor and hub at KES 24,000; base 2029 net KES −5.7M; deepest cash KES −39.6M | No vendor [confirmed, DECISIONS #46]; hub KES 10,600; base 2029 result KES −4.4M; deepest cash about KES −37M to −38M (section 6.2) [assumed] |
 | 03, section 6 | No venue-income scenario | Labelled venue-income scenario added (section 6.3) |
-| 06, section 1, Free tier limits | Tilly 40 turns a month (soft cap); 5 live searches a day | Proposed: 20 Tilly messages a day, of which 5 live searches; groups up to 15 (Plus up to 40); Plus drops promoted cards. Takes effect only if Nilay picks B, C or D |
+| 06, section 1, Free tier limits | Tilly 40 turns a month (soft cap); 5 live searches a day | Proposed: 20 Tilly messages a day, of which 5 live searches, group-flow steps never counted; Tilly messages up to 15 people a plan (Plus 40) but anyone can join and vote; Plus 200 turns and 60 live searches a month as in 06; Plus drops promoted cards. Takes effect only if Nilay picks B, C or D; until then 06 and DECISIONS #18 stand |
 | 06, section 7 | Venue income parked; no test date | Still parked; proposed venue-pay test at the Oct 2027 gate (section 7) |
 | New in this file | — | Brands as a later, unmodelled stream; organiser ticket commission named and set aside; Cerebras free tier found not to exist |
 
@@ -359,5 +362,5 @@ Files 01 to 07 were not edited. Where this file differs, this file is the curren
 - The three-year view is yearly, not monthly. The deepest cash point is estimated from file 03, not modelled here.
 - The Gemini Flash-Lite daily limit is not published. 1,000 a day is a guess until Nilay's project page shows the real figure.
 - The Groq page calls its table a summary. The real limits are on the account's own page.
-- Whether each free AI tier allows commercial production use was not checked.
+- Groq's terms were not readable (404 on 8 Dec 2026). Google's free tier allows business use but may serve no users in the EEA, Switzerland or the UK: free Gemini cannot carry Plansy outside Kenya and other non-EEA markets.
 - Every usage driver, share and price is [assumed] until the beta.

@@ -474,12 +474,46 @@ describe("ps22: one score from the rise (lift)", () => {
     const big = list!.items.find((i) => i.id === "big")!;
     const small = list!.items.find((i) => i.id === "small")!;
     expect(big.lift).toBeCloseTo(1, 3);
-    expect(small.lift).toBeCloseTo(35 / 20, 3);
+    // Uncapped: recent 20 + 12 = 32; normal (40 + 24) / 4 = 16; (32 + 5) / (16 + 5). (Capped it was 35 / 20.)
+    expect(small.lift).toBeCloseTo(37 / 21, 3);
     expect(big.score).toBe(big.lift);
     // The decayed sum is kept as the tie-break, and the big venue still has more of it.
     expect(big.heat!).toBeGreaterThan(small.heat!);
     // Without baseline data the biggest raw count wins, as before.
     expect(scoreTrending(week, { now: NOW })[0]!.items.map((i) => i.id)).toEqual(["big", "small"]);
+  });
+
+  describe("the lift sees a rise in the biggest signal (uncapped levels)", () => {
+    // Weights: save 2, Take 3. One week's normal is a quarter of the 28-day history.
+    const history = (h: Partial<Record<TrendingSignal, number>>) => new Map([["place:x", h], ["place:flat", { save: 160, take: 16 }]]);
+    const flat = [obs("flat", "save", 40, 2), obs("flat", "take", 4, 2)];
+
+    it("dominant signal doubled, the rest flat: lift well above 1, in the trending row", () => {
+      // History 160 saves + 16 Takes: normal (320 + 48) / 4 = 92. This week 80 saves + 4 Takes: 160 + 12 = 172.
+      const items = scoreTrending([obs("x", "save", 80, 2), obs("x", "take", 4, 2), ...flat], { now: NOW, baseline: history({ save: 160, take: 16 }) })[0]!.items;
+      const x = items.find((i) => i.id === "x")!;
+      expect(x.lift).toBeCloseTo(177 / 97, 3);
+      expect(trendRowOf(x)).toBe("trending");
+      expect(items[0]!.id).toBe("x");
+    });
+
+    it("single-kind history: doubled saves and 2 new Takes rank above a flat place, in the trending row", () => {
+      // History 160 saves only: normal 320 / 4 = 80. This week 80 saves + 2 Takes: 160 + 6 = 166.
+      const items = scoreTrending([obs("x", "save", 80, 2), obs("x", "take", 2, 2), ...flat], { now: NOW, baseline: history({ save: 160 }) })[0]!.items;
+      const x = items.find((i) => i.id === "x")!;
+      const f = items.find((i) => i.id === "flat")!;
+      expect(x.lift).toBeCloseTo(171 / 85, 3);
+      expect(f.lift).toBeCloseTo(1, 3);
+      expect(items.map((i) => i.id)).toEqual(["x", "flat"]);
+      expect(trendRowOf(x)).toBe("trending");
+    });
+
+    it("flat stays flat: one dominant signal at its usual weekly counts has lift 1 and is reliable", () => {
+      const items = scoreTrending([obs("x", "save", 40, 2), obs("x", "take", 4, 2)], { now: NOW, baseline: history({ save: 160, take: 16 }) })[0]!.items;
+      const x = items.find((i) => i.id === "x")!;
+      expect(x.lift).toBeCloseTo(1, 6);
+      expect(trendRowOf(x)).toBe("reliable");
+    });
   });
 
   it("without baseline inputs the scores and items are unchanged", () => {
@@ -508,8 +542,8 @@ describe("ps22: one score from the rise (lift)", () => {
       expect(Number.isFinite(it.lift!)).toBe(true);
       expect(it.hasHistory).toBe(false);
     }
-    // Recent: saves 10 cut to 6 x 1.5 = 9, plus Takes 6, is 15; normal 0: (15 + 5) / 5.
-    expect(list!.items[0]!.lift).toBeCloseTo(20 / 5, 3);
+    // Recent, uncapped: saves 5 x 2 = 10, plus Takes 2 x 3 = 6, is 16; normal 0: (16 + 5) / 5. (Capped it was 20 / 5.)
+    expect(list!.items[0]!.lift).toBeCloseTo(21 / 5, 3);
     expect(liftOf(0, 0)).toBe(1);
     expect(liftOf(Number.NaN, Number.NaN)).toBe(1);
     expect(liftOf(10, Number.POSITIVE_INFINITY)).toBe(3);
@@ -520,12 +554,12 @@ describe("ps22: one score from the rise (lift)", () => {
     const items = [...week, obs("opened", "save", 10, 2), obs("opened", "take", 4, 2)];
     const [list] = scoreTrending(items, { now: NOW, baseline, categories: drinks("big", "small", "opened") });
     const opened = list!.items.find((i) => i.id === "opened")!;
-    // Category normal: mean of 350 and 15. Recent 30.
+    // Category normal: mean of 350 and 16 is 183. Recent 32. (Capped: 35 / (182.5 + 5).)
     expect(opened.hasHistory).toBe(false);
-    expect(opened.lift).toBeCloseTo(35 / (182.5 + 5), 3);
+    expect(opened.lift).toBeCloseTo(37 / (183 + 5), 3);
     // In a category of its own it is measured against nothing (normal 0).
     const alone = scoreTrending(items, { now: NOW, baseline, categories: new Map([...drinks("big", "small"), ["place:opened", { cityId: NBO, category: "food" }]]) });
-    expect(alone[0]!.items.find((i) => i.id === "opened")!.lift).toBeCloseTo(35 / 5, 3);
+    expect(alone[0]!.items.find((i) => i.id === "opened")!.lift).toBeCloseTo(37 / 5, 3);
   });
 
   it("events with no history behave as new", () => {

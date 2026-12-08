@@ -87,13 +87,13 @@ All weights, the 7-day window and the half-lives (24 hours for events, 48 for pl
 
 A raw count always puts the same big venues on top. So the score is the **lift**: how far an item is above its normal level.
 
-- **Recent** = the item's weighted count in the 7-day window (no decay; Plan signals as one kind; the share cap applies).
-- **Own normal** = its weighted count in the 28 days before the window, divided by 4 (one week's worth). `baseline_days` in `app_config` changes the 28.
+- **Recent** = the item's plain weighted count in the 7-day window (no decay, no share cap).
+- **Own normal** = its plain weighted count in the 28 days before the window, divided by 4 (one week's worth). `baseline_days` in `app_config` changes the 28. Recent and normal are counted by the same rule, so a rise in an item's biggest signal shows in the lift.
 - **Category normal** = the mean own normal of the items with history of the same city, kind and category.
 - **Normal** = the item's own normal when it has history; its category's normal when it has none (0 for an empty category).
 - **Lift** = (recent + 5) / (normal + 5). 1 means "as usual". The 5 keeps small counts calm and stops a zero normal from giving an endless score.
 
-The guards above (least count, two kinds, least people, trust) apply first. Lift never lets an item past them. Between equal lifts, the decayed, capped sum (the old score) decides.
+The guards above (least count, two kinds, least people, trust) apply first. Lift never lets an item past them. Between equal lifts, the decayed, capped sum (the old score, called `heat`) decides. The share cap applies to `heat` only: it is the floor and the tie-break, and it is the score when there is no baseline. Because the lift is uncapped, one signal can raise it alone once an item has passed the guards.
 
 Why the item's own normal, not the average of its own and its category's: in a category with one big venue, the average lifts every small place's normal far above its real level, so a small bar that doubled would score below a big venue at its usual level. The category's normal is used only where the item has no history of its own.
 

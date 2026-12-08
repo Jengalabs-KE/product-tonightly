@@ -1,0 +1,586 @@
+"""Wikipedia pageviews job without a database or network. All places, events and counts are made up."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime
+
+import pytest
+
+from tonightly_ingest import wikiviews as wv
+from tonightly_ingest.areas import AREAS
+from tonightly_ingest.wikiviews_client import (
+    CapReached,
+    Client,
+    GaveUp,
+    ItemError,
+    Refused,
+    Response,
+    RobotsDisallowed,
+    contact_ok,
+    geosearch_url,
+    pageviews_url,
+    user_agent,
+)
+from tonightly_ingest.wikiviews_link import (
+    LINK_MAX_M,
+    Article,
+    Item,
+    Link,
+    article_kind,
+    link,
+    parse_article_url,
+    parse_geosearch,
+    reconcile,
+    tiles,
+)
+from tonightly_ingest.wikiviews_views import BACKFILL_DAYS, Window, shape, window
+
+NAIROBI = AREAS["nairobi"]
+CONTACT = "https://example.org/plansy-bot"
+ENV = {"INGEST_CONTACT": CONTACT}
+
+# Made-up robots.txt files shaped like the real ones (WIKIVIEWS.md quotes the real lines).
+WIKI_ROBOTS = b"User-agent: *\nAllow: /w/api.php?action=mobileview&\nDisallow: /w/\nDisallow: /api/\n"
+OPEN_ROBOTS = b"User-agent: *\nDisallow:\n"
+JSON = {"content-type": "application/json; charset=utf-8"}
+
+
+def _ok(data) -> Response:
+    return Response(200, JSON, json.dumps(data).encode())
+
+
+class FakeTransport:
+    """Answers by URL prefix; records every call."""
+
+    def __init__(self, routes: dict[str, list[Response] | Response]) -> None:
+        self.routes = routes
+        self.calls: list[tuple[str, dict]] = []
+
+    def __call__(self, url: str, headers: dict) -> Response:
+        self.calls.append((url, headers))
+        for prefix in sorted(self.routes, key=len, reverse=True):
+            if url.startswith(prefix):
+                r = self.routes[prefix]
+                if isinstance(r, list):
+                    return r.pop(0) if len(r) > 1 else r[0]
+                return r
+        raise AssertionError(f"unexpected request {url}")
+
+
+def no_network(url: str, headers: dict) -> Response:
+    raise AssertionError(f"no request may be made, got {url}")
+
+
+def client(transport, **kw) -> Client:
+    kw.setdefault("sleep", lambda s: None)
+    return Client(transport=transport, contact=CONTACT, **kw)
+
+
+# --- the contact and the User-Agent ---------------------------------------------------------------
+
+def test_contact_rules():
+    assert contact_ok("https://example.org/bot")
+    assert contact_ok("ops@example.org")
+    assert contact_ok("User:ExampleOps")
+    for bad in (None, "", "   ", "example", "http://example.org", "a@b", "x (y)", "a;b@example.org"):
+        assert not contact_ok(bad)
+
+
+def test_user_agent_names_the_job_and_contact():
+    ua = user_agent(CONTACT)
+    assert ua.startswith("PlansyWikiViewsBot/0.1 (https://example.org/plansy-bot) Python-urllib/")
+    assert "bot" in ua.lower()
+
+
+def test_client_without_contact_cannot_be_built():
+    with pytest.raises(ValueError):
+        Client(transport=no_network, contact="")
+
+
+# --- request building --------------------------------------------------------------------------------
+
+def test_pageviews_url_asks_for_people_only_and_daily():
+    url = pageviews_url("en", "Made Up Grill (restaurant)", "20261101", "20261130")
+    assert url == ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia.org/all-access/user/"
+                   "Made_Up_Grill_%28restaurant%29/daily/20261101/20261130")
+    assert "/user/" in url and "all-agents" not in url and "spider" not in url and "automated" not in url
+
+
+def test_pageviews_url_rejects_other_languages_and_bad_dates():
+    with pytest.raises(ValueError):
+        pageviews_url("fr", "X", "20261101", "20261130")
+    with pytest.raises(ValueError):
+        pageviews_url("en", "X", "2026-11-01", "20261130")
+
+
+def test_geosearch_url_shape():
+    url = geosearch_url("sw", -1.28, 36.82, 50_000, 900)
+    assert url.startswith("https://sw.wikipedia.org/w/api.php?action=query")
+    assert "gsradius=10000" in url and "gslimit=500" in url and "gsprop=type" in url and "maxlag=5" in url
+
+
+# --- the client: robots.txt, refusals, back-off, cap ----------------------------------------------------
+
+def test_robots_disallow_stops_before_the_api_is_called():
+    t = FakeTransport({"https://en.wikipedia.org/robots.txt": Response(200, {}, WIKI_ROBOTS)})
+    c = client(t)
+    with pytest.raises(RobotsDisallowed):
+        c.get_json(geosearch_url("en", -1.28, 36.82, 5000))
+    assert [u for u, _ in t.calls] == ["https://en.wikipedia.org/robots.txt"]
+
+
+def test_robots_404_allows_and_is_read_once():
+    t = FakeTransport({
+        "https://wikimedia.org/robots.txt": Response(404, {"content-type": "text/html"}, b"not found"),
+        "https://wikimedia.org/api/": _ok({"items": []}),
+    })
+    c = client(t)
+    c.get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    c.get_json(pageviews_url("en", "B", "20261101", "20261102"))
+    assert sum(u.endswith("/robots.txt") for u, _ in t.calls) == 1
+    assert all(h["User-Agent"].startswith("PlansyWikiViewsBot/") for _, h in t.calls)
+
+
+@pytest.mark.parametrize("status", [401, 403, 500])
+def test_robots_refused_or_broken_means_disallow(status):
+    t = FakeTransport({"https://wikimedia.org/robots.txt": Response(status, {}, b"")})
+    with pytest.raises(RobotsDisallowed):
+        client(t).get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    assert len(t.calls) == 1
+
+
+def _pv_transport(answers) -> FakeTransport:
+    return FakeTransport({"https://wikimedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                          "https://wikimedia.org/api/": answers})
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_401_and_403_stop_the_run(status):
+    t = _pv_transport(Response(status, JSON, b"{}"))
+    with pytest.raises(Refused):
+        client(t).get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    assert len(t.calls) == 2  # robots.txt and one try: no retry
+
+
+def test_block_page_stops_the_run():
+    t = _pv_transport(Response(200, {"content-type": "text/html"}, b"<!DOCTYPE html><html>Please verify</html>"))
+    with pytest.raises(Refused):
+        client(t).get_json(pageviews_url("en", "A", "20261101", "20261102"))
+
+
+def test_404_is_no_data_not_an_error():
+    t = _pv_transport(Response(404, {"content-type": "application/problem+json"}, b'{"type":"not_found"}'))
+    assert client(t).get_json(pageviews_url("en", "A", "20261101", "20261102")) is None
+
+
+def test_429_backs_off_with_retry_after_then_succeeds():
+    slept: list[float] = []
+    t = _pv_transport([Response(429, {"retry-after": "7"}, b""), Response(503, {}, b""), _ok({"items": []})])
+    c = Client(transport=t, contact=CONTACT, sleep=slept.append, pause_s=1.0)
+    assert c.get_json(pageviews_url("en", "A", "20261101", "20261102")) == {"items": []}
+    # pause, Retry-After 7, pause, back-off 10 (5 doubled), pause
+    assert slept == [1.0, 7.0, 1.0, 10.0, 1.0]
+
+
+def test_429_forever_gives_up():
+    t = _pv_transport(Response(429, {}, b""))
+    c = client(t, max_retries=2)
+    with pytest.raises(GaveUp):
+        c.get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    assert c.requests_made == 4  # robots.txt + 3 tries
+
+
+def test_request_cap_holds():
+    t = _pv_transport(_ok({"items": []}))
+    c = client(t, max_requests=3)
+    c.get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    c.get_json(pageviews_url("en", "B", "20261101", "20261102"))
+    with pytest.raises(CapReached):
+        c.get_json(pageviews_url("en", "C", "20261101", "20261102"))
+    assert len(t.calls) == 3
+
+
+def test_fixed_pause_between_requests():
+    slept: list[float] = []
+    t = _pv_transport(_ok({"items": []}))
+    c = Client(transport=t, contact=CONTACT, sleep=slept.append, pause_s=1.5)
+    c.get_json(pageviews_url("en", "A", "20261101", "20261102"))
+    c.get_json(pageviews_url("en", "B", "20261101", "20261102"))
+    assert slept == [1.5, 1.5]  # none before the first request
+
+
+def test_400_is_an_item_error():
+    t = _pv_transport(Response(400, JSON, b"{}"))
+    with pytest.raises(ItemError):
+        client(t).get_json(pageviews_url("en", "A", "20261101", "20261102"))
+
+
+# --- linking ------------------------------------------------------------------------------------------
+
+LAT, LNG = -1.2700, 36.8100
+NEAR = 0.0005  # about 55 m
+FAR = 0.004  # about 445 m
+
+
+def place(id_, name, lat=LAT, lng=LNG, category="food", blocked=False) -> Item:
+    return Item("place", id_, name, lat, lng, category, None, blocked)
+
+
+def art(title, lat=LAT + NEAR, lng=LNG, page_id=1, lang="en", coord_type="landmark") -> Article:
+    return Article(lang, title, lat, lng, page_id, coord_type)
+
+
+def test_links_a_named_and_geotagged_article():
+    r = link([place("p1", "Kifaru Grill")], [art("Kifaru Grill (restaurant)")], NAIROBI)
+    assert [(lk.item_id, lk.title, lk.how) for lk in r.links] == [("p1", "Kifaru Grill (restaurant)", "geo+name")]
+    assert r.coverage()["items_checked"] == 1 and r.coverage()["items_linked"] == 1
+
+
+def test_far_article_is_not_linked():
+    r = link([place("p1", "Kifaru Grill")], [art("Kifaru Grill", lat=LAT + FAR)], NAIROBI)
+    assert not r.links and r.skipped["far"] == 1
+    assert LINK_MAX_M < 445
+
+
+def test_differently_named_article_is_not_linked():
+    r = link([place("p1", "Kifaru Grill")], [art("Mbuni Gardens")], NAIROBI)
+    assert not r.links and not r.skipped
+
+
+def test_doubtful_name_is_skipped_and_counted():
+    r = link([place("p1", "Mbuni Lounge")], [art("Mbuni Gardens Lounge")], NAIROBI)  # name score 0.8
+    assert not r.links and r.skipped["doubtful_name"] == 1
+
+
+@pytest.mark.parametrize("title,ctype,reason", [
+    ("Kifaru Grill (musician)", "landmark", "person"),
+    ("Kifaru Grill (born 1980)", None, "person"),
+    ("Kifaru Grill (restaurant chain)", "landmark", "chain"),
+    ("Kifaru Grill", "adm3rd", "area_or_feature"),
+    ("Kifaru Grill", "city", "area_or_feature"),
+    ("Kifaru Grill Road", "landmark", "road"),
+    ("Kifaru Grill Estate", "landmark", "area"),
+    ("Kifaru Grill, Nairobi", None, "area"),
+    ("Kifaru Grill (disambiguation)", None, "disambiguation"),
+])
+def test_people_areas_roads_and_chains_are_never_linked(title, ctype, reason):
+    a = art(title, coord_type=ctype)
+    assert article_kind(a) == reason
+    r = link([place("p1", "Kifaru Grill")], [a], NAIROBI)
+    assert not r.links
+
+
+def test_a_chain_name_is_never_linked():
+    items = [place("p1", "Kifaru Grill"), place("p2", "Kifaru Grill", lat=LAT + 0.02)]
+    r = link(items, [art("Kifaru Grill")], NAIROBI)
+    assert not r.links and r.skipped["chain"] == 1
+
+
+def test_removed_held_or_opted_out_items_are_never_considered():
+    items = [place("p1", "Kifaru Grill", blocked=True)]
+    r = link(items, [art("Kifaru Grill")], NAIROBI)
+    assert not r.links and r.coverage()["items_checked"] == 0 and r.coverage()["items_excluded"] == 1
+
+
+def test_not_going_out_or_outside_the_box_is_not_considered():
+    items = [place("p1", "Kifaru Grill", category="business"), place("p2", "Kifaru Grill", lat=-3.9, lng=39.6)]
+    r = link(items, [art("Kifaru Grill")], NAIROBI)
+    assert not r.links and r.coverage()["items_excluded"] == 2
+
+
+def test_tiles_only_around_eligible_items_so_blocked_ones_are_never_looked_up():
+    blocked = place("p1", "Kifaru Grill", blocked=True)
+    ok = place("p2", "Mbuni Lounge", lat=-1.40, lng=37.05)
+    from tonightly_ingest.wikiviews_link import eligible
+
+    keep, _ = eligible([blocked, ok], NAIROBI)
+    centres = tiles(((it.lat, it.lng) for it in keep), NAIROBI)
+    assert len(centres) == 1
+    lat, lng = centres[0]
+    assert abs(lat - ok.lat) < 0.03 and abs(lng - ok.lng) < 0.03
+
+
+def test_two_articles_for_one_item_are_skipped():
+    r = link([place("p1", "Kifaru Grill")], [art("Kifaru Grill", page_id=1), art("Kifaru Grill (bar)", page_id=2)],
+             NAIROBI)
+    assert not r.links and r.skipped["two_articles"] == 1
+
+
+def test_one_article_claimed_by_two_items_is_skipped():
+    items = [place("p1", "Kifaru Grill"), place("p2", "Kifaru Grill Bar", lng=LNG + 0.0004)]
+    r = link(items, [art("Kifaru Grill")], NAIROBI)
+    assert not r.links and r.skipped["article_shared"] == 2
+
+
+def test_events_need_an_exact_event_or_series_name():
+    ev = Item("event", "e1", "Mwangaza Music Festival 2026", LAT, LNG, "events", "Mwangaza Music Festival")
+    ok = link([ev], [art("Mwangaza Music Festival", coord_type="event")], NAIROBI)
+    assert [(lk.item_id, lk.how) for lk in ok.links] == [("e1", "geo+exact_name")]
+    near_name = link([ev], [art("Mwangaza Festival", coord_type="event")], NAIROBI)
+    assert not near_name.links
+
+
+def test_one_link_per_language():
+    r = link([place("p1", "Kifaru Grill")],
+             [art("Kifaru Grill", page_id=1, lang="en"), art("Kifaru Grill", page_id=9, lang="sw")], NAIROBI)
+    assert sorted(lk.lang for lk in r.links) == ["en", "sw"]
+
+
+def test_parse_geosearch_keeps_main_namespace_only():
+    data = {"query": {"geosearch": [
+        {"pageid": 5, "ns": 0, "title": "Kifaru Grill", "lat": -1.27, "lon": 36.81, "type": "landmark"},
+        {"pageid": 6, "ns": 2, "title": "User:Someone", "lat": -1.27, "lon": 36.81},
+        {"pageid": "x", "ns": 0, "title": "Broken", "lat": -1.27, "lon": 36.81},
+    ]}}
+    assert parse_geosearch("en", data) == [Article("en", "Kifaru Grill", -1.27, 36.81, 5, "landmark")]
+
+
+def _lk(item="p1", title="Kifaru Grill", page=1, lang="en") -> Link:
+    return Link("place", item, lang, title, page, "geo+name", 10.0, 1.0)
+
+
+def test_reconcile_drops_renamed_and_deleted_articles():
+    old = [_lk(page=1, title="Kifaru Grill"), _lk(item="p2", page=2, title="Mbuni Lounge")]
+    fresh = [_lk(page=1, title="Kifaru Grill (restaurant)")]  # renamed; page 2 gone
+    rec = reconcile(old, fresh, ["en"])
+    assert sorted(rec.drop) == [("place", "p1", 1), ("place", "p2", 2)]
+    assert [lk.title for lk in rec.add] == ["Kifaru Grill (restaurant)"]
+
+
+def test_reconcile_keeps_links_of_a_language_not_searched_in_full():
+    old = [_lk(lang="sw")]
+    rec = reconcile(old, [], ["en"])
+    assert rec.drop == [] and rec.keep == old
+
+
+def test_reconcile_rerun_adds_nothing_twice():
+    old = [_lk()]
+    rec = reconcile(old, [_lk()], ["en"])
+    assert rec.add == [] and rec.drop == [] and rec.keep == old
+
+
+def test_article_url_round_trip():
+    assert parse_article_url("https://en.wikipedia.org/wiki/Kifaru_Grill_(restaurant)") == (
+        "en", "Kifaru Grill (restaurant)")
+    assert parse_article_url("https://sw.m.wikipedia.org/wiki/Kifaru") == ("sw", "Kifaru")
+    with pytest.raises(ValueError):
+        parse_article_url("https://example.org/wiki/Kifaru")
+
+
+# --- views: windows and rows --------------------------------------------------------------------------
+
+def test_first_window_backfills_thirty_days_then_only_new_days():
+    last = date(2026, 12, 7)
+    w = window(None, last)
+    assert (w.end - w.start).days == BACKFILL_DAYS - 1
+    assert window(date(2026, 12, 5), last) == Window(date(2026, 12, 6), last)
+    assert window(last, last) is None
+    assert window(date(2026, 1, 1), last).start == w.start  # never more than the backfill
+
+
+def _item(day, views, agent="user", article="Kifaru_Grill"):
+    return {"project": "en.wikipedia", "article": article, "granularity": "daily", "timestamp": f"{day}00",
+            "access": "all-access", "agent": agent, "views": views}
+
+
+def test_rows_carry_source_article_url_and_time_and_skip_bots():
+    w = Window(date(2026, 12, 1), date(2026, 12, 3))
+    url = pageviews_url("en", "Kifaru Grill", w.start_s, w.end_s)
+    t = datetime(2026, 12, 8, 1, 0, tzinfo=UTC)
+    data = {"items": [_item("20261201", 12), _item("20261202", 900, agent="spider"),
+                      _item("20261202", 7, agent="automated"), _item("20261203", 4), _item("20261203", 5),
+                      _item("20261130", 3), _item("20261202", 1, article="Other")]}
+    rows, dropped = shape(data, link_id="L1", lang="en", title="Kifaru Grill", w=w, api_url=url,
+                          source_id="S1", fetched_at=t)
+    assert [(r.day.day, r.views) for r in rows] == [(1, 12), (3, 5)]  # one row per day; the last count wins
+    assert dropped == 4
+    assert all(r.link_id == "L1" and r.source_id == "S1" and r.api_url == url and r.fetched_at == t for r in rows)
+
+
+def test_404_gives_no_rows():
+    w = Window(date(2026, 12, 1), date(2026, 12, 3))
+    assert shape(None, link_id="L", lang="en", title="X", w=w, api_url="u", source_id="s",
+                 fetched_at=datetime.now(UTC)) == ([], 0)
+
+
+# --- the job: switch, contact, writes -----------------------------------------------------------------
+
+class FakeStore:
+    def __init__(self, paused=True, opted_out=False, exists=True, domain_out=False):
+        self.src = wv.SourceState("S1", paused, opted_out) if exists else None
+        self.domain_out = domain_out
+        self.writes: list[str] = []
+        self.stored: list[wv.StoredLink] = []
+        self.views: dict[tuple[str, date], int] = {}
+        self.items_list: list[Item] = []
+
+    def ensure_source(self):
+        if self.src is None:
+            self.src = wv.SourceState("S1", True, False)
+            self.writes.append("source_created_paused")
+        return self.src
+
+    def get_source(self):
+        return self.src
+
+    def domain_opted_out(self):
+        return self.domain_out
+
+    def items(self, bbox):
+        return list(self.items_list)
+
+    def links(self):
+        return list(self.stored)
+
+    def apply_links(self, add, drop, src, fetched_at):
+        assert not (src.paused or src.opted_out)
+        self.writes.append("links")
+        for lk in add:
+            self.stored.append(wv.StoredLink(f"L{len(self.stored) + 1}", lk, None))
+        return {"links_added": len(add), "links_dropped": len(drop)}
+
+    def refresh_blocked(self):
+        self.writes.append("refresh_blocked")
+        return 0
+
+    def links_due(self, src, limit):
+        due = [s for s in self.stored if not s.blocked]
+        return due[:limit] if limit else due
+
+    def write_views(self, link_id, rows, through, fetched_at):
+        self.writes.append("views")
+        for r in rows:
+            self.views[(link_id, r.day)] = r.views
+        self.stored = [wv.StoredLink(s.id, s.link, through if s.id == link_id else s.checked_through, s.blocked)
+                       for s in self.stored]
+        return len(rows)
+
+    def takedown(self, kind, item_id, lang, title, request_id):
+        self.writes.append(f"takedown:{kind}")
+        return {}
+
+    def start_run(self, command, area, dry_run):
+        self.writes.append(f"run:{command}")
+        return 1
+
+    def finish_run(self, run_id, state, counts, note=None):
+        self.last_state, self.last_counts, self.last_note = state, counts, note
+
+    def status(self):
+        return {}
+
+
+def failing_factory(contact):
+    return Client(transport=no_network, contact=contact, sleep=lambda s: None)
+
+
+@pytest.mark.parametrize("cmd", ["link", "run"])
+def test_no_contact_means_no_request_and_no_write(cmd, capsys):
+    store = FakeStore(paused=False)
+    code = wv.main([cmd, "--area", "nairobi"], store=store, env={}, make_client=failing_factory)
+    assert code == 0 and store.writes == []
+    assert "D11" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cmd", ["link", "run"])
+@pytest.mark.parametrize("paused,opted_out", [(True, False), (False, True)])
+def test_paused_or_opted_out_means_no_request_and_no_write(cmd, paused, opted_out, capsys):
+    store = FakeStore(paused=paused, opted_out=opted_out)
+    store.stored = [wv.StoredLink("L1", _lk(), None)]
+    code = wv.main([cmd, "--area", "nairobi"], store=store, env=ENV, make_client=failing_factory)
+    assert code == 0 and store.writes == []
+    assert "Nothing was fetched or written" in capsys.readouterr().out
+
+
+def test_first_use_creates_the_source_paused_and_stops():
+    store = FakeStore(exists=False)
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=failing_factory)
+    assert out.code == 0 and store.writes == ["source_created_paused"] and store.src.paused
+
+
+def test_domain_opt_out_means_no_request():
+    store = FakeStore(paused=False, domain_out=True)
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=failing_factory)
+    assert out.code == 0 and store.writes == []
+
+
+def test_dry_run_makes_no_request_and_no_write():
+    store = FakeStore(paused=True)
+    store.stored = [wv.StoredLink("L1", _lk(), None)]
+    out = wv.cmd_run(store, "nairobi", {}, dry_run=True, make_client=failing_factory,
+                     now=datetime(2026, 12, 8, tzinfo=UTC))
+    assert store.writes == [] and "per-article/en.wikipedia.org/all-access/user/Kifaru_Grill/daily/" in out.message
+
+
+def test_link_stops_on_robots_and_writes_no_link_it_did_not_see():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    store.stored = [wv.StoredLink("L1", _lk(lang="en"), None)]
+    t = FakeTransport({"https://en.wikipedia.org/robots.txt": Response(200, {}, WIKI_ROBOTS)})
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    assert out.code == 3 and store.last_state == "stopped" and "robots.txt" in store.last_note
+    assert [u for u, _ in t.calls] == ["https://en.wikipedia.org/robots.txt"]
+    assert store.last_counts["links_dropped"] == 0  # nothing searched in full, so nothing dropped
+
+
+def test_link_adds_links_when_allowed():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill"), place("p2", "Gone Place", blocked=True, lng=LNG + 0.01)]
+    geo = {"query": {"geosearch": [{"pageid": 5, "ns": 0, "title": "Kifaru Grill", "lat": LAT, "lon": LNG,
+                                    "type": "landmark"}]}}
+    t = FakeTransport({"https://en.wikipedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                       "https://sw.wikipedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                       "https://en.wikipedia.org/w/api.php": _ok(geo),
+                       "https://sw.wikipedia.org/w/api.php": _ok({"query": {"geosearch": []}})})
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    assert out.code == 0 and store.last_state == "finished"
+    assert [(s.link.item_id, s.link.title) for s in store.stored] == [("p1", "Kifaru Grill")]
+    assert store.last_counts["items_checked"] == 1 and store.last_counts["items_linked"] == 1
+    assert "1 items checked, 1 linked" in out.message
+
+
+def test_run_fetches_views_and_a_rerun_adds_nothing_twice():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), None)]
+    now = datetime(2026, 12, 8, 2, 0, tzinfo=UTC)
+    data = {"items": [_item("20261205", 10), _item("20261206", 11), _item("20261207", 12, agent="spider")]}
+    t = _pv_transport(_ok(data))
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=now)
+    assert out.code == 0 and store.last_counts["rows"] == 2
+    assert store.views == {("L1", date(2026, 12, 5)): 10, ("L1", date(2026, 12, 6)): 11}
+    first_calls = len(t.calls)
+    out2 = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=now)
+    assert out2.code == 0 and store.last_counts["up_to_date"] == 1
+    assert len(store.views) == 2 and len(t.calls) == first_calls  # nothing asked, nothing added
+
+
+def test_run_stops_on_403_and_keeps_what_it_wrote():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), None), wv.StoredLink("L2", _lk(item="p2", page=2, title="B"), None)]
+    t = _pv_transport([_ok({"items": [_item("20261205", 3)]}), Response(403, JSON, b"{}")])
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=datetime(2026, 12, 8, tzinfo=UTC))
+    assert out.code == 3 and store.last_state == "stopped"
+    assert store.views == {("L1", date(2026, 12, 5)): 3}
+
+
+def test_run_limit_and_cap_end_quietly():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink(f"L{i}", _lk(item=f"p{i}", page=i, title=f"T{i}"), None) for i in range(1, 6)]
+    t = _pv_transport(_ok({"items": []}))
+    out = wv.cmd_run(store, "nairobi", ENV, limit=2, make_client=lambda c: client(t),
+                     now=datetime(2026, 12, 8, tzinfo=UTC))
+    assert out.code == 0 and store.last_counts["links_due"] == 2
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t, max_requests=3),
+                     now=datetime(2026, 12, 8, tzinfo=UTC))
+    assert out.code == 0 and "cap" in (store.last_note or "")
+
+
+def test_takedown_needs_exactly_one_target():
+    store = FakeStore()
+    with pytest.raises(SystemExit):
+        wv.cmd_takedown(store)
+    out = wv.cmd_takedown(store, article="https://en.wikipedia.org/wiki/Kifaru_Grill", request="r1")
+    assert out.code == 0 and store.writes == ["takedown:article"]
+    wv.cmd_takedown(store, place="00000000-0000-0000-0000-000000000001")
+    assert store.writes[-1] == "takedown:place"

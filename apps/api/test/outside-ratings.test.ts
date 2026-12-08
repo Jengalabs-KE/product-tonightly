@@ -85,8 +85,8 @@ describe("parseOutside drops malformed items", () => {
   });
 
   it("drops extra fields: line, spread and anything else", () => {
-    const o = parseOutside([item({ reviewerName: "Somebody", photoUrl: "https://example.com/p.jpg" })]) as Record<string, unknown>;
-    expect(Object.keys(o).sort()).toEqual(["checkedOn", "count", "excerpts", "label", "moreUrl", "rating", "source", "via"]);
+    const o = parseOutside([item({ reviewerName: "Somebody", photoUrl: "https://example.com/p.jpg" })]);
+    expect(Object.keys(o!).sort()).toEqual(["checkedOn", "count", "excerpts", "label", "moreUrl", "rating", "source", "via"]);
   });
 });
 

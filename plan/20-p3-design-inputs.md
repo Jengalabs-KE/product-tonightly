@@ -15,8 +15,8 @@ Everything the P3 design session needs, in one place, so it can start designing 
 | Phone first | Design at 393 and 320 wide. Web follows the phone | `plan/19` P3; `docs/design/fix-2026-12-04/pdes03/README.md` |
 | Light and dark | Every screen in both. Dark is grey, never black | `brand/v2/BRAND-V2.md`, `brand/v2/tokens.json` (`theme.light`, `theme.dark`) |
 | Going-out places only | No offices or everyday places in any list, row, search or pitch. Everyday places only behind a filter | F2 in `plan/17`; T21 category list |
-| No real people's data | Made-up names, faces, phone numbers and plans only, in the prototype and in demo plans | `CLAUDE.md` rule 2 |
-| Nothing paid | No paid fonts, photo packs, map tiles or services. Stand-in photos are labelled | `CLAUDE.md` rule 3; `plan/19` "Rules for the week" |
+| No real people's data | Made-up names, faces, phone numbers and plans only, in the prototype and in demo plans | repo rule 2 |
+| Nothing paid | No paid fonts, photo packs, map tiles or services. Stand-in photos are labelled | repo rule 3; `plan/19` "Rules for the week" |
 | Name is Plansy | Never "tonightly" on any screen. Tabs: Today, Explore, Plans, Crews, You | F1; `brand/v2/BRAND-V2.md` |
 | Mobile-data budget (T50) | First screen under 300 KB; photos lazy-loaded and under 40 KB each; a low-data switch; works on a cheap Android phone | T50 in `plan/17` |
 | Real counts only | Trending and buzz show only real activity. An empty list is a correct state, not a bug | `packages/ranking/src/trending.ts` header; `docs/product/21-trending-and-good-for.md` |

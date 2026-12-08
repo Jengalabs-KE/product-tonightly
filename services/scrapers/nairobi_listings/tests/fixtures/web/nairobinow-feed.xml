@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up feed for tests. The author and post texts are invented. -->
+<rss version="2.0" xmlns:ev="http://purl.org/rss/1.0/modules/event/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <title>Nairobi Now (fixture)</title>
+  <link>https://nairobinow.wordpress.com</link>
+  <item>
+    <title>Open Mic Poetry Evening</title>
+    <link>https://nairobinow.wordpress.com/2026/12/09/open-mic-poetry-evening/</link>
+    <guid>https://nairobinow.wordpress.com/?p=1001</guid>
+    <dc:creator>Baraka Fakename</dc:creator>
+    <ev:startdate>2027-01-20T19:00:00+03:00</ev:startdate>
+    <ev:location>Kileleshwa Book Cafe, Othaya Road, Kileleshwa</ev:location>
+    <description>QUOKKAMARKER Entry KES 300. Text the host on 0712 000 111.</description>
+  </item>
+  <item>
+    <title>Our favourite rooftop spots this month</title>
+    <link>https://nairobinow.wordpress.com/2026/12/08/rooftop-spots/</link>
+    <guid>https://nairobinow.wordpress.com/?p=1002</guid>
+    <dc:creator>Baraka Fakename</dc:creator>
+    <description>A made-up round-up with no event date.</description>
+  </item>
+</channel>
+</rss>

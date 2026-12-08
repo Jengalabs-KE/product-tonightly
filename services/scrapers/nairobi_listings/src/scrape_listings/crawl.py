@@ -25,6 +25,9 @@ from crawlee.storage_clients import MemoryStorageClient
 class RefusingHttpClient(HttpClient):
     """Crawlee's HTTP client slot, filled with one that never sends anything."""
 
+    def __init__(self) -> None:
+        super().__init__(persist_cookies_per_session=False)
+
     async def crawl(self, *args, **kwargs):
         raise RuntimeError("Crawlee may not fetch: every request goes through discovery's PoliteFetcher")
 
@@ -110,14 +113,25 @@ def crawl(start_urls: list[str], handle: PageHandler, *, max_requests: int, hand
         if is_stopped():
             crawler.stop("site stopped")
             return
-        more = await asyncio.to_thread(handle, context.request.url)
+        # Called on the loop's own thread: the store (SQLite) may only be used from the thread that opened it, and
+        # with one request at a time there is nothing else for the loop to do while the polite gap is waited.
+        more = handle(context.request.url)
         if is_stopped():
             crawler.stop("site stopped")
             return
         if more:
             await context.add_requests([Request.from_url(u) for u in more])
 
-    _run(crawler.run([Request.from_url(u) for u in start_urls]))
+    async def _go() -> None:
+        # Crawlee's memory storage keeps the default request queue for the whole process: drop it before and
+        # after, so a second run in the same process reads its pages again instead of skipping them as seen.
+        await (await crawler.get_request_manager()).drop()
+        try:
+            await crawler.run([Request.from_url(u) for u in start_urls])
+        finally:
+            await (await crawler.get_request_manager()).drop()
+
+    _run(_go())
 
 
 def _run(coro: Awaitable) -> None:

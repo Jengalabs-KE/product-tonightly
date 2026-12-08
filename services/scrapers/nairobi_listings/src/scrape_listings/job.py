@@ -8,7 +8,7 @@ the others.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -82,6 +82,7 @@ def run_job(
     stopped: set[str] | None = None,
     city: CityConfig | None = None,
     sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
     data_dir: Path | None = None,
     human_only: set[str] | None = None,
     known_venues: list[Any] | None = None,
@@ -91,7 +92,7 @@ def run_job(
     stopped = set(stopped or ())
     store.load_optouts_into(optout)
     purged = store.purged_sources()
-    cooldowns = store.host_blocks(now)
+    cooldowns = store.host_blocks(datetime.now(timezone.utc))  # a host's rest runs on the wall clock, as in fetch.py
     chosen = [s for s in sites if only in (None, "all", s.name, s.source_id)]
     results: dict[str, SiteResult] = {}
     fetchers: dict[str, SiteFetcher] = {}
@@ -105,6 +106,8 @@ def run_job(
                                cooldowns=dict(cooldowns), on_block=None if dry_run else store.block_host)
         if sleep is not None:
             polite.sleep = sleep
+        if clock is not None:
+            polite.clock = clock
         fetchers[site.source_id] = SiteFetcher(site, polite)
         passing.append(site)
 
@@ -114,7 +117,7 @@ def run_job(
 
     def before_source(src: SourceConfig) -> bool:
         site = next(s for s in passing if s.source_id == src.id)
-        why = network_gate(site, fetchers[src.id], now)
+        why = network_gate(site, fetchers[src.id], datetime.now(timezone.utc))
         results[src.id].reasons = why
         return not why
 

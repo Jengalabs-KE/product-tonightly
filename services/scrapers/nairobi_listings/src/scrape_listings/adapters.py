@@ -72,8 +72,17 @@ class _ListingMixin:
                 resp_holder: dict[str, Response] = {}
 
                 def keep(resp: Response) -> list[RawItem]:
+                    # Strip to facts here, before discovery's page memory keeps the parsed records. An organiser
+                    # opt-out is checked first, while the organiser is still known; the other opt-outs run in
+                    # collect() as for every adapter.
                     resp_holder["r"] = resp
-                    return parse(url, resp)
+                    out = []
+                    for raw in parse(url, resp):
+                        if self.ctx.optout.organiser_blocked(raw.fields.get("organiser")):  # type: ignore[attr-defined]
+                            self.dropped.append((raw.fields.get("title") or url, "opted-out organiser"))
+                            continue
+                        out.append(facts_only(raw))
+                    return out
 
                 items.extend(self.read(url, keep))  # type: ignore[attr-defined]
             except SiteStopped as e:
@@ -95,9 +104,13 @@ class _ListingMixin:
               is_stopped=lambda: bool(fetcher.stopped))
         return items
 
+    dropped: list[tuple[str, str]]
+
     def collect(self) -> CollectResult:
-        res = super().collect()  # type: ignore[misc]  (opt-outs applied on the full record)
-        res.items = [facts_only(r) for r in res.items]
+        self.dropped = []
+        res = super().collect()  # type: ignore[misc]  (the usual opt-out check)
+        res.items = [facts_only(r) for r in res.items]  # already stripped; kept as a second guard
+        res.dropped.extend(self.dropped)
         return res
 
 

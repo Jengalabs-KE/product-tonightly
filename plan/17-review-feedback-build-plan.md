@@ -1,8 +1,51 @@
 # 17. Review feedback: answers and build plan (8 Dec 2026)
 
-Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 22 points (F1 to F22). Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
+Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 22 points (F1 to F22). We added 20 of our own (T1 to T20) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
 
 The order: fix what is broken first, get the data in, design the new screens in one session with research, then build what Nilay approves. Everything stays free (decision 40); anything paid is named and waits for Nilay.
+
+## Sprint goal and how we know it is met
+
+Goal (Nilay, 8 Dec): by the end of this sprint Plansy is complete for full use. The data is correct, suggestions are relevant, sign-in and security work, the scrapers and pipeline run on their own, every page is restructured and much better, and the group flow works for both quick and complex nights.
+
+The sprint is done when every check below passes on staging, on a phone, in light and dark:
+
+| Area | Done when |
+| --- | --- |
+| Data | 9 in 10 of a 100-place Nairobi sample checked by hand are open, in the right spot, the right category, with hours; no offices in going-out lists; events for the next 14 days listed |
+| Pipeline | Places, events and trends refresh on a schedule on the server without anyone starting them; a failed run alerts and retries; a takedown is honoured within 24 hours |
+| Suggestions | On a fixed set of 50 real Nairobi asks, at least 4 in 5 answers are good picks (scored by hand); Today, Explore, Pitch a spot and Tilly use the same engine |
+| Sign-in and security | Sign-up, sign-in, sign-out, no-account mode and account deletion all work; consent asked for contacts and location; guest links cannot be guessed or abused; a security review finds no blocker |
+| Group flow | A made-up group of 1, 3 and 12 people each gets from "start a plan" to "It's on" with a booking, by Simply decide and by the full vote, guests included, with no dead ends |
+| Pages | Every page has been redesigned to prototype v3, with empty, loading and error states |
+| Complete | One end-to-end test runs the whole journey; nothing on the review checklist is marked Broken |
+
+## Working back from the goal: our own list (T1 to T20)
+
+These are gaps we found by working back from the goal. They are not in Nilay's feedback, but the goal cannot be met without them. Each has a phase in the build plan below.
+
+| # | Gap | What we will do | Phase |
+| --- | --- | --- | --- |
+| T1 | The same place appears once per source | Merge places across Overture, OpenStreetMap, Foursquare and our scraper into one record, keeping each source's credit | 2 |
+| T2 | Most places have no photo | Free photos only: venue websites' own images (credited, removed on request), venue claims, Takes photos; art stands in otherwise | 2 |
+| T3 | No one checks data quality | A data-quality page in admin: coverage of hours, phones, photos and categories by area; the 100-place hand check | 2 |
+| T4 | Data goes stale | Scheduled refresh jobs on the server (places weekly, events daily, trends hourly), with retries and an alert on failure | 2 |
+| T5 | Takedowns are not tested end to end | A takedown drill: request in admin, removed from every source and cache within 24 hours | 2 |
+| T6 | Every screen ranks places its own way | One suggestion engine used by Today, Explore, Pitch a spot and Tilly: distance, open now, tastes, trending, friends, budget | 3, then 4 |
+| T7 | New users have no tastes yet | A short taste pick at sign-up (vibes, food, budget, areas); skippable; improves with every save and vote | 3, then 4 |
+| T8 | We cannot tell if suggestions are good | A fixed set of 50 real Nairobi asks with hand scores, re-run after every change to the engine or Tilly | 3 |
+| T9 | Sign-in has no security review | Session expiry, sign-out everywhere, rate limits on sign-in and guest routes, guest-link secret set on both sites, a full security review | 4 |
+| T10 | Privacy rights are not all in the app | Account deletion, download my data, consent for contacts and location, all in Me | 4 |
+| T11 | Real sign-in codes cost money | The SMS code stays dummy on staging; before launch a paid SMS service is needed (Nilay decides; priced first) | 5 |
+| T12 | People miss what is happening in their plans | Free web and phone notifications: invited, your turn to vote, it's decided, booking confirmed, tonight's reminder | 4 |
+| T13 | Votes and pins lag | Live updates for vote totals and plan changes, with a fallback that refreshes | 4 |
+| T14 | Screens break when there is nothing to show | Empty, loading and error states on every page, written in Plansy's voice | 4 |
+| T15 | Slow on Kenyan mobile data | Page weight budget and a low-data mode check on a throttled 3G profile | 4 |
+| T16 | No one sees crashes | Free error reporting on web, phone and API | 4 |
+| T17 | The test link changes when the server restarts | A test link that stays the same (a free option first; a domain costs money, Nilay decides) | 1 |
+| T18 | No test runs the whole journey | One end-to-end test from sign-up to It's on to square up, guests included, run before each staging deploy | 4 |
+| T19 | Venue owners cannot see or answer bookings | Venue side: see requests from the booking agent, confirm or decline, update hours and photos | 3, then 4 |
+| T20 | No way to know if people use it | Free, privacy-respecting usage counts (plans started, decided, booked), no personal data | 4 |
 
 ## Every point, answered
 
@@ -53,6 +96,8 @@ Small, separate fixes. Each on its own branch, tested on what it touches, merged
 | 5 | F19 plan stuck alone, F17 undo | Opus |
 | 6 | F15 View-as switch and demo plans (made-up people only) | Opus |
 
+Also T17, a test link that stays the same.
+
 Done means: Nilay can open a shared plan as a guest, sees only going-out places, every collection opens, and the name is Plansy everywhere.
 
 ### Phase 2: free data (about 3 days, after Nilay approves the source plan)
@@ -65,11 +110,15 @@ Done means: Nilay can open a shared plan as a guest, sees only going-out places,
 | 4 | In-app trend signals and one trending score per place | Opus |
 | 5 | Instagram hashtag trends, once Meta verification is done (decision 6) | Opus |
 
+Also T1 to T5: one record per place, free photos, a data-quality page, scheduled refresh with alerts, a takedown drill.
+
 Done means: Nairobi going-out places with hours, phones and photos where free sources have them; events listed; a trending score that moves.
 
 ### Phase 3: one design session with research (about 2 days)
 
 Opus, with research on top feed, map, group-decision and swipe apps, and Respia's 2020 designs. Fable for the decision rules (F21) and the booking agent (F14), per repo rule 4.
+
+Also T6 to T8 and T19: one suggestion engine, a taste pick at sign-up, the 50-ask test set, the venue side of bookings.
 
 Output: prototype v3 (phone, light and dark) covering Today (F7), Explore (F10), the plan page (F12, F13, F16, F18, F20), the decision logic with its simulation report (F21), Tilly and the booking status screen (F9, F14), sign-up (F4), the new art direction (F6) and Takes (F22). Nilay approves before any build.
 
@@ -83,6 +132,7 @@ Order, so each step has what it needs:
 4. Plan flow: groups, join and pitch, list or swipe, Simply decide, new decision logic, organiser confirm (F12, F13, F16, F18, F20, F21).
 5. Tilly and the booking agent on demo venues (F9, F14).
 6. Takes and the areas from our own review (F22).
+7. Our own list: the suggestion engine and taste pick (T6, T7), security and privacy (T9, T10), notifications and live updates (T12, T13), empty and error states (T14), speed on mobile data (T15), error reporting (T16), the end-to-end test (T18), the venue side (T19), usage counts (T20).
 
 Each step: tests on what it touches, Opus review until clean (cap three), screenshots at phone size in light and dark, merged and redeployed.
 
@@ -91,6 +141,8 @@ Each step: tests on what it touches, Opus review until clean (cap three), screen
 - Real WhatsApp booking messages: WhatsApp Business, after Meta verification.
 - Real booking phone calls: a paid call service, priced before Nilay decides.
 - Android test build (checklist decision 5).
+- Real SMS sign-in codes before launch (T11), priced first.
+- A fixed domain for the test link, if no free option works (T17).
 
 ## What Nilay needs to decide
 

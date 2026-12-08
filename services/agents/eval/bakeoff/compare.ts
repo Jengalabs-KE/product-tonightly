@@ -40,6 +40,8 @@ export interface HostResult {
   waitedMs?: number;
   wallMs?: number;
   ranAt?: string;
+  /** How many venue replies the run used. A saved result is carried over only when this equals today's set size. */
+  replySet?: number;
   /** True when this result was read from an earlier run's saved file, not run now. */
   carriedOver?: boolean;
   report?: BakeoffReport;
@@ -140,6 +142,7 @@ export async function runHost(plan: HostPlan, deps: RunDeps = {}): Promise<HostR
     waitedMs: pacer.stats.waitedMs,
     wallMs: clock.now() - started,
     ranAt: report?.ranAt ?? new Date().toISOString(),
+    replySet: VENUE_REPLY_SET.length,
     report,
   };
   return redactKeys(result, keys);
@@ -313,8 +316,16 @@ export function saveHostResults(reportsDir: string, results: HostResult[]): void
   }
 }
 
-/** For hosts not selected this time, takes their last saved result so the report still lists them. */
-export function carryOver(reportsDir: string, results: HostResult[]): HostResult[] {
+/**
+ * For hosts not selected this time, takes their last saved result so the report still lists them.
+ * A saved result is counted (and may reach the `TILLY_BOOKING_HOSTS=` line) only when it still holds today:
+ * - its model equals today's model for that host (`currentModels`; unset counts as not matching);
+ * - its saved report is there, and `bookingVerdict` run again on it says yes (the saved flag is not trusted);
+ * - its reply set has the same size as today's `VENUE_REPLY_SET`.
+ * Otherwise the host is listed as "earlier run, not counted" and left off the line.
+ * Known limit: the age of a saved result is not checked.
+ */
+export function carryOver(reportsDir: string, results: HostResult[], currentModels: Partial<Record<HostId, string | undefined>> = {}): HostResult[] {
   return results.map((r) => {
     if (r.status !== 'not_run' || !/not selected/.test(r.reason ?? '')) return r;
     const file = join(hostsDir(reportsDir), `${r.host}.json`);
@@ -322,7 +333,18 @@ export function carryOver(reportsDir: string, results: HostResult[]): HostResult
     try {
       const saved = JSON.parse(readFileSync(file, 'utf8')) as HostResult;
       if (saved.host !== r.host || !saved.status) return r;
-      return { ...saved, carriedOver: true };
+      const refuse = (why: string): HostResult => {
+        const text = `earlier run, not counted: ${why}`;
+        return { ...saved, carriedOver: true, bookingsAllowed: false, bookingsReason: text, reason: text };
+      };
+      const now = currentModels[r.host]?.trim();
+      if (!now) return refuse('no model is set for this host now, so the saved result cannot be matched to it');
+      if (saved.model !== now) return refuse('the saved result is for a different model than the one set now');
+      if (saved.replySet !== VENUE_REPLY_SET.length) return refuse(`the saved reply set size (${saved.replySet ?? 'not saved'}) is not today's (${VENUE_REPLY_SET.length})`);
+      if (!saved.report) return refuse('there is no saved report to check the booking rules on');
+      const verdict = bookingVerdict(saved.report);
+      if (!verdict.allowed) return refuse(`the saved report no longer passes the booking rules (${verdict.reason})`);
+      return { ...saved, carriedOver: true, bookingsAllowed: saved.status !== 'incomplete', bookingsReason: verdict.reason };
     } catch {
       return r;
     }

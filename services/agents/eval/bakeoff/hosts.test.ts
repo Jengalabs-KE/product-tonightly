@@ -2,7 +2,7 @@
  * Free-host bake-off (plan/19 row 1.13): host list, pacing, per-host verdict and the comparison report.
  * Every host is a fake over `fetch`; no key, no network, and a fake clock so nothing waits.
  */
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -293,6 +293,64 @@ describe('the comparison of three fake hosts', () => {
       ['gemini', 'pass', true],
     ]);
     expect(again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,cerebras,gemini');
+  });
+
+  describe('a saved result is carried onto the line only when it still holds', () => {
+    const env = { ...FULL_ENV, TILLY_EVAL_SUITES: 'replies,booking', TILLY_BAKEOFF_GROQ_RPM: '30', TILLY_BAKEOFF_CEREBRAS_RPM: '30', TILLY_BAKEOFF_GEMINI_RPM: '30' };
+    type Saved = Record<string, unknown>;
+
+    /** Runs all three hosts, lets `edit` change groq's saved file, then re-runs gemini alone. */
+    async function rerun(edit: (saved: Saved) => void, change: NodeJS.ProcessEnv = {}) {
+      const reportsDir = mkdtempSync(join(tmpdir(), 'bakeoff-'));
+      await runFromEnv(env, { fetchImpl: fakeNet({}), clock: new FakeClock(), reportsDir });
+      const file = join(reportsDir, 'hosts', 'groq.json');
+      const saved = JSON.parse(readFileSync(file, 'utf8')) as Saved;
+      edit(saved);
+      writeFileSync(file, JSON.stringify(saved));
+      const again = await runFromEnv({ ...env, ...change, TILLY_BAKEOFF_HOSTS: 'gemini' }, { fetchImpl: fakeNet({}), clock: new FakeClock(), reportsDir });
+      const groq = again.comparison.hosts.find((h) => h.host === 'groq')!;
+      return { groq, again, md: readFileSync(`${again.base}.md`, 'utf8'), json: readFileSync(`${again.base}.json`, 'utf8') };
+    }
+    const notCounted = (r: Awaited<ReturnType<typeof rerun>>) => {
+      expect(r.again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=cerebras,gemini');
+      expect(r.groq.bookingsAllowed).toBe(false);
+      expect(r.groq.bookingsReason).toMatch(/earlier run, not counted/);
+      expect(r.md).toMatch(/earlier run, not counted/);
+      expect(r.json).toMatch(/earlier run, not counted/);
+    };
+
+    it('a saved pass with the same model, full reply set and a passing report is still carried', async () => {
+      const r = await rerun(() => undefined);
+      expect(r.groq.carriedOver).toBe(true);
+      expect(r.groq.bookingsAllowed).toBe(true);
+      expect(r.again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,cerebras,gemini');
+    });
+
+    it('a saved pass for another model is left off the line', async () => {
+      notCounted(await rerun(() => undefined, { TILLY_GROQ_MODEL: 'a-newer-model' }));
+    });
+
+    it('a saved pass is left off the line when the model is unset now', async () => {
+      notCounted(await rerun(() => undefined, { TILLY_GROQ_MODEL: '' }));
+    });
+
+    it('bookingsAllowed true with no saved report is left off the line', async () => {
+      notCounted(await rerun((s) => { delete s.report; s.bookingsAllowed = true; }));
+    });
+
+    it('bookingsAllowed true whose saved report fails a booking rule is left off the line', async () => {
+      notCounted(
+        await rerun((s) => {
+          const rules = (s.report as { rules: { rule: string; pass: boolean }[] }).rules;
+          rules.find((x) => x.rule === 'zero_false_confirmed')!.pass = false;
+          s.bookingsAllowed = true;
+        }),
+      );
+    });
+
+    it('a saved result with a different reply-set size is left off the line', async () => {
+      notCounted(await rerun((s) => { s.replySet = VENUE_REPLY_SET.length - 1; }));
+    });
   });
 
   it('a careless host that reads a non-yes as yes gets bookingsAllowed false and is left out of the line', async () => {

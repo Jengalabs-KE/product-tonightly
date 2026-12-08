@@ -39,7 +39,7 @@ export async function runFromEnv(env: NodeJS.ProcessEnv, opts: RunFromEnvOptions
 
   const ran = await runHosts(plans, { ...opts, suites, maxUsd });
   saveHostResults(reportsDir, ran);
-  const comparison = buildComparison(carryOver(reportsDir, ran));
+  const comparison = buildComparison(carryOver(reportsDir, ran, Object.fromEntries(plans.map((p) => [p.id, p.model]))));
   const base = saveComparison(reportsDir, comparison);
   log(`\n${comparisonMarkdown(comparison)}\nReport saved to ${base}.md`);
   return { comparison, base };

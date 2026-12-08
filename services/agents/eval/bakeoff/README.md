@@ -78,7 +78,12 @@ All three, one after another: about 6.5 hours. Start it in the morning on the se
 Each host's result is saved to `eval/reports/hosts/<host>.json` when it finishes. The comparison report
 takes a host that was not selected this time from that file (marked as an earlier run).
 
-- **Re-run one host:** `TILLY_BAKEOFF_HOSTS=cerebras pnpm bakeoff`. The other two stay as they were.
+A saved result is counted, and can reach the `TILLY_BOOKING_HOSTS=` line, only when it still holds today:
+its model equals today's `TILLY_<HOST>_MODEL` (unset does not match), its saved report passes the booking
+rules when checked again, and its reply set is the same size as today's. If not, the host shows as
+"earlier run, not counted" and stays off the line: re-run it. The age of a saved result is not checked.
+
+- **Re-run one host:** `TILLY_BAKEOFF_HOSTS=cerebras pnpm bakeoff`. The other two stay as they were, if they still hold (see above).
 - **A host ended "incomplete" (daily limit):** wait for the limit to reset, then re-run that host the same way.
   A re-run starts that host again from the first case; it does not carry on part way.
   If the day's limit is the problem, run the two suites that decide bookings first, which need about 760 calls:

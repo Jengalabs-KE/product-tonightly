@@ -17,7 +17,8 @@ Everything the P3 design session needs, in one place, so it can start designing 
 | Going-out places only | No offices or everyday places in any list, row, search or pitch. Everyday places only behind a filter | F2 in `plan/17`; T21 category list |
 | No real people's data | Made-up names, faces, phone numbers and plans only, in the prototype and in demo plans | repo rule 2 |
 | Nothing paid | No paid fonts, photo packs, map tiles or services. Stand-in photos are labelled | repo rule 3; `plan/19` "Rules for the week" |
-| Name is Plansy | Never "tonightly" on any screen. Tabs: Today, Explore, Plans, Crews, You | F1; `brand/v2/BRAND-V2.md` |
+| Name is Plansy | Never "tonightly" on any screen. Tab bar: Today, Explore, Plans, Activity, Me (Nilay, 2 Dec; crews stay as a feature, not a tab) | F1; `DECISIONS.md` #41 (on main); `brand/v2/BRAND-V2.md` |
+| Data privacy (#46) | Show venue facts and trend counts only. Never show or store a reviewer's or poster's name, handle or photo of a person, on any card, row or swipe card. Every number carries its source and "checked on" date | `DECISIONS.md` #46 (on main); `plan/19` 2.14 (on main) |
 | Mobile-data budget (T50) | First screen under 300 KB; photos lazy-loaded and under 40 KB each; a low-data switch; works on a cheap Android phone | T50 in `plan/17` |
 | Real counts only | Trending and buzz show only real activity. An empty list is a correct state, not a bug | `packages/ranking/src/trending.ts` header; `docs/product/21-trending-and-good-for.md` |
 | One engine | Today, Explore, Pitch a spot and Tilly rank with one suggestion engine, and every card says why it is shown | T6, T23 |
@@ -49,17 +50,20 @@ Everything the P3 design session needs, in one place, so it can start designing 
 | Block | Status | Where |
 | --- | --- | --- |
 | Trending near you | Exists by city, not by area. Method to change | `GET /trending`, `packages/contracts/src/trending.ts`; T22 rise-against-normal method is planned, P2 2.8; area lists need 5 or more items (`docs/product/21-trending-and-good-for.md` §1) |
-| Trending on social, with numbers | Partial. Shape and routes exist; no screen reads them; Instagram waits for Meta review; TikTok has no free route | `packages/contracts/src/buzz.ts`; `GET /places/:placeId/buzz`; P2 2.8 and plan/18 (missing) |
+| Trending on social, with numbers | Partial. Shape and routes exist; no screen reads them. Planned, not computed today: TikTok Creative Center public trend pages (2.14 c; Kenya listing still to be checked) and Instaloader on Nilay's own Instagram account (2.14 d). Counts only, no posters' names, handles or photos (#46) | `packages/contracts/src/buzz.ts`; `GET /places/:placeId/buzz`; `plan/19` 2.14 and `DECISIONS.md` #46 (on main); P2 2.8 |
 | What's on nearby | Exists (events, right now); event data is thin | feeds `events_tonight`, `right_now`, `nearby` (`packages/contracts/src/discovery.ts`); events from Ticketsasa, Mookh, Quicket planned P2 2.6 |
 | Visited | Data exists, no row or feed | `visits` table (`plan/02-data-model.md` §8); `apps/api/src/modules/seen/`. A feed is missing |
 | Want to go | Data exists, no row or feed | `saves` and `collections` (`plan/02-data-model.md` §8); `apps/api/src/modules/saves/`. A feed is missing |
 | Our picks | Missing (editorial lane) | T29, planned P2; Tilly's picks run on a fixture (`apps/mobile/src/features/tonight/picks/port.ts`) |
 | Friends' activity (Seen) | Exists | feed `friends`; `apps/mobile/src/features/seen/` |
 | Reason line and match score | Partial: feed items carry a `reason` bag, no match score | `FeedItem` in `packages/contracts/src/discovery.ts`; one engine planned P3 3.9 and P3b 3b.2 |
-| Photos | Missing | T2, planned P2 2.4 |
+| Photos, credited (U1) | Missing. Each photo shows a credit line naming its source | T2, planned P2 2.4 and 2.14; `plan/19` U1 (on main) |
+| Ratings with their source (U1) | Missing on cards. Our own Takes ratings exist (`GET /places/:placeId/ratings`, `apps/api/src/modules/takes/contract.ts`); outside ratings planned (2.14 b) | `plan/19` U1 and 2.14 (on main); section 6, gap 12 |
+| Events list (U1) | Partial: feeds exist, events data thin; a "see all events" screen is not designed | feeds `events_tonight`, `right_now`; `apps/mobile/src/features/explore/FeedScreen.tsx`; events planned P2 2.6 and 2.14 a |
+| "Checked on" date (U1) | Exists as a field; not shown on Today cards | `lastVerified`, `lastSeen`, `lastChecked` (`packages/contracts/src/places.ts`) |
 | Area advisory | Missing | T30, planned P2 |
 
-**States.** Empty (new city, no activity: trending says so; editorial lane fills the gap); loading (row skeletons, as on the phone today); error (a row fails alone, "This is the list we had", as on the phone today); guest (no live plan, no visited, no want to go: show what a guest sees instead); offline and low data (stale lists kept, no photos in low-data mode).
+**States.** Empty (new city, no activity: trending says so; editorial lane fills the gap); stale (a source stopped refreshing: keep the list, show its "checked on" date and say it is old; U1, 2.14 freshness check); loading (row skeletons, as on the phone today); error (a row fails alone, "This is the list we had", as on the phone today); guest (no live plan, no visited, no want to go: show what a guest sees instead); offline and low data (stale lists kept, no photos in low-data mode).
 
 **Questions to answer.**
 1. Which rows, in which order, at 11am, 6pm and 11pm, and on a Thursday (T24)?
@@ -98,15 +102,18 @@ Everything the P3 design session needs, in one place, so it can start designing 
 | Map with pins | Exists, basic | `apps/web/app/(consumer)/map/page.tsx`; search with `lat`, `lng`, `radiusKm` |
 | Quick filters | Exists in the query | `openNow`, `maxPriceBand`, `minRating`, `radiusKm`, `tags` in `SearchQuery` |
 | Place facts (hours, phone, address) | Exists; quality planned | `Place` in `packages/contracts/src/places.ts`; OSM hours P1 1.9; merge P2 2.2; check P2 2.11 |
-| Place photos | Missing | T2, P2 2.4 |
-| Reviews | Our Takes exist; outside reviews planned | `apps/api/src/modules/takes/`; P2 2.7 |
+| Place photos, credited (U1) | Missing. A `credits` list (source, licence, attribution) exists on `Place` but no photo field; design the credit line under each photo | T2, P2 2.4 and 2.14; `Place.credits` in `packages/contracts/src/places.ts`; `plan/19` U1 (on main) |
+| Ratings with their source (U1) | Partial. Our Takes ratings exist; outside ratings (Google public pages) planned and conflict with docs 19 and 21 (section 6, gap 12) | `GET /places/:placeId/ratings` (`apps/api/src/modules/takes/contract.ts`); 2.14 b |
+| Menus and prices (U1) | Partial. Phone has a menu tab (`apps/mobile/src/features/place/MenuTab.tsx`) calling a route not in the contracts; web has a menu tab; data only "where a source has it", so most places show none | `plan/19` U1 (on main); 2.14 a |
+| Events list screen (U1) | Partial. Web `apps/web/app/(consumer)/events/page.tsx` exists; phone has feed rows and a see-all page, no dedicated list | `apps/web/app/(consumer)/events/`; `apps/mobile/src/features/explore/FeedScreen.tsx`; P2 2.6, 2.14 a |
+| Reviews | Our Takes exist; outside reviews planned. Show text and counts only, never reviewers' names or photos (#46) | `apps/api/src/modules/takes/`; P2 2.7 |
 | Social buzz on the page | Exists (shape and route), unused | `BuzzField`, `BuzzSheet` in `packages/contracts/src/buzz.ts` |
 | Good for chips | Planned in spec, not built | `docs/product/21-trending-and-good-for.md` §5 and §7 |
 | Booking status (T44) | Missing | P3 3.5, P4.5 |
 | "Checked <date>" | Exists as a field | `lastVerified`, `lastSeen` on `Place`; `lastChecked` on `EventCard` |
 | Collections | Exists, broken | feed `collections`; fix P1 1.4 |
 
-**States.** Empty search ("words not matched" chips exist in `apps/web/app/(consumer)/search/`); no results in an area; map with no pins; loading; error per row; guest (Book with Tilly and Add to plan ask for sign-in or start no-account mode); offline (map tiles fail: show the list); low data (map off by default?).
+**States.** Empty, stale and error apply to every U1 block above (menus, credited photos, ratings, events list, "checked on"): a missing menu or photo shows a finished fallback, a stale block shows its old date, a failed block fails alone with retry. Empty search ("words not matched" chips exist in `apps/web/app/(consumer)/search/`); no results in an area; map with no pins; loading; error per row; guest (Book with Tilly and Add to plan ask for sign-in or start no-account mode); offline (map tiles fail: show the list); low data (map off by default?).
 
 **Questions to answer.**
 1. Is the map a tab, a switch or the top of Explore?
@@ -132,7 +139,7 @@ Everything the P3 design session needs, in one place, so it can start designing 
 - Missing: Join and pitch phase; Simply decide with second best; Not tonight as free text (today it is fixed chips); saved named groups beyond crews.
 - Spec: `docs/product/04-group-decision.md` (Simple mode, shapes, winner rule). It differs from F12, F13, F18 and F20 in several places (section 6, gap 5).
 
-**Data.** Plans, members, slots, pitches, votes, private needs, results: exist (`plan/02-data-model.md`; `packages/contracts/src/plans.ts`). Crews: exist (`apps/api/src/modules/crews/`). Contact matching: missing route. Pitch search: `GET /search`. Social posts on swipe cards: buzz links only (`BuzzSheet.links`); no post images.
+**Data.** Plans, members, slots, pitches, votes, private needs, results: exist (`plan/02-data-model.md`; `packages/contracts/src/plans.ts`). Crews: exist (`apps/api/src/modules/crews/`). Contact matching: missing route. Pitch search: `GET /search`. Social posts on swipe cards: buzz links only (`BuzzSheet.links`); no post images. Under #46, social posts on swipe cards (F18) may show counts and links to the post, never a poster's name, handle or photo of a person.
 
 **States.** Organiser alone (F19, fixed in P1 1.5); nobody has joined yet; half voted; time ended with no votes; tie; second best rejected too; guest; organiser calls off and undoes (F17); offline vote.
 
@@ -238,13 +245,14 @@ Made-up example:
 
 **Computed today and not.** Computed: trending by city and kind; buzz labels hourly from ticket pages, press and forwarded posters, and Plansy saves (`packages/ranking/src/buzzSignals.ts`, `services/warehouse/tonightly_warehouse/buzz_hourly.py`). Not computed: area trending, the T22 rise method, good-for chips, a match score, and any Instagram, Facebook or TikTok count.
 
-**Social sources with no free route (gaps).**
-- Instagram: only through Meta's own API after App Review and business verification (Nilay's item, `plan/19`). Nothing until then.
-- TikTok: no free route for public posts (`docs/product/19-social-buzz.md`, "Sources we use"); left to Nilay's own lane (N5, N11).
+**Social sources: planned this sprint, still not computed today** (`DECISIONS.md` #46 and `plan/19` 2.14, both on main).
+- TikTok: public trend pages from TikTok Creative Center (2.14 c). 2.14 says to check that Kenya is listed; if it is not, the job says so and the row stays empty.
+- Instagram: Instaloader on Nilay's own Instagram account, which he logs in himself on the server (2.14 d). Counts only.
+- Guardrail (#46): store venue facts and trend counts only, never reviewers' or posters' names, handles or photos of people. A source tag, provenance and kill switch per source; a takedown within 24 hours.
 - Facebook: only a venue's own posts after the venue connects.
 - X, Stories, private WhatsApp groups: never used.
 
-So at launch most cards show no buzz, and "trending on social media with the numbers" (F7) will be thin.
+So at launch buzz depends on these jobs landing and on Kenya being listed. If they do not, most cards show no buzz and "trending on social media with the numbers" (F7) stays thin. Design for both.
 
 ## 5. Short inputs for the other P3 rows
 
@@ -254,13 +262,15 @@ So at launch most cards show no buzz, and "trending on social media with the num
 | 3.5 Tilly and booking (F9, F14, F24, T42 to T47; Fable) | The full table "Tilly as a booking assistant" in `plan/17`; booking screen `apps/mobile/src/features/plan/screens/Booking.tsx`; `apps/api/src/modules/bookings/`; spec `docs/product/07-ai-concierge-and-agents.md`. Free AI hosts FA1 to FA5 (`plan/19` P1). T47 deposits: design only |
 | 3.8 Takes (F22, T31, T32) | `apps/api/src/modules/takes/`; `apps/web/app/(consumer)/takes/`; spec `docs/product/06-reviews-and-trust.md`; P0 0.5 own review (not in the repo yet) |
 | 3.9 One engine, venue side (T6, T19, T23) | Feeds and search: `packages/contracts/src/discovery.ts`; ranking per feed `docs/product/05-feeds-and-ranking.md`; Explore reasons `docs/product/20-explore-and-things-to-do.md` §4; venue screens `apps/web/app/(venue)/` (mocked); spec `docs/product/10-venue-side.md` |
+| B2 Free and paid tiers (design in P3: limits and upgrade screen) | Free: plans, the full group flow, Explore, Tilly with a daily limit. Plansy Plus, as examples only and not decided: more Tilly, priority booking, bigger groups, no promoted items. Design: where the Tilly daily limit shows (counter, "x left today"), what happens at the limit, a clear upgrade screen. Done when v3 shows limits and the upgrade screen. Source: `plan/19` B2 (on main). The B1/B2 decision row for Nilay may not exist yet: `docs/business/08-business-model.md` is not on main and `DECISIONS.md` has no tier-limit row, so mark the numbers "to be decided" |
+| B3 Paying for Plus by M-Pesa (design only; Fable) | Design the payment states: choose plan, enter number, waiting for the phone prompt, paid, failed, cancelled, timed out, restore. Nothing live and no money taken until Nilay says yes (`DECISIONS.md` #40 and the payments rule). Money screens never bounce (brand v2 motion). Source: `plan/19` B3 (on main) |
 | 3.10 Test set (T8, T30, T48) | 50 real Nairobi asks (15 in Swahili, Sheng or mixed; one protest-day ask) and 20 booking scripts (book, change, cancel, declined, waitlist). Ten worked asks to start from: `docs/product/20-explore-and-things-to-do.md` "Ten worked Asks" |
 
 ## 6. Gaps and open questions for Nilay
 
 | # | Gap or question | Recommendation |
 | --- | --- | --- |
-| 1 | `plan/18` (free-source plan) is not in the repo, so which sources fill each block is unknown | Design every block for "no data yet" first; P3 starts without it, data blocks marked "planned" |
+| 1 | `plan/18` (free-source plan) is still not in the repo, but #46 and `plan/19` 2.14 name the sources (Crawlee and Crawl4AI, Google Maps public pages, TikTok Creative Center, Instaloader) | Design every block for "no data yet" first; data blocks marked "planned", citing 2.14 |
 | 2 | P0's own review (0.5) and P0 research results are not in the repo; P3's gate is "P0 research" | Start P3 on this file; add P0 findings when they land |
 | 3 | No photos in the card contract; free photos come in P2 2.4 | Design with photo and with art fallback; art must look finished, not "No photo yet" |
 | 4 | F7 asks for social numbers; doc 19 rounds counts down ("40+") and shows nothing below its thresholds | Keep rounded counts (honest, harder to game); show the row only when it has items |
@@ -270,4 +280,5 @@ So at launch most cards show no buzz, and "trending on social media with the num
 | 8 | Streaks and countdowns: decision 43 asks for them, doc 22's never list bans them (`docs/product/22-habit-loop.md`, Questions for Nilay) | Weekly crew streak only, no loss words, as doc 22 recommends; Nilay decides |
 | 9 | `plan/17` marks T27, T31, T36, T39, T41 as spill; `plan/19` says only five things move and places them in P4 late | Treat them as this sprint (`plan/19` is newer); design them lightly |
 | 10 | Visited and want-to-go rows have data but no feed | Add both feeds to the one engine (3.9) |
-| 11 | Instagram and TikTok trends have no free route now | Show Plansy, press, ticket and poster buzz only; label the source on every number |
+| 11 | Instagram and TikTok trend jobs (2.14 c, d) may not land by the build, and TikTok Creative Center may not list Kenya | Design each social row to work with only Plansy, press and ticket buzz; add TikTok and Instagram counts when the jobs run; label the source on every number |
+| 12 | U1 shows ratings. `docs/product/19-social-buzz.md` ("Never used") says Google ratings are never stored or shown; `docs/product/21-trending-and-good-for.md` never reads them for good-for. #46 and 2.14 b plan Google Maps ratings | #46 is newer and wins. Show outside ratings with their source and "checked on" date, never in good-for or trending; Nilay confirms; docs 19 and 21 are updated after |

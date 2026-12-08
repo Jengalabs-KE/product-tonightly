@@ -165,6 +165,8 @@ create or replace view public.admin_quality_area_sources with (security_barrier 
      and private.is_staff(array['curator', 'ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */
    group by q.city_id, q.area_key, ps.source;
 
+revoke all on public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources
+  from public, anon, authenticated;
 grant select on public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources
   to authenticated;
 

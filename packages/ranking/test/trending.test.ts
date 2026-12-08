@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  DEFAULT_WEIGHTS,
+  TRENDING_ROW_LIFT,
   autoPublishAllowed,
   capSignalShare,
   decay,
+  liftOf,
+  splitTrendRows,
+  trendRowOf,
+  type TrendingItem,
+  type TrendingSignal,
   holdJumps,
   jumpHeld,
   keepInGrace,
@@ -403,5 +410,165 @@ describe("jump hold: a ten-times jump waits for a person", () => {
     const it = lists[0]!.items.find((i) => i.id === "jumper")!;
     expect(autoPublishAllowed(it.score, 1, held.has("place:jumper"))).toBe(false);
     expect(autoPublishAllowed(it.score, 1, held.has("place:steady"))).toBe(true);
+  });
+});
+
+describe("ps22: pitch and pick signals", () => {
+  it("weighs a pitch 2 and a pick 3, and words them for the admin", () => {
+    expect(DEFAULT_WEIGHTS.pitch).toBe(2);
+    expect(DEFAULT_WEIGHTS.pick).toBe(3);
+    expect(reasonWords([{ signal: "pick", count: 4 }, { signal: "pitch", count: 3 }])).toBe("4 plan picks, 3 plan pitches");
+    expect(reasonWords([{ signal: "pick", count: 1 }])).toBe("1 plan pick");
+  });
+
+  it("scores pitches and picks with their weights", () => {
+    const item = scoreTrending([obs("p", "save", 3, 0), obs("p", "pitch", 3, 0), obs("p", "pick", 3, 0)], { now: NOW, maxSignalShare: 1 })[0]!.items[0]!;
+    // save 3 x 2 + pitch 3 x 2 + pick 3 x 3.
+    expect(item.score).toBeCloseTo(21, 6);
+    expect(item.reasons).toEqual([{ signal: "pick", count: 3 }, { signal: "pitch", count: 3 }, { signal: "save", count: 3 }]);
+  });
+
+  it("still ignores a signal it does not know", () => {
+    const odd = { ...obs("p", "save", 9, 0), signal: "booking" as TrendingSignal };
+    const lists = scoreTrending([obs("p", "save", 3, 0), obs("p", "take", 2, 0), odd], { now: NOW });
+    expect(lists[0]!.items[0]!.reasons.map((r) => r.signal)).toEqual(["save", "take"]);
+    expect(lists[0]!.items[0]!.total).toBe(5);
+  });
+
+  it("one Plan's pitch, pick and RSVPs alone cannot put an item on the list", () => {
+    const onePlan = [obs("p", "pitch", 1, 1), obs("p", "pick", 1, 1), obs("p", "rsvp", 6, 1)];
+    // Eight counts over three signals, six people: but all three come from a Plan, so one kind.
+    expect(scoreTrending(onePlan, { now: NOW, people: new Map([["place:p", 6]]) })).toEqual([]);
+    // A real second kind (saves by others) lets it in.
+    expect(scoreTrending([...onePlan, obs("p", "save", 2, 1)], { now: NOW })[0]!.items).toHaveLength(1);
+  });
+
+  it("pitch, pick and RSVP share one cap: together they give at most 60% of a score", () => {
+    // Plan part: RSVP 5 x 4 + pick 1 x 3 + pitch 1 x 2 = 25; save 1 x 2 = 2. Cut to 2 x 0.6 / 0.4 = 3.
+    const item = scoreTrending([obs("p", "rsvp", 5, 0), obs("p", "pick", 1, 0), obs("p", "pitch", 1, 0), obs("p", "save", 1, 0)], { now: NOW })[0]!.items[0]!;
+    expect(item.score).toBeCloseTo(5, 6);
+  });
+
+  it("a pitch or pick count under 3 is not in the reasons, but still counts", () => {
+    const item = scoreTrending([obs("p", "save", 4, 0), obs("p", "take", 2, 0), obs("p", "pitch", 2, 0), obs("p", "pick", 2, 0)], { now: NOW })[0]!.items[0]!;
+    expect(item.reasons.map((r) => r.signal)).toEqual(["save", "take"]);
+    expect(item.total).toBe(10);
+    const three = scoreTrending([obs("q", "save", 4, 0), obs("q", "take", 2, 0), obs("q", "pitch", 3, 0), obs("q", "pick", 3, 0)], { now: NOW })[0]!.items[0]!;
+    expect(three.reasons.map((r) => r.signal).sort()).toEqual(["pick", "pitch", "save", "take"]);
+  });
+});
+
+describe("ps22: one score from the rise (lift)", () => {
+  const drinks = (...ids: string[]) => new Map(ids.map((id) => [`place:${id}`, { cityId: NBO, category: "drinks" }]));
+  // Big venue: 28 days of 400 saves and 200 Takes (normal 350 a week), and the same this week.
+  // Small bar: 28 days of 20 saves and 8 Takes (normal 15 a week), and double that this week.
+  const week = [obs("big", "save", 100, 2), obs("big", "take", 50, 2), obs("small", "save", 10, 2), obs("small", "take", 4, 2)];
+  const baseline = new Map<string, Partial<Record<TrendingSignal, number>>>([
+    ["place:big", { save: 400, take: 200 }],
+    ["place:small", { save: 20, take: 8 }],
+  ]);
+
+  it("a big venue at its normal level scores below a small place that doubled", () => {
+    const [list] = scoreTrending(week, { now: NOW, baseline, categories: drinks("big", "small") });
+    expect(list!.items.map((i) => i.id)).toEqual(["small", "big"]);
+    const big = list!.items.find((i) => i.id === "big")!;
+    const small = list!.items.find((i) => i.id === "small")!;
+    expect(big.lift).toBeCloseTo(1, 3);
+    expect(small.lift).toBeCloseTo(35 / 20, 3);
+    expect(big.score).toBe(big.lift);
+    // The decayed sum is kept as the tie-break, and the big venue still has more of it.
+    expect(big.heat!).toBeGreaterThan(small.heat!);
+    // Without baseline data the biggest raw count wins, as before.
+    expect(scoreTrending(week, { now: NOW })[0]!.items.map((i) => i.id)).toEqual(["big", "small"]);
+  });
+
+  it("without baseline inputs the scores and items are unchanged", () => {
+    const plain = scoreTrending(week, { now: NOW });
+    expect(plain[0]!.items.every((i) => i.lift === undefined && i.hasHistory === undefined && i.heat === undefined)).toBe(true);
+    const withBase = scoreTrending(week, { now: NOW, baseline });
+    expect(withBase[0]!.items.map((i) => i.heat).sort()).toEqual(plain[0]!.items.map((i) => i.score).sort());
+  });
+
+  it("an item under the floors never trends, however large its lift", () => {
+    // No history, an empty category: a big lift, but only three counts.
+    expect(scoreTrending([obs("tiny", "save", 2, 0), obs("tiny", "take", 1, 0)], { now: NOW, baseline: new Map() })).toEqual([]);
+    // One kind alone, with a quiet past.
+    expect(scoreTrending([obs("loud", "buzz_mention", 500, 0)], { now: NOW, baseline: new Map([["place:loud", { buzz_mention: 1 }]]) })).toEqual([]);
+    // Too few people.
+    const busy = [obs("few", "save", 30, 0), obs("few", "take", 30, 0)];
+    expect(scoreTrending(busy, { now: NOW, baseline: new Map(), people: new Map([["place:few", 2]]) })).toEqual([]);
+  });
+
+  it("no history, an empty category and a zero baseline give finite scores, never NaN", () => {
+    const items = [obs("new", "save", 5, 0), obs("new", "take", 2, 0), obs("zero", "save", 5, 0), obs("zero", "take", 2, 0)];
+    const base = new Map<string, Partial<Record<TrendingSignal, number>>>([["place:zero", { save: 0, take: 0 }]]);
+    const [list] = scoreTrending(items, { now: NOW, baseline: base, categories: new Map() });
+    for (const it of list!.items) {
+      expect(Number.isFinite(it.score)).toBe(true);
+      expect(Number.isFinite(it.lift!)).toBe(true);
+      expect(it.hasHistory).toBe(false);
+    }
+    // Recent: saves 10 cut to 6 x 1.5 = 9, plus Takes 6, is 15; normal 0: (15 + 5) / 5.
+    expect(list!.items[0]!.lift).toBeCloseTo(20 / 5, 3);
+    expect(liftOf(0, 0)).toBe(1);
+    expect(liftOf(Number.NaN, Number.NaN)).toBe(1);
+    expect(liftOf(10, Number.POSITIVE_INFINITY)).toBe(3);
+    expect(Number.isFinite(liftOf(10, 0, 0))).toBe(true);
+  });
+
+  it("an item with no history is compared with its category's normal level", () => {
+    const items = [...week, obs("opened", "save", 10, 2), obs("opened", "take", 4, 2)];
+    const [list] = scoreTrending(items, { now: NOW, baseline, categories: drinks("big", "small", "opened") });
+    const opened = list!.items.find((i) => i.id === "opened")!;
+    // Category normal: mean of 350 and 15. Recent 30.
+    expect(opened.hasHistory).toBe(false);
+    expect(opened.lift).toBeCloseTo(35 / (182.5 + 5), 3);
+    // In a category of its own it is measured against nothing (normal 0).
+    const alone = scoreTrending(items, { now: NOW, baseline, categories: new Map([...drinks("big", "small"), ["place:opened", { cityId: NBO, category: "food" }]]) });
+    expect(alone[0]!.items.find((i) => i.id === "opened")!.lift).toBeCloseTo(35 / 5, 3);
+  });
+
+  it("events with no history behave as new", () => {
+    const [list] = scoreTrending([obs("gig", "rsvp", 5, 1, "event"), obs("gig", "save", 3, 1, "event")], { now: NOW, baseline: new Map() }, new Map([["gig", onTonight]]));
+    expect(list!.items[0]!.hasHistory).toBe(false);
+    expect(trendRowOf(list!.items[0]!)).toBe("new_rising");
+  });
+
+  it("every score is finite for any counts and baselines", () => {
+    fc.assert(fc.property(
+      fc.array(fc.record({ id: fc.constantFrom("a", "b", "c"), n: fc.integer({ min: -3, max: 50 }), b: fc.integer({ min: -3, max: 500 }) })),
+      (rows) => {
+        const base = new Map(rows.map((r) => [`place:${r.id}`, { save: r.b, take: r.b }]));
+        const lists = scoreTrending(rows.flatMap((r) => [obs(r.id, "save", r.n, 1), obs(r.id, "take", r.n, 1)]), { now: NOW, baseline: base, categories: drinks("a", "b", "c") });
+        return lists.every((l) => l.items.every((it) => Number.isFinite(it.score) && it.score > 0));
+      },
+    ));
+  });
+});
+
+describe("ps22: the three rows (T22)", () => {
+  const item = (id: string, lift: number | undefined, hasHistory: boolean | undefined): TrendingItem => ({
+    kind: "place", id, cityId: NBO, score: lift ?? 1, rank: 1, reasons: [], total: 5, last24h: 0, isNew: false, lift, hasHistory,
+  });
+
+  it("puts each item in exactly one row, with the 1.2 edge in Trending", () => {
+    expect(TRENDING_ROW_LIFT).toBe(1.2);
+    const items = [item("edge", 1.2, true), item("under", 1.199, true), item("up", 3, true), item("new", 0.5, false), item("newup", 4, false), item("old", undefined, undefined)];
+    const rows = splitTrendRows(items);
+    expect(rows.trending.map((i) => i.id)).toEqual(["edge", "up", "old"]);
+    expect(rows.reliable.map((i) => i.id)).toEqual(["under"]);
+    expect(rows.new_rising.map((i) => i.id)).toEqual(["new", "newup"]);
+  });
+
+  it("every scored item lands in one row and only one", () => {
+    const week = [obs("a", "save", 10, 2), obs("a", "take", 4, 2), obs("b", "save", 10, 2), obs("b", "take", 4, 2), obs("c", "save", 10, 2), obs("c", "take", 4, 2)];
+    const baseline = new Map<string, Partial<Record<TrendingSignal, number>>>([["place:a", { save: 400, take: 200 }], ["place:b", { save: 20, take: 8 }]]);
+    const items = scoreTrending(week, { now: NOW, baseline })[0]!.items;
+    const rows = splitTrendRows(items);
+    const ids = [...rows.trending, ...rows.new_rising, ...rows.reliable].map((i) => i.id).sort();
+    expect(ids).toEqual(["a", "b", "c"]);
+    expect(rows.reliable.map((i) => i.id)).toEqual(["a"]);
+    expect(rows.trending.map((i) => i.id)).toEqual(["b"]);
+    expect(rows.new_rising.map((i) => i.id)).toEqual(["c"]);
   });
 });

@@ -60,7 +60,8 @@ describe("create: Simple mode by preset", () => {
     expect(plan.deadline).toBe(plan.loop!.cutoff);
     const timers = await env.admin.sql<{ kind: string; due: Date }[]>`
       select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null order by kind`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    // K1, K2, and the two reminders to people who have not answered (ps34 T34).
+    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm", "plan_nudge", "plan_nudge"]);
     expect(timers.find((t) => t.kind === "plan_deadline")!.due.getTime()).toBe(cutoff);
     expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop?.mode).toBe("simple");
 
@@ -94,8 +95,8 @@ describe("create: Simple mode by preset", () => {
     expect(plan.loop).toMatchObject({ shape: "rsvp", lockReason: "organiser_pick", cutoff: null, lockAt: null });
     expect(plan.loop!.rsvpBy).not.toBeNull();
     const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    // K4, and K13 and K22 for a plan that is decided at share.
-    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    // K4, and K13, K22 and "Still coming?" (ps34 T35, kind reminder) for a plan that is decided at share.
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "reminder", "walkin_offer"]);
     const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
     await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
     const r = await org.client.call("getResult", { params: { planId: plan.id } });
@@ -495,9 +496,10 @@ describe("Let Tilly pick (plg3d)", () => {
     expect(stored!.lockReason).toBe("concierge_pick");
     const chat = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${plan.id} and kind = 'locked'`;
     expect(chat.map((c) => c.body)).toEqual(["Plansy's pick, confirmed by Wanjiru."]);
-    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption).
+    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption),
+    // and "Still coming?" (ps34 T35, kind reminder).
     const timers = await env.admin.sql<{ kind: string; due: Date }[]>`select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "reminder", "walkin_offer"]);
     const table = Date.parse(p.time.start);
     const due = (k: string) => timers.find((t) => t.kind === k)!.due.getTime();
     expect(due("walkin_offer")).toBe(table - 2 * 3600_000); // K13: 2 hours before the table (the table is a day away)

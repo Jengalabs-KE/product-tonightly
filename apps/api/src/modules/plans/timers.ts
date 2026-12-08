@@ -32,8 +32,8 @@ export const LOOP_TIMER_KINDS = [
 ] as const;
 export type LoopTimerKind = (typeof LOOP_TIMER_KINDS)[number];
 
-/** The two timers of the night: K13 and K22. */
-const NIGHT_KINDS = ["walkin_offer", "plan_expire"] as const;
+/** The timers of the night: K13, K22, and "Still coming?" (ps34 T35, kind `reminder`). */
+const NIGHT_KINDS = ["walkin_offer", "plan_expire", "reminder"] as const;
 
 /** Statuses of a decided plan that is still going (T17's `from`). */
 const LIVE = ["locked", "booking", "booked"];
@@ -78,10 +78,12 @@ export function suggestionsCloseAt(row: PlanRow): number | undefined {
  * closed. K13 is not offered once the table time has passed. K22 is never skipped: a plan locked
  * after its own expiry time expires at the next sweep.
  */
-export function nightTimes(status: string, table: number, now: number, lockedAt: number = now): { walkIn?: number; expire?: number } {
+export function nightTimes(status: string, table: number, now: number, lockedAt: number = now): { walkIn?: number; expire?: number; stillComing?: number } {
   if (!LIVE.includes(status)) return {};
-  const out: { walkIn?: number; expire?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
+  const out: { walkIn?: number; expire?: number; stillComing?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
   if (table > now) out.walkIn = Math.max(v2.k13WalkInAt(table, lockedAt), now);
+  const still = v2.stillComingAt(table, lockedAt);
+  if (still !== undefined && still > now) out.stillComing = still;
   return out;
 }
 
@@ -101,6 +103,7 @@ export async function scheduleNightTimers(tx: Tx, planId: string, status: string
   };
   await add("walkin_offer", t.walkIn);
   await add("plan_expire", t.expire);
+  await add("reminder", t.stillComing);
 }
 
 /** The Plan, locked for update; null when it is gone (a timer outlives a deleted plan). */

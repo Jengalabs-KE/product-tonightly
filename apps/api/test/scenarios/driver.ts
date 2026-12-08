@@ -238,11 +238,15 @@ export class ApiWalk {
     return (await this.storedTableTime()).getTime() + this.shifted;
   }
 
-  /** The Plan's pending timers (its bookings' included), by K number, in virtual time. */
+  /**
+   * The Plan's pending timers (its bookings' included), by K number, in virtual time. The group flow's
+   * message timers (ps34: `plan_nudge` reminders, `reminder` for "Still coming?") are not states of the
+   * 1.3 walk, so they are left out here; `ps34-messages.test.ts` checks them.
+   */
   async timers(): Promise<Map<string, number>> {
     const rows = await this.env.admin.sql<{ kind: string; due: Date }[]>`
       select kind, due_at as due from public.job_timers
-       where fired_at is null and (target_id = ${this.c.planId}
+       where fired_at is null and kind not in ('plan_nudge', 'reminder') and (target_id = ${this.c.planId}
              or target_id in (select id from public.bookings where plan_id = ${this.c.planId}))
        order by due_at`;
     const out = new Map<string, number>();

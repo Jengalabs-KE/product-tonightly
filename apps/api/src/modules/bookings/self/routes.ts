@@ -15,6 +15,7 @@
  * inside it, or with none set, the organiser's own tap is enough (modules/approvals/standing.ts).
  */
 import { randomInt } from "node:crypto";
+import { alertChange } from "../../plans/night";
 import type { Tx } from "../../../lib/db";
 import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
@@ -146,6 +147,17 @@ export async function changeBooking(tx: Tx, b: BookingRow, change: Change, what:
   return row!;
 }
 
+/**
+ * ps34 T37: the organiser's own booking step changed the booking the group relies on (confirmed, or
+ * a table given up): tell the people Going and Maybe, not the organiser who did it. A plan that is
+ * called off, expires or happens sends its own message instead, so those paths do not call this.
+ */
+async function alertBooking(tx: Tx, before: BookingRow | null, after: BookingRow, by: string): Promise<void> {
+  if (after.state === before?.state) return;
+  if (after.state !== "confirmed" && before?.state !== "confirmed") return;
+  await alertChange(tx, after.planId, "booking", by, { bookingState: after.state });
+}
+
 /** Moves the plan and bumps its version (old timers go stale; the realtime trigger fires). */
 async function setPlanStatus(tx: Tx, plan: PlanRow, status: string): Promise<void> {
   await tx`update public.plans set status = ${status}, state_version = state_version + 1, updated_at = now() where id = ${plan.id}`;
@@ -263,6 +275,7 @@ export const selfBookingHandlers: SelfHandlers = {
 
       if (through) {
         await setPlanStatus(tx, plan, target === "confirmed" ? "booked" : "booking");
+        await alertBooking(tx, null, b!, user.userId);
         if (target === "handed_off") await scheduleSelfChecks(tx, b!);
       } else if (plan.status !== "locked") {
         await setPlanStatus(tx, plan, "locked");
@@ -283,6 +296,7 @@ export const selfBookingHandlers: SelfHandlers = {
       if (body.answer === "yes") {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot }, "said_yes");
         await setPlanStatus(tx, plan, "booked");
+        await alertBooking(tx, b, row, user.userId);
         return { booking: bookingOut(row) };
       }
       if (body.answer === "no") {
@@ -304,6 +318,7 @@ export const selfBookingHandlers: SelfHandlers = {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: slot, requestedSlot: slot,
           standingApprovalId: gate.standingApprovalId }, "another_time", extra);
         await setPlanStatus(tx, plan, "booked");
+        await alertBooking(tx, b, row, user.userId);
         return { booking: bookingOut(row) };
       }
       const row = await changeBooking(tx, b, { state: "counter_offered", requestedSlot: slot, awaitingApproval: "confirmed", approvalReasons: gate.reasons },
@@ -345,6 +360,7 @@ export const selfBookingHandlers: SelfHandlers = {
       await stopSelfChecks(tx, b.id, "cancelled");
       const row = await changeBooking(tx, b, { state: "cancelled_by_user", awaitingApproval: null, approvalReasons: null }, "cancelled");
       if (plan.status === "booked" || plan.status === "booking") await setPlanStatus(tx, plan, "locked");
+      await alertBooking(tx, b, row, user.userId);
       // The organiser tells the venue themselves (plan/12 section 2.5, self route). Nothing is sent.
       const messageToSend = b.route === "walk_in" ? null : cancelText(b, plan.timeZone ?? "Africa/Nairobi");
       return { booking: bookingOut(row), messageToSend };

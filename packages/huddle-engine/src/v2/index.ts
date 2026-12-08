@@ -88,6 +88,25 @@ export {
   type OrganiserAct,
   type DecideRefusal,
 } from "./flow.js";
+export {
+  reminderTimes,
+  owesAnswer,
+  whoToRemind,
+  remindersDue,
+  nudgeTargets,
+  stillComingAt,
+  stillComingAsk,
+  goingCount,
+  answerStillComing,
+  alertAudience,
+  type ReminderSlot,
+  type SentKeys,
+  type Attendance,
+  type StillComing,
+  type Attendee,
+  type StillComingResult,
+  type ChangeKind,
+} from "./night.js";
 
 /**
  * Config for the v1 fit score as v2 uses it (04 "The fit score"): no

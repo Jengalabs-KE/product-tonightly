@@ -14,6 +14,7 @@ import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } 
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { guestAdminHandlers } from "./guests-admin";
+import { nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -105,6 +106,7 @@ export const planHandlers: Handlers = {
   ...forkHandlers,
   ...guestAdminHandlers,
   ...flowHandlers,
+  ...nightFlowHandlers,
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
@@ -398,8 +400,10 @@ export const planHandlers: Handlers = {
   setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      await requireMember(tx, row.id, user.userId);
+      const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
+      if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (body.state === "out") {

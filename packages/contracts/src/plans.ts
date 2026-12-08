@@ -158,6 +158,10 @@ export const PlanLoop = z.object({
   pitchUntil: IsoTime.nullable().optional(),
   /** The vote's result as it stands: winner, reason, runner-up and the next action (ps34). */
   result: PlanLoopResult.optional(),
+  /** The organiser's pinned note (T37), or null. */
+  pinnedNote: z.object({ text: z.string(), at: IsoTime }).nullable().optional(),
+  /** Organiser and co-organiser only: how many people "Nudge N people" would reach now (T34). Null for everyone else. */
+  nudgeable: z.number().int().nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -727,3 +731,19 @@ export const RepickAskList = z.strictObject({
   asksOn: z.boolean(),
 });
 export const RepickAskResponse = z.strictObject({ ask: RepickAsk });
+
+// The group flow's messages (ps34: T34, T35, T37) ------------------------------------------------
+
+/** POST /plans/:planId/nudge: "Nudge N people". */
+export const NudgeResponse = z.object({ nudged: z.number().int() });
+/** PUT /plans/:planId/still-coming. */
+export const StillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
+export const StillComingResponse = z.object({
+  answer: z.enum(["yes", "no", "late"]),
+  headCount: z.number().int(),
+  /** Shown to the organiser as "Resize the booking?"; null when no table was asked for or nothing changed. */
+  offerResize: z.object({ from: z.number().int(), to: z.number().int(), send: z.enum(["tell_on_arrival", "after_one_tap"]) }).nullable(),
+});
+/** PUT /plans/:planId/note: the organiser's pinned note; null clears it. */
+export const PinNoteBody = z.strictObject({ text: z.string().trim().max(280).nullable() });
+export const PinNoteResponse = z.object({ note: z.string().nullable(), alerted: z.number().int() });

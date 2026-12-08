@@ -18,6 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
+import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -259,6 +260,8 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   if (isOpen(row.status)) {
     await add("plan_deadline", t.cutoff);
     await add("plan_lock_confirm", t.lockAt);
+    // T34 (ps34): reminders to people who have not answered, half-time and 1 hour before the cutoff.
+    for (const at of reminderDueTimes(loop)) await add("plan_nudge", at);
   }
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
   // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
@@ -395,6 +398,13 @@ export async function lockLoop(
            select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
              from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in'
               and user_id is distinct from ${pick.by}`;
+  // T37 (ps34): a place change also reaches the people who said Maybe (the people in heard above).
+  if (changed) {
+    await tx`insert into public.notifications (user_id, type, payload)
+             select user_id, 'plan_changed', ${tx.json({ planId: row.id, change: "place", winningPitchId: pick.pitchId })}
+               from public.plan_members where plan_id = ${row.id} and join_approved and state = 'maybe'
+                and user_id is distinct from ${pick.by}`;
+  }
 }
 
 const nothingPasses = () =>
@@ -575,5 +585,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     card: await planCard(tx, loop.row, callerId),
     pitchUntil: loop.pitchUntil !== null ? new Date(loop.pitchUntil).toISOString() : null,
     result: resultOf(loop),
+    pinnedNote: await pinnedNoteOf(tx, planId),
+    nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
   };
 }

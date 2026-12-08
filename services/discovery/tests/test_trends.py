@@ -21,7 +21,7 @@ from discovery.store import Store
 from discovery.trends.client import AccountFacts, PostFact, ScriptedClient
 from discovery.trends.config import CONFIG_DIR, HARD_MAX_REQUESTS_PER_DAY, MIN_WAIT_FLOOR_SECONDS, load_trends
 from discovery.trends.guard import FakeAnswer
-from discovery.trends.job import takedown
+from discovery.trends.job import plan_targets, takedown
 from discovery.trends.state import StateDir
 from discovery.trends.store import COUNT_TABLES, TrendStore, row_counts
 from trends_fakes import (
@@ -562,6 +562,140 @@ def test_takedown_venue_through_discovery_takedown(tmp_path, monkeypatch, capsys
     assert code == 0 and "trend rows deleted" in capsys.readouterr().out
     after = Store(str(db_path))
     assert after.db.execute("select count(*) from discovery_trend_venue_days where venue_id = 'venue-a'").fetchone()[0] == 0
+
+
+def _takedown_cli(tmp_path, monkeypatch, *flags):
+    """Fill the store, copy it to a file, run `discovery takedown <flags>` on it. Returns (job, fake, disk store, opt-out file)."""
+    from discovery.trends import config as tcfg
+
+    job, fake = _filled(tmp_path)
+    db_path = tmp_path / "d.db"
+    disk = Store(str(db_path))
+    for t in COUNT_TABLES + ("discovery_trend_targets",):
+        for r in job.store.db.execute(f"select * from {t}").fetchall():
+            disk.db.execute(f"insert into {t} values ({', '.join('?' * len(r))})", tuple(r))
+    disk.db.commit()
+    monkeypatch.setattr(tcfg, "TRENDS_CONFIG_DIR", tmp_path / "cfg")
+    monkeypatch.setattr("discovery.trends.config.load_trends.__defaults__", ("nairobi", tmp_path / "cfg"))
+    opt = tmp_path / "optout2.json"
+    assert cli.main(["takedown", *flags, "--reason", "asked", "--db", str(db_path), "--optout", str(opt)]) == 0
+    return job, fake, Store(str(db_path)), opt
+
+
+def _next_run(tmp_path, job, fake, store, opt):
+    job.state.pace_path.unlink()
+    n = len(fake.seen)
+    again = make_job(tmp_path, client_factory=library_factory(fake), clock=job.clock, store=store,
+                     optout=OptOutList.load(opt))
+    res = again.run()
+    return res, fake.seen[n:], again
+
+
+def _count(store, table, where="1=1"):
+    return store.db.execute(f"select count(*) from {table} where {where}").fetchone()[0]
+
+
+def test_takedown_account_by_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://www.instagram.com/examplelounge.biz/")
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'account' and target = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") > 0       # the location page is not the account
+    _, out = plan_targets(job.cfg, OptOutList.load(opt))
+    assert "account:venue-a (opted out)" in out
+    res, seen, again = _next_run(tmp_path, job, fake, store, opt)
+    assert "account:venue-a" not in res.read and "account:venue-a (opted out)" in res.skipped
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") == 0
+    # Without the account read the same run makes fewer requests than one that reads it.
+    assert not any(s.endswith("/examplelounge.biz/") for s in seen)
+
+
+def test_takedown_hashtag_by_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://www.instagram.com/explore/tags/testbrunch/")
+    assert _count(store, "discovery_trend_tag_days", "tag = 'testbrunch'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'hashtag' and target = 'testbrunch'") == 0
+    assert _count(store, "discovery_trend_tag_days", "tag = 'testnightlife'") > 0
+    res, _, _ = _next_run(tmp_path, job, fake, store, opt)
+    assert "#testbrunch" not in res.read and "#testnightlife" in res.read and "#testbrunch (opted out)" in res.skipped
+    assert _count(store, "discovery_trend_tag_days", "tag = 'testbrunch'") == 0
+
+
+def test_takedown_location_by_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url",
+                                          "https://www.instagram.com/explore/locations/100000000000001/")
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'location' and target = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-b'") > 0
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") > 0         # its account is not the location page
+    assert _count(store, "discovery_trend_area_days") > 0                                 # rebuilt from venue-b
+    res, _, _ = _next_run(tmp_path, job, fake, store, opt)
+    assert "location:venue-a" not in res.read and "location:venue-a (opted out)" in res.skipped
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") == 0
+
+
+def test_takedown_domain_instagram(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--domain", "instagram.com")
+    assert row_counts(store.db, SRC) == {t: 0 for t in COUNT_TABLES}
+    assert _count(store, "discovery_trend_targets") == 0
+    res, seen, _ = _next_run(tmp_path, job, fake, store, opt)
+    assert seen == [] and res.requests == 0 and res.read == []
+    assert row_counts(store.db, SRC) == {t: 0 for t in COUNT_TABLES}
+
+
+def test_takedown_mid_run_target_not_yet_read(tmp_path):
+    fake = fake_ig()
+    clock = FakeClock()
+    job = make_job(tmp_path, cfg_text=config_text(hashtags=("t1", "t2", "t3")), client_factory=library_factory(fake),
+                   clock=clock)
+    clock.on_sleep = lambda n: takedown(job.cfg, job.store, job.optout, clock(), reason="asked", requested_by="creator",
+                                        hashtag="t3") if n == 2 else None
+    res = job.run()
+    assert len(fake.seen) == 2 and res.requests == 2                      # t1 and t2 only: t3 never requested
+    assert "#t3 (opted out)" in res.skipped and "#t3" not in res.read
+    assert _count(job.store, "discovery_trend_tag_days", "tag = 't3'") == 0
+
+
+def test_takedown_mid_run_by_another_process(tmp_path):
+    """A takedown made through the opt-out file and the database (another process) is seen by the running job."""
+    fake = fake_ig()
+    clock = FakeClock()
+    job = make_job(tmp_path, cfg_text=config_text(hashtags=("t1", "t2", "t3")), client_factory=library_factory(fake),
+                   clock=clock)
+
+    def other_process(n):
+        if n == 2:
+            other = OptOutList.load(tmp_path / "optout.json")
+            other.add("urls", "https://www.instagram.com/explore/tags/t3/")
+            other.save()
+    clock.on_sleep = other_process
+    res = job.run()
+    assert len(fake.seen) == 2 and "#t3 (opted out)" in res.skipped
+
+
+def test_takedown_while_target_is_read(tmp_path):
+    fake = fake_ig()
+    clock = FakeClock()
+    job = make_job(tmp_path, cfg_text=config_text(hashtags=("t1", "t2")), client_factory=library_factory(fake), clock=clock)
+    clock.on_sleep = lambda n: takedown(job.cfg, job.store, job.optout, clock(), reason="asked", requested_by="creator",
+                                        hashtag="t2") if n == 2 else None
+    res = job.run()
+    assert "#t2" not in res.read and "#t2 (opted out)" in res.skipped
+    assert _count(job.store, "discovery_trend_tag_days", "tag = 't2'") == 0
+    assert _count(job.store, "discovery_trend_targets", "target = 't2'") == 0
+    assert _count(job.store, "discovery_trend_tag_days", "tag = 't1'") > 0
+
+
+def test_takedown_while_account_is_read(tmp_path):
+    fake = fake_ig()
+    clock = FakeClock()
+    job = make_job(tmp_path, cfg_text=config_text(hashtags=(), venues=VENUES), client_factory=library_factory(fake),
+                   clock=clock)
+    clock.on_sleep = lambda n: takedown(job.cfg, job.store, job.optout, clock(), reason="asked", requested_by="venue",
+                                        handle="examplelounge.biz") if n == 2 else None
+    res = job.run()
+    assert "account:venue-a" not in res.read and "account:venue-a (opted out)" in res.skipped
+    assert _count(job.store, "discovery_trend_own_posts", "venue_id = 'venue-a'") == 0
+    assert not [r for batch in job.trends.buzz_sent for r in batch if r["channel"] == "own_post" and r["item_id"] == PLACE_A]
+    assert _count(job.store, "discovery_trend_venue_days", "venue_id = 'venue-a'") > 0   # only the account was taken down
 
 
 def test_purge_source(tmp_path):

@@ -191,7 +191,7 @@ If the session file is missing, empty or logged out, the job says so in one line
 | Kill now | `discovery trends kill` (a kill file; checked before every request). `--off` removes it. Or `enabled = false`, or pause the source `ig:trends` in the console |
 | See state | `discovery trends status` |
 | Clear a halt | log in to the account in a browser and clear what Instagram asks, then `discovery trends resume --reviewer <your id>` |
-| Take down | `discovery trends takedown --hashtag X` or `--handle X` or `--venue X --reason "..."`: deletes the stored counts, dates and buzz rows now, adds it to `config/optout.json`, logs it in `discovery_takedowns`. `discovery takedown --venue X` also clears this job's rows |
+| Take down | `discovery trends takedown --hashtag X` or `--handle X` or `--venue X --reason "..."`: deletes the stored counts, dates and buzz rows now, adds it to `config/optout.json`, logs it in `discovery_takedowns`. `discovery takedown --venue X`, `--url U` and `--domain instagram.com` also delete this job's rows (an Instagram hashtag, location or profile URL covers that one target; the domain covers all) and stop later reads. A takedown made while a run is going counts at once: the run reloads the opt-out file and `discovery_optouts` before each target and again before saving, so a target taken down mid-run is not requested, and the answer to one being read is dropped, not saved |
 | Remove everything | `discovery purge-source --source ig:trends --reason "..."` (the source's rows go in SQLite and in Postgres, trigger `pdig_01`) |
 
 **Licence:** Instaloader 4.16.1, MIT (read in the installed package, `instaloader-4.16.1.dist-info/licenses/LICENSE`). Not AGPL; it still runs as its own job.

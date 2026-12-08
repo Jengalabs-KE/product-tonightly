@@ -205,13 +205,16 @@ def cmd_takedown(args) -> int:
     )
     _after(store, city, now, optout)
     trend_rows = 0
-    if args.venue:
-        # The trends job's counts for that venue go too (its opt-out list is this same list).
+    if args.venue or args.url or args.domain:
+        # The trends job's counts for that venue, URL or domain go too (its opt-out list is this same list).
         from .trends.config import TRENDS_CONFIG_DIR, load_trends
-        from .trends.job import forget_venue_by_name
+        from .trends.job import forget_by_url, forget_venue_by_name
 
         if (TRENDS_CONFIG_DIR / f"{args.city}.toml").exists():
-            trend_rows = forget_venue_by_name(load_trends(args.city), store, args.venue)
+            tcfg = load_trends(args.city)
+            if args.venue:
+                trend_rows += forget_venue_by_name(tcfg, store, args.venue)
+            trend_rows += forget_by_url(tcfg, store, url=args.url, domain=args.domain)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
           f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list."
           + (f" {trend_rows} trend rows deleted." if trend_rows else ""))

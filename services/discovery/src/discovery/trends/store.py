@@ -201,8 +201,10 @@ class TrendStore:
 
     # ------------------------------------------------------------ takedown and purge
 
-    def forget(self, *, tag: str | None = None, venue: Venue | None = None, handle_only: bool = False) -> int:
-        """Delete stored counts, post dates and buzz rows of one hashtag or one venue (or only its account)."""
+    def forget(self, *, tag: str | None = None, venue: Venue | None = None, handle_only: bool = False,
+               location_only: bool = False) -> int:
+        """Delete stored counts, post dates and buzz rows of one hashtag or one venue (or only its account, or only
+        its location page)."""
         n = 0
         if tag is not None:
             n += self.db.execute("delete from discovery_trend_tag_days where source_id = ? and tag = ?",
@@ -210,18 +212,23 @@ class TrendStore:
             self.db.execute("delete from discovery_trend_targets where source_id = ? and kind = 'hashtag' and target = ?",
                             (self.source_id, tag))
         if venue is not None:
-            n += self.db.execute("delete from discovery_trend_own_posts where source_id = ? and venue_id = ?",
-                                 (self.source_id, venue.id)).rowcount
-            self.db.execute("delete from discovery_trend_targets where source_id = ? and target = ? and kind = 'account'",
-                            (self.source_id, venue.id))
+            if not location_only:
+                n += self.db.execute("delete from discovery_trend_own_posts where source_id = ? and venue_id = ?",
+                                     (self.source_id, venue.id)).rowcount
+                self.db.execute("delete from discovery_trend_targets where source_id = ? and target = ? and kind = 'account'",
+                                (self.source_id, venue.id))
             if not handle_only:
                 n += self.db.execute("delete from discovery_trend_venue_days where source_id = ? and venue_id = ?",
                                      (self.source_id, venue.id)).rowcount
-                self.db.execute("delete from discovery_trend_targets where source_id = ? and target = ?",
-                                (self.source_id, venue.id))
+                if location_only:
+                    self.db.execute("delete from discovery_trend_targets where source_id = ? and target = ? and kind = 'location'",
+                                    (self.source_id, venue.id))
+                else:
+                    self.db.execute("delete from discovery_trend_targets where source_id = ? and target = ?",
+                                    (self.source_id, venue.id))
                 self.rebuild_areas(Provenance(self.source_id, "takedown", "none", datetime.now().astimezone()))
             if venue.place_id and self.db.is_pg:
-                channels = ["own_post"] if handle_only else ["own_post", "hashtag"]
+                channels = ["own_post"] if handle_only else ["hashtag"] if location_only else ["own_post", "hashtag"]
                 r = self.db.execute("select private.trends_forget_buzz(?::uuid[], ?::text[])",
                                     ("{" + venue.place_id + "}", "{" + ",".join(channels) + "}")).fetchone()
                 n += int(r[0] or 0)

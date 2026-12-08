@@ -178,7 +178,11 @@ def test_paused_or_market_off_source_refuses_import_but_allows_dry_run(tmp_path)
         folder = deliver(tmp_path / src.id / str(len(src.market_switches)) / str(src.paused), [place_rec(1)])
         with pytest.raises(dlv.Refused):
             importer.run(store, folder)
-        assert importer.run(store, folder, dry_run=True).state == "done"
+        rep = importer.run(store, folder, dry_run=True)
+        assert rep.state == "done"
+        if src.paused:  # counted, though a paused source may not be written
+            assert rep.counts["new_held_for_a_person"] == 1
+        assert store.stored_text() == FakeStore(src).stored_text()
     purged = FakeStore(replace(own_source(), purged=True))
     with pytest.raises(dlv.Refused) as e:
         importer.run(purged, deliver(tmp_path / "p", [place_rec(1)]), dry_run=True)
@@ -227,3 +231,18 @@ def test_own_trend_all_self_row_skipped_and_voices_capped(tmp_path):
     )
     assert rep.counts["skipped_no_organic_mentions"] == 3
     assert [(r["mentions"], r["voices"]) for r in store.state["trends"]] == [(9, 9)]
+
+
+def test_dry_run_on_paused_source_decides_and_counts_without_writing(tmp_path):
+    store = FakeStore(own_source(paused=True, onboarded=True))
+    store.state["cands"] = {}
+    rep = importer.run(store, deliver(tmp_path, [place_rec(1), place_rec(2)]), dry_run=True)
+    assert rep.state == "done" and rep.dry_run
+    assert rep.counts["new_places"] == 2
+    assert rep.counts["field_values_written"] > 0
+    assert store.state["values"] == [] and store.state["links"] == []
+    assert store.state["writes"] == 0
+    assert store.run_logs[0]["state"] == "done"
+    # the same file as a real import is refused before any write
+    with pytest.raises(dlv.Refused):
+        importer.run(store, deliver(tmp_path / "real", [place_rec(1)]))

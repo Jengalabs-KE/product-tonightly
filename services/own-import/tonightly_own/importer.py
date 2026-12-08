@@ -12,7 +12,9 @@
      a closure goes to a person; events wait in the discovery store; trends are counts.
   8. Log the run (counts and hashes only) and delete the delivered folder (choice C6).
 
-A dry run does all of it, then rolls back; only its run log row is kept.
+A dry run does all of the reading and deciding and counts what it would write, but writes nothing
+(`DryTx`): a paused source's database refuses writes, and a dry run is allowed on a paused source.
+Only its run log row is kept.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from . import delivery as dlv
 from .model import OwnPlace, OwnTrend
 from .shared import jump_reasons, match
 from .store import (
+    DryTx,
     SourceInfo,
     Stopped,
     Store,
@@ -116,7 +119,8 @@ def run(
         log = None
     try:
         src = check_source(src, man, dry_run=dry_run, env=env)
-        with store.transaction(src, dry_run=dry_run) as tx:
+        with store.transaction(src, dry_run=dry_run) as real:
+            tx = DryTx(real) if dry_run else real
             step = {"places": _places, "reviews": _reviews, "events": _events, "trends": _trends}[man.kind]
             rep.counts.update(step(tx, src, d, rep.run_id))
         if dry_run:

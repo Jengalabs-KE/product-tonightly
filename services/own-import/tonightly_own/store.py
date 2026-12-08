@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
+import uuid
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -94,6 +95,56 @@ class Tx(Protocol):
     def forget(self, src: SourceInfo, place_ids: list[str]) -> int: ...
     def write_event(self, src: SourceInfo, e: OwnEvent, venue_place_id: str | None, publish: bool) -> str: ...
     def write_trends(self, src: SourceInfo, rows: list[dict]) -> dict[str, int]: ...
+
+
+class DryTx:
+    """A dry run's view of a transaction: reads go to the real one, writes are counted and dropped.
+
+    A paused source is allowed a dry run, but B08's triggers refuse every write to a source that is
+    switched off, so a dry run must never write at all, not even to be rolled back (plan/20 4.1).
+    It decides and counts; the only row it leaves is its run log, written elsewhere.
+    """
+
+    def __init__(self, inner: Tx) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:  # the read methods
+        return getattr(self._inner, name)
+
+    def write_values(self, src: SourceInfo, place_id: str, p: OwnPlace, confidence: float, hold_status: bool) -> int:
+        cols = p.columns()
+        if hold_status:
+            cols.pop("status", None)
+        return len(cols)
+
+    def link(self, src: SourceInfo, place_id: str, p: OwnPlace, release: str) -> None:
+        return None
+
+    def new_place(self, src: SourceInfo, p: OwnPlace) -> str:
+        return str(uuid.uuid4())
+
+    def queue(self, src: SourceInfo, p: OwnPlace, signal: str, reason: str, decision: match.Decision | None) -> bool:
+        return True
+
+    def write_rating(self, src: SourceInfo, place_id: str, p: OwnPlace) -> None:
+        return None
+
+    def hold_rating(
+        self, src: SourceInfo, place_id: str, old: tuple, p: OwnPlace, reasons: list[str], run_id: str | None
+    ) -> None:
+        return None
+
+    def replace_excerpts(self, src: SourceInfo, place_id: str, excerpts: list, market: str) -> int:
+        return len(excerpts[:5])
+
+    def forget(self, src: SourceInfo, place_ids: list[str]) -> int:
+        return len(place_ids)
+
+    def write_event(self, src: SourceInfo, e: OwnEvent, venue_place_id: str | None, publish: bool) -> str:
+        return "published" if publish else "queued"
+
+    def write_trends(self, src: SourceInfo, rows: list[dict]) -> dict[str, int]:
+        return {"written": len(rows), "skipped": 0}
 
 
 class RunLog(Protocol):

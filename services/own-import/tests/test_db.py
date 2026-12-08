@@ -13,6 +13,7 @@ import pytest
 
 pytest.importorskip("psycopg")
 
+from tonightly_own import delivery as dlv  # noqa: E402
 from tonightly_own import drill, importer, ops  # noqa: E402
 from tonightly_own.pgstore import PgStore, PgTx, connect, load_source  # noqa: E402
 
@@ -92,3 +93,34 @@ def test_purge_proof_own_source(db_url, own_on, tmp_path):
     assert not waiting.exists()
     with connect(db_url) as conn:
         assert load_source(conn, KEY).paused
+
+
+def test_dry_run_on_paused_source_finishes_with_counts_and_writes_nothing(db_url, tmp_path):
+    """Review round 1, major 1: B08's triggers refuse every write to a paused source, so a dry run
+    must not write at all. The source is added (paused), given Kenya, and never switched on."""
+    who = _founder(db_url)
+    with connect(db_url) as conn:
+        if load_source(conn, KEY):
+            pytest.skip(f"{KEY} already exists in the test database; use a fresh copy")
+    ops.add(db_url, KEY, "web", ["places", "reviews", "events", "trends"], "Made-up web pages")
+    ops.market(db_url, KEY, "KE", True, who, "test: Kenya on for a paused made-up source")
+    folder = tmp_path / "inbox" / "places"
+    shutil.copytree(SAMPLES / "places-example", folder)
+    store = PgStore(db_url)
+    try:
+        rep = importer.run(store, folder, dry_run=True)
+        assert rep.state == "done", rep.message
+        assert rep.counts["new_held_for_a_person"] + rep.counts["new_places"] > 0
+        with pytest.raises(dlv.Refused):
+            importer.run(store, folder)
+    finally:
+        store.close()
+    assert all(v == 0 for v in _counts(db_url).values())
+    assert folder.exists()
+    with connect(db_url) as conn:
+        runs = conn.execute(
+            """select state, dry_run from public.vendor_import_runs r join public.sources s on s.id = r.source_id
+               where s.key = %s and dry_run""",
+            (KEY,),
+        ).fetchall()
+    assert runs and all(state == "done" for state, _ in runs)

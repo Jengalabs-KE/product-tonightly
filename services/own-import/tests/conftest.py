@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tonightly_own.shared import match
-from tonightly_own.store import Blocks, PlaceInfo, SourceInfo
+from tonightly_own.store import Blocks, PlaceInfo, SourceInfo, Stopped
 
 
 def pytest_collection_modifyitems(config, items):
@@ -134,11 +134,14 @@ class FakeRunLog:
 
 
 class FakeTx:
-    def __init__(self, s: dict, fail_after: int | None) -> None:
+    def __init__(self, s: dict, fail_after: int | None, switched_off: bool = False) -> None:
         self.s = s
         self.fail_after = fail_after
+        self.switched_off = switched_off
 
     def _tick(self) -> None:
+        if self.switched_off:  # B08's triggers: no write to a paused source (55000)
+            raise Stopped("source is switched off: writes are refused")
         self.s["writes"] += 1
         if self.fail_after is not None and self.s["writes"] > self.fail_after:
             raise RuntimeError("made-up failure midway")
@@ -228,6 +231,7 @@ class FakeTx:
         return len(excerpts)
 
     def forget(self, src, place_ids) -> int:
+        self._tick()
         self.s["values"] = [v for v in self.s["values"] if v["place_id"] not in place_ids]
         return len(place_ids)
 
@@ -284,7 +288,7 @@ class FakeStore:
     @contextmanager
     def transaction(self, src: SourceInfo, *, dry_run: bool) -> Iterator[FakeTx]:
         work = copy.deepcopy(self.state)
-        yield FakeTx(work, self.fail_after)
+        yield FakeTx(work, self.fail_after, src.paused or src.opted_out)
         if not dry_run:
             self.state = work
 

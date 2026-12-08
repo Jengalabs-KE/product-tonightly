@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "../support.ts";
@@ -16,7 +16,10 @@ async function shot(page: Page, project: string, name: string, fullPage = true) 
   await page.waitForLoadState("networkidle");
   // The preview may be a dev server: keep its badge out of the picture.
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: resolve(DIR, `${name}-${project}.jpg`), type: "jpeg", quality: 82, fullPage });
+  const file = resolve(DIR, `${name}-${project}.jpg`);
+  await page.screenshot({ path: file, type: "jpeg", quality: 70, fullPage });
+  // Each picture stays under 150 KB; the server run fails here if one is larger.
+  expect(statSync(file).size, `${file} is over 150 KB`).toBeLessThan(150 * 1024);
 }
 
 test.describe.configure({ mode: "serial" });
@@ -79,6 +82,31 @@ test("queue: an empty queue and a full queue", async ({ page }, info) => {
   await expect(page.getByTestId("queue-table")).toBeVisible();
   expect(await page.getByTestId("queue-row").count()).toBeGreaterThanOrEqual(50);
   await shot(page, project, "10-queue-full");
+});
+
+test("queue bench: the field table shows its marks on fields with evidence", async ({ page }, info) => {
+  await signIn(page, "curator");
+  await page.goto("/queue");
+  await expect(page.getByTestId("queue-table")).toBeVisible();
+  const hrefs = await page.locator('[data-testid="queue-row"] a[href^="/queue/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+  expect(hrefs.length).toBeGreaterThan(0);
+  // Open items until one has evidence on a field, so the "●" mark is in the picture.
+  let found = false;
+  for (const href of hrefs.slice(0, 20)) {
+    await page.goto(href);
+    await expect(page.getByTestId("fields")).toBeVisible();
+    if ((await page.locator('[data-testid="fields"] tr.has-evidence').count()) > 0) {
+      found = true;
+      break;
+    }
+  }
+  expect(found, "a queue item with evidence on a field").toBe(true);
+  // The table is styled: full width, muted label column, and the mark after a label with evidence.
+  const table = page.getByTestId("fields");
+  expect(await table.evaluate((el) => el.getBoundingClientRect().width > 200)).toBe(true);
+  const mark = await page.locator('[data-testid="fields"] tr.has-evidence td:first-child').first().evaluate((el) => getComputedStyle(el, "::after").content);
+  expect(mark).toContain("●");
+  await shot(page, info.project.name, "11-queue-bench");
 });
 
 test("queue filter row: one line at 1440, a clean wrap at 1280, nothing clipped or overlapping", async ({ page }) => {

@@ -28,7 +28,7 @@ interface Su {
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
 
-export function fakeNightApi(o: { members: string[]; now?: () => number; states?: Record<string, "in" | "maybe" | "out">; startsAt?: number }) {
+export function fakeNightApi(o: { members: string[]; now?: () => number; states?: Record<string, "in" | "maybe" | "out">; startsAt?: number; guests?: string[] }) {
   const now = o.now ?? Date.now;
   const marks = new Map<string, Mark>();
   let su: Su | null = null;
@@ -100,7 +100,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         if (o.startsAt !== undefined && now() < o.startsAt) throw err(409, "conflict", "You can ask once the night has started.");
         if (stateOf(as) !== "in") throw err(409, "conflict", "Only people who are in the plan can ask the crew.");
         if (askedAt !== null && now() - askedAt < HOME_SAFE_ASK_EVERY_MIN * 60_000) return { outcome: "too_soon", asked: 0, night: nightView(planId, as) };
-        const to = o.members.filter((id) => id !== as && stateOf(id) === "in" && !mark(id).homeSafeAt);
+        const to = o.members.filter((id) => id !== as && stateOf(id) === "in" && !(o.guests ?? []).includes(id) && !mark(id).homeSafeAt);
         if (!to.length) return { outcome: "nobody_to_ask", asked: 0, night: nightView(planId, as) };
         askedAt = now();
         notified.push(...to);
@@ -205,7 +205,12 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
             await Promise.resolve();
             return call(as, name as NightRoute, req as never) as never;
           }
-          return base.call(name, req);
+          const out = (await base.call(name, req)) as { plan?: { members?: Array<{ userId: string; kind: string }> } };
+          // Guests with no app: the Plan fake has none, so mark them on the way through.
+          if (o.guests?.length && out?.plan?.members) {
+            out.plan.members = out.plan.members.map((m) => (o.guests!.includes(m.userId) ? { ...m, kind: "guest" } : m));
+          }
+          return out as never;
         },
       } as Client;
     },

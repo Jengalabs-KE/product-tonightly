@@ -29,6 +29,8 @@ export interface WorldOptions {
   status?: string;
   /** Who is in the Plan (approved), organiser first. */
   members?: string[];
+  /** Members who are guests with no app: they are never asked. */
+  guests?: string[];
   organiser?: string;
   now?: () => number;
   /** Plan without a winner: nothing decided yet. */
@@ -36,8 +38,8 @@ export interface WorldOptions {
   placeFails?: boolean;
 }
 
-const member = (userId: string, role: "organiser" | "member", state: "in" | "maybe" | "out") => ({
-  userId, firstName: NAMES[userId] ?? null, photoPath: null, kind: "member" as const, role, state, joinedVia: "app" as const,
+const member = (userId: string, role: "organiser" | "member", state: "in" | "maybe" | "out", guest = false) => ({
+  userId, firstName: NAMES[userId] ?? null, photoPath: null, kind: guest ? ("guest" as const) : ("member" as const), role, state, joinedVia: "app" as const,
   joinApproved: true, answered: true, joinedAt: "2026-12-01T08:00:00.000Z",
 });
 
@@ -71,7 +73,7 @@ export function makeWorld(o: WorldOptions = {}) {
     settings: { anonymousPitches: false, openVoting: true, showPitchedBy: true, tillyPicks: true, pitchLimit: null, anyoneWithLink: true, approvalNeeded: false },
     linkCode: "abc123", keycode: null, organiserId: organiser,
     myRole: as === organiser ? "organiser" : "member", myState: "in",
-    members: ids.map((id, i) => member(id, id === organiser ? "organiser" : "member", i === 3 ? "maybe" : "in")),
+    members: ids.map((id, i) => member(id, id === organiser ? "organiser" : "member", i === 3 ? "maybe" : "in", (o.guests ?? []).includes(id))),
     pitchAllowance: { limit: 3, used: 1, left: 2 }, version: 4, createdAt: "2026-12-01T08:00:00.000Z",
   });
   const pitch = () => ({
@@ -109,7 +111,7 @@ export function makeWorld(o: WorldOptions = {}) {
     if (now() < START && status !== "happened") throw err(409, "conflict", "You can ask once the night has started.");
     if (stateOf(as) !== "in") throw err(409, "conflict", "Only people who are in the plan can ask the crew.");
     if (askedAt !== null && now() - askedAt < HOME_SAFE_ASK_EVERY_MIN * 60_000) return { outcome: "too_soon", asked: 0, night: nightView(as) };
-    const to = ids.filter((id) => id !== as && stateOf(id) === "in" && !mark(id).homeSafeAt);
+    const to = ids.filter((id) => id !== as && stateOf(id) === "in" && !(o.guests ?? []).includes(id) && !mark(id).homeSafeAt);
     if (!to.length) return { outcome: "nobody_to_ask", asked: 0, night: nightView(as) };
     askedAt = now();
     notified.push(...to);

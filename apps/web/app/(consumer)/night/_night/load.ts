@@ -97,7 +97,7 @@ export async function askCrewHomeSafe(api: Client, planId: string, tz: string): 
   }
 }
 
-export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } | { kind: "wait"; lastAt: number; nextAt: number };
+export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number; guests: number } | { kind: "guests"; guests: number } | { kind: "wait"; lastAt: number; nextAt: number };
 
 /**
  * Whether to offer "Home safe?" to this person now, from what the page already has. Only someone who is
@@ -105,21 +105,23 @@ export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } |
  * offered. Inside the 30 minutes after the last ask, it says when the next one can go. The server
  * checks all of this again.
  */
-export function askOffer(people: Pick<NightCard["people"][number], "id" | "state" | "me">[], marks: NightView | null, now: number): AskOffer {
+export function askOffer(people: Pick<NightCard["people"][number], "id" | "state" | "me" | "guest">[], marks: NightView | null, now: number): AskOffer {
   if (!marks) return { kind: "hidden" };
   if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
   const home = new Set(marks.homeSafe.map((h) => h.userId));
-  const notHome = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id)).length;
-  if (notHome === 0) return { kind: "hidden" };
+  const left = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id));
+  const guests = left.filter((p) => p.guest).length;
+  const notHome = left.length - guests;
+  if (notHome === 0) return guests ? { kind: "guests", guests } : { kind: "hidden" };
   const a = marks.ask;
   if (a && now < Date.parse(a.nextAt)) return { kind: "wait", lastAt: Date.parse(a.lastAt), nextAt: Date.parse(a.nextAt) };
-  return { kind: "ready", notHome };
+  return { kind: "ready", notHome, guests };
 }
 
 /** What an ask did, in words. */
 export function askNote(r: NightAskResult, tz: string): string {
-  if (r.outcome === "sent") return `Asked ${r.asked} friend${r.asked === 1 ? "" : "s"}. They get a notification with "I'm home safe" one tap away.`;
-  if (r.outcome === "nobody_to_ask") return "Everyone else still in has said they're home. Nobody was asked.";
+  if (r.outcome === "sent") return `Sent to ${r.asked} friend${r.asked === 1 ? "" : "s"} with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.`;
+  if (r.outcome === "nobody_to_ask") return "Nobody with the Plansy app is left to ask. Guests without the app aren't asked: message them yourself.";
   const a = r.night.ask;
   return a
     ? `Your crew was asked at ${clock(Date.parse(a.lastAt), tz)}. Nothing more was sent. You can ask again at ${clock(Date.parse(a.nextAt), tz)}.`

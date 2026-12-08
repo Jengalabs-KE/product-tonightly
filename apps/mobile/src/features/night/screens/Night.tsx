@@ -301,8 +301,11 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 {askable && ask.kind === "ready" ? (
                   <View style={{ gap: 6 }} testID="ask-crew">
                     <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
-                    <Text variant="caption" color="muted">{`One notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} still in who haven't said they're home, with "I'm home safe" one tap away. Plansy doesn't check on anyone by itself.`}</Text>
+                    <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
                   </View>
+                ) : null}
+                {askable && ask.kind === "guests" ? (
+                  <Text variant="caption" color="muted" testID="ask-guests">Guests without the app {"aren't"} asked: message them yourself.</Text>
                 ) : null}
                 {askable && ask.kind === "wait" && !askNote ? (
                   <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>

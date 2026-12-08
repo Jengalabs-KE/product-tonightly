@@ -24,6 +24,8 @@ export interface CardPerson {
   state: PersonState;
   organiser: boolean;
   me: boolean;
+  /** A guest with no app: Plansy cannot notify them. */
+  guest?: boolean;
 }
 
 export interface CardVenue {
@@ -219,6 +221,7 @@ export function buildCard(input: {
     state: m.state,
     organiser: m.role === "organiser",
     me: m.userId === myId,
+    guest: m.kind === "guest",
   }));
   const organiser = plan.members.find((m) => m.role === "organiser");
 

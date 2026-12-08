@@ -871,10 +871,10 @@ describe("Square up on the routes", () => {
 // ---------------------------------------------------------------------------------------------------
 
 /** The plan of decidedPlan, with a night fake on the same clock as the screen. */
-async function nightAt(at: (start: number) => number, o: { states?: Record<string, "in" | "maybe" | "out"> } = {}) {
+async function nightAt(at: (start: number) => number, o: { states?: Record<string, "in" | "maybe" | "out">; guests?: string[] } = {}) {
   const p = await decidedPlan();
   const clock = at(p.start);
-  const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], now: () => clock, startsAt: p.start, states: o.states });
+  const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], now: () => clock, startsAt: p.start, states: o.states, guests: o.guests });
   nights.set(p.h, night);
   return { ...p, night, clock };
 }
@@ -924,11 +924,34 @@ describe("Home safe? asks the crew", () => {
     const go = await find("ask-crew-go");
     fireEvent.click(go);
     fireEvent.click(go);
-    expect((await find("ask-note")).textContent).toBe("Asked 2 friends. They get a notification with \"I'm home safe\" one tap away.");
+    expect((await find("ask-note")).textContent).toBe("Sent to 2 friends with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.");
     expect(night.callsTo("nightAskHomeSafe")).toHaveLength(1);
     expect(night.callsTo("nightAskHomeSafe")[0]!.req).toEqual({ params: { planId } }); // no body, no place
     expect(night.notified.sort()).toEqual([WANJIRU, OTIENO].sort()); // never the asker
     expect(screen.queryByTestId("ask-crew")).toBeNull();
+  });
+
+  it("a guest who is in is not counted or asked, and the words never say they get a notification", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H, { guests: [OTIENO] });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    const go = await find("ask-crew-go");
+    const caption = id("ask-crew").textContent ?? "";
+    expect(caption).toContain("notification to the friend with the app still in");
+    expect(caption).toContain("Guests without the app aren't asked: message them yourself.");
+    expect(caption).not.toMatch(/they get a notification/i);
+    fireEvent.click(go);
+    expect((await find("ask-note")).textContent).toBe("Sent to 1 friend with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.");
+    expect(night.notified).toEqual([WANJIRU]);
+  });
+
+  it("when the only others still in are guests, no ask is offered and the screen says to message them", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H, { guests: [WANJIRU, OTIENO] });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    expect((await find("ask-guests")).textContent).toBe("Guests without the app aren't asked: message them yourself.");
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+    expect(night.notified).toEqual([]);
   });
 
   it("when everyone else is home, the ask is not offered", async () => {

@@ -119,27 +119,25 @@ export type TakeDraft = {
 };
 export type TakeDraftResponse = { draft: TakeDraft };
 
-// PROPOSED: data rights (B37: apps/api/src/modules/privacy) ----------------------------------------
+// Data rights (B37: apps/api/src/modules/privacy/contract.ts) -------------------------------------
 
-export type DataRequest = {
-  id: Uuid;
-  type: "export" | "delete" | "correct" | "withdraw";
-  status: "received" | "in_progress" | "done" | "rejected";
-  createdAt: IsoTime;
-  dueDate: string;
-  /** Export only: a short-lived link to the file once it is ready. */
-  downloadUrl: string | null;
-  downloadExpiresAt: IsoTime | null;
-};
-export type DataRequestList = { requests: DataRequest[] };
-export type DataRequestResponse = { request: DataRequest };
 export type DeleteAccountBody = {
   /** The person typed this word to confirm. */
   confirm: "DELETE";
   /** Keep my Takes public as "Former user", with no name or photo. */
   keepTakes: boolean;
 };
-export type DeleteAccountResponse = { request: DataRequest; deletesBy: string };
+/** B37's `DeletionStatus`: the answer to "delete my account" (202). */
+export type DeletionStatus = {
+  scheduled: boolean;
+  /** When the nightly job deletes the account for good. */
+  deleteAt: IsoTime | null;
+  keepTakes: boolean;
+  /** The last day the law allows (YYYY-MM-DD). */
+  dueBy: string | null;
+};
+/** "Download my data": the whole zip as the API sent it, and a safe file name for it. */
+export type DataExportFile = { fileName: string; bytes: Uint8Array };
 
 // PROPOSED: blocks (B09; table public.blocks exists) ------------------------------------------------
 

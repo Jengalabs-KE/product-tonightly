@@ -643,9 +643,9 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
   role=button name="Back" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Download my data"
-  ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. We prepare it within 7 days and tell you in Activity when it's ready."
-  role=button id=export-ask name="Ask for a copy" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Ask for a copy""
+  ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. It comes at once, as one zip file you can save or send."
+  role=button id=export-download name="Download my data" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Download my data""
 `;
 
 exports[`each screen renders in light and dark > Settings: download my data: a snapshot in each theme, and the two differ > light 1`] = `
@@ -653,9 +653,9 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
   role=button name="Back" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Download my data"
-  ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. We prepare it within 7 days and tell you in Activity when it's ready."
-  role=button id=export-ask name="Ask for a copy" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Ask for a copy""
+  ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. It comes at once, as one zip file you can save or send."
+  role=button id=export-download name="Download my data" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Download my data""
 `;
 
 exports[`each screen renders in light and dark > Settings: notifications: a snapshot in each theme, and the two differ > dark 1`] = `

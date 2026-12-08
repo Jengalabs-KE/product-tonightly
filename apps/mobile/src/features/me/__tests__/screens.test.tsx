@@ -562,24 +562,7 @@ describe("Settings and privacy", () => {
     expect(await screen.findByLabelText("Keep my Takes public")).toBeTruthy();
   });
 
-  it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {
-    const h = await b17Harness();
-    h.world.notServed.add("POST /me/delete");
-    render(h.wrap(<SettingsScreen page="delete" />));
-    press(await screen.findByTestId("delete-start"));
-    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
-    press(tid("delete-confirm"));
-    expect(await screen.findByText(/Deleting from the app opens soon/)).toBeTruthy();
-    expect(h.deps.session.getState().status).toBe("signedIn");
-  });
-
-  it("asks for a copy of your data", async () => {
-    const h = await b17Harness();
-    render(h.wrap(<SettingsScreen page="data" />));
-    press(await screen.findByTestId("export-ask"));
-    expect(await screen.findByText(/Received · asked/)).toBeTruthy();
-    expect(disabled(tid("export-ask"))).toBe(true);
-  });
+  // Deleting and downloading against B37's real routes: settings/__tests__/data.test.tsx.
 
   it("an unknown page falls back to the list; Sign out works from there", async () => {
     const h = await b17Harness();

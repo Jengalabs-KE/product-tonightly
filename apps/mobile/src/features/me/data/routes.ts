@@ -6,7 +6,8 @@
  *   module). They answer as soon as B09 mounts them.
  * - `pending`: proposed here; nobody serves it yet. The screens say "opens soon" for that part.
  *
- * `__tests__/rules.test.ts` checks the `built` entries against B30's real contracts.
+ * `__tests__/rules.test.ts` checks the `built` entries against the real contracts (B30's Takes, B24's
+ * notify, B37's privacy module, which the API already mounts).
  * When B09 moves them into packages/contracts, the entries go and the calls switch to `useApi()`.
  */
 import type * as T from "./types";
@@ -19,6 +20,8 @@ export type B17RouteDef = {
   access: "public" | "user" | "member";
   owner: "B30" | "B09" | "B28" | "B37";
   backend: "built" | "pending";
+  /** The answer is a file, not JSON: the caller hands back its bytes and name (see caller.ts). */
+  file?: "zip";
 };
 
 type Page = { before?: string; limit?: number };
@@ -49,9 +52,8 @@ export interface B17RouteTypes {
   // Proposed (pending) --------------------------------------------------------------------------
   getSeenFeed: { query?: { page?: number }; res: T.SeenFeed };
   createTakeDraft: { body: T.CreateTakeDraftBody; res: T.TakeDraftResponse };
-  listDataRequests: { res: T.DataRequestList };
-  requestDataExport: { res: T.DataRequestResponse };
-  deleteAccount: { body: T.DeleteAccountBody; res: T.DeleteAccountResponse };
+  downloadMyData: { res: T.DataExportFile };
+  requestAccountDeletion: { body: T.DeleteAccountBody; res: T.DeletionStatus };
   listBlocks: { res: T.BlockList };
   blockUser: { params: { userId: string }; res: T.BlockResponse };
   unblockUser: { params: { userId: string }; res: T.BlockResponse };
@@ -83,9 +85,8 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   appealNotice: { method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", ...b30 },
   getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "pending" },
   createTakeDraft: { method: "POST", path: "/takes/drafts", access: "member", owner: "B28", backend: "pending" },
-  listDataRequests: { method: "GET", path: "/me/data-requests", access: "user", owner: "B37", backend: "pending" },
-  requestDataExport: { method: "POST", path: "/me/data-requests/export", access: "user", owner: "B37", backend: "pending" },
-  deleteAccount: { method: "POST", path: "/me/delete", access: "user", owner: "B37", backend: "pending" },
+  downloadMyData: { method: "GET", path: "/me/data-export", access: "user", owner: "B37", backend: "built", file: "zip" },
+  requestAccountDeletion: { method: "POST", path: "/me/account-deletion", access: "user", owner: "B37", backend: "built" },
   listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "pending" },
   blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
   unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },

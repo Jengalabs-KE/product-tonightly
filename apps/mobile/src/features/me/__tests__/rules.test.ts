@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { routes } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import * as takesContract from "../../../../../api/src/modules/takes/contract";
+import { DELETION_GRACE_DAYS, DeletionStatus, privacyRoutes, RequestDeletionBody } from "../../../../../api/src/modules/privacy/contract";
 import { notifyRoutes } from "../../../../../../packages/contracts/src/notify";
 import { bucket, hrefFor, iconFor } from "../../activity";
 import { latestConsents, SETTINGS_LINES, C_MIC, ASKS, plansy } from "../../settings/consents";
@@ -175,7 +176,7 @@ describe("consent words follow docs/legal/07 (with the app's new name)", () => {
 });
 
 describe("route table against the real contracts", () => {
-  const real: Record<string, { method: string; path: string; access: string }> = { ...takesContract.takeRoutes, ...notifyRoutes };
+  const real: Record<string, { method: string; path: string; access: string; file?: string }> = { ...takesContract.takeRoutes, ...notifyRoutes, ...privacyRoutes };
   for (const [name, def] of Object.entries(b17Routes)) {
     if (def.backend !== "built") continue;
     it(`${name} (${def.owner})`, () => {
@@ -184,8 +185,26 @@ describe("route table against the real contracts", () => {
       expect({ method: def.method, path: def.path, access: def.access }).toEqual({ method: r!.method, path: r!.path, access: r!.access });
     });
   }
+  it("data rights use B37's privacy routes: what the app sends and reads, a zip where the API sends one", () => {
+    expect(b17Routes.requestAccountDeletion).toMatchObject({ method: privacyRoutes.requestAccountDeletion.method, path: privacyRoutes.requestAccountDeletion.path, backend: "built" });
+    expect(b17Routes.downloadMyData).toMatchObject({ method: privacyRoutes.downloadMyData.method, path: privacyRoutes.downloadMyData.path, backend: "built", file: privacyRoutes.downloadMyData.file });
+    expect(privacyRoutes.requestAccountDeletion.status).toBe(202);
+    // The body the delete page sends, both ways, passes the API's strict schema; the old shape does not.
+    for (const keepTakes of [true, false]) expect(RequestDeletionBody.safeParse({ confirm: "DELETE", keepTakes }).success).toBe(true);
+    expect(RequestDeletionBody.safeParse({ confirm: "delete", keepTakes: false }).success).toBe(false);
+    // The fake's 202 is a real DeletionStatus, so the screen tests read what the API answers.
+    expect(DeletionStatus.safeParse({ scheduled: true, deleteAt: "2026-12-15T17:00:00.000Z", keepTakes: false, dueBy: "2026-12-16" }).success).toBe(true);
+    // No route the API lacks is left in the app's table.
+    for (const n of ["deleteAccount", "listDataRequests", "requestDataExport"]) expect(Object.prototype.hasOwnProperty.call(b17Routes, n), n).toBe(false);
+  });
+  it("the delete page's '7 days' is the API's grace period", () => {
+    expect(DELETION_GRACE_DAYS).toBe(7);
+    const page = read("apps/mobile/src/features/settings/Data.tsx");
+    expect(page).toContain(`After ${DELETION_GRACE_DAYS} days we delete your account`);
+    expect(page).not.toMatch(/opens soon/i);
+  });
   it("no proposed route clashes with a route that exists", () => {
-    const all = Object.values({ ...routes, ...takesContract.takeRoutes, ...notifyRoutes }).map((r) => `${r.method} ${r.path}`);
+    const all = Object.values({ ...routes, ...takesContract.takeRoutes, ...notifyRoutes, ...privacyRoutes }).map((r) => `${r.method} ${r.path}`);
     for (const [n, d] of Object.entries(b17Routes)) if (d.backend === "pending") expect(all.includes(`${d.method} ${d.path}`), n).toBe(false);
   });
   it("no B17 route is already in the shared table (use useApi() for those)", () => {

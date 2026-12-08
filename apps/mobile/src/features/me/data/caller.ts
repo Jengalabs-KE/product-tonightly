@@ -21,6 +21,36 @@ export function isNotServed(e: unknown): boolean {
   return e instanceof ApiCallError && e.status === 404 && e.code === "not_found" && e.message === NO_ROUTE;
 }
 
+/**
+ * A safe name for a downloaded file: the API's `filename="…"` with only plain characters and the
+ * fallback's extension, else the fallback.
+ */
+export function fileNameFrom(disposition: string | null, fallback: string): string {
+  const m = /filename="?([^";]+)"?/i.exec(disposition ?? "");
+  const name = (m?.[1] ?? "").replace(/[^A-Za-z0-9._-]/g, "").replace(/^\.+/, "");
+  const ext = fallback.slice(fallback.lastIndexOf("."));
+  return name.length > ext.length && name.length <= 80 && name.endsWith(ext) ? name : fallback;
+}
+
+/**
+ * Reads a file answer whole. A short or broken download is an error, so a half-written file is
+ * never handed on: the size must match `content-length` when the API sent one, and a zip must start
+ * with the zip signature ("PK\x03\x04").
+ */
+async function readFile(res: Response, kind: "zip"): Promise<{ fileName: string; bytes: Uint8Array }> {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (e) {
+    throw new ApiCallError(0, "network", e instanceof Error ? e.message : "download cut off");
+  }
+  const length = Number(res.headers.get("content-length"));
+  const whole = !res.headers.get("content-length") || !Number.isFinite(length) || length === bytes.length;
+  const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  if (!whole || !isZip) throw new ApiCallError(res.status, "unavailable", "The download didn't finish. Try again.");
+  return { fileName: fileNameFrom(res.headers.get("content-disposition"), `plansy-data.${kind}`), bytes };
+}
+
 async function once(name: B17RouteName, req: { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown } | undefined, token: string | null, deviceId: string, baseUrl: string): Promise<unknown> {
   const def = b17Routes[name];
   let url = baseUrl.replace(/\/$/, "") + fillPath(def.path, req?.params);
@@ -30,7 +60,7 @@ async function once(name: B17RouteName, req: { params?: Record<string, string>; 
     const s = qs.toString();
     if (s) url += `?${s}`;
   }
-  const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
+  const headers: Record<string, string> = { accept: def.file ? `application/${def.file}, application/json` : "application/json", "x-device-id": deviceId };
   if (token) headers.authorization = `Bearer ${token}`;
   if (req?.body !== undefined) headers["content-type"] = "application/json";
   let res: Response;
@@ -39,6 +69,7 @@ async function once(name: B17RouteName, req: { params?: Record<string, string>; 
   } catch (e) {
     throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
   }
+  if (def.file && res.ok) return readFile(res, def.file);
   const text = await res.text();
   let json: unknown;
   try {

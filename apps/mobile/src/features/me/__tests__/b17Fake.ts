@@ -18,6 +18,12 @@ export const CREW_A = "66666666-6666-4666-8666-000000000001";
 export const CREW_B = "66666666-6666-4666-8666-000000000002";
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
+/** B37's routes: the only ones an account waiting for deletion may still call. */
+const PRIVACY = /^\/me\/(account-deletion|data-export)$/;
+/** A tiny stand-in zip: the zip signature, then filler. Made-up content only. */
+export function fakeZip(): Uint8Array {
+  return new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...Array.from({ length: 60 }, (_, i) => i)]);
+}
 let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
 
@@ -54,12 +60,18 @@ export function b17World() {
     types: [{ type: "plan_invite", label: "Invites to a plan", group: "plans", push: true, whatsapp: true }, { type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", push: true, whatsapp: false }],
     mutedCrews: [],
   };
-  const dataRequests: Array<Record<string, unknown>> = [];
   const blocks = new Set<string>();
   let deleted: Record<string, unknown> | null = null;
+  /** B37's answer to `POST /me/account-deletion`; tests may change it (or make it fail via `deletion.fail`). */
+  const deletion: { answer: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } | null; fail: Response | null } = { answer: null, fail: null };
+  /**
+   * B37's `GET /me/data-export`: a zip by default; "rate" (429), "fail" (500) and "short" (a body
+   * shorter than its content-length) are the ways a download goes wrong.
+   */
+  const dataExport: { mode: "zip" | "rate" | "fail" | "short" } = { mode: "zip" };
   const notServed = new Set<string>();
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
-  const calls: Array<{ method: string; path: string; body: unknown }> = [];
+  const calls: Array<{ method: string; path: string; body: unknown; auth: string | null }> = [];
   const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -165,16 +177,19 @@ export function b17World() {
     }
     if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", plans: "friends", hideFromSearch: false, ...profilePrivacy } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
-    if (method === "GET" && path === "/me/data-requests") return json(200, { requests: dataRequests });
-    if (method === "POST" && path === "/me/data-requests/export") {
-      const r = { id: uuid(), type: "export", status: "received", createdAt: new Date().toISOString(), dueDate: "2026-12-07", downloadUrl: null, downloadExpiresAt: null };
-      dataRequests.unshift(r);
-      return json(201, { request: r });
+    if (method === "GET" && path === "/me/data-export") {
+      if (dataExport.mode === "rate") return json(429, { error: { code: "rate_limited", message: "Too many requests.", retryAfterSeconds: 1200 } });
+      if (dataExport.mode === "fail") return err(500, "internal", "Something went wrong on our side.");
+      const bytes = fakeZip();
+      return new Response(dataExport.mode === "short" ? bytes.slice(0, 6) : bytes, { status: 200, headers: {
+        "content-type": "application/zip", "content-disposition": 'attachment; filename="plansy-data-2026-12-08.zip"', "content-length": String(bytes.length),
+      } });
     }
-    if (method === "POST" && path === "/me/delete") {
-      if (body!.confirm !== "DELETE") return err(400, "bad_request", "Type DELETE to confirm.");
-      deleted = body!;
-      return json(200, { request: { id: uuid(), type: "delete", status: "received", createdAt: new Date().toISOString(), dueDate: "2026-12-13", downloadUrl: null, downloadExpiresAt: null }, deletesBy: "2026-12-13" });
+    if (method === "POST" && path === "/me/account-deletion") {
+      if (deletion.fail) return deletion.fail;
+      if (body?.confirm !== "DELETE" || Object.keys(body).some((k) => k !== "confirm" && k !== "keepTakes")) return err(400, "bad_request", "Check the body.");
+      deleted = body;
+      return json(202, deletion.answer ?? { scheduled: true, deleteAt: "2026-12-15T17:00:00.000Z", keepTakes: !!body.keepTakes, dueBy: "2026-12-16" });
     }
     if ((m = /^\/users\/([^/]+)\/block$/.exec(path))) {
       if (method === "PUT") blocks.add(m[1]!);
@@ -186,19 +201,27 @@ export function b17World() {
   }
 
   return {
-    takes, comments, notices, activity, blocks, calls, notServed, dataRequests, profilePrivacy,
+    takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, deletion, dataExport,
     get settings() { return settings; },
     get deleted() { return deleted; },
-    /** Wraps the shell's fake: B17's routes first, then everything else. */
+    /**
+     * Wraps the shell's fake: B17's routes first, then everything else. Once deletion is asked, every
+     * route but B37's answers 401, as the API does (sign-out included).
+     */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {
       return (async (url: string, init?: RequestInit) => {
         const u = new URL(url, "http://api.test");
         const path = u.pathname.replace(/^\/api/, "");
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        const auth = new Headers(init?.headers).get("authorization");
+        if (deleted && !PRIVACY.test(path)) {
+          calls.push({ method, path, body, auth });
+          return err(401, "session_ended", "You were signed out. Sign in again.");
+        }
         const r = await handle(method, path, u.searchParams, body);
         if (r) {
-          calls.push({ method, path, body });
+          calls.push({ method, path, body, auth });
           return r;
         }
         return next(url, init);

@@ -12,6 +12,10 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { GUEST, type Limit } from "../../lib/limits";
+import type { Deps } from "../../deps";
+import { askForPlan, type PlanSetting } from "../ask/guest";
+import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -201,6 +205,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     names,
     plusGuests: plus,
     ...(slots ? { slots } : {}),
+    suggest: await guestSuggestState(tx, p.id, g),
   };
 }
 
@@ -252,6 +257,39 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   } else if (!(what === "in" ? takesIn(p) : takesAnswers(p))) throw over();
   await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
   return { p, g };
+}
+
+/** A guest on this plan, for a route that reads: the link works and the token is theirs. */
+async function reading(tx: Tx, code: string, header: string | undefined): Promise<{ p: PlanRow; g: GuestRow }> {
+  const p = await loadPlan(tx, code);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  if (p.status === "happened") throw over();
+  return { p, g };
+}
+
+/** The plan's own area and time, and nothing about any person. */
+async function settingOf(tx: Tx, p: PlanRow): Promise<PlanSetting> {
+  const [s] = await tx<{ area: string | null; start: Date | null; end: Date | null }[]>`
+    select coalesce(a.name,
+             (select pl.locality from public.pitches pi join public.places pl on pl.id = pi.place_id
+               where pi.plan_id = p.id and pi.status = 'active' and pl.locality is not null
+               order by pi.created_at, pi.id limit 1)) as area,
+           lower(coalesce(p.agreed_window, p.proposed_window)) as start,
+           upper(coalesce(p.agreed_window, p.proposed_window)) as "end"
+      from public.plans p left join public.areas a on a.id = p.area_id
+     where p.id = ${p.id}`;
+  return { planId: p.id, area: s!.area, start: s!.start, end: s!.end, date: p.planDate };
+}
+
+/** Counts one hit; over the limit it throws 429 with words a guest understands. */
+async function allow(deps: Deps, limits: readonly Limit[], subject: string, message: string): Promise<void> {
+  try {
+    await deps.limiter.hit(limits, subject);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "rate_limited") throw new ApiError(429, "rate_limited", message, e.retryAfterSeconds);
+    throw e;
+  }
 }
 
 export const guestHandlers: Handlers = {
@@ -385,4 +423,50 @@ export const guestHandlers: Handlers = {
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
       return buildCard(tx, { ...p, status: "happened" }, g);
     })),
+
+  // Listed places by name, the plan's area first. For a guest who is on the plan, to suggest one.
+  findGuestSpots: handler("findGuestSpots", async ({ deps, params, query, c }) => {
+    const { p, g } = await deps.db.service(null, (tx) => reading(tx, params.linkCode, c.req.header("x-guest-token")));
+    await allow(deps, GUEST.spotsPerGuest, `guest:${g.id}`, "That's a lot of searching. Wait a minute and try again.");
+    const like = `%${query.q.replace(/[\\%_]/g, "\\$&")}%`;
+    const rows = await deps.db.service(null, (tx) => tx<{ placeId: string; name: string; category: string | null; locality: string | null }[]>`
+      select pl.id as place_id, pl.name, pl.category, pl.locality
+        from public.places pl, public.plans p
+       where p.id = ${p.id} and pl.name ilike ${like}
+         and pl.listing_status = 'live' and pl.status not in ('closed_permanently', 'closed_temporarily')
+         and (p.city_id is null or pl.city_id = p.city_id)
+       order by (pl.area_id is not distinct from p.area_id) desc, extensions.similarity(pl.name, ${query.q}) desc, pl.name, pl.id
+       limit 8`);
+    return {
+      spots: rows.map((r) => ({
+        placeId: r.placeId,
+        name: r.name,
+        meta: [words(r.category), r.locality].filter(Boolean).join(" · ") || null,
+      })),
+    };
+  }),
+
+  pitchGuestPlan: handler("pitchGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      // The member's order: the link, the token, then the plan. The plan and guest rows are locked.
+      const p = await loadPlan(tx, params.linkCode, true);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      if (!g) throw badToken();
+      if (p.status === "happened") throw over();
+      await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
+      await addGuestPitch(tx, p.id, g, body);
+      return buildCard(tx, { ...p, status: "voting" }, g);
+    })),
+
+  askGuestPlan: handler("askGuestPlan", async ({ deps, params, body, c }) => {
+    const { g, setting } = await deps.db.service(null, async (tx) => {
+      const { p, g } = await reading(tx, params.linkCode, c.req.header("x-guest-token"));
+      if (!g.joinApproved) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      return { g, setting: await settingOf(tx, p) };
+    });
+    // The guest's own count first, so someone over it does not use up the plan's.
+    await allow(deps, GUEST.askPerGuest, `guest:${g.id}`, "That's your questions for Tilly today. Ask again tomorrow.");
+    await allow(deps, GUEST.askPerPlan, `plan:${setting.planId}`, "This plan has used today's questions for Tilly. Ask again tomorrow.");
+    return askForPlan(deps, setting, body.question);
+  }),
 };

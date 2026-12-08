@@ -34,6 +34,17 @@ export const CLASS_LIMITS: Record<LimitClass, Limit[]> = {
   staff: [{ name: "staff.hour", windowSeconds: 3600, max: 2000 }],
 };
 
+/**
+ * A guest on a plan link, who has no account to count by. Ask Tilly is free, so it has a fair day's
+ * worth per guest and per plan (the plan's cap holds when someone leaves and joins again). The place
+ * search is counted per guest too.
+ */
+export const GUEST = {
+  askPerGuest: [{ name: "guest_ask.guest.day", windowSeconds: 86400, max: 10 }],
+  askPerPlan: [{ name: "guest_ask.plan.day", windowSeconds: 86400, max: 40 }],
+  spotsPerGuest: [{ name: "guest_spots.guest.minute", windowSeconds: 60, max: 30 }],
+} as const;
+
 /** Sign-in limits (plan/01 6.1: codes expire in 5 minutes, 5 tries, limits per number, device, IP). */
 export const OTP = {
   codeSeconds: 300,

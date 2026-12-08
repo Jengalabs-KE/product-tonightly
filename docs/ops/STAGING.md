@@ -88,6 +88,7 @@ Git ignores this file. It never leaves the server.
 | `SMS_MAX_PER_HOUR`, `SMS_MAX_PER_DAY` | Low caps (template: 50 and 200) |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
 | `STAFF_GATEWAY_SECRET` | Empty on staging |
+| `GUEST_GATEWAY_SECRET` | Optional. A random value, or empty (see "Redeploy and check a guest link") |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
 
 **Step 4. Build the staging database, once.**
@@ -144,6 +145,49 @@ Then rebuild the web app for that link, because the browser needs the API's publ
 Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step.
 
 **Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
+
+## Redeploy and check a guest link
+
+Use this after guest changes are merged: a guest with a shared link and no account can open the plan, vote, pitch a spot and ask Tilly. Staging must already be up (steps 1 to 5). A person runs this on the server.
+
+**1. Optional: let the API count guests one by one.** In `infra/staging/.env.staging`, set `GUEST_GATEWAY_SECRET` to a new random value (`openssl rand -hex 32`, typed into the file in an editor). Left empty, everything still works. Today the front door shows every visitor as one address, so on staging all guests share one request limit either way.
+
+**2. Redeploy from `main`.**
+
+```bash
+git pull --ff-only
+bash infra/staging/deploy.sh deploy            # dry run: read it
+bash infra/staging/deploy.sh deploy --apply
+bash infra/staging/deploy.sh status
+```
+
+Must be seen: the migration step applies `20261208140000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
+
+**3. Make a test plan.** Today's phone app makes plans the older way, and a guest link to one of those says "This link has expired" on any build. So make the test plan with these calls. They need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
+
+```bash
+DOOR=http://127.0.0.1:5188
+DAY=$(TZ=Africa/Nairobi date -d tomorrow +%F)
+KEY=$(curl -s -X POST $DOOR/_api/auth/otp/verify -H 'content-type: application/json' -d '{"phone":"+254000000101","code":"123456"}' | jq -r .accessToken)
+CODE=$(curl -s -X POST $DOOR/_api/plans -H 'content-type: application/json' -H "authorization: Bearer $KEY" \
+  -d "{\"occasion\":\"dinner\",\"mode\":\"open\",\"planDate\":\"$DAY\",\"proposedWindow\":{\"start\":\"${DAY}T16:00:00Z\",\"end\":\"${DAY}T19:00:00Z\"}}" | jq -r .plan.linkCode)
+echo "$DOOR/p/$CODE"
+curl -s $DOOR/_api/guest/plans/$CODE | jq '{status, suggest, you}'
+curl -s $DOOR/_api/guest/plans/nosuchlink1 | jq .error.code
+```
+
+Must be seen: a link ending in a 10-character code (not `null`); then `"status": "gathering"`, `"suggest": "open"`, `"you": null`; then `"link_gone"`.
+
+**4. Open the link as a guest.** Use a private window with no sign-in. Over the SSH tunnel use Chrome or Firefox (the guest cookie is marked secure, and some browsers will not keep it over plain `http`). With a public link, a phone works: open `<public link>/p/<code>`.
+
+| Do this | Must be seen |
+| --- | --- |
+| Open the link | The plan, "Which places work?", and "Pitch a spot and ask Tilly". Not "This link has expired" |
+| Tap **I'm in** in that panel | "Pitch a spot" and "Ask Tilly" |
+| **Suggest a place**, type part of a name, **Find**, **Add** | "<name> is on the list", and the place appears under "Which places work?". If nothing is ever found, staging has no places yet (see "places on staging" above) |
+| Tap **In** on that place | The button stays filled and totals show |
+| Ask Tilly "somewhere for dinner" | A short answer, with places or a plain "I couldn't find that". No booking, no names of people |
+| Reload the page | Still in, same vote, "Your place is on the list" |
 
 ## Roll back
 

@@ -185,10 +185,10 @@ def cmd_google_ids(args: argparse.Namespace) -> int:
         print("--place goes with --forget.", file=sys.stderr)
         return 2
     key = google_ids.key_from_env()
-    if not key and not args.forget:
-        say(google_ids.NO_KEY)
-        return 0
     db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not key and not args.forget and not db_url:
+        say(google_ids.NO_KEY_NO_DB)  # no call and no removals possible; still not a failure
+        return 0
     if not db_url:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2

@@ -76,7 +76,7 @@ def test_a_network_error_stops_without_printing_the_key():
         raise OSError(f"could not reach the server with {headers['X-Goog-Api-Key']}")
 
     report = google_ids.find_ids(targets(3), key=KEY, transport=broken, limit=10, calls_left=10)
-    assert report.calls == 0 and report.stopped and KEY not in report.stopped
+    assert report.calls == 1 and report.stopped and KEY not in report.stopped  # counted before it was sent
 
 
 # Never a charge (task pdgpl) ----------------------------------------------------------------------
@@ -278,6 +278,10 @@ def test_scheduled_without_a_key_is_waiting_not_a_failure(capsys, monkeypatch):
 
 
 class FakeConn:
+    def __init__(self):
+        self.commits = 0
+        self.rollbacks = 0
+
     def __enter__(self):
         return self
 
@@ -285,10 +289,152 @@ class FakeConn:
         return False
 
     def commit(self):
-        pass
+        self.commits += 1
 
     def rollback(self):
-        pass
+        self.rollbacks += 1
+
+
+# Part fix1: removals first, the lock, counting before the call -------------------------------------
+
+
+def test_a_held_place_loses_its_google_id_when_the_source_is_paused(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(2), off=True, held=3)
+    fake = FakeGoogle()
+    result = google_ids.run(object(), key=KEY, transport=fake, usage=Usage(tmp_path / "u.json"), now=NOW)
+    assert result.removed == 3 and fake.calls == [] and "paused" in result.message and not result.alert
+
+
+def test_held_place_removal_and_opt_out_removal_need_no_key(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(2), held=2)
+    fake = FakeGoogle()
+    result = google_ids.run(object(), key=None, transport=fake, usage=Usage(tmp_path / "u.json"), now=NOW)
+    assert result.removed == 2 and fake.calls == [] and "No Google key" in result.message
+    db = FakeDb(monkeypatch, targets(2), opted_out=True)
+    result = google_ids.run(object(), key=None, transport=fake, usage=Usage(tmp_path / "u.json"), now=NOW)
+    assert db.forgot == 1 and result.removed == 7 and fake.calls == []
+
+
+def test_a_dry_run_removes_nothing(monkeypatch, tmp_path):
+    for kw in ({"held": 4}, {"opted_out": True}):
+        db = FakeDb(monkeypatch, targets(2), **kw)
+        purged = []
+        monkeypatch.setattr(google_ids, "purge_held", lambda conn: purged.append(1) or 4)
+        result = google_ids.run(object(), key=KEY, transport=FakeGoogle(), usage=Usage(tmp_path / "u.json"),
+                                now=NOW, dry_run=True)
+        assert db.forgot == 0 and purged == [] and result.removed == 0
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+@pytest.mark.parametrize("opted_out", [False, True])
+def test_command_without_a_key_still_removes_and_commits(capsys, monkeypatch, tmp_path, scheduled, opted_out):
+    monkeypatch.delenv("GOOGLE_PLACES_API_KEY", raising=False)
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    conn = FakeConn()
+    monkeypatch.setattr(cli.psycopg, "connect", lambda url: conn)
+    db = FakeDb(monkeypatch, targets(2), opted_out=opted_out, held=0 if opted_out else 5)
+    argv = ["google-ids", "--db-url", "postgres://fixture"] + (["--scheduled"] if scheduled else [])
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    assert conn.commits == 1 and ("7" if opted_out else "5") in out and db.stored == {}
+    assert "Removed" in out or "removed" in out
+
+
+def test_command_with_no_key_and_no_database_says_removals_could_not_run(capsys, monkeypatch):
+    monkeypatch.delenv("GOOGLE_PLACES_API_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert cli.main(["google-ids", "--scheduled"]) == 0
+    out = capsys.readouterr().out
+    assert "No Google key" in out and "removals could not run" in out
+
+
+def test_two_overlapping_runs_cannot_both_spend_the_cap(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(5))
+    path = tmp_path / "usage.json"
+    holder = Usage(path)
+    holder.acquire()  # another run is in progress
+    try:
+        fake = FakeGoogle()
+        result = google_ids.run(object(), key=KEY, transport=fake, usage=Usage(path), now=NOW)
+    finally:
+        holder.release()
+    assert fake.calls == [] and "in progress" in result.message and not result.alert
+    again = google_ids.run(object(), key=KEY, transport=fake, usage=Usage(path), limit=2, now=NOW)
+    assert again.report.calls == 2  # the lock was let go
+
+
+def test_a_run_that_is_locked_out_still_removes_held_ids(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(2), held=2)
+    path = tmp_path / "usage.json"
+    holder = Usage(path)
+    holder.acquire()
+    try:
+        result = google_ids.run(object(), key=KEY, transport=FakeGoogle(), usage=Usage(path), now=NOW)
+    finally:
+        holder.release()
+    assert result.removed == 2 and "in progress" in result.message
+
+
+def test_each_call_is_on_disk_before_it_is_sent(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(3))
+    path = tmp_path / "usage.json"
+    seen = []
+
+    def spy(url, body, headers):
+        seen.append(Usage(path).calls_on(NOW.date()))  # what a crash right now would leave behind
+        return 200, {"places": [{"id": "g"}]}
+
+    google_ids.run(object(), key=KEY, transport=spy, usage=Usage(path), limit=3, now=NOW)
+    assert seen == [1, 2, 3]
+
+
+def test_a_failing_store_leaves_the_calls_counted(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(3))
+
+    def broken_store(conn, ids):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(google_ids, "store_ids", broken_store)
+    path = tmp_path / "usage.json"
+    with pytest.raises(RuntimeError):
+        google_ids.run(object(), key=KEY, transport=FakeGoogle(), usage=Usage(path), limit=3, now=NOW)
+    assert Usage(path).calls_on(NOW.date()) == 3 and Usage(path).calls_in_month(NOW.date()) == 3
+    # and the lock was let go
+    other = Usage(path)
+    other.acquire()
+    other.release()
+
+
+def test_a_failing_transport_still_counts_the_call(monkeypatch, tmp_path):
+    FakeDb(monkeypatch, targets(3))
+
+    def broken(url, body, headers):
+        raise OSError("down")
+
+    path = tmp_path / "usage.json"
+    result = google_ids.run(object(), key=KEY, transport=broken, usage=Usage(path), now=NOW)
+    assert result.alert and Usage(path).calls_on(NOW.date()) == 1
+
+
+def test_a_corrupt_usage_file_stops_the_run_and_is_left_alone(capsys, monkeypatch, tmp_path):
+    monkeypatch.setenv("GOOGLE_PLACES_API_KEY", KEY)
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    path = tmp_path / "google-ids-usage.json"
+    path.write_text("{not json")
+    conn = FakeConn()
+    monkeypatch.setattr(cli.psycopg, "connect", lambda url: conn)
+    FakeDb(monkeypatch, targets(3), held=2)
+    fake = FakeGoogle()
+    monkeypatch.setattr(google_ids, "urllib_transport", fake)
+    assert cli.main(["google-ids", "--db-url", "postgres://fixture"]) == 3
+    out = capsys.readouterr().out
+    assert "google-ids-usage.json" in out and KEY not in out
+    assert fake.calls == [] and path.read_text() == "{not json"
+    assert conn.commits == 1  # the held IDs were still removed and committed
+    # a file of the wrong shape is corrupt too
+    path.write_text('{"calls": []}')
+    assert cli.main(["google-ids", "--db-url", "postgres://fixture"]) == 3
+    assert path.read_text() == '{"calls": []}'
 
 
 def test_scheduled_source_off_exits_zero_and_alert_exits_three(capsys, monkeypatch, tmp_path):
@@ -417,3 +563,48 @@ def test_db_the_migration_leaves_google_off_by_default(db_conn):
         if cur.fetchone() is None:
             pytest.skip("migration 20261209230000 (ps201 gpl) is not applied to this database")
     assert google_ids.source_off(db_conn)
+
+
+def _hold(cur, place_id: str) -> None:
+    cur.execute("INSERT INTO takedown_requests (channel, scope, targets, due_at, state) "
+                "VALUES ('email', 'item', %s::jsonb, now() + interval '1 day', 'received')",
+                (f'[{{"table": "places", "id": "{place_id}"}}]',))
+
+
+def test_db_a_held_place_loses_its_google_id_when_the_source_is_paused(db_conn, tmp_path):
+    with db_conn.cursor() as cur:
+        held, free = _fixture_bar(cur, "Fixture G Paused Held"), _fixture_bar(cur, "Fixture G Paused Free")
+        cur.execute("UPDATE sources SET paused = true, opted_out = false WHERE key = 'google'")
+        _hold(cur, held)
+    google_ids.store_ids(db_conn, {held: "gid-paused-held", free: "gid-paused-free"})
+    fake = FakeGoogle()
+    for key in (KEY, None):  # with a key and without one
+        result = google_ids.run(db_conn, key=key, transport=fake, usage=Usage(tmp_path / "u.json"), now=NOW)
+        assert fake.calls == []
+    assert result.message  # the second run had nothing left to remove
+    with db_conn.cursor() as cur:
+        assert _google_ids_of(cur, held) == [] and _google_ids_of(cur, free) == ["gid-paused-free"]
+
+
+def test_db_opted_out_source_with_no_key_removes_every_google_id(db_conn, tmp_path):
+    with db_conn.cursor() as cur:
+        bar = _fixture_bar(cur, "Fixture G Opted Out No Key")
+        cur.execute("UPDATE sources SET paused = true, opted_out = true WHERE key = 'google'")
+    google_ids.store_ids(db_conn, {bar: "gid-opted-nokey"})
+    fake = FakeGoogle()
+    result = google_ids.run(db_conn, key=None, transport=fake, usage=Usage(tmp_path / "u.json"), now=NOW)
+    assert fake.calls == [] and result.removed >= 1
+    with db_conn.cursor() as cur:
+        assert _google_ids_of(cur, bar) == []
+
+
+def test_db_a_dry_run_removes_nothing(db_conn, tmp_path):
+    with db_conn.cursor() as cur:
+        bar = _fixture_bar(cur, "Fixture G Dry Run")
+        cur.execute("UPDATE sources SET paused = true, opted_out = true WHERE key = 'google'")
+    google_ids.store_ids(db_conn, {bar: "gid-dry"})
+    result = google_ids.run(db_conn, key=KEY, transport=FakeGoogle(), usage=Usage(tmp_path / "u.json"), now=NOW,
+                            dry_run=True)
+    assert result.removed == 0
+    with db_conn.cursor() as cur:
+        assert _google_ids_of(cur, bar) == ["gid-dry"]

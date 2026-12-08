@@ -98,7 +98,24 @@ What they show:
 
 ## Tests
 
-(Filled in below after the run.)
+Run in this cloud session (no Docker daemon, no Postgres):
+
+- `pnpm install --frozen-lockfile --config.strict-dep-builds=false`: done ("Done in 7.2s").
+- `pnpm --filter '@tonightly/api^...' build`: pass (geo and huddle-engine built).
+- `TEST_DB_REUSE=1 pnpm --filter @tonightly/api exec vitest run test/public-sources.test.ts`:
+  pass, "Test Files 1 passed (1)", "Tests 2 passed (2)".
+- Same test with the pre-fix `routes.ts` and `catalog.ts` (checked out from `fa54fdff` for one run,
+  then restored; working tree clean after): "Test Files 1 failed (1)", "Tests 2 failed (2)", both on
+  `leavesOut(...)` being false. So this test fails without the fix and passes with it.
+
+Owed (server gate, need Postgres), not run here:
+
+- `timeout 900 pnpm --filter @tonightly/api exec vitest run test/contract/places-approvals-system.test.ts`
+- `timeout 900 pnpm --filter @tonightly/api exec vitest run --config src/modules/ask/vitest.config.ts src/modules/ask/test/source-label.test.ts`
+
+By reading their SQL (see "New finding" above), both new tests will throw 55000 at their
+`google_maps_web` insert, so these two runs are expected to fail. `Tests: fail` stands for that, not for
+a run here: the one test that ran passed.
 
 ## Other checks
 

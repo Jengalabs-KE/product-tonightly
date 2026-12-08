@@ -29,6 +29,7 @@ From the review checklist (Claude Doc, tracker table "Feedback tracker"): https:
 | F17 | No undo after calling off a plan (Nilay, 8 Dec) | Undo for a few seconds after "Call it off", before the group is told; "Bring it back" on a called-off plan later, restoring votes and people and telling the group. A booking already cancelled stays cancelled and the plan says so |
 | F18 | Deciding as a group: list or swipe, with photos, reviews, social posts (Nilay, 8 Dec: research and do the UI and UX) | Research group-decision and swipe apps and Respia's 2020 swipe flows (`knowledge/respia-2020/`). Design: places in play as a list to pick from or full-screen swipe cards, each with photos, reviews, Takes and social posts; matches show as they form. Part of the F12 design session |
 | F19 | A plan gets stuck when no one else is in the group (Nilay, 8 Dec) | Bug: find where the plan waits for other people and fix it. The organiser alone can always move on (Simply decide, book, invite later); the plan says what the next step is |
+| F20 | Plan decides after the votes before everyone has joined (Nilay, 8 Dec) | Add a first step, "Join and pitch": invitees join and pitch until a time the organiser sets; the organiser sees who has not joined and can nudge. Voting opens after. The plan decides only when everyone has voted or the vote time ends; the organiser can decide early (Simply decide) |
 
 ## Found in the 7 Dec staging check (do first)
 

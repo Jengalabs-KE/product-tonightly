@@ -23,7 +23,7 @@ end $$;
 -- 1. Rights -----------------------------------------------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid = 'public.discovery_search_trends'::regclass),
           'row-level security is on');
-select pg_temp.add_row('mawingu rooftop', '2026-12-08 14:00+00');
+select is(pg_temp.add_row('mawingu rooftop', '2026-12-08 14:00+00'), 'ok', 'the writer path adds a row');
 select is(pg_temp.rows('anon', 'select 1 from public.discovery_search_trends'), -1::bigint, 'signed-out visitors cannot read it');
 select is(pg_temp.rows('carol', 'select 1 from public.discovery_search_trends'), 0::bigint, 'a signed-in stranger sees nothing');
 select is(pg_temp.rows('sam', 'select 1 from public.discovery_search_trends'), 1::bigint, 'the curator reads it');
@@ -37,7 +37,7 @@ select ok(not has_function_privilege('authenticated', 'private.discovery_forget_
           'the purge trigger function is not callable by the app roles');
 
 -- 2. One row per hour, provenance enforced ------------------------------------------------------------
-select pg_temp.add_row('mawingu rooftop', '2026-12-08 14:00+00');
+select is(pg_temp.add_row('mawingu rooftop', '2026-12-08 14:00+00'), 'ok', 'a second read of the hour is accepted');
 select is((select count(*)::int from public.discovery_search_trends where term_key = 'mawingu rooftop'), 1,
           'reading the same hour again adds nothing');
 select throws_ok($$ insert into public.discovery_search_trends (source_key, source_id, term, term_key, area, hour, approx_traffic,
@@ -59,7 +59,7 @@ select lives_ok($$ insert into public.discovery_optouts (kind, value) values ('t
                 'a taken-down term can be kept on the opt-out list');
 
 -- 3. Purge ------------------------------------------------------------------------------------------
-select pg_temp.add_row('westlands bars', '2026-12-08 15:00+00');
+select is(pg_temp.add_row('westlands bars', '2026-12-08 15:00+00'), 'ok', 'a second hour adds a row');
 select ok(private.purge_source((select id from public.sources where key = 'gtrends:pdgtr-test')) is not null,
           'purge_source runs for the trend source');
 select is((select count(*)::int from public.discovery_search_trends where source_key = 'gtrends:pdgtr-test'), 0,

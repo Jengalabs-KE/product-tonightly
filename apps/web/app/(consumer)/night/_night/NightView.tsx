@@ -6,7 +6,7 @@ import { Button, Chip, ChipRow, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
-import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
+import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
 import { Section } from "./parts";
 
 export interface NightViewProps {
@@ -43,6 +43,7 @@ export function NightView(p: NightViewProps) {
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((x) => x.id === id)?.name ?? "A friend");
   const me = card.people.find((x) => x.me);
   const shareText = sharePlanMessage(card, me?.name ?? null);
+  const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
   const cal = googleCalendarUrl(card);
   const live = p.savedNote === null;
 
@@ -114,8 +115,17 @@ export function NightView(p: NightViewProps) {
                     <ButtonLink key={r.key} href={r.url} external variant="secondary" size="sm" icon="car-simple">{`Open ${r.label}`}</ButtonLink>
                   ))}
                 </div>
+                <div className="c-stack" style={{ gap: "0.5rem", marginTop: "1rem" }} data-testid="share-trip">
+                  <Text variant="label" as="h3">Share my trip</Text>
+                  <Text variant="caption" color="muted" as="p">Tell someone you trust you&apos;re on your way home. It goes from your own WhatsApp or texts.</Text>
+                  <div data-testid="share-trip-text"><Text variant="caption" as="p">{tripText}</Text></div>
+                  <div className="nt-actions">
+                    <ButtonLink href={whatsappShareUrl(tripText)} external variant="whatsapp" size="sm" icon="whatsapp-logo">Send on WhatsApp</ButtonLink>
+                    <ButtonLink href={smsUrl(null, tripText)} variant="secondary" size="sm" icon="device-mobile">Send a text</ButtonLink>
+                  </div>
+                </div>
                 <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
-                  Plain links to the ride apps. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
+                  Plansy doesn&apos;t share where you are and tells nobody by itself. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
                 </Text>
               </Section>
             ) : null}

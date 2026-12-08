@@ -15,7 +15,7 @@ import { dayOf, dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
-import { checkState, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { checkState, sharePlanMessage, shareTripMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
@@ -173,6 +173,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   };
 
   const shareText = sharePlanMessage(card, me?.name ?? null);
+  const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
 
   return (
     <Screen testID="night">
@@ -306,7 +307,23 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                     <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
                   ))}
                 </View>
-                <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
+                <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live.</Text>
+                <View style={{ gap: 8, marginTop: 6 }} testID="share-trip">
+                  <Text variant="label">Share my trip</Text>
+                  <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
+                  {contact ? (
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
+                      <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
+                      <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
+                    </View>
+                  )}
+                  <Text variant="caption" color="muted">Plansy doesn't share where you are and tells nobody by itself. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
+                </View>
               </View>
             </>
           ) : null}

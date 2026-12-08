@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { phaseOf, type NightCard } from "../_night/card";
-import { rideLinks } from "../_night/links";
+import { rideLinks, shareTripMessage } from "../_night/links";
 import { loadNight } from "../_night/load";
 import { NightView, type NightViewProps } from "../_night/NightView";
 import { END, ME, PLAN, START, makeWorld } from "./world";
@@ -29,6 +29,29 @@ function goingHome(out: string): string {
   if (i < 0) return "";
   return out.slice(i, out.indexOf("</section>", i));
 }
+
+describe("share my trip: the venue being left, never an address or a location", () => {
+  it("names the venue and says they'll message when home; reads right without one", () => {
+    expect(shareTripMessage("Saffron Yard", "Amani")).toBe("Amani here: I'm leaving Saffron Yard now and heading home. I'll message you when I'm home. Sent from Plansy.");
+    expect(shareTripMessage(null, null)).toBe("I'm leaving now and heading home. I'll message you when I'm home. Sent from Plansy.");
+  });
+
+  it("the page shows the trip text with WhatsApp and SMS, and no address, pin or map link in it", async () => {
+    const c = await card();
+    const out = html(<NightView {...props(c, START + 3600_000)} />);
+    const i = out.indexOf('data-testid="share-trip"');
+    expect(i).toBeGreaterThan(0);
+    const block = out.slice(i, out.indexOf("</section>", i));
+    const t = text(block);
+    expect(t).toContain("I'm leaving Saffron Yard now and heading home");
+    expect(t).toContain("For live location, use the ride app's own \"share trip\" or WhatsApp");
+    expect(block).toContain("https://wa.me/?text=");
+    expect(block).toContain("sms:?body=");
+    const sent = decodeURIComponent(block.match(/https:\/\/wa\.me\/\?text=([^"]+)/)![1]!.replace(/&amp;/g, "&"));
+    expect(sent).toContain("Saffron Yard");
+    for (const leak of ["Riverside", "Westlands", "-1.2641", "36.8029", "maps", "http"]) expect(sent).not.toContain(leak);
+  });
+});
 
 describe("going home: Bolt, Uber and Little, with no venue as the drop-off", () => {
   it("the web's home links are the phone's: three apps, no drop-off, no made-up parameter", () => {

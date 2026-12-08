@@ -766,6 +766,11 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
       ink=rgb(158,162,170) "Only for voice notes."
       role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(42,44,50)
         ink=rgb(243,244,246) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(243,244,246) "Tilly, the AI helper"
+      ink=rgb(158,162,170) "Asks Groq, Cerebras or Google Gemini to answer your questions."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
     id=perm-personalisation
       ink=rgb(243,244,246) "Personalised picks"
       ink=rgb(158,162,170) "Learns what you like from what you open, save, vote for and book."
@@ -807,6 +812,11 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
       ink=rgb(23,24,28) "Microphone"
       ink=rgb(103,106,114) "Only for voice notes."
       role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(23,24,28) "Tilly, the AI helper"
+      ink=rgb(103,106,114) "Asks Groq, Cerebras or Google Gemini to answer your questions."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(236,237,241)
         ink=rgb(23,24,28) "Turn on"
     id=perm-personalisation
       ink=rgb(23,24,28) "Personalised picks"

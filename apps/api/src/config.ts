@@ -77,7 +77,10 @@ export const SEED_SIGNIN_IN_PRODUCTION =
 export const STORE_REVIEW_BAD =
   "refusing to start: STORE_REVIEW_PHONE and STORE_REVIEW_CODE must be set together, the phone must be in the " +
   "reserved +254 000 range (+254000 and six digits), the code must be 6 digits that are not all the same or a run like 123456, " +
-  "and STORE_REVIEW_UNTIL must be a date (YYYY-MM-DD) when the reviewer sign-in stops working.";
+  "and STORE_REVIEW_UNTIL must be a real date (YYYY-MM-DD), today or later and at most 90 days ahead, when the reviewer sign-in stops working.";
+
+/** The reviewer sign-in may be set up at most this many days ahead. */
+export const STORE_REVIEW_MAX_DAYS = 90;
 
 /** Reads the reviewer sign-in pair; null when both are empty, an error when only one is set or either is unsafe. */
 export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: string; until: Date } | null {
@@ -86,8 +89,12 @@ export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: st
   const untilRaw = (e.STORE_REVIEW_UNTIL ?? "").trim();
   if (!phone && !code && !untilRaw) return null;
   const until = /^\d{4}-\d{2}-\d{2}$/.test(untilRaw) ? new Date(`${untilRaw}T23:59:59.999Z`) : null;
+  // The day must be real (2026-02-30 would roll over), not past, and at most 90 days ahead.
+  const realDay = until !== null && !Number.isNaN(until.getTime()) && until.toISOString().slice(0, 10) === untilRaw;
+  const now = Date.now();
   if (!/^\+254000\d{6}$/.test(phone) || !/^\d{6}$/.test(code) || /^(\d)\1{5}$/.test(code) ||
-      "0123456789".includes(code) || "9876543210".includes(code) || !until || Number.isNaN(until.getTime())) {
+      "0123456789".includes(code) || "9876543210".includes(code) || !until || !realDay ||
+      until.getTime() < now || untilRaw > new Date(now + STORE_REVIEW_MAX_DAYS * 86_400_000).toISOString().slice(0, 10)) {
     throw new Error(STORE_REVIEW_BAD);
   }
   return { phone, code, until };

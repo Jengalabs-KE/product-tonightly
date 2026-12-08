@@ -14,6 +14,9 @@ const REAL = {
   STAFF_GATEWAY_SECRET: "gateway-secret",
 };
 
+/** A YYYY-MM-DD day, `days` from today (UTC). */
+const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
 describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
   it("is off by default", () => {
     expect(loadConfig({}).storeReview).toBeNull();
@@ -21,16 +24,27 @@ describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
   });
 
   it("is on in production when both are set safely", () => {
-    const c = loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: "2027-01-31" });
-    expect(c.storeReview).toEqual({ phone: "+254000555123", code: "482915", until: new Date("2027-01-31T23:59:59.999Z") });
+    const c = loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: day(30) });
+    expect(c.storeReview).toEqual({ phone: "+254000555123", code: "482915", until: new Date(`${day(30)}T23:59:59.999Z`) });
+  });
+
+  it("accepts today and the 90th day, and refuses an impossible day, a past day and one over 90 days ahead", () => {
+    const base = { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915" };
+    expect(storeReviewFrom({ ...base, STORE_REVIEW_UNTIL: day(0) })).not.toBeNull();
+    expect(storeReviewFrom({ ...base, STORE_REVIEW_UNTIL: day(90) })).not.toBeNull();
+    // Past, too far ahead, and days that roll over (30 Feb, month 13, day 0).
+    for (const u of [day(-1), day(-400), day(91), "2099-12-31", "2026-02-30", "2027-13-01", "2027-01-00"]) {
+      expect(() => storeReviewFrom({ ...base, STORE_REVIEW_UNTIL: u }), u).toThrow(STORE_REVIEW_BAD);
+    }
+    expect(() => loadConfig({ ...REAL, TONIGHTLY_ENV: "production", ...base, STORE_REVIEW_UNTIL: "2099-12-31" })).toThrow(STORE_REVIEW_BAD);
   });
 
   it("refuses to start with one half, a real-range number, or a weak code", () => {
-    const U = { STORE_REVIEW_UNTIL: "2027-01-31" };
+    const U = { STORE_REVIEW_UNTIL: day(30) };
     const bad: Record<string, string>[] = [
       { STORE_REVIEW_PHONE: "+254000555123", ...U },
       { STORE_REVIEW_CODE: "482915", ...U },
-      { STORE_REVIEW_UNTIL: "2027-01-31" },
+      { STORE_REVIEW_UNTIL: day(30) },
       { STORE_REVIEW_PHONE: "+254712345678", STORE_REVIEW_CODE: "482915", ...U },
       { STORE_REVIEW_PHONE: "0700555123", STORE_REVIEW_CODE: "482915", ...U },
       { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "48291", ...U },

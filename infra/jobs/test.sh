@@ -81,7 +81,92 @@ check "places prunes services/ingest/data after 21 days" 'grep -q "services/inge
 echo "jobs"
 env -u INGEST_DATABASE_URL bash "$HERE/job-places.sh" >"$T/p1" 2>&1; rc=$?
 check "places refuses to run without INGEST_DATABASE_URL (never the shared database)" '[ $rc = 3 ] && grep -q "refusing" "$T/p1"' "$(cat "$T/p1")"
-check "places pulls fresh (--refresh) and keeps a Foursquare slot" 'grep -q "run-nairobi.sh --refresh" "$T/dp" && grep -q "^foursquare_step()" "$HERE/job-places.sh"'
+check "places runs the refresh command (forced, never --accept-drift) and keeps a Foursquare slot" 'grep -q "bin/run.sh refresh --area nairobi --force" "$T/dp" && ! grep -q -e "--accept-drift" "$T/dp" && grep -q "^foursquare_step()" "$HERE/job-places.sh"' "$(cat "$T/dp")"
+
+echo "places job and runner with a fake docker (no Docker needed)"
+# A fake docker: records every argv and DATABASE_URL, can exit with FAKE_DOCKER_RC, or (FAKE_DOCKER_MODE=hang) start a
+# "container" that ignores TERM and outlives its client, the way a Python PID 1 does. docker rm -f / stop kill it.
+export FAKE_DOCKER_DIR="$T/fd"; mkdir -p "$FAKE_DOCKER_DIR/containers"
+cat >"$T/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+d="$FAKE_DOCKER_DIR"; mkdir -p "$d/containers"
+echo "$*" >>"$d/calls"
+case "${1:-}" in
+  image|build) exit 0 ;;
+  ps)
+    for a in "$@"; do
+      case "$a" in name=*) n=${a#name=}; n=${n#^}; n=${n%\$}; [ -e "$d/containers/$n" ] && echo "$n"; exit 0 ;; esac
+    done
+    exit 0 ;;
+  rm|stop)
+    for a in "$@"; do
+      f="$d/containers/$a"
+      if [ -e "$f" ]; then kill -9 "$(cat "$f")" 2>/dev/null; rm -f "$f"; fi
+    done
+    exit 0 ;;
+  run)
+    echo "$*" >>"$d/run.argv"; echo "${DATABASE_URL-UNSET}" >>"$d/run.env"
+    name=""; prev=""
+    for a in "$@"; do [ "$prev" = --name ] && name=$a; prev=$a; done
+    if [ -n "$(ls -A "$d/containers" 2>/dev/null)" ]; then touch "$d/overlap"; fi
+    if [ "${FAKE_DOCKER_MODE:-}" = hang ]; then
+      ( trap '' TERM; sleep 6; rm -f "$d/containers/${name:-anon}" ) >/dev/null 2>&1 &
+      echo $! >"$d/containers/${name:-anon}"
+      wait $!
+      exit 0
+    fi
+    exit "${FAKE_DOCKER_RC:-0}" ;;
+esac
+exit 0
+EOF
+chmod +x "$T/bin/docker"
+fdreset() { rm -rf "$FAKE_DOCKER_DIR"; mkdir -p "$FAKE_DOCKER_DIR/containers"; }
+SECRET_URL='postgresql://u:s3cretpw@db.example:5432/x'
+# major 1: a timed-out try leaves no container before the next try
+fdreset
+PATH="$T/bin:$PATH" FAKE_DOCKER_MODE=hang INGEST_DATABASE_URL="$SECRET_URL" JOB_TIMEOUT=1 JOB_ATTEMPTS=2 \
+  run hangimport -- bash "$ROOT/services/ingest/bin/run.sh" overture --area nairobi >"$T/h1" 2>&1; rc=$?
+check "a timed-out import try is recorded as timeout and tried again" '[ $rc = 1 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 2 ]' "$(cat "$T/h1"; cat "$FAKE_DOCKER_DIR/calls")"
+check "the container is named for the job and run with --init" 'grep -q -e "--name plansy-job-hangimport-[0-9]*-1 " "$FAKE_DOCKER_DIR/run.argv" && grep -q -e "--init" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$FAKE_DOCKER_DIR/run.argv")"
+check "the old container is stopped before try 2 starts (no overlap)" '[ ! -e "$FAKE_DOCKER_DIR/overlap" ]' "$(cat "$FAKE_DOCKER_DIR/calls")"
+check "and none is left running at the end" '[ -z "$(ls -A "$FAKE_DOCKER_DIR/containers")" ]'
+# a container that cannot be stopped: no second try
+fdreset
+mkdir -p "$T/bin2"; cp "$T/bin/docker" "$T/bin/docker.real"
+cat >"$T/bin2/docker" <<'EOF'
+#!/usr/bin/env bash
+# like the fake, but "docker rm -f" does nothing: the container stays
+case "${1:-}" in rm|stop) echo "$*" >>"$FAKE_DOCKER_DIR/calls"; exit 0 ;; esac
+exec "$FAKE_REAL_DOCKER" "$@"
+EOF
+chmod +x "$T/bin2/docker"
+PATH="$T/bin2:$T/bin:$PATH" FAKE_REAL_DOCKER="$T/bin/docker.real" FAKE_DOCKER_MODE=hang INGEST_DATABASE_URL="$SECRET_URL" JOB_TIMEOUT=1 JOB_ATTEMPTS=3 \
+  run stuckimport -- bash "$ROOT/services/ingest/bin/run.sh" overture --area nairobi >"$T/h2" 2>&1; rc=$?
+check "a container that will not stop ends the job: no second import starts" '[ $rc = 1 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 1 ] && grep -q "still running" "$T/h2"' "$(cat "$T/h2")"
+sleep 6   # let the fake container end by itself
+
+# major 2: the places job runs the refresh command and its exit code reaches the runner
+fdreset
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" bash "$HERE/job-places.sh" >"$T/pj" 2>&1; rc=$?
+check "places job: one run of 'tonightly_ingest.cli refresh --area nairobi --force', no --accept-drift" '[ $rc = 0 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 1 ] && grep -q "tonightly_ingest.cli refresh --area nairobi --force" "$FAKE_DOCKER_DIR/run.argv" && ! grep -q -e "--accept-drift" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$T/pj" "$FAKE_DOCKER_DIR/run.argv")"
+for code in 1 3; do
+  fdreset
+  PATH="$T/bin:$PATH" FAKE_DOCKER_RC=$code INGEST_DATABASE_URL="$SECRET_URL" bash "$HERE/job-places.sh" >"$T/pj$code" 2>&1; rc=$?
+  check "places job: refresh exit $code fails the job with exit $code" '[ $rc = '"$code"' ] && ! grep -q "places job finished" "$T/pj'"$code"'"' "$(cat "$T/pj$code")"
+done
+fdreset
+PATH="$T/bin:$PATH" FAKE_DOCKER_RC=1 INGEST_DATABASE_URL="$SECRET_URL" JOB_ATTEMPTS=1 JOB_DISK_GUARD="" run places >"$T/pr" 2>&1; rc=$?
+check "through the runner a drift stop (exit 1) is a failed run with one alert" '[ $rc = 1 ] && [ "$(alerts FAIL "$T/pr")" = 1 ] && tail -1 "$T/state/runs.tsv" | grep -q "places	failed"' "$(cat "$T/pr")"
+rm -f "$T/state/places.failing"
+
+# major 3: the database URL never appears in a docker argv, and the container still gets it
+fdreset
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" bash "$ROOT/services/ingest/bin/run.sh" overture --area nairobi >/dev/null 2>&1
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" bash "$ROOT/services/ingest/run-nairobi.sh" >/dev/null 2>&1
+check "bin/run.sh and run-nairobi.sh made 3 docker runs" '[ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 3 ]' "$(cat "$FAKE_DOCKER_DIR/calls")"
+check "no docker call carries the password or the URL" '! grep -q -e "s3cretpw" -e "db.example" "$FAKE_DOCKER_DIR/calls"' "$(cat "$FAKE_DOCKER_DIR/calls")"
+check "every run passes -e DATABASE_URL with no value" '[ "$(grep -c -e "-e DATABASE_URL " "$FAKE_DOCKER_DIR/run.argv")" = 3 ]' "$(cat "$FAKE_DOCKER_DIR/run.argv")"
+check "docker sees the URL in its environment, every time" '[ "$(grep -cxF "$SECRET_URL" "$FAKE_DOCKER_DIR/run.env")" = 3 ]' "$(cat "$FAKE_DOCKER_DIR/run.env" | sed "s/s3cretpw/***/")"
 cat >"$T/bin/fakepsql" <<'EOF'
 #!/usr/bin/env bash
 cat "$FAKE_PSQL_OUT"
@@ -160,6 +245,7 @@ while IFS= read -r cmd; do
   esac
   if (cd "$ROOT" && PATH="$T/bin:$PATH" eval "$try") >"$T/rb" 2>&1; then pass "runbook: $try"; else fail "runbook: $try" "$(cat "$T/rb")"; fi
 done < <(grep -oE '^    ([A-Z_]+=[^ ]+ )*bash infra/jobs/[^#]*[^ #]' "$RB" | sed 's/^    //' | grep -v 'infra/jobs/test.sh' | sort -u)
+check "the runbook says what places runs now, and what to do on a drift stop" 'grep -q "bin/run.sh refresh --area nairobi --force" "$RB" && grep -q "drift stop" "$RB" && grep -q "never passes" "$RB" && ! grep -q "run-nairobi.sh --refresh" "$RB"'
 check "the runbook names switch on, switch off and the drill" 'grep -q "^    bash infra/jobs/install-cron.sh$" "$RB" && grep -q "^    bash infra/jobs/install-cron.sh --remove$" "$RB" && grep -q "takedown-drill.sh" "$RB"'
 
 echo

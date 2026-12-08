@@ -132,13 +132,34 @@ if [ -n "$GUARD" ]; then
   fi
 fi
 
+container_running() { [ -n "$(timeout 30 docker ps -q --filter "name=^$1\$" 2>/dev/null)" ]; }
+
+# `timeout` stops only the docker client; the import inside the container can go on writing. So after a failed or
+# timed-out try the named container (services/ingest/bin/run.sh reads PLANSY_JOB_CONTAINER) is removed, and the next
+# try starts only when it is gone. Returns 1 if it is still running after three tries to remove it.
+stop_container() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local n=$1 i
+  for i in 1 2 3; do
+    container_running "$n" || return 0
+    say "stopping container $n left running by try $attempt"
+    timeout 60 docker rm -f "$n" >>"$LOG" 2>&1 || true
+  done
+  ! container_running "$n"
+}
+
 attempt=0; rc=1; wait_s=$BACKOFF
 while [ "$attempt" -lt "$ATTEMPTS" ]; do
   attempt=$((attempt + 1))
+  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt"
   say "try $attempt of $ATTEMPTS: ${CMD[*]}"
   timeout --kill-after=60 "$TIMEOUT" "${CMD[@]}" >>"$LOG" 2>&1; rc=$?
   [ "$rc" = 0 ] && break
   if [ "$rc" = 124 ]; then say "try $attempt timed out after $TIMEOUT"; else say "try $attempt failed (exit $rc)"; fi
+  if ! stop_container "$PLANSY_JOB_CONTAINER"; then
+    say "container $PLANSY_JOB_CONTAINER is still running and will not stop; not starting another try"
+    break
+  fi
   if [ "$attempt" -lt "$ATTEMPTS" ]; then sleep "$wait_s"; wait_s=$((wait_s * 2)); fi
 done
 

@@ -18,6 +18,8 @@ insert into anon_readable values ('activities'), ('app_config'), ('areas'), ('ca
   ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies'),
   -- Good-for (pbp41): the ten tags, and the levels that are shown (the rule is in the policy).
   ('good_for_tags'), ('good_for_levels');
+-- ps29 editorial lane: published picks of live places (the rule is in the policy; tested in ps29_editorial_test.sql).
+insert into anon_readable values ('editorial_picks');
 
 -- 1. Row-level security on everywhere ------------------------------------------------------------
 select is(

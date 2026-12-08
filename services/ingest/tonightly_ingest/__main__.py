@@ -7,6 +7,7 @@ import os
 import sys
 import time
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 import psycopg
@@ -14,7 +15,8 @@ import psycopg
 from . import overture
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
-from .load import category_counts, load_places
+from .load import category_counts, load_overture
+from .switch import SourceStopped, make_gate
 
 DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 
@@ -29,6 +31,12 @@ def print_counts(title: str, counts: dict[str, int]) -> None:
 
 def cmd_overture(args: argparse.Namespace) -> int:
     bbox = AREAS[args.area]
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not args.input:  # the switch is read before any request to Overture
+        why = make_gate(partial(psycopg.connect, db_url) if db_url else None)("overture")
+        if why:
+            print(f"Overture skipped: {why}. Nothing was requested or written.")
+            return 0
     con = overture.connect()
 
     if args.input:
@@ -54,13 +62,18 @@ def cmd_overture(args: argparse.Namespace) -> int:
         print("\nDry run: nothing written.")
         return 0
 
-    db_url = args.db_url or os.environ.get("DATABASE_URL")
     if not db_url:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
     with psycopg.connect(db_url) as conn:
-        load_places(conn, rows, release)
+        try:
+            report = load_overture(conn, rows, release)
+        except SourceStopped as exc:  # flipped after the download: nothing written
+            conn.rollback()
+            print(f"\nOverture skipped: {exc}")
+            return 0
         conn.commit()
+        print(f"\nLoaded: {report.note()}")
         in_db = dict(category_counts(conn, bbox))
     print_counts(f"Places in the database for {args.area} (not permanently closed)", in_db)
     return 0

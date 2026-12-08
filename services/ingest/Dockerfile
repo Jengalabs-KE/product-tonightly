@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 RUN python -c "import duckdb; c = duckdb.connect(); c.execute('INSTALL httpfs')"
 
 COPY tonightly_ingest ./tonightly_ingest
+COPY config ./config
 COPY tests ./tests
 COPY pyproject.toml ./
 

@@ -20,6 +20,8 @@
 --   G7  The console had no action for a takedown of one review excerpt, one Take or one item's
 --       social counts. New private.admin_takedown_item runs the item action and closes the request
 --       with the same roles and the same founder rule as admin_takedown_act.
+--   G8  A whole-source purge from the console (admin_source_purge) left its takedown request open,
+--       so the 24-hour alert fired although the data was gone. The finished purge now closes it.
 --
 -- Not here (ps209's schema change S11): a purge or pause of a whole source does not yet clear
 -- ranking.buzz labels and ranking.trending_lists rows. The drill marks those checks as expected
@@ -366,11 +368,29 @@ begin
   return jsonb_build_object('id', p_request, 'state', 'removed', 'report', rep);
 end $$;
 
+-- 6b. A whole-source purge closes the request it answers (G8) ----------------------------------------
+-- admin_source_purge ran the purge but left the request open, so the overdue alert went red the
+-- next day although the data was gone. When a purge that names a request finishes, the request is
+-- closed as removed (an already closed one is left as it is).
+create or replace function private.ps2013_on_purge_finished() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.takedown_requests
+     set state = 'removed', hidden_at = coalesce(hidden_at, new.finished_at),
+         decided_by = coalesce(decided_by, new.requested_by),
+         decision_reason = coalesce(decision_reason, 'whole source purged')
+   where id = new.takedown_request_id and state in ('received', 'hidden', 'escalated');
+  return null;
+end $$;
+create trigger ps2013_purge_closes_request after update of finished_at on public.purge_runs
+  for each row when (new.finished_at is not null and old.finished_at is null and new.takedown_request_id is not null)
+  execute function private.ps2013_on_purge_finished();
+
 -- 7. Rights: the service key only (the API's admin module and the jobs) -----------------------------
 revoke execute on function
   private.ps2013_removed(text, uuid), private.ps2013_on_listing_removed(), private.ps2013_keep_doc_out(),
   private.ps2013_keep_buzz_out(), private.ps2013_keep_discovery_out(), private.ps2013_keep_deal_out(),
-  private.ps2013_keep_take_out(), private.take_takedown(uuid, uuid), private.buzz_item_takedown(text, uuid, uuid),
+  private.ps2013_keep_take_out(), private.ps2013_on_purge_finished(), private.take_takedown(uuid, uuid), private.buzz_item_takedown(text, uuid, uuid),
   private.admin_takedown_item(uuid, uuid, text, uuid, text)
   from public, anon, authenticated, service_role;
 grant execute on function

@@ -228,15 +228,15 @@ class GatedFetcher:
                 refused.update(url=u, why=why)
             return why
 
-        if self._hops:
-            try:
-                resp = self.inner.get(url, headers=headers, hop_check=hop)
-            except Blocked as e:
-                if refused:
-                    raise NotCleared(url, f"redirects to {refused['url']}, which is not cleared: {refused['why']}") from e
-                raise
-        else:
-            resp = self.inner.get(url, headers=headers) if headers else self.inner.get(url)
+        if not self._hops:
+            # fail closed: a fetcher that cannot check each redirect hop is never used for venue pages
+            raise NotCleared(url, "the fetcher cannot check redirect hops, so no venue page is read through it")
+        try:
+            resp = self.inner.get(url, headers=headers, hop_check=hop)
+        except Blocked as e:
+            if refused:
+                raise NotCleared(url, f"redirects to {refused['url']}, which is not cleared: {refused['why']}") from e
+            raise
         final = resp.final_url or url
         why = self.clearance.why_not(final)
         if why:

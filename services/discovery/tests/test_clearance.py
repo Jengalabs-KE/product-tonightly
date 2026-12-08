@@ -200,14 +200,38 @@ def test_a_redirect_to_an_uncleared_host_or_path_is_not_followed(tmp_path, now):
     assert "redirects to https://kahawa.example/about" in whys["https://kahawa.example/hours"]
 
 
-def test_a_redirect_seen_only_in_the_answer_is_not_read_either(tmp_path, now):
-    class PlainFetcher:  # no hop checks: the answer says where it ended
+def test_a_fetcher_that_cannot_check_hops_is_never_used(tmp_path, now):
+    asked = []
+
+    class PlainFetcher:  # no hop checks: it could follow redirects unchecked
         def get(self, url, headers=None):
-            return Response(url=url, status=200, text=VENUE_PAGE, final_url="https://other.example/menu")
+            asked.append(url)
+            return Response(url=url, status=200, text=VENUE_PAGE, final_url="https://kahawa.example/menu")
 
     g = GatedFetcher(PlainFetcher(), parse_clearance(CLEAR))
     with pytest.raises(NotCleared):
         g.get("https://kahawa.example/menu")
+    assert asked == []
+
+
+def test_a_redirect_through_the_budgeted_wrapper_makes_no_request_to_the_other_host(tmp_path, now):
+    from discovery.budget import BudgetedFetcher, SourceBudget
+
+    web = Web({
+        "https://kahawa.example/menu": (301, "", "https://elsewhere.example/menu"),
+        "https://kahawa.example/hours": (302, "", "/about"),
+        "https://elsewhere.example/menu": (200, VENUE_PAGE),
+        "https://kahawa.example/about": (200, VENUE_PAGE),
+    })
+    fetcher = PoliteFetcher(transport=web, min_interval=0, sleep=lambda s: None)
+    budget = SourceBudget(max_fetches=10, max_seconds=600)
+    g = GatedFetcher(BudgetedFetcher(fetcher, budget), parse_clearance(CLEAR))
+    for url in ("https://kahawa.example/menu", "https://kahawa.example/hours"):
+        with pytest.raises(NotCleared):
+            g.get(url)
+    assert not any("elsewhere.example" in u for u in web.asked)
+    assert "https://kahawa.example/about" not in web.asked
+    assert budget.fetches == 2
 
 
 def test_the_run_report_names_skipped_pages_without_an_error(tmp_path, now):

@@ -35,8 +35,8 @@ Plansy works because people share honest views about real nights out. These rule
 ### Respect other people's work
 
 - Post photos you took. Do not copy other people's photos, posters or reviews.
-- **People in your photos.** If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised. When you add a photo, you tell us who is in it; a photo without that answer is shown only to you.
-- If you are in someone's photo and did not agree, use **Report**. We hide the photo at once and decide within 24 hours.
+- **People in your photos.** If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised. When you add a photo, you tell us who is in it; a photo without that answer is shown only to you. **(From P2 step 2.4; not live yet: today nobody is asked who is in a photo.)**
+- If you are in someone's photo and did not agree, use **Report**. We hide the photo at once and decide within 24 hours. **(From P2 step 2.4; not live yet: today a report can only target a whole Take, and a `personal_data` report hides it only when its text holds a phone number.)**
 - Event posters may be shared by the promoter or venue, or forwarded to us so we can list the event; we store them only with the owner's agreement.
 
 ### Parties and plans
@@ -63,7 +63,7 @@ Use **Report** on any review, photo, profile, plan, party or event. For legal no
 | --- | --- | --- |
 | Child safety, threats, doxxing, drink-spiking claims | Within 1 hour, 24/7 on-call | At once; reports to the authorities where required |
 | Safety reports about a venue | Same day | Within 24 hours |
-| Photo of a person who did not agree | Photo hidden at once on report | Within 24 hours (`docs/product/23`) |
+| Photo of a person who did not agree | Photo hidden at once on report (from P2 step 2.4; not live yet) | Within 24 hours (`docs/product/23`) |
 | Hate speech, harassment, sexual content | Within 4 hours in staffed hours | Within 24 hours |
 | Fake or paid reviews | Within 24 hours | Within 72 hours |
 | Everything else | Within 48 hours | Within 7 days |

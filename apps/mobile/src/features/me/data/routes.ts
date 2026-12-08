@@ -49,11 +49,12 @@ export interface B17RouteTypes {
   createReport: { body: T.CreateReportBody; res: T.ReportResponse };
   listMyNotices: { res: T.NoticeList };
   appealNotice: { params: { noticeId: string }; body: { text: string }; res: T.NoticeResponse };
+  // B37 data rights (built and mounted: apps/api/src/modules/privacy) ----------------------------
+  downloadMyData: { res: T.DataExportFile };
+  requestAccountDeletion: { body: T.DeleteAccountBody; res: T.DeletionStatus };
   // Proposed (pending) --------------------------------------------------------------------------
   getSeenFeed: { query?: { page?: number }; res: T.SeenFeed };
   createTakeDraft: { body: T.CreateTakeDraftBody; res: T.TakeDraftResponse };
-  downloadMyData: { res: T.DataExportFile };
-  requestAccountDeletion: { body: T.DeleteAccountBody; res: T.DeletionStatus };
   listBlocks: { res: T.BlockList };
   blockUser: { params: { userId: string }; res: T.BlockResponse };
   unblockUser: { params: { userId: string }; res: T.BlockResponse };
@@ -83,10 +84,10 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   createReport: { method: "POST", path: "/reports", access: "user", ...b30 },
   listMyNotices: { method: "GET", path: "/me/moderation-notices", access: "user", ...b30 },
   appealNotice: { method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", ...b30 },
-  getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "pending" },
-  createTakeDraft: { method: "POST", path: "/takes/drafts", access: "member", owner: "B28", backend: "pending" },
   downloadMyData: { method: "GET", path: "/me/data-export", access: "user", owner: "B37", backend: "built", file: "zip" },
   requestAccountDeletion: { method: "POST", path: "/me/account-deletion", access: "user", owner: "B37", backend: "built" },
+  getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "pending" },
+  createTakeDraft: { method: "POST", path: "/takes/drafts", access: "member", owner: "B28", backend: "pending" },
   listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "pending" },
   blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
   unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },

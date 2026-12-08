@@ -36,6 +36,14 @@ interface Inputs {
   scoresDayBefore?: Record<string, number>;
   /** A score this many times its score 24 hours before is held for a person (default 10). */
   jumpFactor?: number;
+  /**
+   * Each item's raw counts per signal in the days before the window (`kind:id`), and how many days that
+   * covers. With them the score is the lift (ps22); without them (older database) it is as before.
+   */
+  baseline?: Record<string, Partial<Record<TrendingSignal, number>>>;
+  baselineDays?: number;
+  /** City and category of each item the inputs hold (`kind:id`). */
+  categories?: Record<string, { cityId: string | null; category: string | null }>;
   /** The confidence rule in app_config (null: off). The database applies it when it stores the queue. */
   autoPublishScore: number | null;
 }
@@ -70,9 +78,20 @@ export async function runTrendingHourly(db: Queryable, at: Date = new Date()): P
     .map((o) => ({ kind: o.kind, id: o.id, cityId: o.cityId as string, signal: o.signal, count: o.count, at: o.at }));
   const events = new Map<string, TrendingEventFacts>(Object.entries(inputs.events));
   const people = inputs.people ? new Map<string, number>(Object.entries(inputs.people)) : undefined;
+  const baseline = inputs.baseline ? new Map(Object.entries(inputs.baseline)) : undefined;
+  const categories = inputs.categories ? new Map(Object.entries(inputs.categories)) : undefined;
   const lists = scoreTrending(
     observations,
-    { now: hour, windowHours: inputs.windowHours, people, minPeople: inputs.minPeople, maxSignalShare: inputs.maxSignalShare },
+    {
+      now: hour,
+      windowHours: inputs.windowHours,
+      people,
+      minPeople: inputs.minPeople,
+      maxSignalShare: inputs.maxSignalShare,
+      baseline,
+      categories,
+      baselineDays: inputs.baselineDays,
+    },
     events,
   );
   const queue = queueEntries(lists, new Map(Object.entries(inputs.previous)), { alreadyQueued: new Set(inputs.queued) });

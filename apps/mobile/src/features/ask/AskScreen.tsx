@@ -16,6 +16,8 @@ import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
 import type { World } from "./model/fixtureTilly";
 import { FAIL_COPY, failureOf } from "./model/errors";
 import { uuid } from "./model/ids";
+import { BookingSheetHost } from "../plan/booking";
+import { openBookFromOption } from "./components/OptionCard";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
 import { useTilly, useWho } from "./model/useTilly";
 import { fixturePosters, livePosters } from "./poster/posterPort";
@@ -167,6 +169,7 @@ export function AskScreen() {
     onOpenIn: (o: AskOption, turn: Turn) => openOption({ nav: router, analytics }, o, turn.options.findIndex((x) => x.refId === o.refId) + 1, turn.runId),
     onPlan: (o: AskOption) => router.push(planHref([o])),
     onPlanAll: (options: AskOption[]) => router.push(planHref(options)),
+    onBook: openBookFromOption,
     onSave: async (o: AskOption) => {
       if (!signedIn) return router.push("/welcome");
       const err = await saveOption(api, o);
@@ -270,6 +273,8 @@ export function AskScreen() {
         ))}
       </ScrollView>
 
+      {/* The one host for the Ask screen: a card that arrives while the sheet is open does not move it. */}
+      <BookingSheetHost />
       <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
         onNote={(note) => {
           setVoiceOpen(false);

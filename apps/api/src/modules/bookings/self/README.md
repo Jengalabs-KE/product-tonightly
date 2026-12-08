@@ -10,7 +10,7 @@ The organiser books the table themselves and records it here. Plan/12 section 3 
 | `POST /plans/:planId/bookings/:bookingId/answer` | Organiser | "Did they say yes?" Yes: confirmed, "Confirmed by you". No: declined, the plan goes back to choosing (`locked`, no live booking; T9b). Another time: accepting confirms at that time. |
 | `POST /plans/:planId/bookings/:bookingId/approve` | Organiser | Their OK for a booking outside the standing approval. |
 | `POST /plans/:planId/bookings/:bookingId/cancel` | Organiser | Cancels a self booking and returns the text for the organiser to send. Plansy sends nothing. |
-| `POST /plans/:planId/bookings/:bookingId/check-in` | Any approved member | Marks the table arrived, once. A second check-in is refused. The plan becomes `happened` (T11). |
+| `POST /plans/:planId/bookings/:bookingId/check-in` | A member who is In, from 60 minutes before the table time to 4 hours after it, not on a closed plan | Marks the table arrived, once. A second check-in is refused. The plan becomes `happened` (T11). Refused: not In (403 `forbidden`), outside the time window (409 `conflict`), a closed plan (409 `plan_closed`), already checked in (409 `conflict`). |
 | `GET /plans/:planId/bookings` | Any approved member | The latest booking and the plan's booking log. |
 | `GET`, `PUT`, `DELETE /plans/:planId/standing-approval` | Read: members. Set and Stop: organiser | Limits for group size, spend a head and the table's time window (`modules/approvals/standing.ts`). |
 | `POST /plans/:planId/desk-requests` | Organiser | A hold or change request for the desk, with the time asked and an alarm 15 minutes later. Sends nothing; no agent acts. |
@@ -22,7 +22,7 @@ Web guests, members who are not the organiser (the co-organiser included) and pe
 
 - **The booking log** is B08's `booking_events` (append-only, hash-chained). Every change goes through `changeBooking` (or the insert in `recordSelfBooking`), which writes exactly one log row in the same transaction. The row holds IDs, states and a `what` word, never message text.
 - **Standing approvals**: inside every limit a booking goes through without another tap; outside any limit the booking waits (`draft` or `counter_offered`, `approvalNeeded.reasons`) for the organiser's OK. With none set, the organiser's own tap is the approval. A spend a head nobody knows, or in another currency, counts as outside (`spend_unknown`). The database lets only the organiser set limits, one live per plan, and only Stop after that.
-- **Check-in** is kept once: the database refuses to move or clear `arrived_at`.
+- **Check-in** is kept once: the database refuses to move or clear `arrived_at`. Only a member who is In may tap it, only from 60 minutes before the table time (the confirmed time, else the requested time) to 4 hours after it, and never on a cancelled, expired or happened plan.
 - **The desk queue** (`booking_desk_requests`) takes its asked time and alarm from the database clock, one open request of each kind per plan, and only the handling can change later (G8's console).
 
 ## Files

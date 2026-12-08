@@ -271,7 +271,7 @@ export function ProofLine({ text, stale, source, neutral }: { text: string; stal
   );
 }
 
-export { formatCountdown, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
+export { formatCountdown, safeHref, sourceText, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
 
 const TRUST_LOOK: Record<TrustKind, { icon: IconName; tone: "success" | "primary-text" | "warning" | "text-muted" }> = {
   verified: { icon: "seal-check", tone: "success" },

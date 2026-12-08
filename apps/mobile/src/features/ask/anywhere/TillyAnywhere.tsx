@@ -18,6 +18,7 @@ import { uuid } from "../model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "../model/thread";
 import { useTilly } from "../model/useTilly";
 import { askFor, promptsFor, visibleContext, type TillyContext } from "./context";
+import { useLinksAndPosters } from "./shared/useLinksAndPosters";
 import { useRecorder } from "../voice/recorder";
 
 /** The words the sheet says itself (the Ask feature's turns keep their own). */
@@ -156,6 +157,9 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
     router.push(href as never);
   };
 
+  // A pasted link or a picked photo gets its own card among the turns; nothing is read before the person's paste or tap.
+  const shared = useLinksAndPosters({ signedIn, offline, turns: thread.turns.length, onSignIn: () => leave("/welcome") });
+
   const handlers: TurnHandlers = {
     saved,
     onOpen: (o: AskOption) => {
@@ -201,19 +205,26 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         onSend={(t) => {
           if (offlineRef.current) return;
           setText("");
-          void ask(t, { followUp: turns.length > 0 });
+          // A link already has its card: only the words around it go to Tilly.
+          const words = shared.askText(t);
+          if (words) void ask(words, { followUp: turns.length > 0 });
         }}
         voice={recorder.available ? "available" : "unavailable"}
         onMic={() => leave("/ask?voice=1")}
-        onPhoto={() => leave("/ask?poster=1")}
+        onPhoto={shared.onPhoto}
+        onPasteLink={(url) => {
+          // Offline no card is made, so the link stays in the field.
+          if (shared.onPasteLink(url)) setText((t) => shared.fieldAfterPaste(t, url));
+        }}
       >
-        {offline || notice || turns.length ? (
+        {offline || notice || turns.length || shared.any ? (
           <View style={{ gap: 12 }} testID="tilly-answers">
             {offline ? <Notice tone="warning" icon="wifi-slash">{WORDS.offline}</Notice> : null}
             {notice ? <Notice tone="warning">{notice}</Notice> : null}
-            {turns.map((t, i) => (
-              <TurnBlock key={t.id} turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} />
-            ))}
+            {shared.interleave(turns.map((t, i) => ({
+              key: t.id,
+              node: <TurnBlock turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} />,
+            })))}
           </View>
         ) : null}
       </TillySheet>

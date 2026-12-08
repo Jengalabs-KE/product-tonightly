@@ -14,7 +14,7 @@
  */
 import { hmac } from "../../lib/crypto";
 import type { Deps } from "../../deps";
-import { NAIROBI, byService, keepHoldWhereUnknown, type BreakerState, type BudgetAlert, type BudgetHold, type BudgetPort, type Clock, type Meter, type Service, type SpendHold, type SpendLine, type UsagePort } from "./agents";
+import { NAIROBI, RUNG_BUCKETS, byService, keepHoldWhereUnknown, rungOfOutcome, type BreakerState, type BudgetAlert, type BudgetHold, type BudgetPort, type Clock, type Meter, type RungBucket, type Service, type SpendHold, type SpendLine, type UsagePort } from "./agents";
 import { localDay } from "./time";
 
 const micro = (usd: number) => Math.max(0, Math.round(usd * 1_000_000));
@@ -136,6 +136,26 @@ export class DbBudget implements BudgetPort {
   async force(s: Service, tripped: boolean): Promise<void> {
     await this.deps.db.service(null, (tx) => tx`select private.b28_budget_force(${this.day()}::date, ${s}, ${tripped})`);
   }
+}
+
+/**
+ * How many Asks each rung of the cost ladder answered, counted from the runs in `agent_runs`
+ * (rules, parse cache, answer cache, model, live web; `none` for an Ask stopped before any reading;
+ * `unknown` for a run whose outcome is not a finder outcome). The rung comes from the run's
+ * `outcome` and `level_used`: facts only, no words of the person's are read or stored here.
+ * The count is grouped in the database, so a day of Asks is a handful of rows, not one per Ask.
+ */
+export type RungCounts = Record<RungBucket | "unknown", number>;
+
+export async function countRungs(deps: Deps, from: Date, to?: Date): Promise<RungCounts> {
+  const counts = Object.fromEntries([...RUNG_BUCKETS, "unknown"].map((r) => [r, 0])) as RungCounts;
+  const rows = await deps.db.service(null, (tx) => tx<{ outcome: string | null; levelUsed: number | null; n: number }[]>`
+    select outcome, level_used, count(*)::int as n from public.agent_runs
+     where agent = 'finder' and started_at >= ${from.toISOString()}::timestamptz
+       and (${to ? to.toISOString() : null}::timestamptz is null or started_at < ${to ? to.toISOString() : null}::timestamptz)
+     group by outcome, level_used`);
+  for (const r of rows) counts[rungOfOutcome(r.outcome, r.levelUsed) ?? "unknown"] += r.n;
+  return counts;
 }
 
 /**

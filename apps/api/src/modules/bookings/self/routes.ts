@@ -20,6 +20,7 @@ import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
+import { markHappened } from "../../plans/happened";
 import { membership } from "../../plans/read";
 import { memberPlan, organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
@@ -376,8 +377,8 @@ export const selfBookingHandlers: SelfHandlers = {
           ? { state: "completed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot, arrivedAt: "now", checkedInBy: user.userId }
           : { state: "completed", arrivedAt: "now", checkedInBy: user.userId },
         "checked_in");
-      // T11: a check-in moves the plan to happened.
-      if (!CLOSED.includes(plan.status)) await setPlanStatus(tx, plan, "happened");
+      // T11: a check-in ends the night (plans/happened.ts: plan, visit row, timers).
+      await markHappened(tx, { planId: plan.id, userId: user.userId, evidence: "booking" });
       return { booking: bookingOut(row) };
     });
   }),

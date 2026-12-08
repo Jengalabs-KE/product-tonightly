@@ -6,6 +6,11 @@ Overture places already loaded. It prints the counts: loaded, matched, new and u
 And for opening hours: python -m tonightly_ingest.cli hours
 It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
 OSM source and credit kept. It reads the database only (no network) and prints the counts.
+
+And to run whatever open data is due (OSM weekly, Overture and Wikidata monthly):
+python -m tonightly_ingest.cli refresh --area nairobi
+It writes a run record, sends places that vanished from a new extract to a person as "may have
+closed" (nothing is deleted), and exits non-zero if the place count is more than 5% off the last run.
 """
 
 from __future__ import annotations
@@ -16,12 +21,13 @@ import os
 import sys
 import time
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture
+from . import hours, match, osm, overture, refresh
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -145,6 +151,37 @@ def cmd_hours(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_refresh(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    if args.accept_drift and len(set(args.source or ())) != 1:
+        print(refresh.ACCEPT_DRIFT_NEEDS_ONE_SOURCE, file=sys.stderr)
+        return 2
+    connect = None
+    if not args.dry_run:
+        db_url = args.db_url or os.environ.get("DATABASE_URL")
+        if not db_url:
+            print("DATABASE_URL is not set.", file=sys.stderr)
+            return 2
+
+        connect = partial(psycopg.connect, db_url)  # a live run needs a database; a dry run needs none
+
+    outcomes = refresh.run_due(
+        area=args.area,
+        data_dir=DATA_DIR,
+        pullers=refresh.make_pullers(bbox, DATA_DIR, args.osm_input, args.overture_input),
+        sources=args.source,
+        force=args.force,
+        dry_run=args.dry_run,
+        accept_drift=args.accept_drift,
+        connect=connect,
+    )
+    print(f"Open data refresh ({args.area})" + (" (dry run)" if args.dry_run else ""))
+    for outcome in outcomes:
+        print(refresh.describe(outcome))
+    print(f"\nCredit: {osm.ATTRIBUTION}; Overture Maps Foundation")
+    return refresh.exit_code(outcomes)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -165,6 +202,19 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
     h.set_defaults(func=cmd_hours)
+
+    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM weekly, Overture monthly)")
+    r.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    r.add_argument("--source", action="append", choices=sorted(refresh.SCHEDULE),
+                   help="Only this source (repeat for more). Default: every source that is due")
+    r.add_argument("--force", action="store_true", help="Run the chosen sources even if they are not due")
+    r.add_argument("--accept-drift", action="store_true",
+                   help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
+    r.add_argument("--osm-input", help="Use a saved Overpass JSON file instead of pulling OpenStreetMap")
+    r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
+    r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    r.add_argument("--dry-run", action="store_true", help="Pull and count; write nothing (no database, no run record)")
+    r.set_defaults(func=cmd_refresh)
 
     args = parser.parse_args(argv)
     return args.func(args)

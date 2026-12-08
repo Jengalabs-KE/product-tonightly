@@ -72,6 +72,17 @@ These need a simulator or a device. None is available in this Linux container.
 - NOT SHOT: native splash, dark. Same reason.
 - NOT SHOT: phone shots from a simulator at 393 x 852 and 320 x 640. The web build shots above stand in; they are not the native app.
 - NOT SHOT: a real browser tab strip. Only the recorded title and icon href are available from headless Chromium.
+- NOT RECORDED: the Expo web build's favicon, `apps/mobile/assets/favicon.png` (a pdes02 file; checked 4 Dec: 48 x 48 PNG, set as `web.favicon` in `app.json`). No shot of it was taken, so it is not known to show the v2 icon.
+
+**So the spec line "Home-screen icon shot (web build manifest or simulator) shows the v2 icon" is NOT ticked.** The `icon.png` and `icon-dark.png` files were checked (asset previews above); nothing has been seen as a phone draws it.
+
+**To close it, on Nilay's Mac (iOS simulator):**
+
+1. Install the build in the simulator. Take the home screen in light mode and in dark mode (the icon, and the same icon in the dark appearance).
+2. Cold start the app once in light and once in dark mode, and take the native splash each time.
+3. Save the four JPEGs in this folder (`shot-ios-home-light.jpg`, `shot-ios-home-dark.jpg`, `shot-ios-splash-light.jpg`, `shot-ios-splash-dark.jpg`), then replace the NOT SHOT lines above.
+4. Android masked icon: composite `adaptive-icon` foreground over its background under a circle mask and save it next to the other previews. This needs no emulator.
+5. Web: record `assets/favicon.png` (open it, or the built page's tab) and write down what it shows. The web "Add to Home Screen" icon can be shot once the web build has `apple-icon.png` and a manifest (round 1 finding 6).
 
 ## Defects the shots show
 

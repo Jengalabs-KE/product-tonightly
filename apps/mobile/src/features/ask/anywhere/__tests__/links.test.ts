@@ -1,0 +1,236 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { accountName, checkedLabel, classifyLink, closedLinkReader, fixtureLinkReader, hostLabel, linkIn, networkName, wordsWithoutLinks } from "../shared/links";
+
+afterEach(() => vi.restoreAllMocks());
+
+/* ---------------- classifyLink ---------------- */
+
+const WEB = [
+  "https://example.com/poster",
+  "http://example.com",
+  "https://www.lantern-house.example/menu",
+  "https://example.co.ke/events?id=1",
+  "https://example.com:8443/x",
+  "https://xn--80ak6aa92e.com/",
+  // look-alikes: the host only ends the same way, or only starts the same way
+  "https://instagram.com.example.org/lantern",
+  "https://notinstagram.com/lantern",
+  "https://tiktok.com.evil.test/@lantern",
+  "https://fakex.com/lantern",
+  "https://max.com/lantern",
+  "https://abt.co/lantern",
+  "https://t.co.example.org/abc",
+  "https://facebook.com-login.example/",
+  "https://example.com/?next=https://instagram.com/lantern",
+  "https://example.com/instagram.com/lantern",
+];
+const SOCIAL = [
+  "https://instagram.com/lantern.house/",
+  "https://www.instagram.com/p/Cabc123/",
+  "https://INSTAGRAM.COM/Lantern",
+  "https://m.instagram.com/lantern",
+  "https://de.instagram.com/lantern",
+  "https://instagr.am/p/abc",
+  "https://www.tiktok.com/@lantern/video/123",
+  "https://vm.tiktok.com/ZMabc/",
+  "https://vt.tiktok.com/ZSabc/",
+  "https://www.facebook.com/lanternhouse",
+  "https://m.facebook.com/lanternhouse",
+  "https://l.facebook.com/l.php?u=abc",
+  "https://fb.me/abc",
+  "https://fb.watch/abc/",
+  "https://x.com/lanternhouse/status/123",
+  "https://twitter.com/lantern",
+  "https://mobile.twitter.com/lantern",
+  "https://www.x.com/lantern",
+  "https://t.co/AbCd",
+  "https://instagram.com./lantern",
+  "https://instagram.com../p/x",
+  "https://www.tiktok.com.../@lantern/video/1",
+];
+const REFUSED = [
+  "https://./x",
+  "https://.../x",
+  "http://user:pass@example.com/",
+  "https://user@example.com/",
+  "https://:secret@example.com/",
+  "http://localhost",
+  "http://localhost:3000/x",
+  "http://app.localhost/",
+  "http://192.168.1.4",
+  "http://10.0.0.1/admin",
+  "http://172.16.0.9/",
+  "http://169.254.169.254/latest/meta-data",
+  "http://127.0.0.1:5180/",
+  "http://8.8.8.8/",
+  "http://2130706433/",
+  "http://0x7f.1/",
+  "http://[::1]",
+  "http://[fe80::1]/",
+  "http://[2001:db8::1]/",
+  "ftp://files.example.com/x",
+  "javascript:alert(1)",
+  "file:///etc/passwd",
+  "data:text/html,hi",
+  "mailto:a@lantern-house.example",
+  "http://intranet/",
+  "http://printer.local/",
+  "http://wiki.internal/page",
+  "example.com/no-scheme",
+  "//example.com/no-scheme",
+  "not a url",
+  "",
+];
+
+describe("classifyLink", () => {
+  it("has at least 20 cases, and every kind", () => {
+    expect(WEB.length + SOCIAL.length + REFUSED.length).toBeGreaterThanOrEqual(20);
+  });
+  it.each(WEB)("web: %s", (u) => expect(classifyLink(u)).toBe("web"));
+  it.each(SOCIAL)("social: %s", (u) => expect(classifyLink(u)).toBe("social"));
+  it.each(REFUSED)("refused: %j", (u) => expect(classifyLink(u)).toBe("refused"));
+
+  it("look-alike hosts are web, not social", () => {
+    expect(classifyLink("https://instagram.com.example.org/lantern")).toBe("web");
+    expect(classifyLink("https://notinstagram.com/lantern")).toBe("web");
+  });
+
+  it("never calls fetch, whatever it is given", () => {
+    const net = vi.spyOn(globalThis, "fetch");
+    for (const u of [...WEB, ...SOCIAL, ...REFUSED]) classifyLink(u);
+    expect(net).not.toHaveBeenCalled();
+  });
+});
+
+describe("networkName", () => {
+  it("names each network, and nothing else", () => {
+    expect(networkName("https://www.instagram.com/lantern")).toBe("Instagram");
+    expect(networkName("https://vm.tiktok.com/ZM1/")).toBe("TikTok");
+    expect(networkName("https://fb.watch/x/")).toBe("Facebook");
+    expect(networkName("https://t.co/x")).toBe("X");
+    expect(networkName("https://twitter.com/x")).toBe("X");
+    expect(networkName("https://notinstagram.com/x")).toBeNull();
+    expect(networkName("not a url")).toBeNull();
+  });
+});
+
+/* ---------------- accountName ---------------- */
+
+describe("accountName", () => {
+  it.each([
+    ["https://instagram.com/lantern.house/", "@lantern.house"],
+    ["https://www.instagram.com/lantern_house/reel/Cabc/", "@lantern_house"],
+    ["https://INSTAGRAM.COM/Lantern", "@Lantern"],
+    ["https://www.tiktok.com/@lantern/video/123", "@lantern"],
+    ["https://www.facebook.com/lanternhouse", "lanternhouse"],
+    ["https://x.com/lanternhouse/status/123", "@lanternhouse"],
+    ["https://twitter.com/lantern", "@lantern"],
+  ])("a path that plainly has an account: %s", (u, name) => expect(accountName(u)).toBe(name));
+
+  it.each([
+    ["https://www.instagram.com/p/Cabc123/", "Instagram"],
+    ["https://www.instagram.com/reel/Cabc123/", "Instagram"],
+    ["https://www.instagram.com/stories/lantern/3141/", "Instagram"],
+    ["https://www.instagram.com/", "Instagram"],
+    ["https://instagr.am/p/abc", "Instagram"],
+    ["https://instagr.am/lantern", "Instagram"],
+    ["https://www.instagram.com/%E2%82%AC/", "Instagram"],
+    ["https://www.tiktok.com/t/ZT8abc/", "TikTok"],
+    ["https://www.tiktok.com/lantern", "TikTok"],
+    ["https://vm.tiktok.com/ZMabc/", "TikTok"],
+    ["https://www.facebook.com/100012345678", "Facebook"],
+    ["https://www.facebook.com/groups/lanternfans", "Facebook"],
+    ["https://www.facebook.com/share/p/abc", "Facebook"],
+    ["https://fb.watch/abc/", "Facebook"],
+    ["https://fb.me/lanternhouse", "Facebook"],
+    ["https://x.com/i/status/123", "X"],
+    ["https://x.com/home", "X"],
+    ["https://t.co/AbCdEf", "X"],
+  ])("no plain account, so the network's name: %s", (u, name) => expect(accountName(u)).toBe(name));
+
+  it("a link that is not social has no account name", () => {
+    expect(accountName("https://example.com/lantern")).toBe("");
+    expect(accountName("https://notinstagram.com/lantern")).toBe("");
+    expect(accountName("not a url")).toBe("");
+  });
+
+  it("is made from the path alone: a query or a fragment never reaches the name", () => {
+    expect(accountName("https://www.instagram.com/p/Cabc/?caption=Come+to+the+party&igsh=1#frag")).toBe("Instagram");
+    expect(accountName("https://www.instagram.com/lantern/?caption=Come+to+the+party")).toBe("@lantern");
+  });
+});
+
+/* ---------------- finding a link in typed words ---------------- */
+
+describe("linkIn and wordsWithoutLinks", () => {
+  it("finds the first http or https address and drops a sentence's closing punctuation", () => {
+    expect(linkIn("see https://example.com/x.")).toBe("https://example.com/x");
+    expect(linkIn("(https://example.com/x)")).toBe("https://example.com/x");
+    expect(linkIn("no link here, example.com")).toBeNull();
+    expect(linkIn("ftp://example.com/x")).toBeNull();
+    expect(linkIn("")).toBeNull();
+  });
+
+  it("text that is not a URL goes on as typed, untouched", () => {
+    expect(wordsWithoutLinks("Is there parking?")).toBe("Is there parking?");
+    expect(wordsWithoutLinks("  two   spaces  ")).toBe("two   spaces");
+    expect(wordsWithoutLinks("   ")).toBeNull();
+  });
+
+  it("an address alone leaves nothing to ask", () => {
+    expect(wordsWithoutLinks("https://example.com/x")).toBeNull();
+    expect(wordsWithoutLinks("  https://www.instagram.com/lantern/ ")).toBeNull();
+  });
+
+  it("the words around an address go, the address does not", () => {
+    expect(wordsWithoutLinks("is this open on Friday? https://example.com/x")).toBe("is this open on Friday?");
+    expect(wordsWithoutLinks("https://example.com/x what time?")).toBe("what time?");
+  });
+
+  it("a social or refused address after the first never goes to Tilly either; a second web address stays", () => {
+    expect(wordsWithoutLinks("compare https://example.com/a https://www.instagram.com/lantern/ please")).toBe("compare please");
+    expect(wordsWithoutLinks("https://example.com/a and https://example.org/b")).toBe("and https://example.org/b");
+    expect(wordsWithoutLinks("see https://x.com/lantern/status/1 and http://localhost:3000/x")).toBe("see and");
+  });
+});
+
+/* ---------------- the readers ---------------- */
+
+describe("fixtureLinkReader", () => {
+  const NOW = Date.parse("2026-12-04T11:05:00Z");
+  const reader = fixtureLinkReader({ now: () => NOW });
+
+  it("reads a venue page and a ticket page: a title, the source host, and when it was checked", async () => {
+    expect(await reader.read("https://www.lantern-house.example/menu")).toEqual({ status: "read", title: "Lantern House, Westlands", source: "lantern-house.example", checkedAt: "2026-12-04T11:05:00.000Z" });
+    expect(await reader.read("https://tickets.example/jazz")).toMatchObject({ status: "read", source: "tickets.example" });
+  });
+
+  it("refuses a login page and a page it has no entry for, with no reason", async () => {
+    expect(await reader.read("https://members.example/login")).toEqual({ status: "refused" });
+    expect(await reader.read("https://example.com/poster")).toEqual({ status: "refused" });
+  });
+
+  it("calls no network", async () => {
+    const net = vi.spyOn(globalThis, "fetch");
+    await reader.read("https://lantern-house.example/");
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it("the closed reader opens nothing: every page is refused", async () => {
+    expect(await closedLinkReader.read("https://lantern-house.example/")).toEqual({ status: "refused" });
+  });
+});
+
+describe("labels", () => {
+  it("the host has no www.", () => {
+    expect(hostLabel("https://www.lantern-house.example/menu")).toBe("lantern-house.example");
+    expect(hostLabel("not a url")).toBe("");
+  });
+
+  it("the check time is in Nairobi time, today or dated", () => {
+    const now = Date.parse("2026-12-04T11:05:00Z");
+    expect(checkedLabel("2026-12-04T11:05:00.000Z", now)).toBe("Checked today at 14:05");
+    expect(checkedLabel("2026-12-03T08:30:00.000Z", now)).toBe("Checked 3 Dec at 11:30");
+    expect(checkedLabel("nonsense", now)).toBe("Check time unknown");
+  });
+});

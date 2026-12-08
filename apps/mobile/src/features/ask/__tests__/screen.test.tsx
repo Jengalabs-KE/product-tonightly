@@ -108,6 +108,28 @@ describe("Ask screen", () => {
     expect(events.find((e) => e.name === "ask_results_shown")!.properties).toMatchObject({ level: 2 });
   });
 
+  it("Tilly's pick card, as the Ask screen draws it, has Book when it carries a booking action, and Book opens the sheet filled in", async () => {
+    params.q = "Dinner for 4 on Saturday";
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    const book = screen.getAllByTestId("book-this");
+    expect(book).toHaveLength(1);
+    fireEvent.click(book[0]!);
+    expect(await screen.findByTestId("booking-venue")).toBeTruthy();
+    // One host for the whole screen, so one sheet.
+    expect(screen.getAllByTestId("booking-venue")).toHaveLength(1);
+  });
+
+  it("an event pick has no Book on it", async () => {
+    params.q = "comedy this week";
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    expect(screen.getByText("My pick")).toBeTruthy();
+    expect(screen.queryAllByTestId("book-this")).toHaveLength(0);
+  });
+
   it("labels live finds Unconfirmed, says they are not checked, and links their source", async () => {
     params.q = "Rooftop in Westlands for 6 on Friday";
     const { wrap } = await setup();

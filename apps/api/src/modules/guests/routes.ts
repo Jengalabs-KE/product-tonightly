@@ -12,6 +12,7 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
@@ -369,5 +370,19 @@ export const guestHandlers: Handlers = {
       await tx`update public.plan_guests set first_name = ${body.firstName}, updated_at = now() where id = ${g.id}`;
       g.firstName = body.firstName;
       return buildCard(tx, p, g);
+    })),
+
+  // plan/12 T11: a guest who is in says "We're here". The plan has happened; a guest has no account, so no visit row.
+  hereGuestPlan: handler("hereGuestPlan", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      if (!g) throw badToken();
+      if (!DECIDED.includes(p.status) && p.status !== "happened") throw conflict("conflict", "This plan isn't decided yet.");
+      if (g.state !== "in" || !g.joinApproved) throw conflict("conflict", "Only people who are in can say they're here.");
+      // Not before the night opens: a link holder must not end the plan days ahead (review plg3i-r1, finding 2).
+      if (!(await nightHasOpened(tx, p.id))) throw conflict("conflict", "It's too early to say you're here. Try again closer to the time.");
+      await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
+      return buildCard(tx, { ...p, status: "happened" }, g);
     })),
 };

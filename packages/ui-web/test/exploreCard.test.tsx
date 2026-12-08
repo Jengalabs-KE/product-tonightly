@@ -410,6 +410,36 @@ describe("menu", () => {
   });
 });
 
+describe("long press edge cases", () => {
+  it("a long press with no click after it does not swallow the next click", () => {
+    vi.useFakeTimers();
+    const onClick = vi.fn();
+    const { container } = draw({ onClick, onWhy: () => undefined });
+    const main = container.querySelector(".xc-main")!;
+    fireEvent.pointerDown(main, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(500); });
+    fireEvent.pointerLeave(main, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(1000); });
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(main);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("a card with a menu but no onClick opens the menu on a long press and on right click", () => {
+    vi.useFakeTimers();
+    const { container } = draw({ onClick: undefined, onWhy: () => undefined });
+    const main = container.querySelector(".xc-main")!;
+    expect(main.tagName).toBe("DIV");
+    fireEvent.pointerDown(main, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.contextMenu(main);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
 describe("menu keyboard", () => {
   it("More is a real button; Esc closes the sheet and focus returns to More", () => {
     draw({ onWhy: () => undefined, onNotForMe: () => undefined });
@@ -526,6 +556,47 @@ describe("not for me", () => {
     act(() => { vi.advanceTimersByTime(5000); });
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("when the time ends with focus on Undo, focus moves to the Hidden row", () => {
+    hide({ onNotForMe: () => undefined });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Undo/ }));
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+  });
+
+  it("the Hidden row takes focus without scrolling the page (preventScroll: true)", () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      hide({ onNotForMe: () => undefined });
+      spy.mockClear();
+      act(() => { vi.advanceTimersByTime(5000); });
+      const row = screen.getByRole("status");
+      const calls = spy.mock.calls.filter((_, i) => spy.mock.contexts[i] === row);
+      expect(calls).toEqual([[{ preventScroll: true }]]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("focus on another control stays there when the time ends", () => {
+    vi.useFakeTimers();
+    render(<ThemeProvider theme="light"><button type="button">Elsewhere</button><ExploreCard {...base} onBook={() => undefined} onNotForMe={() => undefined} /></ThemeProvider>);
+    openMenu();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Not for me" }));
+    const other = screen.getByRole("button", { name: "Elsewhere" });
+    other.focus();
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("if focus left Undo for the page before the time ends, the row does not take it", () => {
+    hide({ onNotForMe: () => undefined });
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).not.toBe(screen.getByRole("status"));
   });
 
   it("hidden draws the collapsed row; its Undo calls onUndo", () => {

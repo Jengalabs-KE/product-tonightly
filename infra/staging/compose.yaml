@@ -24,6 +24,8 @@ x-api-env: &api-env
   APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
   STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}
   TRUST_PROXY: "1"
+  # Decision 44: "on" lets any phone number sign in with no code. Staging only.
+  STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
 

@@ -15,7 +15,9 @@ insert into anon_readable values ('activities'), ('app_config'), ('areas'), ('ca
   ('collections'), ('curated_collections'), ('deals'), ('deposit_rules'), ('event_series'), ('event_sessions'),
   ('events'), ('menu_items'), ('menus'), ('place_external_ids'), ('place_photos'), ('place_ratings_external'),
   ('place_review_excerpts'), ('place_stats'), ('place_tags'), ('places'), ('public_profiles'), ('tags'),
-  ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies');
+  ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies'),
+  -- Good-for (pbp41): the ten tags, and the levels that are shown (the rule is in the policy).
+  ('good_for_tags'), ('good_for_levels');
 
 -- 1. Row-level security on everywhere ------------------------------------------------------------
 select is(
@@ -74,7 +76,9 @@ select set_eq(
         -- B42 step 2: the night rows and one-time upload links are API-only.
         'plan_night', 'upload_links',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
-        'linkout_daily', 'linkout_seen'],
+        'linkout_daily', 'linkout_seen',
+        -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
+        'good_for_evidence', 'good_for_samples'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -176,6 +180,7 @@ insert into public.event_submissions (submitter_id, channel) values (pg_temp.uid
 insert into public.collections (owner_id, title) values (pg_temp.uid('bob'), 'Private list');
 insert into public.whatsapp_contacts (phone_hash, user_id) values ('test-hash', pg_temp.uid('bob'));
 insert into public.agent_runs (agent, user_id, trigger) values ('finder', pg_temp.uid('bob'), 'ask');
+insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values (pg_temp.uid('bob'), 'place', pg_temp.id('P1'), 'date_night');
 update public.places set phone = '+000 test' where id = pg_temp.id('P2');   -- writes places_history
 -- pex20: a thing to do with a link and a value from our own checks.
 insert into public.activities (id, city_id, area_id, title, kind, point, listing_status)
@@ -212,7 +217,7 @@ from unnest(array['plans', 'plan_members', 'votes', 'plan_private_needs', 'pitch
                   'user_approvals', 'visits', 'venue_claims', 'data_requests', 'reports', 'notifications',
                   'notification_prefs', 'devices', 'follows', 'blocks', 'contact_matches', 'take_drafts', 'take_reactions',
                   'usage_counters', 'saves', 'taste_profiles', 'consents', 'field_reports', 'event_submissions',
-                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users',
+                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users', 'good_for_reports',
                   'activities', 'activity_sources', 'activity_field_values']) as name;
 
 -- pex20: the new tables are in the check above, and nothing around them is open to the app roles.

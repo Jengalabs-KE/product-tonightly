@@ -193,6 +193,17 @@ export const routes = {
     body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
     summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
 
+  // Re-pick asks after the lock (G3, plg3s2b; plan/12 1.8)
+  createRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks", access: "member", limit: "write", params: Pn.RepickAsksParams,
+    body: Pn.CreateRepickAskBody, response: Pn.RepickAskResponse, status: 201,
+    summary: "Ask for another place on a locked Plan (a friend who is in; never the organiser; not on an RSVP plan)." }),
+  listRepickAsks: r({ method: "GET", path: "/plans/:planId/repick-asks", access: "member", limit: "read", params: Pn.RepickAsksParams,
+    response: Pn.RepickAskList, status: 200,
+    summary: "The asks on a Plan: all of them, in groups, for the organiser and co-organiser; any other member reads only their own." }),
+  keepRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks/:askId/keep", access: "member", limit: "write", params: Pn.RepickAskParams,
+    response: Pn.RepickAskResponse, status: 200,
+    summary: "Keep the place: closes the ask (and the asks shown with it) and tells the asker (organiser or co-organiser)." }),
+
   putAvailability: r({ method: "PUT", path: "/plans/:planId/availability", access: "user", limit: "write",
     params: PlanParams, body: Pn.PutAvailabilityBody, response: Pn.AvailabilityResponse, status: 200,
     summary: "Answer the time question." }),

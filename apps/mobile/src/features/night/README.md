@@ -63,13 +63,20 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 - **Home safe (E5).**
   - The check goes off when the night ends, or 1 or 2 hours later. If nobody answers, it asks once
     more 30 minutes later.
-  - "I'm home" calls `nightHomeSafe`: words and a time, never a place. The crew sees it on the night
-    card. With no connection, or on any failed call, it is kept, the screen shows the error and
-    says the crew hasn't been told yet, and "Try again now" sends it. `data/homeSafeTell.ts` also
-    keeps trying (when the app comes back to the front, and every minute) from the moment a night
-    screen opens. One guard per plan means one call at a time, and `told` is kept once it got
+  - "I'm home" calls `nightHomeSafe`: words and a time, never a place. The first tap also puts one
+    system line in the Plan chat and sends one notification to each other person still in the plan
+    (the route does both; a repeat tap changes nothing). The crew sees it on the night card.
+  - With no connection, or when the call can't reach Plansy, it is kept, the screen shows the error
+    and says the crew hasn't been told yet, and "Try again now" sends it. `data/homeSafeTell.ts`
+    also keeps trying (when the app comes back to the front, and every minute) from the moment a
+    night screen opens. One guard per plan means one call at a time, and `told` is kept once it got
     through, so it is never sent again. It goes only while the same account is signed in, and stops
-    at sign-out. The route keeps the first tap, so a repeat changes nothing.
+    at sign-out.
+  - A refusal is not retried. A 409 shows "This plan isn't on right now." A 403 or 404 shows
+    "You're no longer on this plan." Either way the card says "Your crew wasn't told." The button
+    reads "Check again" and makes one route call per tap. Background retries skip a refused plan.
+    If "Check again" can't reach Plansy, the refusal is forgotten and the plan waits for a
+    connection like any other.
   - The trusted contact (name and number) stays on this phone and never goes to Plansy.
   - Also on this screen: rides home, and Call 999 or 112.
 - **Square up (E6, calculator at launch).** Runs on the five Square up routes (`getSquareUp`,

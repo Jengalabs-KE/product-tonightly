@@ -2,7 +2,7 @@
 
 `nairobi.csv` lists things to do in and around Nairobi: 67 rows on 3 Dec 2026. Every row has a source page we read and a map point. The list is short on purpose: a row is here only if a page names the place and the activity.
 
-**A person spot-checks the rows before they are loaded.** Every row is `hidden` until then.
+**These rows are not yet checked by a person.** We read each source page once; nobody has spot-checked the rows. Every row is `hidden` until a person does. Expect mistakes.
 
 ## What a row is
 
@@ -38,7 +38,7 @@ Empty means "the page does not say". Where a page does say, the row carries it.
 
 `own_hours` is `day[-day] HH:MM-HH:MM`, joined with `;`, for example `mon-fri 09:00-17:00;sat 10:00-16:00`. Days are `mon tue wed thu fri sat sun`. An end past midnight is the clock time of the next day: `fri 21:00-04:00` is Friday 21:00 to Saturday 04:00, and midnight is `00:00`. The validator refuses a day part with no overlap with these hours, and refuses `evening` or `late` on a `daylight` row.
 
-When we filled a day part from stated hours, we added it when the place is open at least 60 minutes of it. Closed public holidays (row 51) cannot be held in this format. Two pages give hours with no days (JiveGolf, the Safari Park piano bar): the golf rows read them as every day; the piano bar keeps `place_hours`.
+When we filled a day part from stated hours, we added it when the place is open at least 60 minutes of it. Closed public holidays (row 51) cannot be held in this format. One page gives hours with no days (JiveGolf): the golf rows read them as every day. The Safari Park piano bar page says "Open from 6.00 P.M. – 3.00 A.M." and "Open Daily", so that row is `mon-sun 18:00-03:00`. Rows with `walk_in` and no booking wording on their page (horse riding, paintball) are our default, not a promise from the page.
 
 ## Map points
 
@@ -58,15 +58,16 @@ Every point is the place level, not the door. A person spot-checks.
 
 ## What is missing
 
-- **67 rows.** Night rows 31, free rows 1 (the one page that says free: NCAI), with kids 18, bars and clubs 6. Targets were about 71 rows, about 40 night. What proves "free" where no operator page says so is not settled. Only a page that states it makes a row free.
+- **67 rows.** Night rows 32, free rows 1 (the one page that says free: NCAI), with kids 18, bars and clubs 7. Targets were about 71 rows, about 40 night. What proves "free" where no operator page says so is not settled. Only a page that states it makes a row free.
 - Bars and clubs are few because most venues' own pages were blocked to automated readers, gave no hours, or were only on social media.
 - No day trips, no row for the national park, the Safari Walk, the Animal Orphanage or Uhuru Gardens (their sites could not be read safely).
-- **No Wellness row**, and one Classes and making row.
+- **No Wellness row and no Classes and making row.** The farm rows (Brown's at Tigoni, Kiambethu) are out: both are about 23 to 24 km in a straight line from the centre and off Limuru Road.
+- **Left out for want of a sourced map point:** GP Karting (go-karting, paintball, Saturday night racing). Its page can be read and gives prices, hours (Tuesday to Sunday 9am to 6pm) and the activities, but no coordinates, and the Overture point was not checked.
 - Rows with `place_hours` have no hours of their own; their `day_parts` are our reading of the kind of place, with lower confidence.
-- No upper age. No travel-time check: the two edge rows (Tigoni, Mlolongo) are kept because each is about 18 km straight from the centre.
+- No upper age. No travel-time check: the one edge row (Mlolongo, 18.6 km in a straight line from the centre) is kept.
 - Site terms were not read one by one; `robots.txt` was the test for every host.
 - The validator cannot tell a generic place name from a real one, or a guide page from an operator page. That is the reviewer's and the loader's job.
 
 ## Data rule
 
-Facts and links only. No description, photo, review or price list is copied. No personal data. A source that asks us to remove a row is honoured within 24 hours.
+Facts and links only (not yet spot-checked, see the top). Mr. Pang's price is a minimum spend of KES 5,000 a head, not a ticket price. No description, photo, review or price list is copied. No personal data. A source that asks us to remove a row is honoured within 24 hours.

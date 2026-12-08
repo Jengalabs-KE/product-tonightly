@@ -114,6 +114,11 @@ export const PlanLoop = z.object({
   slots: z.array(PlanSlot),
   /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
   thenNote: z.string().nullable().optional(),
+  /**
+   * Organiser only: "One limit is hiding 5 places" (plan/12 1.5). A count and a line, never who or how much.
+   * Null for everyone else, and when no one limit hides more than half the list.
+   */
+  limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
 });
@@ -628,3 +633,55 @@ export const PlanMessage = z.object({
 export const PlanMessageList = z.object({ messages: z.array(PlanMessage) });
 export const PostMessageBody = z.strictObject({ body: z.string().trim().min(1).max(2000) });
 export const PlanMessageResponse = z.object({ message: PlanMessage });
+
+// "Ask for another place" after the lock (G3, plg3s2b; plan/12 1.8) ---------------------------
+
+/** The reason chip on an ask: too far, too pricey, was there recently, food doesn't work for me, other. */
+export const RepickReason = z.enum(["too_far", "too_pricey", "was_there_recently", "food_doesnt_work", "other"]);
+export type RepickReason = z.infer<typeof RepickReason>;
+/** Open until someone answers or K17 passes. Swap, quick re-pick and "other" are set by the answer routes. */
+export const RepickAskStatus = z.enum(["open", "kept", "swapped", "repicked", "other", "lapsed"]);
+export type RepickAskStatus = z.infer<typeof RepickAskStatus>;
+
+/** A reason chip and at most one preferred place (a place id). */
+export const CreateRepickAskBody = z.strictObject({ reason: RepickReason, placeId: Uuid.optional() });
+export const RepickAskParams = z.strictObject({ planId: Uuid, askId: Uuid });
+export const RepickAsksParams = z.strictObject({ planId: Uuid });
+
+/** One ask. `firstName` is set only for the organiser and co-organiser; the asker sees their own with null. */
+export const RepickAsk = z.strictObject({
+  id: Uuid,
+  status: RepickAskStatus,
+  reason: RepickReason,
+  placeId: Uuid.nullable(),
+  /** A late joiner's profile-limit ask: outside the two per plan. */
+  free: z.boolean(),
+  firstName: z.string().nullable(),
+  createdAt: IsoTime,
+  closedAt: IsoTime.nullable(),
+});
+export type RepickAsk = z.infer<typeof RepickAsk>;
+
+/** Asks made within 15 minutes of each other show as one (plan/12 1.8). */
+export const RepickAskGroup = z.strictObject({
+  askIds: z.array(Uuid).min(1),
+  count: z.number().int().min(1),
+  /** Open while any ask in the group is open. */
+  status: RepickAskStatus,
+  reasons: z.array(RepickReason),
+  placeIds: z.array(Uuid),
+  firstAt: IsoTime,
+});
+export type RepickAskGroup = z.infer<typeof RepickAskGroup>;
+
+/**
+ * `asks` are the caller's own, or all of them for the organiser and co-organiser, who also get the
+ * `groups`. `closeAt` is K16 (null before the lock); `asksOn` is the organiser's switch.
+ */
+export const RepickAskList = z.strictObject({
+  asks: z.array(RepickAsk),
+  groups: z.array(RepickAskGroup),
+  closeAt: IsoTime.nullable(),
+  asksOn: z.boolean(),
+});
+export const RepickAskResponse = z.strictObject({ ask: RepickAsk });

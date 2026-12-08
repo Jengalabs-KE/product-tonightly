@@ -190,3 +190,55 @@ describe("the older flow", () => {
     expect((await nudges(plan.id)).map((n) => n.userId)).toEqual([b.userId]);
   });
 });
+
+describe("T34 fix1 (review round 1)", () => {
+  /** What the invite flow leaves: a member row that is 'invited' until they answer. */
+  async function setInvited(planId: string, who: Who) {
+    await env.admin.sql`update public.plan_members set state = 'invited' where plan_id = ${planId} and user_id = ${who.userId}`;
+  }
+
+  it("a friend invited from the app who has not replied is reminded and counted; one who is out is not", async () => {
+    const { friends, plan } = await loopPlan(3);
+    await setInvited(plan.id, friends[0]!);
+    await friends[1]!.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    const [half] = await nudgeTimers(plan.id);
+    expect(await fire(plan.id, half!.id, half!.version)).toEqual({ nudged: 2 });
+    expect((await nudges(plan.id)).map((x) => x.userId).sort()).toEqual([friends[0]!.userId, friends[2]!.userId].sort());
+  });
+
+  it("the reminder expires at the closing time, so quiet hours cannot send it late", async () => {
+    const { plan } = await loopPlan(1);
+    const [half] = await nudgeTimers(plan.id);
+    await fire(plan.id, half!.id, half!.version);
+    const closes = new Date(await cutoffOf(plan.id)).toISOString();
+    expect((await nudges(plan.id))[0]!.payload).toMatchObject({ closesAt: closes, expiresAt: closes });
+  });
+
+  it("each person gets at most one hand nudge per plan, even after the 2 hours", async () => {
+    const { org, friends, plan } = await loopPlan(2);
+    expect((await org.client.call("nudgeVoters", { params: { planId: plan.id } })).nudged).toBe(2);
+    // Move the first tap back past the 2-hour window, then tap again: nobody is left to nudge.
+    await env.admin.sql`update public.plan_vote_nudges set created_at = created_at - interval '3 hours' where plan_id = ${plan.id}`;
+    await expectApiError(org.client.call("nudgeVoters", { params: { planId: plan.id } }), 409, "conflict");
+    // A friend who joins later can still be nudged once.
+    const late = await signIn(env);
+    await late.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    expect((await org.client.call("nudgeVoters", { params: { planId: plan.id } })).nudged).toBe(1);
+    expect((await nudges(plan.id)).filter((n) => n.userId === friends[0]!.userId)).toHaveLength(1);
+  });
+
+  it("older flow: a plan with no places yet still nudges who owes the time answer or a pitch", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const [half] = await nudgeTimers(plan.id);
+    // Nobody pitched yet: b owes a pitch (the organiser is left out only for the hand nudge).
+    const r = await fire(plan.id, half!.id, half!.version);
+    expect(r).toEqual({ nudged: 2 });
+    const n = await nudges(plan.id);
+    expect(n.map((x) => x.payload.missing)).toEqual([["pitch"], ["pitch"]]);
+    // One message per person per timer.
+    expect(new Set(n.map((x) => x.userId)).size).toBe(n.length);
+  });
+});

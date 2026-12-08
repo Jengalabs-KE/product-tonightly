@@ -188,3 +188,43 @@ Each step: tests on what it touches, Opus review until clean (cap three), screen
 - Usage: launch nothing new from 85% weekly.
 
 Day counts are estimates for planning, not promises.
+
+## Appendix: not yet in the sprint lane, 8 Dec
+
+Checked against agency-plan `plans/SPRINT-PLAN-2026-12-08.md` §4 "Plansy" at commit 2bbb3a835, and against everything raised in the review-sheet session and the review checklist. Every F1–F24 and T1–T21 is in the lane; these items are not yet named there.
+
+### Data finding
+
+| # | Item | Where it came from |
+| --- | --- | --- |
+| N1 | Google Places free monthly allowance as a source, terms checked first (display and storage limits) | Session: F8 answer to Nilay; plan/17 F8 |
+| N2 | Overture named as a source that stays and is refreshed by the scheduled jobs (57,837 Nairobi places already loaded) | STATUS 7 Dec; plan/17 F8, T1 |
+| N3 | Venue claims and partner feeds as data sources | Session: F8 answer; docs/product/08 |
+| N4 | Where review data comes from: our own Takes, plus short reviews from a free API with credit. Nilay's overall feedback asks for accurate reviews; the lane has no review source | Nilay overall point 1; session F8 answer |
+| N5 | TikTok trends: no free route found; the scraper note puts TikTok-Api in Nilay's own lane. Needs a decision or a named gap | Nilay F8 ("all social media data"); scraper note |
+| N6 | OpenStreetMap hours and phones were never matched on staging: `bin/run.sh` offers only `overture`; run `python -m tonightly_ingest.cli osm --area nairobi` against staging | plan/16 R5 |
+| N7 | Coverage by area: the data-quality page and the 100-place check split by area (Westlands, Kilimani, CBD, Karen and so on), not one city-wide number | plan/17 T3 ("by area"); lane T3 omits it |
+| N8 | B27 paid vendor import (built, off by default) stays off; Nilay chose free sources on 8 Dec | STATUS 30 Nov; session F8 decisions |
+| N9 | Update `docs/product/08-places-data-plan.md` and `DECISIONS.md`: the 29 Nov paid-vendor bulk-fill is replaced by Nilay's 8 Dec free-first decision and his accepted scraping risk | Session: Nilay's three F8 messages |
+
+### Scrapers and pipeline
+
+| # | Item | Where it came from |
+| --- | --- | --- |
+| N10 | An import route for data Nilay collects himself with his own tools: source tag, provenance, kill switch, takedown and the review-text switch apply to it like any source | Session: Nilay "I take the risk, and will do it" |
+| N11 | Nilay's own lane named as work: Instaloader and TikTok-Api (per the scraper note) run by him, not by build agents | Session; scraper note |
+| N12 | Repo rule 1 in `CLAUDE.md` still forbids getting round bot blocks; only Nilay can change it | Session: answer to Nilay's scraping message |
+
+### Review checklist
+
+| # | Item | Where it came from |
+| --- | --- | --- |
+| N13 | Checklist decisions 1, 2 and 4 are answered (sprint §0 rows 21–23) but their work is not in the lane: keep demo reviews out of the store build (staging only); change the invite card to "A friend invited you to …"; merge the design audit documents | Checklist decisions 1, 2, 4 |
+| N14 | Write the answers to decisions 1–6 into the checklist's "Your answer" column | Checklist |
+| N15 | Nilay's own re-check of areas 5 to 9, 11 and 12 once P1 is on staging (only areas 1 to 4 and 10 were reviewed; area 5 could not be, F11) | Checklist areas 5–9, 11, 12 |
+
+### Other
+
+| # | Item | Where it came from |
+| --- | --- | --- |
+| N16 | Tilly and the T21 category check need a paid AI model key (`AI_MODEL_API_KEY`). Check whether staging has one (a missing key may explain "Tilly is not useful"), and price the model calls in P5 | Nilay F9, F24; services/agents |

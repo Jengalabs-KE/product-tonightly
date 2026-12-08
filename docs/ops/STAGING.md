@@ -176,7 +176,7 @@ curl -s $DOOR/_api/guest/plans/$CODE | jq '{status, suggest, you}'
 curl -s $DOOR/_api/guest/plans/nosuchlink1 | jq .error.code
 ```
 
-Must be seen: a link ending in a 10-letter code (not `null`); then `"status": "gathering"`, `"suggest": "open"`, `"you": null`; then `"link_gone"`.
+Must be seen: a link ending in a 10-character code (not `null`); then `"status": "gathering"`, `"suggest": "open"`, `"you": null`; then `"link_gone"`.
 
 **4. Open the link as a guest.** Use a private window with no sign-in. Over the SSH tunnel use Chrome or Firefox (the guest cookie is marked secure, and some browsers will not keep it over plain `http`). With a public link, a phone works: open `<public link>/p/<code>`.
 

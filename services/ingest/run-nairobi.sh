@@ -20,7 +20,9 @@ if docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
   net_args=(--network supabase_network_tonightly)
   db_url="${db_url:-postgresql://postgres:postgres@${DB_CONTAINER}:5432/postgres}"
 fi
+# The URL goes in the environment, never on the command line (the password stays out of `ps`).
+export DATABASE_URL="$db_url"
 exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" -w /app -e INGEST_DATA_DIR=/app/data \
-  -e DATABASE_URL="$db_url" "${net_args[@]}" --entrypoint python tonightly-ingest:dev \
+  -e DATABASE_URL "${net_args[@]}" --entrypoint python tonightly-ingest:dev \
   -m tonightly_ingest.cli osm --area nairobi --review-file data/osm-review-nairobi.jsonl \
   "${osm_args[@]}"

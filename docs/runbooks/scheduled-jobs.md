@@ -6,7 +6,7 @@ and stays gone after the next refresh.
 
 | Job | When (server time) | What it runs | Red after |
 | --- | --- | --- | --- |
-| `places` | Monday 02:40, weekly | `services/ingest/run-nairobi.sh --refresh` (Overture, then OpenStreetMap, pulled fresh). Foursquare: slot ready in `infra/jobs/job-places.sh`, not added yet (plan/19 item 2.1) | 8 days without a good run |
+| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force` (OpenStreetMap and Overture, pulled fresh; writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare: slot ready in `infra/jobs/job-places.sh`, not added yet (plan/19 item 2.1) | 8 days without a good run |
 | `events` | every 15 minutes | one discovery tick (`services/discovery/deploy/tick.sh`). The tick reads sources only in its night window (00:00-06:00), once a night, under its robots and opt-out rules | 2 hours without a good run, or no night report for 30 hours |
 | `trends` | 20 past every hour | a read-only watch. The API worker computes trends itself (`trending_hourly` schedule row); this job fails if that row is off, the newest hour is over 130 minutes old, or the last run failed | 130 minutes without a new hour |
 
@@ -14,6 +14,9 @@ Every job runs through `infra/jobs/run-job.sh`, which adds:
 
 - **Lock**: a second start while the job runs does nothing.
 - **Retries**: 3 tries, waiting 1, then 2 minutes. Each try has a time limit (places 4 h, events 6 h, trends 5 min).
+  The places import runs in a named Docker container (`plansy-job-places-<pid>-<try>`). After a failed or timed-out try
+  the runner removes that container and starts the next try only when it is gone. If it will not stop, the job ends
+  and alerts; it never runs two imports at once.
 - **Run record**: one line per run in `~/.local/state/plansy-jobs/runs.tsv` (started, job, result, tries, seconds, exit code). Logs in `~/.local/state/plansy-jobs/logs/`, kept 14 days.
 - **One alert**: after the last failed try, one FAIL alert through `infra/monitoring/alert.sh`, not again while it keeps failing, then one RECOVERED alert on the next good run.
 - **Disk guard**: places and events download data. At 80% disk use or more they do not start, and they alert. Places downloads older than 21 days (`services/ingest/data/`) are deleted after each run.
@@ -70,8 +73,13 @@ the API worker; only the watch stops.
     less ~/.local/state/plansy-jobs/logs/places-$(date +%F).log
 
 3. By job:
-   - **places**: Overture or OpenStreetMap could not be pulled (network, Overpass busy) or the database refused. A busy
-     Overpass server usually works on the next week's run; to run it now, start it by hand (below).
+   - **places**: the log shows the refresh result per source. Exit 3: a source failed (network, Overpass busy) or the
+     database refused. A busy Overpass server usually works on the next week's run; to run it now, start it by hand (below).
+     Exit 1: **drift stop**. The new pull's place count was more than 5% off the last run, so nothing was loaded. Do not
+     just retry. Look at the counts in the log and the run record in `services/ingest/data/`. If the pull is wrong (a half-empty download), leave
+     it: the next weekly run pulls again. If the change is real, a person loads it by hand, one source at a time:
+     `bash services/ingest/bin/run.sh refresh --area nairobi --source osm --force --accept-drift`. The job never passes
+     `--accept-drift` itself.
    - **events**: see the discovery tick log in `services/discovery/var/log/tick-nairobi-<date>.log` and
      `discovery status --city nairobi` (services/discovery/README.md). A missing settings file fails at once.
    - **trends**: the worker is down (health check line `worker`), the `trending_hourly` row was switched off, or the

@@ -192,6 +192,75 @@ def test_a_server_answering_404_stops_the_run_after_three_places(tmp_path):
     assert cb.answered_ids(tmp_path / "out.jsonl") == set()
 
 
+def refusing(ids: set[str], status: int = 400):
+    """A host that refuses the places in `ids` (a 4xx for that text only) and answers all others."""
+    def answer(n, body):
+        pid = json.loads(body["messages"][1]["content"][len(DATA_PREFIX):])["id"]
+        return Response(url=ENDPOINT, status=status, text="too long") if pid in ids else json.dumps(
+            {"category": "restaurant", "confidence": 0.9})
+    return FakeHost(answer)
+
+
+def nights(tmp_path, clock, n: int, make_host, places, **kw):
+    """Run the job on n successive nights; returns the hosts used, one per night."""
+    used = []
+    for k in range(n):
+        clock.t = EVENING + timedelta(days=k)
+        host = make_host(k)
+        job(tmp_path, [local(host)], clock, **kw).run(lines(*places))
+        used.append(host)
+    return used
+
+
+def test_spread_out_refused_places_do_not_hold_back_the_places_after_them(tmp_path):
+    clock = Clock(EVENING)
+    refused = {"p3", "p8", "p13"}
+    nights(tmp_path, clock, 8, lambda k: refusing(refused), [place(i) for i in range(30)], max_places=5)
+    done = cb.answered_ids(tmp_path / "out.jsonl")
+    assert done == {f"p{i}" for i in range(30)} - refused      # every one of the other 27, and no refused place
+
+
+def test_three_refused_places_side_by_side_do_not_stop_later_places_next_night(tmp_path):
+    clock = Clock(EVENING)
+    refused = {"p3", "p4", "p5"}
+    used = nights(tmp_path, clock, 2, lambda k: refusing(refused), [place(i) for i in range(12)], max_places=20)
+    assert len(used[0].calls) == 6                       # night 1 stops at the third refusal
+    assert set(used[1].sent_ids()) >= {f"p{i}" for i in range(6, 12)}   # night 2 reaches the places after them
+    assert cb.answered_ids(tmp_path / "out.jsonl") == {f"p{i}" for i in range(12)} - refused
+
+
+def test_a_broken_host_still_stops_each_run_after_three_places_over_several_nights(tmp_path):
+    clock = Clock(EVENING)
+    used = nights(tmp_path, clock, 4, lambda k: FakeHost(lambda n, b: Response(url=ENDPOINT, status=404, text="")),
+                  [place(i) for i in range(20)])
+    assert [len(h.calls) for h in used] == [3, 3, 3, 3]
+    assert cb.answered_ids(tmp_path / "out.jsonl") == set()
+    good = FakeHost()
+    clock.t = EVENING + timedelta(days=4)
+    job(tmp_path, [local(good)], clock).run(lines(*(place(i) for i in range(20))))
+    assert sorted(good.sent_ids()) == sorted(f"p{i}" for i in range(20))
+    assert cb.answered_ids(tmp_path / "out.jsonl") == {f"p{i}" for i in range(20)}
+
+
+def test_a_place_hit_once_by_an_outage_is_sent_again_among_always_refused_places(tmp_path):
+    clock = Clock(EVENING)
+    places = [place(i) for i in range(10)]
+    refused = {"p1", "p2", "p3"}                         # always refused, sit before the outage place p4
+    # night 1: p0 answered; p1-p3 refused (stop at three)
+    clock.t = EVENING
+    job(tmp_path, [local(refusing(refused))], clock).run(lines(*places))
+    # an outage hits p4 once (host_error), written as if a broken host said no for that place only
+    with (tmp_path / "out.jsonl").open("a") as f:
+        f.write(json.dumps({"id": "p4", "category": NEEDS_REVIEW, "confidence": None, "host": "none", "model": "",
+                            "reason": "host_error", "detail": "local: HTTP 404", "at": "x"}) + "\n")
+    for k in range(1, 6):
+        clock.t = EVENING + timedelta(days=k)
+        job(tmp_path, [local(refusing(refused))], clock).run(lines(*places))
+    done = cb.answered_ids(tmp_path / "out.jsonl")
+    assert "p4" in done and done == {f"p{i}" for i in range(10)} - refused
+    assert cb.answered_ids(tmp_path / "out.jsonl").isdisjoint(refused)
+
+
 def test_a_real_completion_that_is_not_json_is_still_a_final_bad_json(tmp_path):
     clock = Clock(EVENING)
     job(tmp_path, [local(FakeHost(lambda n, b: "I think it is a bar"))], clock).run(lines(place(1)))

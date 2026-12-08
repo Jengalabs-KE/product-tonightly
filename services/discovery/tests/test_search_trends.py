@@ -390,3 +390,37 @@ def test_deploy_script_prints_an_hourly_cron_line_and_installs_nothing():
     assert "search-trends --city nairobi" in line[0]
     bad = subprocess.run(["bash", str(script)], capture_output=True, text=True)
     assert bad.returncode != 0  # without --print it refuses: cron is installed by a person, not this script
+
+
+# ------------------------------------------------------------------ the same flow on SQLite and Postgres
+
+
+def _seed_known(s: Store) -> None:
+    for iid, kind, title, venue, start in (
+            ("pl_pdgtr_1", "place", "Mawingu Rooftop", None, None),
+            ("ev_pdgtr_1", "event", "Savannah Sounds Festival", "Mawingu Rooftop", (NOW + timedelta(days=5)).isoformat())):
+        s.db.execute(
+            """insert into discovery_items (id, kind, title, category, venue_name, start_at, status, confidence, decision,
+                 visibility, payload, first_seen, last_checked, updated_at)
+               values (?, ?, ?, 'music', ?, ?, 'scheduled', 0.95, 'publish', 'live', '{}', ?, ?, ?)""",
+            (iid, kind, title, venue, start, NOW.isoformat(), NOW.isoformat(), NOW.isoformat()))
+
+
+def test_store_flow_on_both_databases(make_store, tmp_path):
+    """Run, re-run in the hour, venue takedown, purge: on SQLite always, on Postgres with
+    DISCOVERY_TEST_DATABASE_URL (the pdgtr_01 table, its unique key and its purge trigger)."""
+    s = make_store()
+    c = city()
+    s.ensure_sources(c, NOW)
+    _seed_known(s)
+    state = st.RunState(tmp_path / "state.json")
+    first = run(c, s, Recorder(), state=state)
+    assert first.status == "ok" and first.stored == 3
+    again = run(c, s, Recorder(), state=state, force=True, now=NOW + timedelta(minutes=20))
+    assert again.stored == 0 and len(st.rows(s.db, SID)) == 3
+    s.takedown(OptOutList(), NOW, reason="venue asked", requested_by="venue", venue="Mawingu Rooftop")
+    assert "Mawingu Rooftop" not in stored_terms(s)
+    s.purge_source(SID, NOW, "kill switch drill")
+    assert st.rows(s.db, SID) == []
+    rec = Recorder()
+    assert run(c, s, rec, now=NOW + timedelta(hours=1)).status == "skipped" and rec.asked == []

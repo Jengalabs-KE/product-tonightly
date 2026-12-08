@@ -310,6 +310,12 @@ class PgStore:
     def __init__(self, conn) -> None:
         self.conn = conn
 
+    def _commit(self) -> None:
+        self.conn.commit()
+
+    def _rollback(self) -> None:
+        self.conn.rollback()
+
     def _one(self, sql: str, params: Iterable | dict = ()):
         with self.conn.cursor() as cur:
             cur.execute(sql, params)
@@ -332,7 +338,7 @@ class PgStore:
                                                schedule, paused)
                    values (%s, 'dataset', %s, %s, 'open', 1, 0.6, %s, true) on conflict do nothing""",
                 (SOURCE_KEY, SOURCE_NAME, SOURCE_URL, SCHEDULE))
-        self.conn.commit()
+        self._commit()
         src = self.get_source()
         if src is None:
             raise SystemExit(f"Could not create source {SOURCE_KEY!r} (another source holds its URL?).")
@@ -384,9 +390,9 @@ class PgStore:
                         if "opted out" not in str(exc):
                             raise
                         out["links_refused_opted_out"] += 1
-            self.conn.commit()
+            self._commit()
         except psycopg.errors.ObjectNotInPrerequisiteState as exc:
-            self.conn.rollback()
+            self._rollback()
             raise Stopped(f"Source {SOURCE_KEY} refuses writes (paused or opted out): {exc}") from exc
         return out
 
@@ -394,7 +400,7 @@ class PgStore:
         with self.conn.cursor() as cur:
             cur.execute(REFRESH_BLOCKED_SQL)
             n = cur.rowcount
-        self.conn.commit()
+        self._commit()
         return n
 
     def links_due(self, src, limit) -> list[StoredLink]:
@@ -421,9 +427,9 @@ class PgStore:
                 cur.execute("""update ranking.wikipedia_article_links
                                   set checked_through = greatest(coalesce(checked_through, %s), %s), fetched_at = %s
                                 where id = %s""", (through, through, fetched_at, link_id))
-            self.conn.commit()
+            self._commit()
         except psycopg.errors.ObjectNotInPrerequisiteState as exc:
-            self.conn.rollback()
+            self._rollback()
             raise Stopped(f"Source {SOURCE_KEY} refuses writes (paused or opted out): {exc}") from exc
         return len(rows)
 
@@ -452,23 +458,23 @@ class PgStore:
                         "values ('takedown', 'finished', "
                         "jsonb_build_object('links', %s::int, 'views', %s::int), now())",
                         (links, views))
-        self.conn.commit()
+        self._commit()
         return {"links_deleted": links, "views_deleted": views}
 
     def start_run(self, command, area, dry_run) -> int:
         row = self._one("insert into ranking.wikipedia_runs (command, area, dry_run) values (%s, %s, %s) returning id",
                         (command, area, dry_run))
-        self.conn.commit()
+        self._commit()
         return int(row[0])
 
     def finish_run(self, run_id, state, counts, note=None) -> None:
         from psycopg.types.json import Jsonb
 
-        self.conn.rollback()  # whatever a failed statement left open; finished work is already committed
+        self._rollback()  # whatever a failed statement left open; finished work is already committed
         with self.conn.cursor() as cur:
             cur.execute("update ranking.wikipedia_runs set state = %s, counts = %s, note = %s, finished_at = now() "
                         "where id = %s", (state, Jsonb(counts), note, run_id))
-        self.conn.commit()
+        self._commit()
 
     def status(self) -> dict:
         src = self.get_source()

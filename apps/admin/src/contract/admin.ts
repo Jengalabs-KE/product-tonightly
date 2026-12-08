@@ -31,7 +31,8 @@ export const TAKEDOWN_ACTIONS = ["hide", "remove", "correct", "reject", "escalat
 export const OPTOUT_SCOPES = ["domain", "handle", "venue", "url"] as const;
 export const PAUSE_SCOPES = ["agent", "venue", "city", "all"] as const;
 export const AGENTS = ["finder", "suggest", "booking", "plan_manager", "take_helper", "extraction", "moderation"] as const;
-export const BOOKING_OUTCOMES = ["confirm", "decline", "needs_info"] as const;
+export const OWN_ITEM_KINDS = ["place", "event", "trend"] as const;
+export const BOOKING_OUTCOMES =["confirm", "decline", "needs_info"] as const;
 
 /** One entry per action: who may call it, its input, and the SQL function the API calls. */
 export const adminActions = {
@@ -217,11 +218,19 @@ export const adminActions = {
     roles: ["founder"],
     input: z.object({
       scope: z.string().regex(/^(global|country:[A-Z]{2}|city:[a-z0-9-]+)$/),
-      key: z.enum(["vendor_review_text", "vendor_sources"]),
+      key: z.enum(["vendor_review_text", "vendor_sources", "own_review_text"]),
       on: z.boolean(),
       reason,
+    }).refine((v) => v.key !== "own_review_text" || v.reason.length >= 10, {
+      message: "The own review-text switch needs a reason of 10 characters or more.",
+      path: ["reason"],
     }),
     sql: { fn: "admin_switch_set", args: ["scope", "key", "on", "reason"] },
+  },
+  "own.takedown": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ sourceId: uuid, kind: z.enum(OWN_ITEM_KINDS), itemId: uuid, requestId: uuid.optional(), reason }),
+    sql: { fn: "admin_own_takedown", args: ["sourceId", "kind", "itemId", "requestId", "reason"] },
   },
   "staff.set": {
     roles: ["founder"],

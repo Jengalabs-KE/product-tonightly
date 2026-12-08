@@ -15,9 +15,9 @@ from typing import Any, Callable
 
 from discovery.config import CONFIG_DIR, CityConfig, SourceConfig, load_city
 from discovery.fetch import FetchError, PoliteFetcher, Response, Transport, urllib_transport
-from discovery.optout import OptOutList
+from discovery.optout import OptOutList, norm_url
 from discovery.pipeline import RunReport, run
-from discovery.store import Store
+from discovery.store import Store, _under_url
 
 from .adapter import ADAPTER_NAME, register
 from .config import JobConfig
@@ -168,11 +168,19 @@ def _hide_blocked(report: JobReport, options: dict[str, Any], store: Store, opto
     too (a takedown of that page). Not on a dry run. Nothing here names the organiser."""
     if dry_run:
         return
-    for url in dict.fromkeys(options.get("blocked_pages", [])):
-        stored = store.db.execute(
-            "select 1 from discovery_items where visibility != 'taken_down' and payload like ?", (f"%{url}%",)
-        ).fetchone()
-        if stored is not None:
+    pages = list(dict.fromkeys(options.get("blocked_pages", [])))
+    if not pages:
+        return
+    # Match in Python, as Store.takedown(url=...) does: payload is jsonb on Postgres, so no SQL `like` on it.
+    links: list[str] = []
+    for row in store.db.execute("select id, payload from discovery_items where visibility != 'taken_down'").fetchall():
+        p = row["payload"]
+        p = json.loads(p) if isinstance(p, (str, bytes)) else p
+        found = [p.get("ticket_url"), p.get("website")] + [s.get("url") for s in p.get("sources", [])]
+        links += [norm_url(u) for u in found if u]
+    for url in pages:
+        target = norm_url(url)
+        if any(_under_url(link, target) for link in links):
             store.takedown(optout, now, reason="organiser or group opted out", requested_by="scrape:meetup", url=url)
 
 

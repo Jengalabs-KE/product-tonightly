@@ -633,6 +633,10 @@ class Store:
                     self._optout(optout, "place_ids", item.google_place_id, reason, now)
         else:
             self._optout(optout, {"domain": "domains", "url": "urls", "venue": "venues", "organiser": "organisers"}[kind], target, reason, now)
+        if kind == "venue":  # pdgtr: search-trend rows naming the venue go too
+            from .search_trends import forget as forget_trends
+
+            forget_trends(self.db, blocked={norm_name(target)})
         optout.save()
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
@@ -703,6 +707,9 @@ class Store:
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
             self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
+            from .search_trends import forget as forget_trends  # pdgtr; Postgres: trigger in pdgtr_01
+
+            forget_trends(self.db, source_key=source_id)
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

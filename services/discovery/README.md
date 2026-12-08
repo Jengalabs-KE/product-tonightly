@@ -240,6 +240,31 @@ Always sent to a person whatever the score: the first 20 items from a new source
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
 
+## Search-trend counts (pdgtr, off)
+
+An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It ships switched off (`gtrends:nairobi`, `enabled = false`). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
+
+**The route and its verdict (read 8 Dec 2026).** The public "Trending now" feed, `https://trends.google.com/trending/rss?geo=KE`.
+- robots.txt on `trends.google.com` disallows only `/explore?` and `/trends/explore?`, so `/trending/rss` is allowed.
+- Google's Terms of Service (effective 30 Jul 2026, Kenya version, policies.google.com/terms) forbid automated access only where it goes against machine-readable instructions such as robots.txt. The feed is allowed by robots.txt, so reading it politely is permitted. No Trends-specific additional terms were found in the terms' service list.
+- **Nairobi: no permitted route.** The feed takes a country code only; `geo=KE-30` and `geo=KE-110` answer 400. Rows carry area `KE`.
+- Never used: pytrends, Google's internal widget endpoints, cookies, a browser, a login. The official Google Trends API is alpha and needs an application: Nilay's decision; nothing was applied for.
+
+**What is kept.** Per term and hour: the term, area, hour, approximate traffic, source id, feed URL, licence class and `fetched_at`. No news headlines, links or pictures. A trending search can be a person's name, so a term is kept only when every word is part of a whole known name (a live place or venue, a live event in the next 30 days, an area of the city) or a going-out word from `keep_words` in the city file, or a filler word ("in", "tonight", a year), with at least one known name or going-out word. Every other term is dropped before it is stored or logged; only the number dropped is kept. One row per source, area, term and hour: re-reading an hour changes nothing.
+
+**Rules.** Every request goes through `PoliteFetcher`, and the job's transport refuses every address except the one feed and its robots.txt (no redirect is followed elsewhere). A robots.txt refusal, a 401, 403 or 429, a bot check, a login redirect or a web page instead of the feed stops the run with no retry; the host then rests 24 hours. A failed run is retried by the next hourly run; three failed runs in a row raise the `search_trends_failing:<source>` alert. A file lock (`var/search-trends-<city>.lock`) keeps it to one run at a time; run state is in `var/search-trends-<city>.json` (no terms in it).
+
+```bash
+discovery search-trends --city nairobi --dry-run        # reads and filters, stores nothing (asks nothing while off)
+discovery search-trends --city nairobi --print-status   # last good hour, failures in a row, rows kept
+bash deploy/search-trends.sh --print                    # the hourly cron line, for a person to add; installs nothing
+```
+
+- **Switch on** (Nilay's call): set `enabled = true` in the `gtrends:nairobi` block of `config/cities/nairobi.toml`, then add the printed cron line with `crontab -e`.
+- **Switch off:** set `enabled = false` (no request from the next run), or `refused = "<date>: why"` to refuse the route outright. Staff can pause or opt out the source in the console; a paused or opted-out source asks nothing.
+- **Purge (kill switch):** `discovery purge-source --source gtrends:nairobi --reason "..."` deletes every row and keeps the source opted out, so it asks nothing again. On Postgres, `private.purge_source` does the same through a trigger.
+- **Take down:** `discovery search-trends-takedown --term "..." --reason "..."` deletes every row whose term contains it and adds it to the opt-out list (`terms`). `discovery takedown --venue "..."` also deletes that venue's trend rows. A staff opt-out made elsewhere is applied at the start of the next hourly run.
+
 ## Layout
 
 ```

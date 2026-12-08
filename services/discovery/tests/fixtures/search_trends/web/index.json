@@ -1,0 +1,4 @@
+{
+  "https://trends.google.com/robots.txt": {"file": "robots.txt", "content_type": "text/plain"},
+  "https://trends.google.com/trending/rss?geo=KE": {"file": "feed-ke.xml", "content_type": "text/xml; charset=utf-8"}
+}

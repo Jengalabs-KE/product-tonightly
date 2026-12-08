@@ -537,6 +537,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--city", default="nairobi")
     s.add_argument("--fixtures")
     s.set_defaults(func=cmd_sources)
+
+    from .search_trends import add_commands as add_search_trends  # pdgtr: hourly search-trend counts
+
+    add_search_trends(sub)
     return p
 
 

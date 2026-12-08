@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -31,7 +32,7 @@ import duckdb
 
 from .areas import BBox
 from .categories import CATEGORIES, OTHER
-from .match import MatchResult, Venue, match
+from .match import MatchResult, Pair, Venue, group_duplicates, match
 from .osm import (
     ADD_FIELD_VALUES,
     DROP_FIELD_VALUES,
@@ -367,6 +368,33 @@ def as_venue(p: FsqPlace) -> Venue:
     return Venue(p.fsq_id, p.name, p.lng, p.lat, p.category, "unverified", p.phone, p.website)
 
 
+@dataclass
+class Plan:
+    """What a run would do: the match result over one record per venue, and the extra records of a venue."""
+
+    result: MatchResult
+    members: dict[str, list[str]] = field(default_factory=dict)  # kept record -> its twins in this file
+    twin_unsure: list[Pair] = field(default_factory=list)  # going-out records that may twin an earlier one
+
+
+def plan_matches(todo: list[FsqPlace], targets: list[Venue], all_places: list[Venue],
+                 all_records: list[FsqPlace]) -> Plan:
+    """Group the going-out records that are one venue (same rules as match.py), then match one record per
+    venue against the places. Both the real load and the dry run use this, so their counts agree."""
+    going = [p for p in todo if p.going_out and not p.closed]
+    joined, twin_unsure = group_duplicates(as_venue(p) for p in going)
+    members: dict[str, list[str]] = defaultdict(list)
+    for member, first in sorted(joined.items()):
+        members[first].append(member)
+    held_back = {pair.osm.key for pair in twin_unsure}
+    keep = [p for p in todo if p.fsq_id not in joined and p.fsq_id not in held_back]
+    # A phone or website proves a twin of a place only if no other record in the file has it: the twins
+    # and the held-back records are not counted, they are the same venue.
+    counted = [as_venue(p) for p in all_records if p.fsq_id not in joined and p.fsq_id not in held_back]
+    result = match([as_venue(p) for p in keep], targets, all_osm=counted, all_others=all_places)
+    return Plan(result, dict(members), twin_unsure)
+
+
 # Loading ----------------------------------------------------------------------------------------
 # Runs inside the caller's transaction, like osm.load_osm. Every value is filed as the `fsq`
 # source's value (place_field_values), so a purge or takedown of Foursquare reaches exactly what
@@ -385,19 +413,21 @@ class LoadReport:
     everyday_left: int = 0  # everyday rows with no sure place to join: never added
     closed_left: int = 0  # closed rows with no sure place to join: never added
     closures: int = 0  # closed rows of places we hold: sent to a person to confirm
+    twins: int = 0  # more records of a venue already counted above: linked to its place, no place of their own
+    twin_waiting: int = 0  # twins left unlinked this run because their other record is on the review list
+    closed_twin: int = 0  # closed records of a place with an open record: stored, no closure asked
 
     def lines(self) -> list[str]:
         return [f"  {k:<16} {v:>7,}" for k, v in self.__dict__.items()]
 
 
-# Targets: live places no Foursquare record has joined yet (any source), plus every removed or held
-# place (so a place we took down never comes back as new). The rest count only for contact checks.
+# Targets: every place in the box, removed and held ones included (so a place we took down never comes
+# back as new). A place Foursquare added alone is a target too: a second Foursquare record of the same
+# venue joins it. The record already linked to a place is never matched again (it is not in the to-do).
 PLACES_SQL = """
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
-       b.blocked,
-       (b.blocked OR NOT EXISTS (
-          SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'fsq')) AS target
+       b.blocked, true AS target
 FROM public.places p
 CROSS JOIN LATERAL (
   SELECT (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
@@ -535,55 +565,62 @@ def load_fsq(conn, places: list[FsqPlace], bbox: BBox, version: str) -> tuple[Lo
         cur.execute(CLOSURE_WAITING, {"places": [v[0] for v in linked.values()]})
         closure_waiting = {r[0] for r in cur.fetchall()}
 
+        # The records of each place in this file, open and closed. A place with two records takes its
+        # values from ONE of them (the lowest Foursquare ID among the open ones), so a reload gives the
+        # same values every time and never flips between the records.
+        open_of: dict[str, list[FsqPlace]] = defaultdict(list)
+        closed_of: dict[str, list[FsqPlace]] = defaultdict(list)
+        place_info: dict[str, tuple[list, str]] = {}  # place id -> (source_ids, name)
+        new_places: set[str] = set()  # added this run: their values are already the first record's
+
         # 1. Records joined on an earlier run.
         for fsq_id, (place_id, listing, source_ids, name) in linked.items():
             p = by_id[fsq_id]
             if listing == "removed":
                 report.skipped_removed += 1
                 continue
-            if p.closed:
-                cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version))
-                report.closures += _closure(cur, src[0], place_id, name, p, version, closure_waiting)
-                continue
-            if set(source_ids) == {SOURCE}:
-                _set(cur, "tonightly.source", SOURCE)
-                cur.execute(UPDATE_OWN_PLACE, _params(p, place_id=place_id))
-            else:
-                _touch(cur, place_id)
-                _merge_values(cur, place_id, p, src)
-            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version))
-            report.refreshed += 1
+            place_info[place_id] = (source_ids, name)
+            (closed_of if p.closed else open_of)[place_id].append(p)
+            if not p.closed:
+                report.refreshed += 1
         report.waiting = len(waiting - set(linked))
 
         # 2. Everything else is matched against places in the box.
-        todo = [as_venue(by_id[i]) for i in ids if i not in linked and i not in waiting]
+        todo = [by_id[i] for i in ids if i not in linked and i not in waiting]
         targets, all_places = place_venues(conn, bbox)
-        result = match(todo, targets, all_osm=[as_venue(p) for p in places], all_others=all_places)
+        plan = plan_matches(todo, targets, all_places, places)
+        result = plan.result
         names = {v.key: v.name for v in all_places}
+        rep_place: dict[str, str] = {}  # record -> the place it joined or created, for the twins' sake
 
-        new_closures: list[tuple[str, FsqPlace]] = []
+        def twins_of(fsq_id: str) -> list[FsqPlace]:
+            return [by_id[k] for k in plan.members.get(fsq_id, [])]
+
+        matched_places = [pair.other.key for pair in result.matched]
+        if matched_places:
+            cur.execute("SELECT id::text, source_ids FROM public.places WHERE id = ANY(%s::uuid[])",
+                        (matched_places,))
+            for pid, sids in cur.fetchall():
+                place_info[pid] = (sids, names.get(pid, ""))
         for pair in result.matched:
             p, place_id = by_id[pair.osm.key], pair.other.key
-            cur.execute(LINK_EXTERNAL_ID, {"fsq_id": p.fsq_id, "place_id": place_id})
-            raw = {**p.raw_facts, "match": pair.evidence()}
-            if p.closed:
-                new_closures.append((place_id, p))
-            else:
-                _touch(cur, place_id)
-                _merge_values(cur, place_id, p, src)
-            cur.execute(UPSERT_SOURCE, {**_params(p, place_id=place_id, version=version), "raw": json.dumps(raw)})
-        report.matched = len(result.matched) - len(new_closures)
-        if new_closures:
-            cur.execute(CLOSURE_WAITING, {"places": [pid for pid, _ in new_closures]})
-            closure_waiting |= {r[0] for r in cur.fetchall()}
-            for place_id, p in new_closures:
-                report.closures += _closure(cur, src[0], place_id, names.get(place_id, p.name), p, version,
-                                            closure_waiting)
+            twins = twins_of(p.fsq_id)
+            rep_place[p.fsq_id] = place_id
+            place_info.setdefault(place_id, ([], names.get(place_id, p.name)))
+            for q in [p, *twins]:
+                cur.execute(LINK_EXTERNAL_ID, {"fsq_id": q.fsq_id, "place_id": place_id})
+                raw = {**q.raw_facts, "match": pair.evidence() if q is p else {"reason": "twin_record"}}
+                cur.execute(UPSERT_SOURCE, {**_params(q, place_id=place_id, version=version), "raw": json.dumps(raw)})
+                (closed_of if q.closed else open_of)[place_id].append(q)
+            if not p.closed:
+                report.matched += 1
+            report.twins += len(twins)
 
         # The certain twin of a removed or held place: add nothing, pin the ID so later runs skip it.
         for pair in result.skipped:
-            cur.execute(LINK_EXTERNAL_ID, {"fsq_id": pair.osm.key, "place_id": pair.other.key})
-        report.skipped_removed += len(result.skipped)
+            for q in [by_id[pair.osm.key], *twins_of(pair.osm.key)]:
+                cur.execute(LINK_EXTERNAL_ID, {"fsq_id": q.fsq_id, "place_id": pair.other.key})
+                report.skipped_removed += 1
 
         _set(cur, "tonightly.source", SOURCE)
         for v in result.new:
@@ -596,8 +633,65 @@ def load_fsq(conn, places: list[FsqPlace], bbox: BBox, version: str) -> tuple[Lo
                 continue
             cur.execute(INSERT_PLACE, _params(p))
             place_id = cur.fetchone()[0]
-            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version))
+            rep_place[p.fsq_id] = place_id
+            new_places.add(place_id)
+            place_info[place_id] = ([SOURCE], p.name)
             report.new += 1
+            for q in [p, *twins_of(p.fsq_id)]:
+                if q is not p:  # the first record's ID is linked by the place's own source_ids
+                    cur.execute(LINK_EXTERNAL_ID, {"fsq_id": q.fsq_id, "place_id": place_id})
+                    report.twins += 1
+                cur.execute(UPSERT_SOURCE, _params(q, place_id=place_id, version=version))
+                open_of[place_id].append(q)
+
+        # Values and closures, once per place, after every record of it is known.
+        for place_id in sorted(set(open_of) | set(closed_of)):
+            source_ids, name = place_info.get(place_id, ([], names.get(place_id, "")))
+            records = sorted(open_of.get(place_id, []), key=lambda r: r.fsq_id)
+            if records and place_id not in new_places:
+                canon = records[0]
+                if set(source_ids) == {SOURCE}:
+                    _set(cur, "tonightly.source", SOURCE)
+                    cur.execute(UPDATE_OWN_PLACE, _params(canon, place_id=place_id))
+                else:
+                    _touch(cur, place_id)
+                    _merge_values(cur, place_id, canon, src)
+                _set(cur, "tonightly.source", SOURCE)
+            for q in records:
+                if q.fsq_id in linked:  # (records matched or created this run were filed above)
+                    cur.execute(UPSERT_SOURCE, _params(q, place_id=place_id, version=version))
+            closed = sorted(closed_of.get(place_id, []), key=lambda r: r.fsq_id)
+            for q in closed:
+                if q.fsq_id in linked:
+                    cur.execute(UPSERT_SOURCE, _params(q, place_id=place_id, version=version))
+            if closed and records:
+                report.closed_twin += len(closed)  # another record of this place is open: a person is not asked
+            elif closed:
+                cur.execute(CLOSURE_WAITING, {"places": [place_id]})
+                closure_waiting |= {r[0] for r in cur.fetchall()}
+                report.closures += _closure(cur, src[0], place_id, name, closed[0], version, closure_waiting)
+
+        # Twins whose first record is on the review list wait with it: no second item, nothing linked.
+        for pair in result.unsure:
+            report.twin_waiting += len(plan.members.get(pair.osm.key, []))
+
+        for pair in plan.twin_unsure:
+            p = by_id[pair.osm.key]
+            first = pair.other
+            place_id = rep_place.get(first.key)
+            evidence = {
+                "fsq_id": p.fsq_id, "url": p.raw_facts["url"], "version": version,
+                "category_labels": p.raw_facts["category_labels"],
+                "licence": p.licence, "attribution": p.attribution, "match": pair.evidence(),
+                "possible_place": {"id": place_id, "name": first.name, "removed_or_held": False,
+                                   "same_file_record": first.key},
+            }
+            cur.execute(INSERT_CANDIDATE, {
+                "fields": json.dumps({**p.fields(), "lat": p.lat, "lng": p.lng}), "evidence": json.dumps(evidence),
+                "src": src[0], "match_id": place_id, "score": round(pair.name_score, 3),
+            })
+            cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": ["mid_confidence", "new_source"]})
+            report.unsure += 1
 
         for pair in result.unsure:
             p = by_id[pair.osm.key]
@@ -629,11 +723,20 @@ def load_fsq(conn, places: list[FsqPlace], bbox: BBox, version: str) -> tuple[Lo
     return report, result
 
 
-def dry_run_counts(places: list[FsqPlace], result: MatchResult) -> dict[str, int]:
-    """What a load would do, from a match against a file instead of the database."""
+def dry_run_counts(places: list[FsqPlace], result: MatchResult | Plan) -> dict[str, int]:
+    """What a load would do, from a match against a file instead of the database. Given a Plan, it
+    counts the way the real load does: twins join their first record's place and add nothing."""
+    plan = result if isinstance(result, Plan) else Plan(result)
+    result = plan.result
     by_id = {p.fsq_id: p for p in places}
-    counts = {"loaded": len(places), "matched": 0, "new": 0, "unsure": 0, "everyday_left": 0, "closed_left": 0,
-              "closures": 0, "skipped_removed": len(result.skipped)}
+    twins = plan.members
+    counts = {"loaded": len(places), "matched": 0, "new": 0, "unsure": len(plan.twin_unsure), "everyday_left": 0,
+              "closed_left": 0, "closures": 0,
+              "skipped_removed": sum(1 + len(twins.get(x.osm.key, [])) for x in result.skipped)}
+    if twins:  # the keys appear only when there are twins, so a file with none reads as before
+        counts["twins"] = sum(len(twins.get(p.osm.key, [])) for p in result.matched) \
+            + sum(len(twins.get(v.key, [])) for v in result.new if by_id[v.key].going_out and not by_id[v.key].closed)
+        counts["twin_waiting"] = sum(len(twins.get(x.osm.key, [])) for x in result.unsure)
     for pair in result.matched:
         counts["closures" if by_id[pair.osm.key].closed else "matched"] += 1
     for p in [by_id[v.key] for v in result.new] + [by_id[x.osm.key] for x in result.unsure]:
@@ -642,5 +745,5 @@ def dry_run_counts(places: list[FsqPlace], result: MatchResult) -> dict[str, int
         elif not p.going_out:
             counts["everyday_left"] += 1
     counts["new"] = sum(1 for v in result.new if by_id[v.key].going_out and not by_id[v.key].closed)
-    counts["unsure"] = sum(1 for x in result.unsure if by_id[x.osm.key].going_out and not by_id[x.osm.key].closed)
+    counts["unsure"] += sum(1 for x in result.unsure if by_id[x.osm.key].going_out and not by_id[x.osm.key].closed)
     return counts

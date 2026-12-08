@@ -193,3 +193,91 @@ def test_osm_joins_a_place_foursquare_added(db_conn):
     assert (report.matched, report.new) == (1, 0)
     with db_conn.cursor() as cur:
         assert count_places(cur, "Fixture Shared Cafe") == 1
+
+
+# Foursquare must not duplicate itself (part fix1) ------------------------------------------------------
+
+
+def fsq_values(cur, place_id):
+    cur.execute("SELECT name, phone FROM places WHERE id = %s", (place_id,))
+    return cur.fetchone()
+
+
+def test_two_records_of_one_venue_in_one_file_make_one_place_with_both_ids(db_conn):
+    a = fsq_row(21, "Fixture Twin Grill", tel="+254 700 000 211")
+    b = fsq_row(22, "Fixture Twin Grill", dlat=0.0002, tel="+254 700 000 222")
+    plan = fsq.plan_matches([a, b], [], [], [a, b])
+    report, _ = fsq.load_fsq(db_conn, [b, a], NAIROBI, VERSION)
+    assert (report.new, report.twins, report.unsure) == (1, 1, 0)
+    counts = fsq.dry_run_counts([a, b], plan)
+    assert (counts["new"], counts["twins"]) == (report.new, report.twins)  # the dry run agrees
+    with db_conn.cursor() as cur:
+        place = fsq_link(cur, "fx-21")
+        assert count_places(cur, "Fixture Twin Grill") == 1 and fsq_link(cur, "fx-22") == place
+        first = fsq_values(cur, place)
+    # A rerun, in the other order and with a new file version, adds nothing and does not flip the values.
+    for version, order in (("file-2", [a, b]), ("file-3", [b, a])):
+        again, _ = fsq.load_fsq(db_conn, order, NAIROBI, version)
+        assert (again.new, again.matched, again.refreshed, again.unsure) == (0, 0, 2, 0)
+        with db_conn.cursor() as cur:
+            assert count_places(cur, "Fixture Twin Grill") == 1 and fsq_values(cur, place) == first
+
+
+def test_a_second_record_in_a_later_file_joins_the_place_foursquare_added(db_conn):
+    a = fsq_row(23, "Fixture Late Twin Cafe", labels=("Dining and Drinking > Cafe",))
+    fsq.load_fsq(db_conn, [a], NAIROBI, VERSION)
+    b = fsq_row(24, "Fixture Late Twin Cafe", dlat=0.0002, labels=("Dining and Drinking > Cafe",))
+    report, _ = fsq.load_fsq(db_conn, [a, b], NAIROBI, "file-later")
+    assert (report.new, report.matched, report.refreshed) == (0, 1, 1)
+    with db_conn.cursor() as cur:
+        assert count_places(cur, "Fixture Late Twin Cafe") == 1
+        assert fsq_link(cur, "fx-24") == fsq_link(cur, "fx-23")
+    again, _ = fsq.load_fsq(db_conn, [a, b], NAIROBI, "file-later-2")
+    assert (again.new, again.matched, again.refreshed) == (0, 0, 2)
+
+
+def test_two_branches_stay_two_places_or_go_to_review_once(db_conn):
+    a = fsq_row(25, "Fixture Branch Grill")
+    far = fsq_row(26, "Fixture Zebra Lounge", dlat=0.0002, labels=("Nightlife Spot > Lounge",))
+    near = fsq_row(27, "Fixture Branch Grill 2", dlat=0.0009)  # about 100 m, another number: not sure
+    report, _ = fsq.load_fsq(db_conn, [a, far, near], NAIROBI, VERSION)
+    assert (report.new, report.unsure) == (2, 1)
+    with db_conn.cursor() as cur:
+        assert count_places(cur, "Fixture Branch Grill") == 1 and count_places(cur, "Fixture Zebra Lounge") == 1
+        assert count_places(cur, "Fixture Branch Grill 2") == 0
+        cur.execute("SELECT c.match_id::text FROM candidates c JOIN sources s ON s.id = c.source_id "
+                    "WHERE s.key = 'fsq' AND c.evidence ->> 'fsq_id' = 'fx-27'")
+        assert cur.fetchone()[0] == fsq_link(cur, "fx-25")  # asked about the place the first record made
+    again, _ = fsq.load_fsq(db_conn, [a, far, near], NAIROBI, "file-2")
+    assert (again.new, again.unsure, again.waiting) == (0, 0, 1)
+
+
+def test_two_records_of_a_removed_place_are_never_revived(db_conn):
+    load_places(db_conn, [overture_place("probe-f28", "Fixture Removed Twin Bistro")], VERSION)
+    with db_conn.cursor() as cur:
+        removed = place_by_overture_id(cur, "probe-f28")
+    remove_place(db_conn, removed)
+    a, b = fsq_row(28, "Fixture Removed Twin Bistro"), fsq_row(29, "Fixture Removed Twin Bistro")
+    report, _ = fsq.load_fsq(db_conn, [a, b], NAIROBI, VERSION)
+    assert (report.new, report.matched, report.skipped_removed) == (0, 0, 2)
+    with db_conn.cursor() as cur:
+        assert count_places(cur, "Fixture Removed Twin Bistro") == 1
+        assert fsq_link(cur, "fx-28") == removed and fsq_link(cur, "fx-29") == removed
+
+
+def test_a_closed_duplicate_does_not_ask_to_close_a_place_whose_other_record_is_open(db_conn):
+    a, b = fsq_row(30, "Fixture Two Record Pub"), fsq_row(31, "Fixture Two Record Pub")
+    fsq.load_fsq(db_conn, [a, b], NAIROBI, VERSION)
+    closed = replace(b, closed_on="2026-11-30", raw_facts={**b.raw_facts, "date_closed": "2026-11-30"})
+    report, _ = fsq.load_fsq(db_conn, [a, closed], NAIROBI, "file-2")
+    assert (report.closures, report.closed_twin, report.new) == (0, 1, 0)
+    with db_conn.cursor() as cur:
+        place = fsq_link(cur, "fx-30")
+        cur.execute("SELECT status FROM places WHERE id = %s", (place,))
+        assert cur.fetchone()[0] == "unverified"  # nothing closed
+        cur.execute("SELECT count(*) FROM candidates WHERE kind = 'venue_change' AND match_id = %s", (place,))
+        assert cur.fetchone()[0] == 0
+    # If every record is closed, a person is asked once.
+    both = [replace(p, closed_on="2026-11-30", raw_facts={**p.raw_facts, "date_closed": "2026-11-30"}) for p in (a, b)]
+    last, _ = fsq.load_fsq(db_conn, both, NAIROBI, "file-3")
+    assert last.closures == 1

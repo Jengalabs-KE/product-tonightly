@@ -315,6 +315,10 @@ class _Grid:
             row = math.floor(v.lat / CELL_DEG)
             self.cells[(math.floor(v.lng / _lng_cell_deg(row)), row)].append(v)
 
+    def add(self, v: Venue) -> None:
+        row = math.floor(v.lat / CELL_DEG)
+        self.cells[(math.floor(v.lng / _lng_cell_deg(row)), row)].append(v)
+
     def near(self, v: Venue) -> Iterable[Venue]:
         row = math.floor(v.lat / CELL_DEG)
         rows = (row - 1, row, row + 1)
@@ -405,3 +409,35 @@ def match(
     result.unsure.sort(key=lambda p: p.osm.key)
     result.skipped.sort(key=lambda p: p.osm.key)
     return result
+
+
+def group_duplicates(venues: Iterable[Venue]) -> tuple[dict[str, str], list[Pair]]:
+    """Find records of one source that are the same venue, so they become one place.
+
+    The same rules as `match` (name, distance, category), applied in a fixed order (by key) to one
+    list: each record is compared with the records kept so far. Returns
+    - joined: record key -> the key of the earlier record it is a twin of (that record is the one kept);
+    - unsure: pairs where a record may be a twin of an earlier one but is not sure (or two earlier ones
+      fit equally): the record is not kept and not joined; a person decides.
+    A shared phone or website never proves a twin here: the two records of one venue always share it,
+    and so does every branch of a chain. Only name and distance count."""
+    joined: dict[str, str] = {}
+    unsure: list[Pair] = []
+    grid = _Grid([])
+    for v in sorted(venues, key=lambda x: x.key):
+        scored = [(verdict(p), p) for p in (_pair(v, c, False) for c in grid.near(v) if c.key != v.key)]
+        matches = sorted((p for s, p in scored if s == "match"), key=_rank, reverse=True)
+        weak = sorted((p for s, p in scored if s == "unsure"), key=_rank, reverse=True)
+        if matches:
+            best = matches[0]
+            if len(matches) > 1 and best.name_score - matches[1].name_score < 0.05:
+                best.reason = "two_candidates"
+                unsure.append(best)
+            else:
+                joined[v.key] = best.other.key
+        elif weak:
+            weak[0].reason = "weak_match"
+            unsure.append(weak[0])
+        else:
+            grid.add(v)
+    return joined, unsure

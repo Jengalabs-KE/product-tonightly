@@ -19,7 +19,10 @@ field moves the call to a paid SKU. So:
 - A monthly cap (DEFAULT_MONTHLY_CAP) stops the run as a second guard, in case Google's prices change.
 
 Safety:
-- The key is read from GOOGLE_PLACES_API_KEY and never printed. No key: nothing is done.
+- The key is read from GOOGLE_PLACES_API_KEY and never printed. No key: no call is made. Takedown
+  removals (a place under a hold, an opted-out source) still run first, with or without a key.
+- One run at a time: the usage file is locked for the whole run. Each call is counted and saved to disk
+  before it is sent, so a crash or a failed save can never lose a call. A corrupt usage file stops the run.
 - The key and its billing account are Nilay's (decision D2). There is a per-run `--limit`, a daily cap
   and the monthly cap, counted in a small file in the data folder.
 - A 429 (quota) or 403 (key or billing problem) stops the run at once.
@@ -32,6 +35,7 @@ Safety:
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import urllib.error
@@ -51,8 +55,9 @@ DEFAULT_DAILY_CAP = 200
 DEFAULT_MONTHLY_CAP = 5000  # IDs-only calls are free with no cap today; this stops us if that changes
 RETRY_DAYS = 90
 KEY_ENV = "GOOGLE_PLACES_API_KEY"
-NO_KEY = f"No Google key: {KEY_ENV} is not set. Billing and the key are Nilay's to set up. Nothing was done."
-
+NO_KEY = f"No Google key: {KEY_ENV} is not set. Billing and the key are Nilay's to set up. No call was made."
+NO_KEY_NO_DB = NO_KEY + " Takedown removals could not run: DATABASE_URL is not set."
+BUSY = "Another google-ids run is in progress (the usage file is locked). No call was made."
 
 
 class PaidCallRefused(Exception):
@@ -131,9 +136,11 @@ def _clean(text: str, key: str) -> str:
 
 
 def find_ids(targets: Iterable[Target], *, key: str, transport: Transport, limit: int, calls_left: int,
-             cap_name: str = "daily cap", url: str = SEARCH_URL, field_mask: str = FIELD_MASK) -> Report:
+             cap_name: str = "daily cap", url: str = SEARCH_URL, field_mask: str = FIELD_MASK,
+             before_call: Callable[[], None] | None = None) -> Report:
     """Ask once per target, up to `limit` calls and `calls_left` under the cap. No database.
-    `url` and `field_mask` exist only so tests can prove a billable call is refused."""
+    `url` and `field_mask` exist only so tests can prove a billable call is refused.
+    `before_call` runs just before each call is sent (the caller counts and saves it there)."""
     report = Report()
     targets = list(targets)
     report.targets = len(targets)
@@ -150,12 +157,14 @@ def find_ids(targets: Iterable[Target], *, key: str, transport: Transport, limit
         except PaidCallRefused as exc:
             report.stopped, report.alert = str(exc), True
             break
+        report.calls += 1  # counted before it is sent: a call that fails still counts against the caps
+        if before_call:
+            before_call()
         try:
             status, payload = transport(url, request_body(t), headers)
         except Exception as exc:  # network trouble: stop, do not hammer
             report.stopped, report.alert = _clean(f"the call failed: {type(exc).__name__}", key), True
             break
-        report.calls += 1
         if status in (429, 403):
             what = "quota reached (429)" if status == 429 else "refused (403): check the key and billing"
             report.stopped, report.alert = f"Google {what}; stopped", status == 403
@@ -184,13 +193,58 @@ def find_ids(targets: Iterable[Target], *, key: str, transport: Transport, limit
 # The per-day count and the "tried" list live in the data folder: no schema change needed. -------
 
 
+class UsageFileError(Exception):
+    """The usage file cannot be read: the run stops, the file is left as it is."""
+
+
+class UsageBusy(Exception):
+    """Another run holds the usage file."""
+
+
 class Usage:
     def __init__(self, path: Path):
         self.path = Path(path)
-        self.data = json.loads(self.path.read_text()) if self.path.exists() else {}
+        self._lock = None
+        self.corrupt = False
+        self.data: dict = {}
+        self._load()
+
+    def _load(self) -> None:
+        """Read the file. A file that cannot be read is never reset: `corrupt` is set and `acquire` refuses."""
+        self.corrupt = False
+        try:
+            data = json.loads(self.path.read_text()) if self.path.exists() else {}
+            if not isinstance(data, dict) or not all(isinstance(data.get(k, {}), dict)
+                                                     for k in ("calls", "months", "tried")):
+                raise ValueError("not a usage file")
+        except (ValueError, OSError):
+            self.corrupt, data = True, {}
+        self.data = data
         self.data.setdefault("calls", {})
         self.data.setdefault("months", {})
         self.data.setdefault("tried", {})
+
+    def acquire(self) -> None:
+        """Take the exclusive lock for the whole run, then read the counts. Raises UsageBusy when another
+        run holds it, UsageFileError when the file is corrupt (nothing is changed)."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(self.path.with_suffix(".lock"), "a")  # noqa: SIM115 (held until release)
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            raise UsageBusy from None
+        self._lock = handle
+        self._load()  # read after the lock is taken: the counts are current
+        if self.corrupt:
+            self.release()
+            raise UsageFileError(f"The usage file {self.path} cannot be read (it is damaged). No call was made "
+                                 "and the file was left as it is. A person must fix or remove it.")
+
+    def release(self) -> None:
+        if self._lock is not None:
+            self._lock.close()  # closing drops the lock
+            self._lock = None
 
     def calls_on(self, day: date) -> int:
         return int(self.data["calls"].get(day.isoformat(), 0))
@@ -310,40 +364,67 @@ OFF = ("The 'google' source is paused or missing (it is off by default; an admin
        "Nothing was done.")
 
 
+def _removed_note(removed: int) -> str:
+    return f" Removed {removed} Google IDs (takedown or opt-out)." if removed else ""
+
+
 def run(conn, *, key: str | None, transport: Transport = urllib_transport, usage: Usage,
         limit: int = DEFAULT_LIMIT, daily_cap: int = DEFAULT_DAILY_CAP, monthly_cap: int = DEFAULT_MONTHLY_CAP,
         now: datetime | None = None, dry_run: bool = False) -> RunResult:
-    """Find and store Google IDs for up to `limit` places, within the day's and the month's caps."""
+    """Find and store Google IDs for up to `limit` places, within the day's and the month's caps.
+    Takedown removals come first and need no key and no running source. A dry run removes nothing."""
+    opted_out = source_opted_out(conn)
+    removed = 0
+    if not dry_run:
+        removed = forget(conn) if opted_out else purge_held(conn)  # forget covers the held places too
+    if opted_out:
+        return RunResult(f"The 'google' source is opted out: removed {removed} stored Google IDs. No calls made.",
+                         removed=removed)
     if not key:
-        return RunResult(NO_KEY)
+        return RunResult(NO_KEY + _removed_note(removed), removed=removed)
     if source_off(conn):
-        if source_opted_out(conn):
-            removed = 0 if dry_run else forget(conn)
-            return RunResult(f"The 'google' source is opted out: removed {removed} stored Google IDs. No calls made.",
-                             removed=removed)
-        return RunResult(OFF)
-    removed = 0 if dry_run else purge_held(conn)
-    now = now or datetime.now(UTC)
+        return RunResult(OFF + _removed_note(removed), removed=removed)
+    try:
+        usage.acquire()
+    except UsageBusy:
+        return RunResult(BUSY + _removed_note(removed), removed=removed)
+    except UsageFileError as exc:
+        return RunResult(str(exc) + _removed_note(removed), removed=removed, alert=True)
+    try:
+        return _run_locked(conn, key, transport, usage, limit, daily_cap, monthly_cap,
+                           now or datetime.now(UTC), dry_run, removed)
+    finally:
+        usage.release()
+
+
+def _run_locked(conn, key, transport, usage, limit, daily_cap, monthly_cap, now, dry_run, removed) -> RunResult:
     day_left = max(0, daily_cap - usage.calls_on(now.date()))
     month_left = max(0, monthly_cap - usage.calls_in_month(now.date()))
     if month_left == 0:
-        return RunResult(f"The monthly cap of {monthly_cap} calls is used up for {now:%Y-%m}. Nothing was done.",
-                         removed=removed)
+        return RunResult(f"The monthly cap of {monthly_cap} calls is used up for {now:%Y-%m}. Nothing was done."
+                         + _removed_note(removed), removed=removed)
     if day_left == 0:
-        return RunResult(f"The daily cap of {daily_cap} calls is used up for {now.date()}. Nothing was done.",
-                         removed=removed)
+        return RunResult(f"The daily cap of {daily_cap} calls is used up for {now.date()}. Nothing was done."
+                         + _removed_note(removed), removed=removed)
     calls_left, cap_name = (month_left, "monthly cap") if month_left < day_left else (day_left, "daily cap")
     todo = targets(conn, min(limit, calls_left), usage.recently_tried(now))
     if dry_run:
         return RunResult(f"Dry run: {len(todo)} places would be asked about (no calls made).",
                          Report(targets=len(todo)))
-    report = find_ids(todo, key=key, transport=transport, limit=limit, calls_left=calls_left, cap_name=cap_name)
+
+    def count_call() -> None:  # on disk before the call is sent
+        usage.add_calls(now.date(), 1)
+        usage.save()
+
+    report = find_ids(todo, key=key, transport=transport, limit=limit, calls_left=calls_left, cap_name=cap_name,
+                      before_call=count_call)
     if not report.stopped and calls_left < limit and report.calls >= calls_left:
         report.stopped = f"reached the {cap_name}"  # the targets were cut to the cap, so say which cap
-    stored = store_ids(conn, report.ids)
-    usage.add_calls(now.date(), report.calls)
-    usage.mark_tried([pid for pid in report.answered if pid not in report.ids], now)
-    usage.save()
+    try:
+        stored = store_ids(conn, report.ids)
+    finally:  # the calls are already counted; what was answered with no ID is not asked again for a while
+        usage.mark_tried([pid for pid in report.answered if pid not in report.ids], now)
+        usage.save()
     message = f"Asked about {report.calls} places; kept {stored} Google IDs (the ID only)."
     if removed:
         message += f" Removed {removed} Google IDs of places under a takedown hold."

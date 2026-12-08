@@ -156,9 +156,12 @@ def cmd_fsq(args: argparse.Namespace) -> int:
             print("No Overture extract to match against: pass --overture-input or run the overture step first.",
                   file=sys.stderr)
             return 2
-        result = match.match([fsq.as_venue(p) for p in places], overture_venues_from_file(ov_path, args.area))
-        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, result))
+        targets = overture_venues_from_file(ov_path, args.area)
+        plan = fsq.plan_matches(places, targets, targets, places)
+        result = plan.result
+        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, plan))
         if args.review_file:
+            result.unsure.extend(plan.twin_unsure)
             write_review(Path(args.review_file), result)
         print(f"\nDry run: nothing written to the database. Credit: {fsq.ATTRIBUTION}")
         return 0
@@ -185,10 +188,10 @@ def cmd_google_ids(args: argparse.Namespace) -> int:
         print("--place goes with --forget.", file=sys.stderr)
         return 2
     key = google_ids.key_from_env()
-    if not key and not args.forget:
-        say(google_ids.NO_KEY)
-        return 0
     db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not key and not args.forget and not db_url:
+        say(google_ids.NO_KEY_NO_DB)  # no call and no removals possible; still not a failure
+        return 0
     if not db_url:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2

@@ -21,8 +21,8 @@ describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
   });
 
   it("is on in production when both are set safely", () => {
-    const c = loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915" });
-    expect(c.storeReview).toEqual({ phone: "+254000555123", code: "482915" });
+    const c = loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: "2027-01-31" });
+    expect(c.storeReview).toEqual({ phone: "+254000555123", code: "482915", until: new Date("2027-01-31T23:59:59.999Z") });
   });
 
   it("refuses to start with one half, a real-range number, or a weak code", () => {
@@ -35,7 +35,11 @@ describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
       { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "000000" },
       { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "123456" },
       { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "654321" },
-    ];
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: "31 Jan" },
+      { STORE_REVIEW_UNTIL: "2027-01-31" },
+    ].map((e) => ("STORE_REVIEW_UNTIL" in e || !("STORE_REVIEW_PHONE" in e && "STORE_REVIEW_CODE" in e) ? e : { ...e, STORE_REVIEW_UNTIL: "2027-01-31" }));
+    // Phone and code alone, with no end date, are refused too.
+    expect(() => storeReviewFrom({ STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915" })).toThrow(STORE_REVIEW_BAD);
     for (const e of bad) expect(() => storeReviewFrom(e), JSON.stringify(e)).toThrow(STORE_REVIEW_BAD);
     expect(() => loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_CODE: "482915" })).toThrow(STORE_REVIEW_BAD);
   });
@@ -44,16 +48,23 @@ describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
 describe("store review sign-in (API)", () => {
   let on: TestEnv;
   let off: TestEnv;
+  let prod: TestEnv;
+  let expired: TestEnv;
   const phone = fakePhone();
   const code = "482915";
+  const until = new Date(Date.now() + 86_400_000);
 
   beforeAll(async () => {
-    on = await testEnv({ storeReview: { phone, code } });
+    on = await testEnv({ storeReview: { phone, code, until } });
     off = await testEnv();
+    prod = await testEnv({ env: "production", storeReview: { phone, code, until } });
+    expired = await testEnv({ storeReview: { phone, code, until: new Date(Date.now() - 1000) } });
   });
   afterAll(async () => {
     await on.close();
     await off.close();
+    await prod.close();
+    await expired.close();
   });
 
   async function marks(t: TestEnv, userId: string): Promise<number> {
@@ -96,5 +107,33 @@ describe("store review sign-in (API)", () => {
 
   it("does nothing when not configured: the fixed code does not sign in", async () => {
     await expectApiError(caller(off).client.call("otpVerify", { body: { phone, code } }), 400, "code_expired");
+  });
+
+  it("stops after its end date", async () => {
+    await expectApiError(caller(expired).client.call("otpVerify", { body: { phone, code } }), 400, "code_expired");
+  });
+
+  it("in production, the reviewer number can't be told apart from the rest of the reserved range", async () => {
+    const other = fakePhone();
+    const a = await caller(prod).client.call("otpStart", { body: { phone } });
+    const b = await caller(prod).client.call("otpStart", { body: { phone: other } });
+    expect(b).toEqual(a);
+    expect(prod.sms.sent.filter((m) => m.to === other)).toHaveLength(0);
+    const wrongA = await expectApiError(caller(prod).client.call("otpVerify", { body: { phone, code: "482916" } }), 400, "code_wrong");
+    const wrongB = await expectApiError(caller(prod).client.call("otpVerify", { body: { phone: other, code } }), 400, "code_wrong");
+    expect(wrongB.message).toBe(wrongA.message);
+    const s = await caller(prod).client.call("otpVerify", { body: { phone, code } });
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("caps wrong tries on the reviewer number per caller", async () => {
+    const ip = "203.0.113.77";
+    let tries = 0;
+    for (; tries < 20; tries++) {
+      const e = await caller(prod, { ip }).client.call("otpVerify", { body: { phone, code: "482916" } }).then(() => null, (x: { status?: number }) => x);
+      if (e?.status === 429) break;
+    }
+    // At most 10 wrong codes an hour from one caller (fewer if the number's own limits fill first).
+    expect(tries).toBeLessThanOrEqual(10);
   });
 });

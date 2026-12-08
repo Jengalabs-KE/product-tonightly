@@ -142,7 +142,8 @@ describe("blocks", () => {
     expect((await a.client.call("getUser", { params: { userId: b.userId } })).id).toBe(b.userId);
 
     await expectApiError(a.client.call("blockUser", { params: { userId: a.userId } }), 400);
-    await expectApiError(a.client.call("blockUser", { params: { userId: "00000000-0000-4000-8000-000000000000" } }), 404);
+    expect(await a.client.call("blockUser", { params: { userId: "00000000-0000-4000-8000-000000000000" } })).toEqual({ blocked: true });
+    expect((await a.client.call("listBlocks")).blocked).toEqual([]);
     const guest = await signIn(env, { guest: "Moraa" });
     await expectApiError(guest.client.call("blockUser", { params: { userId: a.userId } }), 403);
   });

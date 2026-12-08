@@ -27,8 +27,9 @@ export const followHandlers: Handlers = {
   blockUser: handler("blockUser", async ({ deps, user, params }) => {
     if (params.userId === user.userId) throw bad("You can't block yourself.");
     await deps.db.service(user.userId, async (tx) => {
+      // The same answer whether or not the account exists, so blocking can't be used to probe for one.
       const [u] = await tx<{ id: string }[]>`select id from public.users where id = ${params.userId} and deleted_at is null`;
-      if (!u) throw notFound("No such person.");
+      if (!u) return;
       await tx`insert into public.blocks (blocker_id, blocked_id) values (${user.userId}, ${params.userId})
                on conflict do nothing`;
       // A block ends following both ways.

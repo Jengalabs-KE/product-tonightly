@@ -15,7 +15,7 @@ export const C_AI = {
   type: "ai_assistant",
   version: "c-ai-1",
   title: "Ask Tilly, our AI helper?",
-  body: "To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.",
+  body: "To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. When Tilly looks on the web, search words from your question go to Brave Search. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.",
   yes: "Allow and ask",
   no: "Not now",
   ifNo: "You can still explore places and plan with friends without Tilly.",
@@ -25,7 +25,7 @@ export type AiAnswer = "yes" | "no" | null;
 
 export const aiKey = (who: string) => `tonightly.ask.ai.${who}`;
 
-/** The current answer: the account's latest when signed in (the phone's copy if that read fails), else the phone's. */
+/** The current answer: the account's latest when signed in (no answer if that read fails), else the phone's. */
 export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): Promise<AiAnswer> {
   if (d.api) {
     try {
@@ -40,7 +40,8 @@ export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): 
       if (latest.granted) return latest.wordingVersion === C_AI.version ? "yes" : null;
       return "no";
     } catch {
-      // Fall through to the phone's copy.
+      // Signed in, the account's answer is the truth (it may have been turned off in Settings): ask again.
+      return null;
     }
   }
   const v = await d.kv.get(aiKey(d.who)).catch(() => null);

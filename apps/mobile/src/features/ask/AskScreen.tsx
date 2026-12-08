@@ -103,6 +103,8 @@ export function AskScreen() {
   useEffect(() => {
     if (!needsAi) return;
     let live = true;
+    // A new person (signed in or out) has no answer until theirs is read.
+    aiRef.current = "loading";
     void aiAnswer({ kv, who, api: signedIn ? api : null }).then((a) => {
       if (!live) return;
       aiRef.current = a;

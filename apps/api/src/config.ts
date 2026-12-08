@@ -50,9 +50,10 @@ export interface Config {
    * +254 000 range signs in with one fixed 6-digit code and no SMS, so Apple and Google reviewers can
    * sign in from anywhere. Off unless both are set. Works in every environment, production included,
    * because store review runs against the live app. Never in git or seed data: the values live only in
-   * the server's settings and in the store consoles' reviewer notes.
+   * the server's settings and in the store consoles' reviewer notes. STORE_REVIEW_UNTIL (a date, required
+   * with them) switches it off at the end of that day (UTC), so a forgotten setting does not stay open.
    */
-  storeReview: { phone: string; code: string } | null;
+  storeReview: { phone: string; code: string; until: Date } | null;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -75,18 +76,21 @@ export const SEED_SIGNIN_IN_PRODUCTION =
 
 export const STORE_REVIEW_BAD =
   "refusing to start: STORE_REVIEW_PHONE and STORE_REVIEW_CODE must be set together, the phone must be in the " +
-  "reserved +254 000 range (+254000 and six digits), and the code must be 6 digits that are not all the same or a run like 123456.";
+  "reserved +254 000 range (+254000 and six digits), the code must be 6 digits that are not all the same or a run like 123456, " +
+  "and STORE_REVIEW_UNTIL must be a date (YYYY-MM-DD) when the reviewer sign-in stops working.";
 
 /** Reads the reviewer sign-in pair; null when both are empty, an error when only one is set or either is unsafe. */
-export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: string } | null {
+export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: string; until: Date } | null {
   const phone = (e.STORE_REVIEW_PHONE ?? "").trim();
   const code = (e.STORE_REVIEW_CODE ?? "").trim();
-  if (!phone && !code) return null;
+  const untilRaw = (e.STORE_REVIEW_UNTIL ?? "").trim();
+  if (!phone && !code && !untilRaw) return null;
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(untilRaw) ? new Date(`${untilRaw}T23:59:59.999Z`) : null;
   if (!/^\+254000\d{6}$/.test(phone) || !/^\d{6}$/.test(code) || /^(\d)\1{5}$/.test(code) ||
-      "0123456789".includes(code) || "9876543210".includes(code)) {
+      "0123456789".includes(code) || "9876543210".includes(code) || !until || Number.isNaN(until.getTime())) {
     throw new Error(STORE_REVIEW_BAD);
   }
-  return { phone, code };
+  return { phone, code, until };
 }
 
 export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
@@ -130,9 +134,9 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   return cfg;
 }
 
-/** True when `e164` is the configured store-review number. */
-export function isStoreReviewPhone(cfg: Config, e164: string): boolean {
-  return cfg.storeReview !== null && cfg.storeReview.phone === e164;
+/** True when `e164` is the configured store-review number and its end date has not passed. */
+export function isStoreReviewPhone(cfg: Config, e164: string, now: Date = new Date()): boolean {
+  return cfg.storeReview !== null && cfg.storeReview.phone === e164 && now <= cfg.storeReview.until;
 }
 
 /** True when the staging seeded sign-in is in force: the switch is on and this is staging. */

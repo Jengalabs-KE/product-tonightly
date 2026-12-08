@@ -73,10 +73,14 @@ def parse_time(text: str) -> datetime:
 def freshness(source: str, last_run_at: datetime | None, now: datetime) -> Freshness:
     """never: no accepted run yet. fresh: ran inside its interval. due: the interval has passed.
     late: past the freshness limit (also due)."""
+    return freshness_of(SCHEDULE[source], last_run_at, now)
+
+
+def freshness_of(sched: Schedule, last_run_at: datetime | None, now: datetime) -> Freshness:
+    """The same rule for a job that keeps its own timetable (the GeoNames area names job)."""
     if last_run_at is None:
         return "never"
     age = now - last_run_at
-    sched = SCHEDULE[source]
     if age > sched.late_after:
         return "late"
     if age >= sched.interval:

@@ -11,7 +11,7 @@ import { ApiError, bad, notFound, unavailable } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { POSTER_MAX_BYTES, POSTER_TYPES, posterStore } from "./posters";
-import { queueSubmission, safeEventFields } from "./queue";
+import { cleanConfirmedFields, cleanDraftForStorage, queueSubmission } from "./queue";
 import { cleanFields, readSubmission, type ReadResult } from "./reader";
 
 export const DRAFT_DAYS = 7;
@@ -25,7 +25,7 @@ interface Row {
   id: string;
   kind: "event" | "place";
   status: "received" | "reviewing" | "accepted" | "rejected";
-  payload: { link?: string; text?: string; readFrom?: string; fields?: Record<string, unknown>; sentAt?: string };
+  payload: { link?: string; text?: string; readFrom?: string; personalPayment?: boolean; fields?: Record<string, unknown>; sentAt?: string };
   extracted: { fields?: Record<string, unknown>; confidence?: number; evidence?: Record<string, string>; flags?: string[]; reader?: string } | null;
   posterPath: string | null;
   consentReusePoster: boolean;
@@ -158,8 +158,14 @@ export const submissionHandlers: Handlers = {
       ? await readSubmission({ kind: body.kind, link: body.link, text: body.text, poster, city, now: new Date() },
           (e) => deps.log.warn("submission reader failed", { error: e instanceof Error ? e.name : "unknown" }))
       : null;
-    const payload = { link: body.link, text: body.text, readFrom: read?.readFrom ?? "nothing" };
-    const extracted = read ? { fields: read.fields, confidence: read.confidence, evidence: read.evidence, flags: read.flags } : null;
+    // No phone number is stored, in `payload` or `extracted` (T51). The request to pay a person is worked out
+    // from the raw words here and kept as payload.personalPayment, so confirmSubmission still queues it.
+    const { payload, extracted } = cleanDraftForStorage({
+      link: body.link,
+      text: body.text,
+      readFrom: read?.readFrom ?? "nothing",
+      extracted: read ? { fields: read.fields, confidence: read.confidence, evidence: read.evidence, flags: read.flags } : null,
+    });
     const id = await deps.db.service(user.userId, async (tx) => {
       const [r] = body.kind === "event"
         ? await tx<{ id: string }[]>`
@@ -216,10 +222,13 @@ export const submissionHandlers: Handlers = {
         confidence: row.extracted?.confidence ?? null,
         fieldEvidence: row.extracted?.evidence ?? {},
         readerFlags: row.extracted?.flags ?? [],
+        personalPayment: row.payload.personalPayment === true,
       });
       // Kept and shown: no phone number in any field, and the ticket link only if it is an official page (T51).
-      const kept = body.kind === "event" ? safeEventFields(fields as EventFields).fields : fields;
-      const payload = { ...row.payload, fields: kept, sentAt };
+      // A number typed again at confirm is checked on the raw fields, then taken out before it is stored.
+      const cleaned = cleanConfirmedFields(body.kind, fields as EventFields | PlaceFields, row.payload.personalPayment === true);
+      const kept = cleaned.kept;
+      const payload = { ...row.payload, fields: kept, personalPayment: cleaned.personalPayment, sentAt };
       if (body.kind === "event") {
         const f = kept as EventFields;
         const city = await cityFor(tx, user.userId);

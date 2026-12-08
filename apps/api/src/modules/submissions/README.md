@@ -49,7 +49,10 @@ queue too).
   `payment_to_personal_number`. Asking to pay a person ("M-Pesa 07..", "send money to", "tuma kwa",
   "lipa kwa simu", "Till: 07..") gets the same code; a Paybill or business Till does not. Phone numbers
   are taken out of every event field kept on the candidate and the submission row (`safeEventFields`), and
-  a link carrying a number is not kept in the evidence. Same rule as discovery's `privacy.py`.
+  a link carrying a number is not kept in the evidence. Same rule as discovery's `privacy.py`
+  (spaces, dashes, dots, brackets and slashes between digits). A draft stores no number either:
+  `cleanDraftForStorage` works out `payload.personalPayment` from the raw words, then stores `text`, `link`
+  and `extracted` with numbers removed; confirm reads that flag (`cleanConfirmedFields`).
 - **Urgency:** an event starting within 48 hours is urgent and due within 2 working hours
   (09:00-23:00 Nairobi); others are due by 23:00 the same day (the next day after 21:00).
 - **Candidate fields** use the names the console expects (`apps/admin/src/lib/queue.ts` on B21's

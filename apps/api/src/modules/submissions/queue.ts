@@ -134,7 +134,92 @@ export function safeEventFields(f: EventFields, text: string | null = null): { f
   if (ticketUrl) out.ticketUrl = ticketUrl;
   return { fields: out as EventFields, personalPayment, linkRemoved: !!f.ticketUrl && !ticketUrl };
 }
-const BRAND_CLAIM = /\b(ministry of|county government|government of kenya|official partner|in partnership with|sponsored by|powered by)\b/i;
+
+/** True for a link that carries a phone number (wa.me/2547.., tel:, ?phone=07..): a personal contact. */
+function linkHasPhone(url: string): boolean {
+  return phoneSpans(decoded(url).replace(/[=&/?#,;:_+]/g, " ")).length > 0;
+}
+
+function cleanValue(v: unknown): unknown {
+  if (typeof v === "string") return removePhones(v);
+  if (Array.isArray(v)) return v.map(cleanValue);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cleanValue(x)]));
+  return v;
+}
+
+export interface DraftInput {
+  link?: string | null;
+  text?: string | null;
+  readFrom: string;
+  extracted: { fields?: Record<string, unknown>; confidence?: number; evidence?: Record<string, string>; flags?: string[] } | null;
+}
+
+/**
+ * What a draft may keep in its stored `payload` and `extracted` (T51, Kenya Data Protection Act): no phone
+ * number anywhere. The request to pay a person is worked out from the raw words first, and kept as
+ * `payload.personalPayment`, so cleaning cannot hide it from the curator. Pure: it is the exact object written.
+ */
+export function cleanDraftForStorage(d: DraftInput): {
+  payload: { link?: string; text?: string; readFrom: string; personalPayment: boolean };
+  extracted: DraftInput["extracted"];
+} {
+  const ex = d.extracted;
+  const exFields = (ex?.fields ?? {}) as Record<string, unknown>;
+  const rawTicket = typeof exFields.ticketUrl === "string" ? exFields.ticketUrl : undefined;
+  const words = [
+    d.text ?? "",
+    ...Object.entries(exFields).filter(([k, v]) => k !== "ticketUrl" && typeof v === "string").map(([, v]) => v as string),
+    ...Object.values(ex?.evidence ?? {}),
+  ];
+  let personalPayment = asksPersonalPayment(words.join("\n"));
+  if (ex?.flags?.includes("personal_mpesa")) personalPayment = true;
+  // A contact link (WhatsApp, a number in the URL) as the ticket link is a personal pay route too.
+  if (rawTicket && !officialTicketUrl(rawTicket)) personalPayment = true;
+  const keepLink = d.link && !linkHasPhone(d.link) ? d.link : undefined;
+  if (d.link && !keepLink) personalPayment = personalPayment || /\bwa\.me\b|whatsapp\.com|^tel:|^sms:/i.test(d.link) || linkHasPhone(d.link);
+  const extracted = ex
+    ? {
+        ...ex,
+        fields: Object.fromEntries(
+          Object.entries(exFields)
+            .filter(([k]) => k !== "ticketUrl")
+            .map(([k, v]) => [k, cleanValue(v)])
+            .concat(rawTicket && officialTicketUrl(rawTicket) ? [["ticketUrl", rawTicket]] : []),
+        ),
+        evidence: ex.evidence ? (cleanValue(ex.evidence) as Record<string, string>) : ex.evidence,
+      }
+    : null;
+  return {
+    payload: {
+      ...(keepLink ? { link: keepLink } : {}),
+      ...(d.text ? { text: removePhones(d.text) } : {}),
+      readFrom: d.readFrom,
+      personalPayment,
+    },
+    extracted,
+  };
+}
+
+/**
+ * The fields kept in `payload.fields` once sent: an event's through safeEventFields (numbers out, ticket
+ * link official or none); a place's with numbers out of every text field except `phone`, the venue's own
+ * business line that the submitter typed into the phone box. `personalPayment` is the earlier flag or this one.
+ */
+export function cleanConfirmedFields(
+  kind: "event" | "place",
+  fields: EventFields | PlaceFields,
+  earlierPersonalPayment: boolean,
+): { kept: EventFields | PlaceFields; personalPayment: boolean } {
+  if (kind === "event") {
+    const s = safeEventFields(fields as EventFields);
+    return { kept: s.fields, personalPayment: earlierPersonalPayment || s.personalPayment };
+  }
+  const entries = Object.entries(fields).map(([k, v]) => [k, k === "phone" || k === "website" || k === "instagram" ? v : cleanValue(v)]);
+  const words = Object.entries(fields).filter(([k, v]) => k !== "phone" && typeof v === "string").map(([, v]) => v as string).join("\n");
+  return { kept: Object.fromEntries(entries) as PlaceFields, personalPayment: earlierPersonalPayment || asksPersonalPayment(words) };
+}
+
+const BRAND_CLAIM =/\b(ministry of|county government|government of kenya|official partner|in partnership with|sponsored by|powered by)\b/i;
 
 export interface QueueInput {
   kind: "event" | "place";
@@ -148,6 +233,8 @@ export interface QueueInput {
   confidence: number | null;
   fieldEvidence: Record<string, string>;
   readerFlags: string[];
+  /** Worked out from the raw words at create (the stored text has its numbers removed). */
+  personalPayment?: boolean;
 }
 
 export function reasonCodes(q: QueueInput): string[] {
@@ -162,7 +249,7 @@ export function reasonCodes(q: QueueInput): string[] {
     if (f.category === "business" && (f.priceFromMinor ?? 0) > 0 && !f.organiser) codes.add("paid_business_event_unknown_organiser");
   }
   if (PRIVATE_PARTY.test(words)) codes.add("private_party_like");
-  if (asksPersonalPayment(words)) codes.add("payment_to_personal_number");
+  if (q.personalPayment || asksPersonalPayment(words)) codes.add("payment_to_personal_number");
   // A WhatsApp, phone or number-carrying "ticket link" is a personal pay route too.
   if (q.kind === "event" && (q.fields as EventFields).ticketUrl && !officialTicketUrl((q.fields as EventFields).ticketUrl))
     codes.add("payment_to_personal_number");

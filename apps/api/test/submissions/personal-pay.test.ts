@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { EventFields } from "@tonightly/contracts";
-import { asksPersonalPayment, officialTicketUrl, reasonCodes, safeEventFields } from "../../src/modules/submissions/queue";
+import { asksPersonalPayment, cleanConfirmedFields, cleanDraftForStorage, officialTicketUrl, reasonCodes, safeEventFields } from "../../src/modules/submissions/queue";
 
 const PERSONAL = [
   "Tickets KES 500, M-Pesa 0712345678 to reserve",
@@ -93,5 +93,74 @@ describe("a form event that asks to pay a person", () => {
     expect(kept.ticketUrl).toBe("https://venue.example/events/fx-jazz");
     const codes = reasonCodes({ kind: "event", fields: ok, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null });
     expect(codes).not.toContain("payment_to_personal_number");
+  });
+});
+
+describe("what a draft stores (no number in payload or extracted)", () => {
+  const raw = {
+    link: "https://wa.me/254712345678",
+    text: "Amapiano Friday. Tuma 1000 kwa 0712.345.678 upate ticket. Call (0733) 123 456",
+    readFrom: "text",
+    extracted: {
+      fields: {
+        title: "Amapiano Friday. M-Pesa 0712/345/678",
+        venueName: "Pulse Club",
+        organiser: "Fx Events +254 712 345 678",
+        ticketUrl: "https://wa.me/254712345678",
+        performers: ["DJ Kito 0712 345 678"],
+        priceFromMinor: 100_000,
+      },
+      confidence: 0.8,
+      evidence: { title: "Tuma kwa 0712 345 678", venueName: "Pulse Club" },
+      flags: ["age_18_imagery"],
+    },
+  };
+  const NUMBERS = ["712345678", "712.345.678", "712/345/678", "0712 345", "(0733)", "123 456", "254712345678", "+254 712"];
+
+  it("stores no number anywhere and keeps the personal-pay flag", () => {
+    const { payload, extracted } = cleanDraftForStorage(raw);
+    const blob = JSON.stringify({ payload, extracted });
+    for (const n of NUMBERS) expect(blob).not.toContain(n);
+    expect(payload.personalPayment).toBe(true);
+    expect(payload.link).toBeUndefined();
+    expect(payload.text).toContain("[number removed]");
+    expect(extracted!.fields).not.toHaveProperty("ticketUrl");
+    expect(extracted).toMatchObject({ confidence: 0.8, flags: ["age_18_imagery"] });
+    expect(extracted!.fields).toMatchObject({ venueName: "Pulse Club", priceFromMinor: 100_000 });
+  });
+
+  it("the flag reaches the curator: the stored text alone no longer shows it, the flag does", () => {
+    const { payload } = cleanDraftForStorage(raw);
+    expect(asksPersonalPayment(payload.text!)).toBe(false); // numbers are gone
+    const q = { kind: "event" as const, fields: {} as EventFields, link: null, text: payload.text ?? null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null };
+    expect(reasonCodes(q)).not.toContain("payment_to_personal_number");
+    expect(reasonCodes({ ...q, personalPayment: payload.personalPayment })).toContain("payment_to_personal_number");
+  });
+
+  it("a business route and an official link are kept and not flagged", () => {
+    const { payload, extracted } = cleanDraftForStorage({
+      link: "https://venue.example/events/fx-jazz",
+      text: "Pay via M-Pesa Paybill 123456, account FXJAZZ",
+      readFrom: "link",
+      extracted: { fields: { title: "Fx Jazz Night", ticketUrl: "https://venue.example/events/fx-jazz" }, confidence: 0.9, evidence: {}, flags: [] },
+    });
+    expect(payload).toEqual({ link: "https://venue.example/events/fx-jazz", text: "Pay via M-Pesa Paybill 123456, account FXJAZZ", readFrom: "link", personalPayment: false });
+    expect(extracted!.fields).toMatchObject({ ticketUrl: "https://venue.example/events/fx-jazz" });
+  });
+
+  it("a draft with nothing read stores nothing extra", () => {
+    expect(cleanDraftForStorage({ readFrom: "nothing", extracted: null })).toEqual({ payload: { readFrom: "nothing", personalPayment: false }, extracted: null });
+  });
+
+  it("at confirm: a number typed again is checked and taken out, for events and places", () => {
+    const ev = cleanConfirmedFields("event", { title: "Fx Night", description: "Lipa kwa 0712.345.678", ticketUrl: "https://wa.me/254712345678" } as EventFields, false);
+    expect(ev.personalPayment).toBe(true);
+    expect(JSON.stringify(ev.kept)).not.toContain("345");
+    const earlier = cleanConfirmedFields("event", { title: "Fx Night" } as EventFields, true);
+    expect(earlier.personalPayment).toBe(true); // the flag from create survives
+    const pl = cleanConfirmedFields("place", { name: "Fx Cafe", description: "Pay M-Pesa 0712 345 678", phone: "+254 20 123 4567" } as never, false);
+    expect(pl.personalPayment).toBe(true);
+    expect(JSON.stringify(pl.kept)).not.toContain("0712");
+    expect((pl.kept as { phone: string }).phone).toBe("+254 20 123 4567"); // the venue's own business line
   });
 });

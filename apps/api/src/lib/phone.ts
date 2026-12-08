@@ -1,4 +1,4 @@
-import { normalisePhone } from "@tonightly/contracts";
+import { cleanPhoneText, normalisePhone } from "@tonightly/contracts";
 import { bad } from "./errors";
 
 /**
@@ -10,7 +10,7 @@ export function toE164(input: string, defaultCountryCode = "254"): string {
   const e164 = normalisePhone(input, defaultCountryCode);
   if (e164) return e164;
   // A number that starts like none we can place (no +, no 0, no 254, not a bare 7 or 1): ask for the country code.
-  if (!/^\s*\+|^\s*(?:0|254|7|1)/.test(input)) throw bad("Enter the number with its country code, for example +254 7XX XXX XXX.");
+  if (!/^\+|^(?:0|254|7|1)/.test(cleanPhoneText(input))) throw bad("Enter the number with its country code, for example +254 7XX XXX XXX.");
   throw bad("That phone number doesn't look right.");
 }
 

@@ -27,8 +27,17 @@ const KENYA_BARE = /^(?:[71]\d{8}|000\d{6})$/;
 const MIN_DIGITS = 8;
 const MAX_DIGITS = 15;
 
+/**
+ * What a phone pastes: invisible format marks (direction marks, zero-width space) are dropped,
+ * every kind of space or tab becomes a plain space, and full-width digits become plain digits.
+ * Exported so a caller that must look at the text itself (the "+" check) sees the same text.
+ */
+export function cleanPhoneText(input: string): string {
+  return input.replace(/\p{Cf}/gu, "").replace(/\s/gu, " ").normalize("NFKC").trim();
+}
+
 export function normalisePhone(input: string, country: string = DEFAULT_COUNTRY): string | null {
-  const text = input.trim();
+  const text = cleanPhoneText(input);
   if (!/^\+?[0-9 ().-]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, "");
   if (digits.length === 0) return null;
@@ -37,7 +46,9 @@ export function normalisePhone(input: string, country: string = DEFAULT_COUNTRY)
   const kenya = country === DEFAULT_COUNTRY;
   // "0" then the national number. For Kenya that is exactly 10 digits; checked before the "00"
   // form because the reserved fixture range ("0000 100 002") also starts 00.
-  if (digits.startsWith("0") && (kenya ? digits.length === KENYA_NATIONAL_DIGITS + 1 : !digits.startsWith("00") && digits.length >= MIN_DIGITS && digits.length <= MAX_DIGITS)) {
+  // A 10-digit "00..." is Kenyan only in the reserved "0000..." fixture range; otherwise it is the "00" form.
+  const kenyaZero = digits.length === KENYA_NATIONAL_DIGITS + 1 && (!digits.startsWith("00") || digits.startsWith("0000"));
+  if (digits.startsWith("0") && (kenya ? kenyaZero :!digits.startsWith("00") && digits.length >= MIN_DIGITS && digits.length <= MAX_DIGITS)) {
     return `+${country}${digits.slice(1)}`;
   }
   if (digits.startsWith(country)) return international(digits);

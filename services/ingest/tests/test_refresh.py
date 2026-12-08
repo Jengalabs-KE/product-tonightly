@@ -86,10 +86,10 @@ def test_extract_version_alone_is_not_a_change():
         ("osm", 7, 0, "due"),  # a week to the second
         ("osm", 8, 0, "due"),  # at the 8 day limit it is not yet late
         ("osm", 8, 1, "late"),  # one second past the limit
-        ("overture", 30, -1, "fresh"),
-        ("overture", 30, 0, "due"),
-        ("overture", 35, 0, "due"),
-        ("overture", 35, 1, "late"),
+        ("overture", 7, -1, "fresh"),  # Overture is checked weekly too (pdovt)
+        ("overture", 7, 0, "due"),
+        ("overture", 8, 0, "due"),
+        ("overture", 8, 1, "late"),
         ("wikidata", 30, -1, "fresh"),
         ("wikidata", 30, 0, "due"),
         ("wikidata", 35, 0, "due"),
@@ -235,7 +235,9 @@ def test_run_record_after_a_change_has_the_counts_and_the_mark(world):
 def test_runs_only_what_is_due(world):
     world.snapshots["osm"] = places("node", 10)
     world.snapshots["overture"] = places("ov", 10)
-    world.run()
+    world.run(sources=["osm"])
+    world.clock.now = T0 + timedelta(days=3)
+    world.run(sources=["overture"])  # Overture's last run is three days after OSM's
     world.applied.clear()
 
     world.clock.now = T0 + timedelta(days=7, hours=1)  # OSM is due, Overture is not
@@ -243,9 +245,9 @@ def test_runs_only_what_is_due(world):
     assert (out["osm"].state, out["overture"].state) == ("ok", "not_due")
     assert world.applied == ["osm"]
 
-    world.clock.now = T0 + timedelta(days=30, hours=1)  # Overture is due now
+    world.clock.now = T0 + timedelta(days=10, hours=1)  # Overture is due now
     out = by_source(world.run())
-    assert (out["osm"].state, out["overture"].state) == ("ok", "ok")
+    assert (out["osm"].state, out["overture"].state) == ("not_due", "ok")
 
 
 def test_nothing_runs_when_nothing_is_due(world):

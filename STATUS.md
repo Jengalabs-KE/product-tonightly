@@ -1,5 +1,9 @@
 # Status
 
+## 8 Dec 2026: Nilay's review feedback recorded
+
+Nilay reviewed staging and gave 9 points (F1 to F9), now in the review checklist's "Feedback tracker" and in `plan/16` (top section). Biggest: Today must become an immersive, Netflix-style feed; Tilly must recommend and book; accurate place, review, event and social trending data comes first. **Waiting:** usage 96%, nothing built until the reset (Tue 8 Dec 18:00 EAT). **Needs Nilay:** F8, a go on a paid data vendor and a monthly budget (decision 40 says nothing paid). **Next at the reset:** F1 rename, F2 going-out filter, F3 collections, then F4 to F7; F9 after F8.
+
 ## 7 Dec 2026: Plansy on staging for Nilay's review
 
 **Waiting for the reset (Tue 8 Dec 18:00 EAT, usage 95%):** Review checklist for Nilay: https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ. the full Plansy rename (plan/16 R3), Kenyan illustrations (R7), then a staging redeploy with today's four merges.

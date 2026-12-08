@@ -1,6 +1,6 @@
 # 17. Review feedback: answers and build plan (8 Dec 2026)
 
-Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 22 points (F1 to F22). We added 21 of our own (T1 to T21) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
+Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 24 points (F1 to F24). We added 21 of our own (T1 to T21) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
 
 The order: fix what is broken first, get the data in, design the new screens in one session with research, then build what Nilay approves. Everything stays free (decision 40); anything paid is named and waits for Nilay.
 
@@ -74,6 +74,28 @@ These are gaps we found by working back from the goal. They are not in Nilay's f
 | F20 | The plan decides before everyone has joined | Agreed | "Join and pitch" step with a time set by the organiser, then the vote; decides only when all have voted or time ends | 3, then 4 |
 | F21 | The logic that picks the winner is not right | Agreed. Simulate and improve | Write today's rules, simulate many made-up groups, fix bad picks, re-run. Ends with winner, reason and runner-up; organiser confirms, books or overrides. Careful review | 3, then 4 |
 | F22 | Apply the same ideas everywhere, Takes included | Agreed | Our own review of areas 6 to 9, 11, 12 (scheduled 8 Dec 18:23); Takes redesign in the design session | 0, then 3 |
+| F23 | Use open-source scraper and pipeline repos; find and evaluate them | Agreed. Evaluated tonight (with the free-source plan, `plan/18`): crawling frameworks, place and review scrapers, social and event scrapers, schedulers; licence, upkeep, what each gets, ban and legal risk. Ones that get round bot blocks or logins are marked for Nilay to run himself; our pipeline uses the rest | 0, then 2 |
+| F24 | Tilly must be useful: the features of a real booking assistant | Agreed. Full feature set below ("Tilly as a booking assistant"); designed in Phase 3, built in Phase 4 | 3, then 4 |
+
+## Tilly as a booking assistant (F9, F24)
+
+What Tilly must do by the end of the sprint. Booking and payment rules get the careful review (repo rule 4).
+
+| Stage | Tilly does |
+| --- | --- |
+| Understand | Reads plain requests ("somewhere chill in Westlands for 6 on Friday, one vegetarian, under 2,000 each"): people, date, time, area, budget, vibe, food needs. Asks at most one question when something key is missing |
+| Suggest | Three places with a reason each, photo, open or not at that time, distance, price, trending and friends' Takes. "More like this" and "Not this" refine the next three |
+| Check | Availability at demo venues now; at real venues through the venue side (T19) or partner feeds |
+| Book | A table for N at a time, with requests (birthday, outdoor, quiet corner); always confirms with the person before sending; shows the live status screen (F14); suggests the next best if declined |
+| Change | Moves, resizes or cancels a booking; joins a waitlist; tells the group |
+| Group | Starts a plan from the chat, invites the group, runs Simply decide or the vote, books the winner |
+| Events | Finds events, shows times and prices, links to the ticket seller |
+| On the night | Reminder, directions, ride link, "running late" message to the venue |
+| After | Bill split, a prompt to leave a Take |
+| Remembers | Tastes, usual areas, dietary needs, favourite places, people they go out with (with consent) |
+| Limits | Free for everyone, guests included, with a fair daily limit; never pays or commits money without the person's yes; says when it does not know |
+
+Tilly is tested on the 50-ask set (T8) plus 20 booking scripts (book, change, cancel, declined, waitlist) before it ships.
 
 ## Build phases
 

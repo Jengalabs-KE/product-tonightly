@@ -14,6 +14,8 @@ import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
+import { lockPlanRow } from "../plans/engine";
+import { afterDropOut, answerGuestStillComing, guestStillComing } from "../plans/still-coming";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -51,7 +53,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -175,6 +177,9 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
   const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g) : undefined;
 
+  // T35: the guest's own "Still coming?", once it is asked. Never anyone else's answer.
+  const still = g ? await guestStillComing(tx, p.id, g.id) : null;
+
   const chips = !g && p.settings.approval_needed !== true && takesIn(p)
     ? await tx<{ chipId: string; firstName: string }[]>`
         select id as chip_id, first_name from public.plan_guests
@@ -201,6 +206,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     names,
     plusGuests: plus,
     ...(slots ? { slots } : {}),
+    ...(still?.askedFor ? { stillComing: { askedFor: still.askedFor, answer: still.answer } } : {}),
   };
 }
 
@@ -316,8 +322,9 @@ export const guestHandlers: Handlers = {
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "slots");
       // Like a vote of In, a tap marks the guest in and brings an out guest back. An empty list
-      // clears the taps and leaves their answer as it is.
-      if (body.slotIds.length > 0 && g.state !== "in") {
+      // clears the taps and leaves their answer as it is. A Maybe stays a Maybe (as a member's
+      // availability answer keeps it): a time that works is not "I'm going".
+      if (body.slotIds.length > 0 && (g.state === "invited" || g.state === "out")) {
         await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
         g.state = "in";
       }
@@ -328,8 +335,9 @@ export const guestHandlers: Handlers = {
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
-      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
-      if (body.state === "out" && g.kind === "named")
+      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name. A Maybe
+      // would take the name off the head count the same way, so it is refused too.
+      if (body.state !== "in" && g.kind === "named")
         throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
       // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
       if (body.state === "out") {
@@ -337,8 +345,22 @@ export const guestHandlers: Handlers = {
         // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
         await clearSlotAnswers(tx, p.id, { guestId: g.id });
       }
-      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
+      // A "Still coming?" answer is kept only while it still matches (T35), as for members.
+      const keeps = tx`(${body.state} = 'in' and still_coming in ('yes', 'late')) or (${body.state} = 'out' and still_coming = 'no')`;
+      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now(),
+                 still_coming = case when ${keeps} then still_coming end, still_coming_at = case when ${keeps} then still_coming_at end
+                where id = ${g.id}`;
       g.state = body.state;
+      // T35: Can't go on a booked plan may make the booking too big: offer the organiser a resize.
+      if (body.state === "out") await afterDropOut(tx, await lockPlanRow(tx, p.id, false));
+      return buildCard(tx, p, g);
+    })),
+
+  // T35: "Still coming? Yes / No / Late", the guest's own answer. Rules: plans/still-coming.ts.
+  stillComingGuestPlan: handler("stillComingGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      g.state = await answerGuestStillComing(tx, p, g, body.answer);
       return buildCard(tx, p, g);
     })),
 

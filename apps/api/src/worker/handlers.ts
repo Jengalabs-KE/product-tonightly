@@ -4,6 +4,7 @@ import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
 import { lapseAsks } from "../modules/plans/repick";
+import { stillComingCheck } from "../modules/plans/still-coming";
 import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
@@ -43,6 +44,9 @@ export const jobHandlers: Record<string, JobHandler> = {
 
   /** K13: walk-in places, 2 hours before the table, from `locked` or `booking`. */
   "plan.walkin_offer": (deps, job) => deps.db.service(null, (tx) => walkInOffer(tx, str(job.payload.planId))),
+
+  /** T35: "Still coming?", 3 hours before the table of a decided plan. Asks; changes no booking. */
+  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => stillComingCheck(tx, str(job.payload.planId))),
 
   /** K22: 48 hours after the table, a plan nobody closed expires (T17). */
   "plan.expire": (deps, job) => deps.db.service(null, (tx) => expirePlan(tx, str(job.payload.planId))),
@@ -143,6 +147,7 @@ export const TIMER_JOBS: Record<string, string> = {
   plan_rsvp_by: "plan.rsvp_by",
   walkin_offer: "plan.walkin_offer",
   plan_expire: "plan.expire",
+  still_on_check: "plan.still_coming",
   weekly_prompt: "crew.weekly_prompt",
   // One per re-pick ask, on the plan (not in LOOP_TIMER_KINDS: a reschedule of the loop must keep it).
   repick_ask_lapse: "plan.repick_ask_lapse",

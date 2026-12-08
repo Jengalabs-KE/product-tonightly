@@ -97,6 +97,40 @@ export const PlanCard = z.object({
     line: z.string(),
   }),
 });
+/** T35: the answer to "Still coming?". "no" sets you Can't go (`out`); "yes" and "late" set you Going (`in`). */
+export const StillComingAnswer = z.enum(["yes", "no", "late"]);
+/**
+ * T35: "Still coming?", asked about 3 hours before the table of a decided plan of the people who are
+ * Going or Maybe. `askedFor`: the table time it was asked for (null: not asked yet). `summary`: the
+ * organiser and co-organiser only (counts, and the first names of who said they'll be late).
+ */
+export const StillComing = z.object({
+  askedFor: IsoTime.nullable(),
+  myAnswer: StillComingAnswer.nullable(),
+  summary: z
+    .object({
+      yes: z.number().int(),
+      no: z.number().int(),
+      late: z.number().int(),
+      /** Going or Maybe and not answered yet. */
+      waiting: z.number().int(),
+      lateNames: z.array(z.string()),
+    })
+    .optional(),
+});
+/**
+ * T35: "Resize the booking?", for the organiser and co-organiser only, when the booking is for more
+ * people than are going now. It is shown here every time; it is pushed only when the two numbers
+ * differ by 2 or more. Nothing changes until they tap: `self` is `resizeSelfBooking`, `desk` is a
+ * desk change request (`askDesk`, organiser).
+ */
+export const ResizeOffer = z.object({
+  bookingId: Uuid,
+  bookedFor: z.number().int(),
+  going: z.number().int(),
+  how: z.enum(["self", "desk"]),
+});
+
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -121,6 +155,10 @@ export const PlanLoop = z.object({
   limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
+  /** T35: "Still coming?" as the caller may see it. */
+  stillComing: StillComing.optional(),
+  /** T35: organiser and co-organiser only; null when there is nothing to resize. */
+  resizeOffer: ResizeOffer.nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -400,7 +438,14 @@ export const JoinPlanResponse = z.object({
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
 export const SetMyStateBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
+/** T35: your own answer to "Still coming?". */
+export const StillComingBody = z.strictObject({ answer: StillComingAnswer });
 export const MembershipResponse = z.object({ member: PlanMember });
+/** T35: your membership after your answer, and the check as you see it. */
+export const StillComingResponse = z.object({
+  member: PlanMember,
+  stillComing: z.object({ askedFor: IsoTime.nullable(), myAnswer: StillComingAnswer.nullable() }),
+});
 
 // Availability -------------------------------------------------------------------------------
 

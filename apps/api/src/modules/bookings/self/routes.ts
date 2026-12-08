@@ -22,7 +22,7 @@ import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
 import { markHappened } from "../../plans/happened";
 import { membership } from "../../plans/read";
-import { memberPlan, organiserPlan } from "./access";
+import { hostPlan, memberPlan, organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
 import type { Booking, LimitReason, SelfRoute } from "./contract";
 
@@ -119,6 +119,8 @@ type Change = Partial<{
   standingApprovalId: string | null;
   arrivedAt: "now";
   checkedInBy: string;
+  /** T35: the organiser's or co-organiser's resize after drop-outs (`resizeSelfBooking`). */
+  partySize: number;
 }>;
 
 /**
@@ -138,6 +140,7 @@ export async function changeBooking(tx: Tx, b: BookingRow, change: Change, what:
       standing_approval_id = ${has("standingApprovalId") ? change.standingApprovalId! : b.standingApprovalId},
       arrived_at = ${change.arrivedAt === "now" ? tx`now()` : tx`arrived_at`},
       checked_in_by = coalesce(${change.checkedInBy ?? null}::uuid, checked_in_by),
+      party_size = coalesce(${change.partySize ?? null}::smallint, party_size),
       state_version = state_version + 1,
       updated_at = now()
      where id = ${b.id}
@@ -187,14 +190,26 @@ const CLOSED = ["cancelled", "expired", "happened"];
 export const CHECK_IN_OPENS_BEFORE_MS = 60 * 60_000;
 export const CHECK_IN_CLOSES_AFTER_MS = 4 * 3600_000;
 
-/** "Hi, we no longer need the table for 6 on Fri 6 Dec at 8:00pm. Ref TNL-4F2K. Sorry, and thank you." */
-export function cancelText(b: BookingRow, zone: string): string {
+function dayAndTime(b: BookingRow, zone: string): { day: string; time: string } {
   const at = b.confirmedSlot ?? b.requestedSlot;
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short" }).format(at);
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true })
     .format(at).replace(/\s/g, "").toLowerCase();
+  return { day, time };
+}
+
+/** "Hi, we no longer need the table for 6 on Fri 6 Dec at 8:00pm. Ref TNL-4F2K. Sorry, and thank you." */
+export function cancelText(b: BookingRow, zone: string): string {
+  const { day, time } = dayAndTime(b, zone);
   const name = b.tableName ? ` Name: ${b.tableName}.` : "";
   return `Hi, we no longer need the table for ${b.partySize} on ${day} at ${time}.${name} Ref ${b.code}. Sorry, and thank you.`;
+}
+
+/** T35: "Hi, we're now 4, not 6, for the table on Fri 6 Dec at 8:00pm. Ref TNL-4F2K. Thank you." */
+export function resizeText(b: BookingRow, to: number, zone: string): string {
+  const { day, time } = dayAndTime(b, zone);
+  const name = b.tableName ? ` Name: ${b.tableName}.` : "";
+  return `Hi, we're now ${to}, not ${b.partySize}, for the table on ${day} at ${time}.${name} Ref ${b.code}. Thank you.`;
 }
 
 export const selfBookingHandlers: SelfHandlers = {
@@ -347,6 +362,26 @@ export const selfBookingHandlers: SelfHandlers = {
       if (plan.status === "booked" || plan.status === "booking") await setPlanStatus(tx, plan, "locked");
       // The organiser tells the venue themselves (plan/12 section 2.5, self route). Nothing is sent.
       const messageToSend = b.route === "walk_in" ? null : cancelText(b, plan.timeZone ?? "Africa/Nairobi");
+      return { booking: bookingOut(row), messageToSend };
+    });
+  }),
+
+  // T35: after drop-outs, the organiser or co-organiser makes the table smaller, by their own tap.
+  // The booking changes through changeBooking (one log row); the text to the venue is theirs to send.
+  resizeSelfBooking: selfHandler("resizeSelfBooking", async ({ deps, user, params, body }) => {
+    return deps.db.service(user.userId, async (tx) => {
+      const plan = await hostPlan(tx, params.planId, user.userId);
+      if (CLOSED.includes(plan.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      const b = await loadBooking(tx, plan.id, params.bookingId);
+      if (!isSelfRoute(b.route))
+        throw new ApiError(409, "conflict", "The booking assistant made this booking. Ask the desk to change it.");
+      if (b.arrivedAt) throw new ApiError(409, "conflict", "You have checked in. This booking can't be changed now.");
+      if (isFinal(b.state) && b.state !== "confirmed") throw new ApiError(409, "conflict", "This booking has ended. Nothing to change.");
+      if (body.partySize >= b.partySize)
+        throw bad(`A resize makes the table smaller: pick fewer than ${b.partySize}. For more people, ask the place first.`);
+      const row = await changeBooking(tx, b, { partySize: body.partySize }, "resized", { fromPartySize: b.partySize, toPartySize: body.partySize });
+      // Plansy sends nothing. The organiser or co-organiser tells the place (none for a walk-in).
+      const messageToSend = b.route === "walk_in" ? null : resizeText(b, body.partySize, plan.timeZone ?? "Africa/Nairobi");
       return { booking: bookingOut(row), messageToSend };
     });
   }),

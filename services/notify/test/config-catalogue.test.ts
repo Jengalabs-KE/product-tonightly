@@ -57,6 +57,9 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   plan_repick_ask: { cap: "none", inApp: true, states: DECIDED },
   plan_repick_answer: { cap: "outside", inApp: false, states: DECIDED },
   plan_quick_repick: { cap: { counts: ["friend"], change: true }, inApp: false, states: DECIDED },
+  // T35 (pt35): counted as K14's prompt is for the organiser; a friend's capped message too.
+  plan_still_coming: { cap: { counts: ["friend", "organiser"] }, inApp: false, states: DECIDED },
+  plan_resize_offer: { cap: { counts: ["friend", "organiser"] }, inApp: false, states: ["booking", "booked"] },
   crew_weekly_prompt: { cap: "none", inApp: false, states: null },
 };
 
@@ -114,7 +117,7 @@ describe("the catalogue", () => {
       expect(typeDef(t)!.later, t).toBe(true);
     }
     // plan_repick_ask and plan_repick_answer are written by the API since plg3s2b.
-    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_walkin_offer", "plan_repick_ask", "plan_repick_answer"]) {
+    for (const t of ["plan_lock_prompt", "plan_place_changed", "plan_walkin_offer", "plan_repick_ask", "plan_repick_answer", "plan_still_coming", "plan_resize_offer"]) {
       expect(typeDef(t)!.later, t).toBeUndefined();
     }
   });

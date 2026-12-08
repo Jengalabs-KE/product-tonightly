@@ -178,6 +178,21 @@ const RENDER: Record<string, Renderer> = {
     fit("A quick question", `One question about ${occasion(c.plan)}, just for you. Tap to answer.`, planUrl(c.plan)),
   plan_repick_ask: (c) =>
     fit("Another place?", `Someone asked for another place for ${occasion(c.plan)}. Have a look.`, planUrl(c.plan, "/vote")),
+  // T35: one question, three taps. Names the time only, never who else answered.
+  plan_still_coming: (c) => {
+    const time = c.plan?.start ? clockLabel(c.plan.start, c.tz) : "";
+    return fit("Still coming?", `${cap(occasion(c.plan))}${time ? ` at ${time}` : ""}. Still coming? Yes, no or running late.`, planUrl(c.plan, "/still-coming"));
+  },
+  // T35: to the organiser and co-organiser. Numbers only, never who dropped out.
+  plan_resize_offer: (c) => {
+    const booked = typeof c.payload.bookedFor === "number" ? c.payload.bookedFor : null;
+    const going = typeof c.payload.going === "number" ? c.payload.going : null;
+    const place = clean(c.plan?.placeName);
+    const body = booked !== null && going !== null
+      ? `The table${place ? ` at ${place}` : ""} is for ${booked}. ${going} ${going === 1 ? "is" : "are"} coming now. Change the booking?`
+      : "Fewer people are coming than you booked for. Change the booking?";
+    return fit("Fewer coming", body, planUrl(c.plan, "/booking"));
+  },
   plan_walkin_offer: (c) =>
     fit("Walk-in places", `No table yet for ${occasion(c.plan)}. These places take walk-ins.`, planUrl(c.plan, "/walk-in")),
   plan_helper_request: (c) => {

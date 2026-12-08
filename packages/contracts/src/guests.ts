@@ -23,6 +23,13 @@ import type { RouteDef } from "./routes";
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
  *    "in" again keeps no old pick; it clears their time-slot taps too;
+ *  - Going, Maybe, Can't go (T35) are `in`, `maybe`, `out`. A Maybe is never counted as going (not
+ *    in "N in", not in the head count, no first names); their votes still count, as a member's do.
+ *    A named guest cannot answer Maybe or out: only the organiser removes a name;
+ *  - "Still coming?" (T35): once asked (about 3 hours before the table of a decided plan) a guest
+ *    with a token answers yes, late or no for themselves, and can change it until the plan has
+ *    happened. No sets them out (their pick goes); yes and late set them in. Before it is asked the
+ *    answer is 409 conflict; a named guest's "no" is 409 conflict, as their Can't go is;
  *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
  *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
  *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
@@ -57,6 +64,8 @@ import type { RouteDef } from "./routes";
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
 export const GuestVoteValue = z.enum(["in", "maybe", "pass"]);
+/** A guest's answer: Going (`in`), Maybe (`maybe`) or Can't go (`out`); `invited` before any answer. */
+export const GuestState = z.enum(["invited", "in", "maybe", "out"]);
 export const GuestStatus = z.enum(["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"]);
 
 const Count = z.number().int().min(0);
@@ -97,11 +106,16 @@ export const GuestCard = z.strictObject({
   winner: z
     .strictObject({ pitchId: z.string(), name: z.string(), meta: z.string().nullable(), photoUrl: z.string().nullable(), why: z.string().nullable() })
     .nullable(),
-  you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
+  you: z.strictObject({ firstName: z.string(), state: GuestState }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
   /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
   slots: z.array(GuestSlot).optional(),
+  /**
+   * T35 "Still coming?": only for a guest with a token, once the check is asked (about 3 hours before
+   * the table of a decided plan). `answer` is this guest's own, null until they answer.
+   */
+  stillComing: z.strictObject({ askedFor: z.string(), answer: z.enum(["yes", "no", "late"]).nullable() }).optional(),
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
 });
@@ -113,8 +127,11 @@ export const GuestFirstName = z.string().trim().min(1).max(40);
 export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional() });
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
-export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
+/** Going, Maybe or Can't go (T35): `in`, `maybe`, `out`. A Maybe is never counted as going. */
+export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
+/** T35: a guest's answer to "Still coming?". No: Can't go; yes or late: Going. */
+export const GuestStillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
 /** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
 export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
 
@@ -129,7 +146,7 @@ export const PlanGuest = z.strictObject({
   guestId: z.string(),
   kind: z.enum(["light", "named"]),
   firstName: z.string(),
-  state: z.enum(["invited", "in", "out"]),
+  state: GuestState,
   theyKnow: z.boolean(),
   claimed: z.boolean(),
   approved: z.boolean(),
@@ -154,10 +171,13 @@ export const guestRoutes = {
   voteGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/vote", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
-    body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
+    body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says Going (in), Maybe or Can't go (out) (header x-guest-token). Out clears their pick." }),
   answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestSlotsBody, response: GuestCard, status: 200,
     summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
+  stillComingGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/still-coming", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestStillComingBody, response: GuestCard, status: 200,
+    summary: "T35: a guest answers \"Still coming?\" (header x-guest-token): yes, late or no. Once asked, until the plan has happened." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
   claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,

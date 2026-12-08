@@ -20,6 +20,7 @@ import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
+import { afterDropOut, answerMemberStillComing, myStillComing } from "./still-coming";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
 const MAX_WINDOW_HOURS = 18;
@@ -390,7 +391,10 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
-      await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+      // A "Still coming?" answer is kept only while it still matches (T35): yes or late with Going, no with Can't go.
+      const keeps = tx`(${body.state} = 'in' and still_coming in ('yes', 'late')) or (${body.state} = 'out' and still_coming = 'no')`;
+      await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now(),
+                 still_coming = case when ${keeps} then still_coming end, still_coming_at = case when ${keeps} then still_coming_at end
                 where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (body.state === "out") {
         await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
@@ -401,9 +405,23 @@ export const planHandlers: Handlers = {
       }
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
       if (body.state === "out") await askKeepOrCancel(tx, row);
+      // T35: Can't go on a booked plan may make the booking too big: offer the organiser a resize.
+      if (body.state === "out") await afterDropOut(tx, row);
     });
     const view = await readPlanView(deps, params.planId, user.userId);
     return { member: view.plan.members.find((m) => m.userId === user.userId)! };
+  }),
+
+  // T35: "Still coming? Yes / No / Late", your own answer only, until the plan has happened.
+  answerStillComing: handler("answerStillComing", async ({ deps, user, params, body }) => {
+    const mine = await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      await answerMemberStillComing(tx, row, user.userId, body.answer);
+      return myStillComing(tx, row.id, user.userId);
+    });
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return { member: view.plan.members.find((m) => m.userId === user.userId)!, stillComing: { askedFor: mine.askedFor, myAnswer: mine.answer } };
   }),
 
   // Availability --------------------------------------------------------------------------------

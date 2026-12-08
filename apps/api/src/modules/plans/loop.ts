@@ -18,6 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
+import { stillComingView } from "./still-coming";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -492,5 +493,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
     limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
+    // T35: "Still coming?" and, for the organiser and co-organiser, the resize offer.
+    ...(await stillComingView(tx, loop.row, callerId)),
   };
 }

@@ -29,11 +29,12 @@ export const LOOP_TIMER_KINDS = [
   "plan_rsvp_by",
   "walkin_offer",
   "plan_expire",
+  "still_on_check",
 ] as const;
 export type LoopTimerKind = (typeof LOOP_TIMER_KINDS)[number];
 
-/** The two timers of the night: K13 and K22. */
-const NIGHT_KINDS = ["walkin_offer", "plan_expire"] as const;
+/** The timers of the night: K13, K22 and the "Still coming?" check (T35, at K14's 3 hours). */
+const NIGHT_KINDS = ["walkin_offer", "plan_expire", "still_on_check"] as const;
 
 /** Statuses of a decided plan that is still going (T17's `from`). */
 const LIVE = ["locked", "booking", "booked"];
@@ -70,26 +71,43 @@ export function suggestionsCloseAt(row: PlanRow): number | undefined {
 }
 
 /**
- * When K13 and K22 are due for a plan in this status, or none when it is not decided yet or is
- * closed. K13 is not offered once the table time has passed. K22 is never skipped: a plan locked
- * after its own expiry time expires at the next sweep.
+ * When K13, K22 and the "Still coming?" check are due for a plan in this status, or none when it is
+ * not decided yet or is closed. K13 is not offered once the table time has passed. K22 is never
+ * skipped: a plan locked after its own expiry time expires at the next sweep. The check (T35) is
+ * 3 hours before the table, skipped when the plan was decided later than that (`decidedAt`, the
+ * newest lock; the lock itself when unknown) or the table time has passed.
  */
-export function nightTimes(status: string, table: number, now: number, lockedAt: number = now): { walkIn?: number; expire?: number } {
+export function nightTimes(
+  status: string,
+  table: number,
+  now: number,
+  lockedAt: number = now,
+  decidedAt: number = lockedAt,
+): { walkIn?: number; expire?: number; stillComing?: number } {
   if (!LIVE.includes(status)) return {};
-  const out: { walkIn?: number; expire?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
+  const out: { walkIn?: number; expire?: number; stillComing?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
   if (table > now) out.walkIn = Math.max(v2.k13WalkInAt(table, lockedAt), now);
+  const check = v2.stillComingAt({ status, tableTime: table, decidedAt, now });
+  if (check !== undefined) out.stillComing = check;
   return out;
 }
 
+/** When the plan was decided: its newest lock (as `loop.ts` reads it). Undefined before any. */
+async function decidedAtOf(tx: Tx, planId: string): Promise<number | undefined> {
+  const [r] = await tx<{ at: Date | null }[]>`select max(created_at) as at from public.plan_results where plan_id = ${planId}`;
+  return r?.at ? r.at.getTime() : undefined;
+}
+
 /**
- * Replaces the Plan's K13 and K22 with ones for its status and table time now. K13 is set for a
- * `booked` plan too: its booking can still fall back to `locked` before the offer is due, and the
- * handler decides from the status when it fires.
+ * Replaces the Plan's K13, K22 and "Still coming?" timers with ones for its status and table time
+ * now. K13 is set for a `booked` plan too: its booking can still fall back to `locked` before the
+ * offer is due, and the handler decides from the status when it fires. A moved table time moves
+ * the check; the handler asks again only for a table time it has not asked for.
  */
 export async function scheduleNightTimers(tx: Tx, planId: string, status: string, table: number, now: number, version: number): Promise<void> {
   await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
             where target_id = ${planId} and kind = any(${[...NIGHT_KINDS]}::text[]) and fired_at is null`;
-  const t = nightTimes(status, table, now);
+  const t = nightTimes(status, table, now, now, (await decidedAtOf(tx, planId)) ?? now);
   const add = async (kind: (typeof NIGHT_KINDS)[number], at: number | undefined) => {
     if (at === undefined) return;
     await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
@@ -97,6 +115,7 @@ export async function scheduleNightTimers(tx: Tx, planId: string, status: string
   };
   await add("walkin_offer", t.walkIn);
   await add("plan_expire", t.expire);
+  await add("still_on_check", t.stillComing);
 }
 
 /** The Plan, locked for update; null when it is gone (a timer outlives a deleted plan). */

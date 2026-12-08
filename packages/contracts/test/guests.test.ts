@@ -24,9 +24,9 @@ describe("pointFrom marker (pex31)", () => {
 });
 
 describe("guest routes", () => {
-  it("are eight public routes in the contract (plg3i adds We're here), none with a user token", () => {
+  it("are nine public routes in the contract (plg3i adds We're here, pt35 Still coming?), none with a user token", () => {
     const names = Object.keys(guestRoutes);
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(9);
     for (const n of names) {
       expect(routes[n as keyof typeof routes].path.startsWith("/guest/plans/:linkCode")).toBe(true);
       expect(routes[n as keyof typeof routes].access).toBe("public");
@@ -39,7 +39,9 @@ describe("guest routes", () => {
     expect(GuestNameBody.parse({ firstName: " Amani " }).firstName).toBe("Amani");
     expect(GuestJoinBody.safeParse({}).success).toBe(true);
     expect(GuestVoteBody.safeParse({ pitchId: "00000000-0000-4000-8000-000000000000", value: "love" }).success).toBe(false);
-    expect(GuestAnswerBody.safeParse({ state: "maybe" }).success).toBe(false);
+    // T35 (pt35): Going, Maybe or Can't go.
+    expect(GuestAnswerBody.safeParse({ state: "maybe" }).success).toBe(true);
+    expect(GuestAnswerBody.safeParse({ state: "invited" }).success).toBe(false);
   });
   it("the reset query is optional and strict, and the route has no body", () => {
     expect(ResetPlanLinkQuery.safeParse({}).success).toBe(true);

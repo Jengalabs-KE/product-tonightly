@@ -113,6 +113,20 @@ describe("the brand samples", () => {
     expect(render(ctx("crew_weekly_prompt")).title).toBe("Same again?");
     for (const old of ["plan_walk_in", "plan_weekly_prompt", "plan_were_here"]) expect(hasTemplate(old), old).toBe(false);
   });
+  it("T35: still coming, and the resize offer with both numbers", () => {
+    expect(render(ctx("plan_still_coming"))).toMatchObject({
+      title: "Still coming?",
+      body: "Dinner at 8pm. Still coming? Yes, no or running late.",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/still-coming",
+    });
+    expect(render(ctx("plan_resize_offer", { payload: { bookedFor: 6, going: 4 }, recipientIsOrganiser: true })).body).toBe(
+      "The table at Saffron Yard is for 6. 4 are coming now. Change the booking?",
+    );
+    expect(render(ctx("plan_resize_offer", { payload: { bookedFor: 3, going: 1 }, recipientIsOrganiser: true })).body).toBe(
+      "The table at Saffron Yard is for 3. 1 is coming now. Change the booking?",
+    );
+    expect(render(ctx("plan_resize_offer", { payload: {} })).body).toBe("Fewer people are coming than you booked for. Change the booking?");
+  });
   it("votes", () => {
     expect(render(ctx("plan_nudge", { payload: { missing: ["vote"] } })).body).toBe("3 of 5 voted. Polls close at 6pm.");
   });

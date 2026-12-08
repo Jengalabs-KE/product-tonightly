@@ -186,15 +186,16 @@ describe("outside the cap", () => {
 });
 
 describe("what the catalogue counts", () => {
-  it("a friend's capped set is It's on, the reminder, a place change and a quick re-pick", () => {
+  it("a friend's capped set is It's on, the reminder, a place change, a quick re-pick and the T35 check and resize offer", () => {
     expect(capTypes("friend")).toEqual({
-      counted: ["plan_locked", "plan_reminder", "plan_place_changed", "plan_quick_repick"],
+      counted: ["plan_locked", "plan_reminder", "plan_place_changed", "plan_still_coming", "plan_resize_offer", "plan_quick_repick"],
       change: ["plan_place_changed", "plan_quick_repick"],
     });
   });
   it("the organiser's capped set is the prompts, the first reply, the reminder, the booking result and a change", () => {
     expect(capTypes("organiser").counted.sort()).toEqual(
-      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt"].sort(),
+      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt",
+        "plan_still_coming", "plan_resize_offer"].sort(),
     );
   });
   it("nothing capped is also marked outside", () => {

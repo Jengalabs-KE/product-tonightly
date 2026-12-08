@@ -84,7 +84,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     hashKey: e.API_HASH_KEY ?? LOCAL_HASH_KEY,
     sms: {
       provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none",
-      senderName: e.SMS_SENDER_NAME ?? "Tonightly",
+      senderName: e.SMS_SENDER_NAME ?? "Plansy",
       countries: list(e.SMS_COUNTRIES ?? "254"),
       maxPerHour: int(e.SMS_MAX_PER_HOUR, 300),
       maxPerDay: int(e.SMS_MAX_PER_DAY, 2000),

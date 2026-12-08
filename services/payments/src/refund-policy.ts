@@ -159,7 +159,7 @@ export interface RefundDecision {
   reason: RefundReason | null;
   startedBy: StartedBy;
   whoMustAct: "partner" | "venue";
-  /** The venue was at fault, so Tonightly's fee on the venue is refunded too. */
+  /** The venue was at fault, so Plansy's fee on the venue is refunded too. */
   venueFeeRefunded: boolean;
   /** Deposit that comes off the bill on the night instead of a refund. */
   billCreditShillings: number;

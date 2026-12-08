@@ -20,10 +20,10 @@ export function VenueHome() {
       <TopBar />
       <main className="v-narrow" id="main">
         <div className="v-hero">
-          <Text variant="overline" color="accent" as="p">Tonightly for venues</Text>
+          <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            Claim your listing free. Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Tonightly sends you.
+            Claim your listing free. Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Plansy sends you.
           </Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
@@ -165,7 +165,7 @@ function FindVenue() {
             ))}
           </ul>
         ) : (
-          <Text variant="body" color="text-2" as="p">Nothing by that name yet. Check the spelling, or add your venue from the Tonightly app (Send us a place).</Text>
+          <Text variant="body" color="text-2" as="p">Nothing by that name yet. Check the spelling, or add your venue from the Plansy app (Send us a place).</Text>
         )
       ) : null}
     </section>

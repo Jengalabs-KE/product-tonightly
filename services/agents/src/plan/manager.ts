@@ -12,7 +12,7 @@
  * more than 15 minutes late, and every "I've paid".
  *
  * Square up moves no money (plan 03, 9.1 and 9.2): an STK push can only pay a
- * business till, never a person, and Tonightly never holds customer money. Each
+ * business till, never a person, and Plansy never holds customer money. Each
  * member sends their share from their own M-Pesa, taps "I've paid", and the
  * person who paid the bill confirms it arrived.
  */
@@ -282,7 +282,7 @@ export class PlanManager {
         if (m.trustedContactRef) {
           await this.d.tools.notifier.notify({
             userRef: m.trustedContactRef,
-            text: `${m.alias} left ${plan.venue.name} and has not confirmed they are home. You are their trusted contact on Tonightly.`,
+            text: `${m.alias} left ${plan.venue.name} and has not confirmed they are home. You are their trusted contact on Plansy.`,
             subjectId: plan.id,
           });
           this.log(plan, 'agent', 'plan.trusted_contact_notified', { memberId: m.id });

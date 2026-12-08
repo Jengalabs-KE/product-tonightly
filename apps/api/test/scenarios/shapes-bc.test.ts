@@ -2,15 +2,15 @@
  * plan/12 section 4, rows 1, 4, 5, 6 and 19 on shapes B (`pick_time`: one place, three slots) and
  * C (`pick_both`: places and three slots). plan/12 7.2 asks for one end-to-end test per row on each
  * shape it applies to; `sc-01` to `sc-19` walk shape A. Both shapes run under "More options"
- * (the open vote). The API has no route for a slot answer yet, so `crew().works()` writes the
- * member's own answer row.
+ * (the open vote). `crew().works()` writes the member's own answer row.
  *
  * Rules only these shapes have: a slot answer counts as a reply, so K2's reason is `deadline`, not
- * `default_pick` (rows 5 and 6); a slot tie goes to the earlier slot (row 4).
+ * `default_pick` (rows 5 and 6); a slot tie goes to the earlier slot (row 4); the winning slot is
+ * the table time from the lock on.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, type TestEnv } from "../helpers";
-import { ApiWalk, BAOBAB, crew, ids, KITO, lockPrompts, scenarioEnv, told, type Crew, type PlanShape } from "./driver";
+import { ApiWalk, BAOBAB, crew, HOUR, ids, KITO, lockPrompts, MIN, scenarioEnv, told, type Crew, type PlanShape } from "./driver";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -163,18 +163,10 @@ describe("shape B: row 4, a tie on the slot", () => {
   });
 });
 
-/**
- * 1.5 and row 4: a slot tie goes to the earlier slot, so the table time becomes the second slot
- * (18:15) and not the third. The engine decides it (`decideSlot`, `slot_tie_earlier`), but the lock
- * never writes the winning slot to the Plan (`lockLoop` ignores `decision.slot`), so the table time
- * stays the window start.
- */
-describe.each(SHAPES)("$name finding: the winning slot is never applied", ({ shape }) => {
-  let c: Crew;
-  let tableTime: Date;
-
-  beforeAll(async () => {
-    c = await crew(env, { shape });
+/** 1.5 and row 4: the lock stores the winning slot as the agreed window, and the timers count from it. */
+describe.each(SHAPES)("$name: the winning slot is the table time", ({ shape }) => {
+  it("a slot tie goes to the earlier slot: the table time is that slot", async () => {
+    const c = await crew(env, { shape });
     const w = await ApiWalk.share(env, c);
     for (const who of [c.org, c.brian]) await c.works(who, 1);
     for (const who of [c.sam, c.akinyi]) await c.works(who, 2);
@@ -182,12 +174,31 @@ describe.each(SHAPES)("$name finding: the winning slot is never applied", ({ sha
     await w.fire("K1");
     await w.fire("K2");
     await w.step("T4");
-    tableTime = await w.storedTableTime();
+    // The second slot (18:15), not the third. Both stored times have moved with the clock.
+    const [slot] = await env.admin.sql<{ startsAt: Date }[]>`
+      select starts_at from public.plan_slots where id = ${c.slots[1]!.id}`;
+    expect((await w.storedTableTime()).toISOString()).toBe(slot!.startsAt.toISOString());
   });
 
-  // Differs: the table time is the window start (17:00), not the winning slot.
-  it.fails("a slot tie goes to the earlier slot: the table time is that slot", () => {
-    expect(tableTime.toISOString()).toBe(c.slots[1]!.startsAt);
+  it("a slot later than the window start: K13, K22 and the re-pick close count from the slot", async () => {
+    const c = await crew(env, { shape });
+    // 19:00, two hours after the window opens. No clock moves, so the times are exact.
+    const slot = Date.parse(c.slots[2]!.startsAt);
+    expect(slot - Date.parse(c.day.proposedWindow.start)).toBe(2 * HOUR);
+    await c.works(c.org, 2);
+    await c.org.client.call("updatePlan", {
+      params: { planId: c.planId }, body: { lock: { pitchId: c.pitch(c.places[0]!), how: "pick" } },
+    });
+
+    const timers = await env.admin.sql<{ kind: string; dueAt: Date }[]>`
+      select kind, due_at from public.job_timers
+       where target_id = ${c.planId} and fired_at is null and kind in ('walkin_offer', 'plan_expire')`;
+    const due = Object.fromEntries(timers.map((t) => [t.kind, t.dueAt.getTime()]));
+    const [p] = await env.admin.sql<{ agreed: Date; closeAt: Date }[]>`
+      select lower(agreed_window) as agreed, repick_close_at as close_at from public.plans where id = ${c.planId}`;
+    expect(p!.agreed.getTime()).toBe(slot);
+    expect(due).toEqual({ walkin_offer: slot - 2 * HOUR, plan_expire: slot + 48 * HOUR });
+    expect(p!.closeAt.getTime()).toBe(slot - 90 * MIN);
   });
 });
 

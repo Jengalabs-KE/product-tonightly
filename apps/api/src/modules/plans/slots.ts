@@ -114,8 +114,9 @@ export function worksBySlot(loop: Loop): Map<string, number> {
 /**
  * The lock on a "when?" plan: stores the winning slot as the agreed window (it starts at the slot
  * and runs as long as the proposed window, or 3 hours) and returns the one line that says why it
- * won ("The 19:00 slot won. 3 of 4 said it works."), with the counts for `plan_results`. Other
- * shapes, and a plan with no slots, return null and change nothing.
+ * won ("The 19:00 slot won. 3 of 4 said it works."), with the counts for `plan_results`. The
+ * loaded `loop` takes the new window and table time as well. Other shapes, and a plan with no
+ * slots, return null and change nothing.
  */
 export async function agreeSlot(
   tx: Tx,
@@ -131,6 +132,10 @@ export async function agreeSlot(
               set agreed_window = tstzrange(${new Date(d.start)}::timestamptz, ${new Date(d.start + length)}::timestamptz, '[)'),
                   updated_at = now()
             where id = ${row.id}`;
+  // The loaded Plan too: the lock goes on to set K13, K22 and the re-pick close from its table time.
+  row.aStart = new Date(d.start);
+  row.aEnd = new Date(d.start + length);
+  loop.plan.tableTime = d.start;
   return {
     line: d.why.line,
     code: d.why.code,

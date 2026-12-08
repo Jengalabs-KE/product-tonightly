@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as takesContract from "../../../../../api/src/modules/takes/contract";
 import { ME, PLACE, take } from "../../me/__tests__/b17Fake";
-import { createBody, EMPTY, fromTake, updateBody } from "../model";
+import { createBody, EMPTY, fromTake, updateBody, withAddedPhotos } from "../model";
 
 const photo = { localUri: "a", path: `${ME}/a.jpg`, state: "ready" as const };
 
@@ -31,6 +31,38 @@ describe("photo consent in the composer (ps204)", () => {
     expect(takesContract.UpdateTakeBody.safeParse(off).success).toBe(true);
     // Removing every photo and withdrawing at once sends both.
     expect(updateBody({ ...d, photos: [], photoConsent: false }, t)).toEqual({ photos: [], photoConsent: false });
+  });
+
+  describe("a photo added later (fix1)", () => {
+    const t = { ...take({ id: "33333333-3333-4333-8333-333333333333", overall: 4 }), photos: [{ id: "44444444-4444-4444-8444-444444444444", path: `${ME}/a.jpg`, url: null, dishTag: null }], photoConsent: true };
+    const b = { localUri: "b", path: `${ME}/b.jpg`, state: "ready" as const };
+
+    it("adding a photo unticks the box; removing one does not", () => {
+      const d = fromTake(t);
+      expect(withAddedPhotos(d, [b]).photoConsent).toBe(false);
+      expect(withAddedPhotos(d, [b]).photos).toHaveLength(2);
+      expect(withAddedPhotos(d, []).photoConsent).toBe(true);
+      const two = { ...d, photos: [...d.photos, b] };
+      expect({ ...two, photos: two.photos.slice(0, 1) }.photoConsent).toBe(true);
+    });
+
+    it("a re-tick after adding is sent as true, although the Take already read as consented", () => {
+      const d = fromTake(t);
+      const out = updateBody({ ...withAddedPhotos(d, [b]), photoConsent: true }, t)!;
+      expect(out.photoConsent).toBe(true);
+      expect(takesContract.UpdateTakeBody.safeParse(out).success).toBe(true);
+    });
+
+    it("a photo added and left unticked is sent as false", () => {
+      const out = updateBody(withAddedPhotos(fromTake(t), [b]), t)!;
+      expect(out.photoConsent).toBe(false);
+      expect(out.photos).toHaveLength(2);
+    });
+
+    it("an edit of words only sends no photoConsent", () => {
+      const out = updateBody({ ...fromTake(t), text: "new words" }, t)!;
+      expect(out).not.toHaveProperty("photoConsent");
+    });
   });
 
   it("someone else's Take (no photoConsent field) reads as off", () => {

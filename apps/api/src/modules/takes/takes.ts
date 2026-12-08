@@ -317,9 +317,10 @@ export const takeCoreHandlers: TakeHandlers = {
       }
       if (body.photos !== undefined) {
         checkPhotoPaths(user.userId, body.photos);
-        // ps204: a new photo takes the consent sent now, else the consent the Take's photos had.
-        const [had] = await tx<{ on: boolean | null }[]>`select bool_and(share_consent) as on from public.take_media where take_id = ${params.takeId}`;
-        const consent = body.photoConsent ?? had?.on ?? false;
+        // ps204: a photo added by an edit starts with consent off, unless this same request sends
+        // photoConsent: true. The earlier tick cannot cover a picture that did not exist then.
+        // Photos the Take already had keep their own consent (unless photoConsent is sent below).
+        const consent = body.photoConsent === true;
         const keep = body.photos.map((p) => p.path);
         await tx`delete from public.take_media where take_id = ${params.takeId} and not (storage_path = any (${keep}::text[]))`;
         for (const p of body.photos) {

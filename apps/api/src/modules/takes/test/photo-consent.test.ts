@@ -75,7 +75,7 @@ describe("Take photo consent (ps204)", () => {
     expect(q).toBeTruthy();
   });
 
-  it("an edit can give it later, and a photo added afterwards keeps it", async () => {
+  it("an edit can give it later; a photo added afterwards starts off, the earlier one stays on", async () => {
     const me = await env.person();
     const place = await env.place();
     const a = await uploadLink(me);
@@ -84,6 +84,27 @@ describe("Take photo consent (ps204)", () => {
     await me.api.call("updateTake", { params: { takeId: take.id }, body: { photoConsent: true } });
     expect(await placePhotos(place)).toHaveLength(1);
     await me.api.call("updateTake", { params: { takeId: take.id }, body: { photos: [{ path: a }, { path: b }] } });
+    expect(await placePhotos(place)).toHaveLength(1);
+  });
+
+  it("swapping a consented photo for a new one without the tick leaves no photo on the place page", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const a = await uploadLink(me);
+    const b = await uploadLink(me);
+    const { take } = await me.api.call("createTake", quick(place, 4, { photos: [{ path: a }], photoConsent: true }));
+    expect(await placePhotos(place)).toHaveLength(1);
+    await me.api.call("updateTake", { params: { takeId: take.id }, body: { photos: [{ path: b }] } });
+    expect(await placePhotos(place)).toEqual([]);
+  });
+
+  it("an edit that adds a photo and sends photoConsent: true shows both", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const a = await uploadLink(me);
+    const b = await uploadLink(me);
+    const { take } = await me.api.call("createTake", quick(place, 4, { photos: [{ path: a }], photoConsent: true }));
+    await me.api.call("updateTake", { params: { takeId: take.id }, body: { photos: [{ path: a }, { path: b }], photoConsent: true } });
     expect(await placePhotos(place)).toHaveLength(2);
   });
 

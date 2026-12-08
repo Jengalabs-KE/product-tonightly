@@ -74,8 +74,8 @@ const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "dat
 
 /**
  * The early "options" events go out before the answer, so they are checked here too: Tilly draws no
- * everyday place (shops, offices, clinics). Search leaves them out; this catches a record matched by
- * name to something found on the web.
+ * everyday place (shops, offices, clinics). The search and the finder leave them out; this is the last
+ * check, against the record as it is now.
  */
 export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderEvent> {
   if (e.type !== "options") return e;

@@ -50,6 +50,12 @@ describe("Tilly and everyday places", () => {
     expect(answer.kind === "options" && answer.options.map((o) => o.refId)).toEqual(kept);
   });
 
+  it("a record the finder reads says when it is everyday, so the finder does not offer it", async () => {
+    const catalog = new DbCatalog(env.deps);
+    for (const id of everyday) expect(await catalog.get(id)).toMatchObject({ id, everyday: true });
+    expect(await catalog.get(goingOut[0]!)).not.toHaveProperty("everyday");
+  });
+
   it("our search for Tilly leaves them out, and a name shared with a shop finds the going-out place", async () => {
     const catalog = new DbCatalog(env.deps);
     const found = await catalog.search({ city: "Nairobi", tags: ["rooftop"], limit: 40 });

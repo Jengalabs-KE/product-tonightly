@@ -558,18 +558,26 @@ def test_old_seed_lines_still_load_and_new_ones_carry_a_kind():
 def test_the_nairobi_lists_kicc_stays_listed_and_is_not_read():
     clear = load_clearance(ROOT / "config" / "seeds" / "nairobi-clearance.toml")
     assert not clear.broken
-    assert [s.host for s in clear.cleared_sites()] == ["westgate.co.ke"]
-    assert len(clear.not_cleared_sites()) == 24  # table B: 25 rows, one partial yes
+    # Westgate is held until Nilay says yes (Left for the founder: film times): nothing is cleared
+    assert clear.cleared_sites() == []
+    assert len(clear.not_cleared_sites()) == 25
+    assert "founder" in clear.sites["westgate.co.ke"].reason
+    assert clear.why_not("https://westgate.co.ke/movies/today-lineup")
     seeds = [s for s in (parse_seed_line(line) for line in
                          (ROOT / "config" / "seeds" / "nairobi-jsonld.txt").read_text().splitlines()) if s]
     urls = [s.url for s in seeds]
-    assert "https://kicc.co.ke/kicc-events/" in urls and clear.why_not("https://kicc.co.ke/kicc-events/")
+    assert urls == ["https://kicc.co.ke/kicc-events/"] and clear.why_not("https://kicc.co.ke/kicc-events/")
     for s in seeds:
-        if s.url != "https://kicc.co.ke/kicc-events/":
-            assert clear.why_not(s.url) is None, s.url  # seeds only for cleared sites
+        assert clear.why_not(s.url)  # no seed is read: nothing is cleared
+    # the row's facts still hold when the founder says yes: the barred paths stay barred in a list that clears it
+    text = (ROOT / "config" / "seeds" / "nairobi-clearance.toml").read_text()
+    westgate = text.split("[[site]]")[1]
+    assert 'host = "westgate.co.ke"' in westgate
+    yes = parse_clearance("[[site]]" + westgate.replace('cleared = "no"', 'cleared = "yes"'))
+    assert not yes.broken and yes.why_not("https://westgate.co.ke/movies/today-lineup") is None
     for barred in ("/seat-plan/12", "/checkout/", "/cinema/book", "/api/x", "/office/"):
-        assert clear.why_not("https://westgate.co.ke" + barred)
-    assert clear.why_not("https://www.westgate.co.ke/movies/today-lineup")  # another host
+        assert yes.why_not("https://westgate.co.ke" + barred)
+    assert yes.why_not("https://www.westgate.co.ke/movies/today-lineup")  # another host
 
 
 def test_the_default_clearance_file_sits_next_to_the_seed_list(tmp_path, now):

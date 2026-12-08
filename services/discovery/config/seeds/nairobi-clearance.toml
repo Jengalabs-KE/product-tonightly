@@ -21,8 +21,8 @@ robots = "Allows all except /office/, /api/, /checkout/, /cinema/ and /seat-plan
 terms = "Read (https://westgate.co.ke/terms-and-conditions): content for general information; owner keeps copyright; no clause bars copying or automated reading; breaking the site's security is barred"
 checked = "2026-12-03"
 where = "knowledge/research/2026-12-explore-source-facts.md, table B row 13 (and row C3)"
-cleared = "yes"
-reason = "Split verdict: yes for facts and links from the open pages, film titles and times on /movies/ included; no for the barred booking paths"
+cleared = "no"
+reason = "Awaiting the founder's word (Left for the founder, film times): should cinemas be asked before their film times are read? Facts kept from table B row 13 (split verdict). Nilay's yes, with the date, goes here; then set cleared = \"yes\" and restore the seed line"
 
 [[site]]
 name = "KICC"

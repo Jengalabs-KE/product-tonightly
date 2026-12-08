@@ -11,5 +11,7 @@
 # KICC events page. Stays listed but is NOT read: KICC's terms could not be read (clearance list, row 1).
 https://kicc.co.ke/kicc-events/
 
-# Westgate Shopping Mall: film titles and times, an open page (clearance list, table B row 13).
-https://westgate.co.ke/movies/today-lineup | events | Westgate Shopping Mall
+# Westgate Shopping Mall: film titles and times (clearance list, table B row 13). Held until Nilay says yes
+# (Left for the founder: film times). To switch it on, record his word in the clearance row, set it to
+# cleared = "yes" and remove the "#" below.
+# https://westgate.co.ke/movies/today-lineup | events | Westgate Shopping Mall

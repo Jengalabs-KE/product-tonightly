@@ -184,7 +184,7 @@ def run(
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
     if isinstance(fetcher, PoliteFetcher):
-        fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
+        fetcher.held_hosts |= city.held_hosts(data_dir, now.date())  # switched-off ticket sites are never fetched, by any path
     if not dry_run:
         store.ensure_sources(city, now)
     store.load_optouts_into(optout)

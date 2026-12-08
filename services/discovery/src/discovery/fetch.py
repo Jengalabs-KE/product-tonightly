@@ -20,6 +20,7 @@ import socket
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
@@ -28,6 +29,12 @@ from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not fir
 from .sites import no_parser_site
 
 from .optout import OptOutList, host_of
+
+
+def _bare(host: str) -> str:
+    """A host name without `www.`, lower case, no trailing dot: www.x.example and x.example are one host."""
+    return (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
+
 
 USER_AGENT = "PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)"
 ROBOTS_AGENT = "PlansyDiscoveryBot"
@@ -237,6 +244,22 @@ class PoliteFetcher:
     #: hosts that are never fetched, by any path (a ticket site that is switched off); subdomains included
     held_hosts: set[str] = field(default_factory=set)
 
+    #: while set (`only_host`), no redirect hop, robots.txt redirect or cached page may leave this host
+    _only: str = ""
+
+    @contextmanager
+    def only_host(self, host: str):
+        """Inside, every request stays on `host` (www. ignored): a redirect to another host is refused
+        before that host is asked anything. Used by sources whose clearance is for one host."""
+        was, self._only = self._only, _bare(host)
+        try:
+            yield self
+        finally:
+            self._only = was
+
+    def _off_host(self, url: str) -> bool:
+        return bool(self._only) and _bare(urlsplit(url).hostname or "") != self._only
+
     def is_held(self, host: str) -> bool:
         h = (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
         return any(h == x or h.endswith("." + x) for x in self.held_hosts)
@@ -247,14 +270,22 @@ class PoliteFetcher:
         if is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
             return self._api_call("GET", url, headers, None)
         start = url
+        if self._off_host(url):
+            raise Blocked(f"{url}: not on {self._only}, the only host this request may use")
         if self.cache and url in self._pages:
-            return self._pages[url]
+            cached = self._pages[url]
+            if self._off_host(cached.final_url or url):
+                raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
+            return cached
         for _ in range(self.max_redirects + 1):
             resp = self._get_one(url, headers)
             if resp.status == 304 and headers:
                 return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
+                if self._off_host(url):
+                    raise Blocked(f"{start}: redirects to another host ({_bare(urlsplit(url).hostname or '')}); "
+                                  "not followed, and that host is not asked")
                 continue
             if resp.status >= 400:
                 raise FetchError(f"{url}: HTTP {resp.status}")
@@ -422,7 +453,7 @@ class PoliteFetcher:
                 np = urlsplit(nxt)
                 if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
                         or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")
-                        or self.is_held(np.hostname or "")):
+                        or self.is_held(np.hostname or "") or self._off_host(nxt)):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
                 if _login_path(np.path):
                     raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")

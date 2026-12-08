@@ -493,8 +493,28 @@ def _node_kind(node: str) -> tuple[str, float] | None:
     return None
 
 
+# Top-level Foursquare groups where a place is going out: never "everyday".
+_FSQ_GOING_OUT_TOPS = ("dining and drinking", "nightlife spot", "arts and entertainment")
+# Top-level groups where a " shop" or " store" label means an everyday place.
+_FSQ_SHOP_TOPS = ("retail", "business and professional services")
+
+
 def _foursquare_kind(label: str) -> tuple[str, float] | None:
-    name = " ".join(label.lower().split())
+    """Map one Foursquare label. Pass the whole path ("Retail > Clothing Store") when you have it:
+    the top group decides whether a " shop" or " store" name is an everyday place."""
+    parts = [" ".join(p.lower().split()) for p in label.split(">")]
+    parts = [p for p in parts if p]
+    if not parts:
+        return None
+    name = parts[-1]
+    top = parts[0] if len(parts) > 1 else ""
+    hit = _foursquare_name_kind(name, top)
+    if hit and hit[0] == "everyday" and top in _FSQ_GOING_OUT_TOPS:
+        return None
+    return hit
+
+
+def _foursquare_name_kind(name: str, top: str) -> tuple[str, float] | None:
     if name in FOURSQUARE_KINDS:
         return FOURSQUARE_KINDS[name], 0.9
     if "rooftop" in name:
@@ -505,7 +525,9 @@ def _foursquare_kind(label: str) -> tuple[str, float] | None:
         return "cafe", 0.85
     if name.endswith(" bar") and name not in _NOT_BARS:
         return "bar", 0.85
-    if name.endswith(" office") or name.endswith(" store") or name.endswith(" shop"):
+    if name.endswith(" office") and top not in _FSQ_GOING_OUT_TOPS:
+        return "everyday", 0.8
+    if (name.endswith(" store") or name.endswith(" shop")) and top in _FSQ_SHOP_TOPS:
         return "everyday", 0.8
     return None
 

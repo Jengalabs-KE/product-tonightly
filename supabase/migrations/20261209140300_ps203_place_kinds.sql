@@ -223,8 +223,8 @@ language sql stable security definer set search_path = '' as $$
            where ps.place_id = p.id and ps.source = 'osm'
              and t.key in ('amenity', 'leisure', 'tourism', 'shop', 'office', 'craft', 'healthcare', 'rooftop')),
          (select array_agg(coalesce(e ->> 'name', e ->> 'label', e #>> '{}')) from public.place_sources ps,
-                 jsonb_array_elements(case jsonb_typeof(coalesce(ps.raw_facts -> 'categories', ps.raw_facts -> 'fsq_category_labels'))
-                                        when 'array' then coalesce(ps.raw_facts -> 'categories', ps.raw_facts -> 'fsq_category_labels')
+                 jsonb_array_elements(case jsonb_typeof(coalesce(ps.raw_facts -> 'category_labels', ps.raw_facts -> 'categories', ps.raw_facts -> 'fsq_category_labels'))
+                                        when 'array' then coalesce(ps.raw_facts -> 'category_labels', ps.raw_facts -> 'categories', ps.raw_facts -> 'fsq_category_labels')
                                         else '[]'::jsonb end) e
            where ps.place_id = p.id and ps.source in ('foursquare', 'fsq', 'fsq_os'))
     from public.places p

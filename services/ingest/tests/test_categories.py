@@ -106,6 +106,23 @@ def test_classify(primary, hierarchy, basic, expected):
         ("other", None, [], None, ["Office"], "everyday"),
         ("other", None, [], None, ["Juice Bar"], "cafe"),
         ("other", None, [], None, ["Museum"], "outside"),
+        # Foursquare full paths (the ps201 loader writes these): the top group decides
+        ("other", None, [], None, ["Dining and Drinking > Bar > Cocktail Bar"], "bar"),
+        ("other", None, [], None, ["Retail > Clothing Store"], "everyday"),
+        ("other", None, [], None, ["Business and Professional Services > Office"], "everyday"),
+        ("other", None, [], None, ["Dining and Drinking > Bakery"], "cafe"),
+        ("other", None, [], None, ["Dining and Drinking > Donut Shop"], "unclear"),
+        ("other", None, [], None, ["Dining and Drinking > Dessert Shop > Frozen Yogurt Shop"], "unclear"),
+        ("other", None, [], None, ["Dining and Drinking > Cafe, Coffee, and Tea House > Smoothie Shop"], "unclear"),
+        ("other", None, [], None, ["Dining and Drinking > Bakery > Cupcake Shop"], "unclear"),
+        ("other", None, [], None, ["Dining and Drinking > Bakery > Bagel Shop"], "unclear"),
+        ("other", None, [], None, ["Dining and Drinking > Bakery > Pastry Shop"], "unclear"),
+        ("other", None, [], None, ["Nightlife Spot > Hookah Store"], "unclear"),
+        ("other", None, [], None, ["Arts and Entertainment > Gift Shop"], "unclear"),
+        ("other", None, [], None, ["Arts and Entertainment > Ticket Office"], "unclear"),
+        # a bare " shop" or " store" label we do not list is unclear, not everyday
+        ("other", None, [], None, ["Clothing Store"], "unclear"),
+        ("other", None, [], None, ["Donut Shop"], "unclear"),
         # unclear: nothing we know
         ("other", None, [], None, ["Zorbing Arena"], "unclear"),
         ("other", None, [], None, (), "unclear"),

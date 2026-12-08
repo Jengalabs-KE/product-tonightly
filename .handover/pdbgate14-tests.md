@@ -16,7 +16,15 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps212 | 71710005 | infra/jobs/test.sh | pass | 59 passed, 0 failed |
 | oracle/ps212 | 71710005 | infra/monitoring/test.sh | pass | 50 passed, 0 failed; part 2 skipped (no Postgres binaries on the server), part 3 ran instead |
 | oracle/ps212 | 71710005 | takedown-drill.sh (pdbgate14_drill) | pass | 38 passed |
-| oracle/ps14 | | | | |
+| oracle/ps14 | 6fb8364e | test-db.sh (fresh database) | pass | - |
+| oracle/ps14 | 6fb8364e | turbo lint, typecheck (admin, api, mobile, web) | pass | - |
+| oracle/ps14 | 6fb8364e | turbo test @tonightly/api | **FAIL** | files 4 failed, 58 passed; tests 15 failed, 703 passed, 11 expected fail, 2 skipped (731) |
+| oracle/ps14 | 6fb8364e | turbo test @tonightly/mobile | **FAIL** | files 1 failed, 60 passed; tests 1 failed, 1204 passed, 3 skipped (1208; none is a database test) |
+| oracle/ps14 | 6fb8364e | turbo test @tonightly/web, @tonightly/admin (unit) | pass | web 712 passed; admin 38 passed |
+| oracle/ps14 | 6fb8364e | pgTAP | pass | 31 files, 3946 ok, 0 not ok, 0 errors |
+| oracle/ps14 | 6fb8364e | admin collections database tests | pass | 2 files, 53 passed |
+| oracle/ps14 | 6fb8364e | test_seed_demo_collections.py | pass | 15 tests OK, none skipped |
+| oracle/ps14 | 6fb8364e | infra/staging/test-staging.sh | pass | 18 checks ok |
 | oracle/ps11 | | | | |
 | oracle/ps15 | | | | |
 | oracle/ps115 | | | | |
@@ -56,6 +64,18 @@ approved). All packages are installed and the later commands run, so it is not c
   - shape B: row 4, a tie on the slot > a tie of 2 each locks at K2 as deadline (the answers are replies); booked
 - Skipped (not passed): `shape B finding: the winning slot is never applied` and `shape C finding: …` >
   a slot tie goes to the earlier slot: the table time is that slot. Their suite set-up failed with the same K13 error.
+
+### oracle/ps14 (run 9 Dec 01:21 to 01:55)
+
+- The same 14 tests as ps212 in `test/contract/buzz.test.ts`, `test/contract/plans-cancel.test.ts` and
+  `test/scenarios/shapes-bc.test.ts`, same errors, plus the same 2 skips: **also on main**.
+- `apps/api test/cost-map.test.ts` > lists every paid call in this package in the cost map. It runs the agents cost-map
+  tests inside itself; 4 of those 54 hit `TestTimeoutError: Test timed out in 5000ms` (does not read an address-checker-only
+  import from node:net as an outbound call; still reads real node:net use as an outbound call; reads the outbound calls the
+  old pattern missed; finds the WhatsApp sends written a little differently). Base run: pending.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > with no plan there is nothing to record into > Message them on
+  WhatsApp opens the written message; They said yes is not saved and the sheet says so. `TestingLibraryElementError: Unable
+  to find an accessible element with the role "button" and name "Message them on WhatsApp"`. Base run: pending.
 
 ## Founder said
 nothing

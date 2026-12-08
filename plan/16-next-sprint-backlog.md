@@ -28,6 +28,7 @@ From the review checklist (Claude Doc, tracker table "Feedback tracker"): https:
 | F16 | A smooth group workflow in Make a plan (Nilay, 8 Dec: "research this and get this done") | Research first, then build. Saved groups people define and name; reuse a past plan's group in one tap; suggested groups from who you plan with most. Signed-in web users are the same members as app users, so groups work across app and web. Contacts only with consent (Kenya DPA 2019). Part of the F12 design session |
 | F17 | No undo after calling off a plan (Nilay, 8 Dec) | Undo for a few seconds after "Call it off", before the group is told; "Bring it back" on a called-off plan later, restoring votes and people and telling the group. A booking already cancelled stays cancelled and the plan says so |
 | F18 | Deciding as a group: list or swipe, with photos, reviews, social posts (Nilay, 8 Dec: research and do the UI and UX) | Research group-decision and swipe apps and Respia's 2020 swipe flows (`knowledge/respia-2020/`). Design: places in play as a list to pick from or full-screen swipe cards, each with photos, reviews, Takes and social posts; matches show as they form. Part of the F12 design session |
+| F19 | A plan gets stuck when no one else is in the group (Nilay, 8 Dec) | Bug: find where the plan waits for other people and fix it. The organiser alone can always move on (Simply decide, book, invite later); the plan says what the next step is |
 
 ## Found in the 7 Dec staging check (do first)
 

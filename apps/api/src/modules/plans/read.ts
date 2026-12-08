@@ -6,6 +6,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow } from "./engine";
 import { loopView } from "./loop";
+import { nudgeView } from "./nudges";
 
 type PlanT = z.infer<typeof Plan>;
 type SettingsT = z.infer<typeof PlanSettings>;
@@ -113,6 +114,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),
         loop: isLoop(r) ? await loopView(tx, planId, userId) : null,
+        nudge: await nudgeView(tx, state, userId),
       },
     };
   });

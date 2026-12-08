@@ -26,11 +26,10 @@ import {
   type VotesOwed,
 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
-import { ApiError, conflict, forbidden } from "../../lib/errors";
+import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanState } from "./engine";
 import { loadLoop } from "./loop";
 import { reopenedAt } from "./nudge-timers";
-import { requireMember } from "./read";
 
 export type NudgeKind = ReminderTime["slot"] | "manual";
 
@@ -161,7 +160,8 @@ export async function nudgeView(tx: Tx, state: PlanState, callerId: string): Pro
  */
 export async function manualNudge(tx: Tx, planId: string, userId: string): Promise<{ nudged: number; nudge: NudgeStatus | null }> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
-  await requireMember(tx, planId, userId);
+  // Not an approved member: the same 404 as every Plan route, saying nothing about the Plan.
+  if (!state.members.some((m) => m.userId === userId)) throw notFound("No such Plan.");
   if (!isHost(state, userId)) throw forbidden("Only the organiser or co-organiser can nudge.");
   if (!isOpen(state.row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. There is no vote to nudge.");
   const facts = await voteFacts(tx, state);

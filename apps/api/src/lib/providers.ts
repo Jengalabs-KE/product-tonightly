@@ -222,7 +222,8 @@ export class SupabaseStorage implements StorageClient {
     const res = await this.f(`${this.url}/storage/v1/object/${objectPath(bucket, path)}`, {
       method: "PUT",
       headers: { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey, "content-type": contentType, "x-upsert": "true" },
-      body: bytes,
+      // A Uint8Array is a valid body in Node's fetch; the cast keeps other type settings (the phone's) happy.
+      body: bytes as unknown as NonNullable<Parameters<typeof fetch>[1]>["body"],
       signal: AbortSignal.timeout(20_000),
     });
     return res.ok;

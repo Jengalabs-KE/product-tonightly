@@ -1,30 +1,30 @@
 # 23. Paying for Plus by M-Pesa (design only)
 
-Version 1, 9 Dec 2026. Plan 19, row B3: "Paying for Plus by M-Pesa: design only, no money taken until Nilay says yes (decision 40, payments rule)."
+Version 2, 9 Dec 2026 (version 1 the same day; version 2 fixes review round 1, `.review/pbb3-r1.md`). Plan 19, row B3: "Paying for Plus by M-Pesa: design only, no money taken until Nilay says yes (decision 40, payments rule)."
 
-**Nothing here is live.** No till, no Daraja keys, no sandbox calls, no sign-ups. The upgrade button ends at "Payment is not open yet" until Nilay writes his yes in `DECISIONS.md` and the checks in section 12 are done.
+**Nothing here is live.** No till, no Daraja keys, no sandbox calls, no sign-ups. The upgrade button ends at "Payment is not open yet" until Nilay writes his yes in `DECISIONS.md` and the checks in section 13 are done.
 
-Marks: **[S]** from a repo document, **[A]** assumed (to confirm), **[N]** Nilay decides (section 13). Every price and limit is an **example** until Nilay answers the B2 decision row (task pbb1, `docs/business/08-business-model.md`). Prices used below, all [A]: Plus KES 299 a month or KES 2,500 a year; Plus Group KES 799 a month; Plan pass KES 99 once (`docs/business/06-tiers-and-pricing.md`).
+Marks: **[S]** from a repo document or the code, **[A]** assumed (to confirm), **[N]** Nilay decides (section 14). Every price and limit is an **example** until Nilay answers the B2 decision row (task pbb1, `docs/business/08-business-model.md`, on its branch until merged). Prices used below, all [A]: Plus KES 299 a month or KES 2,500 a year; Plus Group KES 799 a month; Plan pass KES 99 once (`docs/business/06-tiers-and-pricing.md`). The B2 screens are in `design/prototype-v3-data/` (task pdub, on its branch until merged).
 
 ## 1. In one paragraph
 
-A free user taps **Get Plus**. Plansy shows one pay sheet: what they get, the price, how long it lasts, the masked M-Pesa number, and that it does not renew by itself. They tap **Pay KSh 299**. M-Pesa asks for their PIN on their phone. When M-Pesa confirms the exact amount, Plus turns on until a set date. Seven days before that date Plansy reminds them; renewing is another tap and another PIN. Nothing is ever taken without a fresh tap. If they do not renew, Plus ends after a short grace period and the account goes back to free, with nothing lost.
+A free user taps **Get Plus** on the Plansy website. Plansy shows one pay sheet: what they get, the price, the exact dates it covers, the masked M-Pesa number, and that it does not renew by itself. They tap **Pay KSh 299**. M-Pesa asks for their PIN on their phone. When M-Pesa confirms the exact amount, Plus turns on for exactly the dates on the sheet. Seven days before the end Plansy reminds them; renewing is another tap and another PIN. Nothing is ever taken without a fresh tap. If they do not renew, Plus ends after a short grace period and the account goes back to free, with nothing lost. Where the native apps may show or sell Plus depends on the store rules (section 12 and N2).
 
 ## 2. Rules this design keeps
 
 | Rule | Where it comes from | How this design keeps it |
 | --- | --- | --- |
-| No money until Nilay says yes | Payments rule; decision 40 [S] | A config switch `payments.plus.open`, off by default. While off, every entry point ends at "Payment is not open yet" (B2 design, task pdub). `PaymentService` already refuses any provider but `mock` and `daraja_sandbox` (review fix M10 in `services/payments`); going live needs a code change made only after Nilay's yes |
-| D1: customer money never lands on Plansy's till | `services/payments` [S] | Plus is Plansy's own product, so its money goes to Plansy's own till. That is allowed today only for the `venue_subscription` purpose. A new purpose, `plus_subscription`, joins it. Deposits, bill shares and chip-ins stay refused on our till, so the two can never mix |
-| D2: the pay sheet shows everything before the tap | [S] | A Plus pay sheet (section 5). The tap approves a hash of exactly what was shown, including the till number |
-| D3: no prompt without the payer's own fresh tap | [S] | Unchanged. Every purchase and every renewal is a new tap on a new sheet. No automatic charges, no "pay later", no agent or timer can start one. Tilly can open the sheet; only the user's tap sends the PIN prompt |
-| D5: one open prompt per payer per target | [S] | The target is the Plus period being bought (`subscription:<user>:<period start>`). At most 3 prompts in 15 minutes |
+| No money until Nilay says yes | Payments rule; decision 40 [S] | A server switch `payments.plus.open`, off by default and failing closed (section 9). While off, every entry point ends at "Payment is not open yet" (B2 screen `plus-not-open`). `PaymentService` already refuses any provider but `mock` and `daraja_sandbox` (review fix M10); going live needs a code change made only after Nilay's yes |
+| D1: customer money never lands on Plansy's till | `services/payments` [S] | Plus is Plansy's own product, so its money goes to Plansy's own till. Today only `venue_subscription` may go there; a new purpose, `plus_subscription`, joins it. The typed check refuses deposits, bill shares and chip-ins to a `tonightly_own_till` payee. The second guard, the `tonightlyShortcodes` list that stops a deposit going to a "venue" till that is really ours, is empty by default; the Plus paybill goes into it **before** it gets credentials (section 13, build step 1), with a test |
+| D2: the pay sheet shows everything before the tap | [S] | A Plus pay sheet (section 5). The tap approves a hash of exactly what was shown, including the till, the period's start and end, and the phone reference |
+| D3: no prompt without the payer's own fresh tap | [S] | Unchanged. Every purchase and every renewal is a new tap on a new sheet. No automatic charges, no "pay later", no agent or timer can start one. Tilly can open the sheet; only the user's tap sends the PIN prompt. N3 option (b) would need Nilay to change D3 for Plus |
+| D5: one open prompt per payer per target | [S] | The target comes from the account's state, not the clock (section 5.1), and only one Plus intent per user may be open at a time, across every product. A second sheet cannot start while one is `prompt_sent` or `unknown` |
 | D6: status checks, then `unknown` | [S] | Unchanged, same copy |
 | D7: plain failure reasons | [S] | Unchanged, Plus copy in section 8 |
-| D8: idempotency, exact amount, final states never flip | [S] | Plus turns on only on `succeeded` with the exact amount. A late contradicting result never flips it; it goes to ops |
-| D9: store only what is needed | [S] | Same as deposits: amount, payee, state, provider references, a keyed hash of the receipt code. No phone number, no balance |
+| D8: idempotency, exact amount, final states never flip | [S] | Plus turns on only on `succeeded` with the exact amount, for the period stored on the intent. A late contradicting result never flips it and never turns Plus on; it goes to ops (section 6.3) |
+| D9: store only what is needed | [S] | Same as deposits: amount, payee, state, provider references, a keyed hash of the receipt code. No balance. The phone by reference only (section 11) |
 | D10: amount caps, pause after 3 failures | [S] | Plus prices sit far under the caps. The 3-failures pause applies to all payments together |
-| D12: nightly reconciliation | [S] | Plus adds two checks (section 10) |
+| D12: nightly reconciliation | [S] | Plus adds three checks (section 10) |
 | A limit never blocks making, joining or deciding a plan | Plan 19, B2 [S] | Losing Plus never removes anyone from a plan or stops a plan going ahead (section 7) |
 
 ## 3. What can be bought
@@ -33,22 +33,24 @@ A free user taps **Get Plus**. Plansy shows one pay sheet: what they get, the pr
 | --- | --- | --- | --- | --- |
 | Plus, monthly | 30 days | KES 299 | Plus limits for one account | First, when payments open |
 | Plus, yearly | 365 days | KES 2,500 | Same | With monthly |
-| Plus Group, monthly | 30 days | KES 799 | Plus Group limits; perks for up to 10 members inside the buyer's plans | Later [N]; same flow |
-| Plan pass | One plan, until 24 hours after the plan's night | KES 99 | One Plan group for one plan | Later [N]; same flow, target is the plan |
+| Plus Group, monthly | 30 days | KES 799 | Plus Group limits; perks for up to 10 members inside the buyer's plans | Later [N9]; same flow |
+| Plan pass | One plan, until 24 hours after the plan's night | KES 99 | One Plan group for one plan | Later [N9]; same flow, its own target (the plan) |
 
 One user buys for their own account only. Gifts and paying for a friend are out of scope [N10].
 
 ## 4. Where a user starts
 
-| Entry point | Where it is drawn | What it opens |
-| --- | --- | --- |
-| Upgrade screen (plan comparison) | B2 screens, task pdub, `design/prototype-v3-data/` | The pay sheet for the chosen product |
-| Near or at a limit (Tilly's daily asks, group size) | B2 screens | The upgrade screen, never straight to a PIN |
-| Settings, "Plansy Plus" | This document, section 8 | Status, renew, receipts, "Turn off reminders" |
-| Renewal reminder (in-app card and push, 7 days and 1 day before the end) | This document | The renewal pay sheet |
-| Tilly, when asked "how do I get Plus?" | This document | Tilly answers and shows a button to the upgrade screen. Tilly never sends a prompt |
+Which of these may appear inside the native apps depends on N2 (section 12). Until N2 is decided, the safe default is: **the native apps show no price, no buy or renew button, no link and no call to action to buy Plus anywhere else.** They may show the plan the account already has and its limits.
 
-While `payments.plus.open` is off, each of these ends at "Payment is not open yet" with **Tell me when it opens** (a saved wish, no contact data beyond the account).
+| Entry point | Where it is drawn | Web | Native apps (safe default) |
+| --- | --- | --- | --- |
+| Upgrade screen (plan comparison) | B2 `plus-compare`, `plus-upgrade` | Yes | No buy button and no prices until N2 |
+| Near or at a limit (Tilly's daily asks, group size) | B2 `tilly-limit`, `plan-people-limit` | Opens the upgrade screen, never straight to a PIN | States the limit only; no "Get Plus" |
+| Settings, "Plansy plan" | B2 `me-plus`, section 8 | Status, renew, receipts, refund | Status and limits only |
+| Renewal reminder, 7 days and 1 day before the end | Section 8 | In-app card and notice on the web; [Renew] | A plain notice of the end date, no [Renew] |
+| Tilly, asked "how do I get Plus?" | Section 8 | Answers and shows a button to the upgrade screen | Answers with what Plus is; no button or link |
+
+While `payments.plus.open` is off, each web entry point ends at "Payment is not open yet" with **Tell me when it opens** (a saved wish on the account, no contact data beyond it).
 
 ## 5. The pay sheet
 
@@ -56,7 +58,7 @@ One screen, every line visible before the button:
 
 ```
 Plansy Plus, monthly
-KSh 299 for 30 days, until 8 Jan 2027
+KSh 299 for 30 days: 9 Dec 2026 to 8 Jan 2027
 Does not renew by itself. We'll remind you 7 days before.
 
 Paid to:        Jenga Labs (Plansy), paybill 000000   <- example number
@@ -65,15 +67,25 @@ Refunds:        Full refund if you ask within 7 days of paying.   <- [N4]
 Fee:            None
 
 [ Pay KSh 299 ]
-You'll get an M-Pesa PIN prompt on this phone.
+We'll send an M-Pesa PIN prompt to the phone ending 001.
 ```
 
-- The amount, period, end date, payee name and number, masked phone, refund line and fee are all in the approval hash (as D2 and fix M5 do for deposits). Changing any of them voids the tap.
-- "Until" is worked out on the sheet from the current end date (section 6): renewing early adds time to the end, it never wastes days.
-- Changing the number opens a field; the new number is checked for shape (`2547…` or `2541…`) and never stored in plain text (the existing phone store and `payerPhoneRef`).
+- The amount, product, the period's start and end, payee name and till, the phone reference (not only the masked number), refund line and fee are all in the approval hash. Changing any of them voids the tap.
+- The period is fixed **on the sheet**: it starts at the current `paid_until` if the account is `active`, `renewal_due` or `grace`, else at the moment the sheet is made. It is stored on the intent and granted exactly (section 6.2); it is never worked out again when the payment succeeds.
+- Changing the number opens a field; the new number is checked for shape (`2547…` or `2541…`) and stored only as a reference in the existing encrypted phone store (section 11).
 - The sheet uses the account's language setting; amounts in whole shillings.
 
-`PaySheet` in `services/payments/src/types.ts` is booking-shaped today (venue, date, party size). Plus needs a variant: product, period start and end, renews-by-itself flag (always false at first).
+### 5.1 The target, and one payment at a time
+
+- **Target:** `subscription:<user>:after:<current paid_until, or "none">`, the same for every Plus product (monthly, yearly, Plus Group). Every sheet opened from the same account state shares it, so D5's checks ("one open prompt", "don't pay again while unknown", "already paid") all apply across sheets, tabs and devices.
+- **One Plus intent per user.** While any Plus intent of the user is `prompt_sent` or `unknown`, no other Plus sheet can be prepared; Get Plus shows the open payment's state instead.
+- When a payment succeeds, `paid_until` moves, so the next sheet has a new target: that is a renewal, not a second payment for the same time.
+- A sheet made from an old state (the account changed after it was shown) no longer matches the account's current target and is refused at the tap: "This changed. Here is the new sheet."
+- The Plan pass has its own target, `planpass:<plan>`, since it buys a plan, not time.
+
+### 5.2 Types that need a Plus variant
+
+Today `services/payments` is booking-shaped beyond `PaySheet` [S]: `PrepareInput` and `PaymentIntent` require `booking` (and `prepare` refuses a party size of zero) and a `refundRule` that `validateVenueRule` checks against booking-time bands; `purposeText` and the STK description know only the old purposes. Build step 1 adds a Plus variant to each: `PaySheet`, `PrepareInput`, `PaymentIntent` (product, period start and end instead of `booking`; the Plus refund rule instead of a venue rule), `purposeText` and the STK description ("Plansy Plus"), and skips `validateVenueRule` for Plus.
 
 ## 6. States
 
@@ -81,43 +93,57 @@ You'll get an M-Pesa PIN prompt on this phone.
 
 | State | What the user sees | What the system does |
 | --- | --- | --- |
-| `created` | The pay sheet | Intent saved with the sheet hash; no prompt yet |
-| `timed_out` | Nothing new; the sheet, if reopened, is a new one | No tap within 10 minutes; the intent closes |
-| `prompt_sent` | "Check your phone for the M-Pesa prompt." (first 90 seconds) | Approval spent and intent claimed in one step; STK Push sent; status checks at 30, 60, 120 seconds, then every 5 minutes for 30 minutes |
-| `prompt_sent`, after 90 seconds | "We're checking with M-Pesa. Please don't pay again yet." | Checks continue; no new prompt for this period |
-| `succeeded` | "You're on Plus until 8 Jan 2027." Receipt in Settings | Only with the exact amount. Turns Plus on (6.2) in the same transaction. Receipt message in the app; M-Pesa sends its own SMS |
-| `failed` (cancelled, wrong PIN, not enough money, phone unreachable, timed out on M-Pesa) | The plain reason and **Try again** (a new sheet and tap) | Counts towards 3 failures in a Nairobi day |
-| `unknown` | "We couldn't confirm your payment yet. Don't pay again: if money left your M-Pesa, we'll sort it out within one working day." | Ops matches it against the till statement with `settleUnknownByOps`. Plus stays off until settled. If settled as paid, Plus turns on from the settle time and the user is told |
-| `refund_requested` | "Refund asked for. It goes back to your M-Pesa within 3 working days." | Plus ends at once (6.2). Reversal via Daraja (full amount only) |
+| `created` | The pay sheet | Intent saved with the sheet hash, target and period; no prompt yet |
+| `cancelled` | Back where they were; nothing taken | The user closed the sheet before tapping (`cancelBeforePrompt`) |
+| `timed_out` | If they come back, a new sheet | The approval itself expires 10 minutes after the sheet is shown; the intent is set `timed_out` at the nightly run (`expireUntapped`) |
+| `prompt_sent` | "We sent an M-Pesa prompt to the phone ending 001. Enter your PIN there." (first 90 seconds) | Approval spent and intent claimed in one step; STK Push sent; status checks at 30, 60, 120 seconds, then every 5 minutes for 30 minutes |
+| `prompt_sent`, after 90 seconds | "We're checking with M-Pesa. Please don't pay again yet." | Checks continue; no other Plus sheet can start |
+| `succeeded` | "You're on Plus until 8 Jan 2027." Receipt in Settings | Only with the exact amount. Grants exactly the stored period (6.2) in the same transaction. Receipt message in the app; M-Pesa sends its own SMS |
+| `failed` (cancelled on the phone, wrong PIN, not enough money, phone unreachable, timed out on M-Pesa) | The plain reason and **Try again** (a new sheet and tap) | Counts towards 3 failures in a Nairobi day |
+| `unknown` | "We couldn't confirm your payment yet. Don't pay again: if money left your M-Pesa, we'll sort it out within one working day." | Ops matches it against the till statement with `settleUnknownByOps`. Plus stays as it was (not turned on). If settled as paid, the stored period is granted and the user told |
+| `refund_requested` | "Refund asked for. It goes back to your M-Pesa within 3 working days." | Plus for that period ends at once (6.2). The refund path in section 9 |
 | `refunded` | "Refunded KSh 299 to your M-Pesa on 3 Jan." | Receipt updated |
+| refund failed (a refund row in `failed` or stuck past 72 hours) | "Your refund is taking longer than it should. Our team has it and will contact you." | Ops, as for deposits (D12's 24-hour and 72-hour checks) |
 
 ### 6.2 The Plus plan on the account (new: `plus_entitlements`)
 
-| State | Plus features? | How it starts | How it ends |
-| --- | --- | --- | --- |
-| `free` | No | Every account starts here | A paid period begins, or staff give a comp |
-| `active` | Yes | A `succeeded` Plus payment. New `paid_until` = the old `paid_until` plus the period if the account is `active`, `renewal_due` or `grace`; otherwise now plus the period | `paid_until` passes, or a refund |
-| `renewal_due` | Yes | 7 days before `paid_until` (a view of `active`, used for reminders) | Renewed (back to `active` with a later date), or `paid_until` passes |
-| `grace` | Yes | `paid_until` passes with no renewal | A renewal (back to `active`; the new period starts at the old `paid_until`, so grace days are not free time), or 3 days pass [N5] |
-| `lapsed` | No | Grace ends | A new purchase (back to `active` from now) |
-| `ended_by_refund` | No | A refund on the latest paid period | A new purchase |
-| `comp` | Yes | Staff give Plus free with a reason and end date (beta testers, an apology after an outage) | Its end date; staff only, audited |
-| `held` | Yes, until ops decides | A late M-Pesa result contradicts a final state (D8, fix M4), or a dispute is open | Ops clears it; no money moves by itself |
+| State | Plus features? | How it starts | How it ends | What the user sees |
+| --- | --- | --- | --- | --- |
+| `free` | No | Every account starts here | A paid period begins, or staff give a comp | Free limits |
+| `active` | Yes | A `succeeded` Plus payment: `paid_until` = the period end stored on the intent | `paid_until` passes, or a refund | "Plus until 8 Jan 2027" |
+| `renewal_due` | Yes | 7 days before `paid_until` (a view of `active`, for reminders) | Renewed, or `paid_until` passes | Reminder (section 8) |
+| `grace` | Yes | `paid_until` passes with no renewal | A renewal (the new period starts at the old `paid_until`, so grace days are not free time), or 3 days pass [N5]. **Grace never ends while a Plus intent of the account is `prompt_sent` or `unknown`** | Grace copy (section 8) |
+| `lapsed` | No | Grace ends | A new purchase | Lapse card (section 7) |
+| `ended_by_refund` | No | A refund on the latest paid period | A new purchase | "Plus ended on 3 Jan because you were refunded. You're on Free." |
+| `comp` | Yes | Staff give Plus free with a reason and an end date (beta testers, an apology after an outage); audited | Its end date | "Plus until 8 Jan 2027, from the Plansy team" |
+| `held` | As before it was held | Ops is looking at a payment on this account (section 6.3) | Ops decides, within 7 days [A] | Nothing changes for the user until ops decides; then the copy of the state it lands in |
 
 Rules:
-- **Only a `succeeded` payment with the exact amount, or staff, turns Plus on.** `unknown` never does; neither does the user's word, Tilly or the app.
+- **Only a `succeeded` payment with the exact amount, or staff, turns Plus on.** `unknown` never does; a late result never does; neither does the user's word, Tilly or the app.
+- **The period granted is the period approved.** It is read from the intent, never worked out again at success. Early renewal stacks because the sheet's period already starts at the old `paid_until`.
 - **One source of truth.** Every Plus check in the app and API reads one function, `planOf(user, at)`, which returns `free`, `plus` or `plus_group` from this table. B2's plan flag (task pb2b) is this function's answer.
 - `paid_until` is stored in UTC; every date shown is Nairobi time, day first ("8 Jan 2027").
 - A user who turns off reminders keeps Plus until `paid_until`. There is nothing to cancel because nothing renews by itself.
+
+### 6.3 `held`: when ops looks at a payment
+
+`held` never turns Plus on and never turns it off. It freezes the account in whatever state it was in, so nobody gains or loses Plus while a person checks.
+
+| Way in | What ops decides | Way out |
+| --- | --- | --- |
+| A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag |
+| A late result says "failed" for a payment we show as `succeeded` | Did the money arrive? | Arrived: clear the flag. Not arrived: end the period (`ended_by_refund`-like, copy: "We couldn't confirm your payment for Plus, so it's off. Nothing more will be taken.") |
+| Reconciliation check 1 finds Plus on with no covering payment (section 10) | Is there a payment or comp we missed? | Found: link it and clear. Not found after 7 days [A]: back to `free` with "There was a mix-up with your Plus. It's off now; nothing was taken." |
+| A dispute opened by the user | Was the user charged wrongly? | As above |
 
 ## 7. When Plus ends
 
 Going from Plus back to free never takes anything away that a plan needs:
 
-- Plans already made keep all their members, even past the free group size. New invites to those plans follow the free limit, but joining by an invite link already sent still works (B2: a limit never blocks joining).
+- Plans already made keep all their members. On a free plan the first 12 people (example) vote; anyone after that can still be invited, join, see the plan and say Going or Can't, and the plan decides as normal (B2 `plan-people-limit`).
 - Tilly's daily asks go back to the free number from the next Nairobi day.
 - Saved places, Takes, history and group memory are kept. Plus-only views show again when Plus is back.
-- The user sees one card: "Plus ended on 8 Jan. You're on Free. Nothing you made is lost." with **Get Plus again**.
+- The user sees one card: "Plus ended on 8 Jan. You're on Free. Nothing you made is lost." with **Get Plus again** (web).
 
 ## 8. Copy for each moment (plain, short; Swahili in the same file once written)
 
@@ -125,7 +151,9 @@ Going from Plus back to free never takes anything away that a plan needs:
 | --- | --- |
 | Payments closed | "Payment is not open yet. We'll tell you when Plus is ready." [Tell me when it opens] |
 | Sheet | As section 5 |
-| Waiting | "Check your phone for the M-Pesa prompt." |
+| Sheet out of date | "This changed. Here is the new sheet." |
+| Another payment open | "You have a Plus payment in progress. Please wait for it to finish." |
+| Waiting | "We sent an M-Pesa prompt to the phone ending 001. Enter your PIN there." |
 | Slow | "We're checking with M-Pesa. Please don't pay again yet." |
 | Paid | "You're on Plus until 8 Jan 2027. Thank you." |
 | Cancelled on phone | "You cancelled the payment. Nothing was taken." [Try again] |
@@ -134,96 +162,142 @@ Going from Plus back to free never takes anything away that a plan needs:
 | Phone unreachable | "We couldn't reach your phone. Check it's on and has signal." [Try again] |
 | Paused after 3 failures | "Payments are paused on your account for safety. Our team will contact you within one working day." |
 | Unknown | As 6.1 |
-| Reminder, 7 days | "Plus ends on 8 Jan. Renew for KSh 299 to keep it." [Renew] [Remind me later] |
-| Reminder, 1 day | "Plus ends tomorrow." [Renew] |
-| Grace | "Plus ended yesterday. You have it for 2 more days while you renew." |
+| Reminder, 7 days (web) | "Plus ends on 8 Jan. Renew for KSh 299 to keep it." [Renew] [Remind me later] |
+| Reminder, 1 day (web) | "Plus ends tomorrow." [Renew] |
+| Reminder (native apps, safe default) | "Your Plus ends on 8 Jan." (no button, no link) |
+| Grace | "Your paid time ended on 8 Jan. Plus stays on until 11 Jan so you can renew." |
+| Renewals paused (switch off after go-live) | "Renewing is paused for now. Your Plus stays on; we'll tell you when you can renew." |
 | Lapsed | As section 7 |
-| Settings | "Plus, monthly. Paid until 8 Jan 2027. Doesn't renew by itself." [Renew early] [Receipts] [Turn off reminders] [Ask for a refund] (only inside the refund window) |
+| Ended by refund | As 6.2 |
+| Comp | "Plus until 8 Jan 2027, from the Plansy team." |
+| Refund failed | As 6.1 |
+| Settings (web) | "Plus, monthly. Paid until 8 Jan 2027. Doesn't renew by itself." [Renew early] [Receipts] [Turn off reminders] [Ask for a refund] (only inside the refund window) |
 
 No copy says "subscription will auto-renew", "free trial" or "cancel anytime": none of them is true here.
 
 ## 9. Refunds and disputes
 
-- **Refund window [N4], default:** a full refund if asked within 7 days of a Plus payment, once per account per year. Outside that, no part refunds; Plus runs to `paid_until`.
-- A refund is always the **whole** payment, which fits Daraja's reversal (it returns the whole amount; README open question 2). No part refunds means no need for a part-refund API.
-- A refund ends Plus at once (`ended_by_refund`). If the refunded period was paid as an early renewal, `paid_until` steps back by that period instead.
-- A reversal needs the M-Pesa transaction ID, which D9 keeps only as a hash. This reuses the decision on the transaction reference vault (README open question 1) [N8]. Without the vault, ops refunds by hand from the till and records it (`recordPaidByHand`).
+- **Refund window [N4], default:** a full refund if asked within 7 days of a Plus payment, once per account per year. Outside that, no part refunds; Plus runs to `paid_until`. "Refund after use" is allowed inside the window: Plus is light to serve, and the once-a-year limit stops abuse [A].
+- A refund is always the **whole** payment and ends that period at once (`ended_by_refund`; if it was an early renewal, `paid_until` steps back by that period instead).
+- **This does not fit the existing `RefundService`** [S]: its situations, reasons and bands are booking-based, refunds start only from the organiser's tap or automatically, and `whoMustAct` is `partner | venue`. Plus needs its own small refund path: a `plus_window` situation raised by the payer's tap inside the window or by staff, `whoMustAct: plansy`, no bands.
+- **How the money goes back.** With the safe default for N8 (no transaction-ID vault), refunds are **by hand**: ops reverses the payment from the Plansy till's M-Pesa business portal and records it (`recordPaidByHand`). If Nilay keeps a vault for the refund window, the Daraja reversal call can do it (it returns the whole amount, which fits). Sending money back is itself a money action: only staff can do it, and it is audited.
 - Only the payer (inside the window) or staff can ask for a refund. Tilly can explain the rule and open the refund screen; it cannot ask for one.
 - A user who says "I paid but have no Plus" is shown the payment state; if it is `unknown`, it goes to ops with the payment's references, never to "pay again".
-- Money taken twice for the same period cannot happen through D5 (one open prompt per period). If ops ever finds a second payment with no matching period, it is refunded in full, not turned into extra time.
+- Two payments for the same time cannot happen through D5 and section 5.1. If ops ever finds a second payment with no matching period, it is refunded in full, not turned into extra time.
 
 ## 10. Reconciliation (adds to D12)
 
 Every night, besides D12's checks:
 
-1. Every `active`, `renewal_due` or `grace` account has a `succeeded` Plus payment (or a `comp`) covering it. If not: ops, and the account is `held` (features stay on; nobody loses what they paid for by our mistake).
+1. Every account where `planOf` says Plus has a `succeeded` Plus payment whose granted period covers now, or a `comp` covering now. If not: `held` (section 6.3) and ops.
 2. Every `succeeded` Plus payment has its period on an account. If not: ops; the period is added once confirmed.
-3. Money on Plansy's till with no intent (needs the till statement; open minor 4 in the README): listed for ops by hand until a statement feed exists.
+3. Money on Plansy's till with no intent (needs the till statement; README open minor 4): listed for ops by hand until a statement feed exists.
 
 ## 11. What is stored
 
 | Data | Where | Kept |
 | --- | --- | --- |
-| Payment intent: amount, product, period, payee, state, provider references, keyed hash of receipt code | `payment_intents` (existing shape, purpose `plus_subscription`, target kind `subscription`) | 7 years [A] (DPIA 6) |
-| Approval: sheet hash, time, user | `user_approvals` (existing) | 7 years [A] |
-| Plan on the account: state, `paid_until`, source payment, comp reason | `plus_entitlements` (new) | While the account exists |
-| Phone | Existing encrypted phone store, by reference | As today |
-| Transaction ID for reversals | Vault, only if [N8] keeps it | 30 days [A] |
+| Payment intent: amount, product, period start and end, target, payee, state, provider references, keyed hash of receipt code | `payment_intents` (existing shape, purpose `plus_subscription`, target kind `subscription`) | 7 years [A] (DPIA 6) |
+| Approval: sheet hash (with the phone reference), time, user | `user_approvals` (existing) | 7 years [A] |
+| Plan on the account: state, `paid_until`, source payment, comp reason, held reason | `plus_entitlements` (new) | While the account exists |
+| The account's own phone | Existing encrypted phone store, by reference | As today |
+| Another number typed on the sheet (it may be a non-user's) | Encrypted phone store, by reference, tied to that one payment | Deleted 30 days after the payment is final [A], unless the user saves it as their own |
+| Transaction ID for reversals | Vault, only if N8 keeps it | The refund window, 7 days (matches N8's recommendation) |
 
-The DPIA (`docs/legal/dpia/06-payments.md`) gets one new row for Plus payments before go-live. No card data at any point: M-Pesa only.
+The DPIA (`docs/legal/dpia/06-payments.md`) gets new rows before go-live: Plus payments to Plansy's own till, `plus_entitlements`, and the other-number case (whose number, why, how long). No card data at any point: M-Pesa only.
 
-## 12. Before any money is taken (Nilay and outside checks)
+## 12. Store rules (decides N2)
+
+What the review found, read 8 Dec 2026 from extracts [A: confirm against the live pages before N2]:
+
+- **Apple.** Guideline 3.1.1: features or subscriptions unlocked inside an iOS app must use in-app purchase. 3.1.1(a): no buttons, links or other calls to action that lead to another way to pay, in every storefront except the US. 3.1.3(b), Multiplatform Services: an app may unlock what was bought on the web *if those items are also offered as in-app purchases in the app*. 3.1.3(a), reader apps, covers magazines, books, music and video, not Plansy.
+- **Google Play.** The Payments policy requires Play Billing for digital subscriptions bought in the app and forbids leading users to another way to pay. A consumption-only app (it uses what was bought elsewhere and sells nothing) is allowed. Kenya is not on the user-choice or alternative-billing country lists.
+
+So the options for N2 are:
+
+| Option | Web | Android | iOS | Cost and price effect |
+| --- | --- | --- | --- | --- |
+| (a) Web by M-Pesa, Android consumption-only, iOS in-app purchase as well | Sells by M-Pesa | Unlocks web Plus; sells nothing; no link or button to buy | Unlocks web Plus and also sells it by in-app purchase (3.1.3(b)) | Apple takes 15% [A] on iOS sales; iOS price set to match or a little higher; card or Apple balance only on iOS |
+| (b) Web only | Sells by M-Pesa | Consumption-only | Does **not** unlock Plus (no in-app purchase) | No store fee; iOS users get free limits even if they paid on the web, unless they use the web app |
+| (c) In-app billing in both apps, plus the web | Sells by M-Pesa | Play Billing | In-app purchase | 15% [A] on both stores; most Kenyan users pay by M-Pesa, which store billing reaches only through carrier billing where offered [A] |
+
+Every entry point in section 4 is marked web or app. Under every option the native apps never show a link or button that leads to the web purchase.
+
+## 13. Before any money is taken (Nilay and outside checks)
 
 Nothing in this list is done by an agent. Each item needs Nilay or a professional.
 
-1. Nilay's yes, written in `DECISIONS.md`, naming the products and prices.
-2. A Plansy paybill or till in Jenga Labs' name (decision 2 says Jenga Labs owns the M-Pesa accounts) and Daraja production access for it. Nilay applies; agents never sign up.
+1. Nilay's yes, written in `DECISIONS.md`, naming the products and prices, and N2.
+2. A Plansy paybill or till in Jenga Labs' name (decision 2 says Jenga Labs owns the M-Pesa accounts) and Daraja production access for it. Nilay applies; agents never sign up. Its shortcode goes into `tonightlyShortcodes` before the credentials are added.
 3. The lawyer's view: selling Plansy's own subscription to its own till is not holding customer money, so no payment service provider licence should be needed [A]; terms of sale and the refund rule in plain words; consumer protection rules for distance sales.
 4. The accountant's view: VAT on digital services and whether eTIMS invoices are needed for each payment [A].
-5. The store rules (section 14) checked for the web and both apps.
-6. A recorded sandbox run of every state in section 6 (needs Nilay's Daraja sandbox login), saved in `tests/`.
-7. The DPIA row and the privacy notice updated.
-8. The code change that lets `PaymentService` use the live provider, reviewed until clean, then `payments.plus.open` turned on for staff accounts first, then everyone.
+5. The store rules in section 12 confirmed against the live pages.
+6. A recorded sandbox run of every state in section 6 and every edge in section 16 (needs Nilay's Daraja sandbox login), saved in `tests/`.
+7. The DPIA rows and the privacy notice updated.
+8. A Fable review of this document passed (rule 4: payments are Fable work).
+9. The code change that lets `PaymentService` use the live provider, reviewed until clean, then `payments.plus.open` turned on for staff accounts first, then everyone.
 
-## 13. Decisions for Nilay
+## 14. Decisions for Nilay
 
 Each has a safe default that holds until he answers.
 
 | # | Decision | Options | Recommendation | Safe default until he answers |
 | --- | --- | --- | --- | --- |
-| N1 | Open payments for Plus | Not yet; open after section 12 | Not yet: finish B2 limits, then decide with real usage | Closed ("Payment is not open yet") |
-| N2 | Where Plus is sold | (a) Web only by M-Pesa; (b) web plus App Store and Play billing in the apps; (c) apps only | (a) at first: stores take 15–30% and card-only billing suits few Kenyan users [A] | No price or buy button inside the native apps; they show the limits and the plan a user already has |
-| N3 | How renewals work | (a) A tap and PIN each period; (b) M-Pesa standing order (Ratiba) the user sets up in M-Pesa [A: check Daraja offers it to us] | (a): it keeps D3 simple and needs no new partner work; revisit (b) after 3 months of payments | (a) |
-| N4 | Refund window | 7 days full; 48 hours full; none | 7 days, once a year: it builds trust at KES 299 and costs little | 7 days |
+| N1 | Open payments for Plus | Not yet; open after section 13 | Not yet: finish B2 limits, then decide with real usage | Closed ("Payment is not open yet") |
+| N2 | Where Plus is sold | (a), (b) or (c) in section 12 | (a): M-Pesa on the web for most users, Android stays fee-free, iOS stays within 3.1.3(b) | No price, buy button, link or call to action in either native app |
+| N3 | How renewals work | (a) A tap and PIN each period; (b) an M-Pesa standing order (Ratiba) the user sets up in M-Pesa [A: check Daraja offers it to us]. (b) takes money with no fresh tap, so it needs Nilay to change D3 for Plus, with a reminder before each charge in place of the tap | (a): it keeps D3; revisit (b) only after 3 months of payments | (a) |
+| N4 | Refund window | 7 days full; 48 hours full; none | 7 days, once a year | 7 days |
 | N5 | Grace after `paid_until` | 0, 3 or 7 days | 3 days | 3 days |
 | N6 | Prices and limits | From pbb1's B2 decision row | pbb1's recommendation | Shown as "example" everywhere |
 | N7 | Paybill or Buy Goods till | Paybill (carries an account reference per payment); till (simpler, no reference) | Paybill: the account reference matches a payment to its user on the statement | Paybill in the design |
-| N8 | Keep transaction IDs for reversals | Vault 30 days; vault for the refund window only (7 days); no vault, refunds by hand | Vault for the refund window only | Refunds by hand |
+| N8 | Keep transaction IDs for reversals | Vault for the refund window (7 days); no vault, refunds by hand | Vault for the refund window only | No vault: refunds by hand |
 | N9 | Plus Group and Plan pass | With Plus; later | Later: launch one product first | Plus only |
 | N10 | Gifts (pay for someone else) | Yes; no | No for now: it adds a second person to every state | No |
 
-## 14. Store rules (to check before N2) [A]
-
-- **Apple:** digital subscriptions used inside an iOS app are normally sold with Apple's in-app purchase, and apps may not steer users to other ways to pay outside some markets. Kenya is not known to have an exception [A].
-- **Google Play:** digital subscriptions in an Android app normally use Play Billing; other billing is allowed only in listed markets [A].
-- So the default (N2) is: buying happens on the Plansy website; the apps show the plan the account already has, and its limits, with no price, buy button or link to buy. This is checked against the current rules of both stores before the apps ship with any Plus wording.
-
 ## 15. Reuse of `services/payments`, and the build after Nilay's yes
 
-What already exists and is kept: the approval gate (D3), STK Push, callbacks, status checks and result codes (D5 to D8), the audit log, reconciliation (D12), the reversal call and the mock provider.
+What already exists and is kept: the approval gate (D3), STK Push, callbacks, status checks and result codes (D5 to D8), the audit log, reconciliation (D12), `settleUnknownByOps`, `recordPaidByHand`, the reversal call and the mock provider.
 
-Build steps, in order, each tested and reviewed until clean (none starts before N1):
+**Gate: a Fable review of this document passes before build step 1.** Then, in order, each tested and reviewed until clean (none starts before N1):
 
-1. **Purpose and sheet.** Add `plus_subscription` to `Purpose`, allowed only to `tonightly_own_till` (like `venue_subscription`); add the Plus sheet variant; tests that a Plus intent to a venue till, and a deposit to Plansy's till, are both refused.
-2. **`plus_entitlements` and `planOf`.** Migration, the state table in 6.2, and one function every Plus check reads. Tests at each edge: exactly `paid_until`, end of grace, early renewal stacking, refund stepping back.
-3. **Turn on in the same transaction as `succeeded`.** A test that `unknown`, a wrong amount and a late contradicting result never turn Plus on.
-4. **Reminders.** Jobs at 7 days and 1 day before `paid_until`; they open the sheet and never send a prompt (extend the "every public method" test in `no-payment-without-approval.test.ts` to the reminder job).
-5. **Refunds and reconciliation.** The window rule, whole-payment reversal or by-hand record, and the checks in section 10.
-6. **Screens.** Settings "Plansy Plus", the sheet and every state in section 8, light and dark, web first.
-7. **Recorded sandbox run** of every state (needs Nilay's sandbox login), then section 12.
+1. **Purpose, sheet and types.** `plus_subscription` allowed only to `tonightly_own_till`; the Plus variants in section 5.2; the Plus paybill in `tonightlyShortcodes`. Tests: a Plus intent to a venue till is refused; a deposit to Plansy's till, typed or by shortcode, is refused.
+2. **Target, one-at-a-time and the period on the intent.** Section 5.1. Tests: two sheets from one state share a target; a second sheet is refused while one is `prompt_sent` or `unknown`; an out-of-date sheet is refused at the tap; the granted period equals the approved one.
+3. **`plus_entitlements` and `planOf`.** The tables in 6.2 and 6.3. Tests at each edge: exactly `paid_until`, end of grace, grace held open by an open payment, early renewal stacking, refund stepping back, `held` never turning Plus on.
+4. **Turn on in the same transaction as `succeeded`.** Tests: `unknown`, a wrong amount, a forged callback and a late contradicting result never turn Plus on.
+5. **The switch.** "The switch" below (fails closed). Tests: missing or unreadable means closed; `prepare` and `startPayment` both refuse while closed; in production a sandbox result never grants Plus.
+6. **Reminders.** Jobs at 7 days and 1 day before `paid_until`; they open the sheet and never send a prompt (extend the "every public method" test in `no-payment-without-approval.test.ts` to the reminder job).
+7. **Refunds and reconciliation.** Section 9's own path and section 10's checks.
+8. **Screens.** Settings, the sheet and every state in section 8, light and dark, web first; native apps per N2.
+9. **Recorded sandbox run** of every state and edge, then section 13.
 
-## 16. Known limits of this design
+### The switch, `payments.plus.open`
 
-- Daraja behaviour, store rules, VAT and licensing points are marked [A]; none was checked against a live source in this pass.
-- Prices and limits wait on pbb1's decision row; the B2 screens (task pdub) were not drawn yet when this was written, so section 4 names their entry points by role, not screen id.
-- Plan 19 names Fable for this row (repo rule 4: payments are Fable work). This pass was written with Opus; a Fable review before any build is recommended.
+- Read on the server, in `prepare` and in `startPayment`, not only in the app. Missing, unreadable or any value but `true` means closed.
+- In production, a result from the sandbox provider never grants Plus.
+- Turned off after go-live: no new sheets; payments already `prompt_sent` finish normally; accounts on Plus do not lapse while it is off (grace is paused and `paid_until` is extended day for day [A]); reminders say "Renewing is paused for now".
+
+## 16. Money-path edges
+
+| Edge | State it lands in | What the user sees | Outcome |
+| --- | --- | --- | --- |
+| Double tap on Pay | One `prompt_sent`; the second tap finds the approval spent | One "We sent an M-Pesa prompt…" | One prompt, one charge |
+| Two sheets (two tabs, web and phone) | Same target (5.1); the second is refused while the first is open | "You have a Plus payment in progress." | One charge |
+| No tap within 10 minutes | Approval expired; `timed_out` at the nightly run | A new sheet if they come back | Nothing taken |
+| `unknown` | `unknown`; account unchanged; grace held open | "Don't pay again…" | Ops settles: granted the stored period, or nothing |
+| Late result after final | Final state unchanged; `held` | Nothing changes | Section 6.3 |
+| Repeated callback | Ignored (D8) | Nothing new | Nothing changes |
+| Forged or wrong-amount result | Refused at the callback check, or `unknown` with ops (fix M2) | "We couldn't confirm…" | Plus not turned on |
+| Paid but Plus not on | Reconciliation check 2 | "You're on Plus" once fixed; support reply meanwhile | Period added once confirmed |
+| Plus on but not paid | Reconciliation check 1, `held` | Nothing until ops decides | Section 6.3 |
+| Early renewal | New period starts at the old `paid_until` | "You're on Plus until 8 Feb 2027." | Days stack; none lost |
+| Lapse during a payment | Grace held open while `prompt_sent` or `unknown` | Plus stays on | Paid: the approved period granted; failed: lapses then |
+| Refund after use, inside the window | `refund_requested`, then `refunded`; `ended_by_refund` | Refund copy (6.1, 6.2) | Whole amount back, once a year |
+| A charge without a tap | Cannot happen: only `startPayment` sends a prompt, and only with a fresh approval (proved by `no-payment-without-approval.test.ts`) | — | — |
+| The switch fails (missing or unreadable) | Closed | "Payment is not open yet" | No sheets, no prompts |
+| Till mix-up (a deposit to Plansy's till, or Plus to a venue till) | Refused at prepare | An error to the caller, never a sheet | No prompt |
+
+## 17. Known limits of this design
+
+- Daraja behaviour, VAT and licensing points are marked [A]. The store facts in section 12 come from the review's reading on 8 Dec 2026 and must be checked against the live pages.
+- Prices and limits wait on pbb1's decision row.
+- Plan 19 names Fable for this row (repo rule 4). Versions 1 and 2 were written with Opus; the Fable review in section 13 item 8 gates the build.

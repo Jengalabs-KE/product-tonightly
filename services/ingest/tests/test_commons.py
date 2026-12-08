@@ -348,6 +348,63 @@ def test_files_that_show_people_are_not_matched(title, cats, restrictions):
     assert shows_people(f) and file_skip(f, LOUNGE, []) == "people"
 
 
+@pytest.mark.parametrize("word", ["guests", "guest", "diners", "diner", "patrons", "patron", "customers",
+                                  "customer", "visitors", "visitor", "tourists", "tourist", "revellers",
+                                  "reveller"])
+def test_each_added_people_word_skips_a_title_and_a_category(word):
+    f = parse_page(page(1, f"File:Sample Rooftop Lounge {word}.jpg"))
+    assert file_skip(f, LOUNGE, []) == "people"
+    f = parse_page(page(1, "File:Sample Rooftop Lounge.jpg", categories=[f"{word.title()} in Nairobi"]))
+    assert file_skip(f, LOUNGE, []) == "people"
+
+
+def test_guests_at_carnivore_is_skipped():
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore", 36.8, -1.27, "restaurant")
+    f = parse_page(page(1, "File:Guests at Carnivore.jpg"))
+    assert file_skip(f, carnivore, []) == "people"
+
+
+@pytest.mark.parametrize("title", [
+    "File:Sample Rooftop Lounge Nairobi by Jane Wanjiru.jpg",
+    "File:John Kamau at Sample Rooftop Lounge.jpg",
+    "File:Sample Rooftop Lounge, photo by someone.jpg",
+    "File:Sample Rooftop Lounge photographer view.jpg",
+    "File:Sample Rooftop Lounge © 2024.jpg",
+    "File:Sample Rooftop Lounge (c) 2024.jpg",
+    "File:Jane Wanjiru in Sample Rooftop Lounge.jpg",
+])
+def test_a_title_carrying_a_person_name_is_skipped_and_counted(title):
+    f = parse_page(page(1, title))
+    assert file_skip(f, LOUNGE, []) == "person_name"
+    diff = Diff()
+    plan_place(diff, LOUNGE, [f], 0, set(), [])
+    assert diff.adds == [] and diff.counts["skipped:person_name"] == 1
+
+
+def test_the_made_up_name_titles_from_the_review_are_skipped():
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore Restaurant", 36.8, -1.27, "restaurant")
+    for title in ("File:Carnivore restaurant Nairobi by Jane Wanjiru.jpg",
+                  "File:John Kamau at Carnivore restaurant.jpg"):
+        assert file_skip(parse_page(page(1, title)), carnivore, []) == "person_name"
+
+
+@pytest.mark.parametrize("title", ["File:Sample Rooftop Lounge terrace.jpg",
+                                   "File:Sample Rooftop Lounge Nairobi at night.jpg",
+                                   "File:Sample Rooftop Lounge in Westlands.jpg"])
+def test_a_title_naming_only_the_place_still_matches(title):
+    assert file_skip(parse_page(page(1, title)), LOUNGE, []) is None
+
+
+def test_a_held_file_whose_title_now_names_a_person_is_removed_on_refresh():
+    src, ph = held_lounge()
+    held, _ = link_held(src, ph)
+    diff = Diff()
+    f = parse_page(page(10, "File:Sample Rooftop Lounge by Jane Wanjiru.jpg"))
+    plan_refresh(diff, held, {"10": f}, {LOUNGE.id: LOUNGE}, NAIROBI, [])
+    assert [(h.pageid, w) for h, w in diff.removes] == [("10", "person_name")]
+    assert diff.updates == []
+
+
 @pytest.mark.parametrize("title,cats,mime", [
     ("File:Sample Rooftop Lounge location map.png", (), "image/png"),
     ("File:Sample Rooftop Lounge logo.png", (), "image/png"),
@@ -533,6 +590,70 @@ def test_a_taken_down_file_is_recorded_and_never_added_again():
 
 def test_takedown_rejects_a_bad_request_id():
     assert commons.takedown(TakedownStore(), file_page_url("File:A.jpg"), "nope").exit_code == 2
+
+
+class PlaceTakedownStore(FakeStore):
+    """No network and no source switch is read: takedown_place is the only call made."""
+
+    def takedown_place(self, place_id, request):
+        self.calls.append("takedown_place")
+        self.taken_place = (place_id, request)
+        self._optouts.append((place_id, "venue"))
+        self.photos = [p for p in self.photos if p[1] != place_id]
+        self.sources = [s for s in self.sources if s[1] != place_id]
+        return {"photos_removed": 1, "provenance_removed": 1}
+
+
+def test_a_venue_takedown_acts_at_once_with_the_source_paused_and_no_network():
+    src, ph = held_lounge()
+    store = PlaceTakedownStore(paused=True, sources=src, photos=ph)
+    rep = commons.takedown_place(store, LOUNGE.id.upper(), "2b8f3c1e-0000-4000-8000-000000000009")
+    assert rep.state == "taken_down" and rep.exit_code == 0
+    assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
+    assert store.calls == ["takedown_place"]  # no source() or apply(): not blocked by the switch
+    assert store.taken_place == (LOUNGE.id, "2b8f3c1e-0000-4000-8000-000000000009")
+    assert (LOUNGE.id, "venue") in store._optouts and store.photos == [] and store.sources == []
+
+
+@pytest.mark.parametrize("place,request_id", [("not-a-uuid", None), ("", None), (LOUNGE.id, "nope")])
+def test_a_venue_takedown_rejects_a_bad_id_before_touching_the_database(place, request_id):
+    store = PlaceTakedownStore()
+    assert commons.takedown_place(store, place, request_id).exit_code == 2
+    assert store.calls == []
+
+
+def test_the_venue_takedown_command_needs_no_contact_and_no_network(capsys):
+    store = PlaceTakedownStore(paused=True)
+
+    class Conn:
+        def close(self):
+            pass
+
+    import tonightly_ingest.commons_load as load
+
+    original = load.PgStore
+    load.PgStore = lambda conn: store
+    try:
+        code = commons.main(["takedown", "--place", LOUNGE.id], connect=lambda: Conn(), transport=FailingTransport(),
+                            env={})
+    finally:
+        load.PgStore = original
+    assert code == 0 and store.taken_place == (LOUNGE.id, None)
+    assert "removed" in capsys.readouterr().out
+
+
+def test_takedown_needs_a_url_or_a_place_and_not_both():
+    for argv in (["takedown"], ["takedown", "--url", "x", "--place", LOUNGE.id]):
+        with pytest.raises(SystemExit):
+            commons.main(argv, connect=lambda: None, env={})
+
+
+def test_the_venue_takedown_sql_touches_only_this_place_and_this_source():
+    from tonightly_ingest import commons_load as load
+
+    assert "source_id = %(src)s AND place_id" in load.TAKEDOWN_PLACE_PHOTOS
+    assert "source = %(key)s AND place_id" in load.TAKEDOWN_PLACE_SOURCES
+    assert "'venue'" in load.ADD_VENUE_OPTOUT
 
 
 def test_dry_run_writes_nothing():

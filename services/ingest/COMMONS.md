@@ -41,6 +41,7 @@ commercial reuse with credit.
 ```
 python -m tonightly_ingest.commons run --area nairobi [--limit N] [--dry-run]
 python -m tonightly_ingest.commons takedown --url <file page URL> [--request <takedown request id>]
+python -m tonightly_ingest.commons takedown --place <place id> [--request <takedown request id>]
 python -m tonightly_ingest.commons status
 ```
 
@@ -73,9 +74,13 @@ cap is reached, what was fetched is written and the rest waits for the next run.
   name score). Nearness alone is never enough. A place named by one short word ("Sky Bar") needs its
   whole name in the text.
 - Skipped: files whose title or categories show people (portraits, crowds, performers, weddings and the
-  like, honorifics such as "Mr" or "Dr", and Commons' personality-rights warning), files that are not
+  like, honorifics such as "Mr" or "Dr", guests, diners, patrons, customers, visitors, tourists, revellers, and Commons' personality-rights warning), files that are not
   photos (maps, logos, diagrams, drawings, SVG), images under 960 x 480 px. **The people filter reads
   words only and can miss.**
+- Skipped, counted as `skipped:person_name`: titles that credit a person ("by <Name>", "photo by",
+  "photographer", "©", "(c)") or carry "<Name> <Name>" before "at" or "in" outside the place's own
+  name. The same rule runs when the job re-checks a file it already shows, so a renamed file is removed.
+  It errs on the side of skipping.
 - At most 3 files a place, nearest first. A file belongs to one place only.
 - Licences: only CC0, public domain, CC BY 4.0 and CC BY-SA 4.0. Every other licence is skipped and
   counted (`skipped_licence:<name>` in the run's counts), so Nilay can decide whether author names may
@@ -106,7 +111,13 @@ update public.sources set paused = false where key = 'wikimedia_commons';
 ```
 
 Before that, three things are his: the robots.txt question above, the contact detail (D11), and
-whether to hotlink thumbnails ("possible, but not recommended"). Pausing it again hides every Commons
+whether to hotlink thumbnails ("possible, but not recommended"). **Switching it on publishes photos nobody has looked at.** The people filter reads words in titles and
+categories. It cannot see people in a picture, and most interior shots of bars and clubs carry no such
+word, so some photos will show identifiable customers. Holding every photo back until a person has
+checked it needs a review flag on `place_photos` (a migration). That is Nilay's or ps204's call and is
+not built. Until then, pause the source to hide everything at once.
+
+Pausing it again hides every Commons
 photo at once (`place_photos` is readable only while its source is on) and refuses new rows.
 
 ## What the screens must show
@@ -131,8 +142,11 @@ For every Commons photo, next to the image:
    It removes that photo and its provenance row and records the file page URL in `source_optouts`
    (scope `url`, through `private.admin_add_optout`), so no later run adds it again. It works while the
    source is paused and needs no network.
-3. A venue that wants no photos: add a venue opt-out (scope `venue`, the place id or name). The next run
-   removes that place's Commons photos and never searches it again.
+3. A venue that wants no photos: run
+   `python -m tonightly_ingest.commons takedown --place <place id> --request <id>`. In one transaction,
+   with no network, it deletes that place's Commons photo and provenance rows and adds the venue opt-out
+   (scope `venue`, the place id), so no later run searches it. It works while the source is paused and
+   with no contact set, and never touches another source's photos.
 4. The whole source: pause it, then purge (founder only):
 
 ```sql

@@ -92,6 +92,14 @@ WHERE source_id = %(src)s AND lower(outside_url) = ANY(%(urls)s)
 RETURNING id::text
 """
 ADD_OPTOUT = "SELECT private.admin_add_optout(%s, 'url', %s::uuid)"
+# Venue takedown: only this place's rows of this source (other sources' photos are never touched).
+TAKEDOWN_PLACE_PHOTOS = """
+DELETE FROM public.place_photos WHERE source_id = %(src)s AND place_id = %(place)s::uuid RETURNING id::text
+"""
+TAKEDOWN_PLACE_SOURCES = """
+DELETE FROM public.place_sources WHERE source = %(key)s AND place_id = %(place)s::uuid RETURNING place_id::text
+"""
+ADD_VENUE_OPTOUT = "SELECT private.admin_add_optout(%s, 'venue', %s::uuid)"
 
 
 def _release() -> str:
@@ -189,6 +197,27 @@ class PgStore:
                     cur.execute(TAKEDOWN_PHOTOS, {"src": row[0], "urls": [u.lower() for u in urls]})
                     photos = len(cur.fetchall())
                 cur.execute(ADD_OPTOUT, (file_page, request))
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+        return {"photos_removed": photos, "provenance_removed": sources}
+
+    def takedown_place(self, place_id: str, request: str | None) -> dict[str, int]:
+        """A venue asks for its photos to go: in ONE transaction delete that place's Commons photo and
+        provenance rows and add the venue opt-out. No network. Works whether the source is on or off
+        and never touches another source's rows."""
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute(GET_SOURCE, (SOURCE_KEY,))
+                row = cur.fetchone()
+                photos = 0
+                if row is not None:
+                    cur.execute(TAKEDOWN_PLACE_PHOTOS, {"src": row[0], "place": place_id})
+                    photos = len(cur.fetchall())
+                cur.execute(TAKEDOWN_PLACE_SOURCES, {"key": SOURCE_KEY, "place": place_id})
+                sources = len(cur.fetchall())
+                cur.execute(ADD_VENUE_OPTOUT, (place_id, request))
             self.conn.commit()
         except BaseException:
             self.conn.rollback()

@@ -246,7 +246,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
 
         <section className="panel" aria-label="Fields">
           <h3>What we read</h3>
-          <table className="admin-fields" data-testid="fields">
+          <table className="fields" data-testid="fields">
             <tbody>
               {fields.map((k) => {
                 const hasEvidence = k in item.evidence.fields;

@@ -34,6 +34,8 @@ check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.ya
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
+absent ps14 "demo collections are never part of a deploy" "$HERE/deploy.sh" 'seed-demo-collections'
+check ps14 "demo collections are a dry run unless asked" "$HERE/seed-demo-collections.sh" 'DRY RUN IS THE DEFAULT.'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then

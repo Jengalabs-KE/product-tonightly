@@ -71,3 +71,34 @@ the wrong one.
 | 8.4 | Minor | Square up, organiser | "Share the split" is a live button, then says "Turn on 'Post this number in the plan chat' so the crew can pay you" only after the tap. | Turn the switch on by default when a number is typed, or keep the button off with the reason shown. | — |
 | 8.5 | Minor | Square up, organiser | The organiser's own share shows as "You (paid the bill) KSh 3,520", which reads as money owed. The friend's page also opens with an empty form before the organiser shares. | Show "Your share" for the payer and "You're owed KSh 3,520" as the headline; friends see "Waiting for Amani to share the bill" until then. | — |
 | 8.6 | Low | Square up | Would friends use it? Likely, for M-Pesa: copy number, copy amount, "I've paid" is the right shape. Missing: a photo of the bill, and splitting by item from a photo. "By item" exists but needs typing every item. | Bill photo and item pick, as planned. | T40 |
+
+## Area 9: Takes (reviews)
+
+**Walked on screen on the web, light and dark: the place page, its Takes tab, "Write a take", "Did you go?" and the
+friends' feed (Seen).** Writing a Take is not possible on the web, and the phone app is not on staging, so the
+composer was **only read in code** (`apps/mobile/src/features/takes/Composer.tsx`). No Takes exist on staging, so
+reading a Take was not possible either.
+
+| # | Severity | Screen | What a user sees | What to change | Related |
+| --- | --- | --- | --- | --- | --- |
+| 9.1 | Blocker | Place page, "Write a take" | Signed in, tapping "Write a take" opens "Get the app": "Takes (short reviews) are written in the app". The app is not available to anyone, so no one can post a Take. "Did you go?" after a plan also ends in "Write a Take in the app". | A Take composer on the web (stars, tags, a few words, photos), at least for people who went on a Plansy plan. | New (TR5); F22 |
+| 9.2 | Blocker | Seen (friends' feed), `/seen` | The page shows the raw error "No such endpoint." with "Try again". The feed's API (`GET /me/seen`) is written but never added to the server's route table (`mountSeen` is not called in `apps/api/src/app.ts`; same on `main`). Friends' Takes and visits cannot be read anywhere. | Wire the Seen routes into the API; never show a raw error text. | New (TR6) |
+| 9.3 | Major | Place page, Ratings by source | "Friends: See friends' ratings in the app", and a "Tonightly" row with "No takes yet". On the web, friends' Takes are never shown. | Show friends' Takes on the place page on the web, and label our own row "Plansy". | F1; TR6 |
+| 9.4 | Major | Takes overall | Judged against the Takes redesign in F22 (quick to post, photos, trending Takes, social feel): nothing social or trending shows on the web today. No Takes row on Today or Explore, no reactions, no "trending Takes". | Part of the Takes redesign: a Takes row on Today, trending Takes, photo-first cards, reactions. | F22, T31 |
+| 9.5 | Minor | Phone composer (read in code) | The phone composer has half-step stars, tags, four details, a few words, photos and a voice note tidied by Tilly. It says "Reviewing takes 20 seconds; the rest is optional". On paper that is quick enough to do while leaving a bar, but the four details and the tags sheet add taps. Not checked on a screen. | When the redesign lands, time it on a phone: stars plus one tag plus "Post" in under 10 seconds. | F22 |
+| 9.6 | Low | Place page | "Book with the venue directly; Tonightly never charges you." | "Plansy". | F1 |
+
+## Area 11: Me and settings
+
+**Walked on screen, light and dark**, signed in and signed out: Me (`/me`) and Privacy and your data
+(`/me/privacy`). A consent switch (Location) was turned on and stayed on after a reload.
+
+| # | Severity | Screen | What a user sees | What to change | Related |
+| --- | --- | --- | --- | --- | --- |
+| 11.1 | Major | Me | Me is only a settings form: first name, handle, an 18+ switch, the Look switch and devices. Nothing about the person's going out: no plans history, no saved places ("Want to go"), no Takes they wrote, no places they have been, no friends. It feels like an account page, not a profile. "Member" under the name says nothing. | A profile first: photo, counts (plans, places, Takes), saved places, past nights, friends; settings below or behind a gear. | New (TR7); F7 spirit |
+| 11.2 | Major | Me, signed out | Without an account Me is only "Sign in to see your profile". Even the light or dark switch needs an account. | Without an account: Look, low data and saves on the phone, plus "Make an account to keep these". | F4 |
+| 11.3 | Major | Me and Privacy | No low-data switch anywhere on the web. The phone app has one (`useLowData`), the web has none (checked on `main`). The checklist asks for it. | Add "Low data" to Me on the web: no big images, fewer map tiles. | T15, T50 |
+| 11.4 | Minor | Privacy and your data | "Tonightly" shows four times: "Saying no never stops you using Tonightly", "Only while you use Tonightly", "News from Tonightly" (also the switch's name). | "Plansy". | F1 |
+| 11.5 | Minor | Privacy and your data | "Who sees what" offers Friends for places, Takes and plans, but the web has no way to add friends (Seen is broken, 9.2), so "Friends" means nothing yet. "Find friends" lives only on the broken Seen page. | Put friends in Me (find, invite, list) once Seen works. | TR6, F16 |
+| 11.6 | Minor | Me and Privacy | Both pages use the older fonts and cards (as in 7.4), unlike the plan pages. Light mode is clean; dark mode is readable. The off switches are dark grey in light mode and read as heavy. | Same kit as the plan pages. | F5 |
+| 11.7 | Low | Me | A light and dark switch (Device, Light, Dark) already exists and works; F5's tracker row says "Not started". | Mark that part of F5 as begun; the clean-up pass remains. | F5 |

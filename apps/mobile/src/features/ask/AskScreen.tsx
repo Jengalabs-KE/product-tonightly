@@ -70,6 +70,8 @@ export function AskScreen() {
   const [aiBusy, setAiBusy] = useState(false);
   /** The question waiting for the C-AI answer. */
   const [pendingAsk, setPendingAsk] = useState<{ input: { text?: string; voice?: VoiceNote }; opts: { followUp?: boolean } } | null>(null);
+  const pendingRef = useRef<typeof pendingAsk>(null);
+  const runAskRef = useRef<((input: { text?: string; voice?: VoiceNote }, opts?: { followUp?: boolean }) => Promise<void>) | null>(null);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -105,6 +107,13 @@ export function AskScreen() {
       if (!live) return;
       aiRef.current = a;
       setAi(a);
+      // A question asked while the saved answer was still loading goes now if it is a yes.
+      const waiting = pendingRef.current;
+      if (a === "yes" && waiting) {
+        pendingRef.current = null;
+        setPendingAsk(null);
+        void runAskRef.current?.(waiting.input, waiting.opts);
+      }
     });
     return () => {
       live = false;
@@ -177,16 +186,12 @@ export function AskScreen() {
   const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     if (aiRef.current === "yes") return runAsk(input, opts);
     setNotice(null);
+    pendingRef.current = { input, opts };
     setPendingAsk({ input, opts });
   }, [runAsk]);
-
-  // A question asked while the saved answer was still loading goes once it turns out to be a yes.
   useEffect(() => {
-    if (ai !== "yes" || !pendingAsk) return;
-    const waiting = pendingAsk;
-    setPendingAsk(null);
-    void runAsk(waiting.input, waiting.opts);
-  }, [ai, pendingAsk, runAsk]);
+    runAskRef.current = runAsk;
+  }, [runAsk]);
 
   async function onAiConsent(yes: boolean) {
     if (aiBusy) return;
@@ -196,7 +201,8 @@ export function AskScreen() {
     if (!saved) return setNotice("We couldn't save your answer. Check your connection and try again.");
     aiRef.current = yes ? "yes" : "no";
     setAi(aiRef.current);
-    const waiting = pendingAsk;
+    const waiting = pendingRef.current;
+    pendingRef.current = null;
     setPendingAsk(null);
     if (!yes) {
       if (waiting?.input.voice) recorder.discard(waiting.input.voice);

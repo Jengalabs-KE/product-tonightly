@@ -13,7 +13,8 @@
  *   the two differ by 2 or more (plan/12 1.7: a head-count change of 1 never pushes). It never
  *   changes the booking: that takes their tap, through the booking's own change path.
  */
-import { K, LIMITS, type EpochMs } from "./ktable.js";
+import type { EpochMs } from "../types.js";
+import { K, LIMITS } from "./ktable.js";
 
 /** A person's answer: Going (`in`), Maybe (`maybe`), Can't go (`out`); `invited` before any. */
 export type PersonState = "invited" | "in" | "maybe" | "out";

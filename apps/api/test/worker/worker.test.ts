@@ -96,7 +96,7 @@ describe("schedules", () => {
 
 describe("timers", () => {
   it("every timer kind the group loop schedules has a handler", () => {
-    expect([...LOOP_TIMERS].sort()).toEqual(["plan_deadline", "plan_expire", "plan_lock_confirm", "plan_nudge", "plan_rsvp_by", "walkin_offer"]);
+    expect([...LOOP_TIMERS].sort()).toEqual(["plan_deadline", "plan_expire", "plan_lock_confirm", "plan_nudge", "plan_rsvp_by", "still_on_check", "walkin_offer"]);
     for (const kind of LOOP_TIMERS) {
       const job = TIMER_JOBS[kind];
       expect(job, `no job for timer kind ${kind}`).toBeTypeOf("string");

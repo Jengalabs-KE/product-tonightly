@@ -14,6 +14,7 @@ import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
+import { answerGuestStillComing, guestStillComing } from "../plans/still-coming";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -175,6 +176,9 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
   const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g) : undefined;
 
+  // T35: the guest's own "Still coming?", once it is asked. Never anyone else's answer.
+  const still = g ? await guestStillComing(tx, p.id, g.id) : null;
+
   const chips = !g && p.settings.approval_needed !== true && takesIn(p)
     ? await tx<{ chipId: string; firstName: string }[]>`
         select id as chip_id, first_name from public.plan_guests
@@ -201,6 +205,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     names,
     plusGuests: plus,
     ...(slots ? { slots } : {}),
+    ...(still?.askedFor ? { stillComing: { askedFor: still.askedFor, answer: still.answer } } : {}),
   };
 }
 
@@ -341,6 +346,14 @@ export const guestHandlers: Handlers = {
       }
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
+      return buildCard(tx, p, g);
+    })),
+
+  // T35: "Still coming? Yes / No / Late", the guest's own answer. Rules: plans/still-coming.ts.
+  stillComingGuestPlan: handler("stillComingGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      g.state = await answerGuestStillComing(tx, p, g, body.answer);
       return buildCard(tx, p, g);
     })),
 

@@ -192,6 +192,9 @@ export const routes = {
   setMyState: r({ method: "POST", path: "/plans/:planId/me/state", access: "user", limit: "write", params: PlanParams,
     body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
     summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
+  answerStillComing: r({ method: "POST", path: "/plans/:planId/me/still-coming", access: "user", limit: "write", params: PlanParams,
+    body: Pn.StillComingBody, response: Pn.StillComingResponse, status: 200,
+    summary: "T35: your answer to \"Still coming?\": yes or late (Going), no (Can't go). Until the plan has happened." }),
 
   // Re-pick asks after the lock (G3, plg3s2b; plan/12 1.8)
   createRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks", access: "member", limit: "write", params: Pn.RepickAsksParams,

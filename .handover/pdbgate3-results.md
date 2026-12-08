@@ -8,7 +8,8 @@ Server jenga-cloud, 4 Dec 2026, about 04:05 to 04:15 Nairobi time. Postgres: con
 - **main 7cc048bb:** all passed except one API test. That test fails only between 04:00 and 05:00 Nairobi time,
   which is when this gate ran. It is a fault in the test's timing.
 - **pltrend fb3d5a0c:** every named test passed.
-- **plmon 5718ddaa:** every named test passed. Part 2 of the monitoring script did not run (part 3 ran instead).
+- **plmon 5718ddaa:** passed, with the drill's failure checks untested. Part 2 of the monitoring script did not
+  run, and 13 of its 16 tests ran nowhere (list under "Notes on plmon"). Part 3 is not a stand-in for part 2.
 - **Migration numbers:** no duplicates. One pltrend migration sorts **before** main's newest (see below).
 
 ## Results
@@ -34,7 +35,7 @@ Server jenga-cloud, 4 Dec 2026, about 04:05 to 04:15 Nairobi time. Postgres: con
 | 2.1 | oracle/plmon | 5718ddaa | pgTAP `supabase/tests/g3_pilot_events_test.sql` | 67 / 0 / 0 | none |
 | 2.2 | oracle/plmon | 5718ddaa | pgTAP `supabase/tests/001_coverage_test.sql` | 1480 / 0 / 0 | none |
 | 2.3 | oracle/plmon | 5718ddaa | `bash infra/monitoring/test.sh`, parts 1 and 3 | 30 / 0 / 0 | none |
-| 2.4 | oracle/plmon | 5718ddaa | `infra/monitoring/test.sh` part 2 (throwaway Postgres) | **not run** | no Postgres server binaries on this server; the script runs part 3 on the Supabase image instead |
+| 2.4 | oracle/plmon | 5718ddaa | `infra/monitoring/test.sh` part 2 (throwaway Postgres) | **not run** | no Postgres server binaries on this server; 13 of part 2's 16 tests ran nowhere (list under "Notes on plmon") |
 
 ## Notes on main
 
@@ -70,6 +71,25 @@ Server jenga-cloud, 4 Dec 2026, about 04:05 to 04:15 Nairobi time. Postgres: con
   were stand-ins in the alert tests, and part 3 built and dropped its own `tonightly_plmonmon<pid>` databases.
   The script fixes that name, so it could not be a `pdbgate3_*` name. None is left.
 - The script's last line says "30 passed, 0 failed" and does not mention that part 2 did not run.
+- Part 2 holds 16 tests. 13 of them ran nowhere in this gate. Part 3 holds 7 tests, all success paths, so it
+  does not cover them. Nothing in this gate shows that the backup drill fails when it should. The 13 tests:
+  1. the drill passes while a writer inserts into staging (same snapshot)
+  2. the ranking and pseudo schemas are counted
+  3. the drill dump is deleted
+  4. a failed `pg_dump` leaves no file
+  5. nightly pruning keeps 3
+  6. nightly backup does not touch the deploy.sh folder
+  7. a backup cut to 85% FAILS
+  8. the health check flags that cut backup
+  9. a table missing from the restore FAILS
+  10. a `pg_restore` error outside the allow-list FAILS
+  11. a foreign key into a missing table FAILS
+  12. an unreachable staging database is logged NOTRUN
+  13. the health check shows WARN after a NOTRUN
+- I checked this list against `infra/monitoring/test.sh` at 5718ddaa. It matches the script. The other 3 part 2
+  tests are the one-account PASS cases, which have success-path counterparts in part 3.
+- Run part 2 where Postgres server binaries exist (set `PGBIN`) before anyone relies on the drill detecting a
+  bad backup.
 
 ## Migration numbers
 

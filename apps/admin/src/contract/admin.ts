@@ -15,6 +15,8 @@
  * local runs, and a token of a suspended account (the database refuses those too).
  */
 import { z } from "zod";
+// ps29 editorial lane: its five actions are added to `adminActions` below.
+import { editorialActions } from "../editorial/contract.ts";
 
 export const STAFF_ROLES = ["curator", "moderator", "ops", "founder"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -228,6 +230,9 @@ export const adminActions = {
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),
     sql: { fn: "admin_staff_set", args: ["userId", "role", "grant"] },
   },
+
+  // ps29 editorial lane: add, edit, remove, publish, unpublish (curator and founder).
+  ...editorialActions,
 } as const satisfies Record<string, { roles: readonly StaffRole[]; input: z.ZodTypeAny; sql: { fn: string; args: readonly string[] } }>;
 
 export type AdminActionName = keyof typeof adminActions;

@@ -40,6 +40,12 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "optout.add": { pattern: `never-${id}.example.test`, scope: "domain", reason: R },
     "switch.set": { scope: "city:nowhere-test", key: "vendor_sources", on: false, reason: R },
     "staff.set": { userId: id, role: "curator", grant: true },
+    // ps29 editorial lane
+    "editorial.add": { areaId: id, month: "2099-01-01", placeId: randomUUID(), reason: "A reason for the test pick" },
+    "editorial.edit": { pickId: id, reason: "A reason for the test pick" },
+    "editorial.remove": { pickId: id, why: R },
+    "editorial.publish": { areaId: id, month: "2099-01-01" },
+    "editorial.unpublish": { areaId: id, month: "2099-01-01", why: R },
   };
   return inputs[name];
 }

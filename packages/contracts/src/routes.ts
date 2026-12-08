@@ -15,6 +15,8 @@ import { notifyRoutes } from "./notify";
 import { guestAdminRoutes, guestRoutes } from "./guests";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
+// ps29 editorial lane
+import { editorialRoutes } from "./editorial";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -328,6 +330,9 @@ export const routes = {
   ...squareUpRoutes,
   ...uploadRoutes,
   ...plannedWithRoutes,
+
+  // ps29: the editorial lane (packages/contracts/src/editorial.ts)
+  ...editorialRoutes,
 } as const;
 
 export type Routes = typeof routes;

@@ -28,6 +28,8 @@ import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
+// ps29 editorial lane
+import { editorialHandlers } from "./modules/editorial/routes";
 
 /**
  * The route table. One line per module. Modules owned by other workstreams (whatsapp B22,
@@ -60,6 +62,8 @@ export const allHandlers: Handlers = {
   ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
+
+  ...editorialHandlers, // ps29 editorial lane: GET /editorial
 };
 
 /**

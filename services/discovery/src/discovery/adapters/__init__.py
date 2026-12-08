@@ -27,6 +27,10 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "fb_page_connected": FbPageConnectedAdapter,  # a claimed venue's own Facebook Page: events and posts (off by default)
     "tiktok_connected": TikTokConnectedAdapter,  # a claimed venue's own TikTok videos (off by default)
 }
+# pdrdt: Reddit counts have their own job; this guard reads nothing if an event run ever reaches it.
+from .reddit_guard import RedditCountsGuard  # noqa: E402
+
+REGISTRY["reddit_counts"] = RedditCountsGuard
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",

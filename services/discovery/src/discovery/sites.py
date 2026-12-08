@@ -69,6 +69,12 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots="allows /maps/place/ for general crawlers",
          terms="Google Maps terms forbid scraping",
          why_not="never our own scraper of Google (sprint plan P3); free Places key only (decision 2)"),
+    # pdrdt: Reddit pages and their .json page addresses are never read. Mention counts come from the official API
+    # (oauth.reddit.com) only, through `discovery reddit-counts`, which ships switched off (reddit_counts.py).
+    Site("reddit", ("reddit.com", "redd.it"), False,
+         robots="not read: pages are never fetched",
+         terms="Data API Terms and Developer Terms could not be read here on 8 Dec 2026; the job's terms gate is closed",
+         why_not="pages are never read; official Data API only, through the reddit-counts job"),
 )}
 
 PARSER_SITES = frozenset(n for n, s in SITES.items() if s.parser)

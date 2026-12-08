@@ -78,7 +78,9 @@ select set_eq(
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
-        'good_for_evidence', 'good_for_samples'],
+        'good_for_evidence', 'good_for_samples',
+        -- pdrdt: Reddit mention counts are for the discovery writer and the service key only.
+        'reddit_mention_counts'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

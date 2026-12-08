@@ -32,14 +32,15 @@ import math
 import os
 import sys
 import time as _time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from .budget import LOCAL_MAX_PAGE_SECONDS, LocalReaderBudget, local_reader_budget, night_count_start
-from .config import PACKAGE_ROOT, CityConfig, load_city
+from .config import (LOCAL_ENDPOINT_ENV, LOCAL_MODEL_ENV, LOCAL_PAGE_CAP_ENV, LOCAL_PAGE_TIMEOUT_ENV, PACKAGE_ROOT,
+                     CityConfig, load_city, local_reader_override)
 from .extract import LOCAL_NO_ANSWERS_IN_A_ROW, Extractor, check_local_endpoint, is_free_own_server, local_provider
 from .fetch import PostTransport
 from .schedule import ScheduleConfig, tick_lock
@@ -93,6 +94,22 @@ def this_machine_only(endpoint: str) -> tuple[bool, str]:
 def night_schedule(tz: ZoneInfo | None = None) -> ScheduleConfig:
     """The tick's window rule with this worker's hours: 22:00 to 06:00, in `tz` (None: the machine's zone)."""
     return ScheduleConfig(window_start=NIGHT_START, window_end=NIGHT_END, tz=tz)
+
+
+def tick_wait(now: datetime, page_seconds: float) -> float:
+    """Seconds to wait so the tick (cron, at :00, :15, :30 and :45) finds the lock free; 0 when a page may
+    start now. A page may not start where it could still run at the next slot (its worst case is the reader's
+    page time limit), nor in the minute after a slot, when the tick is taking the lock. Shared by every job
+    that sends to the model on this machine (the night batch and the category job)."""
+    page = max(0.0, min(float(page_seconds or 0), LOCAL_MAX_PAGE_SECONDS))
+    slot = now.replace(minute=now.minute - now.minute % TICK_EVERY_MINUTES, second=0, microsecond=0)
+    after = slot + timedelta(seconds=TICK_MARGIN_SECONDS)
+    if now < after:
+        return (after - now).total_seconds()
+    next_slot = slot + timedelta(minutes=TICK_EVERY_MINUTES)
+    if now + timedelta(seconds=page) > next_slot:
+        return (next_slot + timedelta(seconds=TICK_MARGIN_SECONDS) - now).total_seconds()
+    return 0.0
 
 
 # ------------------------------------------------------------------ the allowance, with the guards inside
@@ -212,18 +229,8 @@ class NightBatch:
         return int(self.store.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0])
 
     def tick_wait(self, now: datetime) -> float:
-        """Seconds to wait so the tick (cron, at :00, :15, :30 and :45) finds the lock free; 0 when a page may
-        start now. A page may not start where it could still run at the next slot (its worst case is the reader's
-        page time limit), nor in the minute after a slot, when the tick is taking the lock."""
-        page = max(0.0, min(float(getattr(self.provider, "timeout", 0) or 0), LOCAL_MAX_PAGE_SECONDS))
-        slot = now.replace(minute=now.minute - now.minute % TICK_EVERY_MINUTES, second=0, microsecond=0)
-        after = slot + timedelta(seconds=TICK_MARGIN_SECONDS)
-        if now < after:
-            return (after - now).total_seconds()
-        next_slot = slot + timedelta(minutes=TICK_EVERY_MINUTES)
-        if now + timedelta(seconds=page) > next_slot:
-            return (next_slot + timedelta(seconds=TICK_MARGIN_SECONDS) - now).total_seconds()
-        return 0.0
+        """Seconds to wait so the tick finds the lock free (see `tick_wait`); 0 when a page may start now."""
+        return tick_wait(now, float(getattr(self.provider, "timeout", 0) or 0))
 
     def _window(self, now: datetime) -> tuple[datetime, datetime] | None:
         night = self.sched.night_of(now)
@@ -326,9 +333,11 @@ class NightBatch:
 
 def main(argv: list[str] | None = None, *, clock: Callable[[], datetime] | None = None,
          sleep: Callable[[float], None] = _time.sleep, read_load: Callable[[], Any] = system_load_per_cpu,
-         post: PostTransport | None = None) -> int:
-    """Run one night's batch by hand, from the existing city file and store. The keyword arguments are for
-    tests. No cron line, service file or model install comes with this."""
+         post: PostTransport | None = None, env: Any = None) -> int:
+    """Run one night's batch by hand, from the existing city file and store. The model server may be named
+    by flag or environment (`deploy/night-batch.sh` does that) instead of the city file; it must be this
+    machine either way. The keyword arguments are for tests. No cron line, service file or model install
+    comes with this."""
     from .db import connect_postgres, database_url
     from .store import Store
 
@@ -341,9 +350,23 @@ def main(argv: list[str] | None = None, *, clock: Callable[[], datetime] | None 
     ap.add_argument("--max-load", type=float, default=DEFAULT_MAX_LOAD_PER_CPU, help="1-minute load average per CPU")
     ap.add_argument("--wait-seconds", type=float, default=DEFAULT_WAIT_SECONDS)
     ap.add_argument("--rest-seconds", type=float, default=DEFAULT_REST_SECONDS)
+    ap.add_argument("--endpoint", default=None, help=f"the model server on this machine (or {LOCAL_ENDPOINT_ENV}); "
+                    "overrides [reader.local] without editing the city file")
+    ap.add_argument("--model", default=None, help=f"the model name the server knows (or {LOCAL_MODEL_ENV})")
+    ap.add_argument("--page-cap", type=int, default=None, help=f"pages a night (or {LOCAL_PAGE_CAP_ENV})")
+    ap.add_argument("--page-timeout", type=float, default=None, help=f"seconds a page (or {LOCAL_PAGE_TIMEOUT_ENV})")
     args = ap.parse_args(argv)
 
     city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    reader = local_reader_override(city.local_reader, os.environ if env is None else env, endpoint=args.endpoint,
+                                   model=args.model, page_cap=args.page_cap, page_timeout=args.page_timeout)
+    if reader is not city.local_reader:
+        city = replace(city, local_reader=reader)
+        if reader.endpoint:
+            ok, why = this_machine_only(reader.endpoint)
+            if not ok:
+                print(f"the night batch is off: {why}")  # refused before the store is opened
+                return 0
     provider, why = local_provider(city.local_reader, post=post)
     if provider is None:
         print(why)  # off by default: the store is not even opened

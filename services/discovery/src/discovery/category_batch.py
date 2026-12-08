@@ -14,7 +14,8 @@ What it does, in plain words:
     starts only if it can finish before 06:00), the 1-minute load per CPU read before every place, one place
     at a time under the tick's own lock (`var/tick-<city>.lock`), and the tick's slots left free.
   - Resumable: the output file is read first; a place already answered there is not sent again. A place that
-    got no answer is tried again on the next run.
+    got no answer is tried again on the next run, after the places that no host has ever refused (a place a
+    host keeps refusing goes to the back, so it cannot hold up the places after it).
   - No database is read or written. The mapping of source categories and the admin review queue are plan row
     2.3, not this file.
 
@@ -332,6 +333,20 @@ def answered_ids(path: Path) -> set[str]:
     return {i for i, r in last.items() if r.get("reason") not in RETRIED_REASONS}
 
 
+def host_error_counts(path: Path) -> dict[str, int]:
+    """How many `host_error` lines the output file holds for each id (all runs). Used only to order sending."""
+    counts: dict[str, int] = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and isinstance(rec.get("id"), str) and rec.get("reason") == HOST_ERROR:
+                counts[rec["id"]] = counts.get(rec["id"], 0) + 1
+    return counts
+
+
 # ------------------------------------------------------------------ the job
 
 
@@ -460,6 +475,12 @@ class CategoryBatch:
         done = answered_ids(self.output)
         seen: set[str] = set()
         no_answer_run = 0
+        # The whole input is read first. Places a host never refused go first, in input order; then the others,
+        # fewest earlier `host_error`s first (stable, so input order within a count). A place that a host always
+        # refuses sinks to the back and cannot hold up the places after it; nothing becomes a final answer, so a
+        # broken host still stops the run after three places and is never given a final answer.
+        errors = host_error_counts(self.output)
+        todo: list[dict[str, Any]] = []
         for facts, raw_id in read_places(lines):
             if facts is None:
                 s.unusable += 1
@@ -474,6 +495,10 @@ class CategoryBatch:
                 self._write(pid, Decision(NEEDS_REVIEW, None, "instruction_like_text"), "none", "")
                 s.needs_review += 1
                 continue
+            todo.append(facts)
+        todo.sort(key=lambda f: errors.get(f["id"], 0))
+        for facts in todo:
+            pid = facts["id"]
             if s.sent >= self.max_places:
                 s.stopped = f"cap: {self.max_places} places sent this run"
                 break

@@ -306,7 +306,11 @@ is dropped, phones and emails are cut out) and writes `id`, `category`, `confide
 queue are plan row 2.3. A host that says no (400, 401, 402, 403, 404) or sends something that is not a chat
 completion is a host problem, not an answer about the place. The next host is tried; if none answers, the
 place gets the reason `host_error` (with the HTTP status in `detail`), like `no_answer` it is sent again on
-the next run, and three of either in a row stop the run for the night.
+the next run, and three of either in a row stop the run for the night. So that a few places a host always
+refuses (a 400 for one long text, a 403 from a moderation filter) cannot hold up the places after them, each run
+reads the whole input first and sends places with no earlier `host_error` first, in input order, then the others,
+fewest `host_error`s first. A refused place sinks to the back; none becomes a final answer, so a broken host
+still stops each run after three places.
 
 **Spare hosts (category job only, off).** Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`)
 and OpenRouter free models (`OPENROUTER_API_KEY`; a model id must end in `:free`). They are used only when

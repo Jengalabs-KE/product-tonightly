@@ -22,7 +22,7 @@ create or replace function pg_temp.t(name text) returns uuid language sql immuta
   select ('00000000-0000-4000-8000-000000d2013' || case name
     when 'T' then '1' when 'K' then '2' when 'W' then '3' when 'V' then '4' when 'E2' then '5'
     when 'X1' then '6' when 'X2' then '7' when 'X1b' then '8' when 'XW' then '9' when 'TK' then 'a'
-    when 'TK2' then 'b' when 'XP' then 'c' when 'XT' then 'd' when 'A' then 'e' end)::uuid
+    when 'TK2' then 'b' when 'XP' then 'c' when 'XT' then 'd' when 'A' then 'e' when 'XA' then 'f' when 'XB' then '0' end)::uuid
 $$;
 create or replace function pg_temp.r(name text) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-8000-000000d2014' || substr(name, 2, 1))::uuid
@@ -80,7 +80,9 @@ insert into public.place_review_excerpts (id, place_id, source_id, body, rating,
   (pg_temp.t('X1b'), pg_temp.t('K'), pg_temp.src('partner'), 'Drill review  the reviewer WANTS gone', 2, 'KE'),
   (pg_temp.t('X2'), pg_temp.t('K'), pg_temp.src('vendor_td'), 'Drill review that stays', 5, 'KE'),
   (pg_temp.t('XP'), pg_temp.t('K'), pg_temp.src('partner'), 'Drill partner review that stays', 4, 'KE'),
-  (pg_temp.t('XW'), pg_temp.t('W'), pg_temp.src('vendor_td'), 'Drill review the reviewer wants gone', 3, 'KE');
+  (pg_temp.t('XW'), pg_temp.t('W'), pg_temp.src('vendor_td'), 'Drill review the reviewer wants gone', 3, 'KE'),
+  (pg_temp.t('XA'), pg_temp.t('K'), pg_temp.src('vendor_td'), 'Drill second review, first of two in one notice', 3, 'KE'),
+  (pg_temp.t('XB'), pg_temp.t('K'), pg_temp.src('vendor_td'), 'Drill second review, second of two in one notice', 3, 'KE');
 insert into public.place_photos (place_id, outside_url, origin, source_id) values
   (pg_temp.t('T'), 'https://photos.example/drill-t', 'link_only', pg_temp.src('vendor_td'));
 insert into public.deals (place_id, title, terms, source_id, listing_status) values
@@ -88,6 +90,28 @@ insert into public.deals (place_id, title, terms, source_id, listing_status) val
   (pg_temp.t('K'), 'Drill deal at K', 'Drill terms', pg_temp.src('vendor_td'), 'live');
 update public.deals set terms = 'Drill terms, changed' where title = 'Drill deal at T';   -- an old version
 insert into public.candidates (kind, fields, source_id) values ('place', '{}', pg_temp.src('vendor_td'));
+-- Candidates matched to a listing (from the partner, so the whole-source purge below is not what clears
+-- them), with made-up fields and evidence, and open queue items. T and V go; K stays.
+insert into public.candidates (kind, fields, evidence, source_id, match_id, match_score, decision) values
+  ('place', '{"name":"Drill Takedown Bar","phone":"+000 drill candidate t","address":"1 Drill Road, Drill Town"}',
+   '{"quote":"TD-CAND-T-EVIDENCE","url":"https://partner-td.example/t","snippet":"made-up page text for T"}',
+   pg_temp.src('partner'), pg_temp.t('T'), 0.9, 'queued'),
+  ('place', '{"name":"Drill Keep Grill","phone":"+000 drill candidate k"}',
+   '{"quote":"TD-CAND-K-EVIDENCE","url":"https://partner-td.example/k"}',
+   pg_temp.src('partner'), pg_temp.t('K'), 0.9, 'queued'),
+  ('event', '{"title":"Drill Takedown Night","blurb":"TD-CAND-V-FIELDS"}',
+   '{"quote":"TD-CAND-V-EVIDENCE","url":"https://partner-td.example/v"}',
+   pg_temp.src('partner'), pg_temp.t('V'), 0.9, 'queued');
+-- The queue items are marked by their due date.
+insert into public.verification_queue (candidate_id, reason_codes, due_by)
+select c.id, array['closure']::text[],
+       case c.match_id when pg_temp.t('T') then timestamptz '2031-01-01 00:00+00'
+                       when pg_temp.t('K') then timestamptz '2031-01-02 00:00+00'
+                       else timestamptz '2031-01-03 00:00+00' end
+  from public.candidates c where c.match_id in (pg_temp.t('T'), pg_temp.t('K'), pg_temp.t('V'));
+-- A change of state at T (its evidence is made up) and the discovery item that became it.
+insert into public.venue_changes (place_id, type, source_id, evidence)
+values (pg_temp.t('T'), 'closure_temporary', pg_temp.src('vendor_td'), '{"quote":"TD-VC-EVIDENCE"}');
 insert into public.page_cache (url_hash, source_id) values ('td-page', pg_temp.src('vendor_td'));
 update public.places set embedding = '[1,0,0]' where id in (pg_temp.t('T'), pg_temp.t('K'));
 
@@ -123,6 +147,15 @@ insert into public.discovery_item_sources (item_id, source_id, member_id, url, l
 insert into public.discovery_history (item_id, action, detail) values
   ('evt_td_v', 'discovered', '{"quote":"TD-V-QUOTE"}'), ('evt_td_e2', 'discovered', '{"quote":"TD-E2-QUOTE"}'),
   ('plc_td_t', 'discovered', '{"quote":"TD-T-QUOTE"}');
+-- The venue_change item for T (it names the change, which names the place).
+insert into public.discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload,
+                                    first_seen, last_checked, listing_table, listing_id)
+select 'chg_td_t', 'venue_change', 'Drill Takedown Bar closes for a while', 'drinks', 'open', 0.9, 'publish', 'live',
+       '{"evidence":"TD-CHG-TEXT"}', now(), now(), 'venue_changes', v.id
+  from public.venue_changes v where v.place_id = pg_temp.t('T');
+insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+values ('chg_td_t', 'vendor:td', 'v4', 'https://vendor-td.example/t-change', 'vendor-test', now(), '{"note":"TD-CHG-FACT"}');
+insert into public.discovery_history (item_id, action, detail) values ('chg_td_t', 'discovered', '{"quote":"TD-CHG-QUOTE"}');
 
 -- Things to do at T.
 insert into public.activities (id, city_id, area_id, title, kind, place_id, point, listing_status)
@@ -186,11 +219,23 @@ insert into public.takedown_requests (id, channel, scope, targets, received_at, 
   (pg_temp.r('R3'), 'listing_button', 'item', '["https://plansy.example/t/drill-take"]', clock_timestamp(), false),
   (pg_temp.r('R4'), 'email', 'item', '[]', clock_timestamp(), false),
   (pg_temp.r('R5'), 'email', 'item', '["https://plansy.example/p/drill-quiet-cafe#buzz"]', clock_timestamp(), false),
-  (pg_temp.r('R6'), 'legal', 'source', '["vendor-td"]', clock_timestamp(), true);
+  (pg_temp.r('R6'), 'legal', 'source', '["vendor-td"]', clock_timestamp(), true),
+  (pg_temp.r('R7'), 'email', 'item', '["https://plansy.example/p/drill-keep-grill#two-reviews"]', clock_timestamp(), false);
 select is((select count(*)::int from public.takedown_requests
-            where id in (pg_temp.r('R1'), pg_temp.r('R2'), pg_temp.r('R3'), pg_temp.r('R4'), pg_temp.r('R5'), pg_temp.r('R6'))
-              and due_at = received_at + interval '24 hours' and state = 'received'), 6,
-          'six notices are filed, each due 24 hours after it came in');
+            where id in (pg_temp.r('R1'), pg_temp.r('R2'), pg_temp.r('R3'), pg_temp.r('R4'), pg_temp.r('R5'), pg_temp.r('R6'), pg_temp.r('R7'))
+              and due_at = received_at + interval '24 hours' and state = 'received'), 7,
+          'seven notices are filed, each due 24 hours after it came in');
+-- The curator names the items each notice covers (a text target "item:<kind>:<id>").
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R2'),
+         jsonb_build_array('https://plansy.example/p/drill-keep-grill#review', 'item:excerpt:' || pg_temp.t('X1')));
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R3'),
+         jsonb_build_array('https://plansy.example/t/drill-take', 'item:take:' || pg_temp.t('TK')));
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R5'),
+         jsonb_build_array('https://plansy.example/p/drill-quiet-cafe#buzz', 'item:buzz_place:' || pg_temp.t('W')));
+-- R7 names two excerpts.
+select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R7'),
+         jsonb_build_array('https://plansy.example/p/drill-keep-grill#two-reviews',
+                           'item:excerpt:' || pg_temp.t('XA'), 'item:excerpt:' || pg_temp.t('XB')));
 
 -- 2. Place T: a venue's notice, acted on through the console (targets, hide, remove) ------------------
 select private.admin_takedown_targets(pg_temp.uid('sam'), pg_temp.r('R1'),
@@ -231,6 +276,28 @@ select is((select count(*)::int from public.discovery_item_sources where item_id
 select is((select count(*)::int from public.discovery_history where item_id = 'plc_td_t'), 0, 'T: no discovery history (gap G3)');
 select is((select count(*)::int from public.discovery_takedowns where target_kind = 'item' and target = 'plc_td_t'), 1,
           'T: the discovery store keeps a proof row (gap G3)');
+-- Candidates, the queue and the venue_change item (gap G9).
+select is((select count(*)::int from public.candidates where match_id = pg_temp.t('T')), 0, 'T: no matched candidate (gap G9)');
+select is((select count(*)::int from public.candidates
+            where fields::text like '%drill candidate t%' or evidence::text like '%TD-CAND-T-EVIDENCE%'), 0,
+          'T: no candidate keeps its fields or evidence (gap G9)');
+select is((select count(*)::int from public.verification_queue where due_by = timestamptz '2031-01-01 00:00+00' and state in ('open', 'assigned')), 0,
+          'T: no open queue item (gap G9)');
+select is((select state || ':' || decision from public.verification_queue where due_by = timestamptz '2031-01-01 00:00+00'), 'decided:reject',
+          'T: its queue item is closed as rejected (gap G9)');
+select is((select visibility || ':' || payload::text from public.discovery_items where id = 'chg_td_t'), 'taken_down:{}',
+          'T: its venue_change discovery item is taken down and emptied (gap G9)');
+select is((select count(*)::int from public.discovery_item_sources where item_id = 'chg_td_t'), 0, 'T: no venue_change sighting (gap G9)');
+select is((select count(*)::int from public.discovery_history where item_id = 'chg_td_t'), 0, 'T: no venue_change history (gap G9)');
+select is((select count(*)::int from public.discovery_takedowns where target_kind = 'item' and target = 'chg_td_t'), 1,
+          'T: a proof row for the venue_change item (gap G9)');
+-- venue_changes is append-only by rule: its evidence stays until Nilay decides on a door (open question).
+select is((select count(*)::int from public.venue_changes where place_id = pg_temp.t('T')), 1,
+          'T: the venue_changes row is not touched (open question for Nilay, see the runbook)');
+-- What was not asked for stays.
+select is((select count(*)::int from public.candidates where match_id = pg_temp.t('K')), 1, 'K keeps its candidate');
+select is((select count(*)::int from public.verification_queue where due_by = timestamptz '2031-01-02 00:00+00' and state = 'open'), 1,
+          'K keeps its open queue item');
 select is((select listing_status from public.activities where id = pg_temp.t('A')), 'removed', 'T: its thing to do is removed');
 select is((select count(*)::int from public.activity_sources where activity_id = pg_temp.t('A')), 0, 'T: the thing to do keeps no link');
 select is((select count(*)::int from public.warehouse_tombstones where kind = 'place' and target_id = pg_temp.t('T')), 1,
@@ -253,6 +320,39 @@ select is((select count(*)::int from public.place_review_excerpts where id in (p
 select is((select count(*)::int from public.place_review_excerpts where id = pg_temp.t('XW')), 1,
           'the same words on another place were not asked for, and stay');
 select is((select state from public.takedown_requests where id = pg_temp.r('R2')), 'removed', 'R2 is closed as removed (gap G7)');
+
+-- 3b. One notice, two excerpts (R7): it stays open until both are gone ------------------------------------
+select is(pg_temp.try('service', format('select private.admin_takedown_item(%L, %L, ''excerpt'', %L, ''drill check'')',
+                                         pg_temp.uid('sam'), pg_temp.r('R7'), pg_temp.t('X2'))), '22023',
+          'R7: an excerpt the request does not name is refused');
+select is(pg_temp.try('service', format('select private.admin_takedown_item(%L, %L, ''take'', %L, ''drill check'')',
+                                         pg_temp.uid('sam'), pg_temp.r('R7'), pg_temp.t('TK2'))), '22023',
+          'R7: a Take the request does not name is refused');
+select is((select count(*)::int from public.place_review_excerpts where id = pg_temp.t('X2')), 1, 'R7: the refused excerpt is still there');
+select is(pg_temp.try('service', format('select private.admin_takedown_item(%L, %L, ''excerpt'', %L, ''drill check'')',
+                                         pg_temp.uid('sam'), pg_temp.r('R2'), pg_temp.t('XA'))), '55000',
+          'R2 is closed: acting on it again is refused');
+select is(pg_temp.try('service', format('select private.admin_takedown_item(%L, %L, ''excerpt'', %L, ''drill check'')',
+                                         pg_temp.uid('sam'), pg_temp.r('R5'), pg_temp.t('XA'))), '22023',
+          'an excerpt named by R7 cannot be taken down under R5');
+select private.admin_takedown_item(pg_temp.uid('sam'), pg_temp.r('R7'), 'excerpt', pg_temp.t('XA'), 'reviewer asked, first of two');
+select is((select count(*)::int from public.place_review_excerpts where id = pg_temp.t('XA')), 0, 'R7: the first excerpt is gone');
+select is((select count(*)::int from public.place_review_excerpts where id = pg_temp.t('XB')), 1, 'R7: the second is not touched yet');
+select is((select state from public.takedown_requests where id = pg_temp.r('R7')), 'received',
+          'R7 stays open (and keeps its 24-hour alert) while the second excerpt is up');
+select ok((select targets @> to_jsonb('done:excerpt:' || pg_temp.t('XA')) and targets @> to_jsonb('item:excerpt:' || pg_temp.t('XB'))
+             from public.takedown_requests where id = pg_temp.r('R7')),
+          'R7: the first excerpt is recorded as done, the second is still named');
+select ok(exists (select 1 from public.takedown_requests where id = pg_temp.r('R7') and state in ('received', 'hidden', 'escalated') and due_at is not null),
+          'R7 still counts as an open request for the overdue alert');
+select private.admin_takedown_item(pg_temp.uid('sam'), pg_temp.r('R7'), 'excerpt', pg_temp.t('XB'), 'reviewer asked, second of two');
+select is((select count(*)::int from public.place_review_excerpts where id = pg_temp.t('XB')), 0, 'R7: the second excerpt is gone');
+select is((select state from public.takedown_requests where id = pg_temp.r('R7')), 'removed', 'R7 closes when the last named item is removed');
+select ok((select targets @> to_jsonb('done:excerpt:' || pg_temp.t('XB')) and not targets @> to_jsonb('item:excerpt:' || pg_temp.t('XB'))
+             from public.takedown_requests where id = pg_temp.r('R7')),
+          'R7: both items are recorded as done');
+select is((select count(*)::int from public.place_review_excerpts where id in (pg_temp.t('X2'), pg_temp.t('XP'))), 2,
+          'R7: excerpts that were not named stay');
 
 -- 4. Take TK on K: a notice about one Take (personal data in its text) ---------------------------------
 select private.admin_takedown_item(pg_temp.uid('mo'), pg_temp.r('R3'), 'take', pg_temp.t('TK'), 'personal data in the text');
@@ -277,6 +377,10 @@ select is((select description from public.events where id = pg_temp.t('V')), nul
 select is((select count(*)::int from public.event_sources where event_id = pg_temp.t('V')), 0, 'V: no sighting from any source');
 select is((select count(*)::int from public.events_history where row_id = pg_temp.t('V')), 0, 'V: no old version');
 select is((select count(*)::int from ranking.event_docs where event_id = pg_temp.t('V')), 0, 'V: no search document (gap G1)');
+select is((select count(*)::int from public.candidates where match_id = pg_temp.t('V') or evidence::text like '%TD-CAND-V-EVIDENCE%'), 0,
+          'V: no matched candidate (gap G9)');
+select is((select count(*)::int from public.verification_queue where due_by = timestamptz '2031-01-03 00:00+00' and state in ('open', 'assigned')), 0,
+          'V: no open queue item (gap G9)');
 select is((select count(*)::int from public.answer_cache where key = 'td-answer-v'), 0, 'V: cached answers are gone');
 select is((select visibility || ':' || payload::text from public.discovery_items where id = 'evt_td_v'), 'taken_down:{}',
           'V: the discovery store copy is taken down and emptied (gap G3)');
@@ -333,6 +437,23 @@ update public.discovery_items set visibility = 'live', payload = '{"blurb":"TD-T
 select is((select count(*)::int from public.discovery_item_sources where item_id = 'plc_td_t'), 0, 'reload T: no new discovery sighting (gap G3)');
 select is((select visibility || ':' || payload::text from public.discovery_items where id = 'plc_td_t'), 'taken_down:{}',
           'reload T: the discovery record stays empty (gap G3)');
+-- Candidates and the venue_change item, loaded again (gap G9).
+insert into public.candidates (kind, fields, evidence, source_id, match_id, match_score, decision)
+values ('place', '{"name":"Drill Takedown Bar","phone":"+000 drill candidate t"}', '{"quote":"TD-CAND-T-EVIDENCE"}',
+        pg_temp.src('partner'), pg_temp.t('T'), 0.9, 'queued');
+insert into public.candidates (id, kind, fields, evidence, source_id, decision)
+values ('00000000-0000-4000-8000-0000000d2fff', 'place', '{"name":"Drill Takedown Bar"}', '{"quote":"TD-CAND-T-EVIDENCE"}',
+        pg_temp.src('partner'), 'queued');
+update public.candidates set match_id = pg_temp.t('T') where id = '00000000-0000-4000-8000-0000000d2fff';
+select is((select count(*)::int from public.candidates where match_id = pg_temp.t('T')), 0,
+          'reload T: a candidate matched to it is dropped, new or newly matched (gap G9)');
+insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+values ('chg_td_t', 'partner:td', 'p9', 'https://partner-td.example/t-change', 'partner', now(), '{"note":"TD-CHG-FACT"}');
+update public.discovery_items set visibility = 'live', payload = '{"evidence":"TD-CHG-TEXT"}' where id = 'chg_td_t';
+select is((select count(*)::int from public.discovery_item_sources where item_id = 'chg_td_t'), 0,
+          'reload T: no new venue_change sighting (gap G9)');
+select is((select visibility || ':' || payload::text from public.discovery_items where id = 'chg_td_t'), 'taken_down:{}',
+          'reload T: the venue_change item stays empty (gap G9)');
 
 -- X1: the vendor and the partner send the same review again.
 insert into public.place_review_excerpts (place_id, source_id, body, rating, market) values

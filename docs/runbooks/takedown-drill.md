@@ -10,7 +10,7 @@ We promise to act on a takedown within 24 hours (`docs/legal/05-takedown-policy.
 
 ## First two minutes
 
-1. Make a copy of the database on your own machine. Never run the drill against live or staging. The script refuses any address that is not this machine, and any database name that does not look like a test copy.
+1. Make a copy of the database on your own machine. Never run the drill against live or staging. The script refuses any address that is not this machine, and any database name that does not look like a test copy. It also refuses a URL with a query string other than `sslmode` or `connect_timeout` (so `?host=`, `?hostaddr=` and `?service=` are refused), and it refuses to run while `PGHOST`, `PGHOSTADDR`, `PGSERVICE` or `PGSERVICEFILE` is set. The same checks cover `WAREHOUSE_DATABASE_URL`. Do not run the drill through an SSH tunnel that ends on localhost: the script reads the address, not where it leads. `bash tests/takedown-drill-target.sh` checks these refusals.
 2. Pick one:
    - **Local Supabase:** `supabase start`, then `supabase db reset`. The copy is at port 54322.
    - **A restored copy:** restore a backup into a local database whose name has `drill`, `test`, `copy` or `scratch` in it (see [restore.md](restore.md) for the restore commands). The pgTAP extension must be on (`create extension if not exists pgtap;`).
@@ -37,8 +37,8 @@ The drill uses made-up places, reviews, a Take, events and social counts. Some a
 
 | Notice | How staff act (as in the console) | What must be true after |
 | --- | --- | --- |
-| A venue asks for its place to be removed | `admin_takedown_targets`, then `admin_takedown_act` hide, then remove | Every copy in the table below is gone. Places that share its sources keep their values. |
-| A reviewer asks for one review excerpt to go | `admin_takedown_item` with `excerpt` | The text is gone from that place, from every source. The same words on another place stay. |
+| A venue asks for its place to be removed | `admin_takedown_targets`, then `admin_takedown_act` hide, then remove | Every copy in the table below is gone, including candidates, open queue items and venue_change discovery items (not `venue_changes.evidence`, see Known gaps). Places that share its sources keep their values. |
+| A reviewer asks for one review excerpt to go | The curator names it (`admin_takedown_targets` with `item:excerpt:<id>`), then `admin_takedown_item` with `excerpt` | The text is gone from that place, from every source. The same words on another place stay. A notice naming two excerpts stays open after the first and closes after the second. |
 | Someone asks for one Take to go (for example, it names them) | `admin_takedown_item` with `take` | Text, tags, scores, photos and old versions are gone. The Take cannot be shown again. The same text cannot be posted on that place again. |
 | An organiser asks for one event to go | `admin_takedown_targets`, then `admin_takedown_act` remove | The event, its sightings, its discovery record and history, its search document and its social counts are gone. |
 | A venue asks for its social counts to go | `admin_takedown_item` with `buzz_place` | Counts, label and trending row are gone. The place itself stays live. |
@@ -64,7 +64,9 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | Raw facts and outside IDs: `place_sources`, `place_external_ids` | Removal deletes raw facts; purge deletes both. A removed place keeps its outside IDs on purpose, so a later load finds it and leaves it alone | At once |
 | Ratings, review excerpts, photo links | Removal, purge, `vendor_excerpt_takedown` (one excerpt, every source, blocked by hash) | At once |
 | Deals at the place | Removal (gap G4, fixed) and purge | At once |
-| `candidates`, `verification_queue`, `venue_changes`, `page_cache` | Purge | At once |
+| `candidates`, `verification_queue`, `page_cache` | Purge; removal of the place or event also deletes the candidates matched to it and closes their open queue items (gap G9, fixed) | At once |
+| `venue_changes` (its `evidence`) | Purge only. **Not cleared by a removal**: the table is append-only and a door is Nilay's open question (see "Known gaps") | Purge: at once. Removal: not cleared |
+| Discovery items of kind `venue_change` | Purge; removal of the place (gap G9, fixed) | At once |
 | Events, `event_sources` | Removal and purge | At once |
 | The discovery store: `discovery_items`, `discovery_item_sources`, `discovery_history` | Purge; removal (gap G3, fixed). A proof row goes to `discovery_takedowns` | At once |
 | Things to do | Removal of the venue, purge | At once |
@@ -99,7 +101,7 @@ select action, target_table, target_id, created_at from public.audit_log
    and created_at >= '<backup time>';
 ```
 
-- **After the restore, re-run every one of them** before the database takes traffic: `admin_source_purge` for each purged source, `admin_takedown_act` remove for each removed listing, `admin_takedown_item` for each excerpt, Take or social-count takedown. Then run this drill on a copy of the restored database.
+- **After the restore, re-run every one of them** before the database takes traffic: `admin_source_purge` for each purged source, `admin_takedown_act` remove for each removed listing, `admin_takedown_item` for each excerpt, Take or social-count takedown (name the item on the request first). Then run this drill on a copy of the restored database.
 
 ## Check it worked
 
@@ -114,8 +116,9 @@ The script's last line is `PASS`. Write the date, who ran it, the two times it p
 
 - **Purge and pause do not clear buzz labels and trending rows yet.** ps209 builds schema change S11. The drill marks these three checks as expected failures. When S11 is merged, the checks pass and pgTAP reports them as "unexpectedly passing": then delete the `select todo(...)` line in `supabase/tests/ps2013_takedown_drill_test.sql`.
 - **Nilay's own data (`own` sources) is not in the drill yet.** After ps209 is merged, add an `own` source to the drill: one place, one excerpt, one event and one trend count, taken down with `private.own_item_takedown`, then check that `own_import_blocks` stops a re-import and that the inbox folder is empty.
-- **A whole-source request can name several items.** `admin_takedown_item` closes the request on its first item. Use one request per item until the console handles lists.
-- **Venue-change evidence and open queue items** for a removed place stay, for staff only. A purge deletes them; a removal does not.
+- **One notice can name several items.** Name each item on the request first, as a text target `item:<kind>:<id>` (kind is `excerpt`, `take`, `buzz_place` or `buzz_event`), using `admin_takedown_targets`. Then call `admin_takedown_item` once per item. Each item acted on is recorded as `done:<kind>:<id>`. The request stays open, with its 24-hour alert, until none is left, and then it closes. An item the request does not name is refused. `p_close` is for staff only: `true` closes the request anyway, `false` never closes it.
+- **Open question for Nilay: `venue_changes.evidence`.** A removal clears the place's matched candidates, closes its open queue items and empties its `venue_change` discovery items. It does not clear `venue_changes.evidence`: that table is append-only by rule, and a narrow door for its evidence is Nilay's decision. The change would be: in `private.venue_changes_guard`, let an `update` that sets `evidence` to `'{}'` pass while the place's `listing_status` is `removed` (and set the `tonightly.removing_listing` flag in `ps2013_on_listing_removed`). Until then the evidence stays for staff only, and a whole-source purge is what deletes it.
+- **A tunnel on localhost passes the script's check.** The check only reads the address. If port 54322 or a name with `test` on localhost is really an SSH tunnel to another machine, the script cannot tell. Do not open a tunnel on those ports while you run the drill.
 - **Phones** are not checked by the drill.
 
 ## Walked once

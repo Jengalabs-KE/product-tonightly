@@ -18,8 +18,14 @@
 --   G6  There was no takedown for one item's social counts. New private.buzz_item_takedown deletes
 --       the counts, the label and the trending row, and refuses new counts for that item.
 --   G7  The console had no action for a takedown of one review excerpt, one Take or one item's
---       social counts. New private.admin_takedown_item runs the item action and closes the request
---       with the same roles and the same founder rule as admin_takedown_act.
+--       social counts. New private.admin_takedown_item runs the item action with the same roles and
+--       the same founder rule as admin_takedown_act. A request can name several items ("item:<kind>:<id>"
+--       text targets); each acted item is recorded ("done:..."), an unnamed item is refused, and the
+--       request closes only when none is left (so its 24-hour alert stays on until then).
+--   G9  A removed place or event kept B08's candidates matched to it (fields, evidence), their open
+--       queue items, and a place's venue_change discovery items. Now the queue items are closed, the
+--       candidates deleted, the venue_change items taken down and emptied, and none comes back.
+--       venue_changes.evidence is NOT cleared: the table is append-only and a door is Nilay's decision.
 --   G8  A whole-source purge from the console (admin_source_purge) left its takedown request open,
 --       so the 24-hour alert fired although the data was gone. The finished purge now closes it.
 --
@@ -64,6 +70,18 @@ language sql stable security definer set search_path = '' as $$
            else false end
 $$;
 
+-- Is the listing a discovery item became removed? A venue_change item follows the place its change is about.
+create or replace function private.ps2013_item_removed(p_table text, p_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case p_table
+           when 'places' then private.ps2013_removed('place', p_id)
+           when 'events' then private.ps2013_removed('event', p_id)
+           when 'venue_changes' then exists (select 1 from public.venue_changes v
+                                              join public.places p on p.id = v.place_id
+                                             where v.id = p_id and p.listing_status = 'removed')
+           else false end
+$$;
+
 -- 1. Discovery history may be deleted for a removed listing ----------------------------------------
 -- Same rule as before (append-only; a purge of a real source may delete history), plus one door:
 -- inside the removal hook below, the history of an item linked to a removed listing may go.
@@ -79,10 +97,7 @@ begin
      and coalesce(current_setting('tonightly.removing_listing', true), '') = 'on' then
     if exists (select 1 from public.discovery_items i
                 where i.id = old.item_id and i.listing_id is not null
-                  and ((i.listing_table = 'places' and exists (select 1 from public.places p
-                                                                where p.id = i.listing_id and p.listing_status = 'removed'))
-                    or (i.listing_table = 'events' and exists (select 1 from public.events e
-                                                                where e.id = i.listing_id and e.listing_status = 'removed')))) then
+                  and private.ps2013_item_removed(i.listing_table, i.listing_id)) then
       return old;
     end if;
   end if;
@@ -113,9 +128,13 @@ begin
   update ranking.trending_entries set status = 'ended', ended_at = now()
    where kind = v_kind and item_id = new.id and status in ('waiting', 'published');
 
-  -- G3: B02's discovery store.
+  -- G3: B02's discovery store. A place's venue_change items go too (they name the place, and
+  -- their payload holds the evidence).
   select coalesce(array_agg(id), '{}') into items
-    from public.discovery_items where listing_table = tg_table_name and listing_id = new.id;
+    from public.discovery_items
+   where (listing_table = tg_table_name and listing_id = new.id)
+      or (v_kind = 'place' and listing_table = 'venue_changes'
+          and listing_id in (select v.id from public.venue_changes v where v.place_id = new.id));
   if cardinality(items) > 0 then
     delete from public.discovery_item_sources where item_id = any (items);
     update public.discovery_items set visibility = 'taken_down', payload = '{}'::jsonb, score_parts = '{}'::jsonb,
@@ -128,6 +147,16 @@ begin
     insert into public.discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at, items_hidden)
     select 'item', x, 'listing removed', 'staff', now(), now(), 1 from unnest(items) x;
   end if;
+
+  -- G9: B08's candidates matched to this listing keep the outside record (fields, evidence). Their
+  -- open queue items are closed as rejected first (so a submission is closed, not left in review),
+  -- then the candidates go. venue_changes.evidence is not touched here: that table is append-only
+  -- and a door for it is Nilay's decision (see the runbook's copy table).
+  update public.verification_queue
+     set state = 'decided', decision = 'reject', decided_at = now(), updated_at = now()
+   where state in ('open', 'assigned')
+     and candidate_id in (select c.id from public.candidates c where c.match_id = new.id);
+  delete from public.candidates where match_id = new.id;
 
   -- G4: deals at a removed place.
   if v_kind = 'place' then
@@ -194,14 +223,14 @@ begin
   if tg_table_name = 'discovery_item_sources' then
     held := exists (select 1 from public.discovery_items i
                      where i.id = new.item_id and i.listing_id is not null
-                       and private.ps2013_removed(rtrim(i.listing_table, 's'), i.listing_id));
+                       and private.ps2013_item_removed(i.listing_table, i.listing_id));
     if held then
       return null;
     end if;
     return new;
   end if;
   -- discovery_items
-  if new.listing_id is not null and private.ps2013_removed(rtrim(new.listing_table, 's'), new.listing_id) then
+  if new.listing_id is not null and private.ps2013_item_removed(new.listing_table, new.listing_id) then
     new.visibility := 'taken_down';
     new.payload := '{}'::jsonb;
     new.score_parts := '{}'::jsonb;
@@ -214,6 +243,19 @@ create trigger a_ps2013_keep_out before insert or update on public.discovery_ite
   for each row execute function private.ps2013_keep_discovery_out();
 create trigger a_ps2013_keep_out before insert or update on public.discovery_items
   for each row execute function private.ps2013_keep_discovery_out();
+
+-- Candidates: none matched to a removed place or event (the matcher's write is dropped quietly).
+create or replace function private.ps2013_keep_candidate_out() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.match_id is not null
+     and (private.ps2013_removed('place', new.match_id) or private.ps2013_removed('event', new.match_id)) then
+    return null;
+  end if;
+  return new;
+end $$;
+create trigger a_ps2013_keep_out before insert or update on public.candidates
+  for each row execute function private.ps2013_keep_candidate_out();
 
 -- Deals: none added to a removed place (staff actions excepted, as for B21's other guards).
 create or replace function private.ps2013_keep_deal_out() returns trigger
@@ -328,14 +370,26 @@ end $$;
 -- 6. The console's action for one excerpt, one Take or one item's social counts (G7) ------------------
 -- Same roles and the same founder rule as admin_takedown_act (legal notices, platform and
 -- whole-source requests, and escalated ones are the founder's). Closes the request as removed.
+--
+-- A notice can name several items. Each is named on the request first, as a text target
+-- "item:<kind>:<id>" (admin_takedown_targets keeps text targets as given). Acting on one turns its
+-- entry into "done:<kind>:<id>". An item the request does not name is refused. The request closes
+-- (removed) only when no named item is left and no listing it covers is still up, so the default
+-- call is safe: it never closes a request that still has something to remove. p_close true closes
+-- it anyway (staff decide that nothing else is needed); p_close false never closes it.
 create or replace function private.admin_takedown_item(p_actor uuid, p_request uuid, p_kind text, p_id uuid,
-                                                       p_reason text default null)
+                                                       p_reason text default null, p_close boolean default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'moderator', 'founder']);
   t public.takedown_requests;
   reason text;
   rep jsonb;
+  v_item jsonb;
+  v_done jsonb;
+  new_targets jsonb;
+  pending boolean;
+  v_close boolean;
 begin
   if p_kind is null or p_kind not in ('excerpt', 'take', 'buzz_place', 'buzz_event') then
     raise exception 'kind must be excerpt, take, buzz_place or buzz_event' using errcode = '22023';
@@ -359,19 +413,47 @@ begin
   if v_role = 'moderator' and p_kind <> 'take' then
     raise exception 'not allowed for this staff role' using errcode = '42501';
   end if;
+  -- The item must be named by this request (or already done under it: acting again is harmless).
+  v_item := to_jsonb('item:' || p_kind || ':' || lower(p_id::text));
+  v_done := to_jsonb('done:' || p_kind || ':' || lower(p_id::text));
+  if not (t.targets @> v_item or t.targets @> v_done) then
+    raise exception 'this item is not named by the request (set it first as a target: %)', 'item:' || p_kind || ':' || lower(p_id::text)
+      using errcode = '22023';
+  end if;
   rep := case p_kind
            when 'excerpt' then private.vendor_excerpt_takedown(p_id, p_request)
            when 'take' then private.take_takedown(p_id, p_request)
            when 'buzz_place' then private.buzz_item_takedown('place', p_id, p_request)
            else private.buzz_item_takedown('event', p_id, p_request) end;
-  update public.takedown_requests
-     set state = 'removed', hidden_at = coalesce(hidden_at, now()), decided_by = p_actor,
-         decision_reason = coalesce(reason, decision_reason)
-   where id = p_request;
+  -- Record it: the pending entry becomes a done entry.
+  new_targets := coalesce((select jsonb_agg(x) from jsonb_array_elements(t.targets) x where x <> v_item), '[]'::jsonb);
+  if not new_targets @> v_done then
+    new_targets := new_targets || jsonb_build_array(v_done);
+  end if;
+  pending := exists (select 1 from jsonb_array_elements(new_targets) x
+                      where jsonb_typeof(x) = 'string' and (x #>> '{}') like 'item:%')
+          or exists (select 1 from jsonb_array_elements(new_targets) x
+                      where jsonb_typeof(x) = 'object'
+                        and ((x ->> 'table' = 'places' and exists (select 1 from public.places l
+                                where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))
+                          or (x ->> 'table' = 'events' and exists (select 1 from public.events l
+                                where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))
+                          or (x ->> 'table' = 'activities' and exists (select 1 from public.activities l
+                                where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))));
+  v_close := coalesce(p_close, not pending);
+  if v_close then
+    update public.takedown_requests
+       set targets = new_targets, state = 'removed', hidden_at = coalesce(hidden_at, now()), decided_by = p_actor,
+           decision_reason = coalesce(reason, decision_reason)
+     where id = p_request;
+  else
+    update public.takedown_requests set targets = new_targets where id = p_request;
+  end if;
   perform private.admin_log('takedown.item', 'takedown_requests', p_request::text, v_role,
-    jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'id', p_id, 'reason', reason, 'report', rep,
+    jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'id', p_id, 'reason', reason, 'report', rep, 'closed', v_close,
                                          'hours_since_received', round(extract(epoch from now() - t.received_at) / 3600.0, 2))));
-  return jsonb_build_object('id', p_request, 'state', 'removed', 'report', rep);
+  return jsonb_build_object('id', p_request, 'state', case when v_close then 'removed' else t.state end,
+                            'closed', v_close, 'items_left', pending, 'report', rep);
 end $$;
 
 -- 6b. A whole-source purge closes the request it answers (G8) ----------------------------------------
@@ -394,12 +476,12 @@ create trigger ps2013_purge_closes_request after update of finished_at on public
 
 -- 7. Rights: the service key only (the API's admin module and the jobs) -----------------------------
 revoke execute on function
-  private.ps2013_removed(text, uuid), private.ps2013_on_listing_removed(), private.ps2013_keep_doc_out(),
+  private.ps2013_removed(text, uuid), private.ps2013_item_removed(text, uuid), private.ps2013_keep_candidate_out(), private.ps2013_on_listing_removed(), private.ps2013_keep_doc_out(),
   private.ps2013_keep_buzz_out(), private.ps2013_keep_discovery_out(), private.ps2013_keep_deal_out(),
   private.ps2013_keep_take_out(), private.ps2013_on_purge_finished(), private.take_takedown(uuid, uuid), private.buzz_item_takedown(text, uuid, uuid),
-  private.admin_takedown_item(uuid, uuid, text, uuid, text)
+  private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean)
   from public, anon, authenticated, service_role;
 grant execute on function
   private.take_takedown(uuid, uuid), private.buzz_item_takedown(text, uuid, uuid),
-  private.admin_takedown_item(uuid, uuid, text, uuid, text)
+  private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean)
   to service_role;

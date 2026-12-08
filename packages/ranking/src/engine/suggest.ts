@@ -24,7 +24,7 @@
  * Pure and deterministic: no clock, no database, no network. The same ask and items in any order
  * give the same picks.
  */
-import { cityClock, km, openForWindow, trendingOf, TRENDING_DEFAULTS } from "./signals.js";
+import { cityClock, km, openAtInstant, openForWindow, trendingOf, TRENDING_DEFAULTS } from "./signals.js";
 import type {
   Advisory,
   EngineAsk,
@@ -285,7 +285,11 @@ function reasonOf(item: EngineItem, s: EngineSignals, c: Ctx): string {
     const st = toMs(item.startsAt);
     if (!Number.isNaN(st)) bits.push(`starts ${clock(st, c.tz)}`);
   } else if (s.open === true) {
-    bits.push(c.isNow ? "open now" : `open at ${clock(c.start.getTime(), c.tz)}`);
+    // The first time it is open in the window: "open at 20:00" from the window's start, "open from
+    // 10:00" when it opens later. Never a time it is closed.
+    const first = firstOpen(item, c);
+    if (first === c.start.getTime()) bits.push(c.isNow ? "open now" : `open at ${clock(first, c.tz)}`);
+    else if (first !== null) bits.push(`open from ${clock(first, c.tz)}`);
   }
   const matched = (item.tags ?? []).filter((t) => c.tags.includes(t)).slice(0, 2).map(tagWord);
   if (matched.length > 0) bits.push(matched.join(", "));
@@ -295,6 +299,14 @@ function reasonOf(item: EngineItem, s: EngineSignals, c: Ctx): string {
   }
   if (bits.length === 0) bits.push(item.category);
   return bits.slice(0, 4).join(" · ").slice(0, 140);
+}
+
+/** The first instant (15-minute steps) the item is open in the window, by weekly hours; the window's start when only `openAtAsk` is known. */
+function firstOpen(item: EngineItem, c: Ctx): number | null {
+  const hours = item.hours;
+  if (!hours || Object.keys(hours).length === 0) return item.openAtAsk === true ? c.start.getTime() : null;
+  for (let t = c.start.getTime(); t < c.end.getTime(); t += 15 * 60_000) if (openAtInstant(hours, new Date(t), c.tz)) return t;
+  return null;
 }
 
 function byScore(a: EnginePick, b: EnginePick): number {

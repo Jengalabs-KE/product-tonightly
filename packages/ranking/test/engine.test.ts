@@ -130,6 +130,12 @@ describe("reasons state only facts we hold", () => {
     expect(r.picks[0]!.reason).toBe("in Westlands · open at 20:00 · rooftop");
   });
 
+  it("a place that opens later in the window says when it opens, never the window's start", () => {
+    const window = { start: new Date("2026-12-12T03:00:00Z"), end: new Date("2026-12-12T14:00:00Z") }; // Sat 06:00 to 17:00
+    const r = suggest(ask({ window }), [place("a", { hours: EVERY_DAY("10:00", "22:00"), pricePerHead: undefined })]);
+    expect(r.picks[0]!.reason).toBe("Westlands · open from 10:00");
+  });
+
   it("every pick has a score between 0 and 1 and the six signals", () => {
     const r = suggest(ask(), [place("a"), place("b", { friendsSaved: 2 })]);
     for (const p of r.picks) {

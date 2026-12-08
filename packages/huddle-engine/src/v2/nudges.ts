@@ -12,9 +12,10 @@ import type { ReminderWindow, VoterStatus } from "../nudges.js";
  * Everyone on the plan as the vote-owed rule reads them. A person has voted when they picked (Simple
  * mode), voted In, Maybe or Pass on any listed place (the open vote), or said a time works (shapes
  * B and C). Shape D has no vote, so nobody owes one. The caller passes approved people only (the
- * API loads `join_approved` rows), so `approved` is true here.
+ * API loads `join_approved` rows), so `approved` is true here. `invited` names approved members
+ * who are invited and have not answered (not out): they owe a vote like anyone who is in.
  */
-export function voterStatuses(input: PlanInput): VoterStatus[] {
+export function voterStatuses(input: PlanInput, invited: ReadonlySet<string> = new Set()): VoterStatus[] {
   const { plan, people, options } = input;
   const listed = new Set(options.map((o) => o.placeId));
   const voted = new Set<string>();
@@ -23,11 +24,14 @@ export function voterStatuses(input: PlanInput): VoterStatus[] {
     if (v.value === "in" || v.value === "maybe" || v.value === "pass" || v.value === "love") voted.add(v.personId);
   }
   for (const a of input.slotAnswers ?? []) voted.add(a.personId);
-  const canVote = new Set(voters(people).map((p) => p.id));
+  // An invited member counts as in for this rule only (the decision itself still counts the In votes).
+  const asIn = people.map((p) => (invited.has(p.id) ? { ...p, in: true } : p));
+  const canVote = new Set(voters(asIn).map((p) => p.id));
   return people.map((p) => ({
     id: p.id,
     kind: p.kind === "member" ? ("member" as const) : ("guest" as const),
-    in: p.in,
+    // A friend invited from the app stays 'invited' until they answer: they still owe a vote.
+    in: p.in || invited.has(p.id),
     approved: true,
     canVote: plan.shape !== "rsvp" && canVote.has(p.id),
     voted: voted.has(p.id),

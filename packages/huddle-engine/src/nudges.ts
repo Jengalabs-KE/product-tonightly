@@ -7,7 +7,7 @@
  * Pure functions: the caller passes `now`; the engine never reads the clock.
  */
 import { DEFAULT_CONFIG, type EngineConfig } from "./config.js";
-import { effectiveDeadline } from "./lock.js";
+import { effectiveDeadline, whoToNudge } from "./lock.js";
 import { inMemberIds } from "./plan.js";
 import { pooledPlaceIds } from "./pitches.js";
 import { countedVotes } from "./votes.js";
@@ -143,6 +143,33 @@ export function voterStatusesV1(plan: Plan, pool: Pitch[], votes: Vote[], config
     voted: (counted.get(id)?.size ?? 0) >= needed,
     reachable: true,
   }));
+}
+
+/**
+ * What each person owes on the older flow's reminder timers, one message per person: the vote first
+ * (once there are places), else the answer to the time, else a pitch. Members who are in only.
+ * `exclude` leaves people out (as `votesOwed`).
+ */
+export function olderFlowReminders(
+  plan: Plan,
+  pool: Pitch[],
+  votes: Vote[],
+  opts: { exclude?: readonly string[] } = {},
+  config: EngineConfig = DEFAULT_CONFIG,
+): { id: string; owes: "vote" | "answer_time" | "pitch" }[] {
+  const skip = new Set(opts.exclude ?? []);
+  const voteOwed = new Set(votesOwed(voterStatusesV1(plan, pool, votes, config)).members);
+  const other = new Map(whoToNudge(plan, pool, votes, config).map((w) => [w.memberId, w.missing]));
+  const out: { id: string; owes: "vote" | "answer_time" | "pitch" }[] = [];
+  for (const id of plan.memberIds) {
+    if (skip.has(id)) continue;
+    if (voteOwed.has(id)) out.push({ id, owes: "vote" });
+    else {
+      const m = other.get(id)?.find((s) => s === "answer_time" || s === "pitch");
+      if (m === "answer_time" || m === "pitch") out.push({ id, owes: m });
+    }
+  }
+  return out;
 }
 
 /** The older flow's vote window: from the plan's making (or re-open) to its deadline in force. */

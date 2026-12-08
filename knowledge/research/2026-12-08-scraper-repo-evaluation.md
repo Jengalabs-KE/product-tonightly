@@ -9,7 +9,7 @@ Readable copy for Nilay: none made in this session (see the hand-over `.handover
 - **Recommended stack: keep building on our own `services/discovery` (Python).** It already does the polite crawling, robots.txt, rate limits, block-stops, opt-outs, takedowns, change checks, scheduling and alerts that a framework would give us. Add **Playwright for Python** as the page renderer for the few allow-listed sites that need a browser. Keep **trafilatura** for page-to-text. Keep the **cron tick** as the scheduler.
 - **Crawlee and Crawl4AI both work on Nairobi pages,** with every anti-detection setting off. Both loaded all four trial pages. Neither hit a block, a bot check or a login wall.
 - **Neither is a safe default as it ships.** Both crawl a site anyway when its robots.txt cannot be fetched. Crawlee turns on browser fingerprints, Firefox impersonation and "bypass bot protections" retries by default. Crawl4AI installs two stealth packages and hard-codes a flag that hides browser automation. Our own fetcher refuses all of this already.
-- **So neither becomes the backbone now.** If P2 later needs a framework for big multi-page crawls, use **Crawlee for Python** with the settings listed under "Settings turned off". Use Crawl4AI only in its plain-HTTP mode, and only if trafilatura's text proves too weak. Crawl4AI also needs a credit line in the app (its licence adds an attribution clause).
+- **So neither is in the recommended stack.** Crawl4AI is read about only: it cannot be installed without two stealth packages (`patchright`, `playwright-stealth`). Crawlee is not a fallback either: its core packages (`impit`, `browserforge`, `apify-fingerprint-datapoints`) fail our lock-file guard. If P2 needs more than `services/discovery` can do, that is a new decision for Nilay, not a quiet add. Crawl4AI's licence also adds a credit-line clause.
 - **Social scrapers are Nilay's own lane** (Instaloader, TikTok-Api). They were only read about, never installed or run. twikit and facebook-scraper are not maintained. MediaCrawler was deleted by its author today after a platform's compliance notice.
 - **Google Maps scrapers stay out of the pipeline** (Google's terms and our "no Google scraping" rule).
 
@@ -46,9 +46,9 @@ Readable copy for Nilay: none made in this session (see the hand-over `.handover
 
 | Repo | Licence | Last release | 90-day activity | Open issues, archived | What it gets | Ban and legal risk | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Crawlee for Python (`apify/crawlee-python`) | Apache-2.0, plain (read in repo) | 1.11.5, 1 Dec 2026 (read in registry) | 243 commits (read in repo) | 63; not archived (secondary) | Crawl queues, sitemaps, HTTP and browser crawlers, robots.txt option | Low for the code. The risk is in its defaults: fingerprints, browser impersonation, block retries and session rotation are on (see trial) | **Fallback framework**, with the settings below. Not needed now |
+| Crawlee for Python (`apify/crawlee-python`) | Apache-2.0, plain (read in repo) | 1.11.5, 1 Dec 2026 (read in registry) | 243 commits (read in repo) | 63; not archived (secondary) | Crawl queues, sitemaps, HTTP and browser crawlers, robots.txt option | Low for the code. The risk is in its defaults: fingerprints, browser impersonation, block retries and session rotation are on (see trial) | **Not in the stack.** Its core packages (`impit`, `browserforge`, `apify-fingerprint-datapoints`) fail our lock-file guard. Read about only |
 | Crawlee for Node (`apify/crawlee`) | Apache-2.0, plain (read in repo) | 4.0.0, 3 Dec 2026 (read in registry) | 297 commits (read in repo) | 78; not archived (secondary) | Same as above, in TypeScript | As above. The repo also works with Camoufox, an anti-detection Firefox (a branch updates it) | **Not used.** Our data service is Python |
-| Crawl4AI (`unclecode/crawl4ai`) | **Apache-2.0 plus an added "Attribution Requirement"** (read in repo). Not MIT. Web apps must credit it in an About or Credits section | 0.9.6, 20 Nov 2026 (read in registry) | 258 commits (read in repo) | 64; not archived (secondary) | Page to clean Markdown, AI extraction helpers, HTTP and browser modes | Its package pulls in `patchright` and `playwright-stealth`. Browser mode always adds `--disable-blink-features=AutomationControlled`. Prints an advert for its paid cloud. Robots check fails open | **Optional, HTTP mode only,** if trafilatura is not enough. Never browser mode |
+| Crawl4AI (`unclecode/crawl4ai`) | **Apache-2.0 plus an added "Attribution Requirement"** (read in repo). Not MIT. Web apps must credit it in an About or Credits section | 0.9.6, 20 Nov 2026 (read in registry) | 258 commits (read in repo) | 64; not archived (secondary) | Page to clean Markdown, AI extraction helpers, HTTP and browser modes | Its package pulls in `patchright` and `playwright-stealth`. Browser mode always adds `--disable-blink-features=AutomationControlled`. Prints an advert for its paid cloud. Robots check fails open | **Read about only; not installable without stealth packages.** Not in the stack, in any mode |
 | ScrapeGraphAI (`ScrapeGraphAI/Scrapegraph-ai`) | MIT (read in repo) | 2.3.1, 6 Oct 2026 (read in registry) | 11 commits (read in repo) | 11; not archived (secondary) | One AI call per page to pull fields from odd pages | Low licence risk. Costs model calls on every page; we already have a batched reader | **Skip.** `extract.py` covers it at lower cost |
 | Firecrawl (`firecrawl/firecrawl`) | **AGPL-3.0** for the server (read in repo). Its JS client on npm says MIT (read in registry) | Server tags daily, newest v2.11.908, 8 Dec 2026 (read in repo) | 787 commits (read in repo) | 173; not archived (secondary) | Hosted or self-hosted crawl-to-Markdown service | AGPL: running a changed copy as a service obliges us to publish our changes. The hosted service is paid | **Avoid self-hosting.** Hosted use is paid (Nilay's call) |
 | Scrapy (`scrapy/scrapy`) | BSD-3-Clause (read in repo) | 2.20.0, 6 Nov 2026 (read in registry) | 337 commits (read in repo) | 98; not archived (secondary) | Mature HTTP crawler, robots.txt middleware, auto-throttle | Low. Plain HTTP; no stealth by default | **Not needed now.** Good second choice for plain-HTML sites if we outgrow our fetcher |
@@ -100,7 +100,16 @@ robots.txt was read once per host with an honest user agent before any page fetc
 | Mookh | Ticket site | n/a | Public pages allowed | Terms limit use to personal, non-commercial (read 2 Dec, `sites.py`) | **Skipped** |
 | Alliance Française, carnivore.co.ke, About Thyme, The Alchemist | Venues | n/a | Not read: the network proxy returned "502 Bad Gateway" | n/a | **Skipped** |
 
-### Settings turned off (copy these in P2)
+### Settings turned off in the trial (a record only; do not copy into P2)
+
+This table records what the trial set. It is not a recipe for P2, because Crawlee and Crawl4AI are not in the stack. It also leaves out the rules every fetch in P2 must follow:
+
+- One request at a time per host.
+- A gap of at least 5 s between requests to one host.
+- Crawl-delay in robots.txt obeyed.
+- Our own block-stop: a 401, 403 or 429, a challenge page or a login redirect stops that host for the run. No retry, no switch of session.
+
+The trial did not set these. Crawlee's defaults are 100 concurrent requests and no cap per minute. With `retry_on_blocked` off, its content block check is off too, so a bot-check page would count as a success.
 
 **Crawlee for Python 1.11.5, `PlaywrightCrawler`:**
 
@@ -132,6 +141,8 @@ Not available: the `curl-impersonate` client and Camoufox were not installed or 
 | Packages `patchright`, `playwright-stealth` | Installed with Crawl4AI | **Uninstalled before the trial.** Both tools still ran | Stealth browser and stealth scripts |
 
 No social scraper, anti-block service or stealth tool was run. `patchright` and `playwright-stealth` arrived as Crawl4AI dependencies and were removed unused. Crawlee also installs `browserforge`, `apify-fingerprint-datapoints` and `impit` as dependencies; they were left installed but switched off as above.
+
+Process miss: installing those packages at all went against rule 1 (anti-block tools are read about, never installed). They were not run. Future trials install with dependencies off and confirm the packages are absent before anything runs.
 
 ### How each tool treats robots.txt
 
@@ -173,8 +184,9 @@ No site showed a bot check, CAPTCHA or login wall. No request was retried.
 3. **Page to text: trafilatura** (already pinned). JSON-LD, iCal and RSS first, as now.
 4. **AI extraction: the existing `extract.py`** batch and the optional reader on our own server. No ScrapeGraphAI.
 5. **Scheduler: cron + `discovery tick`,** plus the same pattern for `services/ingest refresh`. No APScheduler or Prefect.
-6. **Fallback framework, only if P2 needs big multi-page crawls: Crawlee for Python,** with every setting in "Settings turned off", plus our own robots check in front (because Crawlee reads only the `*` group and fails open on timeouts). **Crawl4AI: HTTP mode only, optional,** with the attribution credit in the app's About page.
-7. **Never: Firecrawl self-hosted (AGPL), Google Maps scrapers, social scrapers, stealth or anti-block packages.**
+6. **No fallback framework.** Crawlee for Python and Crawl4AI are read about only. Crawlee's core dependencies (`impit`, `browserforge`, `apify-fingerprint-datapoints`) fail the lock-file guard in 2.5, and Crawl4AI cannot be installed without `patchright` and `playwright-stealth`. Neither fetches any page for us. If big multi-page crawls are ever needed, that is Nilay's decision first.
+7. **Rules for every fetch in P2** (all go through `PoliteFetcher`): one request at a time per host; at least 5 s between requests to a host; Crawl-delay obeyed; stop the host on a 401, 403 or 429, a challenge page or a login redirect.
+8. **Never: Firecrawl self-hosted (AGPL), Google Maps scrapers, social scrapers, stealth or anti-block packages.**
 
 Cost: all free and open source. Nothing to buy. Crawl4AI and Firecrawl both advertise paid hosted versions; neither is needed.
 
@@ -182,7 +194,7 @@ Cost: all free and open source. Nothing to buy. Crawl4AI and Firecrawl both adve
 
 | Step | What it needs |
 | --- | --- |
-| 2.5 Our public-page scraper | Build on `services/discovery`, not a new crawler. Fill `[render] browser_allow` only for hosts the plain fetch cannot read, and add a Playwright `BrowserRenderer` (plain launch). Add per-venue seed pages (menu, hours, events), checked for robots.txt first. Add a test that no stealth, fingerprint or impersonation package is in the lock file (`patchright`, `playwright-stealth`, `browserforge`, `impit`, `curl-cffi`, `camoufox`). If Crawlee is ever added, pin every setting above in one place and test it |
+| 2.5 Our public-page scraper | Build on `services/discovery`, not a new crawler. Fill `[render] browser_allow` only for hosts the plain fetch cannot read, and add a Playwright `BrowserRenderer` (plain launch). Add per-venue seed pages (menu, hours, events), checked for robots.txt first. Add a test that no stealth, fingerprint or impersonation package is in the lock file (`patchright`, `playwright-stealth`, `browserforge`, `impit`, `curl-cffi`, `camoufox`, `apify-fingerprint-datapoints`). The guard stays strict, so Crawlee and Crawl4AI cannot be added. Every fetch follows the rules in Recommended stack item 7 |
 | 2.6 Ticket sites and venue event pages | The Ticketsasa, Mookh and Quicket parsers exist and are off. Nilay's terms check per site, then switch on. The trial found Ticketsasa's home page has dated events with KES prices in plain HTML. Mookh's terms limit use to personal, non-commercial: likely a no. Add Madfun to `sites.py` as "no parser" (robots.txt blocks AI crawlers; terms bar reproduction) |
 | 2.9 Import route for Nilay's own data | Nothing from a crawler. Reuse the vendor-file pattern: source tag, provenance, `purge-source` kill switch, takedown, review-text switch. Store trend counts only from Nilay's own lane, never personal data |
 | 2.12 Scheduled server jobs | Keep cron. Events daily and re-checks already run in `discovery tick`. Places weekly: run `services/ingest refresh` from cron with the same lock, log and alert-webhook wrapper as `deploy/tick.sh`. Trends hourly: a third cron entry on the same wrapper. Add a disk check (alert at 80%) to the wrapper |

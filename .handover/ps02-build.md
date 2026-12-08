@@ -44,7 +44,7 @@ Known limits:
 - The trial used Crawl4AI 0.9.5 (the installer's pick); 0.9.6 is current.
 - For the Crawlee run only, Chromium's sandbox was turned off, because the container runs as root. This is an environment setting, not an evasion one.
 - Two first attempts failed for reasons on my side and loaded no page: the Crawl4AI config error (robots.txt was read, no page) and the Chromium sandbox error. Both are recorded in the doc.
-- No Claude Doc copy was made. No first-party document connector is enabled in this session; only a Google Docs connector is listed, and it is not loaded here.
+- No readable document copy was made.
 
 What is left or risky:
 - Findings that change the first-look note: Crawl4AI's licence adds an attribution clause (the app needs a credit line). Scrapfly scrapers are under a non-profit licence. MediaCrawler was deleted today. Instaloader's newest release is 4.16.1.

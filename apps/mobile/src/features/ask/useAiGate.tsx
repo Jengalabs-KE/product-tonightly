@@ -38,8 +38,13 @@ export function useAiGate(surface: string): AiGate {
   useEffect(() => {
     if (!needsAi) return;
     let live = true;
-    // A new person (signed in or out) has no answer until theirs is read.
+    // A new person (signed in or out) has no answer until theirs is read, and the last person's held
+    // question is dropped rather than sent on the new account.
     aiRef.current = "loading";
+    pendingRef.current?.onDrop?.();
+    pendingRef.current = null;
+    setPending(false);
+    setAi("loading");
     void aiAnswer({ kv, who, api: signedIn ? api : null }).then((a) => {
       if (!live) return;
       aiRef.current = a;

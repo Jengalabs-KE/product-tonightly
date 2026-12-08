@@ -14,13 +14,20 @@ extract with osmium.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+
+import duckdb
 
 from .areas import BBox
 from .match import MatchResult, Venue, match
@@ -186,6 +193,202 @@ def read_complete_elements(path: Path) -> tuple[list[dict], str]:
     if not (doc.get("osm3s") or {}).get("timestamp_osm_base"):
         raise PartialExtract("Overpass reply has no osm3s.timestamp_osm_base, so it may be partial")
     return read_elements(path)
+
+
+# Geofabrik extracts (.osm.pbf) ------------------------------------------------------------------
+# The weekly job reads Geofabrik's country file instead of asking the public Overpass server. No
+# account is needed. The file is read with DuckDB's spatial extension (ST_ReadOSM) and turned into
+# the same element shape Overpass sends, so `shape` gives the same places for the same venues.
+
+GEOFABRIK = {"nairobi": "https://download.geofabrik.de/africa/kenya-latest.osm.pbf"}
+DISK_LIMIT = 0.80  # the server disk must stay under 80% full
+
+
+class DiskFull(RuntimeError):
+    """Downloading the extract would take the disk past DISK_LIMIT."""
+
+
+def is_pbf(path: Path) -> bool:
+    return str(path).endswith(".osm.pbf") or Path(path).suffix == ".pbf"
+
+
+def _tag_keys() -> list[str]:
+    return [*KEYS, *(f"{prefix}:{key}" for key in KEYS for prefix in CLOSED_PREFIXES)]
+
+
+def _spatial(con) -> None:
+    try:
+        con.execute("LOAD spatial")
+    except Exception:  # not installed yet: one download from DuckDB's extension server
+        con.execute("INSTALL spatial")
+        con.execute("LOAD spatial")
+
+
+def _varint(buf: bytes, i: int) -> tuple[int, int]:
+    shift = value = 0
+    while True:
+        b = buf[i]
+        i += 1
+        value |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return value, i
+        shift += 7
+
+
+def _fields(buf: bytes) -> Iterator[tuple[int, int | bytes]]:
+    """(field number, value) for each field of a protobuf message. Enough for the PBF header."""
+    i = 0
+    while i < len(buf):
+        key, i = _varint(buf, i)
+        num, wire = key >> 3, key & 7
+        if wire == 0:
+            value, i = _varint(buf, i)
+        elif wire == 2:
+            size, i = _varint(buf, i)
+            value, i = buf[i:i + size], i + size
+        elif wire == 1:
+            value, i = int.from_bytes(buf[i:i + 8], "little"), i + 8
+        elif wire == 5:
+            value, i = int.from_bytes(buf[i:i + 4], "little"), i + 4
+        else:
+            raise ValueError("unknown protobuf wire type")
+        yield num, value
+
+
+def pbf_timestamp(path: Path) -> str | None:
+    """The extract's replication timestamp from the PBF header (UTC), or None if it has none."""
+    try:
+        with Path(path).open("rb") as fh:
+            size = int.from_bytes(fh.read(4), "big")
+            blob_header = dict(_fields(fh.read(size)))
+            if blob_header.get(1) != b"OSMHeader":
+                return None
+            blob = dict(_fields(fh.read(int(blob_header.get(3, 0)))))
+        data = zlib.decompress(blob[3]) if 3 in blob else blob.get(1, b"")
+        seconds = dict(_fields(data)).get(32)  # HeaderBlock.osmosis_replication_timestamp
+    except (OSError, ValueError, KeyError, IndexError, zlib.error):
+        return None
+    if not isinstance(seconds, int) or seconds <= 0:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def read_pbf_elements(path: Path, bbox: BBox | None = None) -> tuple[list[dict], str]:
+    """Named going-out elements from a .osm.pbf, in the Overpass `out center tags` shape.
+
+    Nodes keep their point. Ways and relations get `center`: the middle of the bounding box of their
+    nodes (for a relation: its member nodes and its member ways' nodes), as Overpass does. Only
+    elements with a name and one of the tags in TAGS (or a lifecycle form of one) are read.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"no extract at {path}")
+    con = duckdb.connect()
+    _spatial(con)
+    p = str(path).replace("'", "''")
+    keys = ", ".join(f"'{k}'" for k in _tag_keys())
+    con.execute(f"""
+        CREATE TEMP TABLE wanted AS
+        SELECT kind::VARCHAR AS kind, id, tags, refs, ref_types::VARCHAR[] AS ref_types, lat, lon
+        FROM ST_ReadOSM('{p}')
+        WHERE kind IN ('node', 'way', 'relation') AND tags IS NOT NULL
+          AND list_contains(map_keys(tags), 'name') AND list_has_any(map_keys(tags), [{keys}])
+    """)
+    # Members: a way's nodes; a relation's nodes and ways.
+    con.execute("""
+        CREATE TEMP TABLE members AS
+        SELECT kind, id, unnest(refs) AS ref, 'node' AS ref_kind FROM wanted WHERE kind = 'way'
+        UNION ALL
+        SELECT kind, id, unnest(refs) AS ref, unnest(ref_types) AS ref_kind FROM wanted WHERE kind = 'relation'
+    """)
+    con.execute(f"""
+        CREATE TEMP TABLE member_ways AS
+        SELECT id, refs FROM ST_ReadOSM('{p}')
+        WHERE kind = 'way' AND id IN (SELECT ref FROM members WHERE ref_kind = 'way')
+    """)
+    con.execute("""
+        CREATE TEMP TABLE node_refs AS
+        SELECT kind, id, ref FROM members WHERE ref_kind = 'node'
+        UNION ALL
+        SELECT m.kind, m.id, unnest(w.refs) AS ref FROM members m JOIN member_ways w ON w.id = m.ref
+        WHERE m.ref_kind = 'way'
+    """)
+    con.execute(f"""
+        CREATE TEMP TABLE points AS
+        SELECT id, lat, lon FROM ST_ReadOSM('{p}')
+        WHERE kind = 'node' AND id IN (SELECT ref FROM node_refs)
+    """)
+    centres = {
+        (kind, ident): (lat, lon)
+        for kind, ident, lat, lon in con.execute("""
+            SELECT r.kind, r.id, (min(n.lat) + max(n.lat)) / 2, (min(n.lon) + max(n.lon)) / 2
+            FROM node_refs r JOIN points n ON n.id = r.ref GROUP BY r.kind, r.id
+        """).fetchall()
+    }
+    elements: list[dict] = []
+    for kind, ident, tags, lat, lon in con.execute(
+            "SELECT kind, id, tags, lat, lon FROM wanted ORDER BY kind, id").fetchall():
+        el: dict = {"type": kind, "id": ident, "tags": dict(tags)}
+        if kind == "node":
+            if lat is None or lon is None:
+                continue
+            el["lat"], el["lon"] = round(lat, 7), round(lon, 7)
+        elif (kind, ident) in centres:
+            c_lat, c_lon = centres[(kind, ident)]
+            el["center"] = {"lat": round(c_lat, 7), "lon": round(c_lon, 7)}
+        if bbox is not None:
+            pt = _point(el)
+            if pt is None or not bbox.contains(*pt):
+                continue
+        elements.append(el)
+    stamp = pbf_timestamp(path)
+    if stamp is None:
+        stamp = "file-" + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(path.stat().st_mtime))
+    return elements, stamp
+
+
+def read_any(path: Path) -> tuple[list[dict], str]:
+    """An Overpass JSON file or a .osm.pbf extract, by its name."""
+    return read_pbf_elements(path) if is_pbf(path) else read_elements(path)
+
+
+def fetch_geofabrik(area: str, data_dir: Path, url: str | None = None, timeout: float = 600,
+                    limit: float = DISK_LIMIT) -> Path:
+    """Download the area's Geofabrik extract into the data folder, replacing the old copy.
+
+    One request. If the old copy is still current (HTTP 304) it is kept. The download is refused if it
+    would take the disk past `limit`; the old copy is removed first when that makes room."""
+    url =url or GEOFABRIK[area]
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out = data_dir / url.rsplit("/", 1)[-1]
+    headers = {"User-Agent": USER_AGENT}
+    if out.exists():
+        headers["If-Modified-Since"] = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(out.stat().st_mtime))
+    req = urllib.request.Request(url, headers=headers)  # noqa: S310 (fixed public URL)
+    try:
+        res = urllib.request.urlopen(req, timeout=timeout)  # noqa: S310
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304 and out.exists():
+            return out
+        raise
+    with res:
+        size = int(res.headers.get("Content-Length") or 0)
+        usage = shutil.disk_usage(data_dir)
+        if (usage.used + size) / usage.total > limit and out.exists():
+            out.unlink()  # make room: the old copy goes first
+            usage = shutil.disk_usage(data_dir)
+        if (usage.used + size) / usage.total > limit:
+            raise DiskFull(f"downloading {size:,} bytes would take the disk past {limit:.0%}; nothing downloaded")
+        tmp = out.with_name(out.name + ".part")
+        with tmp.open("wb") as fh:
+            shutil.copyfileobj(res, fh, length=1 << 20)
+    modified = res.headers.get("Last-Modified")
+    tmp.replace(out)  # the old copy is replaced, never kept beside the new one
+    if modified:  # so the next run can ask "changed since?" and get a 304
+        stamp = parsedate_to_datetime(modified).timestamp()
+        os.utime(out, (stamp, stamp))
+    return out
 
 
 def _point(el: dict) -> tuple[float, float] | None:
@@ -359,14 +562,15 @@ def as_venue(p: OsmPlace) -> Venue:
 # Every place in the box, read once. `blocked`: removed, or under a takedown. `target`: an OSM venue
 # may be matched to it. Removed and held places are targets too: a venue we took down must never come
 # back as a new place because its OSM twin was never linked (or has a new OSM ID). Live places are
-# targets only if they came from Overture and no OSM record has joined them yet. The rest (joined
+# targets only if they came from Overture or Foursquare and no OSM record has joined them yet (a
+# Foursquare place left out would come back from OSM as a duplicate). The rest (joined
 # places, places from OSM alone) are not targets, but their phones and websites still count when the
 # matcher asks whether a contact is unique.
 PLACES_SQL = """
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
        b.blocked,
-       (b.blocked OR (p.source_ids ? 'overture' AND NOT EXISTS (
+       (b.blocked OR (p.source_ids ?| array['overture', 'fsq'] AND NOT EXISTS (
           SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))) AS target
 FROM public.places p
 CROSS JOIN LATERAL (

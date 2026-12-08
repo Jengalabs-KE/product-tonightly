@@ -2,7 +2,7 @@
 
 ## 8 Dec 2026: Nilay's review feedback recorded
 
-Nilay reviewed staging and gave 9 points (F1 to F9), now in the review checklist's "Feedback tracker" and in `plan/16` (top section). Biggest: Today must become an immersive, Netflix-style feed; Tilly must recommend and book; accurate place, review, event and social trending data comes first. **Waiting:** usage 96%, nothing built until the reset (Tue 8 Dec 18:00 EAT). **F8 (Nilay, 8 Dec):** free data first; the only paid item is a web scraper, ideally our own. Our own scraper stays within repo rule 1 (public pages, robots.txt and terms, no logins, no bot-block workarounds); a paid scraper vendor only where ours can't go (social trends). No builds until Nilay approves the source list and price. **Next at the reset:** F1 rename, F2 going-out filter, F3 collections, then F4 to F7; F9 after F8.
+Nilay reviewed staging and gave 9 points (F1 to F9), now in the review checklist's "Feedback tracker" and in `plan/16` (top section). Biggest: Today must become an immersive, Netflix-style feed; Tilly must recommend and book; accurate place, review, event and social trending data comes first. **Waiting:** usage 96%, nothing built until the reset (Tue 8 Dec 18:00 EAT). **F8 (Nilay, 8 Dec):** app stays free, so data must be nearly free; Nilay accepts the risk of bot-block-bypassing scrapers but build agents only build free sources and a public-page scraper (see plan/16 F8). Next: a free-source plan; no builds until he approves. **Next at the reset:** F1 rename, F2 going-out filter, F3 collections, then F4 to F7; F9 after F8.
 
 ## 7 Dec 2026: Plansy on staging for Nilay's review
 

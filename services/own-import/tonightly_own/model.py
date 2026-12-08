@@ -33,7 +33,6 @@ class OwnPlace:
     locality: str | None = None
     country: str | None = None
     website: str | None = None
-    instagram: str | None = None
     hours: dict[str, list[str]] | None = None
     status: str = "open"
     price_band: int | None = None
@@ -49,7 +48,6 @@ class OwnPlace:
             "category_raw": self.subcategory,
             "address": self.address,
             "website": self.website,
-            "instagram": self.instagram,
             "status": self.status,
             "price_band": self.price_band,
         }
@@ -64,7 +62,6 @@ class OwnPlace:
             "locality": self.locality,
             "country": self.country,
             "website": self.website,
-            "instagram": self.instagram,
             "hours": self.hours,
             "status": self.status,
             "price_band": self.price_band,

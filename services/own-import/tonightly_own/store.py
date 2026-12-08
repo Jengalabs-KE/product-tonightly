@@ -148,7 +148,7 @@ def venue_key(name: str | None) -> str:
 
 def opted_out(p: OwnPlace | None, place: PlaceInfo | None, optouts: list[tuple[str, str]]) -> bool:
     """An opt-out names a domain, URL, handle or venue. Checked against the record and our place."""
-    texts = [(p.website or "").lower(), (p.instagram or "").lower(), (p.page_url or "").lower()] if p else []
+    texts = [(p.website or "").lower(), (p.page_url or "").lower()] if p else []
     ids = {p.external_id.lower()} if p else set()
     names = {venue_key(p.name)} if p else set()
     if place:

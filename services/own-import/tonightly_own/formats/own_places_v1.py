@@ -1,8 +1,8 @@
 """`own-places-v1`: one place per line (plan/20 section 2.2, "Places").
 
-Read: external_id, name, lat, lng, category_raw, address, locality, country, website, instagram,
+Read: external_id, name, lat, lng, category_raw, address, locality, country, website,
 hours, status, price_band, rating, rating_count, spread, page_url, fetched_at.
-Never read, even if present: phone, WhatsApp, e-mail, owner name, photos, reviewer data, follower
+Never read, even if present: instagram and any other social handle or link, phone, WhatsApp, e-mail, owner name, photos, reviewer data, follower
 lists, "people also visited", popular times, menus.
 """
 
@@ -21,7 +21,6 @@ from .base import (
     number,
     public_page,
     required_text,
-    venue_instagram,
     venue_website,
     week_hours,
 )
@@ -40,7 +39,6 @@ class OwnPlacesV1(Plugin):
         "locality",
         "country",
         "website",
-        "instagram",
         "hours",
         "status",
         "price_band",
@@ -80,7 +78,6 @@ class OwnPlacesV1(Plugin):
             locality=clean.text(rec.get("locality"), 120),
             country=country.upper() if country and country.isalpha() and len(country) == 2 else None,
             website=venue_website(rec.get("website")),
-            instagram=venue_instagram(rec.get("instagram")),
             hours=week_hours(rec.get("hours")),
             status=choice(rec, "status", STATUSES, default="open"),
             price_band=price,

@@ -71,7 +71,6 @@ SOCIAL_HOSTS = (
     "t.me",
 )
 _TIME_SKEW = timedelta(minutes=10)
-_HANDLE = re.compile(r"^@?[A-Za-z0-9_.]{2,30}$")
 
 
 def required_text(rec: dict, key: str, limit: int) -> str:
@@ -180,23 +179,6 @@ def venue_website(value: object) -> str | None:
     if v and is_social(v):
         return None
     return v
-
-
-def venue_instagram(value: object) -> str | None:
-    """The venue's own business account, kept as a link to it (never content from it)."""
-    if not isinstance(value, str):
-        return None
-    v = value.strip()
-    if v.lower().startswith(("http://", "https://")):
-        if host(v) != "instagram.com":
-            return None
-        parts = [p for p in urlsplit(v).path.split("/") if p]
-        if len(parts) != 1:
-            return None  # a post, reel or story link, not the account
-        v = parts[0]
-    if not _HANDLE.match(v):
-        return None
-    return "https://www.instagram.com/" + v.lstrip("@").lower()
 
 
 _RANGE = re.compile(r"^([01]\d|2[0-4]):[0-5]\d-([01]\d|2[0-4]):[0-5]\d$")

@@ -40,6 +40,20 @@ def test_places_plugin_never_reads_phone():
     assert "722 222 222" not in _all_text(p)
 
 
+def test_places_plugin_never_reads_instagram():
+    plugin = formats.get("own-places-v1")
+    assert "instagram" not in plugin.ALLOWED
+    p = plugin.read(
+        place_rec(
+            instagram="https://www.instagram.com/made_up_venue", page_url="https://www.instagram.com/made_up_venue"
+        )
+    )
+    assert "instagram" not in {f.name for f in dataclasses.fields(p)}
+    text = _all_text(p) + json.dumps(p.facts()) + json.dumps(p.columns(), default=str)
+    assert "made_up_venue" not in text
+    assert "instagram" not in text.lower()
+
+
 def test_reviews_plugin_drops_author_and_links():
     rec = {
         "external_id": "plc-0001-example",

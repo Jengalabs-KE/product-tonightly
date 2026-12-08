@@ -296,7 +296,8 @@ class RedditCounts:
     def __init__(self, city: CityConfig, store: Store, fetcher: PoliteFetcher, optout: OptOutList, *,
                  source_id: str | None = None, env: dict[str, str] | None = None, var_dir: Path | None = None,
                  stopped: set[str] | None = None, source_ref: Callable[[], str] | None = None,
-                 alert: Callable[[str, str, str], None] | None = None):
+                 alert: Callable[[str, str, str], None] | None = None,
+                 resolve_alert: Callable[[str], None] | None = None):
         self.city = city
         self.store = store
         self.fetcher = fetcher
@@ -307,6 +308,7 @@ class RedditCounts:
         self.stopped = stopped or set()
         self.source_ref = source_ref           # Postgres: the public.sources uuid of this source
         self.alert = alert                     # alert(key, severity, message)
+        self.resolve_alert = resolve_alert     # resolve_alert(key): closes the open alert after a good run
         self.clean = Cleaner()
 
     # -------------------------------------------------------------- state (failures only; no post ids)
@@ -514,16 +516,20 @@ class RedditCounts:
         return n
 
     def _after(self, rep: Report, state: dict[str, Any], s: Settings, now: datetime) -> None:
-        """Failures in a row; an alert once they reach `alert_after_failures`. The next hourly run is the retry."""
+        """Failures in a row; one alert when they reach `alert_after_failures`, resolved on the next good run.
+    The next hourly run is the retry."""
         if rep.failed:
             state["failures"] = int(state.get("failures", 0)) + 1
             state["last_error"] = self.clean(rep.stopped)
             state["last_error_at"] = _iso(now)
-            if state["failures"] >= s.alert_after_failures and self.alert is not None:
+            # Notify once per outage: only on the run that first reaches the threshold. Later failed runs are silent.
+            if state["failures"] == s.alert_after_failures and self.alert is not None:
                 msg = f"Reddit counts {self.source_id} failed {state['failures']} runs in a row; last: {state['last_error']}"
                 self.alert(f"reddit_counts_failing:{self.source_id}", "warn", msg)
                 rep.alert = msg
         else:
+            if self.resolve_alert is not None:
+                self.resolve_alert(f"reddit_counts_failing:{self.source_id}")  # so a second outage alerts again
             state["failures"] = 0
             state["last_ok_at"] = _iso(now)
             state.pop("last_error", None)

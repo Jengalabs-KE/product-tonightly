@@ -323,6 +323,27 @@ def test_repeated_failures_raise_one_alert_then_reset(tmp_path):
     assert json.loads((tmp_path / "reddit" / "reddit-nairobi-state.json").read_text())["failures"] == 0
 
 
+def test_alert_notifies_once_per_outage_and_resolves_on_recovery(tmp_path):
+    alerts: list = []
+    resolved: list = []
+
+    def run(fake):
+        f = PoliteFetcher(transport=fake.get, post_transport=fake.post, optout=OptOutList(), min_interval=0.0,
+                          sleep=lambda s: None)
+        rc = RedditCounts(city(), seeded_store(), f, OptOutList(), env=ENV, var_dir=tmp_path,
+                          alert=lambda k, sev, m: alerts.append((k, sev, m)), resolve_alert=resolved.append)
+        return rc.run(NOW)
+
+    for _ in range(6):  # outage one: runs 4 to 6 send nothing more
+        run(FakeReddit(status={"Nairobi/new/1": 500}))
+    assert len(alerts) == 1 and resolved == []
+    run(FakeReddit())  # recovery resolves the alert
+    assert resolved == [f"reddit_counts_failing:{SOURCE}"]
+    for _ in range(3):  # outage two alerts again
+        run(FakeReddit(status={"Nairobi/new/1": 500}))
+    assert len(alerts) == 2
+
+
 # ------------------------------------------------------------------ purge and takedown
 
 

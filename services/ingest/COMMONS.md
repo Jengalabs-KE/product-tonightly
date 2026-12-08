@@ -77,10 +77,14 @@ cap is reached, what was fetched is written and the rest waits for the next run.
   like, honorifics such as "Mr" or "Dr", guests, diners, patrons, customers, visitors, tourists, revellers, and Commons' personality-rights warning), files that are not
   photos (maps, logos, diagrams, drawings, SVG), images under 960 x 480 px. **The people filter reads
   words only and can miss.**
-- Skipped, counted as `skipped:person_name`: titles that credit a person ("by <Name>", "photo by",
-  "photographer", "©", "(c)") or carry "<Name> <Name>" before "at" or "in" outside the place's own
-  name. The same rule runs when the job re-checks a file it already shows, so a renamed file is removed.
-  It errs on the side of skipping.
+- Skipped, counted as `skipped:person_name`: titles that credit a person ("by <Name>" in any
+  case, "photo by", "photographer", "©", "(c)") or carry two capitalised words ("<Name> <Name>"),
+  outside the place's own name, in one of these forms: in parentheses, after "photo", at the start or
+  end of the title set off by a comma or dash, before a year at the end, before "<word>ing at/in", or
+  before "at" or "in". The same rule runs when the job re-checks a file it already shows, so a renamed
+  file is removed. It errs on the side of skipping (some place-only titles go too, such as
+  "<Place> - Nairobi Kenya"). **The name rule reads words only and can still miss** a name in another
+  form.
 - At most 3 files a place, nearest first. A file belongs to one place only.
 - Licences: only CC0, public domain, CC BY 4.0 and CC BY-SA 4.0. Every other licence is skipped and
   counted (`skipped_licence:<name>` in the run's counts), so Nilay can decide whether author names may
@@ -144,9 +148,13 @@ For every Commons photo, next to the image:
    source is paused and needs no network.
 3. A venue that wants no photos: run
    `python -m tonightly_ingest.commons takedown --place <place id> --request <id>`. In one transaction,
-   with no network, it deletes that place's Commons photo and provenance rows and adds the venue opt-out
-   (scope `venue`, the place id), so no later run searches it. It works while the source is paused and
-   with no contact set, and never touches another source's photos.
+   with no network, it deletes that place's Commons photo and provenance rows and adds a Commons-only
+   opt-out (scope `venue`, pattern `wikimedia_commons:<place id>`, lower case), so no later run searches
+   it. **This takedown is for Commons photos only.** No other job reads that pattern: the vendor import
+   does not drop or hide the place's other data because of it. (A plain place id or name opt-out set in
+   the admin console is still honoured by this job, but it is global and the vendor import reads it
+   too.) It works while the source is paused and with no contact set, and never touches another
+   source's photos.
 4. The whole source: pause it, then purge (founder only):
 
 ```sql

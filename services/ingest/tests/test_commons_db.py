@@ -217,7 +217,10 @@ def test_a_venue_takedown_acts_at_once_while_paused_and_leaves_other_sources_alo
     assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
     assert rows(db_conn, lounge) == ([], [])
     with db_conn.cursor() as cur:
-        cur.execute("SELECT scope FROM public.source_optouts WHERE pattern = %s", (lounge,))
+        cur.execute("SELECT scope FROM public.source_optouts WHERE pattern = %s",
+                    (f"{SOURCE_KEY}:{lounge}",))
         assert cur.fetchone() == ("venue",)
+        cur.execute("SELECT count(*) FROM public.source_optouts WHERE pattern = %s", (lounge,))
+        assert cur.fetchone()[0] == 0  # no plain id: other jobs would read it
         cur.execute("SELECT count(*) FROM public.place_photos WHERE id = %s::uuid", (other_photo,))
         assert cur.fetchone()[0] == 1

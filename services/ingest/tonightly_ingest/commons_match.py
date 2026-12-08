@@ -252,21 +252,34 @@ def shows_people(f: CommonsFile) -> bool:
 
 
 _CAP = r"[A-Z][\w'’-]+"
-_BY_NAME = re.compile(rf"\b[Bb]y\s+{_CAP}")
+_NAME = rf"{_CAP}\s+{_CAP}"  # two capitalised words: "Jane Wanjiru"
+_SEP = r"[,\-–—]"
 _PERSON_PHRASES = re.compile(r"photo\s*by|photograph(?:er|ed)?\b|photo\s*credit|©|\(c\)", re.I)
-_NAME_BEFORE_AT = re.compile(rf"(?<!\w){_CAP}\s+{_CAP}\s+(?:at|in)\b")
+_BY_NAME = re.compile(rf"\b(?i:by)\s+{_CAP}")  # "by" in any case, then a capitalised word
+_NAME_BEFORE_AT = re.compile(rf"(?<!\w){_NAME}\s+(?:at|in)\b")
+_NAME_FORMS = (
+    re.compile(rf"\(\s*{_NAME}\s*\)"),  # (Jane Wanjiru)
+    re.compile(rf"\b(?i:photo)\s*:?\s+{_NAME}"),  # photo Jane Wanjiru
+    re.compile(rf"^\s*{_NAME}\s*{_SEP}"),  # Jane Wanjiru, ... (title start)
+    re.compile(rf"{_SEP}\s*{_NAME}\s*$"),  # ... - John Kamau (title end)
+    re.compile(rf"(?<!\w){_NAME}\s+(?:19|20)\d\d\s*$"),  # ... Jane Wanjiru 2019
+    re.compile(rf"(?<!\w){_NAME}\s+\w+ing\s+(?:at|in)\b"),  # John Kamau dining at
+)
 
 
 def names_a_person(f: CommonsFile, place_name: str) -> bool:
-    """Words only: the title (the one text we store) credits a photographer ("by <Name>", "photo by",
-    "photographer", "©", "(c)") or has "<Name> <Name>" before "at" or "in" outside the place's own name.
-    This errs on the side of skipping (a title like "Carnivore by Night" is skipped too)."""
+    """Words only: the title (the one text we store) credits a photographer ("by <Name>" in any case,
+    "photo by", "photographer", "(c)", "©"), or has two capitalised words, outside the place's own name,
+    in a form that reads as a person: in parentheses, after "photo", at the start or end set off by a
+    comma or dash, before a year at the end, before "<word>ing at/in", or before "at"/"in".
+    It can still miss a name in another form, and it errs on the side of skipping (a title like
+    "Carnivore by Night" is skipped too)."""
     text = _text_of(f.title).replace("_", " ")
-    if place_name.strip():  # the place's own name is not a person
-        text = re.sub(re.escape(place_name.strip()), " ", text, flags=re.I)
+    if place_name.strip():  # the place's own name is not a person; it is kept as a marker so a
+        text = re.sub(re.escape(place_name.strip()), " § ", text, flags=re.I)  # start/end rule can't fire on it
     if _PERSON_PHRASES.search(text) or _BY_NAME.search(text):
         return True
-    return bool(_NAME_BEFORE_AT.search(text))
+    return _NAME_BEFORE_AT.search(text) is not None or any(r.search(text) for r in _NAME_FORMS)
 
 
 def not_a_photo(f: CommonsFile) -> bool:
@@ -340,9 +353,16 @@ def url_opted_out(title: str, optouts: list[Optout]) -> bool:
                for p, scope in optouts)
 
 
+def commons_venue_pattern(place_id: str) -> str:
+    """The opt-out a venue's Commons photo takedown records. It is for Commons only: no other job
+    reads this form (the vendor import matches a plain place id or a name, never this)."""
+    return f"{SOURCE_KEY}:{place_id.strip().lower()}"
+
+
 def venue_opted_out(place: Place, optouts: list[Optout]) -> bool:
-    """A venue opt-out names the place by its id or its name (as the vendor import reads it)."""
-    keys = {place.id.lower(), place.name.strip().lower()}
+    """A venue opt-out stops Commons photos for the place. Counted: the Commons-only form
+    `wikimedia_commons:<place id>` and a plain place id or name (set in the admin console)."""
+    keys = {place.id.lower(), place.name.strip().lower(), commons_venue_pattern(place.id)}
     return any(scope == "venue" and p.strip().lower() in keys for p, scope in optouts)
 
 

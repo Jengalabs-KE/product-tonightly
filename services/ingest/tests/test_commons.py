@@ -5,8 +5,10 @@ All places, files and contacts here are made up.
 
 from __future__ import annotations
 
+import inspect
 import json
 import urllib.parse
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,7 @@ from tonightly_ingest.commons_match import (
     Diff,
     Held,
     Place,
+    commons_venue_pattern,
     file_page_url,
     file_skip,
     link_held,
@@ -388,6 +391,49 @@ def test_the_made_up_name_titles_from_the_review_are_skipped():
         assert file_skip(parse_page(page(1, title)), carnivore, []) == "person_name"
 
 
+@pytest.mark.parametrize("title", [
+    "File:Carnivore restaurant BY JANE WANJIRU.jpg",
+    "File:Carnivore, Nairobi (Jane Wanjiru).jpg",
+    "File:Jane Wanjiru, Carnivore restaurant.jpg",
+    "File:Carnivore restaurant - John Kamau.jpg",
+    "File:Carnivore restaurant Jane Wanjiru 2019.jpg",
+    "File:Carnivore restaurant, photo Jane Wanjiru.jpg",
+    "File:John Kamau dining at Carnivore.jpg",
+])
+def test_more_name_forms_are_skipped_and_counted(title):
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore", 36.8, -1.27, "restaurant")
+    f = parse_page(page(1, title))
+    assert file_skip(f, carnivore, []) == "person_name"
+    diff = Diff()
+    plan_place(diff, carnivore, [f], 0, set(), [])
+    assert diff.adds == [] and diff.counts["skipped:person_name"] == 1
+
+
+@pytest.mark.parametrize("title", [
+    "File:Sample Rooftop Lounge - terrace.jpg",
+    "File:Sample Rooftop Lounge Nairobi Kenya - terrace.jpg",
+    "File:Sample Rooftop Lounge, Nairobi.jpg",
+    "File:Sample Rooftop Lounge (terrace).jpg",
+    "File:Sample Rooftop Lounge terrace 2019.jpg",
+])
+def test_place_only_titles_in_the_new_forms_still_match(title):
+    assert file_skip(parse_page(page(1, title)), LOUNGE, []) is None
+
+
+@pytest.mark.parametrize("title", [
+    "File:Carnivore restaurant BY JANE WANJIRU.jpg",
+    "File:Jane Wanjiru, Carnivore restaurant.jpg",
+    "File:John Kamau dining at Carnivore.jpg",
+])
+def test_a_held_file_with_a_new_name_form_is_removed_on_refresh(title):
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore", 36.8, -1.27, "restaurant")
+    src, ph = held_lounge()
+    held, _ = link_held(src, ph)
+    diff = Diff()
+    plan_refresh(diff, held, {"10": parse_page(page(10, title))}, {LOUNGE.id: carnivore}, NAIROBI, [])
+    assert [(h.pageid, w) for h, w in diff.removes] == [("10", "person_name")]
+
+
 @pytest.mark.parametrize("title", ["File:Sample Rooftop Lounge terrace.jpg",
                                    "File:Sample Rooftop Lounge Nairobi at night.jpg",
                                    "File:Sample Rooftop Lounge in Westlands.jpg"])
@@ -598,7 +644,7 @@ class PlaceTakedownStore(FakeStore):
     def takedown_place(self, place_id, request):
         self.calls.append("takedown_place")
         self.taken_place = (place_id, request)
-        self._optouts.append((place_id, "venue"))
+        self._optouts.append((commons_venue_pattern(place_id), "venue"))
         self.photos = [p for p in self.photos if p[1] != place_id]
         self.sources = [s for s in self.sources if s[1] != place_id]
         return {"photos_removed": 1, "provenance_removed": 1}
@@ -612,7 +658,9 @@ def test_a_venue_takedown_acts_at_once_with_the_source_paused_and_no_network():
     assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
     assert store.calls == ["takedown_place"]  # no source() or apply(): not blocked by the switch
     assert store.taken_place == (LOUNGE.id, "2b8f3c1e-0000-4000-8000-000000000009")
-    assert (LOUNGE.id, "venue") in store._optouts and store.photos == [] and store.sources == []
+    assert (f"wikimedia_commons:{LOUNGE.id}", "venue") in store._optouts
+    assert (LOUNGE.id, "venue") not in store._optouts  # never the plain, global id
+    assert store.photos == [] and store.sources == []
 
 
 @pytest.mark.parametrize("place,request_id", [("not-a-uuid", None), ("", None), (LOUNGE.id, "nope")])
@@ -654,6 +702,20 @@ def test_the_venue_takedown_sql_touches_only_this_place_and_this_source():
     assert "source_id = %(src)s AND place_id" in load.TAKEDOWN_PLACE_PHOTOS
     assert "source = %(key)s AND place_id" in load.TAKEDOWN_PLACE_SOURCES
     assert "'venue'" in load.ADD_VENUE_OPTOUT
+    assert "commons_venue_pattern(place_id)" in inspect.getsource(load.PgStore.takedown_place)
+
+
+def test_the_commons_venue_optout_counts_for_that_place_only_and_plain_ones_still_count():
+    from tonightly_ingest.commons_match import commons_venue_pattern, venue_opted_out
+
+    pat = commons_venue_pattern(LOUNGE.id.upper())
+    assert pat == f"wikimedia_commons:{LOUNGE.id.lower()}"
+    assert venue_opted_out(LOUNGE, [(pat, "venue")])
+    other = replace(LOUNGE, id="2b8f3c1e-0000-4000-8000-0000000000aa", name="Another Place")
+    assert not venue_opted_out(other, [(pat, "venue")])
+    assert not venue_opted_out(LOUNGE, [(pat, "url")])
+    assert venue_opted_out(LOUNGE, [(LOUNGE.id, "venue")])  # admin console: plain id
+    assert venue_opted_out(LOUNGE, [(LOUNGE.name.upper(), "venue")])  # admin console: name
 
 
 def test_dry_run_writes_nothing():

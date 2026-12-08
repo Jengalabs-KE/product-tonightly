@@ -66,6 +66,66 @@ describe("area lookup (finding 5)", () => {
   });
 });
 
+describe("the finder's hooks (ps30 fix 1)", () => {
+  const WINDOW = { from: OUTING, to: new Date("2026-12-10T20:00:00.000Z") };
+
+  it("optionAllowed: a hidden area's place and a live find in it are out; a warned one carries the message", async () => {
+    const { catalog } = catalogWith();
+    expect(await catalog.optionAllowed({ refId: P_CBD, origin: "database", kind: "place" }, WINDOW)).toEqual({ allowed: false, notices: [] });
+    expect(await catalog.optionAllowed({ refId: P_WEST, origin: "database", kind: "place" }, WINDOW)).toEqual({ allowed: true, notices: [WARN_MSG] });
+    expect(await catalog.optionAllowed({ refId: P_KILI, origin: "database", kind: "place" }, WINDOW)).toEqual({ allowed: true, notices: [] });
+    expect((await catalog.optionAllowed({ refId: "live:x", origin: "live", kind: "place", area: "CBD" }, WINDOW)).allowed).toBe(false);
+    expect((await catalog.optionAllowed({ refId: "live:y", origin: "live", kind: "event", area: "Kilimani", startsAt: OUTING.toISOString() }, WINDOW)).allowed).toBe(true);
+  });
+
+  it("optionAllowed: an event is judged on its own start, not the window's", async () => {
+    const { catalog } = catalogWith();
+    const other = { from: new Date("2026-12-12T10:00:00.000Z"), to: new Date("2026-12-12T20:00:00.000Z") };
+    expect((await catalog.optionAllowed({ refId: E_CBD, origin: "database", kind: "event", startsAt: OUTING.toISOString() }, other)).allowed).toBe(false);
+    expect((await catalog.optionAllowed({ refId: E_CBD, origin: "database", kind: "event", startsAt: "2026-12-12T16:00:00.000Z" }, other)).allowed).toBe(true);
+  });
+
+  it("optionAllowed: a failed read lets the option through and is logged", async () => {
+    const { catalog, logs } = catalogWith({ advisories: ADVISORIES, failAdvisories: true });
+    expect(await catalog.optionAllowed({ refId: P_CBD, origin: "database", kind: "place" }, WINDOW)).toEqual({ allowed: true, notices: [] });
+    expect(logs.some((l) => l.msg === "advisory.read_failed")).toBe(true);
+  });
+
+  it("hiddenArea: only when every named area is hidden on every day; says why and offers others", async () => {
+    const { catalog } = catalogWith();
+    const h = await catalog.hiddenArea(["CBD"], WINDOW);
+    expect(h?.sentence).toBe(`I'm leaving CBD out that day. ${ADVISORIES[0]!.message} Try Westlands or Kilimani instead.`);
+    expect(await catalog.hiddenArea(["CBD", "Westlands"], WINDOW)).toBeUndefined();
+    expect(await catalog.hiddenArea(["CBD"], { from: OUTING, to: new Date("2026-12-13T20:00:00.000Z") })).toBeUndefined();
+  });
+
+  it("advisoryVersion changes when an advisory is raised or lifted, and with the day", async () => {
+    const none = await catalogWith({ advisories: [] }).catalog.advisoryVersion();
+    const one = await catalogWith({ advisories: [ADVISORIES[0]!] }).catalog.advisoryVersion();
+    const two = await catalogWith().catalog.advisoryVersion();
+    const lifted = await catalogWith({ advisories: [{ ...ADVISORIES[0]!, liftedAt: new Date() }] }).catalog.advisoryVersion();
+    expect(new Set([none, one, two]).size).toBe(3);
+    expect(lifted).toBe(none);
+    expect(none.startsWith("2026-12-10|")).toBe(true);
+  });
+
+  it("a failed version read is logged and thrown (the finder then skips its saved answers)", async () => {
+    const { catalog, logs } = catalogWith({ advisories: ADVISORIES, failAdvisories: true });
+    await expect(catalog.advisoryVersion()).rejects.toThrow();
+    expect(logs.some((l) => l.msg === "advisory.read_failed" && l.fields?.where === "ask:cache")).toBe(true);
+  });
+
+  it("a warned event shows the message as a notice, with a venue and with none; a hidden one goes", async () => {
+    const { deps, catalog } = catalogWith();
+    const { adviseTillyEvents } = await import("../apply");
+    const noVenue = await adviseTillyEvents(deps, "t", [{ id: E_WEST, start: OUTING.toISOString() }, { id: E_CBD, start: OUTING.toISOString() }]);
+    expect(noVenue.map((e) => [e.id, (e as { notices?: string[] }).notices])).toEqual([[E_WEST, [WARN_MSG]]]);
+    rankingRows.search = [ranked("event", E_WEST)];
+    const withVenue = await catalog.searchEvents({ city: "Nairobi", from: "2026-12-10T12:00:00Z", to: "2026-12-10T21:00:00Z" });
+    expect(withVenue.data[0]!.notices).toContain(WARN_MSG);
+  });
+});
+
 describe("Ask (Tilly's catalogue)", () => {
   it("search: the hidden area's places go; a warned place keeps its place with the message as a notice", async () => {
     const { catalog } = catalogWith();

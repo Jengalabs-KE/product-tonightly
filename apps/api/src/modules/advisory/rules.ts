@@ -105,7 +105,7 @@ export function decideMoments(list: readonly Advisory[], areaId: string | null |
   const first = ds[0];
   if (first && ds.every((d) => d.action === "hide")) return first;
   const some = ds.find((d) => d.action === "hide") ?? ds.find((d) => d.action === "warn");
-  return some && some.action !== "keep" ? { action: "warn", advisory: some.advisory } : { action: "keep" };
+  return some ? { action: "warn", advisory: (some as Extract<Decision, { advisory: Advisory }>).advisory } : { action: "keep" };
 }
 
 export interface Applied<T> {

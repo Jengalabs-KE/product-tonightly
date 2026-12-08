@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..monitor import Alert, AlertBook, Notifier
-from ..optout import OptOutList
+from ..optout import KINDS, OptOutList
 from ..store import Store
 from .client import AccountFacts, SessionProblem, TrendsClient, read_session
 from .config import TrendsConfig, Venue
@@ -60,11 +60,24 @@ class RunResult:
     plan: list[str] = field(default_factory=list)      # dry run: what would be read
 
 
+def target_blocked(cfg: TrendsConfig, optout: OptOutList, kind: str, target: str) -> bool:
+    """True when the opt-out list (domains, URLs, handles, venues) keeps this one target out. One rule for the plan,
+    for the check before each read and for the check before each save."""
+    if kind == "hashtag":
+        return optout.url_blocked(hashtag_url(target))
+    v = next((x for x in cfg.venues if x.id == target), None)
+    if v is None or optout.venue_blocked(v.name):
+        return True
+    if kind == "location":
+        return bool(v.location_id) and optout.url_blocked(location_url(v.location_id))
+    return bool(v.handle) and (optout.handle_blocked(v.handle) or optout.url_blocked(handle_url(v.handle)))
+
+
 def plan_targets(cfg: TrendsConfig, optout: OptOutList) -> tuple[list[tuple[str, str]], list[str]]:
     """(kind, target) pairs to read, and what the opt-out list keeps out."""
     items, out = [], []
     for tag in cfg.hashtags:
-        if optout.url_blocked(hashtag_url(tag)):
+        if target_blocked(cfg, optout, "hashtag", tag):
             out.append(f"#{tag} (opted out)")
         else:
             items.append(("hashtag", tag))
@@ -73,12 +86,12 @@ def plan_targets(cfg: TrendsConfig, optout: OptOutList) -> tuple[list[tuple[str,
             out.append(f"venue {v.id} (opted out)")
             continue
         if v.location_id:
-            if optout.url_blocked(location_url(v.location_id)):
+            if target_blocked(cfg, optout, "location", v.id):
                 out.append(f"location:{v.id} (opted out)")
             else:
                 items.append(("location", v.id))
         if v.handle:
-            if optout.handle_blocked(v.handle):
+            if target_blocked(cfg, optout, "account", v.id):
                 out.append(f"account:{v.id} (opted out)")
             else:
                 items.append(("account", v.id))
@@ -196,8 +209,25 @@ class TrendsJob:
                                          f"read {', '.join(result.read) or 'nothing'}")
         return result
 
+    def _refresh_optouts(self) -> None:
+        """Take in takedowns made while this run is going (the opt-out file and `discovery_optouts`). Only adds."""
+        fresh = OptOutList.load(self.optout.path) if self.optout.path else OptOutList()
+        self.store.load_optouts_into(fresh)
+        for kind in KINDS:
+            getattr(self.optout, kind).update(getattr(fresh, kind))
+
+    def _opted_out_now(self, kind: str, target: str, result: RunResult) -> bool:
+        self._refresh_optouts()
+        if target_blocked(self.cfg, self.optout, kind, target):
+            label = f"#{target}" if kind == "hashtag" else f"{kind}:{target}"
+            result.skipped.append(f"{label} (opted out)")
+            return True
+        return False
+
     def _read_one(self, client: TrendsClient, kind: str, target: str, since: datetime, run_id: str,
                   result: RunResult) -> None:
+        if self._opted_out_now(kind, target, result):      # a takedown since the run began: no request
+            return
         limit = self.cfg.pace.max_posts_per_target
         v = self.venue(target) if kind != "hashtag" else None
         try:
@@ -215,6 +245,8 @@ class TrendsJob:
             raise
         except Exception as e:  # noqa: BLE001 (an answer the library could not read is not safe: halt)
             raise Challenge(f"an answer the library could not read ({scrub(e)})") from None
+        if self._opted_out_now(kind, target, result):      # a takedown while it was read: drop the answer, save nothing
+            return
         prov = self._prov(run_id, client)
         if kind == "hashtag":
             self.trends.save_tag(target, got, prov)
@@ -344,6 +376,31 @@ def forget_venue_by_name(cfg: TrendsConfig, store: Store, name: str) -> int:
     for v in cfg.venues:
         if v.name.lower() == name.lower() or v.id == name.lower():
             n += ts.forget(venue=v)
+    return n
+
+
+def forget_by_url(cfg: TrendsConfig, store: Store, *, url: str | None = None, domain: str | None = None) -> int:
+    """`discovery takedown --url/--domain` also deletes this job's counts, post dates and buzz rows for every target the
+    URL or domain covers (a hashtag page, a venue's location page, a venue's account). `--domain instagram.com` is all."""
+    if not url and not domain:
+        return 0
+    cover = OptOutList()
+    if url:
+        cover.add("urls", url)
+    if domain:
+        cover.add("domains", domain)
+    ts = TrendStore(store, cfg)
+    tags = set(cfg.hashtags) | {r[0] for r in store.db.execute(
+        "select distinct tag from discovery_trend_tag_days where source_id = ?", (cfg.source_id,)).fetchall()}
+    n = 0
+    for tag in sorted(tags):
+        if cover.url_blocked(hashtag_url(tag)):
+            n += ts.forget(tag=tag)
+    for v in cfg.venues:
+        if v.location_id and cover.url_blocked(location_url(v.location_id)):
+            n += ts.forget(venue=v, location_only=True)
+        if v.handle and cover.url_blocked(handle_url(v.handle)):
+            n += ts.forget(venue=v, handle_only=True)
     return n
 
 

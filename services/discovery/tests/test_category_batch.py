@@ -133,11 +133,70 @@ def test_no_answer_is_needs_review_and_is_tried_again_on_the_next_run(tmp_path, 
     assert s.sent == 1
 
 
-def test_a_reply_that_is_not_a_chat_completion_is_needs_review(tmp_path):
+def not_a_completion() -> Response:
+    return Response(url=ENDPOINT, status=200, text="<html>")
+
+
+@pytest.mark.parametrize("status", [400, 401, 402, 403, 404])
+def test_a_host_error_status_is_not_a_final_answer_and_is_sent_again(tmp_path, status):
     clock = Clock(EVENING)
-    job(tmp_path, [local(FakeHost(lambda n, b: Response(url=ENDPOINT, status=200, text="<html>")))], clock).run(
+    host = FakeHost(lambda n, b: Response(url=ENDPOINT, status=status, text="nope"))
+    job(tmp_path, [local(host)], clock).run(lines(place(1)))
+    [rec] = out(tmp_path)
+    assert rec["reason"] == "host_error" and rec["detail"] == f"local: HTTP {status}" and rec["host"] == "none"
+    good = FakeHost()
+    job(tmp_path, [local(good)], clock).run(lines(place(1)))
+    assert good.sent_ids() == ["p1"] and out(tmp_path)[-1]["category"] == "restaurant"
+
+
+def test_a_reply_that_is_not_a_chat_completion_is_a_host_error_and_is_sent_again(tmp_path):
+    clock = Clock(EVENING)
+    job(tmp_path, [local(FakeHost(lambda n, b: not_a_completion()))], clock).run(lines(place(1)))
+    assert out(tmp_path)[0]["reason"] == "host_error"
+    good = FakeHost()
+    job(tmp_path, [local(good)], clock).run(lines(place(1)))
+    assert good.sent_ids() == ["p1"]
+
+
+def test_a_host_error_from_our_server_tries_the_spare_and_writes_its_answer(tmp_path):
+    clock = Clock(EVENING)
+    ours = FakeHost(lambda n, b: Response(url=ENDPOINT, status=404, text=""))
+    spare_post = FakeHost(lambda n, b: json.dumps({"category": "lounge", "confidence": 0.9}))
+    spares, _ = spare_hosts(KEYS, on=True, post=spare_post)
+    job(tmp_path, [local(ours), *spares], clock, counter=SpareCounter(tmp_path / "spare.json", 10)).run(
         lines(place(1)))
+    [rec] = out(tmp_path)
+    assert rec["host"] == "cloudflare" and rec["category"] == "lounge" and "detail" not in rec
+
+
+def test_our_server_down_and_a_401_spare_key_writes_nothing_final(tmp_path, capsys):
+    clock = Clock(EVENING)
+    down = FakeHost(lambda n, b: (_ for _ in ()).throw(ConnectionError("made-up: nothing answered")))
+    spare_post = FakeHost(lambda n, b: Response(url=ENDPOINT, status=401, text="bad key"))
+    spares, _ = spare_hosts(KEYS, on=True, post=spare_post)
+    messages: list[str] = []
+    job(tmp_path, [local(down), *spares], clock, counter=SpareCounter(tmp_path / "spare.json", 10),
+        log=messages.append).run(lines(place(1)))
+    [rec] = out(tmp_path)
+    assert rec["reason"] == "host_error" and rec["category"] == NEEDS_REVIEW
+    assert cb.answered_ids(tmp_path / "out.jsonl") == set()
+    text = json.dumps(rec) + " ".join(messages) + capsys.readouterr().out
+    assert FAKE_CF_TOKEN not in text and FAKE_OR_KEY not in text
+
+
+def test_a_server_answering_404_stops_the_run_after_three_places(tmp_path):
+    clock = Clock(EVENING)
+    host = FakeHost(lambda n, b: Response(url=ENDPOINT, status=404, text=""))
+    s = job(tmp_path, [local(host)], clock).run(lines(*(place(i) for i in range(20))))
+    assert len(host.calls) == 3 and "3 times in a row" in s.stopped
+    assert cb.answered_ids(tmp_path / "out.jsonl") == set()
+
+
+def test_a_real_completion_that_is_not_json_is_still_a_final_bad_json(tmp_path):
+    clock = Clock(EVENING)
+    job(tmp_path, [local(FakeHost(lambda n, b: "I think it is a bar"))], clock).run(lines(place(1)))
     assert out(tmp_path)[0]["reason"] == "bad_json"
+    assert cb.answered_ids(tmp_path / "out.jsonl") == {"p1"}
 
 
 def test_the_server_stops_being_asked_after_three_places_with_no_answer(tmp_path):

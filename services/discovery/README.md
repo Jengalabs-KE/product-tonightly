@@ -303,7 +303,10 @@ is dropped, phones and emails are cut out) and writes `id`, `category`, `confide
 `reason`. An unknown category, an answer that is not JSON, a confidence under 0.7, or no answer gives
 `needs_review`; a place whose text reads like an instruction to the model is not sent and goes to
 `needs_review` too. A rerun skips places already answered. It writes no database: the mapping and the review
-queue are plan row 2.3.
+queue are plan row 2.3. A host that says no (400, 401, 402, 403, 404) or sends something that is not a chat
+completion is a host problem, not an answer about the place. The next host is tried; if none answers, the
+place gets the reason `host_error` (with the HTTP status in `detail`), like `no_answer` it is sent again on
+the next run, and three of either in a row stop the run for the night.
 
 **Spare hosts (category job only, off).** Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`)
 and OpenRouter free models (`OPENROUTER_API_KEY`; a model id must end in `:free`). They are used only when

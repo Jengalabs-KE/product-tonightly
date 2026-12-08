@@ -6,7 +6,8 @@ import { Button, Chip, ChipRow, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
-import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
+import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
+import { askOffer } from "./load";
 import { Section } from "./parts";
 
 export interface NightViewProps {
@@ -26,6 +27,11 @@ export interface NightViewProps {
   homeSafeBusy: boolean;
   /** A failed tap, in words. */
   tapError: string | null;
+  /** "Home safe?" to the crew (T42). Not offered without it. */
+  onAskCrew?: () => void;
+  askBusy?: boolean;
+  /** What the last ask did, in words. */
+  askNote?: { text: string; sent: boolean } | null;
   /** When the card on screen was saved on this browser (no connection); null when it is live. */
   savedNote: string | null;
 }
@@ -38,11 +44,17 @@ export function NightView(p: NightViewProps) {
   const decided = phase !== "not_decided";
   const afterNight = phase === "after" || phase === "morning" || phase === "past";
   const onTheNight = !calledOff && (phase === "soon" || phase === "on" || afterNight);
+  // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
+  const goingHome = !calledOff && (phase === "on" || phase === "after");
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((x) => x.id === id)?.name ?? "A friend");
   const me = card.people.find((x) => x.me);
   const shareText = sharePlanMessage(card, me?.name ?? null);
+  const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
   const cal = googleCalendarUrl(card);
   const live = p.savedNote === null;
+  // "Home safe?" to the crew (T42): once the night has started, live, and only while someone is not home yet.
+  const askable = live && !!p.onAskCrew && !calledOff && (phase === "on" || phase === "after" || phase === "morning");
+  const ask = askOffer(card.people, p.marks, p.now);
 
   return (
     <div className="c-wrap nt-page c-stack" data-phase={phase}>
@@ -105,6 +117,28 @@ export function NightView(p: NightViewProps) {
               </Section>
             ) : null}
 
+            {goingHome ? (
+              <Section id="goinghome" title="Going home" note="Pick a ride. Set where you're going in the app: Plansy never asks where you live.">
+                <div className="nt-actions" data-testid="going-home">
+                  {rideLinks(v, { home: true }).map((r) => (
+                    <ButtonLink key={r.key} href={r.url} external variant="secondary" size="sm" icon="car-simple">{`Open ${r.label}`}</ButtonLink>
+                  ))}
+                </div>
+                <div className="c-stack" style={{ gap: "0.5rem", marginTop: "1rem" }} data-testid="share-trip">
+                  <Text variant="label" as="h3">Share my trip</Text>
+                  <Text variant="caption" color="muted" as="p">Tell someone you trust you&apos;re on your way home. It goes from your own WhatsApp or texts.</Text>
+                  <div data-testid="share-trip-text"><Text variant="caption" as="p">{tripText}</Text></div>
+                  <div className="nt-actions">
+                    <ButtonLink href={whatsappShareUrl(tripText)} external variant="whatsapp" size="sm" icon="whatsapp-logo">Send on WhatsApp</ButtonLink>
+                    <ButtonLink href={smsUrl(null, tripText)} variant="secondary" size="sm" icon="device-mobile">Send a text</ButtonLink>
+                  </div>
+                </div>
+                <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
+                  Plansy doesn&apos;t share where you are and tells nobody by itself. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
+                </Text>
+              </Section>
+            ) : null}
+
             {card.startMs !== null && !afterNight && phase !== "on" && !calledOff ? (
               <Section id="travel" title="How long to get there?" note={`We use it for "leave now". Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.`}>
                 <ChipRow label="Trip time">
@@ -134,6 +168,16 @@ export function NightView(p: NightViewProps) {
                     ) : null
                   ) : null}
                   {p.marks && p.marks.homeSafe.length ? <div data-testid="home-safe-list"><Text variant="caption" color="muted" as="p">Home safe: {p.marks.homeSafe.map((x) => nameOf(x.userId)).join(", ")}</Text></div> : null}
+                  {askable && ask.kind === "ready" ? (
+                    <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="ask-crew">
+                      <Button variant="secondary" loading={!!p.askBusy} onClick={p.onAskCrew}>Ask the crew: home safe?</Button>
+                      <Text variant="caption" color="muted" as="p">One notification to the {ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} still in who haven&apos;t said they&apos;re home, with &quot;I&apos;m home safe&quot; one tap away. Plansy doesn&apos;t check on anyone by itself.</Text>
+                    </div>
+                  ) : null}
+                  {askable && ask.kind === "wait" && !p.askNote ? (
+                    <div data-testid="ask-wait"><Text variant="caption" color="muted" as="p">Your crew was asked at {clock(ask.lastAt, card.tz)}. You can ask again at {clock(ask.nextAt, card.tz)}.</Text></div>
+                  ) : null}
+                  {p.askNote ? <div data-testid="ask-note"><Notice tone={p.askNote.sent ? "success" : "plain"}>{p.askNote.text}</Notice></div> : null}
                   {p.tapError ? <Notice tone="error">{p.tapError}</Notice> : null}
                   {p.marksError && live ? (
                     <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="marks-error">

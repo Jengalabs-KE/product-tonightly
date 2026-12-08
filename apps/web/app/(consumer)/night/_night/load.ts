@@ -1,7 +1,8 @@
 // Everything the night page and Square up read and send, through the shared typed client. No React
 // here, so every state (loading data, nothing yet, offline, error, no access) can be tested with a
 // fake client. A tap sends one call: nothing here retries by itself.
-import { ApiCallError, type Client, type NightView, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { ApiCallError, type Client, type NightAskResult, type NightView, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { clock } from "@/src/consumer/lib/format";
 import { buildCard, isDecidedStatus, winningPitch, type NightCard, type Place } from "./card";
 import type { SquareUpInput } from "./split";
 
@@ -79,6 +80,50 @@ export async function sendHomeSafe(api: Client, planId: string): Promise<MarkRes
   } catch (e) {
     return { ok: false, message: plainError(e) };
   }
+}
+
+export type AskResult = { ok: true; view: NightView; note: string; sent: boolean } | { ok: false; message: string };
+
+/**
+ * "Home safe?" to the crew (T42). One call per tap; the server keeps the 30-minute limit and says why
+ * nothing went. Words only: nothing about where anyone is goes either way.
+ */
+export async function askCrewHomeSafe(api: Client, planId: string, tz: string): Promise<AskResult> {
+  try {
+    const r = await api.call("nightAskHomeSafe", { params: { planId } });
+    return { ok: true, view: r.night, note: askNote(r, tz), sent: r.outcome === "sent" };
+  } catch (e) {
+    return { ok: false, message: plainError(e) };
+  }
+}
+
+export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } | { kind: "wait"; lastAt: number; nextAt: number };
+
+/**
+ * Whether to offer "Home safe?" to this person now, from what the page already has. Only someone who is
+ * in, and only while someone else still in hasn't said they're home: when everyone is home it is not
+ * offered. Inside the 30 minutes after the last ask, it says when the next one can go. The server
+ * checks all of this again.
+ */
+export function askOffer(people: Pick<NightCard["people"][number], "id" | "state" | "me">[], marks: NightView | null, now: number): AskOffer {
+  if (!marks) return { kind: "hidden" };
+  if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
+  const home = new Set(marks.homeSafe.map((h) => h.userId));
+  const notHome = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id)).length;
+  if (notHome === 0) return { kind: "hidden" };
+  const a = marks.ask;
+  if (a && now < Date.parse(a.nextAt)) return { kind: "wait", lastAt: Date.parse(a.lastAt), nextAt: Date.parse(a.nextAt) };
+  return { kind: "ready", notHome };
+}
+
+/** What an ask did, in words. */
+export function askNote(r: NightAskResult, tz: string): string {
+  if (r.outcome === "sent") return `Asked ${r.asked} friend${r.asked === 1 ? "" : "s"}. They get a notification with "I'm home safe" one tap away.`;
+  if (r.outcome === "nobody_to_ask") return "Everyone else still in has said they're home. Nobody was asked.";
+  const a = r.night.ask;
+  return a
+    ? `Your crew was asked at ${clock(Date.parse(a.lastAt), tz)}. Nothing more was sent. You can ask again at ${clock(Date.parse(a.nextAt), tz)}.`
+    : "Your crew was asked a moment ago. Nothing more was sent.";
 }
 
 // Saved copy, for when there is no connection -------------------------------------------------------

@@ -12,7 +12,8 @@
  * checks go unanswered. That needs the server (B24's `home_safe` job and the contact's number held
  * with consent); a phone that is off or out of battery cannot do it.
  */
-import { cardTimes, type NightCard } from "./card";
+import type { NightAskResult, NightView } from "@tonightly/contracts";
+import { cardTimes, type CardPerson, type NightCard } from "./card";
 import { mapPinUrl } from "./links";
 import { whenText } from "./reminders";
 import { dayText } from "../../plan/logic/time";
@@ -85,6 +86,51 @@ export function sharePlanMessage(card: NightCard, from: string | null): string {
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";
   const code = card.booking?.confirmed && card.booking.code ? ` Booking code ${card.booking.code}.` : "";
   return `${who} at ${where}${when}${withWho}.${map}${code} Sent from Plansy so you know where I'll be.`;
+}
+
+/**
+ * "Share my trip" (T42): leaving the venue now, and will say when home. Sent from the person's own
+ * WhatsApp or SMS. Never a home address or a location: only the name of the place being left. Live
+ * location, if they want it, is shared from the ride app or WhatsApp. Same words as the web's.
+ */
+export function shareTripMessage(venueName: string | null, from: string | null): string {
+  const place = (venueName ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const who = from ? `${from.replace(/\s+/g, " ").trim().slice(0, 40)} here: ` : "";
+  return `${who}I'm leaving ${place || "now"}${place ? " now" : ""} and heading home. I'll message you when I'm home. Sent from Plansy.`;
+}
+
+export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } | { kind: "wait"; lastAt: number; nextAt: number };
+
+/**
+ * Whether to offer "Home safe?" to the crew (T42) now. Only to someone who is in, and only while
+ * someone else still in hasn't said they're home: when everyone is home it is not offered. Inside the
+ * 30 minutes after the last ask, it says when the next one can go. The server checks it all again.
+ * Same rule as the web's.
+ */
+export function askOffer(people: Pick<CardPerson, "id" | "state" | "me">[], marks: NightView | null | undefined, now: number): AskOffer {
+  if (!marks) return { kind: "hidden" };
+  if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
+  const home = new Set(marks.homeSafe.map((h) => h.userId));
+  const notHome = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id)).length;
+  if (notHome === 0) return { kind: "hidden" };
+  const a = marks.ask;
+  if (a && now < Date.parse(a.nextAt)) return { kind: "wait", lastAt: Date.parse(a.lastAt), nextAt: Date.parse(a.nextAt) };
+  return { kind: "ready", notHome };
+}
+
+/** What an ask did, in words. */
+export function askNoteText(r: NightAskResult, card: Pick<NightCard, "planDate" | "tz">): string {
+  if (r.outcome === "sent") return `Asked ${r.asked} friend${r.asked === 1 ? "" : "s"}. They get a notification with "I'm home safe" one tap away.`;
+  if (r.outcome === "nobody_to_ask") return "Everyone else still in has said they're home. Nobody was asked.";
+  const a = r.night.ask;
+  return a
+    ? `Your crew was asked at ${whenText(Date.parse(a.lastAt), card.planDate, card.tz)}. Nothing more was sent. You can ask again at ${whenText(Date.parse(a.nextAt), card.planDate, card.tz)}.`
+    : "Your crew was asked a moment ago. Nothing more was sent.";
+}
+
+/** A friend in the plan asked "Home safe?" and this person hasn't said they're home yet. */
+export function crewAskedMe(marks: NightView | null | undefined): boolean {
+  return !!marks?.ask && !marks.me.homeSafeAt;
 }
 
 export function homeSafeText(from: string | null): string {

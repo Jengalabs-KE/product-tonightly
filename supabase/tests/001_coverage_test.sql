@@ -75,6 +75,8 @@ select set_eq(
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
         'plan_night', 'upload_links',
+        -- pt42: the last "Home safe?" ask per Plan is API-only.
+        'plan_night_asks',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)

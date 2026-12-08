@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOGUE, isKnownType, settingsTypes, typeDef } from "../src/catalogue";
+import { CATALOGUE, capTypes, isKnownType, settingsTypes, typeDef } from "../src/catalogue";
 import { configFrom, DEFAULT_CONFIG } from "../src/config";
 import { PLAN_NOTIFICATION_TYPES, type PlanNotificationType } from "../../../packages/contracts/src/notify";
 
@@ -135,6 +135,17 @@ describe("the catalogue", () => {
     expect(settingsTypes().map((x) => x.type)).toContain("night_home_safe");
     // The reminder to the person who went home is a different message, and stays as it was.
     expect(typeDef("home_safe")).toMatchObject({ label: "Home safe check", switchable: false, later: true, staleAfterMin: 90 });
+  });
+  it("the night route's 'Home safe?' ask (T42) is known: push only, outside the per-plan cap, short-lived, quiet hours kept", () => {
+    const d = typeDef("night_home_safe_ask");
+    expect(d).toMatchObject({ planBound: true, base: "plan", group: "safety", whatsapp: "never", switchable: true, planCap: "outside", canBeTonight: true });
+    expect(d!.later).toBeFalsy();
+    expect(d!.ignoresQuiet).toBeFalsy();
+    expect(d!.inApp).toBeFalsy();
+    expect(d!.liveStates).toEqual(["locked", "booking", "booked", "happened"]);
+    expect(d!.staleAfterMin).toBe(30);
+    expect(settingsTypes().map((x) => x.type)).toContain("night_home_safe_ask");
+    expect(capTypes("friend").counted).not.toContain("night_home_safe_ask");
   });
   it("only sign-in codes may use SMS", () => {
     expect(CATALOGUE.filter((d) => d.sms).map((d) => d.type)).toEqual(["sign_in_code"]);

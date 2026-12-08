@@ -216,6 +216,9 @@ const RENDER: Record<string, Renderer> = {
   // To the rest of the Plan. The first name comes in the payload (apps/api's night route puts it
   // there). Nothing else: no place, no time of arrival.
   night_home_safe: (c) => fit("Home safe", `${clean(c.payload.firstName) || "Someone"} got home safe.`, planUrl(c.plan, "/directions")),
+  // A friend asks (T42). Opens the home-safe screen, where "I'm home" is one tap. Says nothing about where anyone is.
+  night_home_safe_ask: (c) =>
+    fit("Home safe?", `${clean(c.payload.firstName) || "Someone"} asks if you got home. Tap to say you're home safe.`, planUrl(c.plan, "/home-safe")),
   review_nudge: (c) => {
     const place = clean(c.plan?.placeName);
     return fit("How was it?", place ? `How was ${place}? Rate it in one tap.` : "How was last night? Rate it in one tap.", planUrl(c.plan, "/take"));

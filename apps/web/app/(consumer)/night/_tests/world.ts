@@ -4,7 +4,7 @@
 // the way it would fail on the server. It keeps the API's rules: only approved members of a Plan can
 // read it (anyone else gets 404 "No such Plan."), the night opens once the Plan is decided, and only
 // the person who owes a share can mark it paid. Made-up people and places only.
-import { ApiCallError, routes, type Client, type RouteName } from "@tonightly/contracts";
+import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { confirmReceived, markPaid, newShare, notReceived, recordReminder, waive, type Share } from "../../../../../../services/payments/src/shares";
 import { squareUp as b23, type SquareUpInput } from "../../../../../../services/payments/src/squareup";
 
@@ -97,7 +97,23 @@ export function makeWorld(o: WorldOptions = {}) {
   function nightView(as: string) {
     const rows = [...marks.entries()].filter(([id]) => ids.includes(id));
     const list = (pick: (m: Mark) => string | null) => rows.filter(([, m]) => pick(m)).sort((a, b) => pick(a[1])!.localeCompare(pick(b[1])!)).map(([userId, m]) => ({ userId, at: pick(m)! }));
-    return { planId: PLAN, here: list((m) => m.hereAt), homeSafe: list((m) => m.homeSafeAt), went: { yes: 0, no: 0 }, me: mark(as) };
+    const ask = askedAt === null ? null : { lastAt: new Date(askedAt).toISOString(), nextAt: new Date(askedAt + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString() };
+    return { planId: PLAN, here: list((m) => m.hereAt), homeSafe: list((m) => m.homeSafeAt), went: { yes: 0, no: 0 }, me: mark(as), ask };
+  }
+  // "Home safe?" asks (T42), as the API keeps them: one per Plan per HOME_SAFE_ASK_EVERY_MIN minutes.
+  let askedAt: number | null = null;
+  const notified: string[] = [];
+  const stateOf = (id: string) => (ids.indexOf(id) === 3 ? "maybe" : "in");
+  function askCrew(as: string) {
+    if (!decided()) throw err(409, "conflict", "This Plan isn't decided yet. The night starts once it is.");
+    if (now() < START && status !== "happened") throw err(409, "conflict", "You can ask once the night has started.");
+    if (stateOf(as) !== "in") throw err(409, "conflict", "Only people who are in the plan can ask the crew.");
+    if (askedAt !== null && now() - askedAt < HOME_SAFE_ASK_EVERY_MIN * 60_000) return { outcome: "too_soon", asked: 0, night: nightView(as) };
+    const to = ids.filter((id) => id !== as && stateOf(id) === "in" && !mark(id).homeSafeAt);
+    if (!to.length) return { outcome: "nobody_to_ask", asked: 0, night: nightView(as) };
+    askedAt = now();
+    notified.push(...to);
+    return { outcome: "sent", asked: to.length, night: nightView(as) };
   }
   function suView() {
     if (!su) return { squareUp: null };
@@ -130,6 +146,7 @@ export function makeWorld(o: WorldOptions = {}) {
         if (name === "nightHomeSafe") marks.set(as, { ...mark(as), homeSafeAt: mark(as).homeSafeAt ?? iso() });
         return nightView(as);
       }
+      case "nightAskHomeSafe": return askCrew(as);
       case "getSquareUp": return suView();
       case "createSquareUp": {
         if (!decided()) throw err(409, "conflict", "Square up opens once the Plan is decided.");
@@ -198,6 +215,8 @@ export function makeWorld(o: WorldOptions = {}) {
     setOffline(v: boolean) { offline = v; },
     failNext(name: RouteName, e: ApiCallError = new ApiCallError(503, "unavailable", "Try again in a moment."), times = 1) { failures.set(name, Array.from({ length: times }, () => e)); },
     squareUpNow: () => su,
+    /** Who got a "Home safe?" notification, once per ask. */
+    notified,
     /** A client for this person. */
     api(as: string): Client {
       return { async call(name: RouteName, req?: never) { await Promise.resolve(); return call(as, name, req) as never; } } as Client;

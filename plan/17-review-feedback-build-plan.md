@@ -1,6 +1,6 @@
 # 17. Review feedback: answers and build plan (8 Dec 2026)
 
-Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 22 points (F1 to F22). We added 20 of our own (T1 to T20) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
+Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 22 points (F1 to F22). We added 21 of our own (T1 to T21) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
 
 The order: fix what is broken first, get the data in, design the new screens in one session with research, then build what Nilay approves. Everything stays free (decision 40); anything paid is named and waits for Nilay.
 
@@ -20,7 +20,7 @@ The sprint is done when every check below passes on staging, on a phone, in ligh
 | Pages | Every page has been redesigned to prototype v3, with empty, loading and error states |
 | Complete | One end-to-end test runs the whole journey; nothing on the review checklist is marked Broken |
 
-## Working back from the goal: our own list (T1 to T20)
+## Working back from the goal: our own list (T1 to T21)
 
 These are gaps we found by working back from the goal. They are not in Nilay's feedback, but the goal cannot be met without them. Each has a phase in the build plan below.
 
@@ -46,6 +46,7 @@ These are gaps we found by working back from the goal. They are not in Nilay's f
 | T18 | No test runs the whole journey | One end-to-end test from sign-up to It's on to square up, guests included, run before each staging deploy | 4 |
 | T19 | Venue owners cannot see or answer bookings | Venue side: see requests from the booking agent, confirm or decline, update hours and photos | 3, then 4 |
 | T20 | No way to know if people use it | Free, privacy-respecting usage counts (plans started, decided, booked), no personal data | 4 |
+| T21 | Places are not sorted into going-out categories, and new places arrive unsorted (Nilay, 8 Dec) | One Plansy category list (restaurant, bar, club, lounge, café, rooftop, live music, event venue, everyday). Every place gets one on import: source categories mapped first, a cheap AI check for unclear ones, low-confidence ones to an admin review queue. New places from any source are categorised the same way on arrival; only going-out categories show in the app | 2 |
 
 ## Every point, answered
 
@@ -110,7 +111,7 @@ Done means: Nilay can open a shared plan as a guest, sees only going-out places,
 | 4 | In-app trend signals and one trending score per place | Opus |
 | 5 | Instagram hashtag trends, once Meta verification is done (decision 6) | Opus |
 
-Also T1 to T5: one record per place, free photos, a data-quality page, scheduled refresh with alerts, a takedown drill.
+Also T1 to T5 and T21: going-out categories for every place, new ones included; one record per place, free photos, a data-quality page, scheduled refresh with alerts, a takedown drill.
 
 Done means: Nairobi going-out places with hours, phones and photos where free sources have them; events listed; a trending score that moves.
 

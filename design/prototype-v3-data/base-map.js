@@ -20,7 +20,7 @@ const pinAt = (p, x, y, o = {}) => `<x-a class="pin ${o.sel ? 'sel' : ''} ${o.ev
 const mapPins = sel => pinAt(P.mlima, 92, 230, { sel, go: sel ? 'place' : 'explore-map-pin', lbl: sel ? 'Mlima Rooftop · 92%' : '' }) + pinAt(P.sauti, 200, 300) + pinAt(P.kona, 70, 340, { label: false }) +
   pinAt(P.moto, 90, 470, { lbl: 'Moto Choma' }) + pinAt(P.stage, 250, 420, { label: false }) + pinAt(P.chapo, 40, 520, { label: false }) + pinAt({ art: 'live-music', n: 'Benga Thu' }, 300, 250, { ev: true }) +
   `<span class="dotpin" style="left:170px;top:520px"></span><span class="dotpin" style="left:330px;top:350px"></span><span class="dotpin" style="left:230px;top:200px"></span>`;
-const mapChrome = () => `<div style="position:absolute;top:54px;left:0;right:0;z-index:10"><div class="pad row">${gb('chevL', { go: 'explore' })}<x-a class="search glass grow" data-go="explore-area">${ic('search', 'sm')}Search places, food, areas</x-a></div>
-  <div class="mt-3 chips">${chip('Open now', { glass: true, on: true, icon: 'clock' })}${chip('Tonight', { glass: true })}${chip('Live music', { glass: true })}${chip('Rooftop', { glass: true })}</div></div>
+const mapChrome = (on = ['Open now']) => `<div style="position:absolute;top:54px;left:0;right:0;z-index:10"><div class="pad row">${gb('chevL', { go: 'explore' })}<x-a class="search glass grow" data-go="explore-area">${ic('search', 'sm')}Search places, food, areas</x-a></div>
+  <div class="mt-3 chips">${chip('Open now', { glass: true, on: on.includes('Open now'), icon: 'clock' })}${chip('Tonight', { glass: true })}${chip('Live music', { glass: true, on: on.includes('Live music') })}${chip('Rooftop', { glass: true })}</div></div>
   <div style="position:absolute;right:16px;top:190px;z-index:10" class="col">${gb('layers')}${gb('locate')}</div>`;
 

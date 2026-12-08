@@ -1,4 +1,4 @@
-import { Icon, IconButton, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Icon, IconButton, radius, space, TAP, Text, useTheme, type IconName } from "../me/kit";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
@@ -7,15 +7,15 @@ import { Screen } from "@/src/shell/Screen";
 export function StepHeader({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4; onBack?: () => void; onSkip: () => void }) {
   const c = useTheme().colors;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 44 }}>
-      {onBack ? <IconButton icon="caret-left" label="Back" onPress={onBack} /> : <View style={{ width: 40 }} />}
-      <View role="progressbar" aria-label={`Step ${step} of 4`} aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }}>
+      {onBack ? <IconButton icon="caret-left" label="Back" onPress={onBack} /> : <View style={{ width: TAP }} />}
+      <View role="progressbar" aria-label={`Step ${step} of 4`} aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} style={{ flex: 1, flexDirection: "row", gap: space[1] }}>
         {[1, 2, 3, 4].map((i) => (
-          <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.primary : c.line }} />
+          <View key={i} style={{ flex: 1, height: space[1], borderRadius: radius.pill, backgroundColor: i <= step ? c.primary : c["fill-2"] }} />
         ))}
       </View>
-      <Pressable role="button" onPress={onSkip} hitSlop={10} style={{ minWidth: 40, minHeight: 44, justifyContent: "center", alignItems: "flex-end" }} testID="onboarding-skip">
-        <Text variant="label" color="muted">Skip</Text>
+      <Pressable role="button" onPress={onSkip} hitSlop={space[3]} style={{ minWidth: TAP, minHeight: TAP, justifyContent: "center", alignItems: "flex-end" }} testID="onboarding-skip">
+        <Text variant="label" color="primary">Skip</Text>
       </Pressable>
     </View>
   );
@@ -35,18 +35,18 @@ export function StepPage({ step, title, lead, onBack, onSkip, bottom, children, 
   return (
     <Screen bottom={bottom} testID={testID}>
       <StepHeader step={step} onBack={onBack} onSkip={onSkip} />
-      <Text variant="title-1" heading style={{ marginTop: 14 }}>{title}</Text>
-      <Text variant="body" color="text-2" style={{ marginTop: 6 }}>{lead}</Text>
-      <View style={{ marginTop: 22 }}>{children}</View>
+      <Text variant="title-1" heading style={{ marginTop: space[3] }}>{title}</Text>
+      <Text variant="body-lg" color="text-2" style={{ marginTop: space[1] }}>{lead}</Text>
+      <View style={{ marginTop: space[6] }}>{children}</View>
     </Screen>
   );
 }
 
 export function SectionLabel({ children }: { children: string }) {
-  return <Text variant="overline" color="muted" style={{ marginTop: 22, marginBottom: 10 }}>{children}</Text>;
+  return <Text variant="footnote" color="muted" weight={600} style={{ marginTop: space[6], marginBottom: space[3] }}>{children}</Text>;
 }
 
-/** A tappable row card with a coloured icon tile and a radio mark (persona). */
+/** A tappable row card with an icon tile and a radio mark (persona). The selected card takes the soft tint and a ring. */
 export function ChoiceCard({ title, detail, icon, tone, selected, onPress, testID }: {
   title: string;
   detail: string;
@@ -57,22 +57,23 @@ export function ChoiceCard({ title, detail, icon, tone, selected, onPress, testI
   testID?: string;
 }) {
   const c = useTheme().colors;
-  const bg = { primary: c.primary, secondary: c.secondary, accent: c.accent, success: c.success }[tone];
-  const fg = { primary: c["on-primary"], secondary: c["on-secondary"], accent: c["on-accent"], success: c["on-success"] }[tone];
+  // One calm tile colour for every choice: the soft tint, or a neutral fill for the quiet option.
+  const bg = tone === "secondary" ? c.fill : c["primary-soft"];
+  const fg = tone === "secondary" ? c["text-2"] : c["primary-text"];
   return (
     <Pressable role="radio" aria-checked={selected} aria-label={`${title}. ${detail}`} onPress={onPress} testID={testID}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20,
-        backgroundColor: selected ? c["primary-soft"] : c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? c.primary : c.line }, pressed && { opacity: 0.9 }]}>
-      <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={28} weight="fill" color={fg} />
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[4], minHeight: TAP, borderRadius: radius.lg,
+        backgroundColor: selected ? c["primary-soft"] : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }, pressed && { opacity: 0.9 }]}>
+      <View style={{ width: space[12], height: space[12], borderRadius: radius.md, backgroundColor: selected ? c.card : bg, alignItems: "center", justifyContent: "center" }}>
+        <Icon name={icon} size={24} weight="fill" color={fg} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text variant="title-3">{title}</Text>
-        <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{detail}</Text>
+        <Text variant="headline">{title}</Text>
+        <Text variant="footnote" color="muted" style={{ marginTop: space[0] }}>{detail}</Text>
       </View>
-      <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center",
-        backgroundColor: selected ? c.primary : "transparent", borderWidth: selected ? 0 : 2, borderColor: c.line }}>
-        {selected ? <Icon name="check" size={15} weight="bold" color={c["on-primary"]} /> : null}
+      <View style={{ width: space[6], height: space[6], borderRadius: radius.pill, alignItems: "center", justifyContent: "center",
+        backgroundColor: selected ? c.primary : "transparent", borderWidth: selected ? 0 : 2, borderColor: c["text-muted"] }}>
+        {selected ? <Icon name="check" size={14} weight="bold" color={c["on-primary"]} /> : null}
       </View>
     </Pressable>
   );
@@ -83,11 +84,11 @@ export function AllergenTile({ label, selected, onPress }: { label: string; sele
   const c = useTheme().colors;
   return (
     <Pressable role="checkbox" aria-checked={selected} aria-label={label} onPress={onPress} testID={`allergen-${label}`}
-      style={({ pressed }) => [{ flexBasis: "30%", flexGrow: 1, alignItems: "center", gap: 6, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 4, borderRadius: 18,
-        backgroundColor: selected ? c["error-soft"] : c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? c.error : c.line }, pressed && { opacity: 0.9 }]}>
-      <Icon name={selected ? "warning-circle" : "plus"} size={26} weight={selected ? "fill" : "regular"} color={selected ? c["error-strong"] : c["text-2"]} />
-      <Text variant="label" style={{ fontSize: 13 }}>{label}</Text>
-      {selected ? <Text variant="caption" color="error" weight={700} style={{ fontSize: 11 }}>Allergic</Text> : null}
+      style={({ pressed }) => [{ flexBasis: "30%", flexGrow: 1, minHeight: TAP, alignItems: "center", gap: space[1], paddingVertical: space[3], paddingHorizontal: space[1], borderRadius: radius.lg,
+        backgroundColor: selected ? c.fill : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.error : c.hair }, pressed && { opacity: 0.9 }]}>
+      <Icon name={selected ? "warning-circle" : "plus"} size={24} weight={selected ? "fill" : "regular"} color={selected ? c.error : c["text-2"]} />
+      <Text variant="label">{label}</Text>
+      {selected ? <Text variant="caption" color="error" weight={600}>Allergic</Text> : null}
     </Pressable>
   );
 }
@@ -97,10 +98,10 @@ export function Checkbox({ checked, onChange, label, testID }: { checked: boolea
   const c = useTheme().colors;
   return (
     <Pressable role="checkbox" aria-checked={checked} aria-label={label} onPress={() => onChange(!checked)} testID={testID}
-      style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", minHeight: 44, paddingVertical: 4 }}>
-      <View style={{ width: 24, height: 24, borderRadius: 7, marginTop: 1, alignItems: "center", justifyContent: "center",
-        backgroundColor: checked ? c.primary : c.surface, borderWidth: 2, borderColor: checked ? c.primary : c["text-muted"] }}>
-        {checked ? <Icon name="check" size={15} weight="bold" color={c["on-primary"]} /> : null}
+      style={{ flexDirection: "row", gap: space[3], alignItems: "flex-start", minHeight: TAP, paddingVertical: space[1] }}>
+      <View style={{ width: space[6], height: space[6], borderRadius: radius.xs, marginTop: space[0], alignItems: "center", justifyContent: "center",
+        backgroundColor: checked ? c.primary : c.card, borderWidth: 2, borderColor: checked ? c.primary : c["text-muted"] }}>
+        {checked ? <Icon name="check" size={14} weight="bold" color={c["on-primary"]} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <Text variant="label">{label}</Text>

@@ -198,8 +198,12 @@ licence = "public-calendar-facts"
 risk_tier = "low"
 onboarded = false
 cadence = "nightly"
+enabled = false
 # Venue and organiser .ics feeds. Add public feed URLs here as ops finds them (B38).
-urls = []
+urls = [
+  "https://letsdrift.co.ke/calendar/?ical=1",
+  "https://sbs.strathmore.edu/en/events/?ical=1",
+]
 
 [[sources]]
 id = "rss:organisers"
@@ -209,7 +213,64 @@ licence = "public-feed-facts"
 risk_tier = "low"
 onboarded = false
 cadence = "nightly"
-urls = []
+enabled = false
+urls = [
+  "https://museums.or.ke/events/feed/",
+  "https://thehubkaren.com/event/feed/",
+  "https://galleria.co.ke/events/feed/",
+  "https://riftvalley.net/events/feed/",
+  "https://nairobinow.wordpress.com/feed/",
+  "https://www.kenyamuseumsociety.org/events/feed/",
+  "https://pawa254.org/events/feed/",
+  "https://www.lavingtonmall.com/events/feed/",
+  "https://www.zengarden.co.ke/zen-events/feed/",
+  "https://capitalfm.africa/lifestyle/events/feed/",
+  "https://www.kenyanvibe.com/kenyanvibe/entertainment/events/feed/",
+  "https://potentash.com/category/entertainment/events/feed/",
+  "https://friendsofkarura.org/feed/",
+  "https://www.giraffecentre.org/feed/",
+  "https://ihub.co.ke/feed/",
+  "https://iicnairobi.esteri.it/en/feed/",
+  "https://naturekenya.org/feed/",
+  "https://kicc.co.ke/feed/",
+  "https://lsk.or.ke/feed/",
+  "https://www.kenyachamber.or.ke/feed/",
+  "https://barazalab.com/feed/",
+  "https://nairobiorchestra.org/feed/",
+  "https://www.somanami.co.ke/blog-feed.xml",
+  "https://msk.co.ke/feed/",
+  "https://kenyapublishers.org/feed/",
+  "https://ask.co.ke/feed/",
+  "https://hikemaniak.com/feed/",
+  "https://www.kenyans.co.ke/feeds/news",
+  "https://www.tuko.co.ke/rss/all.rss",
+  "https://www.businessdailyafrica.com/bd/rss.xml",
+  "https://www.theelephant.info/feed/",
+  "https://citizen.digital/feed.xml",
+  "https://kenyandigest.com/rss.xml",
+  "https://nairobiwire.com/feed",
+  "https://hapakenya.com/feed/",
+  "https://www.pulse.co.ke/rss-articles.xml",
+  "https://kenyainsights.com/feed.xml",
+  "https://www.kbc.co.ke/feed/",
+  "https://techtrendske.co.ke/feed/",
+  "https://www.kachwanya.com/feed/",
+  "https://www.kenyanews.go.ke/feed/",
+  "https://artmatters.info/feed/",
+  "https://peopledaily.digital/feed",
+  "https://khusoko.com/feed/",
+  "https://nairobileo.co.ke/feed/news",
+  "https://www.standardmedia.co.ke/rss/headlines.php",
+  "https://nairobibusinessmonthly.com/feed/",
+  "https://thekenyatimes.com/feed/",
+  "https://kahawatungu.com/feed/",
+  "https://ntvkenya.co.ke/feed/",
+  "https://buzzcentral.co.ke/feed/",
+  "https://www.techarena.co.ke/feed/",
+  "https://nairobifashionhub.co.ke/feed/",
+  "https://techmoran.com/feed/",
+  "https://cioafrica.co/feed/",
+]
 
 [[sources]]
 id = "jsonld:seeds"

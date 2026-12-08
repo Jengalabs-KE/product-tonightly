@@ -1,4 +1,4 @@
-import { Button, IconButton, Text, TextField } from "@tonightly/ui-native";
+import { Button, IconButton, space, TAP, Text, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -70,12 +70,12 @@ export function CodeScreen() {
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   return (
     <Screen testID="code" bottom={<Button full loading={busy} disabled={busy || code.length !== 6} onPress={() => verify(code)} testID="verify-code">Continue</Button>}>
-      <View style={{ minHeight: 44, justifyContent: "center", alignItems: "flex-start" }}>
+      <View style={{ minHeight: TAP, justifyContent: "center", alignItems: "flex-start" }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} />
       </View>
-      <Text variant="title-1" heading style={{ marginTop: 14 }}>Enter your code</Text>
-      <Text variant="body" color="text-2" style={{ marginTop: 6 }}>{`We sent it to ${phone ? formatPhone(phone) : "your phone"}.`}</Text>
-      <View style={{ marginTop: 24, gap: 14 }}>
+      <Text variant="title-1" heading style={{ marginTop: space[4] }}>Enter your code</Text>
+      <Text variant="body" color="text-2" style={{ marginTop: space[2] }}>{`We sent it to ${phone ? formatPhone(phone) : "your phone"}.`}</Text>
+      <View style={{ marginTop: space[6], gap: space[4] }}>
         <TextField
           label="6-digit code"
           placeholder="123456"
@@ -94,10 +94,10 @@ export function CodeScreen() {
           testID="code-input"
         />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Pressable role="button" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Pressable role="button" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} hitSlop={8} style={{ minHeight: TAP, justifyContent: "center" }}>
             <Text variant="label" color="primary">Change number</Text>
           </Pressable>
-          <Pressable role="button" aria-disabled={wait > 0 || resending} disabled={wait > 0 || resending} onPress={resend} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="resend-code">
+          <Pressable role="button" aria-disabled={wait > 0 || resending} disabled={wait > 0 || resending} onPress={resend} hitSlop={8} style={{ minHeight: TAP, justifyContent: "center" }} testID="resend-code">
             <Text variant="label" color={wait > 0 ? "muted" : "primary"}>{wait > 0 ? `Send again in ${wait} s` : "Send a new code"}</Text>
           </Pressable>
         </View>

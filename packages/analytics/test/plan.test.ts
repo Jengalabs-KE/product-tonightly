@@ -89,6 +89,20 @@ describe("tracking plan", () => {
   });
 });
 
+describe("trending feed name (pbp32)", () => {
+  it("is a valid feed on the three events that carry a feed", () => {
+    for (const n of ["feed_viewed", "card_impression", "card_tapped"]) {
+      expect((TRACKING_PLAN as Record<string, EventSpec>)[n]!.props.feed, n).toContain("trending");
+    }
+  });
+
+  it("the newest plan migration accepts it as a feed name", () => {
+    const files = readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()
+      .filter((f) => readFileSync(join(migrations, f), "utf8").includes(SQL_BEGIN));
+    expect(readFileSync(join(migrations, files[files.length - 1]!), "utf8")).toContain('"search","explore","trending"]');
+  });
+});
+
 describe("group loop pilot events (plan/12 section 10.2, B1 to B8)", () => {
   const spec = (n: string) => (TRACKING_PLAN as Record<string, EventSpec>)[n]!;
   const server = ["plan_shared", "first_friend_reply", "guest_joined", "plan_happened", "plan_expired", "message_sent"];

@@ -356,6 +356,26 @@ describe("menu", () => {
     expect(calls.onPress).not.toHaveBeenCalled();
   });
 
+  it("a long press opens the menu, with or without onPress (plmn17 fix1 #10)", () => {
+    for (const onPress of [vi.fn(), undefined]) {
+      vi.useFakeTimers();
+      try {
+        const { container, unmount } = draw({ onWhy: vi.fn(), onPress, menuInline: false });
+        const target = main(container);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        act(() => {
+          fireEvent.mouseDown(target);
+          fireEvent.pointerDown(target);
+          vi.advanceTimersByTime(1000);
+        });
+        expect(screen.queryByRole("dialog")).not.toBeNull();
+        unmount();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+
   it("Why this? only calls onWhy, once, and closes the menu", () => {
     const calls = all();
     draw({ ...calls, menuInline: false });

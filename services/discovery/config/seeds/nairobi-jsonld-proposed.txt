@@ -1,0 +1,16 @@
+# Seed pages for the JSON-LD adapter. One public, logged-out URL per line.
+# Only pages whose robots.txt allows us. Ops adds venue, organiser and ticketing pages here.
+# KICC events page (robots.txt allows; no schema.org markup: the model reader's job once there is a key)
+https://kicc.co.ke/kicc-events/
+
+# seedapply:begin (generated, do not edit by hand)
+https://www.karencountryclub.org/dining-and-events/calendar/
+https://aak.or.ke/events
+https://www.urbanswaras.co.ke/calendar
+https://kitfest.co.ke/
+https://www.africatechsummit.com/nairobi/
+https://www.blanketsandwine.com/events/kenya
+https://www.trm.co.ke/events-and-offers/
+https://kenyanwallstreet.com/events
+https://luma.com/nairobi
+# seedapply:end

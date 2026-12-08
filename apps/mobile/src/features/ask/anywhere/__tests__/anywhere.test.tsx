@@ -465,6 +465,19 @@ describe("states", () => {
     expect(screen.queryByTestId("turn-done")).toBeNull();
   });
 
+  it("offline: a lone pasted link stays in the field, since no card is made", async () => {
+    env.net = { isConnected: false, isInternetReachable: false };
+    const s = await hostSetup();
+    render(s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask Tilly" }));
+    await screen.findByRole("textbox", { name: "Ask Tilly" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask Tilly" }), { target: { value: "https://www.lantern-house.example/menu" } });
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect((screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement).value).toBe("https://www.lantern-house.example/menu");
+    expect(screen.queryByTestId("link-card")).toBeNull();
+    expect(screen.queryByTestId("link-refused")).toBeNull();
+  });
+
   it("the connection drops after the tap: the turn says You're offline, with no retry button", async () => {
     usePort(async () => { throw new Error("Network request failed"); });
     await openOnPlace();

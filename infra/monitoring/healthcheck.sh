@@ -131,8 +131,10 @@ src_backup_age_cmd() { # newest .dump in the deploy folder or the nightly folder
     rm -f "$elog"
     { [ "$ALERT" = 1 ] && mkdir -p "$STATE_DIR" && printf '%s' "$sig" >"$STATE_DIR/backup-verified"; } 2>/dev/null || true
     echo "$h"
-  elif ! grep -Eq '^pg_restore: error:.*input file' "$elog"; then
-    # pg_restore did not start (container down, docker exec refused) or said nothing about the file: we could not check, so no verdict.
+  elif ! grep -Eq '^pg_restore: ' "$elog"; then
+    # pg_restore did not start (container down, docker exec refused) and printed nothing of its own: we could not check, so no verdict.
+    # Any line from pg_restore itself (cut off, "could not uncompress data", "possibly corrupt archive", another language) means it ran
+    # and found the file damaged.
     rm -f "$elog"; echo "unchecked $h"
   elif [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt $(( BACKUP_FRESH_MINUTES * 60 )) ]; then
     # Written a moment ago: it may still be being written. Not judged, not cached as verified.
@@ -140,12 +142,12 @@ src_backup_age_cmd() { # newest .dump in the deploy folder or the nightly folder
   else rm -f "$elog"; echo "unreadable $h"; fi
 }
 src_backup_age() { src backup.age_hours src_backup_age_cmd; }
-src_drill_age_cmd() { # "<days since the last PASS>", "failed", "notrun" or "none"
+src_drill_age_cmd() { # "<days since the last PASS>", "failed [<time of the latest FAIL line>]", "notrun" or "none"
   local f="$BACKUPS/drill-log.tsv" r kind ts
   [ -f "$f" ] || { echo none; return 0; }
   # The state comes from the latest PASS or FAIL line (file order = time order). NOTRUN lines never hide a FAIL.
-  r=$(awk -F'\t' '$2=="PASS" {p=NR; t=$1} $2=="FAIL" {fl=NR} $2=="NOTRUN" {n=NR}
-    END { if (fl > p) print "failed"; else if (!p) print (n ? "notrun" : "none"); else if (n > p) print "notrun"; else print "pass " t }' "$f")
+  r=$(awk -F'\t' '$2=="PASS" {p=NR; t=$1} $2=="FAIL" {fl=NR; ft=$1} $2=="NOTRUN" {n=NR}
+    END { if (fl > p) print "failed " ft; else if (!p) print (n ? "notrun" : "none"); else if (n > p) print "notrun"; else print "pass " t }' "$f")
   read -r kind ts <<<"$r"
   if [ "$kind" = pass ]; then date -u -d "$ts" +%s >/dev/null 2>&1 && echo $(( ($(date +%s) - $(date -u -d "$ts" +%s)) / 86400 )) || echo none
   else echo "${kind:-none}"; fi
@@ -269,7 +271,7 @@ if num "$dr"; then
   if [ "$dr" -gt "$DRILL_MAX_AGE_DAYS" ]; then add drill WARN "last passing restore drill ${dr} days ago (limit ${DRILL_MAX_AGE_DAYS})"
   else add drill OK "last passing restore drill ${dr} days ago"; fi
 elif [ "$dr" = notrun ]; then add drill WARN "the latest restore drill could not start (see the last line of infra/staging/backups/drill-log.tsv); run it by hand once the stack is up"
-elif [ "$dr" = failed ]; then add drill FAIL "the latest restore drill FAILED: read the last line of infra/staging/backups/drill-log.tsv"
+elif [ "${dr%% *}" = failed ]; then add drill FAIL "the restore drill${dr#failed} FAILED: run grep FAIL infra/staging/backups/drill-log.tsv | tail -1"
 else add drill WARN "no passing restore drill on record"; fi
 
 # A check that can not look (SKIP) never alerts by itself. If it stays SKIP for SKIP_WARN_RUNS runs in a row, it becomes a WARN, so a broken check does not hide forever.

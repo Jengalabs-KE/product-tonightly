@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { Deps } from "../../deps";
-import { hmac, safeEqual } from "../../lib/crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { hmac } from "../../lib/crypto";
 import { callerIp } from "../../lib/http";
 import { ipKey } from "../../lib/limits";
 import { verifyAccessToken } from "../auth/tokens";
@@ -23,32 +24,54 @@ import { verifyAccessToken } from "../auth/tokens";
 
 const TOKEN_SECONDS = 24 * 3600;
 
-/** Link token `v`: `id.exp.sig`, minted only by `mintVisitorToken`. */
-const signToken = (deps: Deps, id: string, exp: number) => hmac(deps.config.hashKey, `linkout-vt|${id}|${exp}`).slice(0, 32);
+/**
+ * Link token `v`: `sealed.exp`, minted only by `mintVisitorToken`. `sealed` is the visitor id encrypted
+ * (AES-256-GCM, key derived from API_HASH_KEY, random IV, the expiry as authenticated data). The URL
+ * shows no stable id: two tokens for one person share nothing readable. Any change to either part fails.
+ */
+const sealKey = (deps: Deps) => createHash("sha256").update(`linkout-vt-key|${deps.config.hashKey}`).digest();
 
 const validExp = (expS: string | undefined, nowMs: number): number | null => {
   if (!expS || !/^\d{1,12}$/.test(expS)) return null;
   const exp = Number(expS);
   return exp * 1000 < nowMs || exp * 1000 > nowMs + 2 * TOKEN_SECONDS * 1000 ? null : exp;
 };
-const validId = (id: string | undefined): id is string => !!id && /^[0-9a-f]{8,64}$/.test(id);
 
 function parseToken(deps: Deps, raw: string | undefined, nowMs: number): string | null {
   if (!raw || raw.length > 200) return null;
-  const [id, expS, sig, extra] = raw.split(".");
+  const [sealed, expS, extra] = raw.split(".");
   const exp = validExp(expS, nowMs);
-  if (!validId(id) || exp === null || !sig || extra !== undefined) return null;
-  return safeEqual(sig, signToken(deps, id, exp)) ? id : null;
+  if (!sealed || exp === null || extra !== undefined) return null;
+  try {
+    const buf = Buffer.from(sealed, "base64url");
+    if (buf.length !== 12 + 16 + 16) return null;
+    const d = createDecipheriv("aes-256-gcm", sealKey(deps), buf.subarray(0, 12));
+    d.setAAD(Buffer.from(String(exp)));
+    d.setAuthTag(buf.subarray(28));
+    const id = Buffer.concat([d.update(buf.subarray(12, 28)), d.final()]).toString("hex");
+    return id;
+  } catch {
+    return null;
+  }
 }
 
 /**
+ * The stable id of a signed-in account: a salted hash, never the account id. It carries no day: the stored
+ * key `linkout|day|id` already does, and the day is the listing's local day, so one person is one id all day.
+ */
+const accountId = (deps: Deps, userId: string): string => hmac(deps.config.hashKey, `linkout-vid|${userId}`).slice(0, 32);
+
+/**
  * For the app: the `v` value to put on /out links for a signed-in user (valid a day, mint a fresh one
- * when it lapses). The id inside is a salted hash of the account, not the account id.
+ * when it lapses). The id inside is sealed, so the link shows nothing that is the same from one day to the next.
  */
 export function mintVisitorToken(deps: Deps, userId: string, nowMs = Date.now()): string {
-  const id = hmac(deps.config.hashKey, `linkout-vid|${userId}`).slice(0, 32);
   const exp = Math.floor(nowMs / 1000) + TOKEN_SECONDS;
-  return `${id}.${exp}.${signToken(deps, id, exp)}`;
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", sealKey(deps), iv);
+  c.setAAD(Buffer.from(String(exp)));
+  const ct = Buffer.concat([c.update(Buffer.from(accountId(deps, userId), "hex")), c.final()]);
+  return `${Buffer.concat([iv, ct, c.getAuthTag()]).toString("base64url")}.${exp}`;
 }
 
 export interface Visitor {
@@ -65,7 +88,7 @@ export async function identify(deps: Deps, c: Context, day: string, nowMs: numbe
   const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
   if (m) {
     const claims = await verifyAccessToken(deps.config, m[1]!);
-    if (claims) id = hmac(deps.config.hashKey, `linkout-vid|${claims.sub}`).slice(0, 32);
+    if (claims) id = accountId(deps, claims.sub);
   }
   id ??= parseToken(deps, c.req.query("v"), nowMs);
   if (id) return { key: hmac(deps.config.hashKey, `linkout|${day}|${id}`), networkKey: null };

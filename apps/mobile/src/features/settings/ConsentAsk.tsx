@@ -1,6 +1,6 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
-import { Button, Icon, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Button, Icon, type IconName, radius, space, TAP, Text, useTheme } from "../me/kit";
 import { View } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import type { AskWords } from "./consents";
@@ -18,15 +18,15 @@ export async function recordAnswer(d: { api: Client; analytics: Analytics }, wor
 export function ConsentAsk({ words, icon, busy, onAnswer }: { words: AskWords; icon: IconName; busy?: boolean; onAnswer: (yes: boolean) => void }) {
   const c = useTheme().colors;
   return (
-    <View style={{ padding: 18, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, gap: 10 }} testID={`ask-${words.type}`}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+    <View style={{ padding: space[5], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, gap: space[3] }} testID={`ask-${words.type}`}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+        <View style={{ width: TAP, height: TAP, borderRadius: radius.md, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
           <Icon name={icon} size={24} weight="fill" color={c["primary-text"]} />
         </View>
         <Text variant="title-3" heading style={{ flex: 1 }}>{words.title}</Text>
       </View>
       <Text variant="body" color="text-2">{words.body}</Text>
-      <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", gap: space[2], marginTop: space[1] }}>
         <View style={{ flex: 1 }}>
           <Button variant="secondary" size="sm" full disabled={busy} onPress={() => onAnswer(true)} testID={`ask-${words.type}-yes`}>{words.yes}</Button>
         </View>

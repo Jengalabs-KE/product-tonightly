@@ -8,6 +8,7 @@ import { DietScreen } from "../screens/Diet";
 import { NightScreen } from "../screens/Night";
 import { PersonaScreen } from "../screens/Persona";
 import { PhoneScreen } from "../screens/Phone";
+import { FirstOpenScreen } from "../screens/FirstOpen";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
@@ -69,6 +70,26 @@ describe("sign-in", () => {
     expect(await screen.findByText("Google sign-in isn't switched on yet. Use your phone number for now.")).toBeTruthy();
     fireEvent.click(byTestId("look-around"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+  });
+});
+
+describe("the logo", () => {
+  it("First open draws one logo, the Plansy one", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<FirstOpenScreen holdMs={600_000} />));
+    expect(screen.getAllByTestId("plansy-wordmark")).toHaveLength(1);
+    expect(screen.queryByLabelText("Tonightly")).toBeNull();
+    expect(screen.queryAllByRole("img")).toHaveLength(1);
+  });
+
+  it("Welcome draws the Plansy wordmark, says 'Everyone's in.' and keeps its routes", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<WelcomeScreen />));
+    expect(screen.getAllByTestId("plansy-wordmark")).toHaveLength(1);
+    expect(screen.queryByLabelText("Tonightly")).toBeNull();
+    expect(screen.getByText("Everyone's in.")).toBeTruthy();
+    fireEvent.click(byTestId("continue-phone"));
+    expect(router.push).toHaveBeenCalledWith("/phone");
   });
 });
 

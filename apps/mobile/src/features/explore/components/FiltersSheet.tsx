@@ -1,7 +1,7 @@
 /** Screen 12: every filter, in a bottom sheet. Nothing applies until "Show results". */
-import { Button, Chip, ChipRow, Sheet, Text, Toggle } from "@tonightly/ui-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
+import { Button, Chip, ChipRow, Sheet, Switch, Text, space } from "@/src/ui";
 import type { Filters } from "../hub/feeds";
 import { AREA_CHOICES } from "../hub/location";
 
@@ -56,10 +56,10 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
   const kind = f.kinds?.length === 1 ? f.kinds[0] : "all";
   return (
     <Sheet open title="Filters" onClose={onClose}>
-      <View style={{ gap: 18, paddingBottom: 8 }}>
-        {/* The actions sit at the top: the sheet's own footer can't stick (B10 request), and closing keeps nothing. */}
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><Button variant="ghost" size="sm" full onPress={() => setF({})} testID="filters-clear">Clear all</Button></View>
+      <View style={{ gap: space[5], padding: space.gutter }}>
+        {/* The actions sit at the top: the sheet's own footer can't stick, and closing keeps nothing. */}
+        <View style={{ flexDirection: "row", gap: space[3] }}>
+          <View style={{ flex: 1 }}><Button kind="plain" size="sm" full onPress={() => setF({})} testID="filters-clear">Clear all</Button></View>
           <View style={{ flex: 2 }}><Button size="sm" full onPress={() => onApply(f)} testID="filters-apply">{`Show results${filterCount(f) ? ` (${filterCount(f)} filters)` : ""}`}</Button></View>
         </View>
         <Group title="Show">
@@ -90,10 +90,10 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
             {ALLERGEN_FREE.map((d) => <Chip key={d.label} selected={hasAll(f.allergenFree, d.keys)} onPress={() => setF({ ...f, allergenFree: toggleAll(f.allergenFree, d.keys) })}>{d.label}</Chip>)}
           </ChipRow>
         </Group>
-        <View style={{ gap: 4 }}>
-          <Toggle checked={!!f.openNow} onChange={(v) => setF({ ...f, openNow: v || undefined })} label="Open now" description="Places with checked hours that are open right now." />
-          <Toggle checked={!!f.bookable} onChange={(v) => setF({ ...f, bookable: v || undefined })} label="Takes bookings" />
-          <Toggle checked={f.minRating === 4} onChange={(v) => setF({ ...f, minRating: v ? 4 : undefined })} label="Rated 4 or more on Plansy" />
+        <View style={{ gap: space[1] }}>
+          <Switch checked={!!f.openNow} onChange={(v) => setF({ ...f, openNow: v || undefined })} label="Open now" description="Places with checked hours that are open right now." />
+          <Switch checked={!!f.bookable} onChange={(v) => setF({ ...f, bookable: v || undefined })} label="Takes bookings" />
+          <Switch checked={f.minRating === 4} onChange={(v) => setF({ ...f, minRating: v ? 4 : undefined })} label="Rated 4 or more on Plansy" />
         </View>
       </View>
     </Sheet>
@@ -102,9 +102,9 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 8 }}>
-      <Text variant="label" heading>{title}</Text>
-      {hint ? <Text variant="caption" color="muted">{hint}</Text> : null}
+    <View style={{ gap: space[2] }}>
+      <Text variant="headline" heading>{title}</Text>
+      {hint ? <Text variant="footnote" color="text-muted">{hint}</Text> : null}
       {children}
     </View>
   );

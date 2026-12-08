@@ -1,0 +1,269 @@
+# Nairobi: sources and rules for the discovery pipeline.
+# Paths are relative to services/discovery/. Nothing here needs a key or an account.
+
+[city]
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]   # south, west, north, east (same box as B01)
+# Vendor review text: founder's call (docs/product/08). Recommended off at public launch.
+vendor_review_text = false
+areas = [
+  "Westlands", "Kilimani", "Lavington", "Karen", "Upper Hill", "CBD", "Kileleshwa", "Parklands",
+  "Gigiri", "Runda", "Riverside", "Hurlingham", "Langata", "South B", "South C", "Kasarani",
+  "Ruaka", "Rosslyn", "Muthaiga", "Spring Valley", "Loresho", "Ngong Road", "Industrial Area",
+]
+
+[rules]
+publish_at = 0.90
+queue_at = 0.60
+hold_days = 7
+spot_check_share = 0.05
+new_source_checks = 20
+paid_business_threshold = 10000.0
+partnership_words = [
+  "ministry of", "government of kenya", "county government", "state department", "united nations",
+  "world bank", "in partnership with", "official partner", "presidential", "safaricom", "kcb", "equity bank",
+]
+
+[schedule]
+# The nightly crawl runs inside this window, in server time (jenga-cloud: Africa/Nairobi).
+# Ticks every 15 minutes (cron) also run due re-checks, the live writer and monitoring all day.
+window = ["00:00", "06:00"]
+finish_margin_minutes = 10      # a source is not started this close to the end of the window
+recheck_pages_per_tick = 60     # re-check pages per tick, soonest events first
+tick_gap_minutes = 60           # no tick for longer than this raises an alert
+
+[schedule.budget]               # per source (plan/03 section 7); a source may set its own
+max_fetches = 300
+max_minutes = 45
+# Zero spend (Nilay, 2 Dec 2026): every money cap is zero. A source stops when its cap is reached;
+# fetching and rules cost nothing and still run, model readings never do.
+max_cost_usd = 0                # model spend per source per night
+monthly_cap_usd = 0             # model spend per source per calendar month (cost from discovery_runs)
+
+[schedule.top_recheck]          # re-check the most-viewed places through the change checks
+limit = 300                     # never more than 300
+every_days = 7
+weeks_of_views = 4
+
+[spend]
+# While on, nothing is paid for: the company cap is zero whatever app_config says, and no model is
+# called even if a key is set. Only Nilay switches this off.
+zero_spend = true
+
+[render]
+# Hosts whose pages may be opened in a headless browser (Playwright). Empty: none is.
+browser_allow = []
+
+# Each source: id, adapter, source_type (sets starting reliability), licence class, risk tier,
+# onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
+# Order matters: the night reads sources in this order. robots.txt is read on every run; anything it
+# disallows is never fetched (RFC 9309 longest match). Founder's-risk sources stay off (plan/10 s. 11).
+
+[[sources]]
+id = "luma:nairobi"
+adapter = "luma"
+source_type = "ticketing"
+licence = "public-ical-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
+url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
+horizon_days = 60
+
+[[sources]]
+id = "ticketing:ticketsasa"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
+site = "ticketsasa"
+# robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
+listing_urls = ["https://www.ticketsasa.com/events"]
+include = "^https://www\\.ticketsasa\\.com/events/[a-z0-9-]+$"
+max_pages = 120
+
+[[sources]]
+id = "ticketing:mookh"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
+site = "mookh"
+# robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
+# others disallowed and never fetched. Event pages from the public sitemap; site pages left out.
+sitemap_url = "https://mookh.com/sitemap.xml"
+exclude = "^https://mookh\\.com/((api|ticket|checkout|embed)/.*|calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
+max_pages = 150
+
+[[sources]]
+id = "ticketing:quicket"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
+site = "quicket"
+# robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
+# carries every event's facts; event pages are not read.
+listing_urls = ["https://www.quicket.co.ke/events/kenya/"]
+include = "^$"
+
+[[sources]]
+id = "ig:business_discovery"
+adapter = "ig_business_discovery"
+source_type = "curated_social"
+licence = "instagram-business-discovery-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay has Meta App Review approval (plan/10 section 13, steps 1 to 4). Official Business
+# Discovery API only; public business and creator accounts we name; never a page fetch.
+enabled = false
+# Names of environment variables, never the values. The token is never kept in this file or in git.
+token_env = "PLANSY_IG_DISCOVERY_TOKEN"        # long-lived token of our own Instagram professional account
+user_id_env = "PLANSY_IG_DISCOVERY_USER_ID"    # that account's Instagram user id
+accounts_file = "config/seeds/nairobi-ig-accounts.txt"
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400          # plan/10 section 4: about 2,600 calls a day for 1,000 accounts, under 4,800
+stop_at_percent = 90             # stop the run when X-App-Usage or X-Business-Use-Case-Usage reaches this
+
+[[sources]]
+id = "ig:connected"
+adapter = "ig_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-instagram-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Instagram after the claim (B20) and Meta approves instagram_business_basic.
+enabled = false
+venues_file = "config/seeds/nairobi-ig-connected.txt"   # handle | venue name | TOKEN_ENV_NAME
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400
+stop_at_percent = 90
+
+[[sources]]
+id = "fb_page_connected:nairobi"
+adapter = "fb_page_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-facebook"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Facebook Page after the claim (B20) and Meta approves the permissions.
+enabled = false
+# Each venue: { id, name, page_id, token_env = "PLANSY_FB_TOKEN_<VENUE>", account_type = "business", area }
+# token_env is the NAME of an environment variable. Never put a token here.
+venues = []
+usage_stop_pct = 80
+full_read_days = 7
+
+[[sources]]
+id = "tiktok_connected:nairobi"
+adapter = "tiktok_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-tiktok"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own TikTok account after the claim (B20) and TikTok approves the app.
+enabled = false
+# Each venue: { id, name, open_id, token_env = "PLANSY_TIKTOK_TOKEN_<VENUE>", account_type = "business", area }
+venues = []
+full_read_days = 7
+
+[[sources]]
+id = "ical:venues"
+adapter = "ical"
+source_type = "calendar_feed"
+licence = "public-calendar-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# Venue and organiser .ics feeds. Add public feed URLs here as ops finds them (B38).
+urls = []
+
+[[sources]]
+id = "rss:organisers"
+adapter = "rss"
+source_type = "calendar_feed"
+licence = "public-feed-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+urls = []
+
+[[sources]]
+id = "jsonld:seeds"
+adapter = "jsonld"
+source_type = "structured_markup"
+licence = "public-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+cadence = "weekly"
+# Venue and organiser pages. schema.org markup is read by rules; a changed page without markup goes
+# to the model reader (once there is a key) if it passes the keyword filter.
+seeds_file = "config/seeds/nairobi-jsonld.txt"
+
+[[sources]]
+id = "vendor:apify"
+adapter = "vendor"
+source_type = "vendor"
+licence = "vendor-google-maps"
+risk_tier = "high (founder's risk)"
+onboarded = false
+# Founder's-risk source (plan/10 section 11): off. B27 owns the vendor import and its switch.
+enabled = false
+format = "apify-google-maps"
+vendor = "apify"
+file = "var/vendor/apify-nairobi.json"
+
+[[sources]]
+id = "poster:whatsapp"
+adapter = "whatsapp_posters"
+source_type = "poster"
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+# Posters forwarded to the WhatsApp number (B22). The live writer queues each one for the curator.
+
+[[sources]]
+id = "poster:inbox"
+adapter = "poster"
+source_type = "poster"
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+# B02's local poster folder, for offline tests; live posters come through poster:whatsapp.
+enabled = false
+dir = "var/inbox/posters"
+second_pass_below = 0.8
+
+[[sources]]
+id = "submissions:form"
+adapter = "submissions"
+source_type = "user_submission"   # each payload's role sets its real type
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+# B31 writes form submissions to the queue itself; not crawled here.
+enabled = false
+dir = "var/inbox/submissions"

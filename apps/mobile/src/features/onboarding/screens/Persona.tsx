@@ -1,4 +1,4 @@
-import { Button, Notice } from "@tonightly/ui-native";
+import { Button, Notice, space } from "../../me/kit";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { BackHandler, Platform, View } from "react-native";
@@ -43,12 +43,12 @@ export function PersonaScreen() {
         </Button>
       }
     >
-      <View role="radiogroup" aria-label="Who's going out" style={{ gap: 12 }}>
+      <View role="radiogroup" aria-label="Who's going out" style={{ gap: space[3] }}>
         {PERSONAS.map((p) => (
           <ChoiceCardFor key={p.key} p={p} selected={draft.persona === p.key} onPress={() => update({ persona: p.key })} />
         ))}
       </View>
-      {error ? <View style={{ marginTop: 14 }}><Notice tone="error">{error}</Notice></View> : null}
+      {error ? <View style={{ marginTop: space[4] }}><Notice tone="error">{error}</Notice></View> : null}
     </StepPage>
   );
 }

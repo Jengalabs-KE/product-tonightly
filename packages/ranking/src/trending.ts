@@ -57,6 +57,13 @@ export interface TrendingOptions {
   people?: ReadonlyMap<string, number>;
   /** Least different people or sources, used only when `people` is given. Default 3. */
   minPeople?: number;
+  /**
+   * The most one signal may give of an item's score (default 0.6). The largest weighted, decayed signal is
+   * cut back to `rest * share / (1 - share)`, where `rest` is the sum of the others, so the excess is dropped.
+   * A share of 1 or more means no cap; a share of 0 or less, or one that is not a number, gives the default.
+   * Only the score is capped: raw counts and reasons stay raw. Below 0.5 only the largest signal is cut.
+   */
+  maxSignalShare?: number;
   /** Items per list. Default 20. */
   limit?: number;
   /** An event first seen this recently is "new". Default 72 hours. */
@@ -114,11 +121,29 @@ export function decay(ageHours: number, halfLifeHours: number): number {
 
 const key = (kind: string, id: string) => `${kind}:${id}`;
 
+/** Default for `maxSignalShare`. */
+export const DEFAULT_MAX_SIGNAL_SHARE = 0.6;
+
+/**
+ * The score from each signal's weighted, decayed part, with no one part above `share` of the result.
+ * The largest part is cut to `rest * share / (1 - share)`. One signal alone has no rest, so it scores 0.
+ */
+export function capSignalShare(parts: Iterable<number>, share: number = DEFAULT_MAX_SIGNAL_SHARE): number {
+  const xs = [...parts].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => b - a);
+  if (xs.length === 0) return 0;
+  const top = xs[0]!;
+  const rest = xs.slice(1).reduce((sum, x) => sum + x, 0);
+  if (!(share > 0)) share = DEFAULT_MAX_SIGNAL_SHARE;
+  if (share >= 1) return top + rest;
+  return rest + Math.min(top, (rest * share) / (1 - share));
+}
+
 interface Acc {
   kind: TrendingKind;
   id: string;
   cityId: string;
-  score: number;
+  /** Weighted, decayed score per signal, before the share cap. */
+  parts: Map<TrendingSignal, number>;
   total: number;
   last24h: number;
   bySignal: Map<TrendingSignal, number>;
@@ -140,6 +165,7 @@ export function scoreTrending(
   const minCount = opts.minCount ?? 5;
   const minSignals = opts.minSignals ?? 2;
   const minPeople = Math.max(1, opts.minPeople ?? 3);
+  const maxShare = opts.maxSignalShare ?? DEFAULT_MAX_SIGNAL_SHARE;
   const limit = Math.max(1, opts.limit ?? 20);
   const newForMs = (opts.newForHours ?? 72) * HOUR;
 
@@ -158,10 +184,11 @@ export function scoreTrending(
     const k = key(o.kind, o.id);
     let a = acc.get(k);
     if (!a) {
-      a = { kind: o.kind, id: o.id, cityId: o.cityId, score: 0, total: 0, last24h: 0, bySignal: new Map() };
+      a = { kind: o.kind, id: o.id, cityId: o.cityId, parts: new Map(), total: 0, last24h: 0, bySignal: new Map() };
       acc.set(k, a);
     }
-    a.score += weights[o.signal] * count * decay(Math.max(0, age) / HOUR, half[o.kind]);
+    const part = weights[o.signal] * count * decay(Math.max(0, age) / HOUR, half[o.kind]);
+    a.parts.set(o.signal, (a.parts.get(o.signal) ?? 0) + part);
     a.total += count;
     if (age <= 24 * HOUR) a.last24h += count;
     a.bySignal.set(o.signal, (a.bySignal.get(o.signal) ?? 0) + count);
@@ -169,7 +196,8 @@ export function scoreTrending(
 
   const lists = new Map<string, TrendingList>();
   for (const a of acc.values()) {
-    if (a.total < minCount || a.bySignal.size < minSignals || a.score <= 0) continue;
+    const score = capSignalShare(a.parts.values(), maxShare);
+    if (a.total < minCount || a.bySignal.size < minSignals || score <= 0) continue;
     if (opts.people && (opts.people.get(key(a.kind, a.id)) ?? 0) < minPeople) continue;
     let isNew = false;
     if (a.kind === "event") {
@@ -194,7 +222,7 @@ export function scoreTrending(
       kind: a.kind,
       id: a.id,
       cityId: a.cityId,
-      score: Math.round(a.score * 1000) / 1000,
+      score: Math.round(score * 1000) / 1000,
       rank: 0,
       reasons,
       total: a.total,
@@ -334,6 +362,74 @@ export function trendingFeed(entries: readonly TrendingEntry[], cityId: string, 
  * Whether an entry may skip the human queue. Only when the confidence threshold in app_config is set
  * (default off: null) and the score reaches it.
  */
-export function autoPublishAllowed(score: number, threshold: number | null | undefined): boolean {
+export function autoPublishAllowed(score: number, threshold: number | null | undefined, held = false): boolean {
+  if (held) return false;
   return typeof threshold === "number" && Number.isFinite(threshold) && threshold > 0 && score >= threshold;
+}
+
+/** Default for `graceHours`: how long an entry that fell below the guards stays published. */
+export const DEFAULT_GRACE_HOURS = 3;
+
+/** Default for `jumpFactor`: a score this many times its score 24 hours before waits for a person. */
+export const DEFAULT_JUMP_FACTOR = 10;
+
+/** Where an item stands. Only `on` can be kept by grace. */
+export type TrendingItemState = "on" | "sold_out" | "cancelled" | "ended";
+
+export interface GraceInput {
+  /** When the entry first fell below the guards, in this run or an earlier one. Unknown means not kept. */
+  belowSince: string | Date | null | undefined;
+  now: Date;
+  /** Sold out, cancelled and ended items are never kept. */
+  state?: TrendingItemState;
+}
+
+/**
+ * Whether an entry that fell below the guards keeps its published place for now. It is kept while it
+ * has been below for less than `graceHours` (default 3), so a list does not flicker. Sold out, cancelled
+ * and ended items are never kept. A stamp in the future (clock skew) counts as just fell. No stamp, or
+ * one that is not a date, is not kept: we cannot show it fell recently.
+ */
+export function keepInGrace(input: GraceInput, graceHours: number = DEFAULT_GRACE_HOURS): boolean {
+  if ((input.state ?? "on") !== "on") return false;
+  if (input.belowSince === null || input.belowSince === undefined) return false;
+  const since = ms(input.belowSince);
+  if (!Number.isFinite(since)) return false;
+  const grace = Number.isFinite(graceHours) ? Math.max(0, graceHours) : DEFAULT_GRACE_HOURS;
+  const below = Math.max(0, input.now.getTime() - since);
+  return below < grace * HOUR;
+}
+
+/**
+ * Whether a score jumped so far in a day that a person must look first: the score is `jumpFactor`
+ * (default 10) times its score 24 hours before, or more. An earlier score of 0, or none, counts as a
+ * jump from nothing: a burst on an item that was quiet or off the list yesterday is held. Whether
+ * 24-hour data exists at all is the caller's question (see `holdJumps`).
+ */
+export function jumpHeld(score: number, scoreDayBefore: number | null | undefined, jumpFactor: number = DEFAULT_JUMP_FACTOR): boolean {
+  if (!Number.isFinite(score) || score <= 0) return false;
+  if (typeof scoreDayBefore !== "number" || !Number.isFinite(scoreDayBefore) || scoreDayBefore <= 0) return true;
+  const factor = Number.isFinite(jumpFactor) && jumpFactor > 0 ? jumpFactor : DEFAULT_JUMP_FACTOR;
+  return score >= factor * scoreDayBefore;
+}
+
+/**
+ * The items on these lists that are held for a person (`kind:id`). `earlier` holds each item's score
+ * 24 hours before. An item missing from it, or with 0, is held as a jump from nothing. Only when
+ * `earlier` is absent altogether (no 24-hour data yet) is nothing held.
+ */
+export function holdJumps(
+  lists: readonly TrendingList[],
+  earlier: ReadonlyMap<string, number> | undefined,
+  jumpFactor: number = DEFAULT_JUMP_FACTOR,
+): Set<string> {
+  const held = new Set<string>();
+  if (!earlier) return held;
+  for (const list of lists) {
+    for (const it of list.items) {
+      const k = key(it.kind, it.id);
+      if (jumpHeld(it.score, earlier.get(k), jumpFactor)) held.add(k);
+    }
+  }
+  return held;
 }

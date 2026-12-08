@@ -3,7 +3,7 @@
  * newest first, including what was held back from the lock screen (B24). Above it, anything our
  * team hid or removed of yours, with the reason and one appeal (docs/product/06 G13).
  */
-import { Button, EmptyState, Icon, IconButton, Notice, Sheet, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
+import { Button, Card, EmptyState, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, useTheme, type IconName } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -118,7 +118,7 @@ export function ActivityScreen() {
   if (!signedIn) {
     return (
       <Screen testID="activity" tilly={contextFor("activity")}>
-        <Text variant="title-1" heading style={{ marginTop: 10 }}>Activity</Text>
+        <Text variant="title-1" heading style={{ marginTop: space[3] }}>Activity</Text>
         <EmptyState kind="no-plans" title="Nothing here yet." body="Sign in to see votes, plan updates and replies to your Takes." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
@@ -144,16 +144,16 @@ export function ActivityScreen() {
 
   return (
     <Screen testID="activity" tilly={contextFor("activity")}>
-      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: space[3] }}>
         <Text variant="title-1" heading style={{ flex: 1 }}>Activity</Text>
         {unread.length ? <Button variant="ghost" size="sm" onPress={() => void markAll()} testID="mark-read">Mark all read</Button> : null}
         <IconButton icon="sliders-horizontal" label="Notification settings" onPress={() => router.push(nav.settings("notifications") as never)} />
       </View>
 
       {openNotices.length ? (
-        <View style={{ gap: 10, marginTop: 14 }} testID="notices">
+        <View style={{ gap: space[3], marginTop: space[4] }} testID="notices">
           {openNotices.map((n) => (
-            <View key={n.id} style={{ padding: 14, borderRadius: 16, backgroundColor: c["warning-soft"], gap: 6 }} testID={`notice-${n.id}`}>
+            <Card key={n.id} flat style={{ padding: space[4], gap: space[1] }} testID={`notice-${n.id}`}>
               <Text variant="label">{NOTICE_TITLE[n.action]}</Text>
               <Text variant="body" color="text-2">{n.message}</Text>
               <Text variant="caption" color="muted">{ago(n.createdAt)}</Text>
@@ -164,41 +164,43 @@ export function ActivityScreen() {
               {n.appeal.canAppeal ? (
                 <Button variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => setAppeal(n)} testID={`appeal-${n.id}`}>Appeal</Button>
               ) : null}
-            </View>
+            </Card>
           ))}
         </View>
       ) : null}
 
-      <View style={{ marginTop: 14 }}>
+      <View style={{ marginTop: space[4] }}>
         {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
           items.length === 0 ? (
             <EmptyState kind="no-plans" title="All quiet." body="Votes, plan updates and replies to your Takes show up here." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : groups.map(([label, rows]) => (
-            <View key={label} style={{ marginBottom: 8 }}>
-              <Text variant="overline" color="muted" heading style={{ marginTop: 8, marginBottom: 2 }}>{label}</Text>
-              {rows.map((it) => (
+            <View key={label} style={{ marginBottom: space[2] }}>
+              <Text variant="footnote" color="muted" weight={600} heading style={{ marginTop: space[3], marginBottom: space[2], marginHorizontal: space[1] }}>{label}</Text>
+              <Card flat style={{ paddingHorizontal: space[4] }}>
+              {rows.map((it, i) => (
                 <Pressable key={it.id} role={hrefFor(it.url) ? "link" : undefined} onPress={() => void open(it)} testID={`activity-${it.id}`}
                   aria-label={`${it.opened ? "" : "New. "}${it.title}. ${it.body}`}
-                  style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 12, alignItems: "flex-start", borderBottomWidth: 1, borderBottomColor: c.line }, pressed && { opacity: 0.7 }]}>
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+                  style={({ pressed }) => [{ flexDirection: "row", gap: space[3], paddingVertical: space[3], alignItems: "flex-start", minHeight: TAP, borderBottomWidth: i === rows.length - 1 ? 0 : 0.5, borderBottomColor: c.hair }, pressed && { opacity: 0.7 }]}>
+                  <View style={{ width: space[10], height: space[10], borderRadius: radius.pill, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
                     <Icon name={iconFor(it.type)} size={20} color={c["primary-text"]} weight="fill" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text variant="body"><Text variant="body" weight={700}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
-                    <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{ago(it.at)}</Text>
+                    <Text variant="body-lg"><Text variant="body-lg" weight={600}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
+                    <Text variant="caption" color="muted" style={{ marginTop: space[1] }}>{ago(it.at)}</Text>
                   </View>
-                  {!it.opened ? <View aria-hidden style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, marginTop: 6 }} /> : null}
+                  {!it.opened ? <View aria-hidden style={{ width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.primary, marginTop: space[2] }} /> : null}
                 </Pressable>
               ))}
+              </Card>
             </View>
           ))}
-        {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: 8 }}>Show more</Button> : null}
-        {notices.error ? <View style={{ marginTop: 10 }}><Notice tone="error">{notices.error}</Notice></View> : null}
-        {error ? <View style={{ marginTop: 10 }}><Notice tone="error">{error}</Notice></View> : null}
+        {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: space[2] }}>Show more</Button> : null}
+        {notices.error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
+        {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
       </View>
 
       <Sheet open={!!appeal} title="Appeal this decision" onClose={() => { setAppeal(null); setAppealError(null); }}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           {appealError ? <Notice tone="error">{appealError}</Notice> : null}
           <Text variant="body" color="text-2">Tell us why you think we got it wrong. You can appeal once; a different person decides.</Text>
           <TextField label="Your appeal" value={appealText} onChangeText={setAppealText} multiline maxLength={1000} testID="appeal-text" />

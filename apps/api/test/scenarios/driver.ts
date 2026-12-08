@@ -379,6 +379,9 @@ export class ApiWalk {
     await this.advanceTo(await this.tableTime());
     const r = await raw<BookingReply>(by, "POST", `/plans/${this.c.planId}/bookings/${this.bookingId}/check-in`, 200);
     expect(r.booking.label).toBe("Checked in");
+    // The night ends here (plans/happened.ts), so K22 is stopped with it: the walk cancels it too (plan/12 1.6).
+    this.walk.cancel("K22");
+    this.armed.delete("K22");
     await this.step("T11");
   }
 
@@ -387,11 +390,7 @@ export class ApiWalk {
     await this.book();
     await this.saidYes();
     await this.weAreHere(this.c.brian);
-    // The check-in leaves K22 set. It is cleared when due: the sweep marks it fired and it does nothing.
-    const told = await this.notes();
-    await this.fire("K22");
-    expect(await this.jobResult("plan.expire")).toMatchObject({ action: "not_applicable", status: "happened" });
-    expect(await this.notes()).toBe(told);
+    // The check-in stops K22 with the night. Nothing is left to fire.
     await this.check();
     expect(this.walk.end().state).toBe("happened");
     expect([...(await this.timers()).keys()]).toEqual([]);

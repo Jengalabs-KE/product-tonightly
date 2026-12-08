@@ -1,4 +1,4 @@
-import { useTheme } from "@tonightly/ui-native";
+import { useTheme } from "../me/kit";
 import { Stack } from "expo-router";
 import { OnboardingProvider } from "./Onboarding";
 

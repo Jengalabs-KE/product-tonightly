@@ -3,6 +3,7 @@
  *
  * - Only an approved member of the Plan, and only once the Plan is decided.
  * - "Did you go?" only once the agreed time has started (or the Plan has happened).
+ * - "We're here" and "Yes, we went" end the night (plans/happened.ts). "No" changes nothing else.
  * - Words and times only. No location is sent or kept; leaving the Plan removes the row.
  * - Everyone in the Plan sees who is here and who is home safe; "Did you go?" shows as counts.
  * - The first "I'm home safe" tap also puts one system line in the Plan chat and queues one notification
@@ -11,15 +12,20 @@
 import { iso, type Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { markHappened } from "../plans/happened";
 import { requireMember } from "../plans/read";
 
 const DECIDED = ["locked", "booking", "booked", "happened"];
 
-async function decidedPlan(tx: Tx, planId: string, userId: string) {
+/**
+ * `forUpdate` is for the taps that can end the night. It locks the Plan row first, as every other
+ * writer does, so the status read here still holds when the tap is written.
+ */
+async function decidedPlan(tx: Tx, planId: string, userId: string, forUpdate = false) {
   await requireMember(tx, planId, userId);
   const [p] = await tx<{ status: string; started: boolean }[]>`
     select status, coalesce(lower(coalesce(agreed_window, proposed_window)) <= now(), true) as started
-      from public.plans where id = ${planId}`;
+      from public.plans where id = ${planId} ${forUpdate ? tx`for update` : tx``}`;
   if (!p || !DECIDED.includes(p.status)) throw new ApiError(409, "conflict", "This Plan isn't decided yet. The night starts once it is.");
   return p;
 }
@@ -63,10 +69,11 @@ export const nightHandlers: Handlers = {
 
   nightHere: handler("nightHere", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
-      await decidedPlan(tx, params.planId, user.userId);
+      await decidedPlan(tx, params.planId, user.userId, true);
       // The first tap counts; a second one changes nothing.
       await tx`insert into public.plan_night (plan_id, user_id, here_at) values (${params.planId}, ${user.userId}, now())
                on conflict (plan_id, user_id) do update set here_at = coalesce(plan_night.here_at, now()), updated_at = now()`;
+      await markHappened(tx, { planId: params.planId, userId: user.userId, evidence: "self" });
       return readNight(tx, params.planId, user.userId);
     })),
 
@@ -85,10 +92,11 @@ export const nightHandlers: Handlers = {
 
   nightWent: handler("nightWent", ({ deps, user, params, body }) =>
     deps.db.service(user.userId, async (tx) => {
-      const p = await decidedPlan(tx, params.planId, user.userId);
+      const p = await decidedPlan(tx, params.planId, user.userId, body.went);
       if (!p.started && p.status !== "happened") throw new ApiError(409, "conflict", "Ask me again once the night has started.");
       await tx`insert into public.plan_night (plan_id, user_id, went, went_at) values (${params.planId}, ${user.userId}, ${body.went}, now())
                on conflict (plan_id, user_id) do update set went = excluded.went, went_at = now(), updated_at = now()`;
+      if (body.went) await markHappened(tx, { planId: params.planId, userId: user.userId, evidence: "self" });
       return readNight(tx, params.planId, user.userId);
     })),
 };

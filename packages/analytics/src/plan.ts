@@ -29,7 +29,7 @@ export interface EventSpec {
 const CONSENT_TYPES = ["location", "contacts", "microphone", "notifications", "sensitive_profile", "personalisation",
   "marketing", "whatsapp_reminders"] as const;
 const FEEDS = ["events_tonight", "new_this_week", "opening_soon", "this_weekend", "business_this_month", "right_now",
-  "for_you", "seen", "collection", "search", "explore"] as const;
+  "for_you", "seen", "collection", "search", "explore", "trending"] as const;
 const TARGETS = ["place", "event", "deal", "list", "take", "plan"] as const;
 const FROM = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"] as const;
 const ROUTES = ["whatsapp", "self_whatsapp", "call_self", "walk_in", "tickets", "human", "partner"] as const;

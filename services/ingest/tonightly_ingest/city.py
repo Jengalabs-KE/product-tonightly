@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import tomllib
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -82,6 +83,9 @@ def parse_pack(data: dict, where: str = "<text>") -> CityPack:
     if not ID_RE.match(city_id):
         raise _fail(where, "id", "may only hold lower-case letters, digits and '-'")
     name = _text(data, "name", where)
+    # The name is written into a TOML comment: a line break there would end the comment.
+    if any(unicodedata.category(ch).startswith("C") for ch in name):
+        raise _fail(where, "name", "may not hold line breaks or other control characters")
 
     country = _text(data, "country", where)
     if not re.fullmatch(r"[A-Z]{2}", country):
@@ -372,9 +376,10 @@ def cmd_load(args: argparse.Namespace) -> int:
 
     try:
         city_id, created = _register(db_url, pack)
-    except psycopg.errors.ExclusionViolation as exc:
-        # The database refuses a box that overlaps or touches another city's box.
-        reason = (exc.diag.message_primary or str(exc)).strip().splitlines()[0]
+    except psycopg.Error as exc:
+        # The database refuses a box that overlaps or touches another city's box; or it is not reachable.
+        lines = (exc.diag.message_primary or str(exc)).strip().splitlines()
+        reason = lines[0].rstrip(".") if lines else type(exc).__name__
         print(f"error: {reason}. Nothing was written.", file=sys.stderr)
         return 2
     print(f"City {pack.id}: {'registered (launched = false)' if created else 'already in the database, left as it is'} "

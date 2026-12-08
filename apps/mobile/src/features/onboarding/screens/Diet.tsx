@@ -1,4 +1,4 @@
-import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, ChipRow, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
@@ -98,7 +98,7 @@ export function DietScreen() {
       onBack={back}
       onSkip={skipAll}
       bottom={
-        <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flexDirection: "row", gap: space[3] }}>
           <View style={{ flex: 1 }}>
             <Button full variant="secondary" disabled={busy} loading={action === "save"} onPress={save} testID="sen-save">
               {C_SEN.yes}
@@ -111,7 +111,7 @@ export function DietScreen() {
       }
     >
       {alreadySaved ? (
-        <View style={{ marginBottom: 6 }}>
+        <View style={{ marginBottom: space[2] }}>
           <Notice tone="success" icon="check-circle">Your allergies, diet and faith are saved, as shown below. Skip keeps them as they are; Save keeps your changes.</Notice>
         </View>
       ) : null}
@@ -125,17 +125,17 @@ export function DietScreen() {
         ))}
       </ChipRow>
       <SectionLabel>Allergies</SectionLabel>
-      <View role="group" aria-label="Allergies" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      <View role="group" aria-label="Allergies" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[3] }}>
         {ALLERGENS.map((a) => (
           <AllergenTile key={a.key} label={a.label} selected={draft.allergies.includes(a.key)}
             onPress={() => pick((cur) => ({ allergies: toggle(cur.allergies, a.key) }))} />
         ))}
       </View>
-      <View style={{ marginTop: 16, padding: 14, borderRadius: 16, backgroundColor: c["surface-2"], gap: 6 }} testID="sen-words">
+      <View style={{ marginTop: space[4], padding: space[4], borderRadius: radius.lg, backgroundColor: c.fill, gap: space[2] }} testID="sen-words">
         <Text variant="label" heading>{C_SEN.title}</Text>
-        <Text variant="caption" color="text-2" style={{ fontSize: 13, lineHeight: 18 }}>{C_SEN.body}</Text>
-        <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{`If you skip: ${C_SEN.ifNo}`}</Text>
-        <View style={{ marginTop: 6 }}>
+        <Text variant="footnote" color="text-2">{C_SEN.body}</Text>
+        <Text variant="footnote" color="muted">{`If you skip: ${C_SEN.ifNo}`}</Text>
+        <View style={{ marginTop: space[2] }}>
           <Checkbox checked={agreed} onChange={(v) => {
             update({ sensitiveConsent: v ? true : null });
             if (v) setError(null);
@@ -143,11 +143,11 @@ export function DietScreen() {
         </View>
       </View>
       {picked > 0 && !agreed ? (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: space[3] }}>
           <Notice tone="dusk" icon="info">Tick the box above to save these. Only you see them; in a group plan, Tilly just filters places and never names who has which allergy.</Notice>
         </View>
       ) : null}
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </StepPage>
   );
 }

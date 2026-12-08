@@ -1,15 +1,46 @@
-import { Badge, Button, Card, Freshness, Icon, IconButton, Illustration, SourceLine, Text, TrustLabel, useTheme } from "@tonightly/ui-native";
 import { Pressable, View } from "react-native";
+import { openBookingSheet, type BookingItem } from "../../plan/booking";
+import { Button, Icon, IconButton, Photo, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import type { AskOption } from "../model/contract";
-import { artFor, isStale, metaLine, sentence } from "./format";
+import { isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
 
 export interface CardHandlers {
   onOpen: (o: AskOption) => void;
   onPlan?: (o: AskOption) => void;
+  /**
+   * The Book button on Tilly's pick card. Tilly's answer is one of the four places Book lives (spec 2.6), so the
+   * Ask screen passes `openBookFromOption`. The button shows only for a place whose answer carries a booking action.
+   * The Ask screen renders the one `BookingSheetHost`, not the card.
+   */
+  onBook?: (o: AskOption) => void;
   onSave?: (o: AskOption) => void;
   onLink: (url: string) => void;
   saved?: boolean;
+}
+
+/** The answer's own ways to book. An event has none here: tickets are bought on the seller's site. */
+export function hasBookingAction(o: AskOption): boolean {
+  return o.kind === "place" && o.actions.some((a) => a.kind === "request_table" || a.kind === "book" || a.kind === "message_venue" || a.kind === "call_yourself");
+}
+
+/**
+ * The booking sheet's item for one of Tilly's answers: the card's own line, "why", is its reason. A place
+ * we hold is looked up by the sheet; a live find we do not hold gets "can't book through Plansy yet".
+ * An event is not booked here (tickets are bought on the seller's site), so it gives null.
+ */
+export function bookingItemFromOption(o: AskOption): BookingItem | null {
+  if (o.kind !== "place") return null;
+  return {
+    from: "tilly", venue: o.title, placeId: o.origin === "database" ? o.refId : null, category: o.category,
+    reasons: o.why ? [o.why] : [],
+  };
+}
+
+/** Opens the booking sheet filled in from Tilly's answer. Nothing is sent. */
+export function openBookFromOption(o: AskOption): void {
+  const item = bookingItemFromOption(o);
+  if (item) openBookingSheet(item);
 }
 
 /** "Their Instagram" → "their Instagram"; "Ticket page" → "the ticket page". */
@@ -17,30 +48,38 @@ export function sourceWords(label: string): string {
   return /^their /i.test(label) ? label.replace(/^Their/, "their") : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
+/** The thumbnail beside a row: no photo in the data yet, so a quiet plain square (never a stock picture). */
+const THUMB = space[16] + space[2];
+const THUMB_COMPACT = space[12] + space[2];
+
 function Proof({ o, now }: { o: AskOption; now: number }) {
   const src = o.sources[0];
   if (o.origin === "live" || o.trust !== "verified") {
-    return src ? <SourceLine source={sourceWords(src.label)} checked={o.freshness.label.replace(/^checked /, "")} href={safeUrl(src.url) ?? undefined} verb={o.origin === "live" ? "Found on" : "From"} /> : <Freshness stale={isStale(o, now)}>{sentence(o.freshness.label)}</Freshness>;
+    return src ? <SourceLine source={sourceWords(src.label)} checked={o.freshness.label.replace(/^checked /, "")} href={safeUrl(src.url) ?? undefined} verb={o.origin === "live" ? "Found on" : "From"} /> : <ProofLine text={sentence(o.freshness.label)} stale={isStale(o, now)} />;
   }
-  return <Freshness stale={isStale(o, now)}>{sentence(o.freshness.label)}</Freshness>;
+  return <ProofLine text={sentence(o.freshness.label)} stale={isStale(o, now)} />;
 }
 
+/** Short cautions (an age limit, "Sold out") read as a line, never hidden behind a tag; one tag per card is the kit's rule. */
+const isShort = (t: string) => /^\d+\+$/.test(t) || t === "Sold out";
+
 function Cautions({ o }: { o: AskOption }) {
-  if (!o.cautions.length) return null;
+  const short = o.cautions.filter(isShort);
+  if (!short.length) return null;
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-      {o.cautions.map((t) => (/^\d+\+$/.test(t) || t === "Sold out" ? <Badge key={t} tone="warning">{t}</Badge> : null))}
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[3] }}>
+      {short.map((t) => <Text key={t} variant="footnote" color={t === "Sold out" ? "warning" : "text-2"} weight={600}>{t}</Text>)}
     </View>
   );
 }
 
-/** Longer cautions read as a line, not a badge ("Allergy info not confirmed by the venue"). */
+/** Longer cautions read as a line ("Allergy info not confirmed by the venue"). */
 function CautionLines({ o }: { o: AskOption }) {
-  const lines = o.cautions.filter((t) => !/^\d+\+$/.test(t) && t !== "Sold out");
+  const lines = o.cautions.filter((t) => !isShort(t));
   if (!lines.length) return null;
   return (
-    <View style={{ gap: 2 }}>
-      {lines.map((t) => <Text key={t} variant="caption" color="warning" weight={600}>{t}</Text>)}
+    <View style={{ gap: space[1] }}>
+      {lines.map((t) => <Text key={t} variant="footnote" color="warning" weight={600}>{t}</Text>)}
     </View>
   );
 }
@@ -50,59 +89,63 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   const c = useTheme().colors;
   const canPlan = o.actions.some((a) => a.kind === "plan_this") && h.onPlan;
   const tickets = o.actions.find((a) => a.kind === "tickets") as { url: string } | undefined;
+  const canBook = !!h.onBook && hasBookingAction(o);
   return (
-    <Card>
+    <Surface>
       <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
-        <Illustration kind={artFor(o)} style={{ height: 150 }} topLeft={<><Badge tone="glow" icon="sparkle" iconWeight="fill">My pick</Badge><TrustLabel kind={o.trust} /></>} />
+        <Photo height={space[16] * 2 + space[6]} radius={space[0]} alt={o.title}>
+          <View style={{ position: "absolute", top: space[3], left: space[3] }}><Tag kind="glass" icon="sparkle">My pick</Tag></View>
+        </Photo>
       </Pressable>
-      <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, gap: 8 }}>
+      <View style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[4], gap: space[2] }}>
         <Text variant="title-3" heading>{o.title}</Text>
-        <Text variant="caption" color="muted">{metaLine(o, now)}</Text>
+        <Text variant="footnote" color="text-muted">{metaLine(o, now)}</Text>
+        <TrustMark kind={o.trust} />
         {o.why ? (
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+          <View style={{ flexDirection: "row", gap: space[2], alignItems: "flex-start" }}>
             {/* A tick only for our own records: a web find's facts are not checked yet (G4, G8). */}
-            <Icon name={o.origin === "database" ? "check-circle" : "info"} weight="fill" size={16} color={o.origin === "database" ? c.success : c["text-muted"]} />
-            <Text variant="caption" weight={500} style={{ flex: 1, fontSize: 13, lineHeight: 18 }}>{o.why}</Text>
+            <Icon name={o.origin === "database" ? "check-circle" : "info"} fill size={16} color={o.origin === "database" ? c.success : c["text-muted"]} />
+            <Text variant="callout" style={{ flex: 1 }}>{o.why}</Text>
           </View>
         ) : null}
         <Cautions o={o} />
         <CautionLines o={o} />
         <Proof o={o} now={now} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6, alignItems: "center" }}>
-          {canPlan ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="primary" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
-          {tickets ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
-          <Button size="sm" variant="ghost" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
-          {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" iconWeight={h.saved ? "fill" : "regular"} selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[2], alignItems: "center" }}>
+          {canPlan ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="tinted" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
+          {canBook ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
+          {tickets ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
+          <Button size="sm" kind="plain" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
+          {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
         </View>
       </View>
-    </Card>
+    </Surface>
   );
 }
 
 /** The other results: a flat row (prototype "Ask results", cards two and three). */
 export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h: CardHandlers; compact?: boolean }) {
-  const size = compact ? 56 : 84;
+  const size = compact ? THUMB_COMPACT : THUMB;
+  const pad = space[3];
   return (
-    <Card flat>
-      <View style={{ flexDirection: "row", gap: 12, padding: compact ? 10 : 12, alignItems: "flex-start" }}>
-        <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}. Open`} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: 12, flex: 1, alignItems: "flex-start" }} testID={`option-${o.refId}`}>
-          <Illustration kind={artFor(o)} variant={1} style={{ width: size, height: size, borderRadius: 14 }} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text variant="label" heading style={{ fontSize: 15 }} truncate>{o.title}</Text>
-            <Text variant="caption" color="muted">{metaLine(o, now)}</Text>
-            {compact && o.why ? <Text variant="caption" color={o.origin === "database" ? "success" : "text-2"} weight={700} truncate>{o.why}</Text> : null}
-            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-              <TrustLabel kind={o.trust} />
-              {o.cautions.filter((t) => /^\d+\+$/.test(t) || t === "Sold out").map((t) => <Badge key={t} tone="warning">{t}</Badge>)}
-            </View>
+    <Surface flat>
+      <View style={{ flexDirection: "row", gap: space[3], padding: pad, alignItems: "flex-start" }}>
+        <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}. Open`} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
+          <Photo quiet width={size} height={size} radius={radius.md} />
+          <View style={{ flex: 1, gap: space[1] }}>
+            <Text variant="headline" heading lines={1}>{o.title}</Text>
+            <Text variant="footnote" color="text-muted">{metaLine(o, now)}</Text>
+            {compact && o.why ? <Text variant="footnote" color={o.origin === "database" ? "success" : "text-2"} weight={600} lines={1}>{o.why}</Text> : null}
+            <TrustMark kind={o.trust} />
+            <Cautions o={o} />
           </View>
         </Pressable>
       </View>
       {/* Warnings always show, chat or not (plan/03 G4: unknown allergens read "not confirmed"). */}
-      <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: compact ? 10 : 12, marginTop: -4, gap: 4 }}>
+      <View style={{ paddingHorizontal: pad, paddingBottom: pad, gap: space[1] }}>
         <CautionLines o={o} />
         {!compact || o.origin === "live" ? <Proof o={o} now={now} /> : null}
       </View>
-    </Card>
+    </Surface>
   );
 }

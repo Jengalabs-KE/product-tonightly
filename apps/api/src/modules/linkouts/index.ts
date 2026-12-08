@@ -37,10 +37,10 @@ export { linkoutRoutes } from "./contract";
  * What is stored (database tables in linkouts.sql; the migration
  * supabase/migrations/20261206121100_lo_01_linkout_counts.sql holds the same SQL, and a test keeps the
  * two equal): place or event, target type, day, a count. To count a person once per target
- * per day the store also keeps, for two days only, an HMAC (salted with API_HASH_KEY) of the day and
+ * per day the store also keeps, for up to three local days, an HMAC (salted with API_HASH_KEY) of the day and
  * a visitor id, and of the day and the network. The visitor id is the account (signed in), else a
- * signed `v` token the API minted for the app, else a signed first-party cookie /out sets on the first
- * tap (see visitor.ts). The IP never counts as a person; one network may have at most 20 distinct
+ * signed `v` token the API minted for the app, else an id worked out on the server from the network and
+ * user agent (see visitor.ts). /out sets no cookie and ignores any cookie it is sent. The IP never counts as a person; one network may have at most 20 distinct
  * visitors per listing, target and day, and its taps beyond that count once between them. The raw
  * id, device id and IP are never stored. A bad or expired token never blocks the link.
  *

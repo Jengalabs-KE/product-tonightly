@@ -1,9 +1,10 @@
 /**
- * The Me tab (prototype "Profile with Stamps"; docs/product/11 F-9 and screens 40 to 42): who you
- * are, your numbers, Seen and Crews, then tabs for your Takes, Spots (saves), Lists (saves in
- * folders) and About. Settings and privacy sit behind the top-right button.
+ * The Me tab (prototype v2 "me"; docs/product/11 F-9 and screens 40 to 42): a large title, a profile
+ * card (who you are, your numbers), then grouped rows: Seen, Your Takes, Saved places, Lists, Crews
+ * and About me. Takes, Saved places and Lists open inside Me. Settings and privacy sit behind the
+ * top-right button. Stamps, badges and an area line wait for data the app does not hold yet.
  */
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, Illustration, Notice, SegmentedControl, Sheet, Stars, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, Sheet, space, Stars, TAP, Text, TextField, Thumb } from "./kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -15,13 +16,11 @@ import { useLoad } from "./data/load";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { useFollows } from "./data/social";
 import { nav } from "./nav";
-import { ago, LoadError, Loading, OpensSoon, Row, Section, variantFor } from "./ui";
+import { ago, LoadError, Loading, OpensSoon, Row, Section } from "./ui";
 
 export const PERSONA_LABEL: Record<string, string> = {
   student: "Student", young_professional: "Professional", founder_exec: "Founder", family: "Family", visitor: "Visiting Nairobi",
 };
-
-type Tab = "takes" | "spots" | "lists" | "about";
 
 /** "street-food" → "Street food". */
 export function humanise(slug: string | null | undefined): string | null {
@@ -34,10 +33,9 @@ export function MeProfile() {
   const router = useRouter();
   const api = useApi();
   const session = useSession();
-  const c = useTheme().colors;
   const me = session.status === "signedIn" ? session.user : null;
   const member = me?.kind === "member";
-  const [tab, setTab] = useState<Tab>("takes");
+  const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile", !!me);
   const follows = useFollows();
@@ -46,7 +44,7 @@ export function MeProfile() {
   if (!me) {
     return (
       <Screen testID="me">
-        <Text variant="title-1" heading style={{ marginTop: 10 }}>Me</Text>
+        <Text variant="title-1" heading style={{ marginTop: space[3] }}>Me</Text>
         <EmptyState kind="quiet-feed" title="Your nights, in one place." body="Sign in to keep your Takes, saved spots, crews and settings." action="Sign in" onAction={() => router.push("/welcome")} />
         <Button variant="ghost" onPress={() => router.push(nav.settings())} style={{ alignSelf: "center" }}>Settings</Button>
       </Screen>
@@ -58,63 +56,76 @@ export function MeProfile() {
   const joined = new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
   const plansCount = plans.data?.plans.length;
 
+  // Takes, Spots and Lists open inside Me (no new route): a back button returns to the grouped list.
+  if (view) {
+    return (
+      <Screen testID={`me-${view}`}>
+        <View style={{ marginTop: space[1], marginBottom: space[3] }}>
+          <View style={{ flexDirection: "row", alignItems: "center", minHeight: TAP }}>
+            <IconButton icon="caret-left" label="Back to Me" onPress={() => setView(null)} />
+          </View>
+          <Text variant="title-1" heading style={{ marginTop: space[1] }}>{VIEW_TITLE[view]}</Text>
+        </View>
+        {view === "takes" ? <MyTakes /> : null}
+        {view === "spots" ? <Spots /> : null}
+        {view === "lists" ? <Spots asLists /> : null}
+      </Screen>
+    );
+  }
+
   return (
     <Screen testID="me">
-      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[1] }}>
+        <Text variant="large-title" heading>Me</Text>
         <IconButton icon="sliders-horizontal" label="Settings and privacy" onPress={() => router.push(nav.settings())} />
       </View>
-      <View style={{ alignItems: "center", marginTop: -6 }}>
-        <View style={{ padding: 4, borderRadius: 60, backgroundColor: c["glow-soft"] }}>
-          <Avatar name={name} size={88} decorative />
+
+      <Card flat testID="me-card" style={{ marginTop: space[3], padding: space[4], gap: space[4] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[4] }}>
+          <Avatar name={name} size={space[16]} decorative />
+          <View style={{ flex: 1 }}>
+            <Text variant="title-3" heading testID="me-name">{name}</Text>
+            <Text variant="footnote" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
+            {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
+          </View>
         </View>
-        <Text variant="title-1" heading style={{ marginTop: 10 }} testID="me-name">{name}</Text>
-        {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
-        <Text variant="caption" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
-        <View style={{ flexDirection: "row", gap: 28, marginTop: 14 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
           <Stat n={follows.lists.followers.data ? String(follows.followers.size) : "–"} label="Followers" onPress={member ? () => router.push(nav.people("followers") as never) : undefined} />
           <Stat n={follows.lists.following.data ? String(follows.following.size) : "–"} label="Following" onPress={member ? () => router.push(nav.people("following") as never) : undefined} />
           <Stat n={plansCount === undefined ? "–" : String(plansCount)} label="Plans" onPress={() => router.push("/plans")} />
         </View>
-      </View>
+      </Card>
 
-      <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full icon="eyes" onPress={() => router.push(nav.seen())} testID="open-seen">Seen</Button>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full icon="users-three" onPress={() => router.push(nav.crews() as never)} testID="open-crews">Crews</Button>
-        </View>
-      </View>
+      <Section>
+        <Row icon="eyes" label="Seen" detail="Friends' visits and Takes" onPress={() => router.push(nav.seen())} testID="open-seen" />
+        <Row icon="pencil-simple-line" label="Your Takes" onPress={() => setView("takes")} testID="open-takes" last />
+      </Section>
 
-      <View style={{ marginTop: 20 }}>
-        <SegmentedControl label="Your profile" value={tab} onChange={(v) => setTab(v as Tab)}
-          options={[{ value: "takes", label: "Takes" }, { value: "spots", label: "Spots" }, { value: "lists", label: "Lists" }, { value: "about", label: "About" }]} />
-      </View>
-      <View style={{ marginTop: 12 }}>
-        {tab === "takes" ? <MyTakes /> : null}
-        {tab === "spots" ? <Spots /> : null}
-        {tab === "lists" ? <Spots asLists /> : null}
-        {tab === "about" ? (
-          profile.loading ? <Loading /> : profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : (
-            <View>
-              <Section>
-                <Row label="About me" detail={profile.data?.bio ?? "Nothing yet"} />
-                <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
-                <Row label="I'm mostly" detail={persona ?? "Not set"} last />
-              </Section>
-              <Button variant="ghost" size="sm" icon="pencil-simple-line" style={{ marginTop: 10, alignSelf: "flex-start" }} onPress={() => router.push(nav.settings("account") as never)}>Edit profile</Button>
-              <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Stamps and your year in nights out come later.</Text>
-            </View>
-          )
-        ) : null}
-      </View>
+      <Section title="Saved and crews">
+        <Row icon="bookmark-simple" label="Saved places" onPress={() => setView("spots")} testID="open-spots" />
+        <Row icon="list-bullets" label="Lists" onPress={() => setView("lists")} testID="open-lists" />
+        <Row icon="users-three" label="Crews" onPress={() => router.push(nav.crews() as never)} testID="open-crews" last />
+      </Section>
+
+      <Section title="About me">
+        {profile.loading ? <Loading /> : profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : (
+          <>
+            <Row label="About me" detail={profile.data?.bio ?? "Nothing yet"} />
+            <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
+            <Row label="I'm mostly" detail={persona ?? "Not set"} />
+            <Row icon="pencil-simple-line" label="Edit profile" onPress={() => router.push(nav.settings("account") as never)} testID="edit-profile" last />
+          </>
+        )}
+      </Section>
     </Screen>
   );
 }
 
+const VIEW_TITLE: Record<"takes" | "spots" | "lists", string> = { takes: "Your Takes", spots: "Saved places", lists: "Lists" };
+
 function Stat({ n, label, onPress }: { n: string; label: string; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} role={onPress ? "link" : undefined} aria-label={`${n} ${label}`} style={{ alignItems: "center", minWidth: 64, minHeight: 44 }}>
+    <Pressable onPress={onPress} disabled={!onPress} role={onPress ? "link" : undefined} aria-label={`${n} ${label}`} style={{ alignItems: "center", minWidth: space[16], minHeight: TAP }}>
       <Text variant="title-2" heading>{n}</Text>
       <Text variant="caption" color="muted">{label}</Text>
     </Pressable>
@@ -135,13 +146,13 @@ function MyTakes() {
     return <EmptyState kind="quiet-feed" title="No Takes yet." body="After a night out, tell your friends how it was. It takes 20 seconds." action="Find a place" onAction={() => router.push("/explore")} />;
   }
   return (
-    <Card flat style={{ paddingHorizontal: 14 }}>
-      {takes.map((t, i) => {
+    <Card flat style={{ paddingHorizontal: space[4] }}>
+      {takes.map((t) => {
         const info = names.get(`${targetOf(t).kind}:${targetOf(t).id}`);
         return (
           <Pressable key={t.id} role="link" onPress={() => router.push(nav.take(t.id) as never)} aria-label={`${info?.name ?? "Your Take"}, ${t.overall} stars`} testID={`my-take-${t.id}`}
-            style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: i === takes.length - 1 ? 0 : 1, borderBottomColor: "transparent" }}>
-            <Illustration kind={info?.art ?? "dinner"} variant={variantFor(t.id)} style={{ width: 48, height: 48, borderRadius: 12 }} />
+            style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingVertical: space[3], borderBottomWidth: 0 }}>
+            <Thumb />
             <View style={{ flex: 1 }}>
               <Text variant="label" truncate>{info?.name ?? (t.target.kind === "place" ? "A place" : "An event")}</Text>
               <Text variant="caption" color="muted">{[ago(t.createdAt), t.status !== "live" ? (t.status === "removed" ? "Removed" : "Hidden while we check it") : null].filter(Boolean).join(" · ")}</Text>
@@ -202,7 +213,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const ordered = [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   const folders = [...new Set(all.map((s) => s.folder).filter((f): f is string => !!f))];
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: space[1] }}>
       {asLists && !folders.length ? <Notice tone="plain" icon="list-bullets">Make a list: tap a saved spot and give its list a name, like “Date night” or “Sunday brunch”.</Notice> : null}
       {ordered.map(([f, rows]) => (
         <Section key={f || "none"} title={asLists ? (f || "Not in a list") : undefined}>
@@ -214,7 +225,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
                 last={i === rows.length - 1} testID={`save-${s.id}`}
                 onPress={() => router.push((ref.kind === "place" ? nav.place(ref.id) : nav.event(ref.id)) as never)}
                 right={
-                  <View style={{ flexDirection: "row", gap: 6 }}>
+                  <View style={{ flexDirection: "row", gap: space[2] }}>
                     <IconButton icon="list-bullets" size={36} label="Move to a list" onPress={() => { setMoving(s); setFolder(s.folder ?? ""); }} />
                     <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id)} />
                   </View>
@@ -225,9 +236,9 @@ function Spots({ asLists }: { asLists?: boolean }) {
       ))}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Sheet open={!!moving} title="Move to a list" onClose={() => setMoving(null)}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           {folders.length ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
               {folders.map((f) => <Chip key={f} size="sm" selected={folder === f} onPress={() => setFolder(f)}>{f}</Chip>)}
             </View>
           ) : null}

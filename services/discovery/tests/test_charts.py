@@ -317,3 +317,16 @@ def test_scheduler_command_json(capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["dry_run"] is True and [r["source_id"] for r in data["results"]] == ["music:apple:ke"]
     assert data["results"][0]["chart_date"] == "2026-12-07"
+
+
+def test_migration_gives_the_job_role_a_policy_on_every_chart_table():
+    """The job runs as tonightly_discovery with row-level security on: no policy means it sees and writes nothing."""
+    from pathlib import Path
+    sql = (Path(__file__).resolve().parents[3] / "supabase" / "migrations"
+           / "20261209112000_pdmus_music_charts.sql").read_text()
+    tables = ("discovery_music_charts", "discovery_music_chart_entries", "discovery_music_feed_state")
+    assert all(f"'{t}'" in sql for t in tables)
+    assert "enable row level security" in sql
+    # one loop creates the policy for every table in the array: for all commands, to the job role
+    assert "for all to tonightly_discovery using (true) with check (true)" in sql
+    assert "t || '_discovery_writer'" in sql

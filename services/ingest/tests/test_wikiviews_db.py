@@ -92,11 +92,33 @@ def test_link_run_rerun_and_takedown(db_conn):
     assert [(r[0], r[1]) for r in rows] == [(date(2026, 12, 5), 10), (date(2026, 12, 6), 11)]
     assert all("/all-access/user/Pdwpv_Test_Grill/daily/" in r[2] and r[3] == src.id and r[4] for r in rows)
 
-    # A rerun the same day asks for nothing and adds nothing.
-    out = wv.cmd_run(store, "nairobi", ENV, make_client=no_network, now=NOW)
+    # checked_through is the newest day the API returned (6 Dec), not the window end (7 Dec).
+    with db_conn.cursor() as cur:
+        cur.execute("select checked_through from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone()[0] == date(2026, 12, 6)
+
+    # A rerun re-asks the trailing overlap and adds no row: the same days are replaced.
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=make, now=NOW)
+    assert out.code == 0
     with db_conn.cursor() as cur:
         cur.execute("select count(*) from ranking.wikipedia_views")
         assert cur.fetchone()[0] == 2
+
+    # A 404 moves nothing; a day that loads late is then picked up.
+    with db_conn.cursor() as cur:
+        cur.execute("update ranking.wikipedia_article_links set checked_through = %s where place_id = %s",
+                    (date(2026, 12, 4), pid))
+    gone = fake_client(lambda url: Response(404, {"content-type": "application/json"}, b"{}"))
+    wv.cmd_run(store, "nairobi", ENV, make_client=gone, now=NOW)
+    with db_conn.cursor() as cur:
+        cur.execute("select checked_through from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone()[0] == date(2026, 12, 4)
+    late = {"items": [_item("20261207", 21)]}
+    wv.cmd_run(store, "nairobi", ENV, now=NOW, make_client=fake_client(
+        lambda url: Response(200, {"content-type": "application/json"}, json.dumps(late).encode())))
+    with db_conn.cursor() as cur:
+        cur.execute("select views from ranking.wikipedia_views where day = %s", (date(2026, 12, 7),))
+        assert cur.fetchone() == (21,)
 
     # Takedown: links and views go; the place is never linked again.
     wv.cmd_takedown(store, place=pid)
@@ -177,3 +199,54 @@ def test_items_query_runs_and_marks_opted_out(db_conn):
 
     items = {it.id: it for it in store.items(AREAS["nairobi"])}
     assert items[pid].blocked
+
+
+def test_dropped_link_is_inactive_keeps_its_views_and_is_not_fetched(db_conn):
+    store = Store(db_conn)
+    store.ensure_source()
+    with db_conn.cursor() as cur:
+        _switch(cur, False)
+        pid = _place(cur, "Pdwpv Test Pub")
+    src = store.get_source()
+    lk = Link("place", pid, "en", "Pdwpv Test Pub", 9_000_006, "geo+name", 20.0, 1.0)
+    store.apply_links([lk], [], src, NOW)
+    data = {"items": [_item("20261206", 8, article="Pdwpv_Test_Pub")]}
+    make = fake_client(lambda url: Response(200, {"content-type": "application/json"}, json.dumps(data).encode()))
+    wv.cmd_run(store, "nairobi", ENV, make_client=make, now=NOW)
+    res = store.apply_links([], [("place", pid, 9_000_006)], src, NOW)
+    assert res["links_dropped"] == 1
+    with db_conn.cursor() as cur:
+        cur.execute("select active from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone() == (False,)
+        cur.execute("select count(*) from ranking.wikipedia_views")
+        assert cur.fetchone()[0] == 1  # views kept
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=no_network, now=NOW)  # nothing fetched: not active
+    assert out.code == 0
+    # a later good search finds it again: active again, same row, views still there
+    res = store.apply_links([lk], [], src, NOW)
+    assert res["links_reactivated"] == 1
+    with db_conn.cursor() as cur:
+        cur.execute("select active from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone() == (True,)
+
+
+@pytest.mark.parametrize("title,pattern", [
+    ("Pdwpv Opt Grill", "https://en.wikipedia.org/wiki/pdwpv_opt_grill"),
+    ("Pdwpv Café Opt", "https://en.wikipedia.org/wiki/pdwpv_caf%c3%a9_opt"),  # percent-encoded
+    ("Pdwpv Café Opt", "https://en.wikipedia.org/wiki/pdwpv_café_opt"),  # canonical
+])
+def test_url_opt_out_added_after_linking_stops_the_fetch(db_conn, title, pattern):
+    store = Store(db_conn)
+    store.ensure_source()
+    with db_conn.cursor() as cur:
+        _switch(cur, False)
+        pid = _place(cur, title)
+    src = store.get_source()
+    store.apply_links([Link("place", pid, "en", title, 9_000_007, "geo+name", 20.0, 1.0)], [], src, NOW)
+    with db_conn.cursor() as cur:  # what staff do in the admin console, after the link exists
+        cur.execute("select private.admin_add_optout(%s, 'url', %s)", (pattern, None))
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=no_network, now=NOW)  # no request may be made
+    assert out.code == 0
+    with db_conn.cursor() as cur:
+        cur.execute("select blocked from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone() == (True,)

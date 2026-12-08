@@ -46,13 +46,14 @@ from .wikiviews_link import (
     parse_geosearch,
     reconcile,
     tiles,
+    url_optout_ids,
 )
-from .wikiviews_views import ViewRow, last_full_day, request_url, shape, window
+from .wikiviews_views import ViewRow, last_full_day, newest_day, request_url, shape, window
 
 SOURCE_KEY = "wikipedia_pageviews"
 SOURCE_NAME = "Wikipedia page views (Wikimedia pageviews API)"
 SOURCE_URL = "https://wikimedia.org/api/rest_v1/metrics/pageviews"
-SCHEDULE = "daily views at 03:30 Africa/Nairobi; links weekly"
+SCHEDULE = "daily views at 15:30 Africa/Nairobi (12:30 UTC); links weekly"
 CREDIT = "Page view counts: Wikimedia Foundation pageviews API (CC0), wikimedia.org"
 CONTACT_ENV = "INGEST_CONTACT"
 
@@ -79,6 +80,7 @@ class StoredLink:
     link: Link
     checked_through: date | None
     blocked: bool = False
+    active: bool = True  # False: dropped by `link`; views kept, nothing fetched until a search finds it again
 
 
 class Store(Protocol):
@@ -91,7 +93,7 @@ class Store(Protocol):
                     fetched_at: datetime) -> dict: ...
     def refresh_blocked(self) -> int: ...
     def links_due(self, src: SourceState, limit: int | None) -> list[StoredLink]: ...
-    def write_views(self, link_id: str, rows: list[ViewRow], through: date, fetched_at: datetime) -> int: ...
+    def write_views(self, link_id: str, rows: list[ViewRow], through: date | None, fetched_at: datetime) -> int: ...
     def takedown(self, kind: str, item_id: str | None, lang: str | None, title: str | None,
                  request_id: str | None) -> dict: ...
     def start_run(self, command: str, area: str | None, dry_run: bool) -> int: ...
@@ -145,25 +147,35 @@ def cmd_link(store: Store, area: str, env: dict, make_client: ClientFactory = de
     articles: dict[tuple[str, int], Article] = {}
     searched: list[str] = []
     full_tiles = 0
+    cut_off: list[str] = []
     note = None
     state = "finished"
     centres = tiles(((it.lat, it.lng) for it in ok), bbox)
     try:
         for lang in LANGUAGES:
+            lang_full = False
             for lat, lng in centres:
                 found = parse_geosearch(lang, client.get_json(geosearch_url(lang, lat, lng, TILE_RADIUS_M, TILE_LIMIT)))
-                full_tiles += len(found) >= TILE_LIMIT
+                if len(found) >= TILE_LIMIT:
+                    full_tiles += 1
+                    lang_full = True
                 for a in found:
                     articles[(a.lang, a.page_id)] = a
-            searched.append(lang)
+            # A full tile was cut off at the cap: this language was not searched in full, so
+            # reconcile must not drop a stored link that the cut-off answer happens not to list.
+            if lang_full:
+                cut_off.append(lang)
+            else:
+                searched.append(lang)
     except Stop as exc:
         state, note = "stopped", str(exc)
     except ItemError as exc:
         state, note = "stopped", f"a geosearch request failed: {exc}"
     result = link(items, articles.values(), bbox)
-    rec = reconcile((s.link for s in store.links()), result.links, searched)
+    # An inactive link is not "existing": if this search finds it again, it is made active again.
+    rec = reconcile((s.link for s in store.links() if s.active), result.links, searched)
     counts = {**result.coverage(), "tiles": len(centres), "full_tiles": full_tiles, "languages_searched": searched,
-              "requests": client.requests_made}
+              "languages_cut_off": cut_off, "requests": client.requests_made}
     try:
         counts.update(store.apply_links(rec.add, rec.drop, src, datetime.now(UTC)))
     except Stopped as exc:
@@ -224,9 +236,11 @@ def cmd_run(store: Store, area: str, env: dict, *, limit: int | None = None, dry
             rows, dropped = shape(data, link_id=s.id, lang=s.link.lang, title=s.link.title, w=w, api_url=url,
                                   source_id=src.id, fetched_at=fetched_at)
             counts["fetched"] += 1
-            counts["no_data"] += data is None
+            counts["no_data"] += not rows
             counts["items_dropped"] += dropped
-            counts["rows"] += store.write_views(s.id, rows, w.end, fetched_at)
+            # checked_through moves only to the newest day the API returned; a 404 or an empty answer
+            # leaves it where it was, so a day that loads late is asked for again.
+            counts["rows"] += store.write_views(s.id, rows, newest_day(rows), fetched_at)
     except CapReached as exc:
         note = str(exc)
     except Stop as exc:
@@ -285,9 +299,11 @@ select 'event', e.id::text, e.title, extensions.st_y(l.loc::extensions.geometry)
 
 LINKS_SQL = """
 select id::text, kind, item_id::text, lang, title, page_id, how, distance_m, coalesce(name_score, 0), checked_through,
-       blocked
+       blocked, active
   from ranking.wikipedia_article_links
 """
+
+URL_OPTOUTS_SQL = "select pattern from public.source_optouts where scope = 'url' and pattern like '%%wikipedia.org/%%'"
 
 REFRESH_BLOCKED_SQL = """
 update ranking.wikipedia_article_links l set blocked = x.blk
@@ -300,7 +316,8 @@ update ranking.wikipedia_article_links l set blocked = x.blk
                    (select e.listing_status <> 'live' or e.status = 'cancelled'
                            or private.admin_takedown_hold('events', e.id) is not null
                       from public.events e where e.id = l2.event_id) end, true)
-               or exists (select 1 from ranking.buzz_optouts b where b.kind = l2.kind and b.id = l2.item_id) as blk
+               or exists (select 1 from ranking.buzz_optouts b where b.kind = l2.kind and b.id = l2.item_id)
+               or l2.id = any(%(url_ids)s::uuid[]) as blk
           from ranking.wikipedia_article_links l2) x
  where x.id = l.id and l.blocked is distinct from x.blk
 """
@@ -357,11 +374,15 @@ class PgStore:
             return [Item(r[0], r[1], r[2], float(r[3]), float(r[4]), r[5] or "", r[6], bool(r[7]))
                     for r in cur.fetchall()]
 
+    @staticmethod
+    def _stored(r) -> StoredLink:
+        return StoredLink(r[0], Link(r[1], r[2], r[3], r[4], int(r[5]), r[6], float(r[7]), float(r[8])), r[9],
+                          bool(r[10]), bool(r[11]))
+
     def links(self) -> list[StoredLink]:
         with self.conn.cursor() as cur:
             cur.execute(LINKS_SQL)
-            return [StoredLink(r[0], Link(r[1], r[2], r[3], r[4], int(r[5]), r[6], float(r[7]), float(r[8])), r[9],
-                               bool(r[10])) for r in cur.fetchall()]
+            return [self._stored(r) for r in cur.fetchall()]
 
     def apply_links(self, add, drop, src, fetched_at) -> dict:
         import psycopg
@@ -370,12 +391,31 @@ class PgStore:
         try:
             with self.conn.cursor() as cur:
                 for kind, item_id, page_id in drop:
-                    cur.execute("""delete from ranking.wikipedia_article_links
-                                    where kind = %s and item_id = %s and page_id = %s""", (kind, item_id, page_id))
+                    # Inactive, not deleted: the stored views stay (only a takedown or purge deletes them).
+                    cur.execute("""update ranking.wikipedia_article_links set active = false
+                                    where kind = %s and item_id = %s and page_id = %s and active""",
+                                (kind, item_id, page_id))
                     out["links_dropped"] += cur.rowcount
                 for lk in add:
                     try:
                         with self.conn.transaction():
+                            # The same article found again (maybe renamed): make that link active again.
+                            cur.execute(
+                                """update ranking.wikipedia_article_links
+                                      set active = true, title = %s, how = %s, distance_m = %s, name_score = %s
+                                    where kind = %s and item_id = %s and lang = %s and page_id = %s""",
+                                (lk.title, lk.how, lk.distance_m, lk.name_score, lk.kind, lk.item_id, lk.lang,
+                                 lk.page_id))
+                            if cur.rowcount:
+                                out["links_reactivated"] = out.get("links_reactivated", 0) + cur.rowcount
+                                continue
+                            # An inactive link to some other article of this item, or another item's inactive
+                            # link to this article, is stale: its views belong to that other pairing.
+                            cur.execute(
+                                """delete from ranking.wikipedia_article_links
+                                    where not active and ((kind = %s and item_id = %s and lang = %s)
+                                                          or (lang = %s and page_id = %s))""",
+                                (lk.kind, lk.item_id, lk.lang, lk.lang, lk.page_id))
                             cur.execute(
                                 """insert into ranking.wikipedia_article_links
                                      (kind, place_id, event_id, lang, title, page_id, how, distance_m, name_score,
@@ -397,20 +437,29 @@ class PgStore:
         return out
 
     def refresh_blocked(self) -> int:
+        """Blocks every link whose item is held, removed or opted out, or whose article URL is in
+        public.source_optouts (scope url), whenever that opt-out was added. The stored pattern is
+        lower-cased; the match decodes both sides, so the plain and the percent-encoded forms work."""
         with self.conn.cursor() as cur:
-            cur.execute(REFRESH_BLOCKED_SQL)
+            cur.execute(URL_OPTOUTS_SQL)
+            patterns = [r[0] for r in cur.fetchall()]
+            url_ids: list[str] = []
+            if patterns:
+                cur.execute("select id::text, lang, title from ranking.wikipedia_article_links")
+                url_ids = url_optout_ids(cur.fetchall(), patterns)
+            cur.execute(REFRESH_BLOCKED_SQL, {"url_ids": url_ids})
             n = cur.rowcount
         self._commit()
         return n
 
     def links_due(self, src, limit) -> list[StoredLink]:
+        # Oldest attempt first, so a link whose article never returns data cannot starve the others.
         with self.conn.cursor() as cur:
-            cur.execute(LINKS_SQL + " where not blocked and source_id = %s "
-                        "order by checked_through nulls first, id limit %s", (src.id, limit))
-            return [StoredLink(r[0], Link(r[1], r[2], r[3], r[4], int(r[5]), r[6], float(r[7]), float(r[8])), r[9],
-                               bool(r[10])) for r in cur.fetchall()]
+            cur.execute(LINKS_SQL + " where not blocked and active and source_id = %s "
+                        "order by updated_at, id limit %s", (src.id, limit))
+            return [self._stored(r) for r in cur.fetchall()]
 
-    def write_views(self, link_id, rows, through, fetched_at) -> int:
+    def write_views(self, link_id, rows, through: date | None, fetched_at) -> int:
         import psycopg
 
         try:
@@ -424,9 +473,16 @@ class PgStore:
                            where (wikipedia_views.views, wikipedia_views.api_url)
                                  is distinct from (excluded.views, excluded.api_url)""",
                         (r.link_id, r.day, r.views, r.api_url, r.source_id, r.fetched_at))
-                cur.execute("""update ranking.wikipedia_article_links
-                                  set checked_through = greatest(coalesce(checked_through, %s), %s), fetched_at = %s
-                                where id = %s""", (through, through, fetched_at, link_id))
+                if through is None:
+                    # Nothing returned (404 or empty): checked_through stays; touch the link so it goes
+                    # to the back of the queue (updated_at is set by the touch trigger).
+                    cur.execute("update ranking.wikipedia_article_links set updated_at = now() where id = %s",
+                                (link_id,))
+                else:
+                    cur.execute("""update ranking.wikipedia_article_links
+                                      set checked_through = greatest(coalesce(checked_through, %s), %s),
+                                          fetched_at = %s
+                                    where id = %s""", (through, through, fetched_at, link_id))
             self._commit()
         except psycopg.errors.ObjectNotInPrerequisiteState as exc:
             self._rollback()
@@ -482,9 +538,11 @@ class PgStore:
                      "paused": src.paused if src else None, "opted_out": src.opted_out if src else None,
                      "credit": CREDIT}
         row = self._one("""select count(*), count(*) filter (where blocked), count(*) filter (where lang = 'en'),
-                                  count(*) filter (where lang = 'sw'), count(distinct (kind, item_id))
+                                  count(*) filter (where lang = 'sw'), count(distinct (kind, item_id)),
+                                  count(*) filter (where not active)
                              from ranking.wikipedia_article_links""")
-        out["links"] = {"total": row[0], "blocked": row[1], "en": row[2], "sw": row[3], "items": row[4]}
+        out["links"] = {"total": row[0], "blocked": row[1], "en": row[2], "sw": row[3], "items": row[4],
+                        "inactive": row[5]}
         row = self._one("select count(*), min(day), max(day) from ranking.wikipedia_views")
         out["views"] = {"rows": row[0], "first_day": str(row[1]) if row[1] else None,
                         "last_day": str(row[2]) if row[2] else None}

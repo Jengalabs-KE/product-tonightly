@@ -135,6 +135,20 @@ def parse_article_url(url: str) -> tuple[str, str]:
     return m.group("lang"), unquote(parts.path[len("/wiki/"):]).replace("_", " ")
 
 
+def url_optout_ids(links: Iterable[tuple[str, str, str]], patterns: Iterable[str]) -> list[str]:
+    """Ids of the (id, lang, title) links whose article URL is in `public.source_optouts` (scope url).
+    The stored pattern is lower-cased and trimmed, and may be the plain or the percent-encoded form,
+    the desktop or the mobile host: both sides are decoded and lower-cased before they are compared."""
+    out: set[tuple[str, str]] = set()
+    for pat in patterns:
+        try:
+            lang, title = parse_article_url(pat)
+        except ValueError:
+            continue
+        out.add((lang, title.strip().lower()))
+    return [i for i, lang, title in links if (lang, title.strip().replace("_", " ").lower()) in out]
+
+
 def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     r = 6_371_000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -268,13 +282,14 @@ def link(items: Iterable[Item], articles: Iterable[Article], bbox) -> LinkResult
 class Reconciled:
     add: list[Link]
     keep: list[Link]
-    drop: list[tuple[str, str, int]]  # (kind, item_id, page_id) of links to delete, with their views
+    drop: list[tuple[str, str, int]]  # (kind, item_id, page_id) of links to mark inactive; views are kept
 
 
 def reconcile(existing: Iterable[Link], fresh: Iterable[Link], searched_langs: Iterable[str]) -> Reconciled:
     """Compare stored links with this run's. A stored link whose article is gone, renamed (same page
-    id, new title) or no longer passes the rules is dropped, but only for languages searched in full
-    this run: a run cut short never drops what it did not see."""
+    id, new title) or no longer passes the rules is dropped (made inactive, its views kept), but only
+    for languages searched in full this run: a run cut short, or with any full (cut-off) geosearch
+    tile in that language, never drops what it did not see."""
     langs = set(searched_langs)
     fresh_by = {(lk.kind, lk.item_id, lk.lang, lk.page_id): lk for lk in fresh}
     add, keep, drop = [], [], []

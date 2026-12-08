@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -28,13 +28,15 @@ from tonightly_ingest.wikiviews_link import (
     Item,
     Link,
     article_kind,
+    article_url,
     link,
     parse_article_url,
     parse_geosearch,
     reconcile,
     tiles,
+    url_optout_ids,
 )
-from tonightly_ingest.wikiviews_views import BACKFILL_DAYS, Window, shape, window
+from tonightly_ingest.wikiviews_views import BACKFILL_DAYS, OVERLAP_DAYS, Window, shape, window
 
 NAIROBI = AREAS["nairobi"]
 CONTACT = "https://example.org/plansy-bot"
@@ -374,9 +376,15 @@ def test_first_window_backfills_thirty_days_then_only_new_days():
     last = date(2026, 12, 7)
     w = window(None, last)
     assert (w.end - w.start).days == BACKFILL_DAYS - 1
-    assert window(date(2026, 12, 5), last) == Window(date(2026, 12, 6), last)
-    assert window(last, last) is None
+    # Later runs re-ask the trailing overlap (OVERLAP_DAYS, counted back from checked_through, inclusive).
+    assert window(date(2026, 12, 5), last) == Window(date(2026, 12, 5) - timedelta(days=OVERLAP_DAYS - 1), last)
+    assert window(last, last) == Window(last - timedelta(days=OVERLAP_DAYS - 1), last)  # never "up to date"
     assert window(date(2026, 1, 1), last).start == w.start  # never more than the backfill
+    assert window(last + timedelta(days=1), last).start == last - timedelta(days=OVERLAP_DAYS - 2)
+
+
+def test_overlap_is_three_to_seven_days():
+    assert 3 <= OVERLAP_DAYS <= 7
 
 
 def _item(day, views, agent="user", article="Kifaru_Grill"):
@@ -414,6 +422,7 @@ class FakeStore:
         self.stored: list[wv.StoredLink] = []
         self.views: dict[tuple[str, date], int] = {}
         self.items_list: list[Item] = []
+        self.url_optouts: list[str] = []  # public.source_optouts, scope url (stored lower-cased)
 
     def ensure_source(self):
         if self.src is None:
@@ -436,23 +445,37 @@ class FakeStore:
     def apply_links(self, add, drop, src, fetched_at):
         assert not (src.paused or src.opted_out)
         self.writes.append("links")
+        for kind, item_id, page_id in drop:  # inactive, never deleted: the views stay
+            self.stored = [wv.StoredLink(s.id, s.link, s.checked_through, s.blocked,
+                                         s.active and not (s.link.kind, s.link.item_id, s.link.page_id)
+                                         == (kind, item_id, page_id)) for s in self.stored]
         for lk in add:
-            self.stored.append(wv.StoredLink(f"L{len(self.stored) + 1}", lk, None))
+            same = [s for s in self.stored if s.link.article_key == lk.article_key and s.link.item_id == lk.item_id]
+            if same:  # found again: active again
+                self.stored = [wv.StoredLink(s.id, lk, s.checked_through, s.blocked, True) if s in same else s
+                               for s in self.stored]
+            else:
+                self.stored.append(wv.StoredLink(f"L{len(self.stored) + 1}", lk, None))
         return {"links_added": len(add), "links_dropped": len(drop)}
 
     def refresh_blocked(self):
         self.writes.append("refresh_blocked")
-        return 0
+        ids = set(url_optout_ids(((s.id, s.link.lang, s.link.title) for s in self.stored), self.url_optouts))
+        self.stored = [wv.StoredLink(s.id, s.link, s.checked_through, s.blocked or s.id in ids, s.active)
+                       for s in self.stored]
+        return len(ids)
 
     def links_due(self, src, limit):
-        due = [s for s in self.stored if not s.blocked]
+        due = [s for s in self.stored if not s.blocked and s.active]
         return due[:limit] if limit else due
 
     def write_views(self, link_id, rows, through, fetched_at):
         self.writes.append("views")
         for r in rows:
             self.views[(link_id, r.day)] = r.views
-        self.stored = [wv.StoredLink(s.id, s.link, through if s.id == link_id else s.checked_through, s.blocked)
+        # as PgStore: checked_through only moves forward, and not at all when nothing was returned
+        self.stored = [wv.StoredLink(s.id, s.link, max(filter(None, [s.checked_through, through]), default=None)
+                                     if s.id == link_id else s.checked_through, s.blocked, s.active)
                        for s in self.stored]
         return len(rows)
 
@@ -549,10 +572,12 @@ def test_run_fetches_views_and_a_rerun_adds_nothing_twice():
     out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=now)
     assert out.code == 0 and store.last_counts["rows"] == 2
     assert store.views == {("L1", date(2026, 12, 5)): 10, ("L1", date(2026, 12, 6)): 11}
+    assert store.stored[0].checked_through == date(2026, 12, 6)  # the newest day returned, not the window end
     first_calls = len(t.calls)
     out2 = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=now)
-    assert out2.code == 0 and store.last_counts["up_to_date"] == 1
-    assert len(store.views) == 2 and len(t.calls) == first_calls  # nothing asked, nothing added
+    # Every run re-asks the trailing overlap; the same answer replaces the same two rows, adds none.
+    assert out2.code == 0 and store.last_counts["fetched"] == 1 and len(t.calls) > first_calls
+    assert len(store.views) == 2
 
 
 def test_run_stops_on_403_and_keeps_what_it_wrote():
@@ -584,3 +609,170 @@ def test_takedown_needs_exactly_one_target():
     assert out.code == 0 and store.writes == ["takedown:article"]
     wv.cmd_takedown(store, place="00000000-0000-0000-0000-000000000001")
     assert store.writes[-1] == "takedown:place"
+
+
+# --- fix1 blocker: a day the API has not loaded yet is not "checked" ---------------------------------------
+
+def _pv_calls(t):
+    return [c[0] for c in t.calls if "/metrics/pageviews/" in c[0]]
+
+
+def _run(store, answers, now):
+    t = _pv_transport(answers)
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=now)
+    return out, t
+
+
+def test_a_day_not_loaded_yet_is_asked_for_again_on_the_next_run():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), None)]
+    # 00:30 UTC on 8 Dec: yesterday (7 Dec) is not loaded, the API returns up to 6 Dec.
+    early = {"items": [_item("20261205", 10), _item("20261206", 11)]}
+    _run(store, _ok(early), datetime(2026, 12, 8, 0, 30, tzinfo=UTC))
+    assert store.stored[0].checked_through == date(2026, 12, 6)  # not 7 Dec, the window end
+    # A later run the same day: 7 Dec is loaded now and is picked up; the old days are replaced, not added.
+    later = {"items": [_item("20261205", 10), _item("20261206", 12), _item("20261207", 13)]}
+    out, t = _run(store, _ok(later), datetime(2026, 12, 8, 12, 30, tzinfo=UTC))
+    assert out.code == 0
+    assert store.views == {("L1", date(2026, 12, 5)): 10, ("L1", date(2026, 12, 6)): 12,
+                           ("L1", date(2026, 12, 7)): 13}
+    assert store.stored[0].checked_through == date(2026, 12, 7)
+    asked = _pv_calls(t)[0]
+    assert "/20261202/20261207" in asked  # checked_through (6 Dec) minus the overlap, up to the newest day
+
+
+def test_late_arrival_is_asked_for_by_a_run_the_next_day():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), date(2026, 12, 5))]
+    _, t = _run(store, _ok({"items": [_item("20261206", 4), _item("20261207", 5)]}),
+                datetime(2026, 12, 9, 0, 30, tzinfo=UTC))
+    assert store.views[("L1", date(2026, 12, 6))] == 4 and store.stored[0].checked_through == date(2026, 12, 7)
+
+
+def test_a_404_or_empty_answer_leaves_checked_through_where_it_was():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), date(2026, 12, 4))]
+    now = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
+    out, _ = _run(store, Response(404, JSON, b"{}"), now)
+    assert out.code == 0 and store.stored[0].checked_through == date(2026, 12, 4)
+    assert store.last_counts["no_data"] == 1 and store.views == {}
+    _run(store, _ok({"items": []}), now)
+    assert store.stored[0].checked_through == date(2026, 12, 4)
+    # and the next run still asks for the days after it
+    _, t = _run(store, _ok({"items": [_item("20261207", 9)]}), now)
+    assert store.stored[0].checked_through == date(2026, 12, 7)
+    assert any("/20261130/20261207" in c for c in _pv_calls(t))
+
+
+def test_a_link_whose_article_never_returns_data_does_not_grow_the_window():
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(), None), wv.StoredLink("L2", _lk(item="p2", page=2, title="B"), None)]
+    t = FakeTransport({"https://wikimedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                       "https://wikimedia.org/api/": [Response(404, JSON, b"{}"),
+                                                        _ok({"items": [_item("20261207", 2, article="B")]})]
+                       + [Response(404, JSON, b"{}")] * 20})
+    for day in range(8, 14):
+        out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t),
+                         now=datetime(2026, 12, day, 0, 30, tzinfo=UTC))
+        assert out.code == 0
+    assert store.stored[0].checked_through is None  # never moved, never broke the run
+    for c in _pv_calls(t):
+        start, end = c.rstrip("/").split("/")[-2:]
+        assert (datetime.strptime(end[:8], "%Y%m%d") - datetime.strptime(start[:8], "%Y%m%d")).days < BACKFILL_DAYS
+
+
+# --- fix1 major 2: a cut-off geosearch never drops links or their views --------------------------------------
+
+def _geo_answer(n, first_id=1000):
+    return {"query": {"geosearch": [{"pageid": first_id + i, "ns": 0, "title": f"Far Thing {i}",
+                                     "lat": LAT + 0.02, "lon": LNG, "type": "landmark"} for i in range(n)]}}
+
+
+def _link_transport(en, sw):
+    return FakeTransport({"https://en.wikipedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                          "https://sw.wikipedia.org/robots.txt": Response(200, {}, OPEN_ROBOTS),
+                          "https://en.wikipedia.org/w/api.php": _ok(en),
+                          "https://sw.wikipedia.org/w/api.php": _ok(sw)})
+
+
+def test_a_full_tile_means_the_language_is_not_searched_in_full_and_nothing_is_dropped():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    en_old = wv.StoredLink("L1", _lk(item="p1", page=5, title="Kifaru Grill", lang="en"), date(2026, 12, 6))
+    sw_old = wv.StoredLink("L2", _lk(item="p1", page=6, title="Kifaru", lang="sw"), date(2026, 12, 6))
+    store.stored = [en_old, sw_old]
+    store.views[("L1", date(2026, 12, 6))] = 40
+    t = _link_transport(_geo_answer(500), {"query": {"geosearch": []}})  # en cut off at 500; sw answered in full
+    out = wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(t))
+    assert out.code == 0
+    assert store.last_counts["full_tiles"] == 1 and store.last_counts["languages_cut_off"] == ["en"]
+    assert store.last_counts["languages_searched"] == ["sw"]
+    by_id = {s.id: s for s in store.stored}
+    assert by_id["L1"].active  # the cut-off answer does not list it, but it is kept
+    assert not by_id["L2"].active  # sw was searched in full and no longer lists it
+    assert store.views == {("L1", date(2026, 12, 6)): 40}  # no views deleted
+
+
+def test_a_normal_drop_marks_inactive_keeps_views_and_a_later_search_makes_it_active_again():
+    store = FakeStore(paused=False)
+    store.items_list = [place("p1", "Kifaru Grill")]
+    store.stored = [wv.StoredLink("L1", _lk(item="p1", page=5, title="Kifaru Grill"), date(2026, 12, 6))]
+    store.views[("L1", date(2026, 12, 6))] = 40
+    empty = {"query": {"geosearch": []}}
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(_link_transport(empty, empty)))
+    assert [s.active for s in store.stored] == [False]
+    assert store.views == {("L1", date(2026, 12, 6)): 40}  # kept
+    assert store.links_due(wv.SourceState("S1", False, False), None) == []  # inactive: not fetched
+    # a later good search finds the article again
+    geo = {"query": {"geosearch": [{"pageid": 5, "ns": 0, "title": "Kifaru Grill", "lat": LAT, "lon": LNG,
+                                    "type": "landmark"}]}}
+    wv.cmd_link(store, "nairobi", ENV, make_client=lambda c: client(_link_transport(geo, empty)))
+    assert [(s.id, s.active) for s in store.stored] == [("L1", True)]
+    assert store.views == {("L1", date(2026, 12, 6)): 40}
+
+
+def test_reconcile_still_reports_drops_for_searched_languages_only():
+    old = [_lk(lang="en"), _lk(item="p2", page=2, lang="sw")]
+    rec = reconcile(old, [], ["en"])
+    assert rec.drop == [("place", "p1", 1)] and [lk.lang for lk in rec.keep] == ["sw"]
+
+
+# --- fix1 major 3: a URL opt-out added after linking stops the fetch ------------------------------------------
+
+def test_url_optout_matches_plain_and_encoded_titles_and_hosts():
+    links = [("A", "en", "Kifaru Grill"), ("B", "en", "Café Mbuni"), ("C", "sw", "Café Mbuni"),
+             ("D", "en", "O'Neil's Bar (Nairobi)")]
+    # source_optouts keeps lower(btrim(pattern)): lower-case, plain or percent-encoded
+    assert url_optout_ids(links, ["https://en.wikipedia.org/wiki/kifaru_grill"]) == ["A"]
+    assert url_optout_ids(links, ["https://en.wikipedia.org/wiki/café_mbuni"]) == ["B"]  # canonical form
+    assert url_optout_ids(links, ["https://en.wikipedia.org/wiki/caf%c3%a9_mbuni"]) == ["B"]  # encoded form
+    assert url_optout_ids(links, [article_url("en", "Café Mbuni").lower()]) == ["B"]  # what article_url() writes
+    assert url_optout_ids(links, ["https://sw.m.wikipedia.org/wiki/caf%c3%a9_mbuni"]) == ["C"]  # mobile host
+    assert url_optout_ids(links, [article_url("en", "O'Neil's Bar (Nairobi)").lower()]) == ["D"]
+    assert url_optout_ids(links, ["https://example.org/wiki/kifaru_grill", "not a url", ""]) == []
+
+
+@pytest.mark.parametrize("title,pattern", [
+    ("Kifaru Grill", "https://en.wikipedia.org/wiki/kifaru_grill"),
+    ("Café Mbuni", "https://en.wikipedia.org/wiki/caf%c3%a9_mbuni"),
+    ("Café Mbuni", "https://en.wikipedia.org/wiki/café_mbuni"),
+])
+def test_run_does_not_fetch_a_link_whose_url_was_opted_out_after_linking(title, pattern):
+    store = FakeStore(paused=False)
+    store.stored = [wv.StoredLink("L1", _lk(title=title), None),
+                    wv.StoredLink("L2", _lk(item="p2", page=2, title="Other Place"), None)]
+    store.url_optouts = [pattern]  # added later, e.g. private.admin_add_optout(url, 'url', ...)
+    t = _pv_transport(_ok({"items": [_item("20261207", 3, article="Other_Place")]}))
+    out = wv.cmd_run(store, "nairobi", ENV, make_client=lambda c: client(t), now=datetime(2026, 12, 8, tzinfo=UTC))
+    assert out.code == 0 and store.last_counts["links_due"] == 1
+    asked = _pv_calls(t)
+    assert len(asked) == 1 and "Other_Place" in asked[0]  # the opted-out article was never requested
+
+
+def test_takedown_and_purge_still_delete_links_and_views():
+    # The only delete paths are the takedown and the purge; neither is changed to "inactive".
+    import inspect
+
+    src = inspect.getsource(wv.PgStore.takedown)
+    assert "delete from ranking.wikipedia_article_links" in src
+    assert "active = false" not in src

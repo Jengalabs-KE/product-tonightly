@@ -124,6 +124,9 @@ begin
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to tonightly_discovery', t);
+    -- The job always runs as tonightly_discovery (no BYPASSRLS), so it needs its own policy, as in b26_01.
+    execute format('create policy %I on public.%I for all to tonightly_discovery using (true) with check (true)',
+                   t || '_discovery_writer', t);
   end loop;
 end $$;
 revoke execute on function private.discovery_music_guard(), private.discovery_music_forget(text),

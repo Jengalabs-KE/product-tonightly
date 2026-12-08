@@ -45,6 +45,38 @@ select ok(not has_function_privilege('service_role', 'private.discovery_music_fo
           and not has_function_privilege('authenticated', 'private.discovery_music_guard()', 'EXECUTE'),
           'the guard and purge helpers are not callable');
 
+-- 1b. The job's own role: it writes and reads back the three tables under row-level security ----------
+select is((select count(*)::int from pg_policies where schemaname = 'public' and roles = '{tonightly_discovery}'
+            and policyname like '%\_discovery\_writer' and cmd = 'ALL'
+            and tablename in ('discovery_music_charts', 'discovery_music_chart_entries', 'discovery_music_feed_state')),
+          3, 'each chart table has an all-commands policy for tonightly_discovery');
+set local role tonightly_discovery;
+insert into public.discovery_music_charts (source_id, chart_date, chart_url, country, licence, credit, fetched_at,
+                                           entry_count, genre_counts, content_hash)
+values ('music:t1:ke', '2026-12-06', 'https://charts.example/ke.json', 'ke', 'test terms note', 'Chart data: test', now(), 1,
+        '{"afro": 1}', repeat('c', 64));
+insert into public.discovery_music_chart_entries (source_id, chart_date, rank, track_id, track_url, genre)
+values ('music:t1:ke', '2026-12-06', 1, '2000000001', 'https://music.example/ke/song/2000000001', 'afro');
+update public.discovery_music_feed_state set etag = '"v2"', checked_at = now() where source_id = 'music:t1:ke';
+select is((select count(*)::int from public.discovery_music_charts where source_id = 'music:t1:ke' and chart_date = '2026-12-06'),
+          1, 'the writer reads back the chart it inserted');
+select is((select count(*)::int from public.discovery_music_chart_entries where source_id = 'music:t1:ke' and chart_date = '2026-12-06'),
+          1, 'the writer reads back the entry it inserted');
+select is((select etag from public.discovery_music_feed_state where source_id = 'music:t1:ke'), '"v2"',
+          'the writer reads and updates the feed state');
+select is((select entry_count from public.discovery_music_charts where source_id = 'music:t1:ke' and chart_date < '2026-12-07'
+            order by chart_date desc limit 1), 1, 'the writer reads the last count');
+reset role;
+-- A paused source is refused for the writer too (guard, error 55000).
+update public.sources set paused = true where key = 'music:t1:ke';
+set local role tonightly_discovery;
+select throws_ok($$insert into public.discovery_music_charts (source_id, chart_date, chart_url, country, licence, credit,
+                     fetched_at, entry_count, genre_counts, content_hash)
+                   values ('music:t1:ke', '2026-12-05', 'https://charts.example/ke.json', 'ke', 'n', 'c', now(), 1,
+                           '{"afro": 1}', repeat('d', 64))$$, '55000', null, 'the writer is refused for a paused source');
+reset role;
+update public.sources set paused = false where key = 'music:t1:ke';
+
 -- 2. Shape: no artist column; one chart per source and date; genres from the short list --------------
 select is((select count(*)::int from information_schema.columns where table_schema = 'public'
             and table_name like 'discovery_music_%' and column_name ~ '(artist|title|name|artwork|listener|user)'),

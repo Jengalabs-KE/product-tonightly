@@ -129,9 +129,9 @@ services:
         if [ -z "$$STAGING_FIXED_HOST" ]; then
           echo "fixed-link: set STAGING_FIXED_HOST in .env.staging (docs/ops/STAGING.md step 8)"; exit 1
         fi
-        case "$$STAGING_FIXED_BIND" in
-          ""|127.*) echo "fixed-link: STAGING_FIXED_BIND is not set. It needs Nilay's yes (step 8)"; exit 1 ;;
-        esac
+        if [ "$$STAGING_FIXED_BIND" != "0.0.0.0" ]; then
+          echo "fixed-link: STAGING_FIXED_BIND must be exactly 0.0.0.0, typed only after Nilay's yes (step 8)"; exit 1
+        fi
         exec caddy reverse-proxy --from "$$STAGING_FIXED_HOST" --to front:8080
     ports:
       - "${STAGING_FIXED_BIND:-127.0.0.1}:80:80"

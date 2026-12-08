@@ -83,13 +83,27 @@ t17 "start script was read from the compose file" grep -qF 'exec caddy' "$tmp/st
 t17 "refuses to run with no host name" not start "" 0.0.0.0
 t17 "refuses to run before the yes (bind empty)" not start host.example.test ""
 t17 "refuses to run before the yes (bind 127.0.0.1)" not start host.example.test 127.0.0.1
+t17 "refuses to run with bind :: (all addresses, IPv6)" not start host.example.test "::"
+t17 "refuses to run with a private address" not start host.example.test 10.0.0.5
+t17 "refuses to run with bind 0.0.0.0 plus a trailing space" not start host.example.test "0.0.0.0 "
 t17 "with both set, serves that name to the front door" \
   test "$(start host.example.test 0.0.0.0)" = "caddy reverse-proxy --from host.example.test --to front:8080"
 
 # deploy.sh, dry runs only (never --apply here), each with its own made-up settings file.
 printf 'STAGING_FIXED_HOST=\nSTAGING_FIXED_BIND=\n' > "$tmp/unset.env"
-printf 'STAGING_FIXED_HOST=host.example.test\nSTAGING_FIXED_BIND=0.0.0.0\nSTAGING_PUBLIC_URL=https://host.example.test\nSTAGING_SEED_SIGNIN=on\n' > "$tmp/set.env"
+printf 'STAGING_FIXED_HOST=host.example.test\nSTAGING_FIXED_BIND=0.0.0.0\nSTAGING_PUBLIC_URL=https://host.example.test\nSTAGING_SEED_SIGNIN=on\nSTAFF_GATEWAY_SECRET=made-up-value-made-up-value-made-up-value\n' > "$tmp/set.env"
+# Same as set.env but with no staff secret, and with one that is too short (made-up values only).
+grep -v '^STAFF_GATEWAY_SECRET=' "$tmp/set.env" > "$tmp/nosecret.env"
+{ cat "$tmp/nosecret.env"; echo 'STAFF_GATEWAY_SECRET=short'; } > "$tmp/shortsecret.env"
+# Everything else a real run needs, so the only problems left are the fixed-link ones.
+for f in set nosecret shortsecret; do
+  printf 'DATABASE_URL=postgresql://made-up@host.invalid/x\nSUPABASE_JWT_SECRET=made-up-value-made-up-value-made-up-value\nAPI_HASH_KEY=made-up-value-made-up-value-made-up-value\n' >> "$tmp/$f.env"
+done
 dry() { env COMPOSE_PROFILES="$1" STAGING_ENV_FILE="$tmp/$2.env" bash "$HERE/deploy.sh" "$3" > "$tmp/dry.out" 2>&1; }
+# real: a --apply run. It must stop at the fixed-link check BEFORE any docker call, so we also
+# put a fake docker first on PATH that fails loudly if it is ever reached.
+printf '#!/bin/sh\necho "DOCKER-WAS-CALLED $*"\nexit 0\n' > "$tmp/bin/docker"; chmod +x "$tmp/bin/docker"
+real() { env PATH="$tmp/bin:$PATH" COMPOSE_PROFILES="$1" STAGING_ENV_FILE="$tmp/$2.env" bash "$HERE/deploy.sh" "$3" --apply > "$tmp/real.out" 2>&1; }
 t17 "dry deploy without the profile exits 0" dry "" unset deploy
 t17 "and says nothing about the fixed link" not grep -qF 'Fixed link' "$tmp/dry.out"
 t17 "dry deploy with the profile and nothing set exits 0" dry fixed-link unset deploy
@@ -97,9 +111,38 @@ t17 "and says the link is not ready" grep -qF 'Fixed link not ready' "$tmp/dry.o
 t17 "dry deploy with everything set exits 0" dry fixed-link set deploy
 t17 "and has nothing to complain about" not grep -qF 'Fixed link not ready' "$tmp/dry.out"
 t17 "and warns about the seeded sign-in" grep -qF 'anyone with the link can sign in' "$tmp/dry.out"
+t17 "dry deploy with no staff secret exits 0" dry fixed-link nosecret deploy
+t17 "and says the staff secret is missing" grep -qF 'STAFF_GATEWAY_SECRET must be set' "$tmp/dry.out"
+t17 "dry deploy with everything set does not mention the staff secret" dry fixed-link set deploy
+t17 "and stays quiet about it" not grep -qF 'STAFF_GATEWAY_SECRET' "$tmp/dry.out"
+t17 "dry deploy with '*' profiles and no secret says it is not ready" dry '*' nosecret deploy
+t17 "and names the staff secret" grep -qF 'STAFF_GATEWAY_SECRET must be set' "$tmp/dry.out"
+# Real runs (--apply) with a fake docker: refused before docker is ever called.
+t17 "real deploy, link on, staff secret unset: refused" not real fixed-link nosecret deploy
+t17 "and docker was never called" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+t17 "real deploy, link on, staff secret too short: refused" not real fixed-link shortsecret deploy
+t17 "real rollback, link on, staff secret unset: refused" not real fixed-link nosecret rollback
+t17 "and docker was never called (rollback)" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+t17 "real rollback with fixed link half set (profile list with others): refused" not real public,fixed-link unset rollback
+t17 "real deploy with COMPOSE_PROFILES='*', staff secret unset: refused" not real '*' nosecret deploy
+t17 "and docker was never called ('*')" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+t17 "real rollback with COMPOSE_PROFILES='*', staff secret unset: refused" not real '*' nosecret rollback
+real "" nosecret deploy || true   # no link profile: stops later (fake docker), but never at the link check
+t17 "real run without the link profile is not stopped by the link check" not grep -qF 'fixed-link lines' "$tmp/real.out"
 t17 "dry down exits 0" dry "" unset down
 t17 "and removes the fixed link too" grep -qF -- '--profile fixed-link down' "$tmp/dry.out"
 check T17 "a real deploy stops when the link is half set" "$HERE/deploy.sh" 'die "fix the fixed-link lines'
+check T17 "the stop covers rollback too" "$HERE/deploy.sh" '[ "$CMD" = rollback ]'
+check T17 "runbook names the shared 50-a-week limit" "$ROOT/docs/ops/STAGING.md" '50 a week shared by every `sslip.io` name'
+check T17 "runbook says to check the certificate log before the yes" "$ROOT/docs/ops/STAGING.md" 'Before the yes: check recent certificate issuance'
+check T17 "runbook says what to do if issuance fails" "$ROOT/docs/ops/STAGING.md" 'Caddy retries by itself'
+check T17 "runbook says nip.io is no safe fallback" "$ROOT/docs/ops/STAGING.md" 'no safe fallback'
+check T17 "runbook asks for the staff secret" "$ROOT/docs/ops/STAGING.md" 'STAFF_GATEWAY_SECRET=<32+ characters'
+check T17 "runbook states the shared per-address limit" "$ROOT/docs/ops/STAGING.md" 'All visitors share one address'
+check T17 "runbook advises a network security group" "$ROOT/docs/ops/STAGING.md" 'network security group'
+check T17 "runbook says to check ports 80 and 443 are free" "$ROOT/docs/ops/STAGING.md" '`ss -ltn` and `docker ps`'
+check T17 "runbook has the HTTP/3 note" "$ROOT/docs/ops/STAGING.md" 'HTTP/3 (UDP 443)'
+absent T17 "runbook has no start-only command that skips deploy.sh" "$ROOT/docs/ops/STAGING.md" 'up -d fixed-link'
 
 # Nothing real in git, and the runbook says how.
 t17 "example host name is empty" grep -qx 'STAGING_FIXED_HOST=' "$HERE/staging.env.example"

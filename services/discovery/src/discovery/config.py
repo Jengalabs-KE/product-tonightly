@@ -128,6 +128,10 @@ class CityConfig:
         for s in self.sources:
             if s.adapter == "ticketing":
                 (on if s.enabled else off).update(hosts(s))
+        # The Eventbrite API (adapters/eventbrite.py API_HOST): held while no Eventbrite source is enabled,
+        # so `enabled = false` stops its re-checks too, from `discovery recheck` and the scheduled tick.
+        if not any(s.adapter == "eventbrite" and s.enabled for s in self.sources):
+            off.add("eventbriteapi.com")
         return off - on
 
     def source(self, source_id: str) -> SourceConfig | None:

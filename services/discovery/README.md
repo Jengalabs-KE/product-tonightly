@@ -194,8 +194,9 @@ Source `eventbrite:nairobi`, adapter `eventbrite` (`src/discovery/adapters/event
   - `canceled` means cancelled: the event leaves the feeds and its page stays 7 days.
   - A start time that moved by an hour or more, a new venue, or a switch to online means moved, and a person checks it.
   - Sold out is shown as a label. A 404 means removed, and a person checks it.
-  - With no token, or with the source paused, opted out or purged, a re-check asks nothing and tries again tomorrow.
-  - A re-check does not read the city config. To stop re-checks too, pause the source or unset the token.
+  - With `enabled = false`, no token, or the source paused, opted out or purged, a re-check makes no API call. While no Eventbrite source is enabled, the city config holds `eventbriteapi.com` (`CityConfig.held_hosts()`), so both `discovery recheck` and the scheduled tick ask nothing.
+  - In one run, a 401, 403 or 429, or a good reply with a `Retry-After` or a rate header at 0, stops every later Eventbrite re-check (that reply is still read). The run also makes at most 60 Eventbrite re-check calls (`RECHECK_MAX_CALLS`); the rest wait for the next run.
+  - An event that came only from Eventbrite and was not asked is skipped and tried again tomorrow. An event merged with another source (a venue page or another ticket site) is then re-checked on that source's page instead, so a cancellation shown there is still noticed. That page is never an eventbrite site, and calendar or RSS feed files are not used for this.
 
 ### Switch it on (Nilay, all free)
 
@@ -209,7 +210,7 @@ Source `eventbrite:nairobi`, adapter `eventbrite` (`src/discovery/adapters/event
 
 **Takedown:** use `discovery takedown --url <event link>`, `--organiser "<name>"` or `--venue "<name>"`. It hides the event at once and adds it to the opt-out list, so a later run drops it before it is stored. `discovery purge-source --source eventbrite:nairobi --reason ...` removes every Eventbrite record and stops the source for good.
 
-Tests: `uv run pytest tests/test_eventbrite.py` (made-up recorded replies in `tests/fixtures/eventbrite/`, no network, no key).
+Tests: `uv run pytest tests/test_eventbrite.py tests/test_eventbrite_rechecks.py` (made-up recorded replies in `tests/fixtures/eventbrite/`, no network, no key).
 
 ## Confidence score
 

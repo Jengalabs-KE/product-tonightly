@@ -414,8 +414,42 @@ def _source_stopped(store: Any, source_id: str) -> bool:
     return False
 
 
-def recheck_event(item: Any, fetcher: Any, store: Any = None) -> ApiRecheck | None:
-    """Re-check an event that came from Eventbrite through the API. None: not an Eventbrite event."""
+RECHECK_MAX_CALLS = 60  # Eventbrite re-check calls in one run of run_rechecks, at most
+
+
+@dataclass
+class RecheckRun:
+    """One run of re-checks: Eventbrite calls made so far, and why later ones must not be made."""
+
+    max_calls: int = RECHECK_MAX_CALLS
+    calls: int = 0
+    stopped: str = ""  # set on a 401, 403, 429, a Retry-After or a rate header at zero, or the cap
+
+
+def other_source_url(item: Event) -> str | None:
+    """A page of a source other than Eventbrite to re-check a merged event on (never an eventbrite site)."""
+
+    def ok(url: str | None) -> bool:
+        if not url or not url.startswith("http") or url.endswith((".ics", ".rss", ".xml")):
+            return False
+        return not re.search(r"(^|\.)eventbrite(api)?\.[a-z]{2,}(\.[a-z]{2,})?$", (urlsplit(url).hostname or "").lower())
+
+    if ok(item.ticket_url):
+        return item.ticket_url
+    return next((s.url for s in item.sources if not is_eventbrite_source(s.source) and ok(s.url)), None)
+
+
+def _api_held(fetcher: Any) -> bool:
+    """The city config holds the API host while no Eventbrite source is enabled (CityConfig.held_hosts)."""
+    is_held = getattr(fetcher, "is_held", None)
+    return bool(is_held and is_held(API_HOST))
+
+
+def recheck_event(item: Any, fetcher: Any, store: Any = None, run: RecheckRun | None = None) -> ApiRecheck | None:
+    """Re-check an event that came from Eventbrite through the API. None: not an Eventbrite event.
+
+    `run` is shared by every re-check of one run: after a refusal or a rate stop, or at the call cap,
+    no later Eventbrite call is made in that run."""
     if not isinstance(item, Event):
         return None
     link = eventbrite_link(item)
@@ -425,13 +459,30 @@ def recheck_event(item: Any, fetcher: Any, store: Any = None) -> ApiRecheck | No
     url = f"{API_BASE}/events/{eid}/?" + urlencode({"expand": "venue,ticket_availability"})
     if _source_stopped(store, link.source):
         return ApiRecheck("", skip="skipped: source paused, opted out or purged")
+    if _api_held(fetcher):
+        return ApiRecheck("", skip="skipped: Eventbrite is switched off (enabled = false in the city config)")
     token = (os.environ.get(TOKEN_ENV, "") or "").strip()
     if not token:
         return ApiRecheck("", skip=f"skipped: no Eventbrite token ({TOKEN_ENV} not set); the web page is never read")
+    if run is not None:
+        if not run.stopped and run.calls >= run.max_calls:
+            run.stopped = f"{run.max_calls} re-check calls this run (the cap); the rest next run"
+        if run.stopped:
+            return ApiRecheck("", skip=f"skipped: Eventbrite stopped for this run ({run.stopped})")
+        run.calls += 1
     try:
         resp = fetcher.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
     except FetchError as e:
-        return ApiRecheck(url, error=_secret_free(str(e), token))
+        msg = _secret_free(str(e), token)
+        if run is not None and (isinstance(e, SourceBlocked) or re.search(r"HTTP (401|403|429)\b", msg)):
+            run.stopped = msg
+        return ApiRecheck(url, error=msg)
+    if run is not None and resp.status in (401, 403, 429):
+        run.stopped = f"HTTP {resp.status}"
+    if run is not None and not run.stopped:
+        stop = rate_stop(resp.headers)
+        if stop:
+            run.stopped = stop  # this reply is still read; no later call this run
     if resp.status in (404, 410):
         return ApiRecheck(url, resp.status, EventStatus.REMOVED)
     if resp.status >= 400:

@@ -57,6 +57,8 @@ class RunReport:
     new_venues: list[str] = field(default_factory=list)
     raw_count: int = 0
     per_source: dict[str, dict[str, Any]] = field(default_factory=dict)  # found, dropped, errors, skipped
+    # venue pages skipped because their site or path is not cleared (clearance.py): (source, url, why)
+    not_cleared: list[tuple[str, str, str]] = field(default_factory=list)
 
     def counts(self) -> dict[str, int]:
         out = {"publish": 0, "queue": 0, "reject": 0}
@@ -78,6 +80,7 @@ class RunReport:
                 "errors": self.errors,
                 "dropped_opt_out": [{"what": w, "why": y} for w, y in self.dropped],
                 "new_venues_to_check": self.new_venues,
+                "not_cleared": [{"source": s, "url": u, "why": w} for s, u, w in self.not_cleared],
             },
             indent=2,
             ensure_ascii=False,
@@ -191,10 +194,10 @@ def run(
     from .pages import PageStates
 
     pages = None if dry_run else PageStates(store, extractor=extractor)
-    from .render import BrowserPolicy
+    from .render import make_policy
 
     ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir, pages=pages,
-                         extractor=extractor, browser=BrowserPolicy(city.browser_allow))
+                         extractor=extractor, browser=make_policy(city.browser_allow, fetcher))
 
     # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []
@@ -208,8 +211,12 @@ def run(
         raws.extend(res.items)
         report.errors.extend(res.errors)
         report.dropped.extend(res.dropped)
+        skipped_pages = list(getattr(adapter, "not_cleared", []))
+        report.not_cleared.extend((src.id, u, w) for u, w in skipped_pages)
+        report.errors.extend(getattr(adapter, "notes", []))
         report.per_source[src.id] = {"found": len(res.items), "dropped": len(res.dropped), "errors": list(res.errors),
-                                     "skipped": False, "pages": (pages.counts.get(src.id) if pages else None) or {}}
+                                     "skipped": False, "pages": (pages.counts.get(src.id) if pages else None) or {},
+                                     "not_cleared": len(skipped_pages)}
     report.raw_count = len(raws)
 
     # 2. Normalise, skipping anything taken down before

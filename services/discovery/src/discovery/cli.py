@@ -158,6 +158,11 @@ def render(report: RunReport, verbose: bool = False) -> str:
         lines.append(f"DROPPED BY OPT-OUT OR TAKEDOWN ({len(report.dropped)})")
         lines.extend(f"  {w}: {y}" for w, y in report.dropped)
         lines.append("")
+    if report.not_cleared:
+        lines.append(f"VENUE PAGES NOT CLEARED, NOT READ ({len(report.not_cleared)})")
+        lines.extend(textwrap.fill(f"{u}: {w}", width=110, initial_indent="  ", subsequent_indent="    ")
+                     for _, u, w in report.not_cleared)
+        lines.append("")
     if report.errors:
         lines.append(f"SOURCE NOTES ({len(report.errors)})")
         lines.extend(textwrap.fill(e, width=110, initial_indent="  ", subsequent_indent="    ") for e in report.errors)

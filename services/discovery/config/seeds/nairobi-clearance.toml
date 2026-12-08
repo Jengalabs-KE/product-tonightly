@@ -1,0 +1,289 @@
+# Venue sites cleared for our public-page reader, one by one (plan/19 item 2.5; repo rule 1).
+#
+# Filled ONLY from knowledge/research/2026-12-explore-source-facts.md, table B (checked 3 Dec 2026,
+# logged out, plain page reads). Nothing here was decided by fetching a live site.
+# A page is read only when its exact host is listed here with cleared = "yes" and its path is under one
+# of allowed_paths and under none of blocked_paths. Anything not a clear yes is cleared = "no", with the
+# reason. "ask the founder" is a no until Nilay says yes for that site.
+#
+# To clear a site: read its robots.txt and its terms logged out, write what you read below with the date
+# and where, and set cleared = "yes" only when both allow reading facts and links. Then add its pages to
+# config/seeds/nairobi-jsonld.txt. A subdomain or "www." is a separate host and needs its own entry.
+
+[[site]]
+name = "Westgate Shopping Mall"
+host = "westgate.co.ke"
+# Only the open page path the note names exactly. Store and event pages are also a yes in the note, but
+# their paths are not named there: add them here once a person confirms the path.
+allowed_paths = ["/movies/"]
+blocked_paths = ["/office/", "/api/", "/checkout/", "/cinema/", "/seat-plan"]
+robots = "Allows all except /office/, /api/, /checkout/, /cinema/ and /seat-plan; sitemap listed"
+terms = "Read (https://westgate.co.ke/terms-and-conditions): content for general information; owner keeps copyright; no clause bars copying or automated reading; breaking the site's security is barred"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 13 (and row C3)"
+cleared = "yes"
+reason = "Split verdict: yes for facts and links from the open pages, film titles and times on /movies/ included; no for the barred booking paths"
+
+[[site]]
+name = "KICC"
+host = "kicc.co.ke"
+allowed_paths = []
+robots = "Allows all except /wp-admin/; sitemap listed"
+terms = "Could not be read (no terms page found)"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 1"
+cleared = "no"
+reason = "Terms unknown: ask the founder. Its seed stays listed in nairobi-jsonld.txt and is not read until cleared"
+
+[[site]]
+name = "Luma Nairobi"
+host = "luma.com"
+allowed_paths = []
+robots = "Only Googlebot is limited; others open; sitemap listed"
+terms = "Read (https://luma.com/terms): no use of site content without express written permission, except through publicly supported interfaces"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 2"
+cleared = "no"
+reason = "Terms bar page reads; the calendar feed is a separate source with its own switch"
+
+[[site]]
+name = "National Museums of Kenya"
+host = "museums.or.ke"
+allowed_paths = []
+robots = "Allows all except /wp-admin/; sitemap listed"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 3"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "Kenya Wildlife Service"
+host = "kws.go.ke"
+allowed_paths = []
+robots = "Not checked: the server's certificate could not be verified"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 4"
+cleared = "no"
+reason = "Not checked from our network: ask the founder"
+
+[[site]]
+name = "Alliance Francaise de Nairobi"
+host = "www.alliancefrnairobi.org"
+allowed_paths = []
+robots = "Not checked: the certificate is for another host name"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 5"
+cleared = "no"
+reason = "Not checked from our network: ask the founder"
+
+[[site]]
+name = "Goethe-Institut"
+host = "www.goethe.de"
+allowed_paths = []
+robots = "Pages open; several folders barred; 19 named bots barred, not us"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 6"
+cleared = "no"
+reason = "Terms unknown: ask the founder (and this is the world site, not the Nairobi pages)"
+
+[[site]]
+name = "British Council Kenya"
+host = "www.britishcouncil.co.ke"
+allowed_paths = []
+robots = "Not checked: the request timed out"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 7"
+cleared = "no"
+reason = "Not checked from our network: ask the founder"
+
+[[site]]
+name = "Sarit Centre"
+host = "sarityourcity.com"
+allowed_paths = []
+robots = "Allows all except /wp-admin/; sitemap listed"
+terms = "Could not be read: the terms link opens the privacy policy, which has no rule on copying or automated reading"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 8"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "Two Rivers Mall"
+host = "www.tworivers.co.ke"
+allowed_paths = []
+robots = "Allow all; sitemaps listed"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 9"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "Village Market"
+host = "villagemarket-kenya.com"
+allowed_paths = []
+robots = "No robots.txt (HTTP 404)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 10"
+cleared = "no"
+reason = "No robots.txt and terms not read: ask the founder"
+
+[[site]]
+name = "Garden City Mall"
+host = "www.shopgardencitymall.com"
+allowed_paths = []
+robots = "Empty robots.txt (HTTP 200, 0 bytes)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 11"
+cleared = "no"
+reason = "Empty robots.txt, terms not read, address to confirm: ask the founder"
+
+[[site]]
+name = "The Hub Karen"
+host = "www.thehubkaren.com"
+allowed_paths = []
+robots = "Allow all; sitemap listed"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 12"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "Yaya Centre"
+host = "www.yaya-centre.com"
+allowed_paths = []
+robots = "No robots.txt (HTTP 404)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 14"
+cleared = "no"
+reason = "No robots.txt and terms not read: ask the founder"
+
+[[site]]
+name = "Anga Cinemas"
+host = "cinema.angacinemas.com"
+allowed_paths = []
+robots = "No robots.txt (HTTP 404)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 15"
+cleared = "no"
+reason = "No robots.txt and terms not read: ask the founder"
+
+[[site]]
+name = "Century Cinemax"
+host = "centurycinemax.co.ke"
+allowed_paths = []
+robots = "Allow all; sitemap listed"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 16"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "Ticketsasa"
+host = "www.ticketsasa.com"
+allowed_paths = []
+robots = "Allow all; sitemap listed"
+terms = "Only the flight-booking terms were found; events-site terms could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 17"
+cleared = "no"
+reason = "Terms unknown: ask the founder (decision D1). The ticketing source keeps its own switch"
+
+[[site]]
+name = "Mookh"
+host = "mookh.com"
+allowed_paths = []
+robots = "Allows /; bars /api/, /auth/, /checkout/, /ticket/ and other account paths"
+terms = "Read (https://mookh.com/legal/terms/): no copying without prior written consent"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 18"
+cleared = "no"
+reason = "Terms bar copying unless Mookh gives written consent (decision D1)"
+
+[[site]]
+name = "Quicket Kenya"
+host = "www.quicket.co.ke"
+allowed_paths = []
+robots = "No general group; 138 named bots barred"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 19"
+cleared = "no"
+reason = "Terms unknown: ask the founder (decision D1)"
+
+[[site]]
+name = "Hustlesasa"
+host = "hustlesasa.com"
+allowed_paths = []
+robots = "Empty robots.txt (HTTP 200, 0 bytes)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 20"
+cleared = "no"
+reason = "Empty robots.txt and terms not read: ask the founder"
+
+[[site]]
+name = "The Junction Mall"
+host = "www.thejunction.co.ke"
+allowed_paths = []
+robots = "Not checked: the site answers with a security verification page (HTTP 401)"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 21"
+cleared = "no"
+reason = "A bot check stands in front of it; never passed round. Ask the founder"
+
+[[site]]
+name = "Kenya National Theatre (Kenya Cultural Centre)"
+host = "www.kenyaculturalcentre.go.ke"
+allowed_paths = []
+robots = "Allows all except /wp-admin/, cart links and three upload folders; sitemap listed"
+terms = "Could not be read (no terms link on the home page)"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 22"
+cleared = "no"
+reason = "Terms unknown: ask the founder"
+
+[[site]]
+name = "KenyaBuzz"
+host = "www.kenyabuzz.com"
+allowed_paths = []
+robots = "Allow all; the listed sitemap was not found"
+terms = "Could not be read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 23"
+cleared = "no"
+reason = "Terms unknown; listing guide proposed only: ask the founder"
+
+[[site]]
+name = "Nairobi Now"
+host = "nairobinow.wordpress.com"
+allowed_paths = []
+robots = "Allows all except admin, sign-in and sign-up paths; asks crawlers to use its push feed"
+terms = "No terms page of its own; the blog host's terms were not read"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 24"
+cleared = "no"
+reason = "Terms unknown; listing guide proposed only: ask the founder"
+
+[[site]]
+name = "Nairobi City County"
+host = "nairobi.go.ke"
+allowed_paths = []
+robots = "Not checked: the request timed out"
+terms = "Not fetched"
+checked = "2026-12-03"
+where = "knowledge/research/2026-12-explore-source-facts.md, table B row 25"
+cleared = "no"
+reason = "Not checked from our network: ask the founder"

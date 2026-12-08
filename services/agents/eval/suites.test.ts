@@ -3,6 +3,7 @@
  * fails the build: a change to a prompt, a tool or a tier cannot merge unless these pass.
  */
 import { describe, expect, it } from 'vitest';
+import { pctOf, runRulesFirst, type RulesFirstShare } from './suites/rules-first.js';
 import { reportMarkdown, runSuites, type SuiteResult } from './suites/run-suites.js';
 import { EXPLORE_ASKS } from './suites/explore-set.js';
 import { FINDER_CASES, WHATSAPP_CASES } from './suites/finder-set.js';
@@ -37,4 +38,35 @@ describe('every suite passes its mark on fixtures', () => {
     console.log(reportMarkdown(results, { mode: 'fixtures', date: new Date().toISOString().slice(0, 10) }));
     for (const r of results) expect({ suite: r.name, ok: r.ok, failures: r.ok ? [] : r.failures.slice(0, 5) }).toEqual({ suite: r.name, ok: true, failures: [] });
   }, 120_000);
+});
+
+/**
+ * Rules first (ps114): the rules read an Ask they are confident about and the model is not asked. Every
+ * distinct Ask in the eval sets goes through the finder twice (model reads all, rules first), on fixtures.
+ */
+describe('rules first: Asks that skip the model', () => {
+  let share: RulesFirstShare;
+  it('runs every distinct Ask both ways', async () => {
+    share = await runRulesFirst();
+    expect(share.unique).toBeGreaterThanOrEqual(200);
+  }, 60_000);
+
+  it('no Ask gets worse: every check the model route passes is still passed', () => {
+    expect(share.worse.map((r) => `${r.ask.id} ${r.ask.text}: ${r.worse.join('; ')}`)).toEqual([]);
+  });
+
+  it('a share of the Asks skip the model, and the model is called for fewer of them', () => {
+    const { goingOut, byLang } = share;
+    console.log(
+      `rules first: ${share.skipped} of ${share.unique} distinct Asks skip the model (${pctOf(share.skipped, share.unique)}); ` +
+        `going-out Asks ${goingOut.skipped} of ${goingOut.total} (${pctOf(goingOut.skipped, goingOut.total)}); ` +
+        Object.entries(byLang)
+          .map(([l, t]) => `${l} ${t.skipped}/${t.total}`)
+          .join(', ') +
+        `; model calls ${share.modelCalls.modelRoute} -> ${share.modelCalls.rulesFirst}; ` +
+        `${share.differs.length} Asks show other cards than the recorded good-model parse gave (it carries fields the words do not say)`,
+    );
+    expect(share.skipped).toBeGreaterThan(0);
+    expect(share.modelCalls.rulesFirst).toBeLessThan(share.modelCalls.modelRoute);
+  });
 });

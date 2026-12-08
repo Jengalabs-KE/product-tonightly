@@ -530,3 +530,124 @@ export function searchable(q: StructuredQuery): boolean {
     Object.keys(q.filters ?? {}).length > 0
   );
 }
+
+// ---------- Confident reads: when the rules are enough and the model is not asked ----------
+
+/** More words than this and the Ask is long: the model reads it. */
+export const CONFIDENT_MAX_WORDS = 14;
+
+/** Small words that carry nothing to search on, in English, Swahili and Sheng. */
+const FILLER = new Set(
+  `the and for with from into onto our your their his her its this that these those there here
+   please pls plz thanks thank you me my mine we us i im ill ive id lets let some any all
+   want wanna need needs looking look find show give get got take go going come eat eating have has had
+   where what which can could would should will is are was were be been am do does did not dont
+   best good great nice top popular decent awesome amazing cool lovely tasty yummy
+   place places spot spots joint joints restaurant restaurants bar bars pub pubs club clubs
+   near nearby around close tonight today now late live
+   food foods eats dinner lunch drink drinks beer beers wine pombe bia vinywaji kunywa chakula kula mgahawa hoteli
+   clubbing nightlife night out event events show shows watch ideas idea suggestions suggest recommend
+   each person head
+   people persons guests pax friends adults group table
+   nataka tunataka naomba tafadhali nipe nitafute tafuta tupatie nipatie
+   wapi kuna ya za wa na kwa katika hapa hii huu yenye ni si mimi sisi tuko niko tukiwa naweza pata kupata nipate karibu
+   rada mood tunatafuta natafuta kutafuta
+   sehemu mahali pahali poa mzuri bora nzuri safi kubwa
+   very really just also too only maybe about around like
+   one two three four five six seven eight nine ten
+   i'm i'd i'll i've we're we'd we'll we've you're it's that's there's here's what's let's who's where's how's
+   don't can't won't isn't aren't wasn't doesn't didn't dont cant wont isnt`.split(/\s+/).filter(Boolean),
+);
+
+/** Time words and clock times: what the day and time of an Ask say. Read by `whenFromText`; here they only count as understood. */
+const TIME_WORDS = new RegExp(
+  String.raw`\b(?:tonight|tonite|2nyt|today|tomorrow|tmrw|tomoro|kesho(?:\s+kutwa)?|keshokutwa|leo(?:\s+usiku)?|usiku(?:\s+(?:wa|huu|sana|wa manane))?|jioni|asubuhi|mchana|alasiri|arvo|mapema|machweo|magharibi|sasa(?:\s+hivi)?|saa\s+hii|saa\s+hizi|sahii|sai|right\s+now|now|` +
+    String.raw`weekends?|wikendi|weekendi|wiikend|mwishoni\s+mwa\s+wiki|mwisho\s+wa\s+wiki|long\s+weekend|this\s+weekend|next\s+week|wiki\s+ijayo|` +
+    String.raw`morning|afternoon|evening|night|late|early|sundowners?|sunset|daytime|day\s+time|` +
+    String.raw`monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|sat|sun|jumatatu|jumanne|jumatano|alhamisi|ijumaa|jumamosi|jumapili|furahiday|sato|sunde|jmosi|jpili|` +
+    String.raw`this|next|on|at|by|after|before|until|till|from|around|about|noon|midnight)\b|` +
+    String.raw`\b(?:at|around|by|from|till|until|saa)\s+\d{1,2}(?::\d{2})?\b|\b\d{1,2}(?::\d{2}\s*(?:am|pm)?|\s*(?:am|pm))(?![a-z\d])`,
+  'gi',
+);
+
+/** Asks about one place or about booking it: the model reads these, never the rules alone. */
+const ABOUT_ONE_PLACE = /\b(?:open(?:s|ing)?|clos(?:e|es|ed|ing)|hours|reserve|reservation|reservations|booking|book|menu|price list|phone|address|directions?|contact|reviews?|ratings?|dress ?code|parking|policy|cancel|deposit|wait ?list|available|availability|saa ngapi|inafunguliwa|inafungwa|nafasi|meza|weka|reserv(?:e|ation))\b/i;
+
+/** Words that join two requests into one: the model reads these. */
+const MIXED_REQUEST = /\b(?:then|after that|afterwards|also|plus|followed by|before that|or maybe|either|halafu|kisha|baadaye|pia|au)\b/i;
+
+const regexCache = new WeakMap<RuleVocabulary, RegExp>();
+function vocabularyWords(vocab: RuleVocabulary): RegExp {
+  let re = regexCache.get(vocab);
+  if (!re) {
+    const phrases = [...vocab.tags.flatMap((t) => t.words), ...vocab.areas, ...Object.keys(AREA_ALIASES), ...THING_WORDS.flatMap((t) => t.words)]
+      .map((p) => p.toLowerCase().trim())
+      .filter((p) => p.length > 0)
+      .sort((a, b) => b.length - a.length)
+      .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, String.raw`[\s-]+`));
+    re = new RegExp(String.raw`(?<![a-z])(?:${[...new Set(phrases)].join('|')})(?![a-z])`, 'gi');
+    regexCache.set(vocab, re);
+  }
+  return re;
+}
+
+const globally = (re: RegExp) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+const UNDERSTOOD_PHRASES: RegExp[] = [
+  BUDGET_SURE,
+  BUDGET_CUED,
+  BUDGET_TRAILING,
+  ...DIET_WORDS.map(([, re]) => re),
+  KIDS,
+  NOT_KIDS,
+  OUTDOOR,
+  INDOOR,
+  FREE,
+  DATE_IDEA,
+  NEAR_ME,
+  SOMETHING_TO_DO,
+  WHATS_ON,
+  EVENTS_WORD,
+  /\b(?:for|group of|table for|we are|we're|tuko|watu|sisi|party of)\s+(?:\d{1,3}|[a-z]+)\b/i,
+  /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka|aged?)\s+\d{1,2}\b/i,
+  /\b\d{1,3}\s+(?:people|persons?|pax|guests|of us|watu|friends|adults)\b/i,
+].map(globally);
+
+/**
+ * The words of an Ask the rules did not understand: neither a place, a thing, a day or time, a limit,
+ * a budget, a party size nor a small filler word. An empty list means every word was accounted for.
+ */
+export function unexplainedWords(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): string[] {
+  let t = withoutLimitPhrases(text).toLowerCase().replace(/[’]/g, "'");
+  for (const re of UNDERSTOOD_PHRASES) t = t.replace(re, ' ');
+  t = t.replace(vocabularyWords(vocab), ' ').replace(TIME_WORDS, ' ');
+  // A number nothing above accounts for (a venue called "Club 1824") is not understood either.
+  const numbers = (t.match(/\d+/g) ?? []).map(() => '#number');
+  // A leftover "'s" means a name was taken out in front of it ("Karen's Pizza"): not understood either.
+  const words = (t.match(/[\p{L}']+/gu) ?? [])
+    .map((w) => (/^'s$/.test(w) ? '[name]' : w.replace(/^'+|'+$/g, '')))
+    .filter((w) => w === '[name]' || (w.length >= 3 && !FILLER.has(w) && !/^(?:ll|ve|re)$/.test(w)));
+  return [...words, ...numbers];
+}
+
+/**
+ * Whether the rules read this Ask well enough that the model is not needed. Conservative on purpose:
+ * all of these must hold, and any doubt sends the Ask to the model.
+ *
+ * - there is something to search on: a tag, a category, a kind of thing or a filter (an area alone is not enough);
+ * - no significant word is left unexplained (a venue's name, "romantic", "cheap", "quiet" all are);
+ * - it is not about one place (opening hours, a booking, a menu) and not two requests in one (then, also, plus);
+ * - it is short (12 words or fewer), names one category at most, and no more than two tags.
+ *
+ * Limits typed into the Ask (diet, allergy, no alcohol, age, budget) are read by the rules whoever
+ * parses, so they do not make an Ask less confident.
+ */
+export function confidentRead(text: string, q: StructuredQuery, vocab: RuleVocabulary = DEFAULT_VOCABULARY): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > CONFIDENT_MAX_WORDS) return false;
+  if (q.topic !== 'going_out' || q.venueName || q.clarify) return false;
+  const somethingToSearch = q.tags.length > 0 || q.categories.length > 0 || (q.kinds?.length ?? 0) > 0 || (q.thingKinds?.length ?? 0) > 0 || Object.keys(q.filters ?? {}).length > 0;
+  if (!somethingToSearch) return false;
+  if (q.categories.length > 1 || q.tags.length > 2) return false;
+  if (ABOUT_ONE_PLACE.test(text) || MIXED_REQUEST.test(text)) return false;
+  return unexplainedWords(text, vocab).length === 0;
+}

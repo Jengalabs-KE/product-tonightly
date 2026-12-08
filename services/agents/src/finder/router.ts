@@ -32,7 +32,7 @@ import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUs
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, openIn, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -56,6 +56,12 @@ export interface FinderDeps {
   estimates?: StepEstimates;
   /** False for a source that has opted out or been taken down; checked before any cached page is used. */
   sourceAllowed?: (url: string) => Promise<boolean>;
+  /**
+   * Read an Ask with the rules first and skip the model when they are confident (default true).
+   * False sends every Ask that is not answered from a cache to the model, as before; used by the
+   * evaluation to compare the two.
+   */
+  rulesFirst?: boolean;
 }
 
 export interface AskOptions {
@@ -204,6 +210,18 @@ export class Finder {
       if (cachedParse) {
         query = cachedParse;
         parsedBy = 'cache';
+      }
+    }
+    // Rules first: an Ask the rules read with confidence (confidentRead: something to search on, every
+    // word understood, short, about no single venue) is answered from that, and the model is not asked.
+    // The typed limits are read by the rules whoever parses, so they hold here as well.
+    let confidentRules = false;
+    if (!query && this.d.rulesFirst !== false) {
+      const r = ruleParse(text, this.vocab);
+      if (ruleTopic(text, r) !== 'off_topic' && confidentRead(text, r, this.vocab)) {
+        query = r;
+        parsedBy = 'rules';
+        confidentRules = true;
       }
     }
     if (!query) {
@@ -414,7 +432,7 @@ export class Finder {
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
     // Answers built while a breaker or the model was down are not cached: they are worse than usual.
-    if (parsedBy !== 'rules' || opts.previous) this.answerCache.set(cacheKey, answer, ttl);
+    if (parsedBy !== 'rules' || opts.previous || confidentRules) this.answerCache.set(cacheKey, answer, ttl);
     return done(answer);
   }
 

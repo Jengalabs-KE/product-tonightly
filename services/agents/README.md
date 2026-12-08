@@ -252,6 +252,32 @@ Check the model names and prices on the host's page first. The key goes in `TILL
 
 A host with a different request shape needs one small class that implements `ModelProvider` (`src/model/provider.ts`). Nothing else changes.
 
+### The free-host chain (plan/19 row 1.11)
+
+With `TILLY_MODEL_PROVIDER=openai-compat` and `TILLY_MODEL_CHAIN=groq,cerebras,gemini`, Tilly tries each free host in that order (`src/model/fallback-provider.ts`, built by `chainFromEnv` in `src/model/config.ts`).
+
+| Variable | Meaning |
+| --- | --- |
+| `TILLY_MODEL_CHAIN` | Host order. Known hosts: `groq`, `cerebras`, `gemini`. An unknown name stops the start |
+| `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY` | Each host's own key. Each host only ever receives its own |
+| `TILLY_GROQ_MODEL`, `TILLY_CEREBRAS_MODEL`, `TILLY_GEMINI_MODEL` | Model per host. No default: free-tier model ids change often |
+| `TILLY_GROQ_BASE_URL` (and the same for the others) | Optional. Defaults: `https://api.groq.com/openai/v1`, `https://api.cerebras.ai/v1`, `https://generativelanguage.googleapis.com/v1beta/openai` (checked against each host's docs on 8 Dec 2026) |
+| `TILLY_GROQ_JSON_MODE` (and the others) | Optional `prompt` for a host that refuses `response_format`. The adapter also finds this out by itself |
+| `TILLY_BOOKING_HOSTS` | Hosts allowed to read venue booking replies. Default none (plan row 1.13) |
+| `TILLY_MODEL_TIMEOUT_MS` | Per host, default 8000 |
+
+How it behaves:
+
+- No retries on the same host and no waiting inside a person's Ask. On a 429, a quota refusal, a 5xx, a time-out, a network error, a 401 or a 403, the same request goes to the next host.
+- A host that hit its limit is left alone until its Retry-After passes (60 s if it gave none, at most an hour). A refused key rests the host 15 minutes; a host that was down, 30 s.
+- When every host fails, a `ModelError` is thrown and the finder answers by its rules.
+- A host with no key or no model is skipped. With no usable host, the model mode is `off` and the rules answer.
+- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read throws, so the booking is never marked confirmed by a free host.
+- Free hosts are priced at $0. The per-person daily limit and the spend breakers still apply.
+- `describeLive` shows `chain: groq ready, cerebras skipped (CEREBRAS_API_KEY is not set), ...` and never a key.
+
+Tests: `test/fallback-chain.test.ts` (fake hosts and a fake clock; no real key).
+
 ## Model bake-off
 
 Decision #33: open models by default; a closed model only where tests show the open ones break a hard rule, and only with Nilay's yes. The bake-off is how we test that. Background and the pick for each job: `knowledge/research/2026-11-30-open-model-bake-off.md`.

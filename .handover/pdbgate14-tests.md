@@ -28,7 +28,10 @@ approved). All packages are installed and the later commands run, so it is not c
 
 ## Failures
 
-### oracle/ps212 (run 8 Dec 23:50 to 9 Dec 00:00 Nairobi time; base run on main: pending)
+### oracle/ps212 (run 8 Dec 23:50 to 9 Dec 00:00 Nairobi time)
+
+**All 14 failures, the 2 failed suite set-ups and the 2 skips also happen on main (9c124f40), with the same errors**
+(base run of these three files 9 Dec 01:15: 14 failed, 32 passed, 2 expected fail, 2 skipped of 50). Not caused by ps212.
 
 - `test/contract/buzz.test.ts` > a labelled place and a labelled event return buzz and a sheet > place: the detail reply
   carries buzz, and the buzz route carries buzz and the sheet. `AssertionError: expected [ { family: 'press', …(3) } ]

@@ -10,8 +10,8 @@ import { addDays, DEFAULT_TZ, isoWeek, localParts, parseHhmm, zoned } from "./ti
  * goes out, and logs why not. Every query takes `now` from the caller, so the dry run can play a
  * whole week.
  *
- * Plan nudges at 50% and 85% of the time to the deadline are queued by B09's timers (apps/api);
- * this service delivers them.
+ * Vote reminders (T34: half-way to the vote's close, 1 hour before it, and the organiser's nudge)
+ * are queued by apps/api for both plan flows; this service delivers them.
  */
 
 export interface Idea {

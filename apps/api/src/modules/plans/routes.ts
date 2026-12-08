@@ -16,6 +16,7 @@ import { guestAdminHandlers } from "./guests-admin";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
+import { manualNudge } from "./nudges";
 import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
@@ -520,6 +521,10 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, (tx) => requireMember(tx, params.planId, user.userId));
     return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
   }),
+
+  // T34: "Nudge N people". The rule and the 2-hour window are checked under the Plan row lock.
+  nudgeVoters: handler("nudgeVoters", ({ deps, user, params }) =>
+    deps.db.service(user.userId, (tx) => manualNudge(tx, params.planId, user.userId))),
 
   deleteNeeds: handler("deleteNeeds", async ({ deps, user, params }) => {
     await deps.db.service(user.userId, async (tx) => {

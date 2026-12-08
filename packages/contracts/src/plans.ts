@@ -139,6 +139,30 @@ export const PlanMember = z.object({
   joinedAt: IsoTime,
 });
 
+/**
+ * T34, organiser and co-organiser only, while the vote is open: what "Nudge N people" would do.
+ * Counts only: never who has not voted, never how anyone voted.
+ */
+export const PlanNudge = z.object({
+  /** People the tap would remind now (in the app, or on WhatsApp for a web guest). Not the caller. */
+  canNudge: z.number().int(),
+  /** People who still owe a vote but the app cannot reach (guests without the app). */
+  cannotReach: z.number().int(),
+  /** The tap is allowed now (at most once every 2 hours per Plan). */
+  allowed: z.boolean(),
+  /** When the next tap is allowed, or null when it is allowed now. */
+  nextAllowedAt: IsoTime.nullable(),
+  /** When the vote closes: the reminders and the nudge name this time. */
+  closesAt: IsoTime,
+});
+export type PlanNudge = z.infer<typeof PlanNudge>;
+/** POST /plans/:planId/nudge. */
+export const NudgeVotersResponse = z.object({
+  /** How many people were reminded. A number only. */
+  nudged: z.number().int(),
+  nudge: PlanNudge.nullable(),
+});
+
 export const PitchAllowance = z.object({
   limit: z.number().int(),
   used: z.number().int(),
@@ -172,6 +196,8 @@ export const Plan = z.object({
   createdAt: IsoTime,
   /** Present on group-loop Plans (G3) only. */
   loop: PlanLoop.nullable().optional(),
+  /** T34: the organiser's and co-organiser's nudge block while the vote is open; null for everyone else. */
+  nudge: PlanNudge.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });

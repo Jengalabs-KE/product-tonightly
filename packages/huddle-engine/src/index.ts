@@ -62,4 +62,20 @@ export {
 } from "./lock.js";
 export { decide, scoreAll, pickOther, nextBest, reasonsFor, summaryFor, type DecideInput } from "./decide.js";
 export { replan, scoreForSameGroup, resolveQuickRevote, type ReplanInput, type ReplanOption } from "./replan.js";
+export {
+  VOTE_NUDGE,
+  voteReminderTimes,
+  reminderAt,
+  autoReminderMayGo,
+  manualNudgeWindow,
+  votesOwed,
+  voterStatusesV1,
+  voteWindowV1,
+  type ReminderSlot,
+  type ReminderTime,
+  type ReminderWindow,
+  type ManualNudgeWindow,
+  type VoterStatus,
+  type VotesOwed,
+} from "./nudges.js";
 export * as v2 from "./v2/index.js";

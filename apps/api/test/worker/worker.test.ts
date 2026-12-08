@@ -119,23 +119,34 @@ describe("timers", () => {
     expect((await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("gathering");
   });
 
-  it("nudges tell members what they still owe", async () => {
+  it("vote reminders (T34) go once to each member who still owes a vote", async () => {
     const [placeId] = await seedPlaces(env, 1);
     const a = await signIn(env);
     const b = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
     await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
     await a.client.call("putAvailability", { params: { planId: plan.id }, body: { answer: "works" } });
-    await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } });
-    const timers = await env.admin.sql<{ id: string }[]>`select id from public.job_timers where target_id = ${plan.id} and kind = 'plan_nudge' and fired_at is null`;
-    expect(timers.length).toBe(2); // 50% and 85%
+    const { pitch } = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } });
+    await a.client.call("castVote", { params: { planId: plan.id, pitchId: pitch.id }, body: { value: "in" } });
+    const timers = await env.admin.sql<{ id: string; dueAt: Date }[]>`
+      select id, due_at from public.job_timers where target_id = ${plan.id} and kind = 'plan_nudge' and fired_at is null order by due_at`;
+    expect(timers.length).toBe(2); // half-way, and 1 hour before the deadline
+    const [d] = await env.admin.sql<{ deadline: Date }[]>`select deadline from public.plans where id = ${plan.id}`;
+    if (d?.deadline) expect(timers[1]!.dueAt.getTime()).toBe(d.deadline.getTime() - 3_600_000);
+    // The half-way timer fires. (The older flow checks the version, then takes the nearest time.)
     await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where id = ${timers[0]!.id}`;
     await env.worker.tick();
-    const notes = await env.admin.sql<{ userId: string; payload: { missing: string[] } }[]>`
+    const notes = async () => env.admin.sql<{ userId: string; payload: { missing: string[]; reminder: string; closesAt: string } }[]>`
       select user_id, payload from public.notifications where type = 'plan_nudge' and payload ->> 'planId' = ${plan.id}`;
-    const byUser = Object.fromEntries(notes.map((n) => [n.userId, n.payload.missing.sort()]));
-    expect(byUser[b.userId]).toEqual(["answer_time", "pitch", "vote"]);
-    expect(byUser[a.userId]).toEqual(["vote"]);
+    const first = await notes();
+    // a voted; b did not. Nobody is told who else has not voted.
+    expect(first.map((n) => n.userId)).toEqual([b.userId]);
+    expect(first[0]!.payload).toMatchObject({ missing: ["vote"] });
+    expect(typeof first[0]!.payload.closesAt).toBe("string");
+    // The same timer run again sends no second message.
+    await env.admin.sql`update public.job_timers set fired_at = null, due_at = now() - interval '1 second' where id = ${timers[0]!.id}`;
+    await env.worker.tick();
+    expect(await notes()).toHaveLength(1);
   });
 
   it("a cancelled Plan's timers never fire", async () => {

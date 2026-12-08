@@ -50,8 +50,10 @@ export const jobHandlers: Record<string, JobHandler> = {
   /** K17: a re-pick ask nobody answered lapses (30 minutes, or K16 if sooner); the decision stays. */
   "plan.repick_ask_lapse": (deps, job) => deps.db.service(null, (tx) => lapseAsks(tx, str(job.payload.planId))),
 
-  /** 50% and 85% of the way to the deadline. */
-  "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
+  /** T34: half-way to the vote's close and 1 hour before it, both flows. The timer id names which. */
+  "plan.nudge": (deps, job) =>
+    deps.db.service(null, (tx) =>
+      nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion), typeof job.payload.timerId === "string" ? job.payload.timerId : null)),
 
   /** After a vote or a "can't make it": lock if everyone in has voted on every pitch. */
   "plan.check_lock": (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "vote" })),

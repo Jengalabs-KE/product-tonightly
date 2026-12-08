@@ -381,8 +381,19 @@ insert into public.discovery_item_sources (item_id, source_id, member_id, url, l
   ('evt_own_t209w', 'own:own.web.t209', 'evt-t209-w', 'https://events.example/e/t209w', 'own_collected', now(), '{}'),
   ('evt_own_t209s', 'own:own.web.t209', 'evt-t209-s', 'https://events.example/e/t209c', 'own_collected', now(), '{}'),
   ('evt_own_t209s', 'other:t209', 'o-t209-s', 'https://other.example/e/t209c', 'open', now(), '{}');
-insert into public.discovery_queue (item_id, reasons, confidence, due_by)
-values ('evt_own_t209w', '["new source (own data, not yet onboarded)"]', 0.6, now() + interval '1 day');
+-- The waiting item has the candidate and console item B26's writer files for it, and a second
+-- candidate of this source that belongs to no item being taken down.
+insert into public.candidates (id, kind, fields, evidence, source_id, decision) values
+  ('00000000-0000-4000-8000-0000002090d1', 'event', '{"title": "Test Waiting Night with Jane Doe", "venue": "Test Waiting Hall"}',
+   '{"notes": ["Test Waiting Night with Jane Doe"]}', pg_temp.src('own.web.t209'), 'queued'),
+  ('00000000-0000-4000-8000-0000002090d3', 'event', '{"title": "Test Other Night"}',
+   '{"notes": ["Test Other Night"]}', pg_temp.src('own.web.t209'), 'queued');
+insert into public.verification_queue (id, candidate_id, reason_codes, due_by) values
+  ('00000000-0000-4000-8000-0000002090d2', '00000000-0000-4000-8000-0000002090d1', array['mid_confidence'], now() + interval '1 day'),
+  ('00000000-0000-4000-8000-0000002090d4', '00000000-0000-4000-8000-0000002090d3', array['mid_confidence'], now() + interval '1 day');
+insert into public.discovery_queue (item_id, reasons, confidence, due_by, candidate_id)
+values ('evt_own_t209w', '["new source (own data, not yet onboarded)"]', 0.6, now() + interval '1 day',
+        '00000000-0000-4000-8000-0000002090d1');
 insert into public.discovery_history (item_id, action, detail) values
   ('evt_own_t209a', 'created', '{"title": "Test Own Night with Jane Doe"}'),
   ('evt_own_t209w', 'created', '{"title": "Test Waiting Night with Jane Doe"}'),
@@ -418,6 +429,16 @@ select is((select title from public.discovery_items where id = 'evt_own_t209w'),
 select is((select visibility from public.discovery_items where id = 'evt_own_t209w'), 'taken_down', 'and it is taken down');
 select isnt((select resolved_at from public.discovery_queue where item_id = 'evt_own_t209w'), null, 'its queue row is closed');
 select is((select count(*)::int from public.discovery_history where item_id = 'evt_own_t209w'), 0, 'its history is gone');
+select is((select fields::text || evidence::text from public.candidates where id = '00000000-0000-4000-8000-0000002090d1') like '%Waiting%',
+  false, 'its candidate holds no own text');
+select is((select decision from public.candidates where id = '00000000-0000-4000-8000-0000002090d1'), 'rejected',
+  'and is rejected');
+select is((select state || '/' || decision from public.verification_queue where id = '00000000-0000-4000-8000-0000002090d2'),
+  'decided/reject', 'and its console item is closed, so it cannot be published');
+select is((select c.decision || '|' || v.state || '|' || (c.fields ->> 'title')
+             from public.candidates c join public.verification_queue v on v.candidate_id = c.id
+            where c.id = '00000000-0000-4000-8000-0000002090d3'),
+  'queued|open|Test Other Night', 'a candidate of another item is untouched');
 select is((select count(*)::int from public.own_import_blocks where external_id = 'evt-t209-w'), 1, 'and the file''s key is blocked');
 
 -- C. another source also lists it: its text stays

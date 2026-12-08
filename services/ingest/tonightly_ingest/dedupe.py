@@ -56,9 +56,10 @@ class Place:
 
 
 def keeper_rank(p: Place) -> tuple:
-    """Lower is kept: the used or claimed record, then one that already holds merged records (so
-    merges never chain), then the one keyed by Overture, then the oldest."""
-    return (not p.used, not p.holds_merged, not p.overture, str(p.created), p.key)
+    """Lower is kept: the used or claimed record, then the one keyed by Overture (its reloads keep
+    refreshing it), then one that already holds merged records, then the oldest. A record that
+    holds merged records is never the one hidden (that would chain merges): a person decides."""
+    return (not p.used, not p.overture, not p.holds_merged, str(p.created), p.key)
 
 
 @dataclass
@@ -278,14 +279,24 @@ WHERE p.listing_status IN ('live', 'removed')
 
 SPLIT_SQL = "SELECT kept_id::text, merged_id::text FROM public.merges WHERE kind = 'place' AND undone_at IS NOT NULL"
 
-ASKED_SQL = (
-    "SELECT DISTINCT evidence ->> 'dedupe_pair' FROM public.candidates "
-    "WHERE kind = 'place' AND evidence ? 'dedupe_pair'"
-)
+HOLD_DAYS = 7  # a held item is dropped after this many days (admin_queue_decide)
+
+# A pair counts as asked while its item is open, after a reject, and while a hold lasts. A merge
+# leaves one live record, so the pair is not planned again anyway. A hold that was dropped is
+# planned again.
+ASKED_SQL = f"""
+SELECT DISTINCT c.evidence ->> 'dedupe_pair'
+FROM public.candidates c
+LEFT JOIN public.verification_queue q ON q.candidate_id = c.id
+WHERE c.kind = 'place' AND c.evidence ? 'dedupe_pair'
+  AND (q.state IS DISTINCT FROM 'decided'
+       OR c.decision = 'rejected'
+       OR (c.decision = 'held' AND q.decided_at > now() - interval '{HOLD_DAYS} days'))
+"""
 
 INSERT_CANDIDATE = """
 INSERT INTO public.candidates (kind, fields, evidence, source_id, match_id, match_score, decision)
-VALUES ('place', '{}'::jsonb, %(evidence)s::jsonb, %(src)s, %(keep)s, %(score)s, 'queued')
+VALUES ('place', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s, %(keep)s, %(score)s, 'queued')
 RETURNING id
 """
 
@@ -327,14 +338,41 @@ class RunReport:
         return out
 
 
+REASON_TEXT = {
+    "type_clash": "the names say different kinds of place",
+    "numbered_branch": "the names differ by a number (two branches?)",
+    "status_conflict": "one says closed, the other does not",
+    "same_source_apart": "two records of one source, too far apart to join by themselves",
+    "two_candidates": "another place nearby fits as well",
+    "used_record": "people already use both records",
+    "holds_merged": "the record to hide already holds merged places",
+    "weak_match": "the names or the distance only half fit",
+}
+
+
+def _ask_fields(a: Ask) -> dict:
+    """What the queue bench shows as the item's title."""
+    names = a.evidence.get("names", {})
+    return {"name": f"{names.get(a.keep, a.keep)} / {names.get(a.hide, a.hide)}"}
+
+
 def _ask_evidence(a: Ask) -> dict:
+    names = a.evidence.get("names", {})
+    why = REASON_TEXT.get(a.reason, a.reason)
+    text = (
+        f"Possible duplicate: {names.get(a.keep, a.keep)} (/places/{a.keep}) and "
+        f"{names.get(a.hide, a.hide)} (/places/{a.hide}). Why a person looks: {why}. "
+        f"Name match {a.evidence.get('name_score')}, {a.evidence.get('distance_m')} m apart."
+    )
     return {
         **a.evidence,
+        "text": text,
+        "url": f"/places/{a.keep}",
         "dedupe_pair": a.pair_key,
         "keep_id": a.keep,
         "hide_id": a.hide,
-        "next_step": "Same venue? Join them with the place merge (keep keep_id, hide hide_id). "
-                     "The queue's own merge adds nothing here.",
+        "next_step": "Same venue? Merge: keep_id stays, hide_id is hidden (undo with a split). "
+                     "Not the same venue? Reject.",
     }
 
 
@@ -365,7 +403,8 @@ def run(conn, bbox: BBox, *, dry_run: bool = False, limit: int | None = None) ->
             try:
                 with conn.transaction():
                     cur.execute(INSERT_CANDIDATE, {
-                        "evidence": json.dumps(_ask_evidence(a)), "src": src, "keep": a.keep, "score": a.score})
+                        "evidence": json.dumps(_ask_evidence(a)), "fields": json.dumps(_ask_fields(a)),
+                        "src": src, "keep": a.keep, "score": a.score})
                     reasons = ["mid_confidence"] + (["closure"] if a.reason == "status_conflict" else [])
                     cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": reasons})
                 report.asked += 1

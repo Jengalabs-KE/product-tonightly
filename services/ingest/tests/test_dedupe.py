@@ -163,10 +163,20 @@ def test_three_copies_end_with_one_kept_record_and_no_chain():
     assert kept.isdisjoint({m.merged for m in p.merges})  # never A into B into C
 
 
-def test_a_record_that_already_holds_merges_stays_the_keeper():
+def test_the_overture_record_is_kept_before_one_that_holds_merges():
+    # The agreed order is used or claimed, then Overture, then oldest. A record that holds merges is
+    # never hidden (no chains), so a person decides this pair.
     old = place("k", "Test Carnivore Grill", 0, category="food", holds_merged=True, created="2026-11-01")
     new = place("n", "Test Carnivore Grill", 15, category="food", overture=True, created="2026-01-01")
-    assert merged_pairs(plan([old, new])) == {("k", "n")}
+    p = plan([old, new])
+    assert p.merges == []
+    assert [(a.keep, a.hide, a.reason) for a in p.asks] == [("n", "k", "holds_merged")]
+
+
+def test_a_record_that_holds_merges_is_kept_before_an_older_one_without():
+    old = place("o", "Test Carnivore Grill", 0, category="food", created="2026-01-01")
+    held = place("k", "Test Carnivore Grill", 15, category="food", holds_merged=True, created="2026-11-01")
+    assert merged_pairs(plan([old, held])) == {("k", "o")}
 
 
 # Runs ------------------------------------------------------------------------------------------
@@ -298,8 +308,9 @@ def test_same_source_far_apart_with_a_unique_phone_is_merged():
 
 
 def test_a_branded_pair_phone_is_no_proof():
-    a = place("a", "Test Chicken Hut", 0, category="food", overture=True, sources={"osm"}, phone="0700000042", brand=True)
-    b = place("b", "Test Chicken Hut", 120, category="food", overture=True, sources={"osm"}, phone="0700000042", brand=True)
+    kw = {"category": "food", "sources": {"osm"}, "phone": "0700000042", "brand": True}
+    a = place("a", "Test Chicken Hut", 0, **kw)
+    b = place("b", "Test Chicken Hut", 120, **kw)
     p = plan([a, b])
     assert p.merges == []
     assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
@@ -309,3 +320,22 @@ def test_two_sources_120m_apart_still_merge_by_name():
     a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
     b = place("b", "Test Chicken Hut", 120, category="food", sources={"osm"})
     assert len(plan([a, b]).merges) == 1
+
+
+# The ask row (finding 1) -------------------------------------------------------------------------
+
+def test_an_ask_row_names_both_places_with_links_and_has_a_name():
+    ask = plan([place("a", "Test Java House 1", 0), place("b", "Test Java House 2", 20)]).asks[0]
+    ev, fields = dedupe._ask_evidence(ask), dedupe._ask_fields(ask)
+    assert "Test Java House 1" in ev["text"] and "Test Java House 2" in ev["text"]
+    assert "/places/a" in ev["text"] and "/places/b" in ev["text"]
+    assert ev["url"] == f"/places/{ask.keep}"
+    assert "Test Java House 1" in fields["name"] and "Test Java House 2" in fields["name"]
+
+
+def test_the_asked_rule_counts_open_and_rejected_items_and_a_live_hold():
+    sql = " ".join(dedupe.ASKED_SQL.split())
+    assert "q.state IS DISTINCT FROM 'decided'" in sql  # open
+    assert "c.decision = 'rejected'" in sql
+    assert "c.decision = 'held' AND q.decided_at > now() - interval '7 days'" in sql
+    assert "merged" not in sql  # a merge leaves one live record; nothing to count

@@ -31,8 +31,9 @@ create table ranking.wikipedia_article_links (
   name_score       real check (name_score between 0 and 1),
   source_id        uuid not null references public.sources (id) on delete cascade,
   fetched_at       timestamptz not null,
-  checked_through  date,                    -- the last day whose views have been asked for
+  checked_through  date,                    -- the newest day the API returned a count for (a 404 or empty answer does not move it)
   blocked          boolean not null default false,
+  active           boolean not null default true,  -- false: `link` no longer finds the article; views kept, nothing fetched
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
   check ((kind = 'place') = (place_id is not null) and (kind = 'event') = (event_id is not null)),

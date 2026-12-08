@@ -80,7 +80,7 @@ Not confirmed by a page I could read: the exact list of `agent` values (`user`, 
 - **Pace:** one request at a time, a fixed 1-second pause (60 a minute; the limit is 200), at most 400 requests a run.
 - **Errors:** 429 or 5xx: wait for Retry-After, or 5 s doubling to 300 s, up to 4 retries, then stop. 401, 403, a block page, or a non-JSON answer: stop the run. 404 from the pageviews API: no views that window, not an error. 400: skip that one article.
 - **robots.txt:** read at the start of a run for each host, before the first API request. 200: obeyed. 404: allowed. 401, 403, 5xx or an HTML page: everything treated as forbidden.
-- **Views:** people only (`agent=user`), all access methods, daily, English and Swahili. The first fetch for an article reaches back 30 days for a baseline. Later runs ask only for days after the last one checked. One row per article and day: a rerun replaces the count, never adds a row. A day with no row means zero.
+- **Views:** people only (`agent=user`), all access methods, daily, English and Swahili. The first fetch for an article reaches back 30 days for a baseline. The API loads a day's counts hours after the day ends, so a missing day is not proof of zero. Every run therefore re-asks the last 5 days up to `checked_through`, plus any newer days (never more than 30 days). `checked_through` moves only to the newest day the API returned. A 404 or an empty answer leaves it where it was, so a day that loads late is picked up on a later run. An article that never returns data is asked for at most 30 days each run, and never breaks the run. One row per article and day: a rerun replaces the count, never adds a row. For a day older than the newest checked day, no row means zero; for the newest days, no row means "not loaded yet".
 
 ## How articles are linked (and how coverage is counted)
 
@@ -100,7 +100,7 @@ Coverage, shown by `link` and `status`:
 - **doubtful pairs skipped:** item and article pairs that came close but failed a rule, by reason (far, doubtful_name, person, chain, road, area, two_articles, article_shared, ...).
 - **not eligible:** items never considered.
 
-A stored link whose article is gone, renamed (same page id, new title) or no longer passes is dropped the next time `link` searches that language in full. A run cut short drops nothing it did not see.
+A stored link whose article is gone, renamed (same page id, new title) or no longer passes is dropped the next time `link` searches that language in full. "In full" means no geosearch tile of that language came back at the 500-result cap: a cut-off answer drops nothing (the run records `languages_cut_off`), and neither does a run cut short. A dropped link is marked inactive (`active = false`): its views stay, nothing is fetched for it, and a later good search makes it active again. Readers (ps208) must read links with `active and not blocked`. Only a takedown or a purge deletes links and views.
 
 ## Commands
 
@@ -120,7 +120,7 @@ python -m tonightly_ingest.wikiviews status
 
 Page views are daily, not hourly. Suggested lines for the scheduler (ps212 owns `infra/jobs/`):
 
-- views: daily at 03:30 Africa/Nairobi (the day before is complete by then): `run --area nairobi`
+- views: daily at 15:30 Africa/Nairobi (12:30 UTC): `run --area nairobi`. The API's days are UTC days and a day's counts load hours after it ends, so yesterday may still be missing even at this time. That is fine: every run re-asks the last 5 days, and a late day is picked up on the next run. Do not run it earlier than 12:00 UTC.
 - links: weekly, Monday 04:10 Africa/Nairobi: `link --area nairobi` (only useful once geosearch is allowed)
 
 ## Who turns it on
@@ -135,7 +135,7 @@ To switch it off again: pause it the same way. Writes stop at once (the database
 ## Takedown
 
 - One place, event or article: `takedown --place <id>`, `--event <id>` or `--article https://en.wikipedia.org/wiki/<Title>`, with `--request <id>` when it came from `takedown_requests`. Its links and views are deleted, and an opt-out is recorded in `ranking.wikipedia_optouts` (an article also goes on `public.source_optouts` as a URL). The database refuses any later link to it.
-- Venue buzz opt-outs (`ranking.buzz_optouts`) and URL or domain opt-outs (`public.source_optouts`) are honoured too.
+- Venue buzz opt-outs (`ranking.buzz_optouts`) and URL or domain opt-outs (`public.source_optouts`) are honoured too. A URL opt-out added after a link exists (for example `private.admin_add_optout(url, 'url', ...)`) blocks that link at the start of the next `run`, before anything is fetched. The match decodes both sides and ignores case, so the plain and the percent-encoded forms of a title, and the mobile host, all match. The stored views stay until staff delete them or run `takedown --article`.
 - The whole source: `select private.purge_source((select id from public.sources where key = 'wikipedia_pageviews'));`. It pauses the source and deletes every link and view it wrote, in one transaction.
 - Within 24 hours, as for every source.
 

@@ -1,10 +1,13 @@
 """Daily view counts: which days to ask for, and the rows to store. Pure functions, no network.
 
 - People only: the URL asks for agent=user, and any item that says another agent is dropped.
-- Daily, per article and language. A link's first run reaches back BACKFILL_DAYS for a baseline;
-  later runs ask only for the days after `checked_through`.
-- The API leaves out days with no views, and answers 404 when the whole window has none. Either way
-  the days are checked: `checked_through` moves on, and a day with no row means zero views.
+- Daily, per article and language. A link's first run reaches back BACKFILL_DAYS for a baseline.
+- The API loads a day's counts hours after the day ends, and it leaves out days with no views (a
+  404 when the whole window has none). So a missing day is NOT proof of zero. `checked_through` is
+  the newest day the API actually returned, never the end of the window we asked for, and every run
+  re-asks the last OVERLAP_DAYS days up to it. A day that loads late is picked up on a later run.
+  A 404 or an empty answer leaves `checked_through` where it was. A link whose article never
+  returns data is asked for at most BACKFILL_DAYS days each run: the window never grows past that.
 - Rows are keyed by (link, day): storing the same day again replaces the count, never adds a row.
 """
 
@@ -16,7 +19,8 @@ from datetime import UTC, date, datetime, timedelta
 from .wikiviews_client import ACCESS, AGENT, pageviews_url
 
 BACKFILL_DAYS = 30
-LAG_DAYS = 1  # yesterday (UTC) is the newest whole day the API serves
+LAG_DAYS = 1  # yesterday (UTC) is the newest day worth asking for; it may not be loaded yet
+OVERLAP_DAYS = 5  # days re-asked on every run, counted back from `checked_through` (inclusive)
 
 
 @dataclass(frozen=True)
@@ -39,12 +43,18 @@ def last_full_day(now: datetime | None = None) -> date:
 
 
 def window(checked_through: date | None, today_last: date) -> Window | None:
-    """The days to ask for, or None when this link is up to date."""
+    """The days to ask for: the last OVERLAP_DAYS up to `checked_through`, plus every day after it,
+    never more than BACKFILL_DAYS. None only if `checked_through` lies after `today_last`."""
     earliest = today_last - timedelta(days=BACKFILL_DAYS - 1)
-    start = earliest if checked_through is None else max(checked_through + timedelta(days=1), earliest)
+    start = earliest if checked_through is None else max(checked_through - timedelta(days=OVERLAP_DAYS - 1), earliest)
     if start > today_last:
         return None
     return Window(start, today_last)
+
+
+def newest_day(rows: list[ViewRow]) -> date | None:
+    """The day `checked_through` may move to: the newest day the API returned, or None."""
+    return max((r.day for r in rows), default=None)
 
 
 @dataclass(frozen=True)

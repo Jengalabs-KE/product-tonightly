@@ -84,7 +84,17 @@ beforeEach(() => {
 describe("/explore with the setting unset renders what it rendered before", () => {
   it("the list", async () => {
     await expect(await page({})).toMatchFileSnapshot(saved("list"));
-    expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
+    expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, goingOut: "true", near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
+  });
+
+  it("asks the server to leave everyday places out when no kind and no name is given, and filters nothing in the page", async () => {
+    const sent = () => api.calls.filter((c) => c.name === "searchPlaces").at(-1)?.query;
+    await page({});
+    expect(sent()).toMatchObject({ goingOut: "true" });
+    await page({ category: "food" });
+    expect(sent()).toMatchObject({ category: "food", goingOut: undefined });
+    await page({ q: "test" });
+    expect(sent()).toMatchObject({ q: "test", goingOut: undefined });
   });
 
   it("is drawn with no v2 root (.p2) anywhere", async () => {

@@ -152,6 +152,7 @@ export function createRanking(opts: RankingOptions) {
       radius_km: f.radiusKm,
       max_travel_min: f.maxTravelMin,
       open_now: f.openNow ?? understood.openNow,
+      going_out: f.goingOut || undefined,
       open_at: iso(f.openAt),
       open_for_min: f.openForMin,
       min_rating: f.minRating,

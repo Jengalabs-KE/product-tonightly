@@ -32,4 +32,26 @@ describe("search filters from the Explore chips", () => {
     await r.search(null, { city: "nairobi" });
     for (const b of bodies) expect(b.filters).not.toHaveProperty("vibes");
   });
+
+  it("sends going_out as its own filter and leaves the typed category alone", async () => {
+    const { bodies, r } = capture();
+    await r.search(null, { city: "nairobi", q: "nightlife", filters: { goingOut: true, openNow: true } });
+    const f = bodies[0]!.filters as Record<string, unknown>;
+    expect(f.going_out).toBe(true);
+    expect(f.categories).toEqual(["nightlife"]); // the word's own category narrows; no caller list replaces it
+  });
+
+  it("sends nothing new when goingOut is off or missing (the old request, unchanged)", async () => {
+    const { bodies, r } = capture();
+    await r.search(null, { city: "nairobi", filters: { goingOut: false } });
+    await r.search(null, { city: "nairobi" });
+    for (const b of bodies) expect(b.filters ?? {}).not.toHaveProperty("going_out");
+  });
+
+  it("goingOut alone is not a filter: empty words with no other filter do not fall back", async () => {
+    const { bodies, r } = capture();
+    await r.search(null, { city: "nairobi", q: "zzz nomatch", filters: { goingOut: true } });
+    // One call only: the fallback run (words dropped, filters kept) is for real filters.
+    expect(bodies).toHaveLength(1);
+  });
 });

@@ -8,12 +8,25 @@ and never shows anything from Google on our map.
 One Text Search call per place: the place's name, biased tightly to the place's own point. The ID is
 taken only when exactly one result comes back; none or several, and the place is left alone.
 
+Never a charge (task pdgpl, plan/19 row 2.1). Google bills Text Search at the dearest SKU among the
+fields asked for. Asked for `places.id` alone, a call falls under "Text Search Essentials (IDs Only)",
+which Google lists at no charge with no monthly cap (Places SKU details, checked 9 Dec 2026). Any other
+field moves the call to a paid SKU. So:
+- Every call is checked before it is sent: the fixed Text Search URL and the field mask exactly
+  `places.id`. Anything else is refused and nothing is sent (`check_free_request`).
+- A reply that carries any field beyond `id` means the mask was not honoured: the run stops and
+  nothing from that reply is kept.
+- A monthly cap (DEFAULT_MONTHLY_CAP) stops the run as a second guard, in case Google's prices change.
+
 Safety:
 - The key is read from GOOGLE_PLACES_API_KEY and never printed. No key: nothing is done.
-- Billing is Nilay's (decision D2): every call may cost money, so there is a per-run `--limit` and a
-  daily cap (DEFAULT_DAILY_CAP unless set), counted in a small file in the data folder.
+- The key and its billing account are Nilay's (decision D2). There is a per-run `--limit`, a daily cap
+  and the monthly cap, counted in a small file in the data folder.
 - A 429 (quota) or 403 (key or billing problem) stops the run at once.
-- A paused or opted-out `google` source does nothing.
+- Off by default: the `google` source row is paused (migration ps201_gpl). A paused or opted-out
+  `google` source makes no call. An opted-out source has every stored Google ID removed.
+- Takedown: a place under a takedown hold loses its Google ID at the start of every run, and
+  `forget` removes one place's ID or all of them.
 - A place tried with no single answer is not asked about again for RETRY_DAYS.
 """
 
@@ -35,9 +48,32 @@ FIELD_MASK = "places.id"  # the ID only: nothing else comes back, so nothing els
 BIAS_RADIUS_M = 100.0  # tight: the same venue, not one down the road
 DEFAULT_LIMIT = 50
 DEFAULT_DAILY_CAP = 200
+DEFAULT_MONTHLY_CAP = 5000  # IDs-only calls are free with no cap today; this stops us if that changes
 RETRY_DAYS = 90
 KEY_ENV = "GOOGLE_PLACES_API_KEY"
 NO_KEY = f"No Google key: {KEY_ENV} is not set. Billing and the key are Nilay's to set up. Nothing was done."
+
+
+
+class PaidCallRefused(Exception):
+    """A call that could be billed: refused before anything is sent."""
+
+
+def check_free_request(url: str, headers: dict) -> None:
+    """Only the IDs-only Text Search call may leave this module. Raises before any other call."""
+    if url != SEARCH_URL:
+        raise PaidCallRefused("refused: only the Text Search URL may be called")
+    if headers.get("X-Goog-FieldMask") != FIELD_MASK:
+        raise PaidCallRefused(f"refused: the field mask must be exactly {FIELD_MASK!r} (any other field is billed)")
+
+
+def extra_fields(payload: dict) -> list[str]:
+    """Fields in a reply beyond the place ID. Any at all means the call may have been billed."""
+    extra = {k for k in payload if k not in ("places", "nextPageToken")}
+    for p in payload.get("places") or []:
+        extra |= set(p) - {"id"} if isinstance(p, dict) else {"<not an object>"}
+    return sorted(extra)
+
 
 # (status, parsed JSON body). Tests pass a fake; the real one posts with urllib.
 Transport = Callable[[str, dict, dict], tuple[int, dict]]
@@ -60,6 +96,7 @@ class Report:
     several: int = 0  # more than one result: left alone
     failed: int = 0  # a call that failed for another reason
     stopped: str = ""  # why the run stopped early, if it did
+    alert: bool = False  # stopped for a reason a person must look at (key, billing, a reply with extra fields)
     ids: dict[str, str] = field(default_factory=dict)  # place id -> Google place ID
     answered: list[str] = field(default_factory=list)  # place ids Google gave an answer for (200)
 
@@ -93,32 +130,45 @@ def _clean(text: str, key: str) -> str:
     return text.replace(key, "[key]") if key else text
 
 
-def find_ids(targets: Iterable[Target], *, key: str, transport: Transport, limit: int, calls_left: int) -> Report:
-    """Ask once per target, up to `limit` calls and `calls_left` for the day. No database."""
+def find_ids(targets: Iterable[Target], *, key: str, transport: Transport, limit: int, calls_left: int,
+             cap_name: str = "daily cap", url: str = SEARCH_URL, field_mask: str = FIELD_MASK) -> Report:
+    """Ask once per target, up to `limit` calls and `calls_left` under the cap. No database.
+    `url` and `field_mask` exist only so tests can prove a billable call is refused."""
     report = Report()
     targets = list(targets)
     report.targets = len(targets)
-    headers = {"Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELD_MASK}
+    headers = {"Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": field_mask}
     for t in targets:
         if report.calls >= limit:
             report.stopped = f"reached the run limit of {limit} calls"
             break
         if report.calls >= calls_left:
-            report.stopped = "reached the daily cap"
+            report.stopped = f"reached the {cap_name}"
             break
         try:
-            status, payload = transport(SEARCH_URL, request_body(t), headers)
+            check_free_request(url, headers)
+        except PaidCallRefused as exc:
+            report.stopped, report.alert = str(exc), True
+            break
+        try:
+            status, payload = transport(url, request_body(t), headers)
         except Exception as exc:  # network trouble: stop, do not hammer
-            report.stopped = _clean(f"the call failed: {type(exc).__name__}", key)
+            report.stopped, report.alert = _clean(f"the call failed: {type(exc).__name__}", key), True
             break
         report.calls += 1
         if status in (429, 403):
             what = "quota reached (429)" if status == 429 else "refused (403): check the key and billing"
-            report.stopped = f"Google {what}; stopped"
+            report.stopped, report.alert = f"Google {what}; stopped", status == 403
             break
         if status != 200:
             report.failed += 1
             continue
+        extra = extra_fields(payload if isinstance(payload, dict) else {})
+        if extra:
+            report.stopped = (f"the reply carried more than the place ID ({', '.join(extra[:5])}), so the call may "
+                              "have been billed; stopped and kept nothing from it")
+            report.alert = True
+            break
         report.answered.append(t.place_id)
         places = [p for p in (payload.get("places") or []) if isinstance(p, dict) and p.get("id")]
         if len(places) == 1:
@@ -139,12 +189,18 @@ class Usage:
         self.path = Path(path)
         self.data = json.loads(self.path.read_text()) if self.path.exists() else {}
         self.data.setdefault("calls", {})
+        self.data.setdefault("months", {})
         self.data.setdefault("tried", {})
 
     def calls_on(self, day: date) -> int:
         return int(self.data["calls"].get(day.isoformat(), 0))
 
+    def calls_in_month(self, day: date) -> int:
+        return int(self.data["months"].get(day.strftime("%Y-%m"), 0))
+
     def add_calls(self, day: date, n: int) -> None:
+        month = day.strftime("%Y-%m")
+        self.data["months"] = {month: self.calls_in_month(day) + n}  # only this month's count is kept
         self.data["calls"] = {day.isoformat(): self.calls_on(day) + n}  # only today's count is kept
 
     def recently_tried(self, now: datetime) -> set[str]:
@@ -194,6 +250,38 @@ def source_off(conn) -> bool:
     return row is None or bool(row[0])
 
 
+def source_opted_out(conn) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT opted_out FROM public.sources WHERE key = 'google'")
+        row = cur.fetchone()
+    return bool(row and row[0])
+
+
+FORGET_ALL = "DELETE FROM public.place_external_ids WHERE system = 'google'"
+FORGET_ONE = "DELETE FROM public.place_external_ids WHERE system = 'google' AND place_id = %(place_id)s::uuid"
+PURGE_HELD = """
+DELETE FROM public.place_external_ids e
+WHERE e.system = 'google' AND private.admin_takedown_hold('places', e.place_id) IS NOT NULL
+"""
+
+
+def forget(conn, place_id: str | None = None) -> int:
+    """Takedown: remove one place's Google ID, or every Google ID. Returns how many were removed."""
+    with conn.cursor() as cur:
+        if place_id:
+            cur.execute(FORGET_ONE, {"place_id": place_id})
+        else:
+            cur.execute(FORGET_ALL)
+        return cur.rowcount
+
+
+def purge_held(conn) -> int:
+    """Places under a takedown hold keep no Google ID."""
+    with conn.cursor() as cur:
+        cur.execute(PURGE_HELD)
+        return cur.rowcount
+
+
 def targets(conn, limit: int, skip: Iterable[str] = ()) -> list[Target]:
     with conn.cursor() as cur:
         cur.execute(TARGETS_SQL, {"categories": list(CATEGORIES), "skip": list(skip), "limit": limit})
@@ -214,33 +302,54 @@ class RunResult:
     message: str
     report: Report | None = None
     stored: int = 0
+    removed: int = 0  # Google IDs removed (opted-out source, or places under a takedown hold)
+    alert: bool = False  # a person must look: the job exits non-zero
+
+
+OFF = ("The 'google' source is paused or missing (it is off by default; an admin turns it on). "
+       "Nothing was done.")
 
 
 def run(conn, *, key: str | None, transport: Transport = urllib_transport, usage: Usage,
-        limit: int = DEFAULT_LIMIT, daily_cap: int = DEFAULT_DAILY_CAP, now: datetime | None = None,
-        dry_run: bool = False) -> RunResult:
-    """Find and store Google IDs for up to `limit` places, within the day's cap."""
+        limit: int = DEFAULT_LIMIT, daily_cap: int = DEFAULT_DAILY_CAP, monthly_cap: int = DEFAULT_MONTHLY_CAP,
+        now: datetime | None = None, dry_run: bool = False) -> RunResult:
+    """Find and store Google IDs for up to `limit` places, within the day's and the month's caps."""
     if not key:
         return RunResult(NO_KEY)
     if source_off(conn):
-        return RunResult("The 'google' source is paused or opted out (or missing). Nothing was done.")
+        if source_opted_out(conn):
+            removed = 0 if dry_run else forget(conn)
+            return RunResult(f"The 'google' source is opted out: removed {removed} stored Google IDs. No calls made.",
+                             removed=removed)
+        return RunResult(OFF)
+    removed = 0 if dry_run else purge_held(conn)
     now = now or datetime.now(UTC)
-    calls_left = max(0, daily_cap - usage.calls_on(now.date()))
-    if calls_left == 0:
-        return RunResult(f"The daily cap of {daily_cap} calls is used up for {now.date()}. Nothing was done.")
+    day_left = max(0, daily_cap - usage.calls_on(now.date()))
+    month_left = max(0, monthly_cap - usage.calls_in_month(now.date()))
+    if month_left == 0:
+        return RunResult(f"The monthly cap of {monthly_cap} calls is used up for {now:%Y-%m}. Nothing was done.",
+                         removed=removed)
+    if day_left == 0:
+        return RunResult(f"The daily cap of {daily_cap} calls is used up for {now.date()}. Nothing was done.",
+                         removed=removed)
+    calls_left, cap_name = (month_left, "monthly cap") if month_left < day_left else (day_left, "daily cap")
     todo = targets(conn, min(limit, calls_left), usage.recently_tried(now))
     if dry_run:
         return RunResult(f"Dry run: {len(todo)} places would be asked about (no calls made).",
                          Report(targets=len(todo)))
-    report = find_ids(todo, key=key, transport=transport, limit=limit, calls_left=calls_left)
+    report = find_ids(todo, key=key, transport=transport, limit=limit, calls_left=calls_left, cap_name=cap_name)
+    if not report.stopped and calls_left < limit and report.calls >= calls_left:
+        report.stopped = f"reached the {cap_name}"  # the targets were cut to the cap, so say which cap
     stored = store_ids(conn, report.ids)
     usage.add_calls(now.date(), report.calls)
     usage.mark_tried([pid for pid in report.answered if pid not in report.ids], now)
     usage.save()
     message = f"Asked about {report.calls} places; kept {stored} Google IDs (the ID only)."
+    if removed:
+        message += f" Removed {removed} Google IDs of places under a takedown hold."
     if report.stopped:
         message += f" Stopped: {report.stopped}."
-    return RunResult(message, report, stored)
+    return RunResult(message, report, stored, removed, report.alert)
 
 
 def key_from_env() -> str | None:

@@ -178,26 +178,43 @@ def cmd_fsq(args: argparse.Namespace) -> int:
 
 
 def cmd_google_ids(args: argparse.Namespace) -> int:
+    """Exit codes: 0 done or nothing to do (no key, source off, cap used up), 2 no database,
+    3 stopped for a person to look at (403, a refused or possibly billed call, a network failure)."""
+    say = (lambda text: print(f"google-ids: {text}")) if args.scheduled else print
+    if args.place and not args.forget:
+        print("--place goes with --forget.", file=sys.stderr)
+        return 2
     key = google_ids.key_from_env()
-    if not key:
-        print(google_ids.NO_KEY)
+    if not key and not args.forget:
+        say(google_ids.NO_KEY)
         return 0
     db_url = args.db_url or os.environ.get("DATABASE_URL")
     if not db_url:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
+    if args.forget:  # takedown: needs no key and makes no call
+        with psycopg.connect(db_url) as conn:
+            removed = google_ids.forget(conn, args.place)
+            if args.dry_run:
+                conn.rollback()
+            else:
+                conn.commit()
+        what = f"place {args.place}" if args.place else "every place"
+        say(f"{'Would remove' if args.dry_run else 'Removed'} {removed} Google IDs ({what}).")
+        return 0
     usage = google_ids.Usage(DATA_DIR / "google-ids-usage.json")
+    limit = args.limit if args.limit is not None else (args.daily_cap if args.scheduled else google_ids.DEFAULT_LIMIT)
     with psycopg.connect(db_url) as conn:
-        result = google_ids.run(conn, key=key, usage=usage, limit=args.limit, daily_cap=args.daily_cap,
-                                dry_run=args.dry_run)
+        result = google_ids.run(conn, key=key, usage=usage, limit=limit, daily_cap=args.daily_cap,
+                                monthly_cap=args.monthly_cap, dry_run=args.dry_run)
         if args.dry_run:
             conn.rollback()
         else:
             conn.commit()
-    print(result.message)
-    if result.report is not None and not args.dry_run:
+    say(result.message)
+    if result.report is not None and not args.dry_run and not args.scheduled:
         print_counts("Google place IDs", result.report.counts())
-    return 0
+    return 3 if result.alert else 0
 
 
 def cmd_hours(args: argparse.Namespace) -> int:
@@ -282,8 +299,15 @@ def main(argv: list[str] | None = None) -> int:
     f.set_defaults(func=cmd_fsq)
 
     g = sub.add_parser("google-ids", help="Find the Google place ID (and nothing else) for going-out places")
-    g.add_argument("--limit", type=int, default=google_ids.DEFAULT_LIMIT, help="Most calls this run")
+    g.add_argument("--limit", type=int, help=f"Most calls this run (default {google_ids.DEFAULT_LIMIT}; "
+                                             "with --scheduled, the day's cap)")
     g.add_argument("--daily-cap", type=int, default=google_ids.DEFAULT_DAILY_CAP, help="Most calls per UTC day")
+    g.add_argument("--monthly-cap", type=int, default=google_ids.DEFAULT_MONTHLY_CAP,
+                   help="Most calls per UTC month (a guard in case Google's free IDs-only call changes)")
+    g.add_argument("--scheduled", action="store_true",
+                   help="The daily server job: one status line; no key or the source off is not a failure")
+    g.add_argument("--forget", action="store_true", help="Takedown: remove stored Google IDs (no key, no calls)")
+    g.add_argument("--place", help="With --forget: only this place's Google ID (place uuid)")
     g.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     g.add_argument("--dry-run", action="store_true", help="Count the places that would be asked about; no calls")
     g.set_defaults(func=cmd_google_ids)

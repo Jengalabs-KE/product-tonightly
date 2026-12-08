@@ -1,0 +1,222 @@
+# Plansy prototype v3
+
+8 Dec 2026. Plan 19, P3: one design session. A clickable phone prototype, light and dark, of Today, Explore, the plan page, sign-up and Takes, in a new Nairobi art direction. It is for the design and UX review rounds, then for Nilay by Friday night, 11 Dec.
+
+It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../prototype-v2/KIT.md`). Every change from v2 is named under "Choices made".
+
+**Private page for Nilay:** artifact page `FPqi2PTecBQspLU2EtfPMb` (the whole prototype in one page; open it, tap a screen, tap through). The full link is in the session's closing report; the vendor's domain is kept out of repo files (decision 146). Only Nilay can open it until he shares it.
+
+## How to open it
+
+- Open `design/prototype-v3/index.html` in any browser. It works offline: no web fonts, icon fonts, photos or maps load from the internet.
+- The board shows every screen in light and dark, grouped by row. Tap a screen to open it at phone size, then tap through it.
+- One screen: `index.html#plan-join--dark` (screen id, two dashes, theme). `index.html?screen=plan-join&theme=dark` also works.
+- Shots: `shots/<id>-light.png` and `shots/<id>-dark.png`, 390 by 844. Re-shoot with `python3 design/prototype-v3/shoot.py` (add ids to shoot only some).
+- Check: `python3 design/prototype-v3/check.py`. It fails if a screen lacks a light or dark shot, a link or a journey step points to an unknown screen, a screen has no way out, a journey cannot be tapped step by step, an art file is unused or over 40 KB, or a file contains the banned names.
+- One-file copy for sharing: `python3 design/prototype-v3/bundle.py <out.html>` (not committed).
+
+| File | What it holds |
+| --- | --- |
+| `build-tokens.py` → `tokens.css` | Every colour, size, radius and shadow, from `brand/v2/tokens.json`, plus the v3 kit roles (glass, hairline, fills, map colours, the art palette). |
+| `styles.css` | The kit: phone frame, glass tab bar, large titles, three buttons, chips, one-tag cards, the match score, inset grouped lists, sheets, map pins, swipe cards, the big time picker, slots. |
+| `kit.js` | Shared parts, the icon set (drawn here), and the made-up places, events and people. |
+| `screens-*.js` | One file per row: kit (3.7), today (3.1), explore (3.2), plan (3.3), account (3.6), takes (3.8). |
+| `app.js` | The board, the phone-size view, taps, and the journeys. |
+| `art/` | The Nairobi art set: 13 original SVG files. |
+
+## Screens
+
+85 screens, each in light and dark (170 shots). Row, id, what it shows, and the F and T points it answers.
+
+| Row | Screen id | What it shows | F and T |
+| --- | --- | --- | --- |
+| 3.7 | `kit` | Kit | F5 |
+| 3.7 | `art` | Art set | F6 |
+| 3.7 | `me` | Me | F5, F4 |
+| 3.7 | `me-theme` | Appearance | F5, T50 |
+| 3.1 | `today` | Today, 6pm Thursday | F7, T23, T24, T25 |
+| 3.1 | `today-2` | Today, scrolled | F7, T22 |
+| 3.1 | `today-3` | Today, further down | F7, T27 |
+| 3.1 | `today-4` | Today, the end | F7, F22 |
+| 3.1 | `today-new` | Today: New and rising | T22 |
+| 3.1 | `today-reliable` | Today: Reliable | T22 |
+| 3.1 | `today-late` | Today, 11pm: Right now | T24, T30 |
+| 3.1 | `today-weekend` | Today, Saturday 11am | T24 |
+| 3.1 | `today-guest` | Today without an account | F4, F7 |
+| 3.1 | `today-empty` | Today, thin data | F7, T22, T29 |
+| 3.1 | `today-loading` | Today, loading and a failed row | F7 |
+| 3.1 | `today-offline` | Today offline, low data | T50 |
+| 3.1 | `area-switch` | Area switcher | T25 |
+| 3.1 | `social-sources` | Where the numbers come from | F7, T22 |
+| 3.1 | `paste-link` | Paste a link | T27 |
+| 3.1 | `tilly-entry` | Ask Tilly (entry) | F9 entry only |
+| 3.2 | `explore` | Explore | F10, T23, T26 |
+| 3.2 | `explore-filtered` | Explore, filtered | T26 |
+| 3.2 | `explore-map` | Map | F10 |
+| 3.2 | `explore-map-pin` | Map, pin tapped | F10, T23, T44 |
+| 3.2 | `explore-offline` | Map offline | T50 |
+| 3.2 | `search` | Search as you type | F10, F2, T26 |
+| 3.2 | `search-empty` | Search, nothing found | F2 |
+| 3.2 | `place-guest` | Place page, no account | F4, F10 |
+| 3.2 | `place` | Place page | F10, T23, T25, T26, T31, T44 |
+| 3.2 | `place-2` | Place page, scrolled | T26, T28, T31, F22 |
+| 3.2 | `place-3` | Place page, facts | T25 |
+| 3.2 | `why-this` | Why this | T23 |
+| 3.2 | `place-alert` | Tell me if a table frees up | T28 |
+| 3.2 | `add-to-plan` | Add to plan | F10, F12 |
+| 3.2 | `book-tilly` | Book with Tilly (entry) | F9 entry only |
+| 3.2 | `event` | Event page | F10, T25, T44 |
+| 3.3 | `plans` | Plans | F12, F16 |
+| 3.3 | `plans-empty` | Plans, empty | F12 |
+| 3.3 | `groups` | Groups | F16 |
+| 3.3 | `new-plan` | New plan: Simply decide | F12, F13 |
+| 3.3 | `new-plan-vote` | New plan: Join and pitch | F12, F13, F20, T36, T37 |
+| 3.3 | `time-picker` | Big time picker | F12 |
+| 3.3 | `add-people` | Add people | F16, T36 |
+| 3.3 | `contacts-consent` | Contacts consent | F16, Kenya DPA |
+| 3.3 | `simply-decide` | Simply decide: strong options | F13, T23, T38 |
+| 3.3 | `simply-sent` | Simply decide: one said no | F13, T34, T35 |
+| 3.3 | `second-best` | Second best | F13 |
+| 3.3 | `why-won` | Why these (entry to 3.4) | F21 entry only |
+| 3.3 | `plan-join` | Plan: Join and pitch | F20, F13, T34, T37 |
+| 3.3 | `join` | Invite: join and answer | F20, T35, T38 |
+| 3.3 | `join-cant` | Can’t go: Not tonight | F12, T35 |
+| 3.3 | `pitch-search` | Pitch a spot | F12, F13, T23 |
+| 3.3 | `vote-swipe` | Vote: swipe | F18, T23 |
+| 3.3 | `match` | A match forms | F18 |
+| 3.3 | `vote-list` | Vote: list | F18, F20 |
+| 3.3 | `vote-ended` | Time up with a tie | F20, F21 entry |
+| 3.3 | `decided` | It’s on | F13, F20, F9 entry |
+| 3.3 | `still-coming` | On the night: still coming? | T35 |
+| 3.3 | `resize` | Resize the booking? | T35 |
+| 3.3 | `waitlist` | Most people and the line | T36 |
+| 3.3 | `plan-solo` | Group of 1 | F12, F13 |
+| 3.3 | `plan-12` | Group of 12 | F13, F18, F20, T34 |
+| 3.3 | `vote-offline` | Vote while offline | F18 |
+| 3.3 | `guest-join` | Guest: open the link | F20, F4 |
+| 3.3 | `guest-pitch` | Guest: pitch a spot | F13, F20 |
+| 3.3 | `guest-vote` | Guest: vote | F18, F20 |
+| 3.3 | `guest-done` | Guest: done | F4, F20 |
+| 3.6 | `welcome` | Welcome | F4, F6 |
+| 3.6 | `signup-phone` | Create account: number | F4, T49 |
+| 3.6 | `signup-code` | Code | F4, decision 44 |
+| 3.6 | `code-error` | Code: wrong, expired, too many | F4 |
+| 3.6 | `signup-name` | Your name | F4 |
+| 3.6 | `signin` | Sign in | F4 |
+| 3.6 | `taste` | Taste pick | T7 |
+| 3.6 | `taste-needs` | Three quick taps | T38 |
+| 3.6 | `move-done` | Moved to your account | F4 |
+| 3.6 | `account-ask` | Asked for an account | F4 |
+| 3.6 | `no-account-me` | Me without an account | F4, F5 |
+| 3.8 | `activity` | Activity | F22, T34 |
+| 3.8 | `takes` | Takes | F22, T26, T31 |
+| 3.8 | `take-new` | Leave a Take | F22, T26, T31 |
+| 3.8 | `take-dish` | Tag a dish | T31 |
+| 3.8 | `take-posted` | Take posted | F22, T31 |
+| 3.8 | `takes-empty` | Takes, empty | F22 |
+| 3.8 | `profile-takes` | Your Takes | F22 |
+
+### Nilay's points, mapped
+
+| Point | Answered on |
+| --- | --- |
+| F4 sign-up, sign-in, no account | `welcome`, `signup-phone` to `move-done`, `signin`, `code-error`, `today-guest`, `place-guest`, `account-ask`, `no-account-me`, guest screens |
+| F5 light and dark, Apple-like | every screen in both themes; `me-theme` (System, Light, Dark; follows the phone); `kit` |
+| F6 Nairobi art | `art`, and the art on every card, hero, collection and empty state |
+| F7 immersive Today | `today` to `today-4`, `today-new`, `today-reliable`, `today-late`, `today-weekend`, `social-sources` |
+| F10 Explore | `explore`, `explore-filtered`, `explore-map`, `explore-map-pin`, `search`, `place`, `event`, `add-to-plan`, `book-tilly` |
+| F12 make a plan | `new-plan` (slots by kind of night, day chips), `time-picker`, `add-people`, `join-cant` (Not tonight), `pitch-search`, `add-to-plan`; no dropdowns, all rows use a chevron |
+| F13 pitch limit, Simply decide | `new-plan-vote` (1 to 3 each), `plan-12` (1 each), `simply-decide`, `simply-sent`, `second-best` |
+| F16 groups | `groups`, `add-people`, `contacts-consent`, `plans` |
+| F18 list or swipe | `vote-list`, `vote-swipe`, `match` |
+| F20 Join and pitch | `new-plan-vote`, `plan-join`, `join`, `vote-list`, `vote-ended`, `guest-join` to `guest-done` |
+| F22 the same ideas in Takes | `activity`, `takes`, `take-new`, `take-dish`, `take-posted`, `profile-takes` |
+
+## The journeys, with their taps
+
+`check.py` proves each one: every step has a tap to the next.
+
+1. **First open, no account:** `welcome` → "Look around first, no account" → `today-guest` → a card → `place-guest` → "Add to plan" → `account-ask` → "Keep the plan on this phone" → `no-account-me` → "Want to go" → `today-guest`.
+2. **Sign-up:** `welcome` → "Create account" → `signup-phone` → "Send code" → `signup-code` (sixth digit) → `signup-name` → "Next" → `taste` → "Next" → `taste-needs` → "Done" → `move-done` (lists what moved) → "Go to Today" → `today`. 8 taps plus typing.
+3. **Explore to Add to plan:** `explore` → map card → `explore-map` → a pin → `explore-map-pin` → the card → `place` → "Add to plan" → `add-to-plan` → "Friday choma night" → `plan-join`. 5 taps.
+4. **Simply decide, a no, the second best:** `plans` → "+" → `new-plan` → "Who" → `add-people` → "Done" → "Show me strong options" → `simply-decide` → "Send Moto Choma Garden" → `simply-sent` (Baraka says no) → "See the second best" → `second-best` → "Offer Mlima Rooftop" → `decided`. 7 taps for the organiser.
+5. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join` → "Preview the vote" → `vote-list`.
+6. **Full vote, a friend:** `activity` → the invite → `join` (Going; three quick taps) → "Join and pitch a spot" → `pitch-search` → "Pitch" → `plan-join` → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` → "Square up later" → `still-coming`.
+7. **Guest join:** `guest-join` (no app, no account) → "Join and pitch" → `guest-pitch` → "Pitch Stage Nine Bar" → `guest-vote` → "Send my votes" → `guest-done`. 3 taps.
+8. **Leave a Take:** `activity` → "How was Moto Choma Garden?" → `take-new` → "Tag a dish" → `take-dish` → "Done" → "Post Take" → `take-posted` → "All 23" → `takes`. 5 taps.
+
+Groups of 1, 3 and 12: `plan-solo` (just the organiser; Simply decide works alone), the Simply decide and Join and pitch journeys with 6 (3 places in play), and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line).
+
+## The art set
+
+Original flat SVG, drawn for this prototype: no copied artwork, no brands, no faces. Each file is under 4 KB.
+
+| File | Used on |
+| --- | --- |
+| `rooftop.svg` | `welcome`, `place`, Mlima Rooftop cards and pins, `account-ask` |
+| `nyama-choma.svg` | Your plan on `today`, `plans`, `join`, `vote-swipe`, `decided`, `guest-join`, `take-new` |
+| `live-music.svg` | `event`, Sauti Lounge cards, `takes` |
+| `matatu-art.svg` | Stage Nine Bar cards, the night market event (lettering and stripes as pattern, made-up words) |
+| `brunch.svg` | `today-weekend`, `plans`, `taste` |
+| `garden.svg` | `paste-link`, Leaf Garden cards, `taste`, `plan-12` |
+| `dj-night.svg` | `today-late`, Kona Late cards, `taste` |
+| `cover-jacaranda.svg`, `cover-late-night.svg` | Collection covers on `today-4` |
+| `empty-plans.svg`, `empty-search.svg`, `empty-takes.svg`, `offline.svg` | `plans-empty`, `search-empty`, `takes-empty`, `today-offline` and `explore-offline` |
+
+## Choices made (changes from v2, named)
+
+1. **Art stands in for photos, labelled.** v2 used hotlinked stand-in photos. v3 uses the Nairobi art set on every card and hero, labelled "Stand-in art" where it stands in for a venue photo. Real venue photos replace it when the free photo work (P2 2.4) lands. This widens Brand v2's "illustration is an accent only" (open question 1).
+2. **Art palette.** Flat shapes, the logo's circle and stem, Brand v2 colours plus lamp amber (`#FFB547`, already in the tokens as warning 300) used only inside art for light: bulbs, coals, sun. Never in the interface.
+3. **Offline and light.** No web fonts, icon fonts or remote photos. The phone's own font (Inter stands in on machines without SF), icons drawn in `kit.js`, art files of 2 to 4 KB. This serves T50.
+4. **People are initials on grey.** No portraits at all (v2 had stand-in portraits), so no identifiable people.
+5. **The match score is a kit part.** A small white pill (`.match`) on every card's photo, plus a one-line reason under the title (T23). It is not counted as the card's one tag.
+6. **Simple mode becomes Simply decide.** Decision #36's one-tap Simple mode is kept in spirit, but the organiser now picks from three strong options and the second best comes up after a no (F13). The full vote is now Join and pitch, then vote (F20), chosen on the first screen, not hidden under More options.
+7. **Time slots on the main path.** Kinds of night with their hours (Brunch, After work, Dinner, Late night, Day out, Party) are the first choice on `new-plan` (F12). `docs/product/04` had them under More options.
+8. **Explore is list-first with a map card on top.** The full map is one tap away and is a main way in (F10). Approved v2 Explore was map first (UI Explore plan Q10).
+9. **Place page's main button is "Add to plan".** "Book with Tilly" sits beside it, tinted, as the entry point to row 3.5.
+10. **Talked-about numbers sit under the title, neutral**, with "Example numbers" on the row (UI Explore plan Q12 safe default).
+11. **Takes live in Me and Activity**, as in v2, and appear on Today (Friends lately) and the place page.
+12. **Tabs stay Today, Explore, Plans, Activity, Me** (DECISIONS #41), though the P3 inputs file lists Brand v2's older set.
+13. **The map is drawn.** The prototype draws its own map from theme colours. The app would use free OpenFreeMap tiles styled the same way.
+
+## Research pass (about 15 minutes)
+
+Patterns were taken from products I know; no pages were fetched in this session.
+
+| Source | What it gave |
+| --- | --- |
+| Respia 2020 (`knowledge/respia-2020/A-product-record.md`) | Suggestion limit per person; "Works for me", "Suggest a different time", "I can't make it", with Can't always available; time as a range the organiser confirms; a web link for voters without the app; Right Now mode; review tags (time of day, vibe, service); a decided screen with no vote buttons. The record has yes and no voting, **not a swipe flow**, so the swipe follows v2's Huddle card. |
+| Netflix (netflix.com) | Rows that each answer one question, ordered by time; ranked rows. |
+| Apple Maps (apple.com/maps), Airbnb (airbnb.com) | A tapped pin grows and a place card rises; map and list one tap apart. |
+| Google Maps (maps.google.com) | Popular dishes from reviews, which became Popular here (T31). |
+| Tinder (tinder.com) | Swipe cards, the match moment. |
+| Partiful (partiful.com), Luma (lu.ma) | Going, Maybe, Can't go; the host's pinned note; a capped list with a waiting line. |
+| Doodle (doodle.com) | Time options chosen before the vote. |
+| Beli (beliapp.com), Letterboxd (letterboxd.com) | Want to go and Visited as lists; short reviews with tags and quick reactions. |
+
+## Open questions for Nilay (each with a safe default)
+
+| # | Question | Safe default until you answer |
+| --- | --- | --- |
+| 1 | Widen Brand v2's art rule: Nairobi art for collections and as labelled photo stand-ins, with lamp amber inside art only? (P3 inputs gap 7) | Yes, as drawn; real photos replace art when they exist. |
+| 2 | Social numbers: rounded down ("120+") or exact? (gap 4) | Rounded down; a row shows only when it has items. |
+| 3 | Which way to decide is the default on a new plan? | Simply decide; Join and pitch is one tap. |
+| 4 | Pitches each by group size. | As built: 3 up to 4 people, 2 for 5 to 8, 1 for 9 or more. |
+| 5 | Explore: list first with a map card (as drawn), or map first (as approved in v2)? | List first with the map card; the map stays one tap away. |
+| 6 | Do people see who voted for what before the vote closes? (T39, row 3.4) | Counts only, no names, until row 3.4 decides. |
+| 7 | Can a guest save places without an account? | Yes, on the phone, moved at sign-up. |
+| 8 | Weekly streaks (gap 8). | Not drawn; none. |
+| 9 | Instagram and TikTok numbers. | Shown as "No data yet" or "Not connected yet", never as a number, until the free route runs. |
+
+## Known limits
+
+- **Not drawn here (other sessions):** decision rules and their simulation (3.4) and Tilly as booking assistant with the booking status screen (3.5). Their entry points are drawn: `why-won`, `vote-ended`, `decided`, `tilly-entry`, `book-tilly`.
+- **P0's own review (0.5) is not in the repo** or the inputs file, so Takes were designed from F22, T26 and T31, and no review finding is drawn.
+- **The P3 inputs file** (`plan/20-p3-design-inputs.md`) is on `oracle/pdin3`, not yet on `main`; it was read from there.
+- **Not designed (next sprint, by the brief):** collections progress, follows (only the alert of T28 is drawn), menu tab, group chat, occasion columns. T39 vote hiding, T40 bill split and T33 WhatsApp card are not drawn ("Square up later" is a row only).
+- **Phone only.** No web or Android screens; the guest screens show the phone's browser.
+- **Taps are shallow.** Chips, segments and switches show one state; some taps open the nearest screen, not a new state. Text fields do not type.
+- **Some back buttons go to a fixed screen**, not to wherever you came from (for example the guest place page goes back to Explore).
+- **The logo on `welcome` is a stand-in "p" tile**, not the files in `brand/v2/logo/`, so the prototype stays self-contained.
+- **Shots are taken with Inter** (the machine has no SF). On a Mac the phone's own font shows.
+- All people, venues, events, prices, numbers and counts are made up. Social numbers are examples.

@@ -15,6 +15,7 @@ Self-check against the brief:
   - Light and dark: each area section says "light and dark" for what was walked; admin and the phone Take composer say why they were not walked.
   - The six Feedback cells start with "Team review": confirmed by the re-read.
   - New tracker rows marked "Team review", no existing row or verdict changed: confirmed by the re-read (only my rows and the six cells changed since rev 35).
+  - Findings are numbered, with severity, screen, what a user sees, what to change and related F/T: checked in the report tables. Walked on screen and read in code are kept apart: only partly met in round 1 (code-only claims were not tagged); fixed in ps05-fix1 with "(read in code)" tags.
   - Hand-over says finished and is committed: this commit.
 Known limits:
   - Admin was not reviewed on screen: it is not part of staging, it needs a staff work-email sign-in, and no claim could be sent to check there.

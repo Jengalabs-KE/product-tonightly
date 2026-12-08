@@ -138,19 +138,18 @@ begin
   end if;
   written := coalesce(k.category_written, false);
 
-  -- A new decision starts from the source's category: take back a category value we wrote before.
-  -- A person's decision replaces every staff category value (theirs is the newest word). The job
-  -- removes only its own: those are stored below 1, a person's (here or on the Places screen) at 1.
-  if p_method = 'person' then
+  -- A new decision starts from the source's category: take back the category value this table's
+  -- functions wrote before. The job removes only the job's (stored below 1; a person's, here or on
+  -- the Places screen, is stored at 1). A person's decision takes back the earlier kind ruling too.
+  -- A category set on the Places screen with no kind ruling is never removed here.
+  if written then
     delete from public.place_field_values
-     where place_id = p_place and source_id = staff_src and field = 'category';
-  elsif written then
-    delete from public.place_field_values
-     where place_id = p_place and source_id = staff_src and field = 'category' and coalesce(confidence, 0) < 1;
-  end if;
-  if found and (p_method = 'person' or written) then
-    perform private.recompute_place_fields(p_place, '{}', false);
-    select category into pl.category from public.places where id = p_place;
+     where place_id = p_place and source_id = staff_src and field = 'category'
+       and (p_method = 'person' or coalesce(confidence, 0) < 1);
+    if found then
+      perform private.recompute_place_fields(p_place, '{}', false);
+      select category into pl.category from public.places where id = p_place;
+    end if;
   end if;
   written := false;
 

@@ -655,3 +655,20 @@ if __name__ == "__main__":  # pragma: no cover
     add_commands(p.add_subparsers(dest="cmd", required=True))
     a = p.parse_args()
     sys.exit(a.func(a))
+
+
+# ------------------------------------------------------------------ registry guard
+
+
+from .adapters.base import BaseAdapter  # noqa: E402
+
+
+class SearchTrendsAdapter(BaseAdapter):
+    """In the adapter registry only so no lookup of a configured adapter fails. The nightly run never selects
+    this source (config.select, schedule.NOT_CRAWLED); if anything did call it, it reads nothing and gives no
+    events. The counts come from `discovery search-trends` alone."""
+
+    name = ADAPTER
+
+    def fetch(self) -> list:
+        return []

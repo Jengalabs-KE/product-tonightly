@@ -387,7 +387,7 @@ def test_deploy_script_prints_an_hourly_cron_line_and_installs_nothing():
     out = subprocess.run(["bash", str(script), "--print"], capture_output=True, text=True, check=True).stdout
     line = [x for x in out.splitlines() if x and not x.startswith("#")]
     assert len(line) == 1 and line[0].split()[1] == "*" and line[0].split()[0].isdigit()
-    assert "search-trends --city nairobi" in line[0]
+    assert line[0].endswith("deploy/search-trends.sh run nairobi")
     bad = subprocess.run(["bash", str(script)], capture_output=True, text=True)
     assert bad.returncode != 0  # without --print it refuses: cron is installed by a person, not this script
 

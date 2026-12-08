@@ -28,6 +28,7 @@ import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
 import { ReviewsTab } from "./ReviewsTab";
+import { PlaceVibes } from "./Vibes";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
 import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
@@ -224,6 +225,8 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <Text variant="footnote" color="text-muted">{credits.length ? `Sources: ${credits.join("; ")}` : "Source not recorded"}</Text>
 
           <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
+
+          <PlaceVibes vibes={place.vibes} />
 
           {summary ? (
             <View style={{ gap: space[2] }} testID="allergy-notice">

@@ -17,6 +17,7 @@ import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeRatings, placeTakes } from "../../../_lib/takes";
 import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
+import { PlaceVibes } from "../../../_lib/Vibes";
 
 export const revalidate = 600;
 
@@ -174,6 +175,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
             <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
           </div>
+
+          <PlaceVibes vibes={place.vibes} />
 
           <section aria-labelledby="ratings-h">
             <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>

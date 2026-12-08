@@ -477,6 +477,21 @@ describe("Place page", () => {
     expect(screen.queryByText(/^Open now/)).toBeNull();
   });
 
+  it("shows the vibe tags its live Takes carry (pt26), and nothing when there are none", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const box = await screen.findByTestId("place-vibes");
+    expect(within(box).getByText("Chill")).toBeTruthy();
+    expect(within(box).getByText("Date night")).toBeTruthy();
+    cleanup();
+    params.value = { placeId: s.api.places[1]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[1]!.name);
+    expect(screen.queryByTestId("place-vibes")).toBeNull();
+  });
+
   it("a place that is gone says so", async () => {
     const s = await setup();
     restore = s.restore;

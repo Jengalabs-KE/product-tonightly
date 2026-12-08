@@ -54,8 +54,8 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
 1. **Pull.** One Overpass API query for every named going-out venue in the area (`amenity`,
    `leisure` and `tourism` values in `tonightly_ingest/osm.py`, plus closed ones tagged
    `disused:` or `was:`). One request, a clear User-Agent, cached as `data/osm-<area>.json`;
-   reruns read the cache unless you pass `--refresh`. The same reader takes any Overpass JSON file,
-   for example one cut from a Geofabrik extract.
+   reruns read the cache unless you pass `--refresh`. `--input` takes any Overpass JSON file or a
+   Geofabrik `.osm.pbf` (below).
 2. **Shape.** Same place shape as Overture: name, point (a way's centre), category and
    subcategory (Overture names where one fits), address, phone, website, Instagram, opening hours
    (common forms only; anything else stays as raw text), status (`closed_permanently` for
@@ -86,6 +86,80 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
 
 The run prints `loaded`, `matched`, `new`, `unsure`, plus `refreshed` and `waiting` on reruns.
 
+### From the Geofabrik Kenya file
+
+The weekly refresh reads Geofabrik's Kenya extract, not the public Overpass server. No account is
+needed (https://download.geofabrik.de/africa/kenya.html, about 336 MB).
+
+```bash
+python -m tonightly_ingest.cli osm --input data/kenya-latest.osm.pbf     # any .osm.pbf
+python -m tonightly_ingest.cli refresh --area nairobi --source osm       # downloads, then loads
+```
+
+- The file is read with DuckDB's spatial extension (`ST_ReadOSM`). The first run downloads the
+  extension once from DuckDB's extension server; no new Python package is needed.
+- Only named elements with one of our tags (or a closed form of one) are read. A way or relation
+  gets the centre of its nodes' bounding box, as Overpass does, so the same venues give the same
+  places as the Overpass JSON. The version is the extract's timestamp from the file header.
+- The refresh downloads `kenya-latest.osm.pbf` into the data folder and replaces the old copy (one
+  copy only). It asks Geofabrik first whether the file changed, and refuses the download if it would
+  take the disk past 80% full (the old copy is removed first if that makes room).
+
+## Foursquare open places: third source
+
+Foursquare's open places (FSQ OS Places) add names, addresses, phones, websites, social handles,
+categories and created, refreshed and closed dates. No hours, ratings or popularity.
+
+```bash
+python -m tonightly_ingest.cli fsq --area nairobi --input data/fsq/              # a Parquet file, a folder, or ndjson
+python -m tonightly_ingest.cli fsq --area nairobi --input data/fsq/ --dry-run    # match against the Overture extract
+INGEST_FSQ_PATH=data/fsq/ python -m tonightly_ingest.cli refresh --area nairobi --source fsq
+```
+
+- It reads a local file only, inside the area's box. Email addresses are never read or stored.
+- It matches against every place we hold that no Foursquare record has joined yet, the same way as
+  OSM. Only going-out venues may become new places. Everyday rows (shops, offices, clinics) may
+  join a place already held, but never add one.
+- A row with a closed date never adds a place. If it is the record of a place we hold, a person is
+  asked to confirm the closure (a `closure` item in the review queue). Nothing closes on its own.
+- A removed or held place is never revived, and a paused or opted-out `fsq` source loads nothing.
+- The refresh runs it weekly, after OSM, and loads only when the file has changed, with the same 5%
+  drift stop and "may have closed" marks as the other sources.
+- With no file (no `--input`, no `INGEST_FSQ_PATH`), it says it is waiting on Nilay's account and
+  exits without error, so the scheduled run does not fail.
+
+## Google place IDs: the ID only
+
+```bash
+python -m tonightly_ingest.cli google-ids --limit 50              # needs GOOGLE_PLACES_API_KEY
+python -m tonightly_ingest.cli google-ids --dry-run               # count the places it would ask about
+```
+
+For live going-out places with no Google ID, one Text Search call each, asking for `places.id`
+only, biased to within 100 m of the place. The ID is kept (in `place_external_ids`, system
+`google`) only when exactly one result comes back. Nothing else from Google is kept or shown on our
+map. With no key it does nothing and says so. `--limit` caps a run (default 50) and `--daily-cap`
+caps a day (default 200, counted in `data/google-ids-usage.json`). A 429 or 403 stops the run. A
+paused `google` source does nothing. The key is never printed. A place with no single answer is not
+asked about again for 90 days.
+
+## Credits
+
+Every stored row keeps its licence and credit in `place_sources`:
+
+- Overture Maps Foundation (CDLA-Permissive-2.0; Apache-2.0 rows from Foursquare inside it).
+- "© OpenStreetMap contributors" (ODbL 1.0).
+- "Foursquare Open Source Places © Foursquare Labs, Inc. (Apache License 2.0)".
+- Google: no credit is needed, because only the place ID is kept and nothing from Google is shown.
+
+## Only Nilay can do these
+
+1. **Foursquare token.** The FSQ OS Places download needs a Foursquare or Hugging Face account and
+   token (his decision D4). Once the file is in the data folder, set `INGEST_FSQ_PATH` to it.
+2. **Google billing and key.** The "IDs Only" Text Search calls have no free cap, so they need a
+   Google Cloud billing account and a Places API key (his decision D2). Set it as
+   `GOOGLE_PLACES_API_KEY` on the server only, never in git.
+
 ## Categories
 
 Our 10 categories follow the taxonomy in
@@ -112,4 +186,5 @@ Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture
 - ODbL share-alike: a public export of a database mixing OSM and Overture needs the lawyer check
   named in the data plan before launch.
 - Places that drop out of a new Overture release are not yet marked; `last_seen` shows it.
-- Google place IDs: added later by live match, only the ID is stored.
+- A place Foursquare or OSM added alone is not a match target for a later record from the same
+  source; two such records of one venue stay two places until a re-match job exists.

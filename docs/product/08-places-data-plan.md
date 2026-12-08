@@ -106,6 +106,25 @@ One `place` record with many `sources`. Our own ID is permanent; others are cros
 
 Every page shows "last checked" (C10). Fields older than their target (hours 30 days, menu 90 days, status 60 days) show "may be out of date".
 
+## Photos
+
+Most places have no photo yet. A place shows a photo only when we have the right to show it. Otherwise the "No photo yet" art stays. We never use a stock picture (plan/17 T2 and T32, plan/18).
+
+Where a photo may come from, in the order the page shows them (at most six):
+
+1. **The claimed venue.** An owner or manager of a place with a verified claim uploads it and ticks "This is our photo, we may share it, and anyone who can be recognised in it agreed." Credit: the venue's name.
+2. **The venue's own website**, only with the venue's written yes, recorded with the date and the page it came from. Credit: "<venue> website". No downloader exists yet; nothing is copied or hot-linked until one is built and the venue has said yes.
+3. **Takes**, only when the author ticked "I may share these photos, and the people who can be recognised in them agreed." Off by default. Only public, live Takes from the last 90 days. Credit: "From a Take", never the author's name, handle or account.
+
+The rules:
+
+- **Consent.** No photo shows without a recorded consent: the venue's tick, the venue's written yes, or the author's tick.
+- **No identifiable people without consent.** Whoever gives consent confirms that the people who can be recognised agreed.
+- **Credit.** Every photo carries its credit line on the page.
+- **Removal within 24 hours.** The venue can remove its photos at any time. A Take's author can untick or delete the Take; the photo leaves the place page at once. A takedown request is honoured within 24 hours; the file is deleted and the removal is recorded.
+- **No Google photos.** No photo from Google is stored or shown, from any source.
+- **Paid placement never changes which Takes, reviews or photos show, or their order.**
+
 ## De-duplication
 
 1. Candidate pairs: within 100 m (300 m for large venues like malls), or same phone, website, Instagram handle or Google place ID.

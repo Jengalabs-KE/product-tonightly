@@ -17,6 +17,7 @@ import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeRatings, placeTakes } from "../../../_lib/takes";
 import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
+import { placePhotoHref } from "../../_lib/photo";
 
 export const revalidate = 600;
 
@@ -73,6 +74,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
     placeRatings(place.id),
   ]);
   const art = artFor(place.category, place.subcategory);
+  const hero = (place.photos ?? []).find((p) => /^https?:\/\//.test(p.url)) ?? null;
   const v = artVariant(place.id);
   const price = priceLine(place);
   const target = { kind: "place" as const, placeId: place.id };
@@ -142,14 +144,22 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         </div>
       </div>
 
-      <div className="c-gallery" aria-hidden>
-        <Illustration kind={art} variant={v} />
+      {/* ps204: the first free photo (venue, venue website, Take), credited; art fills the rest. */}
+      <div className="c-gallery" aria-hidden={hero ? undefined : true}>
+        {hero ? (
+          // A plain img from this site's own photo route (the content policy allows our images only), sized by the grid.
+          <img src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
+        ) : (
+          <Illustration kind={art} variant={v} />
+        )}
         <Illustration kind={art} variant={(v + 1) % 3} />
         <Illustration kind={art} variant={(v + 2) % 3} />
         <Illustration kind={artFor(place.category === "food" ? "drinks" : "food")} variant={v} />
         <Illustration kind="music" variant={(v + 1) % 3} />
       </div>
-      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>Illustrations stand in until the venue adds photos.</Text>
+      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>
+        {hero ? `Photo: ${hero.credit}. Illustrations fill the rest.` : "Illustrations stand in until the venue adds photos."}
+      </Text>
 
       <div className="c-two">
         <div className="c-stack-lg">

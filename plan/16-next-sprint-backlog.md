@@ -4,6 +4,22 @@ Written 7 Dec 2026, when Plansy was put on staging for Nilay's review (`plan/15`
 
 Order: A first (finish what is nearly done), then B (Nilay's answers unblock it), then C. Nothing paid until Nilay says so (decision #40).
 
+## Nilay's review feedback, 8 Dec (do first, in this order)
+
+From the review checklist (Claude Doc, tracker table "Feedback tracker"): https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ. Update the doc's Status column as each row moves.
+
+| # | Feedback | What we will do |
+| --- | --- | --- |
+| F1 | Not "tonightly" anywhere; the app is Plansy | R3 below, then redeploy staging |
+| F2 | Explore shows offices and everyday places | R4 below; going-out places only on Explore and Today |
+| F3 | None of the collections work | Find why each collection fails (`apps/admin/src/collections`, `apps/api/src/modules/places/discovery.ts`, Explore `ItemCard`), fix, check each on staging |
+| F4 | Sign-up as well as sign-in; usable without an account | Sign-up and sign-in pages (dummy code check, decision 44). Guest mode keeps plans and saves on the phone and moves them to the account on sign-up |
+| F5 | Light and dark mode; cleaner, Apple-like design | Light theme beside dark, following the phone, switch in Me. Clean-up pass on spacing, type and cards in both kits |
+| F6 | Illustrations poor, not Nairobi or Plansy | R7 below, in a Plansy style drawn from Nairobi apps; collections art too |
+| F7 | Today too simple: must be immersive, interactive, addictive | Opus design and architecture session with research first, then a Netflix-style Today of rows: trending near you, social trending with numbers, what's on nearby, visited, want to go, our picks |
+| F8 | Accurate places, reviews, events, social trends ("we cannot move forward without this data") | **Needs Nilay:** go on a paid data vendor and a monthly budget (decision 40 says nothing paid). Then switch on B27 vendor import, the event readers (decision 3 on the checklist) and social trending through the vendor. No own scraper that gets round logins or bot blocks (repo rule 1) |
+| F9 | Tilly answers badly, does not recommend, cannot book | Rebuild Tilly as the full assistant on F8's data; booking rules get a Fable review (repo rule 4) |
+
 ## Found in the 7 Dec staging check (do first)
 
 | # | Item | Note |

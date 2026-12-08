@@ -4,23 +4,8 @@
  * here: turning it on records a consent, and that is asked with its words in Settings, so this sheet links there.
  * `pex40` / `pui30` own the shared Why sheet; this one is replaced when they land.
  */
-<<<<<<< HEAD
-import {
-  Button,
-  GroupedList,
-  Icon,
-  Sheet,
-  Text,
-  safeHref,
-  shownReasons,
-  sourceText,
-  tokens,
-  useTheme,
-} from "@tonightly/ui-native/v2";
-=======
 import { Button, GroupedList, Icon, Sheet, Text, shownReasons, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { sourceText, safeHref } from "@/src/ui";
->>>>>>> origin/main
 import { Linking, Pressable, View } from "react-native";
 import type { PicksAudience } from "./model";
 import type { PicksCard } from "./port";

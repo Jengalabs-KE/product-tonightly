@@ -13,6 +13,10 @@
 -- Credits: private.place_credit_ids gives a place and every place merged into it (active merges
 -- only, all levels), without removed or held ones, so the API credits every source it draws on.
 --
+-- Round 1 fixes: the Overture key moves to the kept place on a merge (loaders then refresh the
+-- place people see); the split deletes the kept place's values from every source whose ID moves
+-- back, so it is exact after a reload; a queue merge on the job's duplicate question really merges.
+--
 -- Idempotent (create or replace).
 
 -- Is anyone using this place? Saves, Takes, pitches, bookings, a pending or verified claim, venue
@@ -250,6 +254,7 @@ declare
   d jsonb;
   back text;
   back_ids jsonb := '[]'::jsonb;
+  lost text[] := '{}';
   oid text;
   was text := current_setting('tonightly.recompute', true);
 begin
@@ -281,12 +286,18 @@ begin
                          '[]'::jsonb)
              || coalesce((select jsonb_agg(jsonb_build_object('system', k, 'external_id', v))
                             from jsonb_each_text(coalesce(d -> 'moved_source_ids', '{}')) e(k, v)), '[]'::jsonb);
-    delete from public.place_field_values
-     where place_id = mg.kept_id
-       and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'copied_value_ids', '[]')) x);
-    delete from public.place_field_values v using public.sources s
-     where v.place_id = mg.kept_id and s.id = v.source_id
-       and s.key in (select x ->> 'system' from jsonb_array_elements(back_ids) x);
+    with gone as (
+      delete from public.place_field_values
+       where place_id = mg.kept_id
+         and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'copied_value_ids', '[]')) x)
+      returning field)
+    select coalesce(array_agg(distinct field), '{}') into lost from gone;
+    with gone as (
+      delete from public.place_field_values v using public.sources s
+       where v.place_id = mg.kept_id and s.id = v.source_id
+         and s.key in (select x ->> 'system' from jsonb_array_elements(back_ids) x)
+      returning v.field)
+    select coalesce(array_agg(distinct field), '{}') || lost into lost from gone;
     update public.place_sources set place_id = mg.merged_id
      where place_id = mg.kept_id
        and (source, source_id) in (select x ->> 'system', x ->> 'external_id' from jsonb_array_elements(back_ids) x);
@@ -301,7 +312,8 @@ begin
     update public.place_external_ids set place_id = mg.merged_id
      where place_id = mg.kept_id
        and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'moved_ids', '[]')) x);
-    perform private.recompute_place_fields(mg.kept_id, '{}', false);
+    -- The fields whose values went: a field left with no value is cleared, not left as the other venue's.
+    perform private.recompute_place_fields(mg.kept_id, lost, false);
     if private.admin_takedown_hold('places', mg.merged_id) is null then
       update public.places set listing_status = back where id = mg.merged_id and listing_status = 'hidden';
     end if;

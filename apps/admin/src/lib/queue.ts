@@ -86,6 +86,10 @@ export interface Evidence {
   url?: string;
   poster_url?: string;
   organiser_contact?: string;
+  /** A duplicate question from the one-record job: the two places it names. */
+  keep_id?: string;
+  hide_id?: string;
+  next_step?: string;
   fields: Record<string, string>;
 }
 
@@ -98,7 +102,10 @@ export function parseEvidence(raw: unknown): Evidence {
     else if (v && typeof v === "object" && typeof (v as { quote?: unknown }).quote === "string") fields[k] = (v as { quote: string }).quote;
   }
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
-  return { text: str(o.text), url: str(o.url), poster_url: str(o.poster_url), organiser_contact: str(o.organiser_contact), fields };
+  return {
+    text: str(o.text), url: str(o.url), poster_url: str(o.poster_url), organiser_contact: str(o.organiser_contact),
+    keep_id: str(o.keep_id), hide_id: str(o.hide_id), next_step: str(o.next_step), fields,
+  };
 }
 
 export interface Segment {

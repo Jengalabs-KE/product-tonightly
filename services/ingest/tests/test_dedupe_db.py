@@ -119,3 +119,48 @@ def test_a_split_pair_is_not_merged_again(db_conn):
     report = dedupe.run(db_conn, BOX)
     assert report.merged == 0 and report.asked == 0
     assert report.planned.get("left_split_before") == 1
+
+
+def _ask_state(cur, pair, *, state, decision=None, cand_decision="queued", decided_days_ago=0):
+    cur.execute("SELECT id FROM public.sources WHERE key = 'staff'")
+    src = cur.fetchone()[0]
+    cur.execute(
+        "INSERT INTO public.candidates (kind, fields, evidence, source_id, decision) "
+        "VALUES ('place', '{}'::jsonb, %s::jsonb, %s, %s) RETURNING id",
+        (json.dumps({"dedupe_pair": pair}), src, cand_decision))
+    cid = cur.fetchone()[0]
+    cur.execute(
+        "INSERT INTO public.verification_queue (candidate_id, reason_codes, due_by, state, decision, decided_at) "
+        "VALUES (%s, ARRAY['mid_confidence'], now() + interval '7 days', %s, %s, "
+        "        CASE WHEN %s = 'decided' THEN now() - make_interval(days => %s) END)",
+        (cid, state, decision, state, decided_days_ago))
+
+
+def test_a_pair_is_asked_only_while_open_after_a_reject_or_during_a_hold(db_conn):
+    with db_conn.cursor() as cur:
+        pairs = {}
+        for tag in ("open", "rejected", "held_new", "held_old"):
+            a = add(cur, f"Test Ask Rule {tag}", 0, {"osm": f"node/ps202-ask-{tag}-a"})
+            b = add(cur, f"Test Ask Rule {tag}", 700 if tag == "open" else 0, {"osm": f"node/ps202-ask-{tag}-b"})
+            pairs[tag] = "|".join(sorted((a, b)))
+        _ask_state(cur, pairs["open"], state="open")
+        _ask_state(cur, pairs["rejected"], state="decided", decision="reject", cand_decision="rejected",
+                   decided_days_ago=30)
+        _ask_state(cur, pairs["held_new"], state="decided", decision="hold", cand_decision="held", decided_days_ago=2)
+        _ask_state(cur, pairs["held_old"], state="decided", decision="hold", cand_decision="held", decided_days_ago=9)
+    _places, _split, asked = dedupe.load_places(db_conn, BOX)
+    assert pairs["open"] in asked and pairs["rejected"] in asked and pairs["held_new"] in asked
+    assert pairs["held_old"] not in asked  # a dropped hold is planned again
+
+
+def test_the_ask_row_reads_in_the_queue_bench(db_conn):
+    with db_conn.cursor() as cur:
+        add(cur, "Test Bench Pub 1", 0, {"overture": "ps202-db-bench1"})
+        add(cur, "Test Bench Pub 2", 20, {"osm": "node/ps202-db-bench2"})
+    dedupe.run(db_conn, BOX)
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT fields ->> 'name', evidence ->> 'text', evidence ->> 'hide_id' FROM public.candidates "
+                    "WHERE evidence ? 'dedupe_pair' AND fields ->> 'name' LIKE 'Test Bench Pub%'")
+        name, text, hide = cur.fetchone()
+    assert "Test Bench Pub 1" in name and "Test Bench Pub 2" in name
+    assert "/places/" in text and hide in text

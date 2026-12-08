@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
 from html.parser import HTMLParser
@@ -241,6 +242,7 @@ class VenueEventsAdapter(BaseAdapter):
         from crawlee.crawlers import BasicCrawler
         from crawlee.events import LocalEventManager
         from crawlee.storage_clients import MemoryStorageClient
+        from crawlee.storages import RequestQueue
 
         _crawlee_offline()
         max_pages = max(1, int(self.opt.get("max_pages", 60)))
@@ -250,10 +252,15 @@ class VenueEventsAdapter(BaseAdapter):
         for s in seeds:
             meta.setdefault(s.url, (s, 0))
 
+        config, storage = Configuration(), MemoryStorageClient()  # in memory: nothing written to disk
+        # A queue of its own for this run, dropped afterwards, so no run inherits another's handled pages.
+        queue = await RequestQueue.open(alias=f"venue-events-{uuid.uuid4().hex}", configuration=config,
+                                        storage_client=storage)
         crawler = BasicCrawler(
-            configuration=Configuration(),
-            storage_client=MemoryStorageClient(),  # nothing written to disk
+            configuration=config,
+            storage_client=storage,
             event_manager=LocalEventManager(),
+            request_manager=queue,
             http_client=_refusing_http_client(),
             use_session_pool=False,
             max_request_retries=0,
@@ -308,7 +315,10 @@ class VenueEventsAdapter(BaseAdapter):
             except Exception as e:  # noqa: BLE001 (one bad page must not stop the others)
                 self.errors.append(f"{self.source.id}: {seed.venue}: {url}: {type(e).__name__}: {e}")
 
-        await crawler.run([Request.from_url(s.url) for s in seeds])
+        try:
+            await crawler.run([Request.from_url(s.url) for s in seeds])
+        finally:
+            await queue.drop()
         return items
 
     # ------------------------------------------------------------------ parse

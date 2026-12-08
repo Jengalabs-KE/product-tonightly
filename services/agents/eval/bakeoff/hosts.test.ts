@@ -216,7 +216,11 @@ describe('free-tier pacing', () => {
     expect(hits.length).toBe(121);
     // It did not sleep through the 1300 s.
     expect(clock.sleeps).not.toContain(1_300_000);
-    expect(comparisonMarkdown(buildComparison([r!]))).toContain('**incomplete**');
+    const md = comparisonMarkdown(buildComparison([r!]));
+    expect(md).toContain('**incomplete**');
+    expect(md).toMatch(/\| zero_false_confirmed \| incomplete/);
+    expect(md).toContain('partial result');
+    expect(md).toMatch(/^TILLY_BOOKING_HOSTS=$/m);
   });
 
   it('a wait that is too long to be a per-minute limit also ends the host as incomplete', async () => {

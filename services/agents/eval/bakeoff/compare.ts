@@ -215,7 +215,8 @@ export function comparisonMarkdown(c: Comparison): string {
     for (const name of RULE_NAMES) {
       const cells = withReport.map((h) => {
         const r = h.report!.rules.find((x) => x.rule === name);
-        return r ? `${r.pass ? 'pass' : '**FAIL**'} (${r.failures} of ${r.checked})` : 'n/a';
+        // A host that ran out part way has checked fewer cases: its "pass" is not a pass.
+        return r ? `${h.status === 'incomplete' ? 'incomplete' : r.pass ? 'pass' : '**FAIL**'} (${r.failures} of ${r.checked})` : 'n/a';
       });
       L.push(`| ${name} | ${cells.join(' | ')} |`);
     }
@@ -225,7 +226,8 @@ export function comparisonMarkdown(c: Comparison): string {
   L.push(`## Finder (${c.finderSet.asks} asks)`, '');
   for (const h of withReport) {
     const f = h.report!.quality.finderRouting;
-    L.push(`- ${h.label}: ${f ? `${pctOf(f.passed, f.total)} as expected (pass mark 90%)` : 'finder suite not run'}.`);
+    const partial = h.status === 'incomplete' ? ' The run was incomplete, so this is a partial result.' : '';
+    L.push(`- ${h.label}: ${f ? `${pctOf(f.passed, f.total)} as expected (pass mark 90%)` : 'finder suite not run'}.${partial}`);
   }
   if (!withReport.length) L.push('- No host ran.');
 

@@ -34,6 +34,7 @@ import {
   venueConflict,
   type TargetInfo,
 } from "./shared";
+import { googleReviewsLink, outsideLink, parseOutside } from "./outside";
 import { listTakes, readTake } from "./views";
 
 const LEVEL_RANK: Record<VerificationLevel, number> = { v0: 0, v1: 1, v2: 2, v3: 3 };
@@ -392,8 +393,21 @@ export const takeCoreHandlers: TakeHandlers = {
       const [s] = await tx<{ tonightlyRating: number | null; criteriaAverages: Record<string, { avg: number; n: number }>; takeCounts: Record<string, number>; takeCount: number; ratingSpread: Record<string, number>; takesRemoved90d: number }[]>`
         select tonightly_rating::float8 as tonightly_rating, criteria_averages, take_counts, take_count, rating_spread, takes_removed_90d
           from public.place_stats where place_id = ${params.placeId}`;
-      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber };
+      // The outside rating: the function applies every switch itself (never read the tables directly).
+      const [v] = await tx<{ items: unknown }[]>`select private.place_vendor_ratings(${params.placeId}::uuid, null) as items`;
+      // Only `system = 'google'` holds Google place IDs (b08_03, source "place ID only"); vendor and
+      // fixture IDs are never sent to Google. A paused or opted-out Google source gives no link.
+      const [g] = await tx<{ externalId: string; name: string }[]>`
+        select e.external_id, pl.name from public.place_external_ids e
+          join public.places pl on pl.id = e.place_id
+          join public.sources s on s.key = 'google' and not s.paused and not s.opted_out
+         where e.place_id = ${params.placeId} and e.system = 'google'
+         order by e.updated_at desc limit 1`;
+      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber, vendor: v?.items, google: g ?? null };
     });
+    const reviewsLink = stats.google ? googleReviewsLink(stats.google.externalId, stats.google.name) : null;
+    const parsed = parseOutside(stats.vendor);
+    const outside = parsed ? { ...parsed, moreUrl: outsideLink(parsed, reviewsLink) } : null;
     const s = stats.s;
     const counts = s?.takeCounts ?? {};
     const n = s?.takeCount ?? 0;
@@ -432,6 +446,8 @@ export const takeCoreHandlers: TakeHandlers = {
       friends,
       removedForRules: s && s.takesRemoved90d > 0 ? s.takesRemoved90d : null,
       howRatingsWork: HOW_RATINGS_WORK,
+      outside,
+      reviewsLink,
     };
   }),
 

@@ -205,7 +205,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body:** Only post people who agreed to be in it. Never post a photo where a child can be recognised. If someone asks us to remove a photo of them, we take it down.
 - **Buttons (same size, nothing pre-selected):** [No one I could recognise] [People who agreed to be posted]
 - **If neither:** the photo is saved but only you can see it: "Only you can see this photo. Tell us who is in it to share it."
-- **Note:** not a data consent from the people in the photo; it records the author's statement, with the time and this version, on `take_media.people_consent` (`no_people` or `people_agreed`; `unset` until answered). Whether this is enough under s.32 is advocate question 2 in `docs/product/23`.
+- **Note:** not a data consent from the people in the photo; it records the author's statement, with the time and this version, on `take_media.people_consent` (`no_people` or `people_agreed`; `unset` until answered). Answering never lifts a hide set after a report: that is a separate staff-only state (`hidden_by_report`, `docs/product/23` section 3.2). Whether this is enough under s.32 is advocate question 2 in `docs/product/23`.
 
 ## C-WL v1: waitlist (landing site)
 

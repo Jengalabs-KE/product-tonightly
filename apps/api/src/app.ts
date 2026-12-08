@@ -27,6 +27,7 @@ import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system
 import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
+import { mountVenue, venueListingRoutes } from "./modules/venue";
 import { voteHandlers } from "./modules/votes/routes";
 
 /**
@@ -72,6 +73,7 @@ export const extraRouteTables = {
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
   linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
+  venue: venueListingRoutes, // ps2010 venue listing (claims as a source), mounted by mountVenue
 } as const;
 
 /**
@@ -109,6 +111,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
+  mountVenue(app, deps); // ps2010 venue listing (extraRouteTables.venue)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

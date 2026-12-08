@@ -82,6 +82,50 @@ def test_people_emails_images_and_planted_values_are_never_kept():
     assert park.website is None and park.address is None  # a mailto and an address with an email
 
 
+# Subclass links read on Wikidata's public entity pages on 8 Dec 2026: (child, parent).
+# Saved here so no test needs the network.
+SUBCLASS_LINKS_CHECKED_8_DEC_2026 = [
+    ("Q43501", "Q22698"),  # zoo -> park
+    ("Q194195", "Q570116"),  # amusement park -> tourist attraction
+]
+
+
+def test_no_listed_parent_class_comes_before_its_listed_child():
+    order = list(wikidata.CLASSES)
+    for child, parent in SUBCLASS_LINKS_CHECKED_8_DEC_2026:
+        if child in order and parent in order:
+            assert order.index(child) < order.index(parent), f"{parent} is listed before its subclass {child}"
+    assert "Q43501" in order and "Q22698" in order  # the zoo -> park pair is really covered
+
+
+def _venue_rows(qid, classes):
+    point = {"datatype": "http://www.opengis.net/ont/geosparql#wktLiteral", "type": "literal",
+             "value": "Point(36.8 -1.29)"}
+    return [{"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"},
+             "labelEn": {"xml:lang": "en", "type": "literal", "value": "Fixture Venue"},
+             "class": {"type": "uri", "value": f"http://www.wikidata.org/entity/{c}"},
+             "coord": point} for c in classes]
+
+
+def _shape_rows(rows):
+    return {p.qid: p for p in wikidata.shape(rows, NAIROBI, "2026-12-08T10:00:00Z", "v")}
+
+
+def test_a_zoo_that_is_also_a_park_is_stored_as_a_zoo():
+    zoo = _shape_rows(_venue_rows("Q900000020", ["Q22698", "Q43501"]))["Q900000020"]
+    assert (zoo.category, zoo.subcategory, zoo.wd_class) == ("family", "zoo", "Q43501")
+
+
+def test_an_amusement_park_that_is_also_a_tourist_attraction_is_stored_as_an_amusement_park():
+    park = _shape_rows(_venue_rows("Q900000021", ["Q570116", "Q194195"]))["Q900000021"]
+    assert (park.category, park.subcategory, park.wd_class) == ("family", "amusement_park", "Q194195")
+
+
+def test_an_item_that_is_only_a_tourist_attraction_is_not_kept_and_the_query_skips_the_class():
+    assert _shape_rows(_venue_rows("Q900000022", ["Q570116"])) == {}
+    assert "Q570116" not in wikidata.sparql_query(NAIROBI)
+
+
 def test_closed_and_outside_the_box_items():
     places = shaped()
     assert "Q900000007" not in places  # outside the Nairobi box

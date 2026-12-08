@@ -48,7 +48,9 @@ ITEM_URL = "https://www.wikidata.org/wiki/"
 
 # The allow list of classes: Wikidata class ID -> (our category, subcategory). An item matches if it
 # is an instance of the class or of a subclass of it. Listed most specific first: when an item is in
-# several classes, the first listed one names it ("art museum" before "museum", "nightclub" before "bar").
+# several classes, the first listed one names it ("art museum" before "museum", "zoo" before "park").
+# Every class must come before its parents that are also listed; a test checks this against saved links.
+# Tourist attraction (Q570116) is left out on purpose: it is a broad parent and adds no subcategory.
 CLASSES: dict[str, tuple[str, str]] = {
     "Q207694": ("culture", "museum"),  # art museum
     "Q33506": ("culture", "museum"),  # museum
@@ -59,14 +61,13 @@ CLASSES: dict[str, tuple[str, str]] = {
     "Q1060829": ("nightlife", "music_venue"),  # concert hall
     "Q1329623": ("culture", "cultural_center"),  # cultural centre
     "Q4989906": ("culture", "historic_site"),  # monument
-    "Q570116": ("culture", "historic_site"),  # tourist attraction
     "Q483110": ("events", "stadium_arena"),  # stadium
     "Q46169": ("getaways", "nature_reserve"),  # national park
     "Q179049": ("getaways", "nature_reserve"),  # nature reserve
     "Q167346": ("family", "garden"),  # botanical garden
-    "Q22698": ("family", "park"),  # park
-    "Q43501": ("family", "zoo"),  # zoo
+    "Q43501": ("family", "zoo"),  # zoo (a subclass of park, so listed before it)
     "Q194195": ("family", "amusement_park"),  # amusement park
+    "Q22698": ("family", "park"),  # park
     "Q11315": ("family", "shopping_center"),  # shopping mall
     "Q27686": ("hospitality", "hotel"),  # hotel
     "Q622425": ("nightlife", "dance_club"),  # nightclub

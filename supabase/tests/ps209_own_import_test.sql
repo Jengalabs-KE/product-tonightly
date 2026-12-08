@@ -177,6 +177,22 @@ select lives_ok(
      values ('place', '00000000-0000-4000-8000-0000002090e3', pg_temp.src('own.web.t209'), 'instagram', 'mention',
              current_date - 1, '*', 5, 6, now()) $$,
   'counts with ''*'' and no link are kept');
+-- 53. Self and paid posts are never mentions of an own source (S11).
+select throws_ok(
+  $$ insert into ranking.buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions, is_self, observed_at)
+     values ('place', '00000000-0000-4000-8000-0000002090e3', pg_temp.src('own.web.t209'), 'instagram', 'own_post',
+             current_date - 3, '*', 0, 2, true, now()) $$,
+  '23514', null, 'own_trend_row_earns_talked_about: an own row with is_self true is refused');
+select throws_ok(
+  $$ insert into ranking.buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions, is_paid, observed_at)
+     values ('place', '00000000-0000-4000-8000-0000002090e3', pg_temp.src('own.web.t209'), 'instagram', 'mention',
+             current_date - 3, '*', 3, 3, true, now()) $$,
+  '23514', null, 'and so is one with is_paid true');
+select lives_ok(
+  $$ insert into ranking.buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions, observed_at)
+     values ('place', '00000000-0000-4000-8000-0000002090e3', pg_temp.src('own.web.t209'), 'instagram', 'mention',
+             current_date - 4, '*', 12, 12, now()) $$,
+  'the net row (17 mentions, 2 self, 3 paid = 12) is kept');
 
 -- 24, 25, 26. Market switches -----------------------------------------------------------------------
 select is(private.own_market_on(pg_temp.src('own.web.t209'), null, 'GB'), false, 'own_market_missing_is_off: no GB key means off');

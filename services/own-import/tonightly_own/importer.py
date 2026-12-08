@@ -361,34 +361,36 @@ def end_of_day(day, market: str) -> datetime:
     return datetime.combine(day, time(0), tzinfo=tz) + timedelta(days=1, seconds=-1)
 
 
+def net_mentions(t: OwnTrend) -> int:
+    """plan/20 2.2 and S11: only organic posts count. Self posts and paid posts are taken off."""
+    return t.mentions - t.self_posts - t.paid_posts
+
+
 def buzz_rows(src: SourceInfo, t: OwnTrend, item_id: str, market: str) -> list[dict]:
-    """B46's observation rows for one trend line. Counts only: `voice_key` is '*' and there is no link,
-    so no person can be traced (plan/20 S11)."""
-    base = {
-        "kind": t.item_kind,
-        "item_id": item_id,
-        "source_id": src.id,
-        "family": t.family,
-        "voice_key": "*",
-        "url": None,
-        "day": t.day.isoformat(),
-        "observed_at": end_of_day(t.day, market).isoformat(),
-    }
-    rows = [
+    """B46's observation row for one trend line: `mentions - self_posts - paid_posts` mentions and
+    `min(voices, that)` voices, or no row when nothing organic is left. Counts only: `voice_key` is
+    '*' and there is no link, so no person can be traced (plan/20 S11). Self and paid posts are
+    never stored as mentions, not even in a row of their own."""
+    net = net_mentions(t)
+    if net <= 0 or t.channel == "own_post":
+        return []
+    return [
         {
-            **base,
+            "kind": t.item_kind,
+            "item_id": item_id,
+            "source_id": src.id,
+            "family": t.family,
+            "voice_key": "*",
+            "url": None,
+            "day": t.day.isoformat(),
+            "observed_at": end_of_day(t.day, market).isoformat(),
             "channel": t.channel,
-            "voices": t.voices,
-            "mentions": t.mentions,
-            "is_self": t.channel == "own_post",
+            "voices": min(t.voices, net),
+            "mentions": net,
+            "is_self": False,
             "is_paid": False,
         }
     ]
-    if t.self_posts and t.channel != "own_post":
-        rows.append(
-            {**base, "channel": "own_post", "voices": 0, "mentions": t.self_posts, "is_self": True, "is_paid": False}
-        )
-    return rows
 
 
 def _trends(tx: Tx, src: SourceInfo, d: dlv.Delivery, run_id: str | None) -> Counter:
@@ -430,8 +432,13 @@ def _trends(tx: Tx, src: SourceInfo, d: dlv.Delivery, run_id: str | None) -> Cou
         if country != market or not market_on(src.market_switches, country, city):
             n["skipped_market_off_here"] += 1
             continue
+        made = buzz_rows(src, t, item, market)
+        if not made:
+            n["skipped_no_organic_mentions"] += 1
+            continue
+        n["self_posts_not_counted"] += t.self_posts
         n["paid_posts_not_counted"] += t.paid_posts
-        rows.extend(buzz_rows(src, t, item, market))
+        rows.extend(made)
     res = tx.write_trends(src, rows)
     n["trend_rows_written"] += res.get("written", 0)
     n["trend_rows_skipped_by_database"] += res.get("skipped", 0)

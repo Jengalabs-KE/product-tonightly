@@ -38,6 +38,8 @@ export function NightView(p: NightViewProps) {
   const decided = phase !== "not_decided";
   const afterNight = phase === "after" || phase === "morning" || phase === "past";
   const onTheNight = !calledOff && (phase === "soon" || phase === "on" || afterNight);
+  // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
+  const goingHome = !calledOff && (phase === "on" || phase === "after");
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((x) => x.id === id)?.name ?? "A friend");
   const me = card.people.find((x) => x.me);
   const shareText = sharePlanMessage(card, me?.name ?? null);
@@ -102,6 +104,19 @@ export function NightView(p: NightViewProps) {
                   Bolt and Little open without the drop-off, so type {v.address ? `"${v.address}"` : `"${v.name}"`}. These are plain links to other apps: Plansy books nothing and takes nothing.
                 </Text>
                 {v.credits.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Place details: {v.credits.join(", ")}</Text> : null}
+              </Section>
+            ) : null}
+
+            {goingHome ? (
+              <Section id="goinghome" title="Going home" note="Pick a ride. Set where you're going in the app: Plansy never asks where you live.">
+                <div className="nt-actions" data-testid="going-home">
+                  {rideLinks(v, { home: true }).map((r) => (
+                    <ButtonLink key={r.key} href={r.url} external variant="secondary" size="sm" icon="car-simple">{`Open ${r.label}`}</ButtonLink>
+                  ))}
+                </div>
+                <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
+                  Plain links to the ride apps. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
+                </Text>
               </Section>
             ) : null}
 

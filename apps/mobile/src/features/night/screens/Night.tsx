@@ -143,6 +143,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const hasTime = cardTimes(card) !== null;
   const hs = homeSafe ? checkState(homeSafe, now) : "off";
   const onTheNight = decided && !calledOff && (phase === "soon" || phase === "on" || afterNight);
+  // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
+  const goingHome = decided && !calledOff && (phase === "on" || phase === "after");
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((p) => p.id === id)?.name ?? "A friend");
 
   /** Opens another app. Tracks the kind only (never the address or a number). */
@@ -291,6 +293,20 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                     <Button size="sm" variant="secondary" onPress={marks.reload} testID="marks-retry">Try again</Button>
                   </View>
                 ) : null}
+              </View>
+            </>
+          ) : null}
+
+          {goingHome ? (
+            <>
+              <SectionLabel>Going home</SectionLabel>
+              <View style={{ gap: 8 }} testID="going-home">
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {rideLinks(v, { home: true }).map((r) => (
+                    <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
+                  ))}
+                </View>
+                <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
               </View>
             </>
           ) : null}

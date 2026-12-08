@@ -87,6 +87,17 @@ export function sharePlanMessage(card: NightCard, from: string | null): string {
   return `${who} at ${where}${when}${withWho}.${map}${code} Sent from Plansy so you know where I'll be.`;
 }
 
+/**
+ * "Share my trip" (T42): leaving the venue now, and will say when home. Sent from the person's own
+ * WhatsApp or SMS. Never a home address or a location: only the name of the place being left. Live
+ * location, if they want it, is shared from the ride app or WhatsApp. Same words as the web's.
+ */
+export function shareTripMessage(venueName: string | null, from: string | null): string {
+  const place = (venueName ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const who = from ? `${from.replace(/\s+/g, " ").trim().slice(0, 40)} here: ` : "";
+  return `${who}I'm leaving ${place || "now"}${place ? " now" : ""} and heading home. I'll message you when I'm home. Sent from Plansy.`;
+}
+
 export function homeSafeText(from: string | null): string {
   return `${from ? `${from} here: ` : ""}I'm home safe. Thanks for keeping an eye out.`;
 }

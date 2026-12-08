@@ -405,7 +405,7 @@ def test_an_openrouter_model_that_is_not_free_is_refused(model):
 def test_a_bad_cloudflare_account_id_is_refused():
     hosts, notes = spare_hosts({"CLOUDFLARE_ACCOUNT_ID": "../../x", "CLOUDFLARE_API_TOKEN": FAKE_CF_TOKEN}, on=True,
                                post=FakeHost())
-    assert [h for h in hosts if h.name == "cloudflare"] == []
+    assert [h for h in hosts if h.name == "cloudflare"] == [] and "32-character" in notes[0]
 
 
 def test_the_spare_is_used_only_when_our_server_gives_no_answer(tmp_path):

@@ -6,7 +6,6 @@ for. Nothing is installed, scheduled or switched on."""
 
 from __future__ import annotations
 
-import os
 import re
 import signal
 import subprocess

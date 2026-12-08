@@ -236,9 +236,89 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 - **Model:** no key. `extract.Extractor` queues what rules cannot read and sends nothing (`waiting_for_key` in each tick's output); `StubProvider` answers from recorded readings in tests. A real provider implements `ModelProvider` (`submit_batch`, `poll_batch`); there is no tools parameter anywhere. `provider_from_env` gives none without `DISCOVERY_MODEL_API_KEY`, none while zero spend is on, and none at all today (no paid provider is built). With zero spend on, the schedule drops any provider it was given, except the reader on our own server (next point).
 - **Reader on our own server (off):** pages with no markup can be read at no cost by a small open model served on our own server. The setting is a `[reader.local]` table in the city file: `endpoint` (the chat-completions address, on this machine or on a host named in `own_hosts`), `model`, `nightly_page_cap` (default 20), `page_timeout_seconds` (default 60) and `own_hosts`. It is off: `config/cities/nairobi.toml` has no such table, and without an endpoint nothing in the service behaves differently. No model is installed; choosing and installing one is a later, held step, and every test uses a fake endpoint. When it is on, `LocalModelProvider` sends one page at a time with no tools and no key, `validate()` decides what is kept, every item still goes to a person, and the cost is always 0. It sends only inside the night window, at most the nightly cap (counted across ticks from `discovery_extractions`), and at most 10 minutes of work in one tick. An endpoint on a known paid model host is refused even if it is listed in `own_hosts`; that list is a guard, not a proof. When the server gives no answer (time-out, broken connection, HTTP 5xx) the page goes back to waiting and still counts for tonight, three of these in a row stop the reader for that tick, pages never tried go first next time, and one `local_reader_silent` alert stays open until the server answers (a waiting page still expires after 14 days).
+- **The night jobs on our own model (held):** see "Small open model on our server" below.
 - **Poster reader:** `StubPosterReader` reads a saved reading next to each poster. Plug a real vision model in by implementing `PosterReader.read()`.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
+
+## Small open model on our server (held)
+
+Two overnight jobs can use a small open model on our own server, at no cost: reading venue pages
+(`discovery.night_batch`) and the T21 category check (`discovery.category_batch`). The code and scripts are
+here. **Nothing is installed, downloaded, scheduled or switched on.** Each step below is for a person to do,
+when Nilay decides.
+
+**Which model, and what it needs.** Default: a 4-bit GGUF of a 3B to 4B model, such as Qwen3.5 4B (Apache 2.0)
+or Gemma 4 E4B, as the research suggests for this server (`knowledge/research/2026-11-30-open-model-bake-off.md`).
+Estimates from that research, **not checked on our server**: about 2.5 to 3 GB of disk for the model file,
+and about 3 to 5 GB of memory while it runs with a 4,096-token context. The server has 4 cores and 24 GB and
+also runs staging, so the script uses 2 threads, one request at a time, and the lowest CPU priority. Expect
+about 1 to 2 minutes a venue page and a few seconds a category check (also estimates).
+
+**Why llama.cpp by default.** One program, no daemon of its own, threads, context and one request slot set on
+its command line, and it never fetches a model unless told to with a flag this script never passes. Ollama can
+be chosen with `MODEL_SERVER_KIND=ollama`.
+
+**1. Install (a person, once).** Build or install llama.cpp's `llama-server` (github.com/ggml-org/llama.cpp).
+Download the model file by hand to a folder outside the repo, for example `~/models/`, and check its licence.
+Then write `~/.config/plansy/model-server.env`:
+
+```
+MODEL_FILE=/home/ubuntu/models/the-model-Q4_K_M.gguf
+MODEL_NAME=small-open-model
+MODEL_PORT=8080
+MODEL_THREADS=2
+MODEL_CTX=4096
+MODEL_MEMORY_MAX_MB=8192
+```
+
+**2. The model server.** Always on 127.0.0.1 only; there is no setting for the address.
+
+```bash
+deploy/model-server.sh --dry-run   # prints the command; starts nothing
+deploy/model-server.sh start       # background; pid in var/model-server.pid, log in var/log/model-server.log
+deploy/model-server.sh status
+deploy/model-server.sh stop        # stops only the process it started
+```
+
+If the program or the model file is missing, it exits with 1 and says what a person has to do. It never
+installs, downloads or pulls anything.
+
+**3. The night jobs.** Copy `deploy/night-batch.env.example` to `~/.config/plansy/night-batch-nairobi.env`
+(outside the repo, `chmod 600`) and set `DISCOVERY_LOCAL_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions`
+and `DISCOVERY_LOCAL_MODEL`. This names the server without editing the city file. Then:
+
+```bash
+deploy/night-batch.sh nairobi pages        # venue pages waiting in the queue
+deploy/night-batch.sh nairobi categories   # CATEGORY_INPUT -> CATEGORY_OUTPUT (JSON lines)
+```
+
+Both jobs keep every guard: they send only from 22:00 to 06:00, only while the 1-minute load per CPU is
+under 0.7, one item at a time under the tick's lock (and never across a tick's time slot), and only to this
+machine (an address anywhere else is refused, even if it is in `own_hosts`). With no endpoint set they send
+nothing. Logs go to `var/log/night-batch-<city>-<job>-<date>.log` and are kept 14 days.
+
+The category job reads places as JSON lines (`id`, `name`, `source_categories`, `description`; any other field
+is dropped, phones and emails are cut out) and writes `id`, `category`, `confidence`, `host`, `model`,
+`reason`. An unknown category, an answer that is not JSON, a confidence under 0.7, or no answer gives
+`needs_review`; a place whose text reads like an instruction to the model is not sent and goes to
+`needs_review` too. A rerun skips places already answered. It writes no database: the mapping and the review
+queue are plan row 2.3.
+
+**Spare hosts (category job only, off).** Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`)
+and OpenRouter free models (`OPENROUTER_API_KEY`; a model id must end in `:free`). They are used only when
+`CATEGORY_SPARE=1` (the `--spare` flag) AND a key is set, only when our server gives no answer, and at most
+`CATEGORY_SPARE_DAILY_CAP` requests a day each (default 100). Keys are never printed or written. No account
+exists; making one is Nilay's decision. Workers AI is free within its daily allowance; check the plan before
+adding a key. Venue pages never go to a spare.
+
+**4. Schedule (example only, not installed).** A cron line a person might add later, after the tick is on:
+
+```
+5 22 * * * /home/ubuntu/plansy/services/discovery/deploy/night-batch.sh nairobi pages
+```
+
+The model server would need its own start at boot (a user service or `@reboot` line), also a later decision.
 
 ## Layout
 
@@ -257,5 +337,8 @@ src/discovery/
   store.py                   SQLite store, takedown, purge
   pipeline.py                one run, start to finish
   cli.py                     the discovery command
+  night_batch.py             venue pages on our own model, 22:00-06:00
+  category_batch.py          T21 category check on our own model
+deploy/                      tick.sh, install-cron.sh, model-server.sh, night-batch.sh (none installed)
 tests/fixtures/              saved feeds and pages (synthetic, no personal data)
 ```

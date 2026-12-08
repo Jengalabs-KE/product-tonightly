@@ -21,6 +21,7 @@ from .commons_match import (
     Held,
     Optout,
     Place,
+    commons_venue_pattern,
     link_held,
 )
 
@@ -217,7 +218,7 @@ class PgStore:
                     photos = len(cur.fetchall())
                 cur.execute(TAKEDOWN_PLACE_SOURCES, {"key": SOURCE_KEY, "place": place_id})
                 sources = len(cur.fetchall())
-                cur.execute(ADD_VENUE_OPTOUT, (place_id, request))
+                cur.execute(ADD_VENUE_OPTOUT, (commons_venue_pattern(place_id), request))
             self.conn.commit()
         except BaseException:
             self.conn.rollback()

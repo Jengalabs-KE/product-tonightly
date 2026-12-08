@@ -5,8 +5,10 @@ All places, files and contacts here are made up.
 
 from __future__ import annotations
 
+import inspect
 import json
 import urllib.parse
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,7 @@ from tonightly_ingest.commons_match import (
     Diff,
     Held,
     Place,
+    commons_venue_pattern,
     file_page_url,
     file_skip,
     link_held,
@@ -598,7 +601,7 @@ class PlaceTakedownStore(FakeStore):
     def takedown_place(self, place_id, request):
         self.calls.append("takedown_place")
         self.taken_place = (place_id, request)
-        self._optouts.append((place_id, "venue"))
+        self._optouts.append((commons_venue_pattern(place_id), "venue"))
         self.photos = [p for p in self.photos if p[1] != place_id]
         self.sources = [s for s in self.sources if s[1] != place_id]
         return {"photos_removed": 1, "provenance_removed": 1}
@@ -612,7 +615,9 @@ def test_a_venue_takedown_acts_at_once_with_the_source_paused_and_no_network():
     assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
     assert store.calls == ["takedown_place"]  # no source() or apply(): not blocked by the switch
     assert store.taken_place == (LOUNGE.id, "2b8f3c1e-0000-4000-8000-000000000009")
-    assert (LOUNGE.id, "venue") in store._optouts and store.photos == [] and store.sources == []
+    assert (f"wikimedia_commons:{LOUNGE.id}", "venue") in store._optouts
+    assert (LOUNGE.id, "venue") not in store._optouts  # never the plain, global id
+    assert store.photos == [] and store.sources == []
 
 
 @pytest.mark.parametrize("place,request_id", [("not-a-uuid", None), ("", None), (LOUNGE.id, "nope")])
@@ -654,6 +659,20 @@ def test_the_venue_takedown_sql_touches_only_this_place_and_this_source():
     assert "source_id = %(src)s AND place_id" in load.TAKEDOWN_PLACE_PHOTOS
     assert "source = %(key)s AND place_id" in load.TAKEDOWN_PLACE_SOURCES
     assert "'venue'" in load.ADD_VENUE_OPTOUT
+    assert "commons_venue_pattern(place_id)" in inspect.getsource(load.PgStore.takedown_place)
+
+
+def test_the_commons_venue_optout_counts_for_that_place_only_and_plain_ones_still_count():
+    from tonightly_ingest.commons_match import commons_venue_pattern, venue_opted_out
+
+    pat = commons_venue_pattern(LOUNGE.id.upper())
+    assert pat == f"wikimedia_commons:{LOUNGE.id.lower()}"
+    assert venue_opted_out(LOUNGE, [(pat, "venue")])
+    other = replace(LOUNGE, id="2b8f3c1e-0000-4000-8000-0000000000aa", name="Another Place")
+    assert not venue_opted_out(other, [(pat, "venue")])
+    assert not venue_opted_out(LOUNGE, [(pat, "url")])
+    assert venue_opted_out(LOUNGE, [(LOUNGE.id, "venue")])  # admin console: plain id
+    assert venue_opted_out(LOUNGE, [(LOUNGE.name.upper(), "venue")])  # admin console: name
 
 
 def test_dry_run_writes_nothing():

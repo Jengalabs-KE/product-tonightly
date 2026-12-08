@@ -144,9 +144,13 @@ For every Commons photo, next to the image:
    source is paused and needs no network.
 3. A venue that wants no photos: run
    `python -m tonightly_ingest.commons takedown --place <place id> --request <id>`. In one transaction,
-   with no network, it deletes that place's Commons photo and provenance rows and adds the venue opt-out
-   (scope `venue`, the place id), so no later run searches it. It works while the source is paused and
-   with no contact set, and never touches another source's photos.
+   with no network, it deletes that place's Commons photo and provenance rows and adds a Commons-only
+   opt-out (scope `venue`, pattern `wikimedia_commons:<place id>`, lower case), so no later run searches
+   it. **This takedown is for Commons photos only.** No other job reads that pattern: the vendor import
+   does not drop or hide the place's other data because of it. (A plain place id or name opt-out set in
+   the admin console is still honoured by this job, but it is global and the vendor import reads it
+   too.) It works while the source is paused and with no contact set, and never touches another
+   source's photos.
 4. The whole source: pause it, then purge (founder only):
 
 ```sql

@@ -340,9 +340,16 @@ def url_opted_out(title: str, optouts: list[Optout]) -> bool:
                for p, scope in optouts)
 
 
+def commons_venue_pattern(place_id: str) -> str:
+    """The opt-out a venue's Commons photo takedown records. It is for Commons only: no other job
+    reads this form (the vendor import matches a plain place id or a name, never this)."""
+    return f"{SOURCE_KEY}:{place_id.strip().lower()}"
+
+
 def venue_opted_out(place: Place, optouts: list[Optout]) -> bool:
-    """A venue opt-out names the place by its id or its name (as the vendor import reads it)."""
-    keys = {place.id.lower(), place.name.strip().lower()}
+    """A venue opt-out stops Commons photos for the place. Counted: the Commons-only form
+    `wikimedia_commons:<place id>` and a plain place id or name (set in the admin console)."""
+    keys = {place.id.lower(), place.name.strip().lower(), commons_venue_pattern(place.id)}
     return any(scope == "venue" and p.strip().lower() in keys for p, scope in optouts)
 
 

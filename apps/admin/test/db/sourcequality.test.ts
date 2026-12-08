@@ -1,0 +1,253 @@
+/**
+ * pu2: the Data quality page per source. The two views (rows stored, newest stored time, last
+ * recorded run, coverage by area), who may read them, and the read paths that must stop serving a
+ * paused source (plan/19 row U2: "a switch turns it off and its data stops showing").
+ * Runs in one rolled-back transaction (harness.ts). Written without a database in the session that
+ * built it: expect to adjust small details at the server gate.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Db, expectOk } from "./harness.ts";
+
+const db = new Db();
+beforeAll(() => db.open());
+afterAll(() => db.close());
+beforeEach(() => db.savepoint());
+afterEach(() => db.rollbackTo());
+
+const keyOf = async (id: string) => (await db.one<{ key: string }>(`select key from public.sources where id = $1`, [id])).key;
+
+type SourceRow = {
+  source_id: string; key: string; paused: boolean; opted_out: boolean; human_only: boolean;
+  stored_rows: string; newest_stored_at: Date | null; runs_recorded: string; last_run_started_at: Date | null; last_run_finished_at: Date | null;
+};
+async function sourceRow(id: string, who: "curator" | "ops" | "founder" = "curator"): Promise<SourceRow | undefined> {
+  return (await db.asUser<SourceRow>(who, `select * from public.admin_source_quality where source_id = $1`, [id]))[0];
+}
+
+const pause = (sourceId: string) => db.act("curator", "source.update", { sourceId, changes: { paused: true }, reason: "Fixture pause" }).then(expectOk);
+const resume = (sourceId: string) => db.act("founder", "source.update", { sourceId, changes: { paused: false }, reason: "Fixture resume" }).then(expectOk);
+
+/** An event from the page source, as a scraper job stores one. */
+async function eventFromPage(opts: { hoursAgo?: number } = {}): Promise<void> {
+  const ago = opts.hoursAgo ?? 0;
+  await db.q(
+    `insert into public.event_sources (event_id, source_id, url, first_seen, last_checked, created_at)
+     values ($1, $2, $3, now() - $4::interval, now() - $4::interval, now() - $4::interval)`,
+    [db.world.event, db.world.page, `https://events.example.test/${randomUUID()}`, `${ago} hours`],
+  );
+}
+
+describe("per source: rows stored, newest stored time, last recorded run", () => {
+  it("every source has a row; one that stored nothing has zero rows and no time", async () => {
+    const r = (await sourceRow(db.world.page))!;
+    expect(r).toMatchObject({ key: await keyOf(db.world.page), paused: false, opted_out: false, human_only: false });
+    expect(Number(r.stored_rows)).toBe(0);
+    expect(r.newest_stored_at).toBeNull();
+    expect(Number(r.runs_recorded)).toBe(0);
+    expect(r.last_run_started_at).toBeNull();
+    expect(r.last_run_finished_at).toBeNull();
+    const all = await db.asUser<{ key: string }>("curator", `select key from public.admin_source_quality`);
+    for (const k of ["overture", "osm", "google", "partner", "venue", "user", "staff"]) expect(all.map((x) => x.key)).toContain(k);
+  });
+
+  it("a source that stored rows shows them and the time of the newest", async () => {
+    const r = (await sourceRow(db.world.vendor))!;
+    expect(Number(r.stored_rows)).toBeGreaterThan(0);
+    expect(r.newest_stored_at).toBeInstanceOf(Date);
+  });
+
+  it("the newest time is the newest across the tables that record a source", async () => {
+    await db.q(`insert into public.place_photos (place_id, outside_url, origin, source_id, created_at) values ($1, 'https://photos.example.test/p.jpg', 'link_only', $2, now() - interval '5 hours')`, [db.world.place, db.world.page]);
+    await eventFromPage({ hoursAgo: 2 });
+    const r = (await sourceRow(db.world.page))!;
+    expect(Number(r.stored_rows)).toBe(2);
+    const two = (await db.one<{ t: Date }>(`select now() - interval '2 hours' as t`)).t;
+    expect(r.newest_stored_at!.getTime()).toBe(two.getTime());
+  });
+
+  it("the last run is the newest row in discovery_runs, and only that: nothing is made up", async () => {
+    await db.q(`insert into public.discovery_runs (source_id, started_at, finished_at) values ($1, '2026-12-01T10:00:00Z', '2026-12-01T10:05:00Z'), ($1, '2026-12-02T10:00:00Z', null)`, [db.world.page]);
+    const r = (await sourceRow(db.world.page))!;
+    expect(Number(r.runs_recorded)).toBe(2);
+    expect(r.last_run_started_at!.toISOString()).toBe("2026-12-02T10:00:00.000Z");
+    expect(r.last_run_finished_at!.toISOString()).toBe("2026-12-01T10:05:00.000Z");
+    // A source with no run row has no run time.
+    expect((await sourceRow(db.world.vendor))!.last_run_started_at).toBeNull();
+  });
+
+  it("a paused source keeps its row, its count and its time, and says paused", async () => {
+    await eventFromPage({ hoursAgo: 3 });
+    await pause(db.world.page);
+    const r = (await sourceRow(db.world.page))!;
+    expect(r.paused).toBe(true);
+    expect(Number(r.stored_rows)).toBe(1);
+    expect(r.newest_stored_at).not.toBeNull();
+  });
+
+  it("the optional trend tables (pdig, pdttc) are read only where they exist", async () => {
+    const r = await db.one<{ extra_rows: string; extra_newest: Date | null }>(`select * from private.admin_source_extra_newest($1)`, [db.world.page]);
+    expect(Number(r.extra_rows)).toBe(0);
+    expect(r.extra_newest).toBeNull();
+  });
+});
+
+describe("per source and area: events and recent trend items", () => {
+  it("live events from the source are counted in the event's area row", async () => {
+    await eventFromPage();
+    const key = await keyOf(db.world.page);
+    const rows = await db.asUser<{ city_id: string; area_key: string; events: string; trend_items: string }>(
+      "curator", `select city_id, area_key, events, trend_items from public.admin_source_quality_areas where source = $1`, [key]);
+    expect(rows.reduce((s, r) => s + Number(r.events), 0)).toBe(1);
+    expect(rows.every((r) => r.city_id === db.world.nairobi)).toBe(true);
+  });
+
+  it("a hidden event is not counted", async () => {
+    await eventFromPage();
+    await db.q(`update public.events set listing_status = 'hidden' where id = $1`, [db.world.event]);
+    const rows = await db.asUser("curator", `select 1 from public.admin_source_quality_areas where source = $1`, [await keyOf(db.world.page)]);
+    expect(rows).toEqual([]);
+  });
+
+  it("items with buzz counts in the last 7 days are counted; older ones are not", async () => {
+    const batch = [{ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "instagram", channel: "hashtag", voice_key: "*", voices: 1, mentions: 5, observed_at: new Date().toISOString() }];
+    const r = await db.one<{ r: { written: number; skipped: number } }>(`select ranking.record_buzz($1::jsonb) as r`, [JSON.stringify(batch)]);
+    expect(r.r).toEqual({ written: 1, skipped: 0 });
+    const key = await keyOf(db.world.page);
+    const sum = async () =>
+      (await db.asUser<{ trend_items: string }>("curator", `select trend_items from public.admin_source_quality_areas where source = $1`, [key])).reduce((s, x) => s + Number(x.trend_items), 0);
+    expect(await sum()).toBe(1);
+    await db.q(`update ranking.buzz_observations set observed_at = now() - interval '8 days' where source_id = $1`, [db.world.page]);
+    expect(await sum()).toBe(0);
+  });
+
+  it("a source with nothing has no row here: the page fills in zeros", async () => {
+    expect(await db.asUser("curator", `select 1 from public.admin_source_quality_areas where source = $1`, [await keyOf(db.world.vendor)])).toEqual([]);
+  });
+});
+
+describe("rights", () => {
+  it("only curator, ops and founder read the views; not a moderator, a member or a suspended account", async () => {
+    await eventFromPage();
+    const key = await keyOf(db.world.page);
+    const reads = [`select 1 from public.admin_source_quality where key = '${key}'`, `select 1 from public.admin_source_quality_areas where source = '${key}'`];
+    for (const sql of reads) {
+      for (const who of ["curator", "ops", "founder"] as const) expect((await db.asUser(who, sql)).length, `${who}: ${sql}`).toBeGreaterThan(0);
+      for (const who of ["moderator", "member", "suspended"] as const) expect(await db.asUser(who, sql), `${who}: ${sql}`).toEqual([]);
+    }
+  });
+
+  it("with the second factor required, an aal1 token reads nothing and an aal2 token reads", async () => {
+    await db.q(`update public.app_config set value = 'true' where scope = 'global' and key = 'admin.require_aal2'`);
+    const sql = `select 1 from public.admin_source_quality`;
+    expect(await db.asUser("curator", sql, [], "aal1", "https://auth.example.test")).toEqual([]);
+    expect((await db.asUser("curator", sql, [], "aal2", "https://auth.example.test")).length).toBeGreaterThan(0);
+  });
+
+  it("signed-in users cannot call the helper directly or read the tables behind the page by it", async () => {
+    await expect(db.asUser("founder", `select * from private.admin_source_extra_newest($1)`, [db.world.page])).rejects.toThrow(/permission denied/);
+  });
+
+  it("any staff role may pause (source.update), only the founder turns a source back on", async () => {
+    for (const who of ["curator", "ops"] as const) {
+      expectOk(await db.act(who, "source.update", { sourceId: db.world.page, changes: { paused: true }, reason: "Fixture pause" }));
+      const back = await db.act(who, "source.update", { sourceId: db.world.page, changes: { paused: false }, reason: "Fixture resume" });
+      expect(back.ok, `${who} turns it back on`).toBe(false);
+      await resume(db.world.page);
+    }
+  });
+});
+
+// Read paths: a paused source's data stops showing --------------------------------------------------------
+// One test per path from plan/19 row U2. Two of them are known gaps, written as what happens today so a
+// change to either shows up here (see the hand-over and the end of the pu2 migration).
+
+describe("a paused source's data stops showing", () => {
+  /** A live place whose phone came from the page source (as a loader writes it). */
+  async function placeWithPhone(): Promise<string> {
+    await db.q(`select set_config('tonightly.source', $1, true)`, [await keyOf(db.world.page)]);
+    const row = await db.one<{ id: string }>(
+      `insert into public.places (name, category, location, listing_status, phone, source_ids)
+       values ('Pause Test Bar (fixture)', 'drinks', extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'live', '+254700000001', '{}')
+       returning id`,
+    );
+    await db.q(`select set_config('tonightly.source', '', true)`);
+    return row.id;
+  }
+
+  const countAsMember = async (sql: string, values: unknown[]) => Number((await db.asUser<{ n: string }>("member", sql, values))[0]!.n);
+  /** The review-text switch is read by the place's city; make sure the fixture place has one. */
+  const inNairobi = (place: string) => db.q(`update public.places set city_id = $2 where id = $1 and city_id is null`, [place, db.world.nairobi]);
+
+  it("places: a field only the paused source gave is cleared at once, and comes back when it is turned on", async () => {
+    const place = await placeWithPhone();
+    const phone = async () => (await db.one<{ phone: string | null }>(`select phone from public.places where id = $1`, [place])).phone;
+    expect(await phone()).toBe("+254700000001");
+    await pause(db.world.page);
+    expect(await phone()).toBeNull();
+    await resume(db.world.page);
+    expect(await phone()).toBe("+254700000001");
+  });
+
+  it("GAP: a place only a paused (non-vendor) source gave keeps its name and stays live", async () => {
+    const place = await placeWithPhone();
+    await pause(db.world.page);
+    expect(await db.one(`select name, listing_status from public.places where id = $1`, [place])).toEqual({ name: "Pause Test Bar (fixture)", listing_status: "live" });
+  });
+
+  it("a paused vendor source's places are hidden (B27's rule for vendor sources)", async () => {
+    await pause(db.world.vendor);
+    expect((await db.one<{ listing_status: string }>(`select listing_status from public.places where id = $1`, [db.world.place])).listing_status).toBe("hidden");
+  });
+
+  it("ratings: a signed-in reader no longer sees a rating from a paused source", async () => {
+    await db.q(`insert into public.app_config (scope, key, value, is_public) values ('city:nairobi', 'vendor_sources', 'true', true) on conflict (scope, key) do update set value = excluded.value`);
+    await db.q(`insert into public.place_ratings_external (place_id, source_id, rating, rating_count, as_of) values ($1, $2, 4.2, 120, current_date)`, [db.world.place, db.world.page]);
+    const sql = `select count(*) as n from public.place_ratings_external where place_id = $1`;
+    expect(await countAsMember(sql, [db.world.place])).toBe(1);
+    await pause(db.world.page);
+    expect(await countAsMember(sql, [db.world.place])).toBe(0);
+    await resume(db.world.page);
+    expect(await countAsMember(sql, [db.world.place])).toBe(1);
+  });
+
+  it("review excerpts: a signed-in reader no longer sees an excerpt from a paused source", async () => {
+    await inNairobi(db.world.place);
+    await db.q(`insert into public.app_config (scope, key, value, is_public) values ('country:KE', 'vendor_review_text', 'true', true) on conflict (scope, key) do update set value = excluded.value`);
+    await db.q(`insert into public.place_review_excerpts (place_id, source_id, body, rating, review_date, market) values ($1, $2, 'A made-up excerpt (fixture)', 4, current_date, 'KE')`, [db.world.place, db.world.page]);
+    const sql = `select count(*) as n from public.place_review_excerpts where place_id = $1`;
+    expect(await countAsMember(sql, [db.world.place])).toBe(1);
+    await pause(db.world.page);
+    expect(await countAsMember(sql, [db.world.place])).toBe(0);
+  });
+
+  it("photos: a photo from a paused source stops showing; a photo with no source (the venue's own) stays", async () => {
+    await db.q(`insert into public.place_photos (place_id, outside_url, origin, source_id) values ($1, 'https://photos.example.test/s.jpg', 'link_only', $2)`, [db.world.place, db.world.page]);
+    await db.q(`insert into public.place_photos (place_id, outside_url, origin) values ($1, 'https://photos.example.test/own.jpg', 'venue')`, [db.world.place]);
+    const sql = `select count(*) as n from public.place_photos where place_id = $1`;
+    expect(await countAsMember(sql, [db.world.place])).toBe(2);
+    await pause(db.world.page);
+    expect(await countAsMember(sql, [db.world.place])).toBe(1);
+    await resume(db.world.page);
+    expect(await countAsMember(sql, [db.world.place])).toBe(2);
+  });
+
+  it("GAP: events a paused source found stay on the public list (only a purge hides them)", async () => {
+    await eventFromPage();
+    await pause(db.world.page);
+    expect(await countAsMember(`select count(*) as n from public.events where id = $1`, [db.world.event])).toBe(1);
+  });
+
+  it("trend counts: a paused source's rows are refused, and its counts no longer feed the hourly buzz", async () => {
+    const row = (mentions: number) => ({ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "instagram", channel: "hashtag", voice_key: "*", voices: 1, mentions, observed_at: new Date().toISOString() });
+    const record = (batch: unknown[]) => db.one<{ r: { written: number; skipped: number } }>(`select ranking.record_buzz($1::jsonb) as r`, [JSON.stringify(batch)]).then((x) => x.r);
+    expect(await record([row(5)])).toEqual({ written: 1, skipped: 0 });
+    const labelled = async () => Number((await db.one<{ n: string }>(`select count(*) as n from ranking.buzz where kind = 'event' and id = $1`, [db.world.event])).n);
+    await db.q(`select ranking.refresh_buzz()`);
+    expect(await labelled()).toBe(1);
+    await pause(db.world.page);
+    expect(await record([row(6)])).toEqual({ written: 0, skipped: 1 });
+    await db.q(`select ranking.refresh_buzz()`);
+    expect(await labelled()).toBe(0);
+  });
+});

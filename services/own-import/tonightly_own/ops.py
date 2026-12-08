@@ -146,6 +146,11 @@ def switch_on(
                            values (%s, 'reopen_purged', %s, %s)""",
                         (src.id, who, reason),
                     )
+                    # B08's purge marks the source's discovery store as opted out; reopening undoes that.
+                    cur.execute(
+                        "update public.discovery_sources set opted_out = false where id = %s and opted_out",
+                        (discovery_source_id(src),),
+                    )
                 cur.execute("update public.sources set paused = false, opted_out = false where id = %s", (src.id,))
         except psycopg.Error as e:
             log.finish("failed", {"switched_on": 0}, [type(e).__name__])

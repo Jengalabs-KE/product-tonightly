@@ -414,8 +414,10 @@ def _trends(tx: Tx, src: SourceInfo, d: dlv.Delivery, run_id: str | None) -> Cou
             # A trend file never creates a place or an event.
             n["skipped_unknown_item"] += 1
             continue
-        if (t.item_external_id and t.item_external_id in blocks.external_ids) or item in (
-            blocks.place_ids if t.item_kind == "place" else blocks.event_ids
+        if (
+            (t.item_external_id and t.item_external_id in blocks.external_ids)
+            or item in (blocks.place_ids if t.item_kind == "place" else blocks.event_ids)
+            or item in blocks.trend_ids
         ):
             n["skipped_blocked"] += 1
             continue

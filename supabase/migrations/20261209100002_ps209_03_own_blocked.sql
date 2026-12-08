@@ -47,8 +47,10 @@ begin
   if plat is null then
     return new;   -- not an own source
   end if;
+  -- A trend-only takedown (item_kind 'trend') blocks the item's counts, not its facts.
   if exists (select 1 from public.own_import_blocks b
               where b.platform = plat
+                and (b.item_kind is distinct from 'trend' or tg_table_name = 'buzz_observations')
                 and (b.scope = 'platform'
                      or (pid is not null and b.place_id = pid)
                      or (eid is not null and b.event_id = eid)

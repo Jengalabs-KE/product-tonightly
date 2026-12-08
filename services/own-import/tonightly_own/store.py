@@ -46,6 +46,8 @@ class Blocks:
     external_ids: frozenset[str] = frozenset()
     place_ids: frozenset[str] = frozenset()
     event_ids: frozenset[str] = frozenset()
+    #: Places or events whose trend counts alone were taken down (their facts are not blocked).
+    trend_ids: frozenset[str] = frozenset()
 
 
 @dataclass

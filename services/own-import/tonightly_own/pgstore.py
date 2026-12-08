@@ -162,16 +162,18 @@ class PgTx:
 
     def blocks(self, platform: str) -> Blocks:
         self.cur.execute(
-            """select scope, external_id, place_id::text, event_id::text from public.own_import_blocks
+            """select scope, external_id, place_id::text, event_id::text, item_kind from public.own_import_blocks
                where platform = %s""",
             (platform,),
         )
         rows = self.cur.fetchall()
+        facts = [r for r in rows if r[4] != "trend"]
         return Blocks(
             platform=any(r[0] == "platform" for r in rows),
-            external_ids=frozenset(r[1] for r in rows if r[1]),
-            place_ids=frozenset(r[2] for r in rows if r[2]),
-            event_ids=frozenset(r[3] for r in rows if r[3]),
+            external_ids=frozenset(r[1] for r in facts if r[1]),
+            place_ids=frozenset(r[2] for r in facts if r[2]),
+            event_ids=frozenset(r[3] for r in facts if r[3]),
+            trend_ids=frozenset(x for r in rows if r[4] == "trend" for x in (r[2], r[3]) if x),
         )
 
     def candidates(self, src: SourceInfo, places: list[OwnPlace]) -> dict[str, list[match.Candidate]]:

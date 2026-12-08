@@ -572,10 +572,14 @@ def dedupe(
     verdict_cache: dict[frozenset[str], EventVerdict | None] = {}
 
     def pair_ok(x: str, y: str) -> bool:
-        """Two records may share a group only if a person said so, or the rules call them the same.
+        """Two records may share a group unless something says they are different events.
 
-        No verdict (never compared, too little to tell) and "ask" or "apart" all say no, so a merge
-        cannot chain two doubtful records together through a third.
+        A person's "same" wins and a person's "keep apart" blocks. An "ask" or "apart" verdict blocks.
+        With no verdict, the pair is blocked only by a contradiction: both starts known and more than
+        90 minutes apart, or the venues are different. A pair with no verdict only because one side
+        lacks a start or a venue may join, so a dateless or venue-less post with the same link does
+        not split an event that is already live. A chain through a third record still cannot join
+        two events that differ in time or place.
         """
         key = frozenset((x, y))
         if key in same:
@@ -585,7 +589,15 @@ def dedupe(
         if key not in verdict_cache:
             verdict_cache[key] = event_verdict(by_item[x], by_item[y])  # type: ignore[arg-type]
         v = verdict_cache[key]
-        return v is not None and v.outcome == SAME
+        if v is not None:
+            return v.outcome == SAME
+        ea, eb = by_item[x], by_item[y]
+        if isinstance(ea, Event) and isinstance(eb, Event):
+            if ea.start and eb.start and abs(ea.start - eb.start) > SAME_START:
+                return False
+            if _venue_relation(ea, eb) == APART:
+                return False
+        return True
 
     def union(i: int, j: int, why: str, score: float, forced: bool = False) -> bool:
         ri, rj = find(i), find(j)

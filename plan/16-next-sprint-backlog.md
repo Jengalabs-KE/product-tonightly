@@ -17,7 +17,7 @@ From the review checklist (Claude Doc, tracker table "Feedback tracker"): https:
 | F5 | Light and dark mode; cleaner, Apple-like design | Light theme beside dark, following the phone, switch in Me. Clean-up pass on spacing, type and cards in both kits |
 | F6 | Illustrations poor, not Nairobi or Plansy | R7 below, in a Plansy style drawn from Nairobi apps; collections art too |
 | F7 | Today too simple: must be immersive, interactive, addictive | Opus design and architecture session with research first, then a Netflix-style Today of rows: trending near you, social trending with numbers, what's on nearby, visited, want to go, our picks |
-| F8 | Accurate places, reviews, events, social trends ("we cannot move forward without this data") | **Needs Nilay:** go on a paid data vendor and a monthly budget (decision 40 says nothing paid). Then switch on B27 vendor import, the event readers (decision 3 on the checklist) and social trending through the vendor. No own scraper that gets round logins or bot blocks (repo rule 1) |
+| F8 | Accurate places, reviews, events, social trends ("we cannot move forward without this data") | Nilay said yes to a paid vendor (8 Dec): price it first, he sets the monthly budget, no builds until then. Then switch on B27 vendor import, the event readers (decision 3 on the checklist) and social trending through the vendor. No own scraper that gets round logins or bot blocks (repo rule 1) |
 | F9 | Tilly answers badly, does not recommend, cannot book | Rebuild Tilly as the full assistant on F8's data; booking rules get a Fable review (repo rule 4) |
 
 ## Found in the 7 Dec staging check (do first)

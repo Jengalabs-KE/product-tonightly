@@ -163,7 +163,7 @@ bash infra/staging/deploy.sh status
 
 Must be seen: the migration step applies `20261208140000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
 
-**3. Make a test plan.** Today's phone app makes plans the older way, and a guest link to one of those says "This link has expired" on any build. So make the test plan with these calls. They need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
+**3. Make a test plan.** These calls make the same kind of plan the current phone app makes (`"mode":"open"`). A phone build made before this fix, and the web app's "New plan" page, still make older plans, and a guest link to one of those says "This link has expired". The calls need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
 
 ```bash
 DOOR=http://127.0.0.1:5188

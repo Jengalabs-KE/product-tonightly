@@ -86,6 +86,13 @@ export const OPEN_STATUSES = ["draft", "gathering", "voting"] as const;
 export const isOpen = (status: string) => (OPEN_STATUSES as readonly string[]).includes(status);
 
 const ms = (d: Date) => d.getTime();
+
+/**
+ * Who pitched, for the engines. Only `by_tilly` makes it Tilly's. A person's pitch with no user is a
+ * guest's, also after the guest was removed (then the row names nobody).
+ */
+export const pitcherOf = (p: Pick<PoolRow, "id" | "byTilly" | "pitchedBy" | "guestId">): string =>
+  p.byTilly ? CONCIERGE : (p.pitchedBy ?? `guest:${p.guestId ?? p.id}`);
 const SOURCE_MAP: Record<string, EnginePitchSource> = {
   search: "search",
   feed: "feed",
@@ -137,6 +144,7 @@ export interface PoolRow {
   placeId: string | null;
   eventId: string | null;
   pitchedBy: string | null;
+  guestId: string | null;
   byTilly: boolean;
   source: string;
   reason: string | null;
@@ -185,16 +193,17 @@ export async function loadPlanState(
   const plan = enginePlan(row, members, answers);
 
   const poolRows = await tx<PoolRow[]>`
-    select id, coalesce(place_id, event_id) as target_id, place_id, event_id, pitched_by, by_tilly, source, reason, created_at
+    select id, coalesce(place_id, event_id) as target_id, place_id, event_id, pitched_by, guest_id, by_tilly, source, reason, created_at
       from public.pitches where plan_id = ${planId} and status = 'active' order by created_at, id`;
   const pool: EnginePitch[] = poolRows.map((p) => {
     const pitch: EnginePitch = {
       id: p.id,
       placeId: p.targetId,
-      by: p.byTilly || !p.pitchedBy ? CONCIERGE : p.pitchedBy,
+      by: pitcherOf(p),
       source: p.byTilly ? "concierge" : (SOURCE_MAP[p.source] ?? "search"),
       at: ms(p.createdAt),
     };
+    if (!p.byTilly && !p.pitchedBy) pitch.guest = true;
     if (p.reason) pitch.reason = p.reason;
     return pitch;
   });

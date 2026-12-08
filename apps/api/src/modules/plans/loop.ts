@@ -15,7 +15,7 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
-import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
@@ -134,7 +134,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
       fit: f?.fit ?? 0,
       addedAt: p.createdAt.getTime(),
-      addedBy: p.byTilly || !p.pitchedBy ? "concierge" : p.pitchedBy,
+      addedBy: pitcherOf(p),
     };
     if (f && !f.eligible) o.breaksLimit = true;
     return o;

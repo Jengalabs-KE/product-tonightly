@@ -44,23 +44,6 @@ create trigger plan_guests_unclaim_pitches after update of token_hash on public.
 
 revoke execute on function private.ps11_withdraw_guest_pitches() from public, anon, authenticated, service_role;
 
--- With Tilly's picks off, the Huddle engine leaves a pitch with no user out of its scoring, so a
--- guest's place would stay on the list with nobody's hard limits checked. It comes off instead.
-create or replace function private.ps11_tilly_picks_off() returns trigger
-language plpgsql security definer set search_path = '' as $$
-begin
-  update public.pitches set status = 'withdrawn', updated_at = now()
-   where plan_id = new.id and guest_id is not null and status = 'active'
-     and id is distinct from new.decided_pitch_id;
-  return null;
-end $$;
-create trigger plans_withdraw_guest_pitches after update of settings on public.plans
-  for each row when ((old.settings ->> 'tilly_picks') is distinct from 'false'
-                     and (new.settings ->> 'tilly_picks') = 'false'
-                     and new.status in ('gathering', 'voting'))
-  execute function private.ps11_tilly_picks_off();
-revoke execute on function private.ps11_tilly_picks_off() from public, anon, authenticated, service_role;
-
 -- The member's view of pitches (B08), with the guest pitcher's first name as a new last column.
 create or replace view public.plan_pitches with (security_barrier = true) as
   select p.id, p.plan_id, p.place_id, p.event_id, p.by_tilly, p.note, p.source, p.reason,

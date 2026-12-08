@@ -29,7 +29,7 @@ Readable copy: see the hand-over for whether one was published.
 
 Each number is the weakest mark of its parts, so every total is **[assumed]**. The wide one-off range is the lawyer (T46): KES 45,000 to 240,000 **[assumed]**, quote only. The working is in section 4.
 
-**Held for later, not in the totals** (bought only if a trigger happens): booking calls, AI calls beyond the free tiers, the deposit build, the paid Android build. If all of them were switched on at the busier volume, monthly cost would rise by about KES 32,634 to a ceiling of about KES 41,076 to 42,108 **[assumed]**. At launch volume the rise is about KES 1,632.
+**Held for later, not in the totals** (bought only if a trigger happens): booking calls, AI calls beyond the free tiers, the deposit build, the paid Android build. If all of them were switched on at the busier volume, with deposits on an aggregator (the row 9 recommendation, Paystack to IntaSend), monthly cost would rise by about KES 38,885 to 44,885, to a ceiling of about KES 47,327 to 54,359 **[assumed]**. At launch volume the rise is about KES 4,273 to 4,573, to a ceiling of about KES 8,617 to 9,949. IntaSend refund payouts (KES 100 each) are extra and have no assumed volume, so they are not in the ceiling.
 
 **Yearly after year one** (KES): Apple KES 12,771, domains KES 2,941, ODPC KES 2,000 every two years. That is KES 15,712 a year, or about KES 16,712 with the ODPC renewal spread over two years **[assumed]** (working in section 4).
 
@@ -110,11 +110,14 @@ Check: 155 + 61 = 216; 3,096 + 1,218 = 4,314; 216 + 4,128 = 4,344; 216 + 5,160 =
 | --- | --- | --- |
 | Calls (row 2B) | 1,175 | 23,494 |
 | AI calls (row 6B, ceiling) | 347 | 6,940 |
-| Deposit fees (row 9B, own Till) | 110 | 2,200 |
-| **Added** | **1,632** | **32,634** |
-| Ceiling with the recommended | 5,976 to 7,008 | 41,076 to 42,108 |
+| Paid Android build, Expo Starter (row 5B) | 2,451 | 2,451 |
+| Deposit fees, aggregator (row 9C: Paystack to IntaSend; Flutterwave 2.9% falls inside this range) | 300 to 600 | 6,000 to 12,000 |
+| **Added** | **4,273 to 4,573** | **38,885 to 44,885** |
+| Ceiling with the recommended | 8,617 to 9,949 | 47,327 to 54,359 |
 
-Check: 1,175 + 347 + 110 = 1,632; 23,494 + 6,940 + 2,200 = 32,634; 4,344 + 1,632 = 5,976; 5,376 + 1,632 = 7,008; 8,442 + 32,634 = 41,076; 9,474 + 32,634 = 42,108.
+Deposits are priced on an aggregator because row 9 recommends one first. For comparison only, and outside the sum: on our own Till (row 9B) deposit fees would be 110 at launch and 2,200 busier. IntaSend refund payouts (KES 100 each) are extra, have no assumed volume, and are not in the ceiling.
+
+Check: 1,175 + 347 + 2,451 + 300 = 4,273; 1,175 + 347 + 2,451 + 600 = 4,573; 23,494 + 6,940 + 2,451 + 6,000 = 38,885; 23,494 + 6,940 + 2,451 + 12,000 = 44,885; 4,344 + 4,273 = 8,617; 5,376 + 4,573 = 9,949; 8,442 + 38,885 = 47,327; 9,474 + 44,885 = 54,359.
 
 **Yearly after year one:** Apple 12,771 + domains (1,441 + 1,500) 2,941 = 15,712. ODPC renewal KES 2,000 every two years is KES 1,000 a year spread out. Total about KES 16,712 a year on that basis [assumed].
 

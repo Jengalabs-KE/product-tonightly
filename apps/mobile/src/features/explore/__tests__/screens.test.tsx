@@ -359,6 +359,7 @@ describe("Explore", () => {
   it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
     const s = await setup();
     restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
     render(s.wrap(<ExploreScreen />));
     const chips = () => within(screen.getByLabelText("Quick filters"));
     const chip = (name: string) => chips().getByRole("button", { name });
@@ -516,6 +517,7 @@ describe("Place page", () => {
   it("shows the vibe tags its live Takes carry (pt26), and nothing when there are none", async () => {
     const s = await setup();
     restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
     params.value = { placeId: s.api.places[0]!.id };
     render(s.wrap(<PlaceScreen />));
     const box = await screen.findByTestId("place-vibes");

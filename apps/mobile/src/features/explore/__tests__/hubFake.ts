@@ -43,8 +43,9 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
   let n = 0;
-  // pt26: vibe tags from live Takes. The first place carries two; a test can change any place's.
-  const vibes = new Map<string, string[]>([[places[0]!.id, ["chill", "good-for-dates"]]]);
+  // pt26: vibe tags from live Takes, per place. None by default (other screens' saved snapshots stay as
+  // they are); a test sets them with `fake.vibes.set(placeId, [...])`.
+  const vibes = new Map<string, string[]>();
   const vibesOf = (id: string) => vibes.get(id) ?? [];
 
   const card = (p: (typeof places)[number]) => ({

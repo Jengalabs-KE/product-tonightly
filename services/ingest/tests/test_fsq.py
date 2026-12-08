@@ -153,3 +153,75 @@ def test_cli_dry_run_prints_counts(capsys):
     assert "Shaped 6 named places from Foursquare" in out
     assert "nothing written to the database" in out
     assert "Foursquare Labs" in out
+
+
+# Records of one venue become one place (part fix1) --------------------------------------------------
+
+LAT0, LNG0 = -1.2700, 36.7500
+
+
+def rec(num, name, dlat=0.0, labels=("Dining and Drinking > Restaurant",), closed=None, **extra):
+    row = {"fsq_place_id": f"fx-{num:02d}", "name": name, "latitude": round(LAT0 + dlat, 7), "longitude": LNG0,
+           "country": "KE", "fsq_category_labels": list(labels), "date_closed": closed, **extra}
+    return next(fsq.shape([row], NAIROBI, "file-x"))
+
+
+def plan_for(records, targets=()):
+    targets = list(targets)
+    return fsq.plan_matches(records, targets, targets, records)
+
+
+def test_two_records_of_one_venue_make_one_new_place_with_both_ids():
+    a, b = rec(1, "Fixture Twin Grill"), rec(2, "Fixture Twin Grill", dlat=0.0002, tel="+254 700 000 222")
+    plan = plan_for([b, a])  # the file order does not matter
+    assert [v.key for v in plan.result.new] == ["fx-01"] and plan.members == {"fx-01": ["fx-02"]}
+    counts = fsq.dry_run_counts([a, b], plan)
+    assert counts["new"] == 1 and counts["twins"] == 1 and counts["unsure"] == 0
+    assert plan_for([a, b]).members == plan.members  # same answer every run
+
+
+def test_two_different_venues_nearby_stay_two_places():
+    a, b = rec(1, "Fixture Alpha Grill"), rec(2, "Fixture Zebra Lounge", dlat=0.0002)
+    plan = plan_for([a, b])
+    assert sorted(v.key for v in plan.result.new) == ["fx-01", "fx-02"] and not plan.members
+
+
+def test_two_branches_about_100_m_apart_go_to_review_once_not_into_two_places():
+    a, b = rec(1, "Fixture Java Grill"), rec(2, "Fixture Java Grill 2", dlat=0.0009)  # different number, ~100 m
+    plan = plan_for([a, b])
+    assert [v.key for v in plan.result.new] == ["fx-01"] and not plan.members
+    assert [(p.osm.key, p.other.key, p.reason) for p in plan.twin_unsure] == [("fx-02", "fx-01", "weak_match")]
+    assert fsq.dry_run_counts([a, b], plan)["unsure"] == 1
+
+
+def test_a_second_record_of_a_venue_joins_a_place_that_is_there_and_the_dry_run_agrees():
+    here = Venue("place-1", "Fixture Twin Grill", LNG0, LAT0, "food")
+    a, b = rec(1, "Fixture Twin Grill"), rec(2, "Fixture Twin Grill")
+    plan = plan_for([a, b], [here])
+    assert [(p.osm.key, p.other.key) for p in plan.result.matched] == [("fx-01", "place-1")]
+    assert plan.members == {"fx-01": ["fx-02"]} and not plan.result.new and not plan.result.unsure
+    counts = fsq.dry_run_counts([a, b], plan)
+    assert (counts["matched"], counts["twins"], counts["new"]) == (1, 1, 0)
+
+
+def test_a_removed_place_still_blocks_both_records():
+    gone = Venue("place-1", "Fixture Twin Grill", LNG0, LAT0, "food", blocked=True)
+    a, b = rec(1, "Fixture Twin Grill"), rec(2, "Fixture Twin Grill")
+    plan = plan_for([a, b], [gone])
+    assert not plan.result.new and len(plan.result.skipped) == 1 and plan.members == {"fx-01": ["fx-02"]}
+    assert fsq.dry_run_counts([a, b], plan)["skipped_removed"] == 2
+
+
+def test_a_closed_duplicate_never_creates_a_place_and_is_not_grouped():
+    a, closed = rec(1, "Fixture Twin Grill"), rec(2, "Fixture Twin Grill", closed="2026-10-01")
+    plan = plan_for([a, closed])
+    assert [v.key for v in plan.result.new] == ["fx-01", "fx-02"] and not plan.members  # fx-02 is closed_left
+    counts = fsq.dry_run_counts([a, closed], plan)
+    assert counts["new"] == 1 and counts["closed_left"] == 1
+
+
+def test_a_chain_sharing_a_website_is_not_merged_by_the_website():
+    a = rec(1, "Fixture Chain Cafe", website="https://chain.example.com")
+    b = rec(2, "Fixture Chain Cafe", dlat=0.0030, website="https://chain.example.com")  # ~330 m away
+    plan = plan_for([a, b])
+    assert not plan.members and [p.osm.key for p in plan.twin_unsure] == ["fx-02"]  # asked about, never merged

@@ -117,11 +117,21 @@ INGEST_FSQ_PATH=data/fsq/ python -m tonightly_ingest.cli refresh --area nairobi 
 ```
 
 - It reads a local file only, inside the area's box. Email addresses are never read or stored.
-- It matches against every place we hold that no Foursquare record has joined yet, the same way as
-  OSM. Only going-out venues may become new places. Everyday rows (shops, offices, clinics) may
-  join a place already held, but never add one.
+- It matches against every place we hold, the same rules as OSM (name, distance, category,
+  contact). That includes places Foursquare added alone: a second Foursquare record of the same
+  venue joins that place, whether it comes in the same file or a later one. The record already
+  linked to a place is never matched again. Only going-out venues may become new places. Everyday
+  rows (shops, offices, clinics) may join a place already held, but never add one.
+- Records of one venue inside one file become ONE place with every Foursquare ID linked to it, so a
+  rerun refreshes it and adds nothing. A shared phone or website does not prove two records are one
+  venue here (every branch of a chain shares them); only name and distance count. A pair that is not
+  sure goes to the review list once (it is then "waiting" on later runs) and is not added.
+- A place with two records takes its values from ONE of them: the lowest Foursquare ID among the open
+  records in the file. So a reload gives the same values every time.
 - A row with a closed date never adds a place. If it is the record of a place we hold, a person is
-  asked to confirm the closure (a `closure` item in the review queue). Nothing closes on its own.
+  asked to confirm the closure (a `closure` item in the review queue). Nothing closes on its own. If
+  the place has another open Foursquare record, no closure is asked: the closed record is stored and
+  counted as `closed_twin`.
 - A removed or held place is never revived, and a paused or opted-out `fsq` source loads nothing.
 - The refresh runs it weekly, after OSM, and loads only when the file has changed, with the same 5%
   drift stop and "may have closed" marks as the other sources.
@@ -141,8 +151,14 @@ python -m tonightly_ingest.cli google-ids --forget --place <uuid> # takedown: on
 For live going-out places with no Google ID, one Text Search call each, asking for `places.id`
 only, biased to within 100 m of the place. The ID is kept (in `place_external_ids`, system
 `google`) only when exactly one result comes back. Nothing else from Google is kept or shown on our
-map. With no key it does nothing and says so. The key is never printed. A place with no single
-answer is not asked about again for 90 days.
+map. With no key it makes no call and says so (takedown removals still run, see below). The key is
+never printed. A place with no single answer is not asked about again for 90 days.
+
+**One run at a time, every call counted first.** The usage file is locked for the whole run (a lock
+file beside it). A second run that cannot get the lock makes no call and says another run is in
+progress (exit 0). Each call is counted and saved to disk before it is sent, so a crash, a network
+error or a failed save never loses a call. A usage file that cannot be read stops the run with a
+message naming the file (exit 3); it is never reset by itself.
 
 **Never a charge.** Google bills a Text Search call at the dearest SKU among the fields it asks for.
 Asked for `places.id` alone it is "Text Search Essentials (IDs Only)", which Google lists at no
@@ -158,8 +174,11 @@ per UTC month and day in `data/google-ids-usage.json`; `--limit` caps one run (d
 key exists.
 
 **Takedown.** An opted-out `google` source has every stored Google ID removed on the next run, with no
-call. A place under a takedown hold loses its Google ID at the start of every run. `--forget` removes
-them at once, with no key needed.
+call. A place under a takedown hold loses its Google ID at the start of every run. These removals
+come first and need no key, no running source and no free cap: they run (and are committed) with a
+paused source, with no key, with `--scheduled`, and when the usage file is locked or damaged. A dry
+run removes nothing. With no key and no `DATABASE_URL` the run says so and exits 0. `--forget`
+removes them at once, with no key needed.
 
 **Exit codes** (for the scheduler's alert): 0 done or nothing to do (no key, source off, a cap used
 up), 2 no database, 3 a person must look (a 403, a refused or possibly billed call, a network failure).
@@ -208,5 +227,5 @@ Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture
 - ODbL share-alike: a public export of a database mixing OSM and Overture needs the lawyer check
   named in the data plan before launch.
 - Places that drop out of a new Overture release are not yet marked; `last_seen` shows it.
-- A place Foursquare or OSM added alone is not a match target for a later record from the same
-  source; two such records of one venue stay two places until a re-match job exists.
+- OSM: a place OSM added alone is not a match target for a later OSM record; two such records of one
+  venue stay two places until a re-match job exists. (Foursquare no longer has this gap: see above.)

@@ -319,7 +319,7 @@ def test_a_dry_run_removes_nothing(monkeypatch, tmp_path):
     for kw in ({"held": 4}, {"opted_out": True}):
         db = FakeDb(monkeypatch, targets(2), **kw)
         purged = []
-        monkeypatch.setattr(google_ids, "purge_held", lambda conn: purged.append(1) or 4)
+        monkeypatch.setattr(google_ids, "purge_held", lambda conn, seen=purged: seen.append(1) or 4)
         result = google_ids.run(object(), key=KEY, transport=FakeGoogle(), usage=Usage(tmp_path / "u.json"),
                                 now=NOW, dry_run=True)
         assert db.forgot == 0 and purged == [] and result.removed == 0

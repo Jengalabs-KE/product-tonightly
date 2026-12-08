@@ -156,9 +156,12 @@ def cmd_fsq(args: argparse.Namespace) -> int:
             print("No Overture extract to match against: pass --overture-input or run the overture step first.",
                   file=sys.stderr)
             return 2
-        result = match.match([fsq.as_venue(p) for p in places], overture_venues_from_file(ov_path, args.area))
-        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, result))
+        targets = overture_venues_from_file(ov_path, args.area)
+        plan = fsq.plan_matches(places, targets, targets, places)
+        result = plan.result
+        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, plan))
         if args.review_file:
+            result.unsure.extend(plan.twin_unsure)
             write_review(Path(args.review_file), result)
         print(f"\nDry run: nothing written to the database. Credit: {fsq.ATTRIBUTION}")
         return 0

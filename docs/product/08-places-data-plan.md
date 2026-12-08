@@ -4,17 +4,44 @@ Goal: every place in the world is in Plansy, with fresh ratings and reviews, at 
 
 Inputs: `knowledge/research/2026-11-29-market-data-booking-research.md` (section 2) and `knowledge/research/2026-11-29-review-data-vendors.md` (vendor prices as seen 29 Nov 2026). Prices below are list prices from those notes, not quotes. Nothing has been bought or signed up for.
 
-## Founder decision (29 Nov 2026)
+## Founder decision (8 Dec 2026): free first
 
-The founder has decided to **bulk-fill places and Google reviews from a paid third-party Google Maps data vendor, at his own risk** (option B below). The lawful base (option A) runs alongside it. Licensed partners (option C) come later when we can pay.
+Nilay's review of 8 Dec (feedback point F8) sets the current plan. Quote: "The app stays free, so the data must be nearly free."
+
+- He accepts the risk of open-source scrapers, including ones that get round bot blocks.
+- **Built here:** free sources (Overture Maps, OpenStreetMap, Foursquare's open places data, free API tiers, and Instagram's official hashtag search) and our own scraper for public pages.
+- **Not built by the build agents:** getting round CAPTCHAs or bot blocks, scraping behind a login, and fake accounts. Nilay runs that part himself, if he chooses.
+- Repo rule 1 in `CLAUDE.md` still forbids bypassing bot protection and logins. Changing that rule is Nilay's own edit.
+- The paid vendor bulk fill (option B below) is replaced by this free-first decision.
+- The B27 paid vendor import is built, and it **stays off**. Nothing paid is bought without Nilay (decision 40).
+- Data Nilay collects with his own tools comes in through an import route. It gets a source tag, provenance, a kill switch, takedown and the review-text switch, like any source. The route is **planned, not built**; other parts of the build design and build it.
+- Venue claims and partner feeds stay as sources.
+- Reviews: our own Takes, plus short credited reviews from a free API.
+- The Google Places free allowance is used only if its terms clear it. That check is in `plan/18`, which is not written yet.
+- No free route to TikTok trends has been found. That is Nilay's own lane, or a named gap.
+
+**Reminder for Nilay: repo rule 1 in CLAUDE.md is unchanged until you edit it.**
+
+Open point (not decided here): `DECISIONS.md` #24 and #35 said the paid vendor is bought only if the 10 Jan coverage test shows the free path falls short. The 8 Dec decision does not say whether that fallback still stands. See "Open points" below.
+
+## Rule T32: review integrity and photo consent
+
+- **Paid placement never changes which Takes or reviews show.** A promoted place shows the same Takes and reviews as any other place. Promoted placements start in V2 (decision 20).
+- **Photos:** venue-owned photos are credited to the venue and removed on request. No identifiable people appear in photos without their consent. Takes photos carry a consent field.
+
+## Founder decision (29 Nov 2026): replaced in part by 8 Dec 2026
+
+Status: **replaced in part** by the 8 Dec 2026 decision above (`DECISIONS.md` #45). It is kept as history. The paid bulk fill it describes is not the current plan, and B27 stays off. The option B safety rules below still apply to any imported source.
+
+At the time, the founder decided to **bulk-fill places and Google reviews from a paid third-party Google Maps data vendor, at his own risk** (option B below). The lawful base (option A) runs alongside it. Licensed partners (option C) come later when we can pay.
 
 Our own line, which does not change: **we never build our own scraper that gets around Google's (or anyone's) bot protection**, and we never collect from logged-in or private pages.
 
-The whole data decision has three parts: (1) the paid vendor for Google Maps places and reviews (this file); (2) logged-out discovery of public pages, such as Instagram and Facebook business pages, event and ticket pages and venue websites (`16`); (3) lawful sources: Overture, OpenStreetMap, the Google Places API where used, venue claims, partner feeds and our own reviews. This is hard rule 1 in the repo's `CLAUDE.md`.
+The whole data decision has three parts: (1) the paid vendor for Google Maps places and reviews (this file; replaced in part on 8 Dec, B27 off); (2) logged-out discovery of public pages, such as Instagram and Facebook business pages, event and ticket pages and venue websites (`16`); (3) lawful sources: Overture, OpenStreetMap, the Google Places API where used, venue claims, partner feeds and our own reviews. This is hard rule 1 in the repo's `CLAUDE.md`.
 
 ## The options side by side
 
-| | A. Lawful base | B. Vendor bulk fill (founder's choice) | C. Licensed partners |
+| | A. Lawful base | B. Vendor bulk fill (replaced on 8 Dec; B27 off) | C. Licensed partners |
 | --- | --- | --- | --- |
 | What | Overture Maps + OpenStreetMap stored as our index; Google Places API called live by place ID for display with attribution (including Google's review summaries where offered); AI extraction from venues' own websites, menus and connected Instagram accounts (respecting robots.txt); venue-claimed listings; our own reviews (voice-note to text). | Buy a one-off pull of Google Maps places and reviews from a vendor (Apify first; DataForSEO for reviews; Outscraper's free tier for tests), then a monthly refresh of ratings and counts. | TripAdvisor Content API, Foursquare Places API, Yelp Places API under licence, with their attribution rules. |
 | Coverage in Nairobi | Good for existence and location (to be measured); thin on ratings until our reviews grow; Google live fills the gap on screen. | High: what Google Maps shows. | TripAdvisor decent for restaurants and hotels; Yelp and Foursquare weak in Kenya. |
@@ -24,9 +51,9 @@ The whole data decision has three parts: (1) the paid vendor for Google Maps pla
 | Legal and platform risk | Low, if Google's display and caching rules are followed. | **High** (see below). | Low, inside the licence. |
 | Can we keep the data? | Yes for Overture, OSM (with licence duties), our own and venue data. Google: only place IDs. | Contractually unclear; Google and reviewers can demand removal. | Only as the licence allows, usually not. |
 
-**Recommendation from the product team:** build A first in every case, because it is the base we keep forever. B is the founder's call and is now decided; we design it so it can be switched off per field, per source and per market in one step. C when revenue allows.
+**Recommendation from the product team (as of 8 Dec 2026):** build A first, because it is the base we keep forever. B was the founder's 29 Nov call; the 8 Dec free-first decision replaces it, and the B27 vendor import stays off. Any vendor data, if ever used, is switched on per field, per source and per market in one step. C when revenue allows.
 
-## Risks of option B, stated plainly
+## Risks of option B, stated plainly (they also apply to any scraped or bought import)
 
 1. **Google's terms.** Vendors collect this data by scraping Google Maps, which Google's terms forbid. Google sued SerpApi over scraping in Dec 2025 (parts of the claim were dismissed in 2026; the case status is unclear). Buying from a vendor does not make the data licensed. If Plansy also holds a Google Maps Platform account (option A), Google's platform terms forbid using Google Maps content obtained outside its services, so Google could **suspend our API key** and our maps.
 2. **Review text copyright.** Each review's text belongs to its author (licensed to Google). Copying and showing review text without permission is a copyright risk, separate from Google's terms. Ratings, review counts, hours and other facts carry much less risk than text.
@@ -35,11 +62,11 @@ The whole data decision has three parts: (1) the paid vendor for Google Maps pla
 5. **Vendor risk.** Vendors change prices, break, or are shut down by lawsuits. Data quality is not guaranteed.
 6. **Trust.** Our promise is honest data. Showing copied reviews as if they were ours would break that.
 
-## How we use vendor data (rules that make B safer and swappable)
+## How we use vendor and other imported data (these rules apply to any imported source)
 
 | Rule | Detail |
 | --- | --- |
-| Vendor adapter | One import interface; each vendor is a plug-in that maps its fields to ours. Swap Apify for DataForSEO, Outscraper or Mindcase by config. |
+| Vendor adapter | One import interface; each vendor is a plug-in that maps its fields to ours. Swap Apify for DataForSEO, Outscraper or Mindcase by config. B27 is built and off. No vendor is bought (decision 40). |
 | Provenance on every field | Each stored value carries source, vendor, fetch date and licence class. Any source can be purged in one job (kill switch) without breaking places that have other sources. |
 | Review text switch per market | `vendor_review_text` = on or off per country. Default **off** for EU, UK and US; Kenya is the founder's call (recommended: off at public launch, on in closed beta). When off, we keep only rating, count and date range. |
 | Facts preferred | Always keep: Google place ID, rating, review count, rating spread, hours, price level, categories, "permanently closed" flag. Treat photos as links only, never re-host; recommended off (Google photo links expire and hotlinking is risky). |
@@ -73,8 +100,8 @@ One `place` record with many `sources`. Our own ID is permanent; others are cros
 | tags | Our reviews | AI from venue's site | Yes | |
 | photos | Venue uploads, our users | Venue site (with consent), Overture links | Yes (ours) | No re-hosting of Google photos |
 | Plansy rating and criteria | Our reviews | | Yes | Ours |
-| Google rating, count | Google live (A) | Vendor (B) | Vendor copy only under B rules | Label the source |
-| Google reviews and review summary | Google live (A) | Vendor text (B, per-market switch) | A: never; B: excerpts only | Attribution required for live |
+| Google rating, count | Google live (A) | Vendor (B27, off) | Vendor copy only under these rules, and only if B27 is switched on | Label the source |
+| Google reviews and review summary | Google live (A) | Vendor text (B27, off; per-market switch) | A: never; B: excerpts only, if B27 is switched on | Attribution required for live |
 | TripAdvisor rating | Partner API (C) | | As licence allows | |
 | booking method | Venue claim | AI from site, ops | Yes | |
 | events link | Discovery agents (`16`) | | Yes | |
@@ -86,7 +113,7 @@ One `place` record with many `sources`. Our own ID is permanent; others are cros
 
 1. Pull Overture Places for Kenya (and later each city) and OSM for Nairobi. Keep each record's source licence.
 2. De-duplicate (below) into our place records.
-3. Match each record to a Google place ID. Use the vendor pull (B) or a Google ID lookup; Google's ID-only lookups are cheap or free (check the current price before relying on it).
+3. Match each record to a Google place ID. Use a Google ID lookup only if Google's terms clear it (`plan/18`, not written yet). The vendor pull (B27) stays off.
 4. Hand-verify the top 500 Nairobi venues (restaurants, bars, clubs, event venues) in the first month, as the research advised.
 5. Invite those venues to claim (`10`).
 
@@ -96,7 +123,7 @@ One `place` record with many `sources`. Our own ID is permanent; others are cros
 | --- | --- | --- |
 | Overture | Each monthly release | Diff by ID; new, changed, removed go to the verifier. |
 | OSM (Kenya) | Daily | Replication diffs for our area. |
-| Vendor ratings and counts | Monthly (about $15 for 10,000 venues) | Refresh job; big jumps flagged (possible fraud or change of owner). |
+| Vendor ratings and counts (B27, off) | None while B27 is off. If switched on: monthly, at the 29 Nov price of about $15 for 10,000 venues | Refresh job; big jumps flagged (possible fraud or change of owner). |
 | Hours and status | Weekly for top 2,000; monthly for the rest | Freshness agent checks venue site and connected Instagram; Google live on page open (shown, not stored). |
 | Menus | Monthly, and when the venue's site changes | Page hash; when changed, re-extract and ask the venue to confirm. |
 | Events at a venue | See `16` | Discovery agents. |
@@ -121,14 +148,14 @@ Assumptions: Nairobi has about 10,000 relevant venues (to be measured); 100,000 
 | Item | 10,000 users / month | 100,000 users / month | Notes |
 | --- | --- | --- | --- |
 | Overture + OSM | $0 data; about $20 hosting | about $100 hosting | |
-| Vendor one-off fill (B) | about $75 once (10,000 venues, 20 reviews each) | about $375 once (50,000 venues) | Apify prices, 29 Nov 2026 |
-| Vendor monthly refresh (ratings, counts) | about $15 | about $75 | |
+| Vendor one-off fill (B) | about $75 once (10,000 venues, 20 reviews each) | about $375 once (50,000 venues) | Apify prices, 29 Nov 2026. Not spent while B27 is off. |
+| Vendor monthly refresh (ratings, counts) | about $15 | about $75 | Not spent while B27 is off. |
 | Google live on tap (A) | about $275 (12,000 calls; 1,000 free) | about $3,000 (120,000 calls; volume discount may lower it) | Place Details Enterprise + Atmosphere, $25 per 1,000 |
 | Google live on every page view | about $2,000+ | about $20,000 | Not recommended |
 | AI enrichment and menu extraction | about $200 once, then about $50 | about $1,000 once, then about $250 | Estimate: a few US cents per venue |
 | Routes API for plan shortlists | about $50 | about $500 | Estimate; check current price |
 | Discovery agents (`16`) | see `16` | see `16` | |
-| **Total, recommended setup** | **about $400 a month + $275 once** | **about $4,000 a month + $1,400 once** | Excludes discovery, messaging and AI chat |
+| **Total, recommended setup** | **about $400 a month + $275 once** | **about $4,000 a month + $1,400 once** | Excludes discovery, messaging and AI chat. Includes the vendor rows above, which are not spent while B27 is off. Not recalculated for the 8 Dec decision. |
 
 The business model (`docs/business/02`) uses different usage drivers (20 page opens per user, 2% of them tapping Google reviews, a $50 monthly cap at first), which gives about $100 a month at 10,000 users. Use the business figures for budgets; re-measure both drivers in the beta.
 
@@ -136,7 +163,8 @@ If vendor data is used and Google live is turned off (linking to Google Maps ins
 
 ## Open points for the founder
 
-- Whether to run Google Places API (A) and vendor Google data (B) together, given the key-suspension risk (`15`, Q2).
+- Whether to run Google Places API (A) and vendor Google data (B) together, given the key-suspension risk (`15`, Q2). B is off under the 8 Dec decision, so this point is open only if B27 is ever switched on.
+- **Fallback after the 10 Jan coverage test (not decided):** `DECISIONS.md` #24 and #35 said the paid vendor is bought only if the 10 Jan coverage test shows the free path falls short. The 8 Dec decision does not say whether that fallback still stands. Nilay to decide.
 - Review text on or off in Kenya at public launch (`15`, Q3).
 - Lawyer review of Google terms, copyright in review text, ODbL mixing and the Kenya DPA before public launch.
-- Done: hard rule 1 in the repo rules file now records this decision (vendor at the founder's risk, logged-out public pages, lawful sources, no bypass scrapers, 24-hour takedowns).
+- Done: hard rule 1 in the repo rules file records the 29 Nov decision, not the 8 Dec one (vendor at the founder's risk, logged-out public pages, lawful sources, no bypass scrapers, 24-hour takedowns). Repo rule 1 is unchanged; the 8 Dec decision is recorded in this file and in `DECISIONS.md` #45.

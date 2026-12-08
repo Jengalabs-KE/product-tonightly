@@ -152,7 +152,8 @@ export function rankFeed<T extends RankedRowLike>(
     byId.set(`${it.kind}:${it.id}`, it);
     engineItems.push(item);
   }
-  const r = suggest(engineAsk, engineItems, options);
+  // A list keeps an event that is on now until it ends; picks never do (T25).
+  const r = suggest(engineAsk, engineItems, { ...options, keepLiveEvents: true });
   const ordered = r.picks.map((p) => ({ ...byId.get(`${p.kind}:${p.id}`)!, match: matchOf(p) }));
   const out: (T & { match?: EngineMatch })[] = [];
   let next = 0;

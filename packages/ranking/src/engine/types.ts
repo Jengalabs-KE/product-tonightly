@@ -195,6 +195,11 @@ export interface EngineOptions {
   centres?: Record<string, { lat: number; lng: number }>;
   /** Fewer picks than this in the asked areas: widen to their neighbours, then the city. Default 3. */
   widenBelow?: number;
+  /**
+   * Lists only (the Today and Explore feeds): keep an event that has started but not ended. Picks
+   * (Tilly, Pitch a spot) never set it, so a started event is never suggested (T25).
+   */
+  keepLiveEvents?: boolean;
   /** Trending floor: the least weekly activity that can count (T22). Default 6. */
   trendingFloor?: number;
 }

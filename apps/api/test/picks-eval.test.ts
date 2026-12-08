@@ -31,7 +31,6 @@ describe("the 50-ask set", () => {
   const r = runSet();
 
   it("prints every ask, the total and the Swahili/Sheng failure rate", () => {
-    // eslint-disable-next-line no-console
     console.log(printLines(r).join("\n"));
     if (process.env.PICKS_REPORT === "1") {
       const dir = join(__dirname, "../../../services/agents/eval/reports");

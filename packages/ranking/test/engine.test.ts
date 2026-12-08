@@ -61,6 +61,16 @@ describe("hard rules: never picked, one case each", () => {
     expect(r.leftOut).toEqual({ hours: 1, started: 1 });
   });
 
+  it("lists (today, explore) may keep an event on now until it ends; picks never do", () => {
+    const live: EngineItem = { id: "live", kind: "event", name: "live", category: "events", startsAt: "2026-12-11T15:50:00Z", endsAt: "2026-12-11T20:00:00Z" };
+    const over: EngineItem = { id: "over", kind: "event", name: "over", category: "events", startsAt: "2026-12-11T12:00:00Z", endsAt: "2026-12-11T15:00:00Z" };
+    expect(suggest(ask({ surface: "explore" }), [live, over], { keepLiveEvents: true }).picks.map((p) => p.id)).toEqual(["live"]);
+    for (const surface of ["pitch", "tilly_suggest", "tilly_pick"] as const) {
+      expect(suggest(ask({ surface }), [live], { keepLiveEvents: true }).picks).toEqual([]);
+    }
+    expect(suggest(ask({ surface: "explore" }), [live]).picks).toEqual([]);
+  });
+
   it("drops a diet the place says it does not serve, and an allergen it cannot keep out", () => {
     const items = [
       place("veg", { dietsYes: ["vegetarian", "vegan"] }),

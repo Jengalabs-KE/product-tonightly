@@ -26,7 +26,7 @@ async function ownArea() {
 }
 
 /** "Tonight, Westlands, 4 people, 2,000 each", as the Ask sends it (tomorrow evening keeps the window in the future). */
-function askRequest(areaId: string, cards: { placeId?: string; eventId?: string; reason?: string }[]) {
+function askRequest(areaId: string, cards: { placeId?: string; eventId?: string }[]) {
   const t = tomorrowEvening();
   return { planDate: t.planDate, window: t.proposedWindow, areaId, budgetPerHeadMinor: 200_000, currency: "KES", headCount: 4, cards };
 }
@@ -43,7 +43,7 @@ describe("pbp62: a plan from an Ask keeps everything", () => {
     await env.admin.sql`update public.places set website = 'https://kito-grill.example/menu' where id = ${a!}`;
     await env.admin.sql`update public.events set ticket_url = 'https://tickets.example/mvua' where id = ${gig}`;
 
-    const request = askRequest(area, [{ placeId: a!, reason: "Good for big groups" }, { placeId: b! }, { eventId: gig }]);
+    const request = askRequest(area, [{ placeId: a! }, { placeId: b! }, { eventId: gig }]);
     const { plan } = await org.client.call("createPlan", { body: { occasion: "birthday", request } });
 
     // The five fields, on the plan itself ...
@@ -65,7 +65,7 @@ describe("pbp62: a plan from an Ask keeps everything", () => {
 
     // Sources and trust labels come from our data, not from the caller.
     expect(cards.every((c) => c.sources.length > 0 && c.sources.every((s) => s.label.length > 0 && s.url.length > 0))).toBe(true);
-    expect(cards[0]).toMatchObject({ placeId: a, reason: "Good for big groups", trust: "found" });
+    expect(cards[0]).toMatchObject({ placeId: a, reason: null, trust: "found" });
     expect(cards[0]!.sources[0]!.url).toBe("https://kito-grill.example/menu");
     expect(cards[1]!.sources[0]!.url).toBe(`/places/${b}`);
     expect(cards[2]).toMatchObject({ eventId: gig, trust: "verified" });
@@ -102,6 +102,44 @@ describe("pbp62: a plan from an Ask keeps everything", () => {
     await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: askRequest(area, [{ placeId: d! }, { placeId: b! }]) } }), 409, "conflict");
     await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: askRequest(area, [{ placeId: d! }, { placeId: c! }]) } }), 409, "conflict");
     expect(await plansBy(org.userId)).toBe(0);
+  });
+
+  it("a card carrying a line of its own is refused with 400 (a personal line never reaches a shared plan)", async () => {
+    const org = await signIn(env);
+    const [a] = await seedPlaces(env, 1);
+    const request = askRequest(await ownArea(), [{ placeId: a! }]);
+    const withLine = { ...request, cards: [{ placeId: a!, reason: "You've been here 3 times" }] };
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: withLine } as never }), 400);
+  });
+
+  it("an ended, cancelled or closed item cannot be added to a plan that exists; a live one can", async () => {
+    const org = await signIn(env);
+    const [start, live, closedNow, closedFor, hidden] = await seedPlaces(env, 5);
+    const ended = await seedEvent(env, start!);
+    const noEnd = await seedEvent(env, start!);
+    const cancelled = await seedEvent(env, start!);
+    const liveGig = await seedEvent(env, start!);
+    await env.admin.sql`update public.events set starts_at = now() - interval '6 hours', ends_at = now() - interval '1 hour' where id = ${ended}`;
+    await env.admin.sql`update public.events set starts_at = now() - interval '4 hours', ends_at = null where id = ${noEnd}`;
+    await env.admin.sql`update public.events set status = 'cancelled' where id = ${cancelled}`;
+    await env.admin.sql`update public.places set status = 'closed_permanently' where id = ${closedNow!}`;
+    await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${closedFor!}`;
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${hidden!}`;
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", request: askRequest(await ownArea(), [{ placeId: start! }]) } });
+    const pitchRows = async () => (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where plan_id = ${plan.id}`)[0]!.n;
+    expect(await pitchRows()).toBe(1);
+
+    for (const body of [{ eventId: ended }, { eventId: noEnd }, { eventId: cancelled }, { placeId: closedNow! }, { placeId: closedFor! }]) {
+      const err = await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body }), 409, "conflict");
+      expect(err.message).not.toMatch(/Leave it out/);
+    }
+    // An unlisted item keeps the answer it had before.
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: hidden! } }), 404, "not_listed");
+    expect(await pitchRows()).toBe(1);
+
+    await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: live! } });
+    await org.client.call("createPitch", { params: { planId: plan.id }, body: { eventId: liveGig } });
+    expect(await pitchRows()).toBe(3);
   });
 
   it("a card that is not in our data is refused with 404", async () => {

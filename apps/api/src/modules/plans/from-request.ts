@@ -8,7 +8,7 @@
  *    has closed, anything no longer listed. The whole plan is refused, naming the card, so nobody
  *    votes on something that is gone.
  *  - The trust label and the sources of a card are read from our own data when the plan is made. The
- *    caller sends only the id (and Tilly's line). A label or a link sent by the phone is never trusted.
+ *    caller sends only the id. A label or a link sent by the phone is never trusted.
  *  - The request is kept on the plan (`settings.request`), as the plan was made. A later pbp65 re-plan
  *    reads it back. Nothing here sends a message or contacts a venue.
  *
@@ -138,7 +138,7 @@ export function flattenRequest<B extends { request?: PlanRequestInput }>(body: B
  * Reads each card from our own data and refuses the plan when one is over, gone or unknown. Returns
  * the facts in the order of the request. Everything is read in one query per kind.
  */
-export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number): Promise<CardFacts[]> {
+export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, single = false): Promise<CardFacts[]> {
   const placeIds = cards.flatMap((c) => (c.placeId ? [c.placeId] : []));
   const eventIds = cards.flatMap((c) => (c.eventId ? [c.eventId] : []));
   const places = placeIds.length
@@ -163,12 +163,13 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number): Prom
     const facts = byId.get(targetOf(c));
     if (!facts) throw new ApiError(404, "not_found", "One of those places or events isn't here.", undefined, [{ path: `request.cards.${i}`, message: "not found" }]);
     const why = whyNotPitchable(facts, nowMs);
-    if (why) throw new ApiError(409, "conflict", `${why} Leave it out and try again.`, undefined, [{ path: `request.cards.${i}`, message: why }]);
+    // Adding one item to an existing plan: no card list to leave it out of, so the reason stands alone.
+    if (why) throw new ApiError(409, "conflict", single ? why : `${why} Leave it out and try again.`, undefined, [{ path: single ? (c.placeId ? "placeId" : "eventId") : `request.cards.${i}`, message: why }]);
     return facts;
   });
 }
 
-/** One card as the plan keeps it: label and sources from our data, Tilly's line from the caller. */
+/** One card as the plan keeps it: label and sources from our data. A kept card never carries a reason line (a personal line must not reach a shared plan). */
 export function keptCard(input: CardInput, facts: CardFacts, pitchId: string, nowMs: number): PlanRequest["cards"][number] {
   return {
     placeId: input.placeId ?? null,
@@ -177,7 +178,7 @@ export function keptCard(input: CardInput, facts: CardFacts, pitchId: string, no
     name: facts.name,
     trust: trustOf(facts, nowMs),
     sources: sourcesOf(facts),
-    reason: input.reason ?? null,
+    reason: null,
     checkedAt: facts.checkedAt.toISOString(),
   };
 }
@@ -203,5 +204,6 @@ export async function saveRequest(tx: Tx, planId: string, kept: PlanRequest): Pr
 /** The request out of a plan's database settings, or null on a plan that was not made from an Ask. */
 export function requestOut(settings: Record<string, unknown>): PlanRequest | null {
   const parsed = PlanRequest.safeParse(settings.request);
-  return parsed.success ? parsed.data : null;
+  // Older saved plans may still hold a free-text line: a shared plan never shows it.
+  return parsed.success ? { ...parsed.data, cards: parsed.data.cards.map((c) => ({ ...c, reason: null })) } : null;
 }

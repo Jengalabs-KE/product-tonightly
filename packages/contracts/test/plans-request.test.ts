@@ -13,7 +13,7 @@ const request = {
   budgetPerHeadMinor: 200_000,
   currency: "KES",
   headCount: 4,
-  cards: [{ placeId: id(1), reason: "Good for big groups" }, { placeId: id(2) }, { eventId: id(3) }],
+  cards: [{ placeId: id(1) }, { placeId: id(2) }, { eventId: id(3) }],
 };
 
 describe("PlanRequestInput", () => {
@@ -46,6 +46,8 @@ describe("PlanRequestInput", () => {
   it("a card is exactly one of a place or an event, and carries no label or link of its own", () => {
     expect(PlanRequestInput.safeParse({ ...request, cards: [{ placeId: id(1), eventId: id(2) }] }).success).toBe(false);
     expect(PlanRequestInput.safeParse({ ...request, cards: [{ reason: "x" }] }).success).toBe(false);
+    // A personal line from the caller is refused, not kept.
+    expect(PlanRequestInput.safeParse({ ...request, cards: [{ placeId: id(1), reason: "You've been here 3 times" }] }).success).toBe(false);
     // The trust label and the sources are read from our data. A phone cannot send its own.
     expect(PlanRequestInput.safeParse({ ...request, cards: [{ placeId: id(1), trust: "verified" }] }).success).toBe(false);
     expect(PlanRequestInput.safeParse({ ...request, cards: [{ placeId: id(1), sources: [{ url: "https://x.example" }] }] }).success).toBe(false);

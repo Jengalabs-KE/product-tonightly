@@ -23,6 +23,9 @@ import type { RouteDef } from "./routes";
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
  *    "in" again keeps no old pick; it clears their time-slot taps too;
+ *  - Going, Maybe, Can't go (T35) are `in`, `maybe`, `out`. A Maybe is never counted as going (not
+ *    in "N in", not in the head count, no first names); their votes still count, as a member's do.
+ *    A named guest cannot answer Maybe or out: only the organiser removes a name;
  *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
  *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
  *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
@@ -57,6 +60,8 @@ import type { RouteDef } from "./routes";
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
 export const GuestVoteValue = z.enum(["in", "maybe", "pass"]);
+/** A guest's answer: Going (`in`), Maybe (`maybe`) or Can't go (`out`); `invited` before any answer. */
+export const GuestState = z.enum(["invited", "in", "maybe", "out"]);
 export const GuestStatus = z.enum(["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"]);
 
 const Count = z.number().int().min(0);
@@ -97,7 +102,7 @@ export const GuestCard = z.strictObject({
   winner: z
     .strictObject({ pitchId: z.string(), name: z.string(), meta: z.string().nullable(), photoUrl: z.string().nullable(), why: z.string().nullable() })
     .nullable(),
-  you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
+  you: z.strictObject({ firstName: z.string(), state: GuestState }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
   /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
@@ -113,7 +118,8 @@ export const GuestFirstName = z.string().trim().min(1).max(40);
 export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional() });
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
-export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
+/** Going, Maybe or Can't go (T35): `in`, `maybe`, `out`. A Maybe is never counted as going. */
+export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
 /** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
 export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
@@ -129,7 +135,7 @@ export const PlanGuest = z.strictObject({
   guestId: z.string(),
   kind: z.enum(["light", "named"]),
   firstName: z.string(),
-  state: z.enum(["invited", "in", "out"]),
+  state: GuestState,
   theyKnow: z.boolean(),
   claimed: z.boolean(),
   approved: z.boolean(),

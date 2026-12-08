@@ -51,7 +51,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -316,8 +316,9 @@ export const guestHandlers: Handlers = {
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "slots");
       // Like a vote of In, a tap marks the guest in and brings an out guest back. An empty list
-      // clears the taps and leaves their answer as it is.
-      if (body.slotIds.length > 0 && g.state !== "in") {
+      // clears the taps and leaves their answer as it is. A Maybe stays a Maybe (as a member's
+      // availability answer keeps it): a time that works is not "I'm going".
+      if (body.slotIds.length > 0 && (g.state === "invited" || g.state === "out")) {
         await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
         g.state = "in";
       }
@@ -328,8 +329,9 @@ export const guestHandlers: Handlers = {
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
-      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
-      if (body.state === "out" && g.kind === "named")
+      // A claim never marks a name out (plan/12 1.4): only the organiser removes a name. A Maybe
+      // would take the name off the head count the same way, so it is refused too.
+      if (body.state !== "in" && g.kind === "named")
         throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
       // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
       if (body.state === "out") {

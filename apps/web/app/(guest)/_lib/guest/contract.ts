@@ -31,7 +31,8 @@ export type VoteValue = "in" | "maybe" | "pass";
 export const VOTE_VALUES: readonly VoteValue[] = ["in", "maybe", "pass"];
 
 export type PlanStatus = "gathering" | "voting" | "locked" | "booking" | "booked" | "happened" | "cancelled" | "expired";
-export type GuestState = "invited" | "in" | "out";
+/** Going (`in`), Maybe (`maybe`) or Can't go (`out`); `invited` before any answer. */
+export type GuestState = "invited" | "in" | "maybe" | "out";
 
 export type GuestOption = {
   pitchId: string;
@@ -80,7 +81,7 @@ export type JoinResult = { token: string; card: GuestCard };
 export type GuestErrorCode = "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable";
 
 const STATUSES: readonly string[] = ["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"];
-const STATES: readonly string[] = ["invited", "in", "out"];
+const STATES: readonly string[] = ["invited", "in", "maybe", "out"];
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 const strOrNull = (v: unknown): boolean => v === null || isStr(v);

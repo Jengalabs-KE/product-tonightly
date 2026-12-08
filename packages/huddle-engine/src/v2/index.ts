@@ -65,6 +65,20 @@ export {
   type QuickRepickInput,
   type QuickRepickResult,
 } from "./repick.js";
+export {
+  isGoing,
+  countGoing,
+  headCountOf,
+  stateForAnswer,
+  isAskedStillComing,
+  STILL_COMING_STATUSES,
+  stillComingAt,
+  canAnswerStillComing,
+  resizeOffer,
+  type PersonState,
+  type StillComingAnswer,
+  type ResizeOffer,
+} from "./still-coming.js";
 
 /**
  * Config for the v1 fit score as v2 uses it (04 "The fit score"): no

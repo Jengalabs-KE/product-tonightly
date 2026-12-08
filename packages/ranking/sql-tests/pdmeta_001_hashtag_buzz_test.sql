@@ -23,8 +23,17 @@ insert into public.events (id, place_id, title, category, starts_at, status, lis
 insert into ranking.buzz_optouts (kind, id, reason) values ('place', pg_temp.pid('712'), 'venue asked');
 
 -- 1. Rights: the discovery role may call the two functions, never read the table.
-select ok(has_function_privilege('tonightly_discovery', 'ranking.record_buzz(jsonb)', 'execute'),
-          'the discovery role may call record_buzz');
+select ok(not has_function_privilege('tonightly_discovery', 'ranking.record_buzz(jsonb)', 'execute'),
+          'the discovery role cannot call record_buzz (any family, channel, url or flag)');
+select ok(has_function_privilege('tonightly_discovery', 'ranking.record_hashtag_buzz(jsonb)', 'execute')
+      and has_function_privilege('tonightly_discovery', 'ranking.delete_hashtag_buzz(jsonb)', 'execute')
+      and has_function_privilege('tonightly_discovery', 'ranking.prune_hashtag_buzz()', 'execute'),
+          'the discovery role may call the hashtag wrapper and the two deletes');
+select ok(not has_function_privilege('anon', 'ranking.record_hashtag_buzz(jsonb)', 'execute')
+      and not has_function_privilege('authenticated', 'ranking.record_hashtag_buzz(jsonb)', 'execute')
+      and not has_function_privilege('anon', 'ranking.delete_hashtag_buzz(jsonb)', 'execute')
+      and not has_function_privilege('authenticated', 'ranking.prune_hashtag_buzz()', 'execute'),
+          'anon and authenticated cannot call the wrapper or the deletes');
 select ok(has_function_privilege('tonightly_discovery', 'ranking.hashtag_buzz_targets(jsonb)', 'execute'),
           'the discovery role may call hashtag_buzz_targets');
 select ok(not has_table_privilege('tonightly_discovery', 'ranking.buzz_observations', 'select'),
@@ -71,10 +80,56 @@ select is((select mentions from ranking.buzz_observations where source_id = pg_t
 select is((select count(*)::int from ranking.buzz_observations where source_id = pg_temp.pid('6101') and url is not null), 0,
           'no link is stored for hashtag rows');
 
+-- 3b. The wrapper, run as the discovery role: whatever the batch says, only instagram/hashtag counts are stored.
+set local role tonightly_discovery;
+select throws_ok($$ select ranking.record_buzz('[]'::jsonb) $$, '42501', null, 'the discovery role is refused record_buzz');
+select is(
+  ranking.record_hashtag_buzz(jsonb_build_array(
+    jsonb_build_object('kind', 'place', 'item_id', pg_temp.pid('711'), 'source_id', pg_temp.pid('6101'), 'family', 'ticketing',
+                       'channel', 'ticket_signal', 'ticket_signal', 'few_left', 'voice_key', 'few_left', 'voices', 50,
+                       'mentions', 4, 'day', '2026-12-08', 'url', 'https://example.org/x', 'is_paid', true, 'suspect', true,
+                       'observed_at', '2026-12-08T05:00:00+00:00'),
+    jsonb_build_object('kind', 'place', 'item_id', pg_temp.pid('711'), 'source_id', pg_temp.pid('6102'), 'mentions', 3,
+                       'day', '2026-12-08', 'observed_at', '2026-12-08T05:00:00+00:00'))),
+  '{"written": 1, "skipped": 1}'::jsonb,
+  'the wrapper writes one row and refuses a source with no ig_hashtag link');
+reset role;
+select is((select family || '/' || channel || '/' || voice_key || '/' || voices || '/' || is_paid || '/' || suspect
+             from ranking.buzz_observations where source_id = pg_temp.pid('6101') and day = '2026-12-08'),
+          'instagram/hashtag/*/0/false/false', 'family, channel, voice, flags are forced');
+select is((select count(*)::int from ranking.buzz_observations where source_id = pg_temp.pid('6101') and (url is not null or ticket_signal is not null)),
+          0, 'no url and no ticket signal can be stored through the wrapper');
+
+-- 3c. Deletes, as the discovery role: one item at a time, hashtag rows of this source only; other sources stay.
+insert into ranking.buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions, observed_at) values
+  ('place', pg_temp.pid('711'), pg_temp.pid('6102'), 'instagram', 'hashtag', '2026-12-08', '*', 0, 5, now()),
+  ('place', pg_temp.pid('711'), pg_temp.pid('6101'), 'instagram', 'hashtag', '2026-10-01', '*', 0, 1, now() - interval '60 days'),
+  ('event', pg_temp.pid('8101'), pg_temp.pid('6101'), 'instagram', 'hashtag', '2026-10-02', '*', 0, 1, now() - interval '37 days'),
+  ('event', pg_temp.pid('8101'), pg_temp.pid('6101'), 'instagram', 'hashtag', '2026-12-08', '*', 0, 1, now() - interval '34 days');
+set local role tonightly_discovery;
+select is(ranking.prune_hashtag_buzz(), 2, 'retention deletes only hashtag rows older than refresh_buzz still reads (37 and 60 days)');
+select is(ranking.delete_hashtag_buzz(jsonb_build_array(jsonb_build_object('kind', 'place', 'id', pg_temp.pid('711')))), 2,
+          'a per-item delete removes that item''s hashtag rows of the ig_hashtag source');
+reset role;
+select is((select count(*)::int from ranking.buzz_observations where source_id = pg_temp.pid('6102')), 1,
+          'another source''s row for the same item stays');
+select is((select count(*)::int from ranking.buzz_observations where kind = 'event' and item_id = pg_temp.pid('8101')), 2,
+          'other items keep their rows (the one inside the read window and the 2026-12-09 row)');
+
 -- 4. Purge from discovery (discovery purge-source sets opted_out): every row of the source goes at once.
 update public.discovery_sources set opted_out = true where id = 'ig:hashtag-test';
 select is((select count(*)::int from ranking.buzz_observations where source_id = pg_temp.pid('6101')), 0,
           'a discovery purge deletes the source''s buzz rows');
+-- A re-send after the purge, with public.sources untouched, writes nothing.
+set local role tonightly_discovery;
+select is(
+  ranking.record_hashtag_buzz(jsonb_build_array(
+    jsonb_build_object('kind', 'place', 'item_id', pg_temp.pid('711'), 'source_id', pg_temp.pid('6101'), 'mentions', 9,
+                       'day', '2026-12-09', 'observed_at', '2026-12-09T06:00:00+00:00'))),
+  '{"written": 0, "skipped": 1}'::jsonb, 'a re-send after a discovery purge writes nothing');
+reset role;
+select is((select count(*)::int from ranking.buzz_observations where source_id = pg_temp.pid('6101')), 0,
+          'and no row of the purged source is back');
 
 select * from finish();
 rollback;

@@ -627,6 +627,8 @@ class Store:
                 (_iso(now), iid),
             )
             self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
+            if not self.db.is_pg:  # Instagram hashtag counts of this item (pdmeta). On Postgres the next `ig-hashtags` run does it.
+                self.db.execute("delete from discovery_buzz_observations where item_id=?", (iid,))
         self._forget_pages(rows, ids, kind, target)
         # Future runs: never read or show it again.
         if kind == "item":

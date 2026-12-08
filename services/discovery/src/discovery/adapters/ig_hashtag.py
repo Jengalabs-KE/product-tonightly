@@ -45,6 +45,9 @@ WEEK_LIMIT = 30          # Meta: 30 different hashtags per account in a rolling 
 WINDOW = timedelta(days=7)
 SEEN_DAYS = 3            # post ids are kept this many days, then dropped
 KEEP_DAYS = 10           # day totals kept in state (the buzz window is 7 days)
+# ranking.refresh_buzz reads rows back 7 * baseline_weeks + window_days = 7 * 4 + 7 = 35 days (config ranking.buzz).
+# Hashtag rows older than that, plus one day, are never read again and are deleted (migration pdmeta).
+BUZZ_READ_DAYS = 36
 ERRORS_TO_STOP = 3
 PAGE_SIZE = 50           # Meta's largest page
 FIELDS = "id,timestamp"  # the smallest field set; never caption, username, owner, permalink or media_url
@@ -116,6 +119,8 @@ class BuzzSink(Protocol):
     def source_ref(self, source_id: str) -> str | None: ...       # the id rows carry (sources.id on Postgres)
     def blocked_items(self, entries: list[HashtagEntry]) -> dict[str, str]: ...  # key -> why it is skipped
     def write(self, rows: list[dict[str, Any]]) -> dict[str, int]: ...
+    def delete_items(self, items: list[tuple[str, str]]) -> int: ...  # (kind, item id): this source's hashtag rows go
+    def prune(self, now: datetime, tz: Any) -> int: ...               # hashtag rows older than the buzz reads go
 
 
 @dataclass
@@ -221,6 +226,8 @@ class IgHashtagAdapter(BaseAdapter):
         why = sink.stopped(self.source.id)
         if why:
             self.say(f"skipped: source {why}. Nothing was called")
+            if "opted out" in why or "purged" in why:
+                self._forget_state()   # a purge also takes our day totals and post ids
             return None
         tok_env = self._env_name("token_env", "PLANSY_IG_DISCOVERY_TOKEN")
         user_env = self._env_name("user_id_env", "PLANSY_IG_DISCOVERY_USER_ID")
@@ -247,12 +254,16 @@ class IgHashtagAdapter(BaseAdapter):
         entries, problems = load_hashtags(self.path(str(self.opt.get("hashtags_file") or "config/seeds/nairobi-ig-hashtags.txt")))
         for p in problems:
             self.say(p)
-        entries = self._allowed(entries, sink)
+        listed = {e.key for e in entries}
+        dropped: set[str] = set()
+        entries = self._allowed(entries, sink, dropped)
+        ref = sink.source_ref(self.source.id)
+        if not dry_run:
+            self._forget_items(sink, listed, dropped, bool(ref))
         if not entries:
             self.say("skipped: no hashtag tied to a known place or event is listed. Nothing was called")
             rep.status = "skipped"
             return rep
-        ref = sink.source_ref(self.source.id)
         if not ref:
             self.say("skipped: the source has no row in the store yet (run `discovery run` once). Nothing was called")
             rep.status = "skipped"
@@ -284,7 +295,41 @@ class IgHashtagAdapter(BaseAdapter):
         self.say(f"{rep.tags_searched} hashtags searched, {rep.calls} calls, {rep.new_posts} new posts, {len(rows)} day rows")
         return rep
 
-    def _allowed(self, entries: list[HashtagEntry], sink: BuzzSink) -> list[HashtagEntry]:
+    def _forget_state(self) -> None:
+        """Drop every item's day totals and post ids from the state file. The slot history (`used`) and the hashtag
+        ids stay: Meta's 30-hashtag limit still counts the slots we used."""
+        try:
+            state = self.load_state()
+        except _Stop:
+            return
+        if state["items"]:
+            state["items"] = {}
+            self.save_state(state)
+
+    def _forget_items(self, sink: BuzzSink, listed: set[str], dropped: set[str], have_ref: bool) -> None:
+        """An item that is opted out, taken down, not live or no longer on the list loses its rows and its state
+        entry. Other items keep theirs. The slot history (`used`) is never touched, so a delete frees no slot."""
+        try:
+            state = self.load_state()
+        except _Stop:
+            return   # the run itself says why; unreadable state also hides nothing we could delete safely
+        gone = set(dropped) | {k for k in state["items"] if k not in listed}
+        if gone and have_ref:
+            n = sink.delete_items(sorted(tuple(k.split(":", 1)) for k in gone))
+            self.say(f"{len(gone)} item(s) opted out, taken down or off the list: {n} day rows deleted")
+        if have_ref:
+            n = sink.prune(self.ctx.now, self.ctx.city.tz)
+            if n:
+                self.say(f"{n} day rows older than the buzz reads deleted")
+        changed = False
+        for k in gone:
+            if k in state["items"]:
+                del state["items"][k]
+                changed = True
+        if changed:
+            self.save_state(state)
+
+    def _allowed(self, entries: list[HashtagEntry], sink: BuzzSink, dropped: set[str] | None = None) -> list[HashtagEntry]:
         opt = self.ctx.optout
         blocked = sink.blocked_items(entries)
         out = []
@@ -298,6 +343,8 @@ class IgHashtagAdapter(BaseAdapter):
                 why = blocked[e.key]
             if why:
                 self.say(f"#{e.tag} not searched: its {e.kind} is {why}")
+                if dropped is not None:
+                    dropped.add(e.key)
                 continue
             out.append(e)
         return out
@@ -547,16 +594,36 @@ class LocalBuzzSink:
         self.store.db.commit()
         return {"written": n, "skipped": 0}
 
+    def delete_items(self, items: list[tuple[str, str]]) -> int:
+        n = 0
+        for kind, item_id in items:
+            n += self.store.db.execute("delete from discovery_buzz_observations where kind = ? and item_id = ? and channel = 'hashtag'",
+                                       (kind, item_id)).rowcount
+        self.store.db.commit()
+        return n
+
+    def prune(self, now: datetime, tz: Any) -> int:
+        cutoff = (now.astimezone(tz).date() - timedelta(days=BUZZ_READ_DAYS)).isoformat()
+        n = self.store.db.execute("delete from discovery_buzz_observations where channel = 'hashtag' and day < ?", (cutoff,)).rowcount
+        self.store.db.commit()
+        return n
+
 
 class PgBuzzSink:
-    """The real database: rows go through ranking.record_buzz(); checks through ranking.hashtag_buzz_targets()
-    (migration 20261209113000_pdmeta_hashtag_buzz.sql). Source controls come from the live writer."""
+    """The real database: rows go through ranking.record_hashtag_buzz() (hashtag counts only; the database refuses a
+    source discovery has opted out); checks through ranking.hashtag_buzz_targets(); deletes through
+    ranking.delete_hashtag_buzz() and ranking.prune_hashtag_buzz() (migration 20261209113000_pdmeta_hashtag_buzz.sql).
+    Source controls come from the live writer, and a discovery purge (discovery_sources.opted_out) also stops it."""
 
     def __init__(self, writer: Any):
         self.writer = writer
         self.db = writer.db
 
     def stopped(self, source_id: str) -> str | None:
+        # `discovery purge-source` sets only discovery_sources.opted_out, not public.sources: read both.
+        r = self.db.execute("select opted_out from discovery_sources where id = ?", (source_id,)).fetchone()
+        if r and r[0]:
+            return "purged or opted out by discovery"
         c = self.writer.controls.get(source_id)
         if c is None:
             return None
@@ -582,8 +649,21 @@ class PgBuzzSink:
 
     def write(self, rows: list[dict[str, Any]]) -> dict[str, int]:
         batch = [{k: v for k, v in r.items() if k != "fetched_at"} for r in rows]
-        res = self.db.execute("select ranking.record_buzz(?::jsonb) as r", (json.dumps(batch),)).fetchone()
+        res = self.db.execute("select ranking.record_hashtag_buzz(?::jsonb) as r", (json.dumps(batch),)).fetchone()
         self.db.commit()
         val = res["r"] if res else {}
         val = json.loads(val) if isinstance(val, str) else (val or {})
         return {"written": int(val.get("written", 0)), "skipped": int(val.get("skipped", 0))}
+
+    def delete_items(self, items: list[tuple[str, str]]) -> int:
+        ask = [{"kind": k, "id": i} for k, i in items if _UUID.match(i)]
+        if not ask:
+            return 0
+        res = self.db.execute("select ranking.delete_hashtag_buzz(?::jsonb) as n", (json.dumps(ask),)).fetchone()
+        self.db.commit()
+        return int(res["n"]) if res else 0
+
+    def prune(self, now: datetime, tz: Any) -> int:
+        res = self.db.execute("select ranking.prune_hashtag_buzz() as n").fetchone()
+        self.db.commit()
+        return int(res["n"]) if res else 0

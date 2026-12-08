@@ -383,6 +383,203 @@ def test_taken_down_item_is_not_searched(tmp_path, monkeypatch):
     assert [r["item_id"] for r in rows(store)] == [PLACE, PLACE]
 
 
+# ---------------------------------------------------------------- finding 1: the Postgres sink honours a discovery purge
+
+
+class _Cur:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+
+class _FakePgDb:
+    """Answers the few queries PgBuzzSink makes; remembers every call."""
+
+    def __init__(self, discovery_opted_out: bool):
+        self.discovery_opted_out = discovery_opted_out
+        self.sql: list[tuple[str, tuple]] = []
+
+    def execute(self, sql, params=()):
+        self.sql.append((sql, params))
+        if "from discovery_sources" in sql:
+            return _Cur([(self.discovery_opted_out,)])
+        if "ranking.hashtag_buzz_targets" in sql:
+            return _Cur([])
+        return _Cur([{"r": {"written": 0, "skipped": 0}, "n": 0}])
+
+    def commit(self):
+        pass
+
+
+class _FakeWriter:
+    """public.sources untouched: not paused, not opted out. Only discovery_sources.opted_out may differ."""
+
+    def __init__(self, discovery_opted_out: bool):
+        from discovery.writer import SourceControl
+
+        self.db = _FakePgDb(discovery_opted_out)
+        self.controls = {"ig:hashtag": SourceControl("ig:hashtag", "00000000-0000-4000-8000-000000006101")}
+
+
+def test_postgres_sink_stops_after_a_discovery_purge_even_when_public_sources_is_untouched(tmp_path, monkeypatch):
+    from discovery.adapters.ig_hashtag import PgBuzzSink
+
+    sink = PgBuzzSink(_FakeWriter(discovery_opted_out=True))
+    assert sink.stopped("ig:hashtag") == "purged or opted out by discovery"
+    assert PgBuzzSink(_FakeWriter(discovery_opted_out=False)).stopped("ig:hashtag") is None
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    f = FakeFetcher(fail_if_called=True)
+    ctx = AdapterContext(city=load_city("nairobi"), fetcher=f, optout=OptOutList(), now=NOW, data_dir=tmp_path)
+    rep = REGISTRY["ig_hashtag"](make_source(tmp_path), ctx).count(sink)
+    assert rep.status == "skipped" and "purged or opted out" in "\n".join(rep.lines)
+    assert f.calls == []
+    assert not any("record_hashtag_buzz" in s or "record_buzz" in s for s, _ in sink.db.sql)
+
+
+def test_postgres_sink_writes_only_through_the_hashtag_wrapper(tmp_path):
+    from discovery.adapters.ig_hashtag import PgBuzzSink
+
+    sink = PgBuzzSink(_FakeWriter(discovery_opted_out=False))
+    sink.write([{"kind": "place", "item_id": "x", "source_id": "y", "mentions": 1, "fetched_at": "t"}])
+    sink.delete_items([("place", "00000000-0000-4000-8000-000000007101"), ("place", PLACE)])
+    sink.prune(NOW, NOW.tzinfo)
+    text = " ".join(s for s, _ in sink.db.sql)
+    assert "ranking.record_hashtag_buzz" in text and "ranking.record_buzz" not in text
+    assert "ranking.delete_hashtag_buzz" in text and "ranking.prune_hashtag_buzz" in text
+    # A non-UUID id never reaches the database.
+    deletes = [p for s, p in sink.db.sql if "delete_hashtag_buzz" in s]
+    assert len(deletes) == 1 and PLACE not in deletes[0][0]
+
+
+# ---------------------------------------------------------------- finding 3: a per-item delete and retention
+
+
+def _state(tmp_path):
+    return json.loads((tmp_path / "state.json").read_text())
+
+
+def _first_run(tmp_path, monkeypatch):
+    store = make_store(tmp_path)
+    src = make_source(tmp_path)
+    run(src, standard_fetcher(), tmp_path, monkeypatch, store=store)
+    assert len(rows(store)) == 3 and set(_state(tmp_path)["items"]) == {f"place:{PLACE}", f"event:{EVENT}"}
+    return store, src
+
+
+def test_opted_out_item_loses_its_rows_and_state_entry_but_others_keep_theirs(tmp_path, monkeypatch):
+    store, src = _first_run(tmp_path, monkeypatch)
+    used_before = _state(tmp_path)["used"]
+    opt = OptOutList()
+    opt.add("venues", "Demo Rooftop Bar")
+    f = FakeFetcher(fail_if_called=False)
+    f.add("q=demonight", json.dumps({"data": [{"id": "17843000000000002"}]}))
+    f.add("17843000000000002/recent_media", media([]))
+    run(src, f, tmp_path, monkeypatch, store=store, optout=opt, now=NOW + timedelta(hours=1))
+    assert [r["item_id"] for r in rows(store)] == [EVENT]
+    assert set(_state(tmp_path)["items"]) == {f"event:{EVENT}"}
+    assert _state(tmp_path)["used"] == used_before   # the 30-hashtag slot history survives
+
+
+def test_taken_down_item_loses_its_rows_at_once_and_its_state_entry_on_the_next_run(tmp_path, monkeypatch):
+    store, src = _first_run(tmp_path, monkeypatch)
+    from discovery.optout import OptOutList as Opt
+
+    store.db.execute("update discovery_items set payload = ? where id = ?", (json.dumps({"name": "Demo Night"}), EVENT))
+    store.db.commit()
+    store.takedown(Opt(), NOW, reason="venue asked", requested_by="ops", venue="Demo Night")
+    assert [r["item_id"] for r in rows(store)] == [PLACE, PLACE]   # right away, in the takedown command
+    f = FakeFetcher()
+    f.add("q=demorooftop", json.dumps({"data": [{"id": "17843000000000001"}]}))
+    f.add("17843000000000001/recent_media", media([]))
+    run(src, f, tmp_path, monkeypatch, store=store, now=NOW + timedelta(hours=1))
+    assert set(_state(tmp_path)["items"]) == {f"place:{PLACE}"}
+    assert [r["item_id"] for r in rows(store)] == [PLACE, PLACE]
+
+
+def test_item_taken_off_the_list_loses_its_rows_and_state_entry(tmp_path, monkeypatch):
+    store, _ = _first_run(tmp_path, monkeypatch)
+    used_before = _state(tmp_path)["used"]
+    src = make_source(tmp_path, [f"#demonight | event | {EVENT} | Demo Night"])
+    f = FakeFetcher()
+    f.add("q=demonight", json.dumps({"data": [{"id": "17843000000000002"}]}))
+    f.add("17843000000000002/recent_media", media([]))
+    run(src, f, tmp_path, monkeypatch, store=store, now=NOW + timedelta(hours=1))
+    assert [r["item_id"] for r in rows(store)] == [EVENT]
+    assert set(_state(tmp_path)["items"]) == {f"event:{EVENT}"}
+    assert _state(tmp_path)["used"] == used_before
+
+
+def test_removing_every_line_still_deletes_the_rows(tmp_path, monkeypatch):
+    store, _ = _first_run(tmp_path, monkeypatch)
+    src = make_source(tmp_path, [])
+    f = FakeFetcher(fail_if_called=True)
+    rep, _ = run(src, f, tmp_path, monkeypatch, store=store, now=NOW + timedelta(hours=1))
+    assert rows(store) == [] and _state(tmp_path)["items"] == {}
+    assert rep.status == "skipped"
+
+
+def test_a_purge_also_clears_the_state_file_day_totals(tmp_path, monkeypatch):
+    store, src = _first_run(tmp_path, monkeypatch)
+    used_before = _state(tmp_path)["used"]
+    store.purge_source("ig:hashtag", NOW, "Meta asked")
+    run(src, FakeFetcher(fail_if_called=True), tmp_path, monkeypatch, store=store, now=NOW + timedelta(hours=1))
+    assert _state(tmp_path)["items"] == {} and _state(tmp_path)["used"] == used_before
+
+
+def test_a_delete_frees_no_hashtag_slot(tmp_path, monkeypatch):
+    items = {f"plc_{i}": "place" for i in range(31)}
+    store = make_store(tmp_path, items)
+    lines = [f"tag{i} | place | plc_{i} | Demo {i}" for i in range(31)]
+    f = FakeFetcher()
+    for i in range(31):
+        f.add(f"q=tag{i}&", json.dumps({"data": [{"id": f"1784300000000{i:04d}"}]}))
+        f.add(f"1784300000000{i:04d}/recent_media", media([]))
+    run(make_source(tmp_path, lines[:30]), f, tmp_path, monkeypatch, store=store)
+    assert len(_state(tmp_path)["used"]) == 30
+    # Take tag0's place off the list and add a 31st: the slot of tag0 is still used for 7 days.
+    f.calls.clear()
+    run(make_source(tmp_path, lines[1:]), f, tmp_path, monkeypatch, store=store, now=NOW + timedelta(days=1))
+    assert not any("q=tag30&" in u for u, _ in f.calls)
+    assert len(_state(tmp_path)["used"]) == 30 and "tag0" in _state(tmp_path)["used"]
+
+
+def test_retention_deletes_hashtag_rows_older_than_the_buzz_reads_and_keeps_the_rest(tmp_path, monkeypatch):
+    store = make_store(tmp_path)
+    ins = ("insert into discovery_buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions,"
+           " observed_at, fetched_at) values (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)")
+    for day, src_id, channel in (("2026-10-01", "ig:hashtag", "hashtag"), ("2026-11-20", "ig:hashtag", "hashtag"),
+                                 ("2026-10-01", "other:source", "mention")):
+        voice = "*" if channel == "hashtag" else "ab" * 8
+        store.db.execute(ins, ("place", PLACE, src_id, "instagram", channel, day, voice, day + "T05:00:00+00:00", day + "T06:00:00+00:00"))
+    store.db.commit()
+    f = FakeFetcher()
+    f.add("q=demorooftop", json.dumps({"data": [{"id": "17843000000000001"}]}))
+    f.add("17843000000000001/recent_media", media([]))
+    f.add("q=demonight", json.dumps({"data": [{"id": "17843000000000002"}]}))
+    f.add("17843000000000002/recent_media", media([]))
+    run(make_source(tmp_path), f, tmp_path, monkeypatch, store=store)
+    left = sorted((r["source_id"], r["day"]) for r in rows(store))
+    assert left == [("ig:hashtag", "2026-11-20"), ("other:source", "2026-10-01")]
+
+
+def test_per_item_delete_touches_only_this_sources_hashtag_rows(tmp_path):
+    store = make_store(tmp_path)
+    ins = ("insert into discovery_buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions,"
+           " observed_at, fetched_at) values ('place', ?, ?, 'instagram', ?, '2026-12-09', ?, 0, 1, 'a', 'b')")
+    store.db.execute(ins, (PLACE, "ig:hashtag", "hashtag", "*"))
+    store.db.execute(ins, (PLACE, "other:source", "mention", "ab" * 8))
+    store.db.execute(ins, (EVENT, "ig:hashtag", "hashtag", "*"))
+    store.db.commit()
+    assert LocalBuzzSink(store).delete_items([("place", PLACE)]) == 1
+    assert sorted((r["item_id"], r["channel"]) for r in rows(store)) == [(EVENT, "hashtag"), (PLACE, "mention")]
+
+
 def test_list_parser_reads_hash_prefixed_tags_and_comments(tmp_path):
     p = hashtag_list(tmp_path, ["# a comment", f"#DemoRooftop | place | {PLACE} | Demo Rooftop Bar  # trailing note",
                                 f"demorooftop | place | {PLACE} | again"])

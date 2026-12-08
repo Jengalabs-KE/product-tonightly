@@ -38,7 +38,7 @@ describe("search filters from the Explore chips", () => {
     await r.search(null, { city: "nairobi", q: "nightlife", filters: { goingOut: true, openNow: true } });
     const f = bodies[0]!.filters as Record<string, unknown>;
     expect(f.going_out).toBe(true);
-    expect(f).not.toHaveProperty("categories"); // no caller list: the words' own category is not replaced
+    expect(f.categories).toEqual(["nightlife"]); // the word's own category narrows; no caller list replaces it
   });
 
   it("sends nothing new when goingOut is off or missing (the old request, unchanged)", async () => {

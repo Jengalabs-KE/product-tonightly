@@ -88,12 +88,13 @@ describe("/explore with the setting unset renders what it rendered before", () =
   });
 
   it("asks the server to leave everyday places out when no kind and no name is given, and filters nothing in the page", async () => {
+    const sent = () => api.calls.filter((c) => c.name === "searchPlaces").at(-1)?.query;
     await page({});
-    expect(api.calls.at(-1)?.query).toMatchObject({ goingOut: true });
+    expect(sent()).toMatchObject({ goingOut: true });
     await page({ category: "food" });
-    expect(api.calls.at(-1)?.query).toMatchObject({ category: "food", goingOut: undefined });
+    expect(sent()).toMatchObject({ category: "food", goingOut: undefined });
     await page({ q: "test" });
-    expect(api.calls.at(-1)?.query).toMatchObject({ q: "test", goingOut: undefined });
+    expect(sent()).toMatchObject({ q: "test", goingOut: undefined });
   });
 
   it("is drawn with no v2 root (.p2) anywhere", async () => {

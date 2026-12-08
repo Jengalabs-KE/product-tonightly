@@ -154,10 +154,18 @@ describe("/explore with chips", () => {
 });
 
 describe("going-out places only", () => {
-  it("browsing with no kind picked leaves out an everyday place, even if the API sends one", async () => {
-    api.results = [ROW(1, "Test Chill Grill"), ROW(2, "Test Hardware Shop", "other")];
+  it("browsing with no kind picked asks the server to leave everyday places out; the page filters nothing", async () => {
+    api.results = [ROW(1, "Test Chill Grill")];
     const html = await page({ open: "1" });
     expect(html).toContain("Test Chill Grill");
-    expect(html).not.toContain("Test Hardware Shop");
+    expect(searchCall()?.query).toMatchObject({ goingOut: "true" });
+    expect(searchCall()?.query.categories).toBeUndefined();
+  });
+
+  it("a kind the person picked is sent as the category, with no goingOut", async () => {
+    api.results = [ROW(1, "Test Chill Grill")];
+    await page({ open: "1", category: "drinks" });
+    expect(searchCall()?.query).toMatchObject({ categories: "drinks" });
+    expect(searchCall()?.query.goingOut).toBeUndefined();
   });
 });

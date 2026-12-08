@@ -537,6 +537,8 @@ class Scheduler:
                 "stopped_reason": budget.spent_reason, "seconds": round(_time.monotonic() - started[src.id], 1),
                 "pages": per.get("pages") or {},
                 "model": (self.extractor.counts.get(src.id) if self.extractor else None) or {},
+                # venue pages skipped because their site or path is not cleared (clearance.py); not errors
+                "not_cleared": [u for sid, u, _ in (report.not_cleared if report else []) if sid == src.id],
             }
             if budget.cost_micro_usd:
                 record_spend(self.db, company, budget.cost_micro_usd)

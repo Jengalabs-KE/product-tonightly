@@ -1,4 +1,15 @@
-# Seed pages for the JSON-LD adapter. One public, logged-out URL per line.
-# Only pages whose robots.txt allows us. Ops adds venue, organiser and ticketing pages here.
-# KICC events page (robots.txt allows; no schema.org markup: the model reader's job once there is a key)
+# Seed pages for the JSON-LD adapter (our public-page reader). Public, logged-out pages only.
+#
+# A page here is read ONLY when its site and path are cleared in config/seeds/nairobi-clearance.toml.
+# An uncleared line stays listed, is never fetched, and is named in the run report.
+#
+# Two forms, one per line:
+#   https://example.co.ke/events/                          (old form: a plain page)
+#   https://example.co.ke/menu | menu | Example Venue      (kind: menu, hours or events; then the venue name)
+# Add lines only for cleared sites. Facts and links only: no copied text or photos.
+
+# KICC events page. Stays listed but is NOT read: KICC's terms could not be read (clearance list, row 1).
 https://kicc.co.ke/kicc-events/
+
+# Westgate Shopping Mall: film titles and times, an open page (clearance list, table B row 13).
+https://westgate.co.ke/movies/today-lineup | events | Westgate Shopping Mall

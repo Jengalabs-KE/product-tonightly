@@ -197,3 +197,27 @@ def test_a_venue_opt_out_removes_the_place_photos(db_conn, lounge):
         cur.execute("INSERT INTO public.source_optouts (pattern, scope) VALUES (%s, 'venue')", (lounge,))
     run(db_conn, [near_file()])
     assert rows(db_conn, lounge) == ([], [])
+
+
+def test_a_venue_takedown_acts_at_once_while_paused_and_leaves_other_sources_alone(db_conn, lounge):
+    run(db_conn, [])
+    switch(db_conn, on=True)
+    run(db_conn, [near_file()])
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT id::text FROM public.sources WHERE key <> %s AND NOT paused LIMIT 1", (SOURCE_KEY,))
+        other = cur.fetchone()
+        if other is None:
+            pytest.skip("no other active source to test against")
+        cur.execute("INSERT INTO public.place_photos (place_id, outside_url, origin, source_id, credit, licence) "
+                    "VALUES (%s, 'https://example.invalid/other.jpg', 'link_only', %s, 'Other', 'CC0-1.0') "
+                    "RETURNING id::text", (lounge, other[0]))
+        other_photo = cur.fetchone()[0]
+    switch(db_conn, on=False)  # paused: the takedown must still work
+    rep = commons.takedown_place(PgStore(NoCommit(db_conn)), lounge, None)
+    assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
+    assert rows(db_conn, lounge) == ([], [])
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT scope FROM public.source_optouts WHERE pattern = %s", (lounge,))
+        assert cur.fetchone() == ("venue",)
+        cur.execute("SELECT count(*) FROM public.place_photos WHERE id = %s::uuid", (other_photo,))
+        assert cur.fetchone()[0] == 1

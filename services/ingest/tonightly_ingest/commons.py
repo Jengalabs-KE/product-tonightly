@@ -2,6 +2,7 @@
 
     python -m tonightly_ingest.commons run --area nairobi [--limit N] [--dry-run]
     python -m tonightly_ingest.commons takedown --url <file page> [--request <takedown id>]
+    python -m tonightly_ingest.commons takedown --place <place id> [--request <takedown id>]
     python -m tonightly_ingest.commons status
 
 Order of checks in `run`, each one stopping the job before it reads the network:
@@ -156,6 +157,17 @@ def takedown(store, url: str, request: str | None) -> Report:
     return Report("taken_down", f"Recorded as a url opt-out: {page}. No later run adds it again.", 0, counts)
 
 
+def takedown_place(store, place: str, request: str | None) -> Report:
+    """A venue wants no photos: act at once (no network, source on or off, no contact needed)."""
+    if not _UUID.match(place or ""):
+        return Report("bad_place", "--place takes the place id (a UUID).", 2)
+    if request is not None and not _UUID.match(request):
+        return Report("bad_request", "--request takes a takedown request id (a UUID).", 2)
+    counts = store.takedown_place(place.lower(), request)
+    return Report("taken_down", f"Venue {place.lower()}: its Commons photos are removed and a venue opt-out "
+                  "is recorded. No later run searches it.", 0, counts)
+
+
 def _connect():
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -174,8 +186,10 @@ def main(argv: list[str] | None = None, *, connect: Callable = _connect, transpo
     r.add_argument("--area", required=True, choices=sorted(AREAS))
     r.add_argument("--limit", type=int, default=None, help="search at most N places this run")
     r.add_argument("--dry-run", action="store_true", help="fetch and plan, write nothing")
-    t = sub.add_parser("takedown", help="remove one Commons file and never add it again")
-    t.add_argument("--url", required=True)
+    t = sub.add_parser("takedown", help="remove one Commons file, or all of one venue's, and never add it again")
+    who = t.add_mutually_exclusive_group(required=True)
+    who.add_argument("--url", help="a Commons file page or image URL")
+    who.add_argument("--place", help="a venue's place id: remove all its Commons photos at once")
     t.add_argument("--request", default=None, help="takedown_requests id")
     sub.add_parser("status", help="the switch and the counts")
     args = ap.parse_args(argv)
@@ -198,7 +212,10 @@ def main(argv: list[str] | None = None, *, connect: Callable = _connect, transpo
     elif args.cmd == "takedown":
         conn = connect()
         try:
-            rep = takedown(PgStore(conn), args.url, args.request)
+            if args.place:
+                rep = takedown_place(PgStore(conn), args.place, args.request)
+            else:
+                rep = takedown(PgStore(conn), args.url, args.request)
         finally:
             conn.close()
     else:

@@ -68,7 +68,9 @@ PEOPLE_WORDS = frozenset(
     headshots face faces actor actors actress actresses model models staff waiter waiters waitress waitresses
     bartender bartenders chef chefs player players team teams students pupils protest protests protesters rally
     rallies parade parades demonstration demonstrations meetup meetups wikimania editathon festival festivals
-    party parties birthday graduation ceremony ceremonies births deaths""".split()
+    party parties birthday graduation ceremony ceremonies births deaths
+    guest guests diner diners patron patrons customer customers visitor visitors tourist tourists
+    reveller revellers reveler revelers""".split()
 )
 PEOPLE_PHRASES = ("living people", "group photo", "people of", "people in", "edit a thon")
 # Titles and honorifics: a title with one of these most likely names a person.
@@ -249,6 +251,24 @@ def shows_people(f: CommonsFile) -> bool:
     return _has_words(texts, PEOPLE_WORDS | HONORIFICS, PEOPLE_PHRASES)
 
 
+_CAP = r"[A-Z][\w'’-]+"
+_BY_NAME = re.compile(rf"\b[Bb]y\s+{_CAP}")
+_PERSON_PHRASES = re.compile(r"photo\s*by|photograph(?:er|ed)?\b|photo\s*credit|©|\(c\)", re.I)
+_NAME_BEFORE_AT = re.compile(rf"(?<!\w){_CAP}\s+{_CAP}\s+(?:at|in)\b")
+
+
+def names_a_person(f: CommonsFile, place_name: str) -> bool:
+    """Words only: the title (the one text we store) credits a photographer ("by <Name>", "photo by",
+    "photographer", "©", "(c)") or has "<Name> <Name>" before "at" or "in" outside the place's own name.
+    This errs on the side of skipping (a title like "Carnivore by Night" is skipped too)."""
+    text = _text_of(f.title).replace("_", " ")
+    if place_name.strip():  # the place's own name is not a person
+        text = re.sub(re.escape(place_name.strip()), " ", text, flags=re.I)
+    if _PERSON_PHRASES.search(text) or _BY_NAME.search(text):
+        return True
+    return bool(_NAME_BEFORE_AT.search(text))
+
+
 def not_a_photo(f: CommonsFile) -> bool:
     return _has_words([_text_of(f.title), *f.categories], NON_PHOTO_WORDS, NON_PHOTO_PHRASES)
 
@@ -367,6 +387,8 @@ def file_skip(f: CommonsFile, place: Place, optouts: list[Optout]) -> str | None
         return "too_small"
     if shows_people(f):
         return "people"
+    if names_a_person(f, place.name):
+        return "person_name"
     if not_a_photo(f):
         return "not_a_photo"
     if f.lat is None or f.lng is None:

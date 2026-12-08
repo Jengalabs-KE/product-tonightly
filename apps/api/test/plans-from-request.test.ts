@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   flattenRequest,
+  loadCards,
   keptCard,
   keptRequest,
   requestOut,
@@ -99,8 +100,22 @@ const request = {
   budgetPerHeadMinor: 200_000,
   currency: "KES",
   headCount: 4,
-  cards: [{ placeId: id(1), reason: "Good for big groups" }, { placeId: id(2) }, { eventId: id(3) }],
+  cards: [{ placeId: id(1) }, { placeId: id(2) }, { eventId: id(3) }],
 };
+
+describe("loadCards for one item added to an existing plan", () => {
+  // A stand-in for the database: the first query (places) and the second (events) return what we set.
+  const fakeTx = (places: object[], events: object[]) => {
+    const tx = ((s: TemplateStringsArray) => Promise.resolve(s.join("").includes("public.events e") ? events : places)) as never;
+    return tx;
+  };
+  const ended = { id: id(3), name: "Mvua Rooftop Night", listed: true, status: "scheduled", startsAt: at("2026-12-11T10:00:00Z"), endsAt: null, ticketUrl: null, label: "found", checkedAt: at("2026-12-10T08:00:00Z") };
+  it("refuses an ended event with 409 and the reason alone", async () => {
+    const e = await loadCards(fakeTx([], [ended]), [{ eventId: id(3) }], NOW, true).catch((x) => x);
+    expect(e).toMatchObject({ status: 409 });
+    expect(e.message).toBe("Mvua Rooftop Night has ended.");
+  });
+});
 
 describe("flattenRequest", () => {
   it("gives the plan its day, window, area and head count, and the cards as the places to offer", () => {
@@ -121,9 +136,10 @@ describe("flattenRequest", () => {
 });
 
 describe("what the plan keeps", () => {
-  it("keeps the five fields, and each card with its label, sources, line and pitch", () => {
+  it("keeps the five fields, and each card with its label, sources and pitch (no line)", () => {
     const cards = [
-      keptCard(request.cards[0]!, place({ isClaimed: true }), id(21), NOW),
+      // Even if a line got past the contract, the plan keeps none.
+      keptCard({ ...request.cards[0]!, reason: "You've been here 3 times" } as never, place({ isClaimed: true }), id(21), NOW),
       keptCard(request.cards[2]!, event(), id(23), NOW),
     ];
     const kept = keptRequest(request, cards);
@@ -133,7 +149,7 @@ describe("what the plan keeps", () => {
     expect(kept.cards[0]).toEqual({
       placeId: id(1), eventId: null, pitchId: id(21), name: "Kito Grill", trust: "verified",
       sources: [{ label: "OpenStreetMap", url: "https://kito.example/", seenAt: "2026-12-01T08:00:00.000Z" }],
-      reason: "Good for big groups", checkedAt: "2026-12-01T08:00:00.000Z",
+      reason: null, checkedAt: "2026-12-01T08:00:00.000Z",
     });
     expect(kept.cards[1]).toMatchObject({ placeId: null, eventId: id(3), pitchId: id(23), trust: "found", reason: null });
     expect(kept.cards.every((c) => c.sources.length > 0)).toBe(true);
@@ -146,6 +162,9 @@ describe("what the plan keeps", () => {
     const kept = keptRequest(request, [keptCard(request.cards[0]!, place(), id(21), NOW)]);
     expect(requestOut({ open_voting: false, request: kept })).toEqual(kept);
     expect(requestOut({ open_voting: false })).toBeNull();
+    // A plan saved before this rule may hold a line: it is read back as null.
+    const old = { ...kept, cards: kept.cards.map((c) => ({ ...c, reason: "Under your KES 2,000 a head" })) };
+    expect(requestOut({ request: old })!.cards.every((c) => c.reason === null)).toBe(true);
     expect(requestOut({ request: { planDate: "nope" } })).toBeNull();
   });
 });

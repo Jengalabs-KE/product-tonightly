@@ -151,8 +151,7 @@ export const RequestCardInput = z
   .strictObject({
     placeId: Uuid.optional(),
     eventId: Uuid.optional(),
-    /** Tilly's line for the card ("Good for big groups"), from a template; never a member's need. */
-    reason: z.string().trim().min(1).max(200).optional(),
+    // No `reason` here: a line sent by the caller (e.g. "You've been here 3 times") would reach every member of a shared plan.
   })
   .refine((c) => [c.placeId, c.eventId].filter(Boolean).length === 1, { message: "send exactly one of placeId or eventId" });
 
@@ -195,6 +194,7 @@ export const PlanRequestCard = z.object({
   name: z.string(),
   trust: RequestTrust,
   sources: z.array(RequestSource),
+  /** Always null for now: no caller line reaches a shared plan. */
   reason: z.string().nullable(),
   checkedAt: IsoTime,
 });

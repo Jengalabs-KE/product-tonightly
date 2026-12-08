@@ -66,6 +66,8 @@ export {
   type QuickRepickResult,
 } from "./repick.js";
 
+export { voterStatuses, voteWindow } from "./nudges.js";
+
 /**
  * Config for the v1 fit score as v2 uses it (04 "The fit score"): no
  * stand-in votes, and a stored Love scores as In (0.8).

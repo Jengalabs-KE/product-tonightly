@@ -1,0 +1,11 @@
+Round: 1
+Findings: 3
+Blockers: 0
+Majors: 3
+1. [major] services/discovery/src/discovery/reddit_counts.py:516 The failure alert is never resolved: a good run only resets `failures` in the state file; nothing calls `AlertBook.resolve("reddit_counts_failing:<source>")`. On Postgres the row stays open after the job recovers, so the next run of failures only refreshes that row (`raise_` notifies only when new or worse) and a second outage is silent. On SQLite it is the other way: every failed run from the 3rd on sends another alert. Fix: on a good run resolve the key (as schedule.py does for its own keys); notify only when the count first reaches `alert_after_failures`; add a test for fail-recover-fail.
+2. [major] services/discovery/src/discovery/reddit_counts.py:138 Generic titles are counted as names. "Comedy Night", "Jazz Night", "Karaoke Night", "Quiz Night", "Sunday Brunch", "Wine Tasting", "Coffee Shop" all pass `make_matcher` (only `COMMON_WORDS` count as common; `VENUE_WORDS` such as jazz, comedy, karaoke, brunch do not), so "anyone know a good comedy night?" counts for every live event with that title, and two weekly events with the same title both count. Fix: a name made only of common and venue/event words is skipped; a name shared by more than one known item is skipped; test both.
+3. [major] services/discovery/src/discovery/reddit_counts.py:132 The person-name rule is got round with ordinary data. `_person_like` only catches 2-3 Title Case words, so "JOHN KAMAU" or "john kamau" (venue titles in capitals or lower case are common in open data) are matched case-insensitively, and a one-word name of 6+ letters ("Wanjiru", "Mwangi", "Ochieng") is matched on its exact spelling, so "My friend Wanjiru said..." counts for a venue called Wanjiru. Nothing personal is stored (only the item id), but the brief's rule "person-like names need an exact longer match or are skipped" is not met. Fix: run the person check on a case-folded name; skip one-word names unless the stored name carries a venue or event word (or keep an explicit allow list per item); test with capitals and one-word first names.
+Tests: not run yet
+Verdict: fix needed
+
+(Draft: review in progress. More findings and the "Look for" answers follow.)

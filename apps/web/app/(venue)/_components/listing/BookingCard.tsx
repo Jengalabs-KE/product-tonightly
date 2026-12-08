@@ -127,7 +127,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
   const head = wa.kind === "ok" ? <Badge tone={OPTIN_LABEL[wa.wa.state].tone} icon="whatsapp-logo" iconWeight="fill">{OPTIN_LABEL[wa.wa.state].text}</Badge> : null;
   return (
     <Section id="whatsapp" title="Booking requests on WhatsApp" aside={head}
-      intro="When a group picks you, Tilly, Tonightly's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
+      intro="When a group picks you, Tilly, Plansy's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
       {wa.kind === "loading" ? <Text variant="caption" color="muted">Loading…</Text> : null}
       {wa.kind === "denied" ? <Notice tone="plain">Only the owner or a manager can see and change this.</Notice> : null}
       {wa.kind === "error" ? <Notice tone="error">{wa.text}</Notice> : null}

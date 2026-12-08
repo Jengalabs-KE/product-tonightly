@@ -4,6 +4,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { placeDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
+import { brandWords } from "@/src/lib/brandWords.ts";
 
 export const metadata = { title: "Place" };
 
@@ -75,7 +76,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
                       return (
                         <div key={String(v.id)} className={v.is_current ? undefined : "muted"}>
                           {v.is_current ? "✓ " : ""}
-                          {src?.name ?? src?.key} <span className="badge">{String(v.licence_class)}</span>
+                          {src?.name ? brandWords(src.name) : src?.key}<span className="badge">{String(v.licence_class)}</span>
                           {src?.paused || src?.opted_out ? <span className="badge bad">stopped</span> : null} {field === "location" ? "" : `: ${show(v.value)}`}{" "}
                           <span className="small muted">{formatTime(v.fetched_at as string)}</span>
                         </div>

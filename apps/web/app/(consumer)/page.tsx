@@ -53,7 +53,7 @@ export default async function HomePage() {
   return (
     <>
       <section className="c-hero" aria-labelledby="hero-h">
-        <span className="c-hero-moon" aria-hidden><Mark size={360} disc="#C7B4FF" discOpacity={0.18} label={null} /></span>
+        <span className="c-hero-moon" aria-hidden><Mark size={360} dark label={null} /></span>
         <div className="c-wrap c-hero-in">
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>

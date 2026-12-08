@@ -69,7 +69,7 @@ async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, in
   const fresh = ids.filter((id) => id !== inviter);
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
-    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Tonightly.");
+    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
     await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;

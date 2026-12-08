@@ -52,7 +52,7 @@ async function takeLimits(tx: Tx): Promise<Limits> {
 
 /**
  * The best proof of a visit the person has for this target (docs/product/06, Verification):
- * v2 a Tonightly booking at the venue that the venue or our desk confirmed (never "confirmed by
+ * v2 a Plansy booking at the venue that the venue or our desk confirmed (never "confirmed by
  * you", plan/03 8.x), not cancelled, whose time has passed, in the last 30 days, made by the author
  * or by the Plan they said "in" to before the booked time, and not already used by as many Takes as
  * the party had seats; v1 a passed location check at the venue in the last 7 days, while the
@@ -211,9 +211,9 @@ async function textChecks(tx: Tx, takeId: string, authorId: string, text: string
 }
 
 const HOW_RATINGS_WORK =
-  "The Tonightly rating is the average of Takes posted on Tonightly. A Take backed by a visit counts twice, " +
-  "one backed by a Tonightly booking or a receipt three times, and new accounts count less for their first 30 days. " +
-  "Under 5 Takes we show \"New on Tonightly\" and the Takes instead of a number. Ratings from other sites have their own " +
+  "The Plansy rating is the average of Takes posted on Plansy. A Take backed by a visit counts twice, " +
+  "one backed by a Plansy booking or a receipt three times, and new accounts count less for their first 30 days. " +
+  "Under 5 Takes we show \"New on Plansy\" and the Takes instead of a number. Ratings from other sites have their own " +
   "rows and are never mixed in. Ads and payments never change a rating or a Take.";
 
 export const takeCoreHandlers: TakeHandlers = {
@@ -414,7 +414,7 @@ export const takeCoreHandlers: TakeHandlers = {
       placeId: params.placeId,
       tonightly: {
         state: rated ? ("rated" as const) : ("new" as const),
-        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Tonightly",
+        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Plansy",
         rating,
         count: n,
         verifiedShare: n ? Math.round(((lvl.v1 + lvl.v2 + lvl.v3) / n) * 100) / 100 : 0,

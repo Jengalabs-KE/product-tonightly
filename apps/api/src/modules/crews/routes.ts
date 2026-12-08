@@ -59,7 +59,7 @@ export const crewHandlers: Handlers = {
     const ids = [...new Set(body.memberIds ?? [])].filter((id) => id !== user.userId);
     if (ids.length + 1 > MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);
     const crewId = await deps.db.service(user.userId, async (tx) => {
-      for (const id of ids) if (!(await canInvite(tx, user.userId, id))) throw bad("You can add only people you know on Tonightly.");
+      for (const id of ids) if (!(await canInvite(tx, user.userId, id))) throw bad("You can add only people you know on Plansy.");
       const [c] = await tx<{ id: string }[]>`
         insert into public.crews (name, created_by, city_id) values (${body.name}, ${user.userId}, ${body.cityId ?? null}) returning id`;
       // Schema v0's trigger makes the creator the owner.
@@ -96,7 +96,7 @@ export const crewHandlers: Handlers = {
   addCrewMember: handler("addCrewMember", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       await ownerOf(tx, params.crewId, user.userId);
-      if (!(await canInvite(tx, user.userId, body.userId))) throw bad("You can add only people you know on Tonightly.");
+      if (!(await canInvite(tx, user.userId, body.userId))) throw bad("You can add only people you know on Plansy.");
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.crew_members where crew_id = ${params.crewId}`;
       if (n!.n >= MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);
       await tx`insert into public.crew_members (crew_id, user_id, role) values (${params.crewId}, ${body.userId}, 'member')

@@ -14,6 +14,7 @@
 import {
   autoReminderMayGo,
   manualNudgeWindow,
+  olderFlowReminders,
   reminderAt,
   v2,
   voteReminderTimes,
@@ -47,9 +48,13 @@ export interface NudgeStatus {
   closesAt: string;
 }
 
+type Owes = "vote" | "answer_time" | "pitch";
+
 interface VoteFacts {
   window: ReminderWindow | undefined;
   statuses: VoterStatus[];
+  /** Older flow only: each person's reminder, one message each (the vote, else the time, else a pitch). */
+  older: ((exclude: readonly string[]) => { id: string; owes: Owes }[]) | null;
 }
 
 /** The vote window and everyone's vote-owed status, for either flow. Service key only. */
@@ -57,25 +62,45 @@ async function voteFacts(tx: Tx, state: PlanState): Promise<VoteFacts> {
   const reopened = await reopenedAt(tx, state.row.id);
   if (isLoop(state.row)) {
     const loop = await loadLoop(tx, state.row.id);
-    return { window: v2.voteWindow(loop.input, reopened), statuses: v2.voterStatuses(loop.input) };
+    // A friend invited from the app stays 'invited' until they answer: they owe a vote too.
+    const invited = new Set(state.members.filter((m) => m.state === "invited").map((m) => m.userId));
+    return { window: v2.voteWindow(loop.input, reopened), statuses: v2.voterStatuses(loop.input, invited), older: null };
   }
-  return { window: voteWindowV1(state.plan, reopened), statuses: voterStatusesV1(state.plan, state.pool, state.votes) };
+  return {
+    window: voteWindowV1(state.plan, reopened),
+    statuses: voterStatusesV1(state.plan, state.pool, state.votes),
+    older: (exclude) => olderFlowReminders(state.plan, state.pool, state.votes, { exclude }),
+  };
 }
 
 /**
- * Who is reminded. Members (web guests too) get a `plan_nudge`. Group-loop guests (`plan_guests`)
- * have no number on file and no message route yet, so they are counted as "cannot reach" even when
- * they asked for WhatsApp updates; the wa.me share card (T33) is how the organiser reaches them.
+ * Who is reminded, and for what. Members (web guests too) get a `plan_nudge`. Group-loop guests
+ * (`plan_guests`) have no number on file and no message route yet, so they are counted as "cannot
+ * reach" even when they asked for WhatsApp updates; the wa.me share card (T33) is how the organiser
+ * reaches them. On the older flow a person who owes the time answer or a pitch is reminded of that
+ * too (one message each).
  */
-function reach(owed: VotesOwed): { app: string[]; cannotReach: number } {
-  return { app: owed.members, cannotReach: owed.guestsOnWhatsApp.length + owed.unreachable.length };
+function reach(facts: VoteFacts, exclude: readonly string[] = []): { app: { id: string; owes: Owes }[]; cannotReach: number } {
+  const owed: VotesOwed = votesOwed(facts.statuses, { exclude });
+  const app = facts.older ? facts.older(exclude) : owed.members.map((id) => ({ id, owes: "vote" as const }));
+  return { app, cannotReach: owed.guestsOnWhatsApp.length + owed.unreachable.length };
 }
 
-async function sendRound(tx: Tx, planId: string, kind: NudgeKind, closesAt: number, app: string[]): Promise<void> {
-  const payload = { planId, missing: ["vote"], reminder: kind, closesAt: new Date(closesAt).toISOString() };
-  for (const userId of app) {
-    await tx`insert into public.notifications (user_id, type, payload) values (${userId}, 'plan_nudge', ${tx.json(payload)})`;
+async function sendRound(tx: Tx, planId: string, kind: NudgeKind, closesAt: number, app: { id: string; owes: Owes }[]): Promise<void> {
+  const closes = new Date(closesAt).toISOString();
+  for (const { id, owes } of app) {
+    // `expiresAt`: a reminder held by quiet hours is dropped once the vote has closed.
+    const payload = { planId, missing: [owes], reminder: kind, closesAt: closes, expiresAt: closes };
+    await tx`insert into public.notifications (user_id, type, payload) values (${id}, 'plan_nudge', ${tx.json(payload)})`;
   }
+}
+
+/** People who already had a hand nudge for this plan: each person gets at most one. */
+async function handNudged(tx: Tx, planId: string): Promise<string[]> {
+  const rows = await tx<{ userId: string }[]>`
+    select distinct user_id from public.notifications
+     where type = 'plan_nudge' and payload ->> 'planId' = ${planId} and payload ->> 'reminder' = 'manual'`;
+  return rows.map((r) => r.userId);
 }
 
 async function lastRoundAt(tx: Tx, planId: string, kind: "any" | "manual"): Promise<number | null> {
@@ -115,7 +140,7 @@ export async function sendAutoReminder(tx: Tx, state: PlanState, timerId: string
   const rem = whichReminder(state, facts.window, await timerDueAt(tx, timerId));
   if (!rem) return { skipped: "stale" };
   if (!autoReminderMayGo(await lastRoundAt(tx, planId, "any"), state.now)) return { skipped: "too_soon" };
-  const r = reach(votesOwed(facts.statuses));
+  const r = reach(facts);
   const rows = await tx<{ id: string }[]>`
     insert into public.plan_vote_nudges (plan_id, kind, closes_at, members, guests)
     values (${planId}, ${rem.slot}, ${new Date(facts.window.closesAt)}, ${r.app.length}, 0)
@@ -131,9 +156,9 @@ function isHost(state: PlanState, userId: string): boolean {
   return userId === state.row.organiserId || (state.row.coOrganiserId !== null && userId === state.row.coOrganiserId);
 }
 
-function statusOf(state: PlanState, facts: VoteFacts, lastManual: number | null, callerId: string): NudgeStatus | null {
+function statusOf(state: PlanState, facts: VoteFacts, lastManual: number | null, callerId: string, already: readonly string[]): NudgeStatus | null {
   if (!facts.window || !isOpen(state.row.status) || state.now >= facts.window.closesAt) return null;
-  const r = reach(votesOwed(facts.statuses, { exclude: [callerId] }));
+  const r = reach(facts, [callerId, ...already]);
   const w = manualNudgeWindow(lastManual, state.now);
   return {
     canNudge: r.app.length,
@@ -151,7 +176,7 @@ function statusOf(state: PlanState, facts: VoteFacts, lastManual: number | null,
 export async function nudgeView(tx: Tx, state: PlanState, callerId: string): Promise<NudgeStatus | null> {
   if (!isHost(state, callerId) || !isOpen(state.row.status)) return null;
   const facts = await voteFacts(tx, state);
-  return statusOf(state, facts, await lastRoundAt(tx, state.row.id, "manual"), callerId);
+  return statusOf(state, facts, await lastRoundAt(tx, state.row.id, "manual"), callerId, await handNudged(tx, state.row.id));
 }
 
 /**
@@ -173,10 +198,12 @@ export async function manualNudge(tx: Tx, planId: string, userId: string): Promi
     const minutes = Math.ceil(wait / 60);
     throw new ApiError(429, "rate_limited", `You nudged everyone not long ago. You can nudge again in ${minutes} minute${minutes === 1 ? "" : "s"}.`, wait);
   }
-  const r = reach(votesOwed(facts.statuses, { exclude: [userId] }));
-  if (r.app.length === 0) throw conflict("conflict", "Nobody the app can reach still owes a vote.");
+  // Each person gets at most one hand nudge per plan, so a second tap never repeats itself.
+  const already = await handNudged(tx, planId);
+  const r = reach(facts, [userId, ...already]);
+  if (r.app.length === 0) throw conflict("conflict", "Nobody the app can reach is left to nudge.");
   await tx`insert into public.plan_vote_nudges (plan_id, kind, closes_at, members, guests)
            values (${planId}, 'manual', ${new Date(facts.window.closesAt)}, ${r.app.length}, 0)`;
   await sendRound(tx, planId, "manual", facts.window.closesAt, r.app);
-  return { nudged: r.app.length, nudge: statusOf(state, facts, state.now, userId) };
+  return { nudged: r.app.length, nudge: statusOf(state, facts, state.now, userId, [...already, ...r.app.map((a) => a.id)]) };
 }

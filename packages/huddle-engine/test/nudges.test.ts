@@ -4,6 +4,7 @@ import {
   autoReminderMayGo,
   effectiveDeadline,
   manualNudgeWindow,
+  olderFlowReminders,
   reminderAt,
   VOTE_NUDGE,
   voteReminderTimes,
@@ -186,5 +187,49 @@ describe("T34 who still owes a vote", () => {
     };
     expect(votesOwed(v2.voterStatuses(base)).owed).toEqual(["org"]);
     expect(votesOwed(v2.voterStatuses({ ...base, plan: planV2({ shape: "rsvp" }), slotAnswers: [] })).owed).toEqual([]);
+  });
+
+  it("group loop: a friend invited from the app who has not replied still owes a vote; one who is out does not", () => {
+    // `in` is false for both (the member row is 'invited' or 'out'); only the invited one is passed in.
+    const input: v2.PlanInput = {
+      plan: planV2(),
+      people: [person("org"), person("ivy", { in: false }), person("oz", { in: false })],
+      options: [opt("a")],
+      votes: [pick("org", "a")],
+      now: at(14),
+    };
+    expect(votesOwed(v2.voterStatuses(input)).owed).toEqual([]);
+    const r = votesOwed(v2.voterStatuses(input, new Set(["ivy"])));
+    expect(r.owed).toEqual(["ivy"]);
+    expect(r.members).toEqual(["ivy"]);
+    // The hand nudge by the organiser reaches ivy; one who has since voted is left alone.
+    expect(votesOwed(v2.voterStatuses({ ...input, votes: [...input.votes, pick("ivy", "a")] }, new Set(["ivy"]))).owed).toEqual([]);
+  });
+});
+
+describe("T34 older flow reminders: the time and the pitch as well as the vote", () => {
+  it("a plan with no places yet still reminds who owes the time answer or a pitch, one message each", () => {
+    const p = planV1(["a", "b", "c", "d"], { answers: { a: { kind: "works" }, b: { kind: "works" }, d: { kind: "cant", at: T0 } } });
+    const pool = [pitch("x", "a")];
+    // No votes yet and only 1 place: a, b, c owe the vote on it (1 needed). d is out.
+    expect(olderFlowReminders(p, pool, [])).toEqual([
+      { id: "a", owes: "vote" },
+      { id: "b", owes: "vote" },
+      { id: "c", owes: "vote" },
+    ]);
+    // Before anyone pitched: nobody owes a vote; c has not answered the time, the rest owe a pitch.
+    expect(olderFlowReminders(p, [], [])).toEqual([
+      { id: "a", owes: "pitch" },
+      { id: "b", owes: "pitch" },
+      { id: "c", owes: "answer_time" },
+    ]);
+  });
+
+  it("someone who has answered and pitched and voted is left alone; the person who taps can be left out", () => {
+    const p = planV1(["a", "b"]);
+    const pool = [pitch("x", "a"), pitch("y", "b")];
+    const votes = [voteV1("a", "x", "yes"), voteV1("a", "y", "yes"), voteV1("b", "x", "yes"), voteV1("b", "y", "yes")];
+    expect(olderFlowReminders(p, pool, votes)).toEqual([]);
+    expect(olderFlowReminders(p, [], [], { exclude: ["a"] }).map((r) => r.id)).toEqual(["b"]);
   });
 });

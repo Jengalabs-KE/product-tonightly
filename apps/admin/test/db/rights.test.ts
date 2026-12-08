@@ -40,6 +40,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "optout.add": { pattern: `never-${id}.example.test`, scope: "domain", reason: R },
     "switch.set": { scope: "city:nowhere-test", key: "vendor_sources", on: false, reason: R },
     "staff.set": { userId: id, role: "curator", grant: true },
+    "own.takedown": { sourceId: id, kind: "place", itemId: id, reason: R },
   };
   return inputs[name];
 }

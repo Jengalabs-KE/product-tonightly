@@ -31,6 +31,7 @@ export default async function Sources() {
             <th>Market</th>
             <th>Vendor review text</th>
             <th>Vendor sources</th>
+            <th>Own review text</th>
             {isFounder ? <th>Change (founder)</th> : null}
           </tr>
         </thead>
@@ -44,6 +45,7 @@ export default async function Sources() {
                 <td>{scope}</td>
                 <td>{badge(rt)}</td>
                 <td>{badge(vs)}</td>
+                <td>{badge(switchValue(scope, "own_review_text"))}</td>
                 {isFounder ? (
                   <td>
                     <ActionForm action="switch.set" fixed={{ scope }} submit="Set" variant="plain" inline>
@@ -51,6 +53,7 @@ export default async function Sources() {
                         <select name="key" aria-label="Switch" defaultValue="vendor_review_text">
                           <option value="vendor_review_text">Review text</option>
                           <option value="vendor_sources">Vendor sources</option>
+                          <option value="own_review_text">Own review text (reason 10+ characters)</option>
                         </select>
                       </div>
                       <div className="field">
@@ -133,7 +136,7 @@ export default async function Sources() {
                         </select>
                       </div>
                       <div className="field">
-                        <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
+                        <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={s.type === "own" ? 10 : 3} />
                       </div>
                     </ActionForm>
                   )}
@@ -143,6 +146,149 @@ export default async function Sources() {
           })}
         </tbody>
       </table>
+
+      <h2>Founder&apos;s own data</h2>
+      <p className="small muted">
+        Data the founder collects himself and delivers as files. It ranks last, starts paused with every market off, and new places wait for a person. Turning a source on or changing its markets is
+        the founder&apos;s call and needs a reason of 10 characters or more; each change is kept below.
+      </p>
+      <table data-testid="own-sources">
+        <thead>
+          <tr>
+            <th>Source</th>
+            <th>Platform</th>
+            <th>Kinds</th>
+            <th>Credit</th>
+            <th>Markets on</th>
+            <th>Onboarded</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.own.sources.length === 0 ? (
+            <tr>
+              <td colSpan={7} className="muted">
+                No own sources yet.
+              </td>
+            </tr>
+          ) : (
+            d.own.sources.map((o) => {
+              const s = d.sources.find((x) => x.id === o.source_id);
+              const markets = Object.entries((s?.market_switches ?? {}) as Record<string, boolean>)
+                .filter(([, on]) => on)
+                .map(([k]) => k);
+              const state = !s ? "unknown" : s.opted_out ? "opted out" : s.paused ? "paused" : "on";
+              return (
+                <tr key={String(o.source_id)} data-own-source={String(s?.key ?? o.source_id)}>
+                  <td>
+                    <strong>{String(s?.name ?? o.source_id)}</strong>
+                    <div className="small muted">
+                      <code>{String(s?.key ?? "")}</code>
+                    </div>
+                  </td>
+                  <td>{String(o.platform)}</td>
+                  <td>{((o.kinds ?? []) as string[]).join(", ")}</td>
+                  <td>{String(o.credit_label)}</td>
+                  <td>{markets.length === 0 ? <span className="muted">none</span> : markets.join(", ")}</td>
+                  <td>{o.onboarded ? "yes" : "no"}</td>
+                  <td>
+                    <span className={`badge ${state === "on" ? "warn" : "ok"}`}>{state}</span>
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+
+      <div className="grid2">
+        <div>
+          <h3>Decisions</h3>
+          <table className="small" data-testid="own-decisions">
+            <tbody>
+              {d.own.decisions.length === 0 ? (
+                <tr>
+                  <td className="muted">No decisions yet.</td>
+                </tr>
+              ) : (
+                d.own.decisions.map((x) => (
+                  <tr key={String(x.id)}>
+                    <td>{formatTime(x.decided_at as string)}</td>
+                    <td>{String(d.sources.find((s) => s.id === x.source_id)?.key ?? x.source_id)}</td>
+                    <td>{String(x.action)}</td>
+                    <td>{String(x.reason)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          <h3>Blocks</h3>
+          <table className="small" data-testid="own-blocks">
+            <tbody>
+              {d.own.blocks.length === 0 ? (
+                <tr>
+                  <td className="muted">No blocks.</td>
+                </tr>
+              ) : (
+                d.own.blocks.map((b) => (
+                  <tr key={String(b.id)}>
+                    <td>{formatTime(b.created_at as string)}</td>
+                    <td>{String(b.scope)}</td>
+                    <td>{String(b.platform)}</td>
+                    <td>{show(b.item_kind)}</td>
+                    <td>
+                      <code>{String(b.place_id ?? b.event_id ?? "—")}</code>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="panel">
+          <h3>Take one item down</h3>
+          <p className="small muted">
+            Removes one place, event or trend from one own source and blocks it from coming back in a later file. Other sources keep their data. Do this within 24 hours of a request.
+          </p>
+          <ActionForm action="own.takedown" submit="Take down" variant="danger" confirm="Take this item off this source? It cannot come back from this source." testId="own-takedown">
+            <div className="field">
+              <label htmlFor="ot-src">Own source</label>
+              <select id="ot-src" name="sourceId" required defaultValue="">
+                <option value="" disabled>
+                  Choose a source
+                </option>
+                {d.sources
+                  .filter((s) => s.type === "own")
+                  .map((s) => (
+                    <option key={String(s.id)} value={String(s.id)}>
+                      {String(s.name)} ({String(s.key)})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ot-kind">Kind</label>
+              <select id="ot-kind" name="kind" defaultValue="place">
+                <option value="place">Place</option>
+                <option value="event">Event</option>
+                <option value="trend">Trend</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ot-item">Place or event ID</label>
+              <input id="ot-item" name="itemId" required pattern="[0-9a-fA-F-]{36}" />
+            </div>
+            <div className="field">
+              <label htmlFor="ot-req">Takedown request ID (if one asked for this)</label>
+              <input id="ot-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
+            </div>
+            <div className="field">
+              <label htmlFor="ot-reason">Why</label>
+              <input id="ot-reason" name="reason" required minLength={3} />
+            </div>
+          </ActionForm>
+        </div>
+      </div>
 
       {isFounder ? (
         <>

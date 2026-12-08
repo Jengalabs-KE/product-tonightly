@@ -411,16 +411,31 @@ export async function costOverview(staff: Staff) {
 
 export async function sourcesOverview(staff: Staff) {
   const c = db(staff);
-  const [sources, stats, optouts, switches, cities] = await Promise.all([
+  const [sources, stats, optouts, switches, cities, own] = await Promise.all([
     c.from("sources").select(COLUMNS.sources).order("risk_tier", { ascending: false }).order("name").then((r) => rows(r, "sources")),
     c.from("admin_source_stats").select(SOURCE_STATS_COLS).then((r) => rows(r, "source stats")),
     c.from("source_optouts").select("id, pattern, scope, since, request_id").order("since", { ascending: false }).limit(200).then((r) => rows(r, "opt-outs")),
-    c.from("app_config").select("scope, key, value, updated_at").in("key", ["vendor_review_text", "vendor_sources"]).order("key").order("scope")
+    c.from("app_config").select("scope, key, value, updated_at").in("key", ["vendor_review_text", "vendor_sources", "own_review_text"]).order("key").order("scope")
       .then((r) => rows(r, "switches")),
     c.from("cities").select("id, slug, name, country").order("name").then((r) => rows(r, "cities")),
+    ownSourcesOverview(staff),
   ]);
   const statBy = new Map(stats.map((s) => [s.source_id as string, s]));
-  return { sources: sources.map((s) => ({ ...s, stats: statBy.get(s.id as string) ?? null }) as Row & { stats: Row | null }), optouts, switches, cities };
+  return { sources: sources.map((s) => ({ ...s, stats: statBy.get(s.id as string) ?? null }) as Row & { stats: Row | null }), optouts, switches, cities, own };
+}
+
+/** The founder's own data (ps209): each own source with its platform, latest decisions and the blocks in force. */
+export async function ownSourcesOverview(staff: Staff) {
+  const c = db(staff);
+  const [sources, decisions, blocks] = await Promise.all([
+    c.from("own_sources").select("source_id, platform, kinds, credit_label, onboarded, checks, corrections, updated_at").order("platform")
+      .then((r) => rows(r, "own sources")),
+    c.from("source_decisions").select("id, source_id, action, detail, decided_by, reason, decided_at").order("decided_at", { ascending: false }).limit(100)
+      .then((r) => rows(r, "source decisions")),
+    c.from("own_import_blocks").select("id, scope, platform, item_kind, place_id, event_id, takedown_request_id, created_at").order("created_at", { ascending: false }).limit(200)
+      .then((r) => rows(r, "own import blocks")),
+  ]);
+  return { sources, decisions, blocks };
 }
 
 // Activity and staff ------------------------------------------------------------------------------

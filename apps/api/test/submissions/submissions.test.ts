@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MemoryPosterStore, setPosterStore, SupabasePosterStore } from "../../src/modules/submissions/posters";
-import { NoReader, setSubmissionReader, type ReadInput, type SubmissionReader } from "../../src/modules/submissions/reader";
+import { NoReader, setSubmissionReader, type ReadInput, type ReadResult, type SubmissionReader } from "../../src/modules/submissions/reader";
 import { dueBy, evidenceText, reasonCodes } from "../../src/modules/submissions/queue";
 import { expectApiError, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
@@ -95,6 +95,39 @@ describe("events", () => {
       select event_name, to_char(starts_on, 'YYYY-MM-DD') as starts_on, to_char(starts_at, 'HH24:MI') as starts_at, price, has_rights
         from public.event_submissions where id = ${s.id}`;
     expect(row).toEqual({ eventName: "Jazz on the lawn", startsOn: fields.startsAt.slice(0, 10), startsAt: "18:00", price: "KES 500", hasRights: true });
+  });
+
+  it("keeps no phone number in the stored row, at create or at confirm, and still queues the request to pay a person", async () => {
+    class NumberReader implements SubmissionReader {
+      readonly name = "numbers";
+      async read(input: ReadInput): Promise<ReadResult | null> {
+        if (input.kind === "place") return { readFrom: "text" as const, flags: [], fields: { name: "Test Corner Cafe (made up)", category: "food", areaName: "Kilimani", description: "Lipa kwa 0712.345.678" }, confidence: 0.7, evidence: { name: "Cafe, 0712 345 678" } };
+        return {
+          readFrom: "text" as const,
+          flags: [],
+          fields: { title: "Fx Night, M-Pesa 0712.345.678", category: "nightlife", startsAt: inDays(10), venueName: "Pulse Club, Westlands", ticketUrl: "https://wa.me/254712345678" },
+          confidence: 0.8,
+          evidence: { title: "Tuma kwa 0712 345 678" },
+        };
+      }
+    }
+    setSubmissionReader(new NumberReader());
+    const u = await signIn(env);
+    const text = "Fx Night. Tuma 1000 kwa (0712) 345 678";
+    const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", text, link: "https://wa.me/254712345678" } });
+    const [row] = await env.admin.sql<{ payload: Record<string, unknown>; extracted: Record<string, unknown> }[]>`select payload, extracted from public.event_submissions where id = ${s.id}`;
+    for (const n of ["712345678", "0712", "345 678", "712.345.678"]) expect(JSON.stringify(row)).not.toContain(n);
+    expect(row!.payload.personalPayment).toBe(true);
+    const sent = await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: { ...s.fields, description: "Lipa 0733 123 456" } as never, hasRights: true } });
+    const [after] = await env.admin.sql<{ payload: Record<string, unknown>; extracted: Record<string, unknown> }[]>`select payload, extracted from public.event_submissions where id = ${sent.id}`;
+    for (const n of ["712345678", "0712", "0733", "123 456"]) expect(JSON.stringify(after)).not.toContain(n);
+    const q = await queueRow(await candidateOf("event", s.id));
+    expect(q!.reasonCodes).toContain("payment_to_personal_number");
+    // A place: the same.
+    const p = await u.client.call("createSubmission", { body: { kind: "place", channel: "app", text: "Cafe. Lipa kwa 0712.345.678" } });
+    const [prow] = await env.admin.sql<{ payload: Record<string, unknown>; extracted: Record<string, unknown> }[]>`select payload, extracted from public.place_submissions where id = ${p.id}`;
+    for (const n of ["712345678", "0712", "345 678", "712.345.678"]) expect(JSON.stringify(prow)).not.toContain(n);
+    expect(prow!.payload.personalPayment).toBe(true);
   });
 
   it("from text: what the reader found, checked field by field; unknown keys and bad flags are dropped", async () => {

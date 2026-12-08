@@ -123,7 +123,8 @@
 .match.flat{background:var(--fill);color:var(--text)}
 .reason{font:var(--t-footnote);color:var(--text-2);margin-top:2px}
 .reason b{font-weight:600;color:var(--text)}
-.shelf{display:flex;gap:12px;overflow-x:auto;padding:0 16px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.shelf{display:flex;gap:12px;overflow-x:auto;padding:0 16px;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none}
+.sticky-h{position:absolute;top:0;left:0;right:0;height:96px;padding-top:54px;z-index:24;background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:.5px solid var(--hair);text-align:center;font:var(--t-headline)}
 .shelf::-webkit-scrollbar{display:none}
 .shelf>*{scroll-snap-align:start;flex:none}
 .sh-h{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px;margin-bottom:10px}

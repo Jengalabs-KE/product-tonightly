@@ -110,7 +110,8 @@ function tabBar(on) {
 /* phone(body, {tab, dock, onArt, notop, white, over, scroll}) */
 function phone(body, o = {}) {
   const cls = ['scr', o.notop ? 'notop' : '', o.tab ? 'tabbed' : '', o.dock ? 'docked' : ''].join(' ');
-  return `<div class="ph ${o.white ? 'white' : ''}">${statusBar(o.onArt)}<div class="scr ${cls}" data-scroll="${o.scroll || 0}">${body}</div>` +
+  const head = o.scroll && o.tab ? `<div class="sticky-h">${(TABS.find(t => t.k === o.tab) || {}).l || ''}</div>` : '';
+  return `<div class="ph ${o.white ? 'white' : ''}">${statusBar(o.onArt)}${head}<div class="scr ${cls}" data-scroll="${o.scroll || 0}">${body}</div>` +
     `${o.dock ? `<div class="dock ${o.tab ? 'tabbed' : ''}">${o.dock}</div>` : ''}${o.tab ? tabBar(o.tab) : ''}${o.over || ''}${o.tab ? '' : '<div class="home-ind"></div>'}</div>`;
 }
 const navBar = (title, o = {}) => `<div class="nb">${o.back !== false ? gb(o.close ? 'x' : 'chevL', { go: o.back || 'today', art: o.art }) : ''}<span class="ttl">${title || ''}</span><span class="sp"></span>${o.right || ''}</div>`;

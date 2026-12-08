@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -24,6 +25,7 @@ from crawlee import ConcurrencySettings, Request
 from crawlee.crawlers import BasicCrawler, BasicCrawlingContext
 from crawlee.http_clients import HttpClient
 from crawlee.storage_clients import MemoryStorageClient
+from crawlee.storages import RequestQueue
 from discovery.fetch import Blocked, FetchError, Response, SourceBlocked
 
 from .config import JobConfig, is_meetup
@@ -66,10 +68,9 @@ def crawlee_settings(cfg: JobConfig) -> dict[str, Any]:
         "max_session_rotations": 0,
         "respect_robots_txt_file": False,  # the PoliteFetcher reads robots.txt (RFC 9309, fails closed)
         "max_requests_per_crawl": cfg.max_requests,
-        "concurrency_settings": ConcurrencySettings(
-            min_concurrency=1, max_concurrency=1, desired_concurrency=1,
-            max_tasks_per_minute=max(60.0 / cfg.gap_seconds, 0.01),
-        ),
+        # One request at a time. The gap between requests is the PoliteFetcher's (min_interval = gap_seconds,
+        # or robots.txt's Crawl-delay if longer), so the spacing has one owner.
+        "concurrency_settings": ConcurrencySettings(min_concurrency=1, max_concurrency=1, desired_concurrency=1),
         "http_client": RefusingHttpClient(),
         "storage_client": MemoryStorageClient(),
         "request_handler_timeout": timedelta(seconds=cfg.gap_seconds + 120),
@@ -118,7 +119,17 @@ def crawl(cfg: JobConfig, getter: Getter, start: list[str], on_event_page: Calla
     outcome = outcome or CrawlOutcome()
     if not start:
         return outcome
-    crawler = BasicCrawler(**crawlee_settings(cfg))
+    asyncio.run(_crawl(cfg, getter, start, on_event_page, outcome))
+    return outcome
+
+
+async def _crawl(cfg: JobConfig, getter: Getter, start: list[str], on_event_page: Callable[[str, str], None],
+                 outcome: CrawlOutcome) -> None:
+    settings = crawlee_settings(cfg)
+    # A fresh in-memory queue for every run: Crawlee would otherwise reuse its default queue within a process
+    # and treat this run's pages as already handled.
+    queue = await RequestQueue.open(alias=f"meetup-{uuid.uuid4().hex}", storage_client=settings["storage_client"])
+    crawler = BasicCrawler(request_manager=queue, **settings)
 
     @crawler.router.default_handler
     async def handler(context: BasicCrawlingContext) -> None:
@@ -136,7 +147,9 @@ def crawl(cfg: JobConfig, getter: Getter, start: list[str], on_event_page: Calla
         outcome.requests += 1
         outcome.requested.append(url)
         try:
-            resp = await asyncio.to_thread(getter.get, url)
+            # On the loop's own thread, on purpose: one request at a time, and the fetcher's pushback record
+            # (store.block_host) writes to a SQLite connection that belongs to this thread.
+            resp = getter.get(url)
         except (SourceBlocked, Blocked) as e:
             # A pushback (401, 403, 429, bot check, login redirect) or a page robots.txt bars: stop everything.
             outcome.stopped = f"stopped, not retried: {e}"
@@ -153,5 +166,7 @@ def crawl(cfg: JobConfig, getter: Getter, start: list[str], on_event_page: Calla
             if links:
                 await context.add_requests([Request.from_url(u) for u in links])
 
-    asyncio.run(crawler.run([Request.from_url(u) for u in start]))
-    return outcome
+    try:
+        await crawler.run([Request.from_url(u) for u in start])
+    finally:
+        await queue.drop()

@@ -154,8 +154,14 @@ create trigger ps2013_events_removed after update of listing_status on public.ev
 create or replace function private.ps2013_keep_doc_out() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if private.ps2013_removed(case tg_table_name when 'place_docs' then 'place' else 'event' end,
-                            case tg_table_name when 'place_docs' then new.place_id else new.event_id end) then
+  -- One branch per table: NEW has only its own table's columns.
+  if tg_table_name = 'place_docs' then
+    if private.ps2013_removed('place', new.place_id) then
+      return null;
+    end if;
+    return new;
+  end if;
+  if private.ps2013_removed('event', new.event_id) then
     return null;
   end if;
   return new;

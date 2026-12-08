@@ -75,7 +75,10 @@ def load_places(conn: psycopg.Connection, rows: Iterable[PlaceRow], release: str
             for row in rows:
                 copy.write_row(_stage_values(row, release))
                 counts[row.category] += 1
+        # Name the writer: a place that took over a merged place's Overture key may also hold an OSM ID.
+        cur.execute("SELECT set_config('tonightly.source', 'overture', true)")
         cur.execute(UPSERT_PLACES)
+        cur.execute("SELECT set_config('tonightly.source', '', true)")
         cur.execute(UPSERT_SOURCES)
     return counts
 

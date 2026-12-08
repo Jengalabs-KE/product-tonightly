@@ -373,6 +373,10 @@ CROSS JOIN LATERAL (
   SELECT (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
 ) b
 WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+  -- A record merged into another is hidden: new OSM data joins the record people see, and the
+  -- hidden twin's phone or website does not count as a second holder of the same contact.
+  AND NOT EXISTS (SELECT 1 FROM public.merges m
+                   WHERE m.kind = 'place' AND m.merged_id = p.id AND m.undone_at IS NULL)
 """
 
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"

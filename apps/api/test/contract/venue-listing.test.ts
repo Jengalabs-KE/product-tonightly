@@ -262,9 +262,10 @@ describe("a listing that is not live stays so", () => {
   });
 });
 
-describe("special days reach open-now (ps2010 fix1)", () => {
+describe("special days reach open-now (ps2010 fix1, fix2)", () => {
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-  const MON_FRI = { "0": ["10:00-23:00"], "1": ["10:00-23:00"], "2": ["10:00-23:00"], "3": ["10:00-23:00"], "4": ["10:00-23:00"], "5": ["10:00-23:00"], "6": ["10:00-23:00"] };
+  const WEEK = (r: string) => ({ "0": [r], "1": [r], "2": [r], "3": [r], "4": [r], "5": [r], "6": [r] });
+  const MON_FRI = WEEK("10:00-23:00");
   /** Open at 19:00 Nairobi on that date, as search, Plans and the place page ask it (null: week unknown). */
   async function openAt(place: string, date: string): Promise<boolean | null> {
     const [r] = await env.admin.sql<{ open: boolean | null }[]>`
@@ -274,6 +275,16 @@ describe("special days reach open-now (ps2010 fix1)", () => {
         from public.places p where p.id = ${place}`;
     return r!.open;
   }
+  const setHours = (place: string, hours: unknown) =>
+    env.admin.sql.begin(async (tx) => {
+      await tx`select set_config('tonightly.source', 'overture', true)`;
+      await tx`update public.places set hours = ${tx.json(hours as never)} where id = ${place}`;
+    });
+  const hoursOf = async (place: string) => (await env.admin.sql<{ hours: unknown }[]>`select hours from public.places where id = ${place}`)[0]!.hours as Record<string, unknown> | null;
+  const venueRows = async (place: string, field: string) =>
+    (await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.place_field_values v join public.sources s on s.id = v.source_id
+       where v.place_id = ${place} and v.field = ${field} and s.key = 'venue'`)[0]!.n;
 
   it("a closed day makes the place closed that day, and the week on other days is unchanged", async () => {
     const place = await openDataPlace();
@@ -291,13 +302,114 @@ describe("special days reach open-now (ps2010 fix1)", () => {
     expect(await openAt(place, closed)).toBe(true);
   });
 
-  it("an unknown week stays unknown when only a special day is saved", async () => {
+  it("a venue with a special day clears its hours: another source's week shows again (fix2 major)", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    await setHours(place, MON_FRI); // open data's week
+    const special = day(20), normal = day(21);
+    await patch(owner, place, { hours: WEEK("12:00-15:00"), specialDays: [{ date: special, ranges: [], note: "Closed" }] });
+    expect(await openAt(place, normal)).toBe(false); // the venue's week: shut at 19:00
+    // Ticking Closed on every day sends an all-empty week.
+    const l = (await patch(owner, place, { hours: { "0": [], "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] }, specialDays: [{ date: special, ranges: [], note: "Closed" }] })).body.listing!;
+    expect(await openAt(place, normal)).toBe(true); // open data's week is back
+    expect(await openAt(place, special)).toBe(false); // the venue's closed day still applies
+    expect(l.fields.hours?.["0"]).toEqual(["10:00-23:00"]);
+    expect(await venueRows(place, "hours")).toBe(0);
+  });
+
+  it("a place with no known week gets a holiday; a week loaded later shows and the holiday still applies", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    const holiday = day(20), normal = day(21);
+    await patch(owner, place, { hours: { "0": [], "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] }, specialDays: [{ date: holiday, ranges: [], note: null }] });
+    expect(await openAt(place, normal)).toBeNull(); // week unknown
+    expect(await openAt(place, holiday)).toBe(false);
+    expect(await venueRows(place, "hours")).toBe(0);
+    await setHours(place, MON_FRI); // a source loads a week later
+    expect(await openAt(place, normal)).toBe(true);
+    expect(await openAt(place, holiday)).toBe(false);
+  });
+
+  it("a venue's special days alone create no venue hours row; removing the last one leaves no hours when no source has a week", async () => {
     const place = await openDataPlace();
     const owner = await signIn(env);
     await claimFor(place, owner.userId);
     await patch(owner, place, { specialDays: [{ date: day(20), ranges: ["12:00-15:00"], note: null }] });
-    expect(await openAt(place, day(20))).toBe(false); // 19:00 is outside the special times
-    expect(await openAt(place, day(21))).toBeNull();
+    expect(await venueRows(place, "hours")).toBe(0);
+    expect(await venueRows(place, "special_days")).toBe(1);
+    expect(await openAt(place, day(20))).toBe(false);
+    expect(await openAt(place, day(21))).toBeNull(); // unknown, not closed
+    await patch(owner, place, { specialDays: [] });
+    expect(await hoursOf(place)).toBeNull();
+    expect(await openAt(place, day(20))).toBeNull();
+  });
+
+  it("another source's special days survive the venue saving its week; a venue date replaces the same date", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    const theirs = day(22), mine = day(20), both = day(24);
+    await setHours(place, { ...MON_FRI, special: [{ date: theirs, ranges: [] }, { date: both, ranges: [] }] });
+    await patch(owner, place, { specialDays: [{ date: mine, ranges: [], note: null }, { date: both, ranges: ["18:00-22:00"], note: null }] });
+    expect(await openAt(place, theirs)).toBe(false); // another source's closed day survives the venue's save
+    expect(await openAt(place, both)).toBe(true); // the venue's times replace the source's closed day
+    await patch(owner, place, { hours: WEEK("12:00-22:00") });
+    expect(await openAt(place, mine)).toBe(false);
+    expect(await openAt(place, theirs)).toBe(false);
+    expect(await openAt(place, day(21))).toBe(true);
+    // Pausing the venue source removes its days (and its week).
+    await env.admin.sql`update public.sources set paused = true where key = 'venue'`;
+    try {
+      expect(await openAt(place, mine)).toBe(true);
+      expect(await openAt(place, both)).toBe(false);
+    } finally {
+      await env.admin.sql`update public.sources set paused = false where key = 'venue'`;
+    }
+  });
+
+  it("a bulk reload does not copy or revive a venue's special day", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    const mine = day(20);
+    await setHours(place, MON_FRI);
+    await patch(owner, place, { specialDays: [{ date: mine, ranges: [], note: null }] });
+    // Reload with a new week, then with the same week again.
+    await setHours(place, WEEK("11:00-23:30"));
+    await setHours(place, WEEK("11:00-23:30"));
+    const stored = await env.admin.sql<{ value: { special?: Array<{ date: string }> } }[]>`
+      select v.value from public.place_field_values v join public.sources s on s.id = v.source_id
+       where v.place_id = ${place} and v.field = 'hours' and s.key = 'overture'`;
+    expect(stored.length).toBeGreaterThan(0);
+    for (const r of stored) expect((r.value.special ?? []).some((d) => d.date === mine)).toBe(false); // not the loader's own
+    expect(await openAt(place, mine)).toBe(false); // still applies
+    expect(await openAt(place, day(21))).toBe(true);
+    // Removed by the venue: a later reload does not bring it back.
+    await patch(owner, place, { specialDays: [] });
+    expect(await openAt(place, mine)).toBe(true);
+    await setHours(place, WEEK("10:30-23:30"));
+    expect(await openAt(place, mine)).toBe(true);
+    expect((await hoursOf(place))?.special).toBeUndefined();
+  });
+
+  it("a week with no provenance row is kept when a special day is added", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    // As if loaded before provenance: the column holds a week, and no value row says where from.
+    await env.admin.sql`delete from public.place_field_values where place_id = ${place} and field = 'hours'`;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`select set_config('tonightly.recompute', 'on', true)`;
+      await tx`update public.places set hours = ${tx.json(MON_FRI as never)} where id = ${place}`;
+    });
+    const mine = day(20);
+    await patch(owner, place, { specialDays: [{ date: mine, ranges: [], note: null }] });
+    expect(await openAt(place, day(21))).toBe(true);
+    expect(await openAt(place, mine)).toBe(false);
+    await patch(owner, place, { specialDays: [] });
+    expect(await openAt(place, mine)).toBe(true); // the week is still there
   });
 
   it("saving only the week keeps special days, the venue's and another source's", async () => {
@@ -307,8 +419,8 @@ describe("special days reach open-now (ps2010 fix1)", () => {
     const theirs = day(22), mine = day(20);
     await env.admin.sql`update public.places set hours = ${env.admin.sql.json({ ...MON_FRI, special: [{ date: theirs, ranges: [] }] })} where id = ${place}`;
     await patch(owner, place, { specialDays: [{ date: mine, ranges: [], note: null }] });
-    expect(await openAt(place, theirs)).toBe(false); // another source's closed day survives the venue's save
-    await patch(owner, place, { hours: { "0": ["12:00-22:00"], "1": ["12:00-22:00"], "2": ["12:00-22:00"], "3": ["12:00-22:00"], "4": ["12:00-22:00"], "5": ["12:00-22:00"], "6": ["12:00-22:00"] } });
+    expect(await openAt(place, theirs)).toBe(false);
+    await patch(owner, place, { hours: WEEK("12:00-22:00") });
     expect(await openAt(place, mine)).toBe(false);
     expect(await openAt(place, theirs)).toBe(false);
     expect(await openAt(place, day(21))).toBe(true);
@@ -319,10 +431,9 @@ describe("special days reach open-now (ps2010 fix1)", () => {
     const owner = await signIn(env);
     await claimFor(place, owner.userId);
     await patch(owner, place, { hours: MON_FRI, specialDays: [{ date: day(20), ranges: [], note: "Closed" }] });
-    const [before] = await env.admin.sql<{ hours: unknown }[]>`select hours from public.places where id = ${place}`;
+    const before = await hoursOf(place);
     expect((await confirm(owner, place, ["hours", "specialDays"])).status).toBe(200);
-    const [after] = await env.admin.sql<{ hours: unknown }[]>`select hours from public.places where id = ${place}`;
-    expect(after!.hours).toEqual(before!.hours);
+    expect(await hoursOf(place)).toEqual(before);
     expect(await openAt(place, day(20))).toBe(false);
   });
 });

@@ -9,7 +9,8 @@
  *   (licence `venue`, which `private.licence_rank` puts first); a cleared field loses the venue's
  *   row, so the next source's value shows again. Then `private.recompute_place_fields` puts the
  *   winners into `places`. The b08_18 capture trigger keeps the venue's answer on top through any
- *   later bulk reload.
+ *   later bulk reload. `places.hours` is built from the winning week plus the special days (the
+ *   `special_days` row; the venue's dates replace other sources' dates), not copied from one row.
  * - When not: a listing that is hidden, removed or a candidate (a takedown, a purge, a curator's
  *   hold), or closed for good, is not changed from here; an edit never sets a listing live. While
  *   the `venue` source is paused or opted out, nothing is written.
@@ -18,7 +19,7 @@ import type { Deps } from "../../deps";
 import { iso, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden } from "../../lib/errors";
 import { LISTING_FIELDS, type Listing, type ListingFieldName, type UpdateListingBody } from "./contract";
-import { checkListing, cityDate, composeHours, FIELD_MAP, fieldSourceOf, isEmpty, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
+import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
 
 const NOT_YOURS = "This page is for the venue's owner or manager. Claim the venue first.";
 
@@ -157,23 +158,12 @@ export async function readListing(tx: Tx, placeId: string, role: Role, now: Date
 }
 
 /** Writes the venue's own value for each field (null: the venue's value is removed), then recomputes. */
-async function writeVenueValues(tx: Tx, p: PlaceRow, src: VenueSource, values: Map<ListingFieldName, unknown | null>, now: Date): Promise<void> {
+async function writeVenueValues(tx: Tx, p: PlaceRow, src: VenueSource, values: Map<ListingFieldName, unknown | null>): Promise<void> {
   const placeId = p.id;
-  // Special days are served from inside the hours value (`hours.special`, where ranking reads them),
-  // so a change to the week or to the special days writes one merged hours value that keeps the rest.
-  if (values.has("hours") || values.has("specialDays")) {
-    const [own] = await tx<{ value: unknown }[]>`
-      select value from public.place_field_values where place_id = ${placeId} and source_id = ${src.id} and field = 'special_days'`;
-    const ownDates = Array.isArray(own?.value) ? (own.value as Array<{ date?: unknown }>).flatMap((d) => (typeof d?.date === "string" ? [d.date] : [])) : [];
-    const sd = values.get("specialDays");
-    values.set("hours", composeHours({
-      served: p.columns.hours,
-      week: values.has("hours") ? (values.get("hours") as Record<string, string[]> | null) : undefined,
-      specials: values.has("specialDays") ? ((Array.isArray(sd) ? sd : []) as Array<{ date: string; ranges: string[]; note: string | null }>) : undefined,
-      ownDates,
-      today: cityDate(now, p.timeZone ?? undefined),
-    }));
-  }
+  // The venue's `hours` row holds only its own week and `special_days` only its own days. The
+  // database (`private.recompute_place_fields`) builds places.hours from the winning week plus the
+  // special days (the venue's dates replace the same dates from other sources), so a venue that gave
+  // no week never hides another source's week.
   const cleared: string[] = [];
   for (const [f, v] of values) {
     const stored = FIELD_MAP[f].field;
@@ -206,7 +196,7 @@ export async function updateListing(deps: Deps, placeId: string, userId: string,
     const edit: UpdateListingBody = checked.edit;
     const values = storedValues(edit);
     const wasClosed = p.status === "closed_temporarily";
-    await writeVenueValues(tx, p, src, values, now);
+    await writeVenueValues(tx, p, src, values);
     if (edit.status === "closed_temporarily" && !wasClosed) {
       // The closure for the "what changed" feeds; append-only.
       await tx`insert into public.venue_changes (place_id, city_id, type, effective_date, source_id, evidence, confidence)
@@ -234,7 +224,7 @@ export async function confirmListing(deps: Deps, placeId: string, userId: string
       // The value shown now, as the venue's own (a new row dated now; the value does not change).
       values.set(f, v);
     }
-    await writeVenueValues(tx, p, src, values, now);
+    await writeVenueValues(tx, p, src, values);
     return readListing(tx, placeId, role, now);
   });
 }

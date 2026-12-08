@@ -1,86 +1,117 @@
-# Review plg3i, round 3: the main-merge conflict resolution
+# Review: plg3i, round 3 (final branch)
 
-Reviewer: a fresh review session (Opus 5.5, effort high). It did not write this code.
-Scope: the merge 189d9975 (parents d6b40ce8 = task, 69504b0e = main, merge base 801de84d), its
-resolution ab75c4e7 (part resolvm), branch head 25c8020b. One file: `apps/api/src/modules/guests/routes.ts`.
-Nothing else in the task was re-reviewed.
+Reviewer: a fresh session (Opus 5.5, effort high). It did not write this code and did none of the earlier reviews or checks.
+Reviewed: `origin/oracle/plg3i` at 8a563968, against `origin/main` at 5da80a5e (merge base 69504b0e). This replaces the
+earlier round 3 file, which covered only the conflict resolution.
 
 Round: 3
 Findings: 1
 Blockers: 0
 Majors: 0
-1. [low] apps/api/test/contract/plans-slots.test.ts:345 No committed test covers a guest's slot tap, slot clear or "out" on a plan that has happened (only the locked case at line 365 is tested). The code is right (checked below with a scratch test), but the meeting point of the two sides has no guard. Suggested fix: add one case: lock a "when?" plan, move `agreed_window` near now, guest says "We're here", then `answerGuestSlots` with a slot and with `[]`, and `answerGuestPlan` out, each 409 plan_closed with the slot answer row kept.
+1. [minor] packages/contracts/test/guests.test.ts:27 The branch does not land on `main` without a conflict. `git merge-tree --write-tree origin/main origin/oracle/plg3i` stops with "CONFLICT (content): Merge conflict in packages/contracts/test/guests.test.ts" (the only conflict). Since the merge base both sides changed the same test from seven to eight guest routes: `main` (fix-up 405c6e9c) titles it "(plg3i adds We're here)"; the branch (part fixm) keeps the old title and adds `expect(names).toContain("hereGuestPlan")`. Same behaviour; the branch's side checks a little more. Suggested fix: at landing take the branch's side of this one hunk (or merge `main` into `oracle/plg3i` first and keep the branch's lines).
 Tests: pass
 Verdict: minors only
 
-## What was checked
+## The goal, checked against the final code
 
-### 1. Both sides' behaviour is kept
+- One place ends the night: `markHappened` (`apps/api/src/modules/plans/happened.ts:29`). Callers: members' "We're here"
+  (`night/routes.ts:76`), "Yes, we went" (`night/routes.ts:99`, only when `went` is true), booking check-in
+  (`bookings/self/routes.ts:381`) and the guest's "We're here" (`guests/routes.ts:385`). No other code sets `happened`
+  (the old `setPlanStatus(..., "happened")` in check-in is gone).
+- `locked`, `booking`, `booked` become `happened`; any other status changes nothing. One visit per signed-in member,
+  guarded by `not exists` under the plan row lock; a guest (`userId: null`) writes none. An unanswered self-route
+  booking (`handed_off`, self route, not awaiting approval, not arrived) is closed `completed` / `user_reported` and its
+  self-checks stop. Pending loop timers on the plan are marked fired with result `happened`.
+- "No, we didn't go" writes only the `plan_night` row and calls nothing else. An undecided plan is refused (409) by
+  `decidedPlan` for members and by the status check at `guests/routes.ts:381` for guests.
+- `hereGuestPlan` needs a guest token of this plan (401 otherwise), a guest who is in and approved (409), and refuses
+  before the night opens: `nightHasOpened` under the plan row lock, table time minus 2 hours. The refusal throws inside
+  the transaction, so nothing changes (tested with a full snapshot of plan, booking and timers).
+- Nothing extra: the diff against the merge base touches only the 14 task files plus `.handover`/`.review` files.
 
-- `git diff 189d9975 ab75c4e7 -- . ':!.handover'`: the only change is in the import block. The three
-  marker lines go and both import lines stay. Nothing else changed.
-- `git diff 69504b0e ab75c4e7 -- routes.ts` (what the task side adds over main): the `happened` import
-  and the `hereGuestPlan` handler. This is exactly the task side's change from the merge base
-  (`git diff 801de84d d6b40ce8`). Nothing of main's was lost.
-- `git diff d6b40ce8 ab75c4e7 -- routes.ts` (what main adds over the task side): the `slots` import,
-  `slots` on the card (`buildCard`, `slotsOf`), the `"slots"` branch in `asGuest`,
-  `answerGuestSlots`, and `clearSlotAnswers` on "out". This is main's whole change from the base.
-  Nothing of the task's was lost.
+## Round 1 and round 2 majors on the final branch
 
-Where the two sides meet without a marker (read line by line, then run):
-- Slot tap or clear on a happened plan: `asGuest(..., "slots")` throws `over()` (409 plan_closed) on
-  `happened` (line 250), before any write. Main already had this line, since the `happened` status
-  existed at the merge base.
-- "Out" on a happened plan, which would call `clearSlotAnswers`: `takesAnswers` leaves out
-  `happened`, so `asGuest(..., "answer")` throws `over()` first (line 252). Slot answers stay as the record.
-- "In", join, claim, rename on a happened plan: refused by `takesIn` / `takesAnswers` (lines 269, 349, 252).
-- Votes on a happened plan: `over()` (line 245).
-- "We're here" on a slot plan: the lock stores the winning slot as `agreed_window` (`agreeSlot` in
-  `plans/slots.ts`), and `nightHasOpened` reads `lower(agreed_window)`, so the night opens from the
-  agreed slot. The card after "We're here" still shows the slots (`buildCard` runs `slotsOf` for any status).
-- Scratch test (written, run, deleted, not committed): a guest on a `pick_time` plan taps a slot, the
-  organiser locks, the agreed window equals the winning slot, "We're here" is refused as too early,
-  then works once the window is moved to start in an hour (status `happened`, the slot still shows
-  as theirs). After that a slot tap, an empty clear and "out" are each 409 plan_closed, one slot
-  answer row stays, and the guest stays in. Passed.
+- Round 1 major 1 and round 2 major 1 (database tests not run): **fixed.** They ran here against the real local
+  Supabase database (see Tests): `guest-routes`, `plans-happened`, `bookings-self`, `wiring2`, `plans-slots`,
+  `shipped-app` and `route-table` all pass. (Check 2 had also run them, on a stand-in database.)
+- Round 1 major 2 (`hereGuestPlan` had no time guard): **fixed.** `guests/routes.ts:384`. Shown by
+  `test/guests/guest-routes.test.ts` "a guest's We're here > is refused before the night opens, and changes neither
+  plan, booking nor timer" (3 days and 2 h 5 min early: 409, snapshot unchanged) and "is open from 2 hours before the
+  table time", both pass in this run.
 
-### 2. No conflict marker left
+## The changes since the round 2 head (ec1d0ff3)
 
-`git grep -n -E "^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)( |$)"` at 25c8020b prints nothing.
+- fix2, `git diff ec1d0ff3 69baf0c2`: two lines in `apps/api/test/guests/guest-routes.test.ts` (`tableAt(..., "1 hour")`
+  for the "not in" and "not approved" guests) plus its hand-over. Result: right; each case can now be refused only by
+  its own rule. No product code.
+- Conflict resolution, `git diff 189d9975 ab75c4e7 -- . ':!.handover'`: only the import block of
+  `apps/api/src/modules/guests/routes.ts`; the three markers go and both import lines stay. Result: right. No marker is
+  left anywhere (`git grep` for marker lines at 8a563968 prints nothing).
+- fixm, `git diff 25c8020b origin/oracle/plg3i -- . ':!.handover' ':!.review'`: only
+  `packages/contracts/test/guests.test.ts` (seven routes become eight, plus `toContain("hereGuestPlan")`). Result:
+  right; the contract has eight public guest routes and the test passes (10 of 10).
+- Where main's slot answers meet `happened` (`guests/routes.ts`): a slot tap or an empty clear on a happened plan is
+  refused by `asGuest(..., "slots")` at line 250 (409 `plan_closed`) before `answerSlots`; "out" is refused by
+  `takesAnswers` at line 252 before `clearSlotAnswers`. Slot answers are kept. Result: right.
 
-### 3. Every imported helper exists, with the right signature, and is used
+## Comparison with `main`
 
-- `markHappened(tx, { planId, userId, evidence })` (plans/happened.ts:29): used at line 385 with
-  `userId: null, evidence: "self"`.
-- `nightHasOpened(tx, planId)` (happened.ts:43): used at line 384, under the plan row lock.
-- `hasSlots(shape)` (plans/slots.ts:18): used at lines 176 and 249.
-- `answerSlots(tx, planId, who, slotIds)` (slots.ts:70): used at line 324 with `{ guestId }`.
-- `clearSlotAnswers(tx, planId, who)` (slots.ts:92): used at line 338 with `{ guestId }`.
-- Both routes (`answerGuestSlots`, `hereGuestPlan`) are in `packages/contracts/src/guests.ts`.
-  Typecheck and lint pass.
+- `main` has moved on since the brief: it is now 5da80a5e, not a6ffc6bd. `git diff --stat a6ffc6bd origin/main` over
+  `apps/api/src/modules`, `packages/contracts`, the task's test folders and `supabase/migrations` prints nothing, so the
+  move does not touch this task.
+- `git merge-base origin/main origin/oracle/plg3i`: 69504b0e. `git log 69504b0e..origin/main` over the task's source
+  files lists 86edd5c (the task's code) and 405c6e9 (the "eight guest routes" fix-up).
+- `git diff origin/main origin/oracle/plg3i -- <the 14 task files>`: one file differs,
+  `packages/contracts/test/guests.test.ts`, 2 insertions and 1 deletion (the title and the `toContain` line).
+  Every product file is the same on both, so any fault below in product code is also on `main`.
+- Does it matter: not for behaviour (both expect eight routes and both pass). It does conflict at landing (finding 1).
 
-### 4. Rules
+## Rules
 
-- No secrets or client data in the diff. The diff touches no `main` branch and no workflow.
-- No vendor name in the resolution's code or hand-over.
+No secrets, real people's data or hard-coded paths in the task files. No change to `main` on the branch, no workflow
+change. Task commits since ec1d0ff3 are authored as Jenga Labs or jenga-cloud. No AI vendor name in the task's code or
+comments.
 
-## Tests (this session, in this container)
+## Lock order and double taps
 
-- `pnpm install --frozen-lockfile`: packages installed; pnpm then stopped on ERR_PNPM_IGNORED_BUILDS
-  (esbuild, sharp build scripts), as for resolvm. No lockfile change.
-- `pnpm --filter @tonightly/geo --filter @tonightly/huddle-engine run build`: pass.
-- `timeout 900 pnpm --filter @tonightly/api run typecheck`: pass, no errors.
-- `timeout 900 pnpm --filter @tonightly/api run lint`: pass, no errors.
-- Database: started `dockerd` here, then `pnpm db:start` with only the database service (the other
-  Supabase services left out with `-x`); all migrations applied. The test setup built `tonightly_api_test` from 63 migrations.
-- `timeout 900 pnpm --filter @tonightly/api exec vitest run test/guests/guest-routes.test.ts
-  test/guests/guest-rules.test.ts test/guests/window.test.ts test/contract/plans-guests.test.ts
-  test/contract/plans-happened.test.ts test/contract/plans-slots.test.ts`: 6 files, 87 tests, all pass.
-- The scratch test above: 1 test, pass (not committed).
+Every path that can end the night locks the plan row first (`decidedPlan(..., true)`, `memberPlan(..., true)`,
+`loadPlan(..., true)`), then booking rows (`endNight` `for update`). Two guest taps take turns on the plan row; the
+second sees `happened`, `nightHasOpened` returns true, `markHappened` writes nothing. Concurrent member taps write one
+visit each ("taps at the same moment" passes).
 
-## Note outside this scope (not counted as a finding)
+## Earlier minors and lows, still open (not counted)
 
-The collect merge 25c8020b has the message "Merge claude/plg3i-resolvm-a1-ojl823 into oracle/plg3i",
-which names the AI vendor in a commit message (CLAUDE.md rule 8, decision 146). The name comes from
-the session branch the orchestrator assigns, not from the resolution. History is not rewritten
-(no force-push). The collect step could word its merge messages without the branch name.
+- Round 1 minor 3: members' "We're here" has no time guard (`night/routes.ts:70`). On `main` too.
+- Round 1 minor 4: a member who is out, invited or maybe can end the night (`requireMember` checks only approval). On `main` too.
+- Round 1 minor 5: on a `booked` plan, ending the night first blocks the confirmed table's check-in (`plan_closed`).
+  Note: a guest can now end it from 2 hours before, while check-in opens only 1 hour before. Still latent: `src/app.ts`
+  does not mount the self-booking routes. On `main` too.
+- Round 1 minor 6: a live agent booking attempt is left running when the night ends.
+- Round 1 low 7: the guest web page has no "We're here" button.
+- Round 2 minor 3: on "when?" plans with no agreed slot the table time is the window start. Round 2 low 4: unreachable
+  plan-date fallback.
+- Earlier round 3 low 1: no committed test of a slot tap, empty clear or "out" on a happened plan (the code is right).
+- Within the 2-hour window, any link holder on a plan with "anyone with the link" and no approval can join and end the
+  night. This is the spec (a light guest's "We're here" ends the night; approval is the organiser's setting), not a finding.
+- Outside the task: the collect merges name the session branch (e.g. 8a56396 "Merge claude/plg3i-rev4-..."), which
+  puts the AI vendor's name in commit messages (CLAUDE.md rule 8). History is not rewritten.
+
+## Tests (this session, branch at 8a563968)
+
+Set-up: `pnpm install --frozen-lockfile` (installed; exited 1 on ERR_PNPM_IGNORED_BUILDS for esbuild and sharp, as
+before), `pnpm --filter @tonightly/geo --filter @tonightly/huddle-engine run build` (pass), `dockerd`, then
+`pnpm db:start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor`
+("Supabase is up. All ports are bound to 127.0.0.1."; the first try failed on creating the Docker network, so I
+created `supabase_network_tonightly` with the localhost bind by hand and ran it again). The test setup reported
+"Built tonightly_api_test from 63 migrations."
+
+- `timeout 900 pnpm --filter @tonightly/contracts exec vitest run test/guests.test.ts`: Test Files 1 passed (1),
+  Tests 10 passed (10).
+- `timeout 900 pnpm --filter @tonightly/api exec vitest run test/guests/guest-routes.test.ts test/night-window.test.ts
+  test/contract/plans-happened.test.ts test/contract/bookings-self.test.ts test/contract/wiring2.test.ts
+  test/contract/plans-slots.test.ts test/scenarios/shipped-app.test.ts test/route-table.test.ts`:
+  Test Files 8 passed (8), Tests 113 passed | 1 expected fail (114). Run twice (second time verbose), same result.
+  Per file: guest-routes 16, night-window 7, plans-happened 17, bookings-self 23, wiring2 19, plans-slots 19,
+  route-table 10, shipped-app 3 (2 pass, 1 expected fail: "the organiser can record their own booking", a known gap
+  outside this task, the self-booking routes are not mounted).
+- Not run, by the brief's rule: the full suite, lint, typecheck, GitHub Actions.

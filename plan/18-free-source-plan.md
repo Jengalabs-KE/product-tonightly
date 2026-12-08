@@ -89,7 +89,28 @@ What this means for N4 ("short credited reviews from a free API"): **no free API
 
 Every event card links only to the organiser's official ticket page. We never show a personal phone number or a personal M-Pesa till as a way to pay (T51).
 
-EVENTS-TABLE-PENDING
+**The short answer:** no ticket or listing site we read clearly allows reusing its listings. Events from venues, promoters, Luma's feed and cleared venue pages can start now. The big ticket sites need a feed or written permission (D5).
+
+| Source | What it covers | Nairobi coverage | Limits | Terms (storage, display, credit, deletion) | Cost | Gaps | Refresh | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Venue and promoter submissions, forwarded posters** (B05, B22, B31) | Any event a venue or promoter sends: form, WhatsApp poster, connected account | Not measured on real users | Grows with outreach | Sent with consent. Store: yes. Credit: the sender. Deletion: on request, 24 hours | $0 (curator time) | Slow at first | Real time | **Use now** (built). This is the T51 fallback |
+| **Venues' own event pages and feeds** (iCal, RSS) | Events at malls, cultural centres, hotels and venues | Not measured. 2 iCal feeds and 57 RSS feeds listed in `services/discovery/config/cities/nairobi.toml`, all off | robots.txt and terms per site; of 25 sites checked on 3 Dec only Westgate's open pages were a clear yes [3 Dec] | Facts and a link to the venue's page | $0 | Sites with no event page | Daily | **Use now** site by site once cleared; the rest after Nilay's word. This is the T51 fallback |
+| **Luma city calendar** | Tech, community, business events and some parties | Not measured | Feed only, never page reads | Terms: no access "by any means other than our publicly supported interfaces" [own]; its help page documents calendar and city iCal feeds [own] | $0, no account | Few nightlife events | Daily | **Use after D6** (feed only) |
+| **Ticketsasa** (Pesapal) | Paid events, prices, ticket links | Not measured | robots.txt allows all [own] | Events terms **not found**: the footer "Terms" opens flights-only terms [own]. Organisers list through Pesapal [own] | $0 | — | Daily | **Use after D5** (written permission or a feed) |
+| **Mookh** | Paid events, merchandise, ticket links | Not measured | robots.txt allows public pages; bars /api/, /ticket/, /checkout/, /embed/ and account paths [own] | Terms (20 Feb 2026): "You may not copy, modify, distribute, or create derivative works from the Services without our prior written consent" [own] | $0 | — | Daily | **Use after Mookh's written consent** (D5) |
+| **Quicket Kenya** | Paid events, ticket links | Not measured | robots.txt bars named bots only and has no general group [own; 3 Dec] | Terms page answered with a security check page; **not checked** [not checked] | $0 | — | Daily | **Use after D5** |
+| **Madfun** | Paid events, ticket links | Not measured | robots.txt allows general reading; bars /api/ and /search; says "ai-train=no, use=reference" [own] | Terms (30 May 2025): "Unauthorized reproduction, distribution, or modification is strictly prohibited" [own] | $0 | — | Daily | **Use after written permission** (D5) |
+| **Myjiji** (myjijievents.com) | Paid events, ticket links | Not measured | robots.txt allows public pages; bars /api/, /checkout/ and account paths [own]. The site address came from a search [2nd] | Terms page gave a server error; **not checked** [not checked] | $0 | — | Daily | **Use after written permission** (D5) |
+| **allevents.in** (Nairobi) | Aggregated event listings | Not measured | robots.txt does not bar /nairobi [own] | Terms bar any "crawl", "scrape" or "spider" [own]. It sells a data and API licence; no price shown [own] | Licence price unknown; **paid and an account: Nilay's decision** | — | — | **Do not read its pages.** The API only if Nilay buys a licence |
+| **EatOut Kenya** | Restaurant listings by area, food events, lists | Not measured | robots.txt allows all [own] | No terms page found: the footer "Terms" link opens a lists page [own] | $0 | — | Weekly | **Use after written permission** (D5); link out meanwhile |
+| **Nairobi Restaurant Week** (on eatout.co.ke) | Set menus and offers at participating restaurants, by area | Not measured. The 2026 edition ran 22 Jan to 1 Feb 2026; no 2027 date found [own] | Yearly | As EatOut | $0 | Once a year | When announced | **Use after written permission** (D5); a promoter submission works meanwhile |
+| **Eat App** | Restaurant booking software; partner booking API | Not measured | robots.txt allows all [own]. Terms page not found [not checked]. Partner API needs the partner programme and a token [2nd] | Not checked | Partner programme: **account; Nilay's decision** | Not a discovery source | — | **Use later** for bookings only, after Nilay joins the partner programme |
+| **KenyaBuzz** | Nairobi listings, events, nightlife | Not measured | robots.txt allows all [own] | Terms page not readable (shows only its title) [not checked] | $0 | — | Daily | **Use after D5** (ask for a feed) |
+| **Hustlesasa** | Paid events, ticket links | Not measured | Empty robots.txt [own] | Terms page not found [not checked] | $0 | — | — | **Use after written permission** (D5) |
+| **Eventbrite** | Few Nairobi events | Not measured | Public event search shut on 12 Dec 2019 [own] | Terms page needs a sign-in [not checked]; a snippet shows a section "Scraping or Commercial Use of Site Content is Prohibited" [2nd] | — | — | — | **Do not use**, except organisers who connect their own account |
+| **Ticketmaster** | Events | Kenya is not in its country list [3 Dec] | — | — | — | No Kenya | — | **Do not use** |
+
+Ticket links: we show only the organiser's official ticket page (the ticket site's own event page or the venue's site). If a poster or submission gives only a personal phone number or a personal M-Pesa till, the event goes to the curator queue and is shown with no payment route until an official link is found; we never print the number (T51).
 
 ### 2d. Social trends
 
@@ -178,4 +199,106 @@ What we found on TikTok's own pages on 8 Dec 2026:
 
 ## 6. Sources read, with dates
 
-SOURCES-PENDING
+All read on **8 Dec 2026**, logged out, with no account, unless a row says otherwise. "Own" means the source's own page. Pages were read through a page reader that returns a summary, so quotes in this plan may not be word for word; open the page before relying on a quote.
+
+**Places**
+
+| Source | Page | How checked |
+| --- | --- | --- |
+| Overture | https://docs.overturemaps.org/guides/places/ | own |
+| Overture | https://docs.overturemaps.org/attribution/ | own |
+| Overture | https://docs.overturemaps.org/gers/ | own |
+| Overture | https://docs.overturemaps.org/getting-data/ | own |
+| OpenStreetMap | https://www.openstreetmap.org/copyright | own |
+| OpenStreetMap | https://osmfoundation.org/wiki/Licence/Attribution_Guidelines | own |
+| Geofabrik Kenya | https://download.geofabrik.de/africa/kenya.html | own |
+| Overpass API | https://dev.overpass-api.de/overpass-doc/en/preface/commons.html | own |
+| Overpass API | https://wiki.openstreetmap.org/wiki/Overpass_API | own |
+| Foursquare open places | https://docs.foursquare.com/data-products/docs/access-fsq-os-places | own |
+| Foursquare open places | https://docs.foursquare.com/data-products/docs/places-os-data-schema | own |
+| Foursquare open places | https://huggingface.co/datasets/foursquare/fsq-os-places | own (gated: page read, data not downloaded) |
+| Foursquare open places | https://opensource.foursquare.com/os-places/ | own |
+| Foursquare Places API | https://foursquare.com/pricing/ | own |
+| Foursquare Places API | https://docs.foursquare.com/developer/docs/pay-as-you-go-faqs | own |
+| Foursquare Places API | https://foursquare.com/legal/api/platformpolicy | not checked (not found) |
+| Google Places API | https://developers.google.com/maps/billing-and-pricing/pricing | own |
+| Google Places API | https://developers.google.com/maps/documentation/places/web-service/usage-and-billing | own |
+| Google Places API | https://developers.google.com/maps/get-started | own |
+| Google Places API | https://developers.google.com/maps/documentation/places/web-service/policies | own |
+| Google Places API | https://developers.google.com/maps/documentation/places/web-service/place-details | own |
+| Google Maps Platform terms | https://cloud.google.com/maps-platform/terms | own (first part of a long page) |
+| Google service-specific terms | https://cloud.google.com/maps-platform/terms/maps-service-terms | not checked (only the title loaded) |
+| Google billing account needs a card | — | not checked on Google's page today |
+| Wikidata | https://www.wikidata.org/wiki/Wikidata:Licensing | own |
+| Wikidata contact rule | https://www.mediawiki.org/wiki/API:Etiquette | own, 3 Dec 2026 |
+| Venue sites (25 Nairobi sites) | `knowledge/research/2026-12-explore-source-facts.md`, table B | own, 3 Dec 2026 |
+
+**Reviews**
+
+| Source | Page | How checked |
+| --- | --- | --- |
+| Tripadvisor (old API) | https://tripadvisor-content-api.readme.io/reference/overview | own |
+| Tripadvisor (old API) | https://tripadvisor-content-api.readme.io/reference/faq | own |
+| Tripadvisor (old API) | https://tripadvisor-content-api.readme.io/reference/display-requirements | own |
+| Tripadvisor Terra | https://docs.terra.tripadvisor.com/docs/usage-based-pricing | own |
+| Tripadvisor Terra | https://docs.terra.tripadvisor.com/docs/api-access-and-limits | own |
+| Tripadvisor Terra | https://docs.terra.tripadvisor.com/docs/caching-policy | own |
+| Tripadvisor Terra | https://docs.terra.tripadvisor.com/docs/display-requirements | not checked (points to brand files not read) |
+| Yelp | https://docs.developer.yelp.com/docs/fusion-intro | own |
+| Foursquare tips | https://docs.foursquare.com/developer/reference/place-tips | not checked (not found); price from a search snippet (2nd) |
+| Google reviews | the Google policies and place-details pages above | own |
+| EatOut Kenya | https://eatout.co.ke and https://eatout.co.ke/robots.txt | own |
+
+**Events**
+
+| Source | Page | How checked |
+| --- | --- | --- |
+| Ticketsasa | https://www.ticketsasa.com/robots.txt | own |
+| Ticketsasa | https://bookings.ticketsasa.com/terms-and-conditions | own (flights only) |
+| Ticketsasa | https://www.ticketsasa.com/sell-your-tickets | own |
+| Mookh | https://mookh.com/robots.txt | own |
+| Mookh | https://mookh.com/legal/terms/ | own |
+| Quicket Kenya | https://www.quicket.co.ke/robots.txt | own |
+| Quicket Kenya | https://www.quicket.co.ke/terms | not checked (security check page; not passed) |
+| Madfun | https://madfun.com/robots.txt | own |
+| Madfun | https://madfun.com/terms | own |
+| Myjiji | https://myjijievents.com/robots.txt | own; address found by search (2nd) |
+| Myjiji | https://myjijievents.com/terms | not checked (server error) |
+| allevents.in | https://allevents.in/robots.txt | own |
+| allevents.in | https://allevents.in/conditions | own |
+| allevents.in | https://allevents.in/pages/events-api | own |
+| EatOut and Nairobi Restaurant Week | https://eatout.co.ke/nairobi-restaurant-week/ | own |
+| Eat App | https://eatapp.co/robots.txt | own |
+| Eat App | https://eatapp.co/terms | not checked (not found) |
+| Eat App | https://restaurant.eatapp.co/knowledge/documentation | 2nd (search snippet) |
+| Luma | https://luma.com/terms | own |
+| Luma | https://help.luma.com/p/ical-syncing | own |
+| KenyaBuzz | https://www.kenyabuzz.com/robots.txt | own |
+| KenyaBuzz | https://www.kenyabuzz.com/terms-and-conditions | not checked (only the title loaded) |
+| Hustlesasa | https://hustlesasa.com/robots.txt | own |
+| Hustlesasa | https://hustlesasa.com/terms | not checked (not found) |
+| Eventbrite | https://www.eventbrite.com/platform/api | own |
+| Eventbrite | terms of service | not checked (sign-in); section title from a search snippet (2nd) |
+| Ticketmaster | https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/ | own, 3 Dec 2026 |
+
+**Social**
+
+| Source | Page | How checked |
+| --- | --- | --- |
+| Instagram hashtag search | https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/hashtag-search | own |
+| Instagram hashtag search | https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-hashtag-search | own |
+| Instagram Business Discovery | https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery | own |
+| Meta rate limits | https://developers.facebook.com/docs/graph-api/overview/rate-limiting | own |
+| Meta Platform Terms | https://developers.facebook.com/terms/ | own |
+| Instagram Terms of Use | https://help.instagram.com/581066165581870 | not checked (page did not load) |
+| TikTok Research API | https://developers.tiktok.com/products/research-api/ | own |
+| TikTok Display API | https://developers.tiktok.com/doc/display-api-overview | own |
+| TikTok embeds | https://developers.tiktok.com/doc/embed-videos | own |
+| TikTok Commercial Content API | https://developers.tiktok.com/products/commercial-content-api | own |
+| TikTok Terms of Service | https://www.tiktok.com/legal/page/row/terms-of-service/en | own |
+| TikTok Creative Center | https://ads.tiktok.com/business/creativecenter/ | own, partial (login need, Kenya coverage and terms not checked) |
+| X API | https://developer.x.com/en/docs/x-api | not checked ("payment required") |
+
+**Repo files used:** `plan/19-sprint-plan-2026-12-08.md`, `plan/17-review-feedback-build-plan.md`, `docs/product/08-places-data-plan.md`, `knowledge/research/2026-11-30-free-sustainable-place-data.md`, `knowledge/research/2026-12-explore-source-facts.md`, `STATUS.md` (Overture counts), `services/discovery/config/cities/nairobi.toml`, `services/ingest/tonightly_ingest/cli.py`, `packages/geo/data/source/launch-areas.json`, `apps/admin/src/server/data.ts`, `ops/venues/quotas.toml`.
+
+**Still to read before P2 relies on it:** Google's service-specific terms (review and content caching), the Instagram Terms of Use, the terms of Ticketsasa (events), Quicket, Myjiji, KenyaBuzz, Hustlesasa and Eat App, Tripadvisor Terra's link-back rules, and Foursquare's API storage terms. Nilay or a session on another network can open these in a browser.

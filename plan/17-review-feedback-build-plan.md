@@ -2,6 +2,8 @@
 
 Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 24 points (F1 to F24). We added 21 of our own (T1 to T21) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
 
+**Sprint plan:** this list is the Plansy lane (§4, P0 to P5) of the 8–15 Dec sprint plan, `agency-plan/plans/SPRINT-PLAN-2026-12-08.md` (commit ba0447869). Checked 8 Dec: every F1–F24 and T1–T21 is in that lane. Nothing starts until Nilay says when.
+
 The order: fix what is broken first, get the data in, design the new screens in one session with research, then build what Nilay approves. Everything stays free (decision 40); anything paid is named and waits for Nilay.
 
 ## Sprint goal and how we know it is met

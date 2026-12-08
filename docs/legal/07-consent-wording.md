@@ -86,7 +86,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body:** To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. When Tilly looks on the web, search words from your question go to Brave Search. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.
 - **Buttons:** [Allow and ask] [Not now]
 - **If no:** You can still explore places and plan with friends without Tilly.
-- **Settings line:** Tilly, the AI helper [On/Off]. Asks Groq, Cerebras or Google Gemini to answer your questions.
+- **Settings line:** Tilly, the AI helper [On/Off]. Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results.
 - **Note:** the AI providers are the free hosts in plan/19 rows 1.10 and 1.11; Brave Search is the live web search (decision 18). Not covered yet: event text people send to Tilly (posters, links) is to be read by the same AI services (`apps/api/src/modules/ask/reader.ts`) and is not behind this ask; C-POS does not name them. Fix before that reader is switched on. If the provider list changes, this text gets a new version. A no-training contract or paid tier is an open item (advocate and Nilay).
 
 ## C-NOT v1: notifications

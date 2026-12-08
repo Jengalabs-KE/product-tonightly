@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" role="img" aria-label="A speech bubble with a star, waiting for the first Take">
-<rect width="200" height="160" rx="24" fill="#FFF0D9"/>
-<path d="M44 34h112a14 14 0 0 1 14 14v46a14 14 0 0 1-14 14H90l-22 20v-20H44a14 14 0 0 1-14-14V48a14 14 0 0 1 14-14z" fill="#FFFFFF" stroke="#17181C" stroke-width="2.5"/>
-<path d="M100 50l7 14 15 2-11 10 3 15-14-7-14 7 3-15-11-10 15-2z" fill="#FFB547" stroke="#17181C" stroke-width="2.5" stroke-linejoin="round"/>
-<g fill="#2457F5"><circle cx="150" cy="130" r="6"/></g><g fill="#9B3CD9"><circle cx="168" cy="120" r="4"/></g>
-</svg>

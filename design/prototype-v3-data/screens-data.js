@@ -15,7 +15,7 @@ const areaChips = on => chips(AREAS.map(([a]) => chip(a, { on: a === on, line: a
 
 /* a trend row: rank, place, rounded-down counts, sources; never a poster's name, handle or photo */
 const trendRow = (n, p, count, src, go = 'trending-why', o = {}) => `<x-a class="li" data-go="${go}" style="align-items:center;padding:10px 16px">
-  <span class="rank tnum" style="width:22px;font-weight:700">${n}</span><span class="art" style="width:56px;height:56px;border-radius:12px;flex:none">${artImg(p.art)}</span>
+  <span class="tnum hl" style="width:22px;flex:none;text-align:center">${n}</span><span class="art" style="width:56px;height:56px;border-radius:12px;flex:none">${artImg(p.art)}</span>
   <span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a}</span><span class="cp mu">${count} · ${src}</span></span>${o.up ? tag(o.up, 'ok', 'trend') : ''}</x-a>`;
 
 /* ---------- Today and the trending feed ---------- */

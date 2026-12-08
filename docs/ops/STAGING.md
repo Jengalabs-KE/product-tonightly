@@ -143,7 +143,64 @@ Then rebuild the web app for that link, because the browser needs the API's publ
 
 Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step.
 
-**Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
+**Optional: places on staging.** The place import (`services/ingest`) loads into the database named in `INGEST_DATABASE_URL`. **Without `INGEST_DATABASE_URL` it writes to the server's LOCAL `postgres` database, not to staging.** Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging. OpenStreetMap is one of its lawful sources.
+
+### OpenStreetMap hours and phones
+
+This joins OpenStreetMap venues to the Overture places already on staging, so a place with no hours or phone can get them. It does two more things: venues with no twin are **added as new places**, and doubtful matches go to the review queue (due in 7 days).
+
+Run on jenga-cloud, from the repo folder, with the Supabase stack up. Use one shell for all the steps.
+
+**A. Name the staging database.** The password is the one inside `DATABASE_URL` in `infra/staging/.env.staging`. Type it at the prompt, so it stays out of your shell history. Never write it into a file in git. If it holds any of `@ : / ? # %`, percent-encode it.
+
+```bash
+read -rs -p "Staging database password: " PGPW; echo
+export INGEST_DATABASE_URL="postgresql://postgres:${PGPW}@supabase_db_tonightly:5432/tonightly_staging"
+unset PGPW
+echo "${INGEST_DATABASE_URL##*/}"    # must print: tonightly_staging
+```
+
+**B. Check that staging holds the Overture places** (read only). Expect about 57,837. If it prints 0, stop: every venue would be added as new.
+
+```bash
+docker exec supabase_db_tonightly psql -U postgres -d tonightly_staging -tAc "select count(*) from public.places where source_ids ? 'overture'"
+```
+
+**C. Dry run.** Nothing is written to any database.
+
+```bash
+bash services/ingest/bin/run.sh overture --area nairobi --dry-run    # saves the Overture extract the next line needs
+bash services/ingest/bin/run.sh osm --area nairobi --dry-run
+```
+
+`osm --dry-run` matches against the saved Overture file in `services/ingest/data/`, not against staging. Without that file it stops with "No Overture extract". It pulls OpenStreetMap once and saves it; the real run reads the same file.
+
+Measured on 8 Dec 2026 (Overture 2026-11-18.0): `loaded` 3,630, `matched` 968, `new` 2,266, `unsure` 396. The three after `loaded` add up to it. Later days differ a little. Stop and ask if the counts are far from these.
+
+**D. Back up, then load.** Run the backup first and check that the file is there and not empty.
+
+```bash
+mkdir -p infra/staging/backups
+docker exec supabase_db_tonightly pg_dump -U postgres -Fc -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging > infra/staging/backups/before-osm.partial && mv infra/staging/backups/before-osm.partial infra/staging/backups/tonightly_staging-before-osm.dump
+ls -lh infra/staging/backups/tonightly_staging-before-osm.dump
+```
+
+```bash
+bash services/ingest/bin/run.sh osm --area nairobi --review-file data/osm-review-nairobi.jsonl
+```
+
+Expect `loaded`, `matched`, `new` and `unsure` close to the dry run, and `refreshed`, `waiting` and `skipped_removed` at 0 (`skipped_removed` counts venues we took down). The load is one transaction: if it fails, nothing is written. Running it again is safe: `matched`, `new` and `unsure` drop to about 0, and the earlier ones show as `refreshed` and `waiting`.
+
+**E. Hours.**
+
+```bash
+bash services/ingest/bin/run.sh hours --area nairobi
+unset INGEST_DATABASE_URL
+```
+
+It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal straight after step D, which already stored the hours it could read. This step catches places that hold a map record and still have no hours.
+
+**To undo step D:** `bash infra/staging/deploy.sh rollback --restore-db --apply` restores the newest backup (the one from step D, if no deploy ran since). It loses anything done on staging after the backup, and it also puts the previous app images back, so deploy again afterwards.
 
 ## Roll back
 

@@ -17,6 +17,10 @@
 -- place people see); the split deletes the kept place's values from every source whose ID moves
 -- back, so it is exact after a reload; a queue merge on the job's duplicate question really merges.
 --
+-- Round 2 fix: the split deletes only what its merge brought (copied rows, plus rows of a moved
+-- source written after the merge), keeps what other merges into the same place copied, and gives
+-- the kept place an Overture key again from a place still merged into it.
+--
 -- Idempotent (create or replace).
 
 -- Is anyone using this place? Saves, Takes, pitches, bookings, a pending or verified claim, venue
@@ -292,10 +296,23 @@ begin
          and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'copied_value_ids', '[]')) x)
       returning field)
     select coalesce(array_agg(distinct field), '{}') into lost from gone;
+    -- Values of a source whose ID goes back: only those this merge brought. After the merge, a
+    -- reload of that source writes new rows (the loaders delete the place's rows of the source and
+    -- insert fresh ones, so created_at is after the merge) and those are the other venue's. Rows
+    -- from before the merge (the kept place's own, even without an outside ID) stay, and so do the
+    -- values another merge into the same place copied.
     with gone as (
       delete from public.place_field_values v using public.sources s
        where v.place_id = mg.kept_id and s.id = v.source_id
          and s.key in (select x ->> 'system' from jsonb_array_elements(back_ids) x)
+         and v.created_at > mg.created_at
+         and v.id not in (
+           select c::uuid
+             from public.merges om
+             join public.audit_log al on al.action = 'admin.merge.create' and al.target_table = 'merges'
+                                     and al.target_id = om.id::text
+             cross join lateral jsonb_array_elements_text(coalesce(al.detail -> 'copied_value_ids', '[]')) c
+            where om.kind = 'place' and om.kept_id = mg.kept_id and om.undone_at is null and om.id <> p_merge)
       returning v.field)
     select coalesce(array_agg(distinct field), '{}') || lost into lost from gone;
     update public.place_sources set place_id = mg.merged_id
@@ -312,6 +329,15 @@ begin
     update public.place_external_ids set place_id = mg.merged_id
      where place_id = mg.kept_id
        and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'moved_ids', '[]')) x);
+    -- The kept place holds no Overture key now: a place still merged into it that has one gives it
+    -- up (the same rule as on a merge), so that place's Overture reloads reach the kept place.
+    if not exists (select 1 from public.places where id = mg.kept_id and source_ids ? 'overture') then
+      for oid in select om.merged_id::text from public.merges om
+                  where om.kind = 'place' and om.kept_id = mg.kept_id and om.undone_at is null and om.id <> p_merge
+                  order by om.created_at, om.id loop
+        exit when private.place_move_overture_key(mg.kept_id, oid::uuid) <> '{}'::jsonb;
+      end loop;
+    end if;
     -- The fields whose values went: a field left with no value is cleared, not left as the other venue's.
     perform private.recompute_place_fields(mg.kept_id, lost, false);
     if private.admin_takedown_hold('places', mg.merged_id) is null then

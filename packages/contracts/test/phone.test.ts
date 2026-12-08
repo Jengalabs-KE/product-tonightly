@@ -74,6 +74,41 @@ describe("normalisePhone: what is not a number gives null", () => {
   });
 });
 
+describe("normalisePhone: a pasted number reads like the plain one", () => {
+  const FIXTURE = "+254000100002";
+  const PASTED: Array<[string, string]> = [
+    ["no-break space U+00A0", "0000 100 002"],
+    ["narrow no-break space U+202F", "+254 000 100 002"],
+    ["tab", "0000\t100\t002"],
+    ["newline inside", "0000\n100 002"],
+    ["direction marks U+202A / U+202C", "‪+254 000 100 002‬"],
+    ["left-to-right mark U+200E", "‎+254 000 100 002"],
+    ["zero-width space U+200B", "0000​100​002"],
+    ["full-width digits", "００００１００００２"],
+    ["full-width plus and digits", "＋２５４０００１００００２"],
+    ["ideographic space U+3000", "0000　100　002"],
+  ];
+  it.each(PASTED)("%s", (_name, typed) => {
+    expect(normalisePhone(typed)).toBe(FIXTURE);
+  });
+
+  it("still refuses letters and two numbers in one field, however they are separated", () => {
+    for (const bad of ["0000​1x0002", "0000100002\t0000100002", "0000100002\n0000100002", "0000100002 0000100002", "call 0000100002"]) {
+      expect(normalisePhone(bad), bad).toBeNull();
+    }
+  });
+});
+
+describe("normalisePhone: 00 then a country code", () => {
+  it("reads a 10-digit 00 input as an international number, not a Kenyan one", () => {
+    expect(normalisePhone("0067712345")).toBe("+67712345");
+    expect(normalisePhone("0067 712 345")).toBe("+67712345");
+  });
+  it("keeps the reserved 0000 fixture range Kenyan", () => {
+    expect(normalisePhone("0000100002")).toBe("+254000100002");
+  });
+});
+
 describe("formatPhone", () => {
   it("shows a number back in groups", () => {
     expect(formatPhone("+254000100002")).toBe("+254 000 100 002");

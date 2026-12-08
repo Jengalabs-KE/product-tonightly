@@ -29,6 +29,34 @@ describe("the four callers agree", () => {
     expect(webNormalise(typed)).toBe(want);
   });
 
+  const PASTED: Array<[string, string]> = [
+    ["no-break space", "0000 100 002"],
+    ["narrow no-break space", "+254 000 100 002"],
+    ["tab", "0000\t100\t002"],
+    ["direction marks", "‪+254 000 100 002‬"],
+    ["left-to-right mark", "‎+254 000 100 002"],
+    ["zero-width space", "0000​100​002"],
+    ["full-width digits", "００００１００００２"],
+  ];
+  it.each(PASTED)("pasted: %s", (_name, typed) => {
+    expect(apiToE164(typed)).toBe("+254000100002");
+    expect(phoneNormalise(typed)).toBe("+254000100002");
+    expect(contactsToE164(typed)).toBe("+254000100002");
+    expect(webNormalise(typed)).toBe("+254000100002");
+  });
+
+  it("a pasted number with a marked + is not told to add a country code", () => {
+    expect(() => apiToE164("‪+12‬")).toThrow(/doesn't look right/);
+    expect(() => apiToE164("‪5123‬")).toThrow(/country code/);
+  });
+
+  it("all read 0067712345 the same", () => {
+    expect(apiToE164("0067712345")).toBe("+67712345");
+    expect(phoneNormalise("0067712345")).toBe("+67712345");
+    expect(contactsToE164("0067712345")).toBe("+67712345");
+    expect(webNormalise("0067712345")).toBe("+67712345");
+  });
+
   it("all refuse the same bad input", () => {
     for (const bad of ["hello", "0712abc678", "00001", "0000 100 002 9", "+12", "254712345"]) {
       expect(() => apiToE164(bad), bad).toThrow();

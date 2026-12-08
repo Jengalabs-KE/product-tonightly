@@ -30,7 +30,21 @@ Since 4 Dec, main has moved to 5da80a5e. pltrend and plmon have landed there as 
 
 ## Checks run in this review
 
-(filled in below as they run)
+Ran (8 Dec, cloud, no database):
+- `git diff --name-only 7cc048bb origin/oracle/pdbgate3`: only `.handover/pdbgate3-results.md` and
+  `.handover/pdbgate3-tests.md`. Holds.
+- Migration checks with 7cc048bb as main: `git ls-tree -r --name-only 7cc048bb supabase/migrations/` (52 files,
+  newest `20261206121200_g3_01_pilot_events.sql`); `git diff --name-only --diff-filter=AR 7cc048bb...fb3d5a0c --
+  supabase/migrations` (the three pltrend files); the same for 5718ddaa (`20261207100000_b46_04_buzz_tracking_plan.sql`);
+  `git ls-tree` at fb3d5a0c (55) and 5718ddaa (53). All match the builder's report.
+- At fb3d5a0c, `packages/ranking`: `vitest run test/trending.test.ts`: 1 file, 27 passed (row 1.7: 27/0/0). Holds.
+- At fb3d5a0c, `apps/admin`: `vitest run --project unit test/unit/trending.test.tsx`: 1 file, 16 passed (row 1.5:
+  16/0/0). Holds.
+- Side note: `pnpm exec` here also ran a full `pnpm install` first, which ended in `ERR_PNPM_IGNORED_BUILDS`
+  (pnpm's verify-before-run). This confirms how the builder's one install outside the gate happened.
 
-Tests: pending
+Could not run: every database row (no Postgres container in the cloud, and the brief says not to try). Counts for
+those rows were checked against the code only (static `it` counts, see "What holds").
+
+Tests: pass
 Verdict: fix needed

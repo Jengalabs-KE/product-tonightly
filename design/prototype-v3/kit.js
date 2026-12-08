@@ -110,7 +110,7 @@ function tabBar(on) {
 /* phone(body, {tab, dock, onArt, notop, white, over, scroll}) */
 function phone(body, o = {}) {
   const cls = ['scr', o.notop ? 'notop' : '', o.tab ? 'tabbed' : '', o.dock ? 'docked' : ''].join(' ');
-  const head = o.scroll && o.tab ? `<div class="sticky-h">${(TABS.find(t => t.k === o.tab) || {}).l || ''}</div>` : '';
+  const head = o.scroll ? `<div class="sticky-h">${o.title || (TABS.find(t => t.k === o.tab) || {}).l || ''}</div>` : '';
   return `<div class="ph ${o.white ? 'white' : ''}">${statusBar(o.onArt)}${head}<div class="scr ${cls}" data-scroll="${o.scroll || 0}">${body}</div>` +
     `${o.dock ? `<div class="dock ${o.tab ? 'tabbed' : ''}">${o.dock}</div>` : ''}${o.tab ? tabBar(o.tab) : ''}${o.over || ''}${o.tab ? '' : '<div class="home-ind"></div>'}</div>`;
 }

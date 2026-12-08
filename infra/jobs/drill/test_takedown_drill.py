@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -288,7 +288,7 @@ CHECKS = {
 
 
 def test_seed_every_source_serves_the_venue_and_the_event(db, tmp_path_factory):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     db.execute("insert into auth.users (id, email) values (%s, 'drill-founder@example.test') on conflict do nothing", (FOUNDER,))
     STATE["city"] = str(one(db, "select id from cities where slug = 'nairobi'")[0])
     db.execute("""insert into users (id, handle, first_name, city_id) values (%s, 'drill_founder', 'Drill Founder', %s)
@@ -378,7 +378,7 @@ def test_reimport_on_the_same_fixtures(db, tmp_path_factory):
     import_open_data()
     rep = import_vendor(tmp_path_factory.mktemp("vendor2"))
     assert rep.state == "done", rep.message
-    sync = import_event(datetime.now(timezone.utc) + timedelta(hours=1))
+    sync = import_event(datetime.now(UTC) + timedelta(hours=1))
     assert not sync.errors, sync.errors
     # The search docs refresh the way the worker does.
     db.execute("select ranking.refresh_dirty()")
@@ -391,7 +391,7 @@ def test_still_gone_after_reimport(db, name):
 
 def test_the_request_stays_removed_and_on_time(db):
     state, due = one(db, "select state, due_at from takedown_requests where id = %s", STATE["request"])
-    assert state == "removed" and due > datetime.now(timezone.utc) - timedelta(minutes=5)
+    assert state == "removed" and due > datetime.now(UTC) - timedelta(minutes=5)
     assert one(db, "select private.admin_takedown_hold('places', %s)", STATE["place"])[0] == "removed"
 
 

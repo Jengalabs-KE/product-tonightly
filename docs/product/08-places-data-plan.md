@@ -80,7 +80,7 @@ The whole data decision has three parts: (1) the paid vendor for Google Maps pla
 
 ## The place data model
 
-One `place` record with many `sources`. Our own ID is permanent; others are cross-references.
+One `place` record with many `sources`. Our own ID is permanent; others are cross-references. Vendor entries in this table apply only if B27 is switched on, and B27 is off.
 
 | Field | Main source | Other sources | Stored? | Licence note |
 | --- | --- | --- | --- | --- |
@@ -159,7 +159,7 @@ Assumptions: Nairobi has about 10,000 relevant venues (to be measured); 100,000 
 
 The business model (`docs/business/02`) uses different usage drivers (20 page opens per user, 2% of them tapping Google reviews, a $50 monthly cap at first), which gives about $100 a month at 10,000 users. Use the business figures for budgets; re-measure both drivers in the beta.
 
-If vendor data is used and Google live is turned off (linking to Google Maps instead, which is free), the 10,000-user cost falls to about $150 a month. That is cheaper but loses live, attributed Google data and does not reduce the B risks. It is option (b) in `15`, Q2, the MVP recommendation.
+If vendor data were switched on (B27, off now) and Google live is turned off (linking to Google Maps instead, which is free), the 10,000-user cost falls to about $150 a month. That is cheaper but loses live, attributed Google data and does not reduce the B risks. It is option (b) in `15`, Q2, the MVP recommendation.
 
 ## Open points for the founder
 

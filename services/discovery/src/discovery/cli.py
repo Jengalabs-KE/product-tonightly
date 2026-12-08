@@ -457,12 +457,18 @@ def cmd_reddit_counts(args) -> int:
         book.raise_(a, now) if book is not None else notifier.notify(a, now)
         store.db.commit()
 
+    def resolve_alert(key: str) -> None:
+        if book is not None:
+            book.resolve(key, set(), now)
+            store.db.commit()
+
     with tick_lock(var / f"reddit-counts-{city.id}.lock") as got:
         if not got:
             print("The previous Reddit counts run is still going; this one does nothing.")
             return 0
         rep = RedditCounts(city, store, fetcher, optout, source_id=source_id, var_dir=None if args.dry_run else var,
-                           stopped=stopped, source_ref=ref, alert=alert).run(now, dry_run=args.dry_run)
+                           stopped=stopped, source_ref=ref, alert=alert,
+                           resolve_alert=resolve_alert).run(now, dry_run=args.dry_run)
     print(json.dumps(rep.as_dict(), indent=2) if args.json else rep.render(), end="" if not args.json else "\n")
     return 1 if rep.failed else 0
 

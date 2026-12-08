@@ -16,13 +16,9 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
-<<<<<<< HEAD
-import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
-=======
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
-import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
->>>>>>> origin/main
+import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";

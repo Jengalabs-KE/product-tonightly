@@ -104,11 +104,8 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
-<<<<<<< HEAD
   ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
-=======
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
->>>>>>> origin/main
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {

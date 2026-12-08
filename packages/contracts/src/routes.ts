@@ -171,14 +171,10 @@ export const routes = {
   confirmWindow: r({ method: "POST", path: "/plans/:planId/window", access: "user", limit: "write", params: PlanParams,
     body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
   cancelPlan: r({ method: "POST", path: "/plans/:planId/cancel", access: "user", limit: "write", params: PlanParams,
-<<<<<<< HEAD
-    response: Pn.PlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
+    response: Pn.CancelPlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
   movePlan: r({ method: "POST", path: "/plans/:planId/move", access: "user", limit: "write", params: PlanParams,
     body: Pn.MovePlanBody, response: Pn.MovePlanResponse, status: 200,
     summary: "Move a group-loop Plan to another day (organiser). Everyone is asked again. A live self booking gets a change text first and moves only when the venue said yes." }),
-=======
-    response: Pn.CancelPlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
->>>>>>> origin/main
   planPreview: r({ method: "GET", path: "/plans/link/:linkCode", access: "public", limit: "preview",
     params: z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }), response: Pn.PlanPreview,
     status: 200, summary: "What a share link shows before you join." }),

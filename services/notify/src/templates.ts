@@ -96,6 +96,14 @@ function fit(title: string, body: string, url: string): Content {
   return { title: t, body: b, url };
 }
 
+/** A time the payload carries as ISO text, or null when it is missing or not a time. */
+function dateIn(p: Record<string, unknown>, k: string): Date | null {
+  const v = p[k];
+  if (typeof v !== "string") return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 const planUrl = (p: RenderPlan | null, path = "") => (p ? `tonightly://plan/${p.id}${path}` : "tonightly://tonight");
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
@@ -114,9 +122,16 @@ const RENDER: Record<string, Renderer> = {
   plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
   plan_nudge: (c) => {
     const missing = Array.isArray(c.payload.missing) ? (c.payload.missing as unknown[]) : [];
-    const close = c.plan?.deadline ? ` Polls close at ${clockLabel(c.plan.deadline, c.tz)}.` : "";
+    // T34: the reminder names the time the vote really closes (payload.closesAt), else the Plan's deadline.
+    const closesAt = dateIn(c.payload, "closesAt") ?? c.plan?.deadline ?? null;
+    const close = closesAt ? ` Polls close at ${clockLabel(closesAt, c.tz)}.` : "";
     if (missing.includes("vote") && c.plan) {
-      return fit("Your vote's missing", `${c.plan.votedCount} of ${c.plan.inCount} voted.${close}`, planUrl(c.plan, "/vote"));
+      // The organiser's "Nudge" tap. It never says who else has not voted.
+      if (c.payload.reminder === "manual") {
+        return fit("Your vote's needed", `The group is waiting on your vote for ${occasion(c.plan)}.${close}`, planUrl(c.plan, "/vote"));
+      }
+      const title = c.payload.reminder === "hour_before" ? "1 hour left to vote" : "Your vote's missing";
+      return fit(title, `${c.plan.votedCount} of ${c.plan.inCount} voted.${close}`, planUrl(c.plan, "/vote"));
     }
     if (missing.includes("answer_time")) {
       return fit("When works for you?", `Can you make ${occasion(c.plan)}? Tap to answer.${close}`, planUrl(c.plan));

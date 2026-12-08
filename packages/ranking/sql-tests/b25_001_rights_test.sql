@@ -34,6 +34,8 @@ select set_eq(
         -- pbp41: good-for evidence door, public read, reports, sweep, hide and the fingerprint helpers (service key only).
         'goodfor_evidence_write', 'goodfor_evidence_public', 'goodfor_fact_ok', 'goodfor_hide_levels', 'goodfor_report_add',
         'goodfor_report_withdraw', 'goodfor_reports_sweep', 'goodfor_voice',
+        -- pdmeta: hashtag buzz door, targets check, per-item delete and retention (service key and discovery writer).
+        'hashtag_buzz_targets', 'record_hashtag_buzz', 'delete_hashtag_buzz', 'prune_hashtag_buzz',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

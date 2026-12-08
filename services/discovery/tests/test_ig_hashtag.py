@@ -524,6 +524,62 @@ def test_removing_every_line_still_deletes_the_rows(tmp_path, monkeypatch):
     assert rep.status == "skipped"
 
 
+class _PausedSink(LocalBuzzSink):
+    def stopped(self, source_id):
+        return "paused by staff"
+
+
+@pytest.mark.parametrize("state", ["disabled", "unverified", "no_token", "paused"])
+def test_cleanup_runs_when_the_source_is_skipped_and_meta_is_not_called(state, tmp_path, monkeypatch):
+    store, src = _first_run(tmp_path, monkeypatch)
+    used_before = _state(tmp_path)["used"]
+    opt = OptOutList()
+    opt.add("venues", "Demo Rooftop Bar")
+    env, sink = ENV, None
+    if state == "disabled":
+        src = make_source(tmp_path, enabled=False)
+    elif state == "unverified":
+        src = make_source(tmp_path, app_verified=False)
+    elif state == "no_token":
+        env = {}
+    else:
+        sink = _PausedSink(store)
+    f = FakeFetcher(fail_if_called=True)
+    for k in ENV:
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    ctx = AdapterContext(city=load_city("nairobi"), fetcher=f, optout=opt, now=NOW + timedelta(hours=1), data_dir=tmp_path)
+    rep = REGISTRY["ig_hashtag"](src, ctx).count(sink or LocalBuzzSink(store))
+    assert rep.status == "skipped" and not rep.failed and f.calls == []
+    assert [r["item_id"] for r in rows(store)] == [EVENT]
+    assert set(_state(tmp_path)["items"]) == {f"event:{EVENT}"}
+    assert _state(tmp_path)["used"] == used_before
+
+
+def test_cleanup_when_skipped_deletes_old_rows_and_keeps_new_ones(tmp_path, monkeypatch):
+    store = make_store(tmp_path)
+    ins = ("insert into discovery_buzz_observations (kind, item_id, source_id, family, channel, day, voice_key, voices, mentions,"
+           " observed_at, fetched_at) values ('place', ?, 'ig:hashtag', 'instagram', 'hashtag', ?, '*', 0, 1, 'a', 'b')")
+    store.db.execute(ins, (PLACE, "2026-10-01"))
+    store.db.execute(ins, (PLACE, "2026-11-20"))
+    store.db.commit()
+    rep, _ = run(make_source(tmp_path, enabled=False), FakeFetcher(fail_if_called=True), tmp_path, monkeypatch, store=store)
+    assert rep.status == "skipped"
+    assert [r["day"] for r in rows(store)] == ["2026-11-20"]
+
+
+def test_dry_run_deletes_nothing_even_when_skipped(tmp_path, monkeypatch):
+    store, src = _first_run(tmp_path, monkeypatch)
+    opt = OptOutList()
+    opt.add("venues", "Demo Rooftop Bar")
+    run(make_source(tmp_path, enabled=False), FakeFetcher(fail_if_called=True), tmp_path, monkeypatch, store=store,
+        optout=opt, dry_run=True)
+    assert len(rows(store)) == 3 and set(_state(tmp_path)["items"]) == {f"place:{PLACE}", f"event:{EVENT}"}
+    run(src, standard_fetcher(), tmp_path, monkeypatch, store=store, optout=opt, dry_run=True)
+    assert len(rows(store)) == 3 and set(_state(tmp_path)["items"]) == {f"place:{PLACE}", f"event:{EVENT}"}
+
+
 def test_a_purge_also_clears_the_state_file_day_totals(tmp_path, monkeypatch):
     store, src = _first_run(tmp_path, monkeypatch)
     used_before = _state(tmp_path)["used"]

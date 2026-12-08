@@ -250,6 +250,8 @@ class IgHashtagAdapter(BaseAdapter):
         creds = self.gate(sink, dry_run)
         if creds is None:
             rep.status = "skipped"
+            if not dry_run:
+                self._forget_when_skipped(sink)
             return rep
         entries, problems = load_hashtags(self.path(str(self.opt.get("hashtags_file") or "config/seeds/nairobi-ig-hashtags.txt")))
         for p in problems:
@@ -295,6 +297,22 @@ class IgHashtagAdapter(BaseAdapter):
         self.say(f"{rep.tags_searched} hashtags searched, {rep.calls} calls, {rep.new_posts} new posts, {len(rows)} day rows")
         return rep
 
+    def _forget_when_skipped(self, sink: BuzzSink) -> None:
+        """A switched-off, unverified, paused or token-less run calls nothing, but a takedown, an opt-out and the
+        retention delete still have to happen (no other delete path on Postgres). Needs no token and makes no Meta
+        call. A purged or opted-out source is left to `gate()` and the database: its rows are already gone."""
+        why = sink.stopped(self.source.id)
+        if why and ("opted out" in why or "purged" in why):
+            return
+        ref = sink.source_ref(self.source.id)
+        if not ref:
+            return
+        entries, _problems = load_hashtags(self.path(str(self.opt.get("hashtags_file") or "config/seeds/nairobi-ig-hashtags.txt")))
+        listed = {e.key for e in entries}
+        dropped: set[str] = set()
+        self._allowed(entries, sink, dropped)
+        self._forget_items(sink, listed, dropped, True)
+
     def _forget_state(self) -> None:
         """Drop every item's day totals and post ids from the state file. The slot history (`used`) and the hashtag
         ids stay: Meta's 30-hashtag limit still counts the slots we used."""
@@ -322,7 +340,7 @@ class IgHashtagAdapter(BaseAdapter):
             if n:
                 self.say(f"{n} day rows older than the buzz reads deleted")
         changed = False
-        for k in gone:
+        for k in (gone if have_ref else ()):   # no rows were deleted without a source row: keep the state entries
             if k in state["items"]:
                 del state["items"][k]
                 changed = True

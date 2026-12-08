@@ -40,4 +40,5 @@ guest "We're here" time guard is shown by two passing tests in `test/guests/gues
 - At landing, resolve the one-hunk conflict in `packages/contracts/test/guests.test.ts`.
 - Earlier minors (round 1 minors 3 to 6, low 7; round 2 minor 3, low 4; earlier round 3 low 1) are still open and are
   listed in the report, uncounted.
-- The Supabase database containers are still running in this session's container; nothing else was started.
+- The Docker daemon I started for the tests stopped after the tests had finished (background time limit), so the
+  database is no longer running. Nothing else was started.

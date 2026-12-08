@@ -71,7 +71,11 @@ def terms_reasons(cfg: JobConfig) -> list[str]:
 def stop_reasons(cfg: JobConfig, store: Store, optout: OptOutList, now: datetime, stopped: set[str] | None) -> list[str]:
     """Condition 4: kill switch, pause, opt-outs and resting hosts."""
     out: list[str] = []
-    if cfg.source_id in store.purged_sources():
+    # `purge-source` always writes a takedown row, even before the source has a row of its own.
+    recorded = store.db.execute(
+        "select 1 from discovery_takedowns where target_kind = 'source' and target = ?", (cfg.source_id,)
+    ).fetchone() is not None
+    if recorded or cfg.source_id in store.purged_sources():
         out.append(f"{cfg.source_id} is purged by the kill switch (discovery purge-source)")
     if cfg.source_id in (stopped or set()):
         out.append(f"{cfg.source_id} is paused or opted out by staff")

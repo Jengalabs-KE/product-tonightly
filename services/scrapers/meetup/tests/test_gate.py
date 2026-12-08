@@ -149,3 +149,22 @@ def test_robots_alone_stops_it(said_yes, open_cfg, store, optout, web):
     assert not rep.ran and rep.gate.robots_checked
     assert web.urls() == [ROBOTS]
     assert rep.gate.reasons == [f"{E4}: disallowed by robots.txt"]
+
+
+def test_purge_source_before_the_first_run_stops_it(said_yes, open_cfg, tmp_path, optout, web):
+    """Major 2: discovery's own `purge-source` on an empty store writes no source row, only a takedown row."""
+    from discovery.cli import main as discovery_main
+    from discovery.store import Store
+
+    db = tmp_path / "d.db"
+    assert discovery_main(["purge-source", "--source", "scrape:meetup", "--reason", "test", "--db", str(db)]) == 0
+    store = Store(str(db))
+    try:
+        assert store.purged_sources() == set()  # the old check sees nothing
+        rep = go(open_cfg, store, optout, web, dry_run=False)
+        assert not rep.ran and web.calls == []
+        assert rep.gate.reasons == ["scrape:meetup is purged by the kill switch (discovery purge-source)"]
+        assert store.db.execute("select count(*) from discovery_items").fetchone()[0] == 0
+        assert store.db.execute("select count(*) from discovery_item_sources").fetchone()[0] == 0
+    finally:
+        store.close()

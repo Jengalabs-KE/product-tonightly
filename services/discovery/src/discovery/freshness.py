@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .adapters.eventbrite import recheck_event
+from .adapters.eventbrite import RecheckRun, other_source_url, recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .fetch import Fetcher, FetchError, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
@@ -167,19 +167,26 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     # Soonest first: when the night's page budget runs out, tonight's events have been checked.
     far = now + timedelta(days=3650)
     order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
+    eventbrite_run = RecheckRun()  # one stop flag and call cap for every Eventbrite re-check of this run
     for item in order:
         before = str(item.status)
-        api = recheck_event(item, fetcher, store)  # Eventbrite: through its API, never its web page
+        api = recheck_event(item, fetcher, store, eventbrite_run)  # Eventbrite: through its API, never its web page
+        fallback = None
         if api is not None and (api.skip or api.error):
-            note = api.skip or f"error: {api.error}"
-            results.append(RecheckResult(item.id, item.display_name, api.url or None, api.http_status, before, before, note))
-            if api.skip and not dry_run:
-                store.update_item(item, now, next_check_at=now + timedelta(days=1))
-            continue
+            # A merged event: still checked on its other source's page (never an eventbrite site),
+            # so a cancellation shown there is not missed while Eventbrite is off, stopped or failing.
+            fallback = other_source_url(item)
+            if fallback is None:
+                note = api.skip or f"error: {api.error}"
+                results.append(RecheckResult(item.id, item.display_name, api.url or None, api.http_status, before, before, note))
+                if api.skip and not dry_run:
+                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                continue
+            api = None
         if api is not None:
             url, status_code, detected = api.url, api.http_status, api.detected
         else:
-            url = recheck_url(item)
+            url = fallback or recheck_url(item)
             if url is None:
                 results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
                 if not dry_run:

@@ -1,6 +1,6 @@
 # Staging: how to stand it up at zero cost
 
-Staging is a private copy of Plansy that the team and Nilay can open before real users do. This page tells the Mac session, step by step, how to start it on the jenga-cloud server. It costs nothing, needs no new account and stays off the open internet unless Nilay says yes to step 7.
+Staging is a private copy of Plansy that the team and Nilay can open before real users do. This page tells the Mac session, step by step, how to start it on the jenga-cloud server. It costs nothing, needs no new account and stays off the open internet unless Nilay says yes to step 7 or step 8.
 
 Nothing in this page has been run yet. Every step that changes something waits for Nilay's yes.
 
@@ -12,7 +12,7 @@ Nothing in this page has been run yet. Every step that changes something waits f
 | API and worker | Two containers from one image, built from this repo | $0 |
 | Web app (guest pages, consumer web, venue pages) | One container (`next start`) | $0 |
 | Front door | One Caddy container on `127.0.0.1:5188`. `/_api/*` goes to the API, everything else to the web app | $0 |
-| Reaching it | From the Mac: an SSH tunnel (no account). For Nilay's phone: optional quick tunnel, step 7 | $0 |
+| Reaching it | From the Mac: an SSH tunnel (no account). For Nilay's phone: optional quick tunnel, step 7. A link that stays the same: optional, step 8 | $0 |
 | Sign-in codes | The mock provider: only fake numbers `+254 000 ...`, the code is printed in the API log | $0 |
 
 **Total: $0 a month.** Every cost cap is zero. No paid hosting, database, key, model host or vendor.
@@ -46,7 +46,7 @@ Use these only if the server cannot hold staging. Check every limit on the day y
 | Cloudflare Pages / Workers, Free (web app) | 100,000 Worker requests a day, about 10 ms of CPU per request, 500 builds a month | Requests fail with an error until the daily reset. Next.js needs the OpenNext adapter (extra work) |
 | Vercel, Hobby (web app) | About 100 GB transfer a month | **Non-commercial use only.** Plansy is a business, so use it only after Nilay checks the terms |
 | Render, Free web service (API) | 750 instance hours a month, 512 MB | Sleeps after 15 minutes without traffic. The first request after that takes about a minute. The worker cannot run on Free |
-| Tailscale, Personal (private link to the server instead of step 7) | 3 users, 100 devices | New people cannot join until someone is removed |
+| Tailscale, Personal (private link to the server instead of step 7) | 6 users (checked 8 December 2026). **Non-commercial use only**, so not for Plansy; see step 8 | A business needs a paid plan |
 
 ## Before you start (the Mac checks these)
 
@@ -80,6 +80,7 @@ Git ignores this file. It never leaves the server.
 | --- | --- |
 | `STAGING_PUBLIC_URL` | The address people open. Leave the default for SSH-tunnel use. After step 7, the tunnel's link |
 | `STAGING_PORT` | Front-door port on the server, 5180–5189. Default 5188 |
+| `STAGING_FIXED_HOST`, `STAGING_FIXED_BIND` | Empty. Only step 8 fills them |
 | `DATABASE_URL` | Postgres URL for `tonightly_staging` on the host `supabase_db_tonightly`, port 5432, user `postgres` (the stack's Docker network; not exposed) |
 | `SUPABASE_JWT_SECRET` | A new random key, 32+ characters. Not the local demo key: the API refuses to start with it |
 | `API_HASH_KEY` | A new random key, 32+ characters |
@@ -141,14 +142,113 @@ Then rebuild the web app for that link, because the browser needs the API's publ
 1. Put the link into `STAGING_PUBLIC_URL` in `.env.staging`.
 2. Run `COMPOSE_PROFILES=public bash infra/staging/deploy.sh deploy --apply`.
 
-Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step.
+Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step. Step 8 gives a link that does not change.
 
 **Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
+
+## Step 8 (optional, only after Nilay's yes): a test link that stays the same
+
+The step 7 link changes on every restart. This step gives one link that survives restarts and redeploys. It costs nothing and needs no account. The price is that two ports on the server are opened to the internet.
+
+Nothing here has been run yet.
+
+### The four free options (checked 8 December 2026)
+
+| | Tailscale Funnel, free Personal plan | Cloudflare named tunnel | ngrok, free plan | Server's own address with a free name (picked) |
+| --- | --- | --- | --- | --- |
+| Cost | $0 for personal use. A business needs Standard, $8 per user a month | The tunnel is $0. A domain is required, and a domain costs money | $0 | $0 |
+| What Nilay does once | Make an account, switch on HTTPS and Funnel, make a key | Make an account, buy a domain, add it to Cloudflare | Make an account, copy its token to the server | Say yes, and open ports 80 and 443 in the Oracle console |
+| Same link after restart and redeploy | Yes, if its state is kept. A device key ends after 180 days unless expiry is switched off | Yes | Yes. One fixed name is given to the account | Yes, while the server keeps its public address |
+| Public or private | Public | Public | Public | Public |
+| A guest opens it from WhatsApp | No app. No warning page is mentioned | No app. No warning page is mentioned | No app, but **a warning page first**, again every 7 days | No app. No warning page: it is an ordinary secure web address |
+| Business use | **No.** The free plan is "only suitable for non-commercial use" | Terms seen do not ban it. A free site must not collect card details | Terms seen do not ban it, and do not clearly grant it | Terms seen do not ban it |
+| Ports opened on the server | None | None | None | **80 and 443** |
+| Main limits | Beta. Bandwidth cap with no number given | The free service can be ended at any time | 1 GB sent and 20,000 requests a month | No uptime promise. 5 certificates a week for the same name |
+| Sources, read 8 December 2026 | [pricing](https://tailscale.com/pricing), [Funnel](https://tailscale.com/kb/1223/funnel), [key expiry](https://tailscale.com/kb/1028/key-expiry), [terms](https://tailscale.com/terms) | [get started](https://developers.cloudflare.com/tunnel/get-started/), [DNS](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/dns/), [terms](https://www.cloudflare.com/terms/) | [free limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), [warning page](https://ngrok.com/docs/faq/browser-warning), [terms](https://ngrok.com/tos) | [free names](https://nip.io/), [certificate limits](https://letsencrypt.org/docs/rate-limits/), [certificate FAQ](https://letsencrypt.org/docs/faq/), [automatic HTTPS](https://caddyserver.com/docs/automatic-https), [Oracle addresses](https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingpublicIPs.htm), [Docker and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/) |
+
+Not confirmed, so check before relying on it:
+
+- No option was tried. "No warning page" means the provider's pages mention none.
+- Tailscale: its command pages say it forwards only to the same machine. Forwarding to another container was not tried.
+- ngrok: whether signing up asks for a card.
+- The free name service (`sslip.io`, the same service as `nip.io`) states no price, no terms and no uptime promise. We read it as free because there is nothing to sign up for.
+- The text of the Let's Encrypt subscriber agreement was not read.
+- Oracle: the pages say the address stays when the server is stopped. That it also stays through a reboot is our reading.
+- Whether the Oracle account already lets ports 80 and 443 in.
+
+### The pick, and what we give up
+
+**Picked: the server's own public address, with a free `sslip.io` name and an automatic certificate.**
+
+No free option does everything we want. We wanted: free, nothing for a guest to install or click past, and no ports opened.
+
+- Tailscale Funnel was our first guess. Its free plan does not allow business use.
+- Cloudflare needs a paid domain. A free account alone gives no public name.
+- ngrok shows guests a warning page.
+- Our own address is free and clean for guests. **The trade-off is that ports 80 and 443 are open to the internet** on a server that also runs our build work. This also goes beyond repo rule 6 (ports 5180–5189), so it needs Nilay's yes.
+
+If Nilay says no to open ports, the next best is ngrok, with its warning page. It is not wired here.
+
+### What Nilay does once
+
+1. Say yes to this, in these words or your own: "Open ports 80 and 443 on the staging server so the test link stays the same." The yes also covers the Let's Encrypt subscriber agreement, which the server accepts by itself on first start. Write the words and the time in `STATUS.md`.
+2. In the Oracle Cloud console, note the server's public IPv4 address.
+3. In the same console, add two inbound rules for the server: TCP port 80 and TCP port 443, from `0.0.0.0/0`. Add nothing else.
+4. On the server, open `infra/staging/.env.staging` in an editor and set these three lines. The name is the public address with dashes in place of dots, then `.sslip.io`. The example uses a made-up address.
+
+   ```
+   STAGING_FIXED_HOST=203-0-113-7.sslip.io
+   STAGING_FIXED_BIND=0.0.0.0
+   STAGING_PUBLIC_URL=https://203-0-113-7.sslip.io
+   ```
+
+There is no key or password for this route. Do not put the real address in git.
+
+Leave the server's address as it is. Oracle can also "reserve" an address that outlives the server, but that is a new address, so it would change how you reach the server too. Its price is not confirmed.
+
+### Switch it on (one command)
+
+Staging must already be up (steps 1 to 5). Run the command without `--apply` first. If a line in the file is wrong, it prints "Fixed link not ready".
+
+```bash
+COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply
+```
+
+It rebuilds the web app for the new link, once, and starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
+
+If it does not open, read the log:
+
+```bash
+docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
+```
+
+A plain `deploy.sh deploy --apply` later should leave the link running. After `deploy.sh down`, switch it on again with the command above. To start only the link, with no redeploy:
+
+```bash
+docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link up -d fixed-link
+```
+
+### Switch it off
+
+```bash
+docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link rm -sf fixed-link
+```
+
+Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.0.1:5188`, remove the two Oracle rules and run `bash infra/staging/deploy.sh deploy --apply`. The certificate stays saved for next time.
+
+### While the link is on
+
+- **Anyone with the link can sign in as any number** when `STAGING_SEED_SIGNIN=on`. Staging holds test data only. No real names, numbers or contacts.
+- **A fixed link makes that matter more.** It never changes, and every certificate is listed in public logs. Expect strangers and bots to find it. It is not a secret.
+- **Give no staff role to any staging account.** A stranger could sign in as that number and get the staff tools.
+- **Open only ports 80 and 443 in Oracle.** Docker's open ports skip the server's own firewall (ufw), so the Oracle rules are the gate.
+- **If the free name stops answering,** use the same name ending in `.nip.io` (change both lines and switch on again), or go back to step 7.
 
 ## Roll back
 
 | Problem | Command |
 | --- | --- |
+| Close the fixed public link | Step 8, "Switch it off" |
 | The new version misbehaves; the database is fine | `bash infra/staging/deploy.sh rollback --apply` (the previous images, no rebuild) |
 | A migration broke the data | `bash infra/staging/deploy.sh rollback --restore-db --apply` (the previous images plus the newest backup) |
 | Stop staging altogether | `bash infra/staging/deploy.sh down --apply` (the database, images and backups stay) |
@@ -160,13 +260,14 @@ Each command shows its plan first if you leave out `--apply`.
 
 - **Nothing runs by itself.** No GitHub Actions, no schedule, no agent deploys (repo rule 11). A person runs `deploy.sh` on the server.
 - **Dry run is the default.** Without `--apply` the script runs only `docker compose config`, which reads files, and prints the steps.
-- **One port, localhost only.** The front door binds to `127.0.0.1:5188`. The API, web and database have no host port.
+- **One port, localhost only.** The front door binds to `127.0.0.1:5188`. The API, web and database have no host port. The one exception is step 8, off until Nilay says yes.
 - **Secrets by name only.** Values live in `infra/staging/.env.staging` on the server (mode 600, git-ignored). The script never prints them.
 - **No personal data in git.** Backups stay in `infra/staging/backups/` on the server, git-ignored, and only the last 7 are kept. Staging has test people only. No copy of production data, ever (plan/01).
 - **Search engines stay out.** Every response carries `X-Robots-Tag: noindex`.
 
 ## Known limits
 
+- **Public links share one rate limit.** Through step 7 or step 8, the API sees every visitor at the same address. Many testers at once may be told to slow down.
 - **Map pins on the web map are off.** `/api/places` reads through Supabase's REST API, and the stack's REST API serves the main local database, not `tonightly_staging`. Search, place pages and Plans go through our API and work.
 - **Live vote totals use polling** (every 15 s on web). Supabase Realtime serves the main local database only. Both apps already fall back to polling.
 - **The mobile app** can point at staging through `EXPO_PUBLIC_API_URL=<STAGING_PUBLIC_URL>/_api` in a test build. Building the Android test build is B36's job, not this one.

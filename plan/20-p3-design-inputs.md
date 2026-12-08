@@ -162,3 +162,112 @@ Everything the P3 design session needs, in one place, so it can start designing 
 1. Where does no-account mode store plans and saves, and what does the move look like?
 2. Which actions ask for an account, and with what words?
 3. Is the taste pick the same on web and phone?
+
+## 3. Light and dark, the clean-up and the Nairobi art direction (row 3.7)
+
+**Nilay's points.**
+- F5: light and dark mode; cleaner, Apple-like. He means a light theme beside dark in both kits, following the phone, with a switch in Me, and tidier spacing, type and cards.
+- F6: "Illustrations poor, not Nairobi or Plansy." He means a new art set in a Plansy style drawn from Nairobi scenes (rooftop bars, nyama choma, live music, matatu art), also used for collections.
+
+**What brand v2 fixes** (`brand/v2/BRAND-V2.md`, `brand/v2/tokens.json`, logo rules in `brand/v2/logo/LOGO.md`):
+- Name Plansy; line "Everyone's in."; the "bubble p" logo, only the p coloured.
+- Colours: Cobalt `cobalt` `#2457F5` is the one action colour; Jacaranda `jacaranda` `#9B3CD9` is for Tilly and Maybe only. Light neutrals from `ink` `#17181C` to `paper` `#F5F6F8`. Dark greys from `grey-950` `#17181C` to `grey-50` `#F3F4F6`.
+- Theme roles exist for both themes: `theme.light.*` and `theme.dark.*` (bg, surface, surface-2, line, text, primary, primary-fill, accent and more). In dark, filled buttons use `primary-fill` (Cobalt, white text), after the review in `docs/design/fix-2026-12-04/pdes01/REVIEW-round1.md`.
+- Type: the phone's own face at Apple sizes (large-title 34/41 down to caption 12/16); Figtree 700 and 800 only for display moments.
+- Space 4 to 64; radius 6, 10, 12, 16, 24 and pill; soft shadows in light, lighter surfaces in dark.
+- Motion: 120, 180 and 240 ms; money and booking screens never bounce; Reduce Motion swaps movement for fades.
+- Voice: sentence case, one exclamation mark per screen at most, one Cobalt action per screen.
+
+**What exists.**
+- Both kits already switch light, dark and system: `packages/ui-web/src/v2/theme.tsx`, `packages/ui-native/src/v2/theme.tsx`. The web app reads the saved theme in `apps/web/app/layout.tsx`.
+- Prototype v2 is designed in both themes (`design/prototype-v2/`), with screenshots in `design/prototype-v2/shots/`. Phone-frame before and after shots in both themes: `docs/design/fix-2026-12-04/pdes03/`.
+- Art today: `packages/ui-web/src/art/svg.ts` and `packages/ui-native/src/art/svg.ts` draw nine generic kinds (dinner, rooftop, music, comedy, brunch, pool, expo, grill, cafe) as stand-ins for venue photos, through `packages/ui-web/src/components/Art.tsx`. The file still carries the old orange moon palette. Nothing is Nairobi-specific: no nyama choma, no matatu.
+
+**Scenes to draw (from F6).** Rooftop bar at dusk; nyama choma grill and table; live music stage; matatu art (its lettering and colour as pattern, not a copied matatu); plus one per collection (`apps/web/app/(consumer)/page.tsx` lists the six collections today).
+
+**What not to do** (`brand/v2/BRAND-V2.md`, Imagery and Don'ts): no 3D, stock packs or mascots; no gradients in the UI except the app icon and the photo scrim; no coloured glows or confetti; no orange as a second brand colour; no "Nairobi as a costume". Photos lead: real venues, warm light, consented faces only (`design/prototype-v2/PHOTO-DIRECTION.md`). Art must stay small enough for the T50 budget.
+
+**Conflict to settle.** Brand v2 says "Illustration is an accent only: empty states and onboarding." F6 asks for a full art set, also for collections, and art also stands in for missing photos. The design session must propose the new rule for Nilay (section 6, gap 7).
+
+## 4. Trending and social data shapes
+
+All fields below were checked against the code on 8 Dec.
+
+**Trending item, as the app gets it** (`packages/contracts/src/trending.ts`, `TrendingItem`, from `GET /trending` with `TrendingQuery`: `cityId` or `city`, `kind`, `limit` 1 to 50):
+- `kind`: "place" or "event"
+- `rank`: whole number from 1
+- `reasons`: list of `{ signal, count }`, largest first; `signal` is one of save, take, rsvp, link_out, buzz_mention, new_source
+- `isNew`: an event found in the last three days
+- `place`: a `PlaceCard` or null; `event`: an `EventCard` or null (one of the two)
+
+`PlaceCard` (`packages/contracts/src/places.ts`): `id`, `name`, `category`, `subcategory`, `location`, `areaId`, `priceBand`, `pricePerHeadMinor`, `currency`, `status`, `isClaimed`, `distanceM`. No photo field. `EventCard`: `id`, `title`, `category`, `startsAt`, `endsAt`, `placeId`, `venueText`, `priceFromMinor`, `currency`, `status`, `label` (verified, found, unconfirmed), `lastChecked`.
+
+Made-up example:
+
+```json
+{ "kind": "place", "rank": 2, "isNew": false,
+  "reasons": [{ "signal": "save", "count": 14 }, { "signal": "take", "count": 4 }, { "signal": "link_out", "count": 3 }],
+  "place": { "id": "00000000-0000-4000-8000-000000000001", "name": "Mlima Rooftop (made up)", "category": "drinks",
+    "subcategory": "rooftop", "location": { "lat": -1.2650, "lng": 36.8040 }, "areaId": null, "priceBand": 2,
+    "pricePerHeadMinor": 180000, "currency": "KES", "status": "open", "isClaimed": false, "distanceM": 1200 },
+  "event": null }
+```
+
+**Trending queue entry, for admin** (`TrendingQueueEntry`): `id`, `kind`, `itemId`, `cityId`, `title`, `rank`, `score`, `why` (new_event, entered, rising), `reasonText` ("Up from #9 to #2 · 12 RSVPs, 5 saves"), `reasons`, `status` (waiting, published, rejected, ended, withdrawn), `onList`, `createdAt`, `decidedAt`, `decidedHow` (staff, auto), `publishedAt`. Only published entries reach the app.
+
+**Social buzz** (`packages/contracts/src/buzz.ts`; on `Place` and `Event` as `buzz`, and from `GET /places/:placeId/buzz`, `GET /events/:eventId/buzz` as `BuzzResponse { buzz, sheet }`):
+- `BuzzField`: `label` (selling_fast, talked_about, saved_on_plansy), `pill` (max 32 characters), `line`, `spoken`, `mentions`, `families` (instagram, facebook, tiktok, ticketing, press, whatsapp, plansy), `asOf`, `ticket` (`{ signal, source, seenAt }` or null; signal few_left, tier_sold_out, extra_date).
+- `BuzzSheet`: `title`, `ticketLine`, `families` (`{ family, text }`), `links` (`{ family, source, url, when }`), `footer`.
+
+Made-up example:
+
+```json
+{ "buzz": { "label": "talked_about", "pill": "40+ this week",
+    "line": "40+ mentions this week · news and guides, Plansy · up from last week",
+    "spoken": "40 plus mentions this week on news and guides and Plansy, up from last week.",
+    "mentions": 47, "families": ["press", "plansy"], "asOf": "2026-12-08T15:00:00Z", "ticket": null },
+  "sheet": { "title": "Where this buzz comes from", "ticketLine": null,
+    "families": [{ "family": "press", "text": "6 news and guide pieces" }, { "family": "plansy", "text": "41 people on Plansy" }],
+    "links": [{ "family": "press", "source": "a city guide (made up)", "url": "https://guide.example/piece", "when": "2 hours ago" }],
+    "footer": "Counts are rounded down." } }
+```
+
+**How trending is computed today** (`packages/ranking/src/trending.ts`): each signal is weighted (RSVP 4, Take 3, save 2, new source 2, link-out 1, buzz mention 1), fades by half every 24 hours for events and 48 for places, inside a 7-day window. An item needs a raw count of 5, at least 2 signals, and 3 different people; no signal may give more than 0.6 of the score. A 10-times jump in a day waits for a person; a fallen item stays 3 hours. The hourly job is `packages/ranking/src/trendingJob.ts`, run by the API worker (`apps/api/src/worker/handlers.ts`). Whether it runs on a schedule on staging is P2 2.12.
+
+**T22 method (planned, not built).** T22 (`plan/17`) wants trending as a rise against the place's own normal level and its category's normal level, with an activity floor, and three rows: Trending, New and rising, Reliable. Today's score is an absolute decayed count, so big venues stay on top. Doc 21 also asks for three time lists (now, tonight, this weekend) and an area split (`docs/product/21-trending-and-good-for.md` §1). Neither the three T22 rows nor the time and area lists exist. Planned in P2 2.8 and P3 3.9.
+
+**Computed today and not.** Computed: trending by city and kind; buzz labels hourly from ticket pages, press and forwarded posters, and Plansy saves (`packages/ranking/src/buzzSignals.ts`, `services/warehouse/tonightly_warehouse/buzz_hourly.py`). Not computed: area trending, the T22 rise method, good-for chips, a match score, and any Instagram, Facebook or TikTok count.
+
+**Social sources with no free route (gaps).**
+- Instagram: only through Meta's own API after App Review and business verification (Nilay's item, `plan/19`). Nothing until then.
+- TikTok: no free route for public posts (`docs/product/19-social-buzz.md`, "Sources we use"); left to Nilay's own lane (N5, N11).
+- Facebook: only a venue's own posts after the venue connects.
+- X, Stories, private WhatsApp groups: never used.
+
+So at launch most cards show no buzz, and "trending on social media with the numbers" (F7) will be thin.
+
+## 5. Short inputs for the other P3 rows
+
+| Row | Inputs |
+| --- | --- |
+| 3.4 Decision rules (F21, T39; Fable) | Today's rules: `packages/huddle-engine/src/v2/plan.ts`, `packages/huddle-engine/src/decide.ts`, `apps/api/src/modules/plans/loop.ts`; spec `docs/product/04-group-decision.md` ("The fit score", winner rule). Output: winner, reason and runner-up on made-up groups of 1, 3 and 12; organiser confirms, books or overrides |
+| 3.5 Tilly and booking (F9, F14, F24, T42 to T47; Fable) | The full table "Tilly as a booking assistant" in `plan/17`; booking screen `apps/mobile/src/features/plan/screens/Booking.tsx`; `apps/api/src/modules/bookings/`; spec `docs/product/07-ai-concierge-and-agents.md`. Free AI hosts FA1 to FA5 (`plan/19` P1). T47 deposits: design only |
+| 3.8 Takes (F22, T31, T32) | `apps/api/src/modules/takes/`; `apps/web/app/(consumer)/takes/`; spec `docs/product/06-reviews-and-trust.md`; P0 0.5 own review (not in the repo yet) |
+| 3.9 One engine, venue side (T6, T19, T23) | Feeds and search: `packages/contracts/src/discovery.ts`; ranking per feed `docs/product/05-feeds-and-ranking.md`; Explore reasons `docs/product/20-explore-and-things-to-do.md` §4; venue screens `apps/web/app/(venue)/` (mocked); spec `docs/product/10-venue-side.md` |
+| 3.10 Test set (T8, T30, T48) | 50 real Nairobi asks (15 in Swahili, Sheng or mixed; one protest-day ask) and 20 booking scripts (book, change, cancel, declined, waitlist). Ten worked asks to start from: `docs/product/20-explore-and-things-to-do.md` "Ten worked Asks" |
+
+## 6. Gaps and open questions for Nilay
+
+| # | Gap or question | Recommendation |
+| --- | --- | --- |
+| 1 | `plan/18` (free-source plan) is not in the repo, so which sources fill each block is unknown | Design every block for "no data yet" first; P3 starts without it, data blocks marked "planned" |
+| 2 | P0's own review (0.5) and P0 research results are not in the repo; P3's gate is "P0 research" | Start P3 on this file; add P0 findings when they land |
+| 3 | No photos in the card contract; free photos come in P2 2.4 | Design with photo and with art fallback; art must look finished, not "No photo yet" |
+| 4 | F7 asks for social numbers; doc 19 rounds counts down ("40+") and shows nothing below its thresholds | Keep rounded counts (honest, harder to game); show the row only when it has items |
+| 5 | The plan page specs (`docs/product/04-group-decision.md`) differ from F12, F13, F18, F20: slots only under "More options", one pitch each in Simple mode, swipe app-only, no Join and pitch, no second best | Nilay's points win; P3 rewrites doc 04's flow after he approves v3 |
+| 6 | Sign-up is one flow with sign-in; no-account mode only browses | Design a no-account mode that stores plans and saves on the phone and moves them at sign-up (F4) |
+| 7 | Brand v2 says art is an accent only; F6 asks for a full Nairobi art set | Ask Nilay to widen the rule to collections and photo stand-ins, still flat, ink line and one fill |
+| 8 | Streaks and countdowns: decision 43 asks for them, doc 22's never list bans them (`docs/product/22-habit-loop.md`, Questions for Nilay) | Weekly crew streak only, no loss words, as doc 22 recommends; Nilay decides |
+| 9 | `plan/17` marks T27, T31, T36, T39, T41 as spill; `plan/19` says only five things move and places them in P4 late | Treat them as this sprint (`plan/19` is newer); design them lightly |
+| 10 | Visited and want-to-go rows have data but no feed | Add both feeds to the one engine (3.9) |
+| 11 | Instagram and TikTok trends have no free route now | Show Plansy, press, ticket and poster buzz only; label the source on every number |

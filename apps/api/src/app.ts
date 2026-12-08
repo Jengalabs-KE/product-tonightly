@@ -12,6 +12,7 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { guestHandlers } from "./modules/guests/routes";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
@@ -49,6 +50,7 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...areaHandlers, // ps25 GET /areas
   ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,

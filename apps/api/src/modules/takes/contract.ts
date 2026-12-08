@@ -131,7 +131,11 @@ export const UpdateTakeBody = z
     tags: z.array(TagSlug).max(15).optional(),
     customTags: z.array(z.string().max(60)).max(5).optional(),
     photos: z.array(PhotoInput).max(6).optional(),
-    /** ps204: give or withdraw consent for this Take's photos on the place page. */
+    /**
+     * ps204: give or withdraw consent for this Take's photos on the place page. Sent, it covers every
+     * photo of the Take. Not sent, photos the Take already had keep their consent, and a photo added by
+     * this edit starts with consent off.
+     */
     photoConsent: z.boolean().optional(),
     commentsOff: z.boolean().optional(),
     isSafetyReport: z.boolean().optional(),

@@ -114,7 +114,7 @@ Where a photo may come from, in the order the page shows them (at most six):
 
 1. **The claimed venue.** An owner or manager of a place with a verified claim uploads it and ticks "This is our photo, we may share it, and anyone who can be recognised in it agreed." Credit: the venue's name.
 2. **The venue's own website**, only with the venue's written yes, recorded with the date and the page it came from. Credit: "<venue> website". No downloader exists yet; nothing is copied or hot-linked until one is built and the venue has said yes.
-3. **Takes**, only when the author ticked "I may share these photos, and the people who can be recognised in them agreed." Off by default. Only public, live Takes from the last 90 days. Credit: "From a Take", never the author's name, handle or account.
+3. **Takes**, only when the author ticked "I may share these photos, and the people who can be recognised in them agreed." Off by default. A photo added later is shared only if the author ticks again. Only public, live Takes from the last 90 days. Credit: "From a Take", never the author's name, handle or account.
 
 The rules:
 

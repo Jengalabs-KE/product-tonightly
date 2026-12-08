@@ -92,6 +92,15 @@ export function createBody(d: TakeDraftState, target: { kind: "place" | "event";
   };
 }
 
+/**
+ * ps204: adding a photo unticks the consent box, so the author ticks again with the new picture in
+ * view. Removing a photo only does not untick.
+ */
+export function withAddedPhotos(d: TakeDraftState, added: Photo[]): TakeDraftState {
+  if (!added.length) return d;
+  return { ...d, photos: [...d.photos, ...added], photoConsent: false };
+}
+
 /** A draft filled from a Take, to edit it. */
 export function fromTake(t: Take): TakeDraftState {
   return {
@@ -123,8 +132,12 @@ export function updateBody(d: TakeDraftState, t: Take): UpdateTakeBody | null {
   const paths = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => p.path!);
   if (!same(paths, t.photos.map((p) => p.path))) out.photos = paths.map((path) => ({ path, dishTag: t.photos.find((p) => p.path === path)?.dishTag ?? undefined }));
   if (d.isSafetyReport !== t.isSafetyReport) out.isSafetyReport = d.isSafetyReport;
-  // Withdrawing is always sent; giving it only matters with a photo to share.
-  if (d.photoConsent !== (t.photoConsent ?? false) && (!d.photoConsent || paths.length > 0)) out.photoConsent = d.photoConsent;
+  // A new photo path: always send the tick as it stands (the server starts new photos off), so an
+  // unticked box means none of the Take's photos stay on the place page.
+  const addedPhoto = paths.some((p) => !t.photos.some((o) => o.path === p));
+  if (addedPhoto) out.photoConsent = d.photoConsent;
+  // Otherwise withdrawing is always sent; giving it only matters with a photo to share.
+  else if (d.photoConsent !== (t.photoConsent ?? false) && (!d.photoConsent || paths.length > 0)) out.photoConsent = d.photoConsent;
   return Object.keys(out).length ? out : null;
 }
 

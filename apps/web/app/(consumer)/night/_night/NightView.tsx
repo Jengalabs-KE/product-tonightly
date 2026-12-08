@@ -171,8 +171,11 @@ export function NightView(p: NightViewProps) {
                   {askable && ask.kind === "ready" ? (
                     <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="ask-crew">
                       <Button variant="secondary" loading={!!p.askBusy} onClick={p.onAskCrew}>Ask the crew: home safe?</Button>
-                      <Text variant="caption" color="muted" as="p">One notification to the {ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} still in who haven&apos;t said they&apos;re home, with &quot;I&apos;m home safe&quot; one tap away. Plansy doesn&apos;t check on anyone by itself.</Text>
+                      <Text variant="caption" color="muted" as="p">A Plansy notification to the {ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven&apos;t said they&apos;re home. It reaches them only if their notifications are on.{ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn&apos;t check on anyone by itself.</Text>
                     </div>
+                  ) : null}
+                  {askable && ask.kind === "guests" ? (
+                    <div data-testid="ask-guests"><Text variant="caption" color="muted" as="p">Guests without the app aren&apos;t asked: message them yourself.</Text></div>
                   ) : null}
                   {askable && ask.kind === "wait" && !p.askNote ? (
                     <div data-testid="ask-wait"><Text variant="caption" color="muted" as="p">Your crew was asked at {clock(ask.lastAt, card.tz)}. You can ask again at {clock(ask.nextAt, card.tz)}.</Text></div>

@@ -99,7 +99,7 @@ export function shareTripMessage(venueName: string | null, from: string | null):
   return `${who}I'm leaving ${place || "now"}${place ? " now" : ""} and heading home. I'll message you when I'm home. Sent from Plansy.`;
 }
 
-export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } | { kind: "wait"; lastAt: number; nextAt: number };
+export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number; guests: number } | { kind: "guests"; guests: number } | { kind: "wait"; lastAt: number; nextAt: number };
 
 /**
  * Whether to offer "Home safe?" to the crew (T42) now. Only to someone who is in, and only while
@@ -107,21 +107,23 @@ export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number } |
  * 30 minutes after the last ask, it says when the next one can go. The server checks it all again.
  * Same rule as the web's.
  */
-export function askOffer(people: Pick<CardPerson, "id" | "state" | "me">[], marks: NightView | null | undefined, now: number): AskOffer {
+export function askOffer(people: Pick<CardPerson, "id" | "state" | "me" | "guest">[], marks: NightView | null | undefined, now: number): AskOffer {
   if (!marks) return { kind: "hidden" };
   if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
   const home = new Set(marks.homeSafe.map((h) => h.userId));
-  const notHome = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id)).length;
-  if (notHome === 0) return { kind: "hidden" };
+  const left = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id));
+  const guests = left.filter((p) => p.guest).length;
+  const notHome = left.length - guests;
+  if (notHome === 0) return guests ? { kind: "guests", guests } : { kind: "hidden" };
   const a = marks.ask;
   if (a && now < Date.parse(a.nextAt)) return { kind: "wait", lastAt: Date.parse(a.lastAt), nextAt: Date.parse(a.nextAt) };
-  return { kind: "ready", notHome };
+  return { kind: "ready", notHome, guests };
 }
 
 /** What an ask did, in words. */
 export function askNoteText(r: NightAskResult, card: Pick<NightCard, "planDate" | "tz">): string {
-  if (r.outcome === "sent") return `Asked ${r.asked} friend${r.asked === 1 ? "" : "s"}. They get a notification with "I'm home safe" one tap away.`;
-  if (r.outcome === "nobody_to_ask") return "Everyone else still in has said they're home. Nobody was asked.";
+  if (r.outcome === "sent") return `Sent to ${r.asked} friend${r.asked === 1 ? "" : "s"} with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.`;
+  if (r.outcome === "nobody_to_ask") return "Nobody with the Plansy app is left to ask. Guests without the app aren't asked: message them yourself.";
   const a = r.night.ask;
   return a
     ? `Your crew was asked at ${whenText(Date.parse(a.lastAt), card.planDate, card.tz)}. Nothing more was sent. You can ask again at ${whenText(Date.parse(a.nextAt), card.planDate, card.tz)}.`

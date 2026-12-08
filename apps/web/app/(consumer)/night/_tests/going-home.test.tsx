@@ -100,7 +100,7 @@ describe("Home safe? asks the crew", () => {
     expect(first).toMatchObject({ ok: true, sent: true });
     expect(world.notified).toEqual([WANJIRU]); // not the asker, not Otieno (home), not Achieng (maybe)
     if (!first.ok) throw new Error();
-    expect(first.note).toBe("Asked 1 friend. They get a notification with \"I'm home safe\" one tap away.");
+    expect(first.note).toBe("Sent to 1 friend with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.");
     const again = await askCrewHomeSafe(world.api(WANJIRU), PLAN, c.tz);
     expect(again).toMatchObject({ ok: true, sent: false });
     if (!again.ok) throw new Error();
@@ -112,6 +112,40 @@ describe("Home safe? asks the crew", () => {
     expect(text(out)).toContain("Your crew was asked at 8pm. You can ask again at 8:30pm.");
   });
 
+  it("a guest who is in is not counted, not asked and not told 'they get a notification'", async () => {
+    const world = makeWorld({ now: () => onAt, guests: [OTIENO] });
+    const r = await loadNight(world.api(ME), PLAN, ME);
+    if (r.kind !== "ready") throw new Error(r.kind);
+    const m = await loadMarks(world.api(ME), PLAN);
+    if (m.kind !== "ok") throw new Error(m.kind);
+    expect(askOffer(r.card.people, m.view, onAt)).toEqual({ kind: "ready", notHome: 1, guests: 1 });
+    const out = text(page(r.card, onAt, m.view));
+    expect(out).toContain("notification to the friend with the app still in");
+    expect(out).toContain("Guests without the app aren't asked: message them yourself.");
+    expect(out).not.toMatch(/they get a notification/i);
+    const sent = await askCrewHomeSafe(world.api(ME), PLAN, r.card.tz);
+    if (!sent.ok) throw new Error();
+    expect(world.notified).toEqual([WANJIRU]);
+    expect(sent.note).toMatch(/^Sent to 1 friend with the Plansy app\./);
+    expect(sent.note).not.toMatch(/they get a notification/i);
+  });
+
+  it("when the only others still in are guests, nothing is offered to send and the page says to message them", async () => {
+    const world = makeWorld({ now: () => onAt, guests: [WANJIRU, OTIENO] });
+    const r = await loadNight(world.api(ME), PLAN, ME);
+    if (r.kind !== "ready") throw new Error(r.kind);
+    const m = await loadMarks(world.api(ME), PLAN);
+    if (m.kind !== "ok") throw new Error(m.kind);
+    expect(askOffer(r.card.people, m.view, onAt)).toEqual({ kind: "guests", guests: 2 });
+    const out = page(r.card, onAt, m.view);
+    expect(out).not.toContain('data-testid="ask-crew"');
+    expect(out).toContain('data-testid="ask-guests"');
+    expect(text(out)).toContain("Guests without the app aren't asked: message them yourself.");
+    const sent = await askCrewHomeSafe(world.api(ME), PLAN, r.card.tz);
+    expect(sent).toMatchObject({ ok: true, sent: false });
+    expect(world.notified).toEqual([]);
+  });
+
   it("the server's refusal before the night starts is shown in words", async () => {
     const { world, card: c } = await night(START - 10 * 60_000);
     const r = await askCrewHomeSafe(world.api(ME), PLAN, c.tz);
@@ -121,7 +155,7 @@ describe("Home safe? asks the crew", () => {
 
   it("nobody left to ask is said plainly", () => {
     const view = { planId: PLAN, here: [], homeSafe: [], went: { yes: 0, no: 0 }, me: { hereAt: null, homeSafeAt: null, went: null }, ask: null };
-    expect(askNote({ outcome: "nobody_to_ask", asked: 0, night: view }, "Africa/Nairobi")).toBe("Everyone else still in has said they're home. Nobody was asked.");
+    expect(askNote({ outcome: "nobody_to_ask", asked: 0, night: view }, "Africa/Nairobi")).toBe("Nobody with the Plansy app is left to ask. Guests without the app aren't asked: message them yourself.");
   });
 });
 

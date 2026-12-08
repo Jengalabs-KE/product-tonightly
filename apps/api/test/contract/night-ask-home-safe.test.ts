@@ -64,6 +64,21 @@ describe("Home safe? asks the crew", () => {
     expect((await baraka.client.call("getNight", { params: { planId } })).ask?.lastAt).toBe(r.night.ask!.lastAt);
   });
 
+  it("a guest who is in is not counted and gets nothing; with only guests left, nobody is asked", async () => {
+    const amina = await named("Amina");
+    const baraka = await named("Baraka");
+    const guest = await named("Gita");
+    const planId = await nightPlan(amina, [baraka, guest]);
+    await env.admin.sql`update public.plan_members set kind = 'guest' where plan_id = ${planId} and user_id = ${guest.userId}`;
+    const r = await amina.client.call("nightAskHomeSafe", { params: { planId } });
+    expect(r).toMatchObject({ outcome: "sent", asked: 1 });
+    expect((await asks(planId)).map((n) => n.userId)).toEqual([baraka.userId]);
+    const alone = await nightPlan(amina, [guest]);
+    await env.admin.sql`update public.plan_members set kind = 'guest' where plan_id = ${alone} and user_id = ${guest.userId}`;
+    expect(await amina.client.call("nightAskHomeSafe", { params: { planId: alone } })).toMatchObject({ outcome: "nobody_to_ask", asked: 0 });
+    expect(await asks(alone)).toEqual([]);
+  });
+
   it("a second ask inside the limit, by anyone in the Plan, sends nothing and says so", async () => {
     const amina = await named("Amina");
     const baraka = await named("Baraka");

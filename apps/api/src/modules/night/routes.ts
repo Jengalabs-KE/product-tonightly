@@ -56,7 +56,7 @@ async function readNight(tx: Tx, planId: string, userId: string) {
 /**
  * "Home safe?" to the crew (T42). Only a member who is in, only once the decided Plan has started.
  * One notification to each other member still in who has not said they're home; never the asker, never
- * someone who left. At most one ask per Plan per HOME_SAFE_ASK_EVERY_MIN minutes: the Plan row is locked
+ * someone who left, never a guest (no app, nothing to push to). At most one ask per Plan per HOME_SAFE_ASK_EVERY_MIN minutes: the Plan row is locked
  * first, and the ask row is written only when the last one is old enough, so two taps at once send one.
  * Words and times only: no place goes in or out.
  */
@@ -72,7 +72,7 @@ async function askCrewHomeSafe(tx: Tx, planId: string, userId: string): Promise<
   const to = await tx<{ userId: string }[]>`
     select m.user_id from public.plan_members m
       left join public.plan_night n on n.plan_id = m.plan_id and n.user_id = m.user_id
-     where m.plan_id = ${planId} and m.join_approved and m.state = 'in' and m.user_id <> ${userId} and n.home_safe_at is null`;
+     where m.plan_id = ${planId} and m.join_approved and m.state = 'in' and m.kind <> 'guest' and m.user_id <> ${userId} and n.home_safe_at is null`;
   if (!to.length) return { outcome: "nobody_to_ask", asked: 0 };
   // Written only when the last ask is old enough. The Plan row lock above already orders two taps; this
   // condition holds the limit even for a writer that did not take that lock.

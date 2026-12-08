@@ -13,7 +13,7 @@ from typing import Any
 
 from ..model import OwnEvent
 from ..shared import clean
-from .base import Plugin, RecordError, fetched, number, public_page, required_text, when
+from .base import Plugin, RecordError, fetched, free_text, number, public_page, required_text, when
 
 # Our top-level categories (public.is_category; events never 'other'), from the platform's label.
 EVENT_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -57,7 +57,7 @@ class OwnEventsV1(Plugin):
 
     def parse(self, rec: dict[str, Any]) -> OwnEvent:
         ext = required_text(rec, "external_id", 200)
-        title = clean.scrub(required_text(rec, "title", 200))
+        title = free_text(rec.get("title"), 200) or ""
         if len(title.replace(clean.REMOVED, "").strip()) < 3:
             raise RecordError("no title")
         starts = when(rec, "starts_at", required=True)
@@ -69,10 +69,10 @@ class OwnEventsV1(Plugin):
         venue_ext = clean.text(rec.get("venue_external_id"), 200)
         lat = number(rec, "venue_lat", -90, 90)
         lng = number(rec, "venue_lng", -180, 180)
-        vname = clean.text(rec.get("venue_name"), 200)
+        vname = free_text(rec.get("venue_name"), 200)
         if not venue_ext and (lat is None or lng is None or not vname):
             raise RecordError("no venue")
-        raw_cat = clean.text(rec.get("category_raw"), 120)
+        raw_cat = free_text(rec.get("category_raw"), 120)
         currency = clean.text(rec.get("currency"), 3)
         if currency and not re.fullmatch(r"[A-Za-z]{3}", currency):
             raise RecordError("currency is not a code")
@@ -86,7 +86,7 @@ class OwnEventsV1(Plugin):
             venue_external_id=venue_ext,
             venue_lat=lat,
             venue_lng=lng,
-            venue_name=clean.scrub(vname) if vname else None,
+            venue_name=vname,
             category=event_type(raw_cat),
             category_raw=raw_cat,
             ticket_url=ticket,

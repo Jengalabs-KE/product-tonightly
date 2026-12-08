@@ -18,6 +18,7 @@ from .base import (
     choice,
     count,
     fetched,
+    free_text,
     number,
     public_page,
     required_text,
@@ -51,14 +52,14 @@ class OwnPlacesV1(Plugin):
 
     def parse(self, rec: dict[str, Any]) -> OwnPlace:
         ext = required_text(rec, "external_id", 200)
-        name = clean.scrub(required_text(rec, "name", 200))
-        if not name or name == clean.REMOVED:
+        name = free_text(rec.get("name"), 200)
+        if not name:
             raise RecordError("no name")
         lat = number(rec, "lat", -90, 90, required=True)
         lng = number(rec, "lng", -180, 180, required=True)
         if lat == 0 and lng == 0:
             raise RecordError("location out of range")
-        raw_cat = clean.text(rec.get("category_raw"), 120)
+        raw_cat = free_text(rec.get("category_raw"), 120)
         category, sub = categories.classify(raw_cat, [])
         country = clean.text(rec.get("country"), 2)
         price = rec.get("price_band")
@@ -74,8 +75,8 @@ class OwnPlacesV1(Plugin):
             fetched_at=fetched(rec),
             category=category,
             subcategory=sub,
-            address=clean.text(rec.get("address"), 300),
-            locality=clean.text(rec.get("locality"), 120),
+            address=free_text(rec.get("address"), 300),
+            locality=free_text(rec.get("locality"), 120),
             country=country.upper() if country and country.isalpha() and len(country) == 2 else None,
             website=venue_website(rec.get("website")),
             hours=week_hours(rec.get("hours")),

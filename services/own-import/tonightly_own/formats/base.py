@@ -11,7 +11,7 @@ import re
 from abc import ABC, abstractmethod
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from ..shared import clean
 
@@ -162,23 +162,45 @@ def is_social(url: str) -> bool:
     return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
 
 
+def strip_url(value: str) -> str:
+    """A web address without its query string and fragment (`?igshid=`, `fbclid`, `utm_*`, `#...`)."""
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return value.split("?")[0].split("#")[0]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+
+def free_text(value: object, limit: int) -> str | None:
+    """Free text as plan/20 section 2.3 wants it: scrubbed of phones, e-mails and handles, then cut.
+    Text that is only removed contact details is None."""
+    v = clean.text(value, 2000)
+    if not v:
+        return None
+    v = clean.scrub(v)
+    if not v.replace(clean.REMOVED, "").strip():
+        return None
+    return v[:limit].strip() or None
+
+
 def public_page(value: object) -> str | None:
     """A public page for the place or event (the credit link). Never a person's profile or post:
-    anything on a social network is dropped."""
+    anything on a social network is dropped. The query string and fragment are cut."""
     if not isinstance(value, str) or not re.match(r"^https?://", value.strip(), re.I):
         return None
-    v = value.strip()[:500]
+    v = strip_url(value.strip())[:500]
     if is_social(v) or not host(v) or "." not in host(v):
         return None
     return v
 
 
 def venue_website(value: object) -> str | None:
-    """The venue's own site (B27's `clean.website`). Social profile links are dropped."""
+    """The venue's own site (B27's `clean.website`). Social profile links are dropped; the query
+    string and fragment are cut."""
     v = clean.website(value)
     if v and is_social(v):
         return None
-    return v
+    return strip_url(v)[:500] if v else None
 
 
 _RANGE = re.compile(r"^([01]\d|2[0-4]):[0-5]\d-([01]\d|2[0-4]):[0-5]\d$")

@@ -84,6 +84,15 @@ describe("/explore with the setting unset renders what it rendered before", () =
     expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
   });
 
+  it("is drawn with no v2 root (.p2) anywhere", async () => {
+    const addresses: Array<Record<string, string>> = [{}, { q: "test" }, { view: "map" }];
+    for (const sp of addresses) {
+      const html = await page(sp);
+      expect(html).not.toMatch(/class="[^"]*\bp2\b/);
+      expect(html).not.toContain("xpl-");
+    }
+  });
+
   it("a kind and an area", async () => {
     await expect(await page({ category: "food", area: "Westlands" })).toMatchFileSnapshot(saved("food-westlands"));
     expect(api.calls[0]?.query).toMatchObject({ category: "food", radiusM: 3000 });

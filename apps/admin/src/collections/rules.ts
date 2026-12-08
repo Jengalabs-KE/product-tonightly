@@ -4,6 +4,7 @@ import type { CollectionDef } from "./defs.ts";
  * What the screen shows before the database decides. The database enforces every one of these
  * again (private.admin_collection_problems) and uses the same sentences; test/collections keeps
  * the two equal. The one rule only the database can see is a takedown request on the venue.
+ * The opt-out rule is shared too, but the reader must pass `opted_out` for the preview to show it.
  */
 export interface VenueFacts {
   id: string;
@@ -17,6 +18,11 @@ export interface VenueFacts {
   subcategory: string | null;
   booking_method: string | null;
   age_limit: number | null;
+  /**
+   * The venue said STOP, paused messages or is on an opt-out list. Only the database can see this, so
+   * the reader must ask it. When absent the preview cannot warn, and publish is still refused by the database.
+   */
+  opted_out?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -41,6 +47,7 @@ export function neverProblem(check: string | null, v: VenueFacts): string | null
 export function venueProblems(def: Pick<CollectionDef, "recheck_days" | "never">, v: VenueFacts, cityId: string | null, now: Date = new Date()): string[] {
   const out: string[] = [];
   if (v.listing_status !== "live") out.push(`its listing is ${v.listing_status}`);
+  if (v.opted_out === true) out.push("the venue opted out");
   if (v.status === "closed_temporarily" || v.status === "closed_permanently") out.push(`it is ${v.status.replaceAll("_", " ")}`);
   if (cityId !== null && v.city_id !== cityId) out.push("it is in another city than this collection");
   const checked = v.last_verified ? new Date(v.last_verified).getTime() : NaN;

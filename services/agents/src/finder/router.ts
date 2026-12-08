@@ -20,7 +20,7 @@ import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, SocialPost, Tools } from '../tools/interfaces.js';
 import type { HardLimits, Place, SourceLink, TonightEvent, TrustLabel, UserContext } from '../types.js';
-import { NAIROBI, hhmm, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR, MINUTE } from '../util/clock.js';
+import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
 import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
@@ -29,9 +29,10 @@ import { classifyKey, classifyRequest } from './classify.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
 import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
-import { resolveWindow, type StructuredQuery, type Window } from './query.js';
+import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, openIn, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
+import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -71,6 +72,20 @@ export interface AskOptions {
    * person's month or the company breakers (Ask level 1 with the model host switched off, level1.ts).
    */
   rulesOnly?: boolean;
+  /**
+   * Picks for a Plan: the Explore request goes out as `for: { plan }`, no one person's taste is
+   * used, and no card carries a personal reason.
+   */
+  planId?: string;
+}
+
+/** One run of `find_things` inside an Ask: the request sent, the reply, and what was dropped. */
+interface ExploreRun {
+  planId?: string;
+  request?: ExploreRequest;
+  reply?: ExploreReply;
+  /** Cards dropped because they came with no source. */
+  noSource: number;
 }
 
 /** A "good" result: high confidence, fresh, not unconfirmed, meets every hard limit. */
@@ -78,6 +93,8 @@ export const GOOD_CONFIDENCE = 0.8;
 const PLACE_FRESH_MS = 30 * DAY;
 const EVENT_FRESH_MS = 48 * HOUR;
 const LIVE_CONFIDENCE_CAP = 0.79;
+/** A thing-to-do card carries a trust word, not a number: what each word counts as. */
+const CARD_CONFIDENCE: Record<TrustLabel, number> = { verified: 0.9, found: 0.8, unconfirmed: 0.5 };
 
 interface Candidate {
   option: FinderOption;
@@ -234,14 +251,24 @@ export class Finder {
 
     // Limits typed into the Ask count even if the parse missed them (G3).
     query = withTypedLimits(query, text);
+    // The Explore words (things to do, with kids, outdoors, free, late, sundowner) are read by rules,
+    // whoever parsed the Ask: the model's prompt does not know them.
+    query = withExploreWords(query, text);
     parsed = query;
     const limits = mergeLimits(user.limits, query, text);
-    const window = resolveWindow(query.when, clock.now(), this.tz);
+    const now = clock.now();
+    // An Ask that can be said as the one Explore request is answered through find_things: it names a
+    // time Explore has a window for, or it asks for things to do (then the request's default, now).
+    // An Ask that names a venue keeps the older path (the request has no free-text field), and so
+    // does one with no time or a longer one ("next week", "this month": Explore has no such window).
+    const says = exploreWhen(query.when, now, this.tz);
+    const explore: ExploreRun | undefined = !query.venueName && (says || query.kinds?.includes('activity')) ? { planId: opts.planId, noSource: 0 } : undefined;
+    const window = resolveWindow(explore && !says ? { kind: 'now' } : query.when, now, this.tz);
     const areas = query.area ? (query.near ? this.near(query.area) : [query.area]) : [];
     emit({ type: 'understood', summary: understoodChips(query, window, limits) });
 
     // Answer cache.
-    const cacheKey = this.answerKey(user, query, limits, window);
+    const cacheKey = this.answerKey(user, query, limits, window, explore);
     const hit = this.answerCache.get(cacheKey);
     if (hit) {
       audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.cache_hit', detail: { key: cacheKey } });
@@ -272,7 +299,7 @@ export class Finder {
 
     // 3. Level 1: our database.
     emit({ type: 'searching', step: 'ours' });
-    await this.level1(query, limits, window, areas, user, candidates, grounding, stats);
+    await this.level1(query, limits, window, areas, user, candidates, grounding, stats, explore, requestId);
     let levelReached: 1 | 2 | 3 = 1;
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level1', detail: { candidates: candidates.size, good: goodCount() } });
     if (candidates.size) emit({ type: 'options', level: 1, options: preview() });
@@ -335,18 +362,24 @@ export class Finder {
     });
     const goodOnes = grounded.filter((c) => c.good);
     const max = user.channel === 'whatsapp' ? this.limits.maxOptions.whatsapp : goodOnes.length >= 3 ? 5 : this.limits.maxOptions.app;
-    const picked = (goodOnes.length >= need && goodOnes.length >= 3 ? goodOnes : grounded).slice(0, max).map((c) => c.option);
+    let pool = goodOnes.length >= need && goodOnes.length >= 3 ? goodOnes : grounded;
+    // Tonight: events first, and no fitting event is left out for another kind, whatever its score.
+    if (explore && window.explore?.window === 'tonight' && grounded.some((c) => c.option.kind !== 'event')) {
+      pool = [...grounded.filter((c) => c.option.kind === 'event'), ...pool.filter((c) => c.option.kind !== 'event')];
+    }
+    const picked = pool.slice(0, max).map((c) => c.option);
     const searched = searchedLine(levelReached, stats.pagesRead);
     const leftOut = stats.leftOut > 0 ? `Left out ${stats.leftOut} ${stats.leftOut === 1 ? 'place' : 'places'} that ${stats.leftOut === 1 ? "doesn't" : "don't"} fit your needs.` : undefined;
 
     if (picked.length === 0) {
-      const closest = await this.closest(query, limits, user, grounding);
+      // find_things came back empty: its closest things, and "I couldn't find ...".
+      const closest = explore ? await this.exploreClosest(query, limits, user, grounding, explore) : await this.closest(query, limits, user, grounding);
       await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: query as unknown as Record<string, unknown>, foundBy: requestId });
       const answer: FinderAnswer = {
         ...base(levelReached),
         kind: 'no_results',
         intent: query.intent,
-        message: noResultsMessage(query, window, closest, this.tz),
+        message: noResultsMessage(query, window, closest, this.tz, explore !== undefined),
         closest,
         notes: notes.list(),
         offerAlert: true,
@@ -450,8 +483,13 @@ export class Finder {
     out: Map<string, Candidate>,
     grounding: GroundingLedger,
     stats?: ReqStats,
+    run?: ExploreRun,
+    requestId = '',
   ): Promise<void> {
     const { tools } = this.d;
+    if (run) return this.findThings(requestId, q, limits, w, areas, user, out, grounding, stats, run);
+    // Words that are not a search tag ("date idea") only order the results.
+    const tags = q.tags.filter((t) => !SOFT_TAGS.includes(t));
     const wantsEvents = q.intent === 'event' || q.intent === 'business_event';
     if (wantsEvents && !q.venueName) {
       const res = await tools.events.search({
@@ -459,7 +497,7 @@ export class Finder {
         from: w.from.toISOString(),
         to: w.to.toISOString(),
         categories: q.categories.length ? q.categories : undefined,
-        tags: q.tags.length ? q.tags : undefined,
+        tags: tags.length ? tags : undefined,
         areas: areas.length ? areas : undefined,
       });
       for (const e of res.data) {
@@ -486,7 +524,7 @@ export class Finder {
     const res = await tools.places.search({
       city: user.city,
       categories: q.categories.length ? q.categories : undefined,
-      tags: q.tags.length && !q.venueName ? q.tags : undefined,
+      tags: tags.length && !q.venueName ? tags : undefined,
       areas: areas.length ? areas : undefined,
       nameContains: q.venueName,
       limits,
@@ -496,6 +534,144 @@ export class Finder {
       const c = this.placeCandidate(p, q, limits, w, areas, 1, stats);
       if (c) out.set(p.id, c);
     }
+  }
+
+  /**
+   * Level 1 through `find_things`: the Ask as the one Explore request, one call, and every card that
+   * comes back checked against the hard limits like any other record. A card with no source is
+   * dropped here, whatever the tool sent.
+   */
+  private async findThings(
+    requestId: string,
+    q: StructuredQuery,
+    limits: HardLimits,
+    w: Window,
+    areas: string[],
+    user: UserContext,
+    out: Map<string, Candidate>,
+    grounding: GroundingLedger,
+    stats: ReqStats | undefined,
+    run: ExploreRun,
+  ): Promise<void> {
+    const { tools, clock, audit } = this.d;
+    const request = toExploreRequest(q, clock.now(), this.tz, { city: user.city, planId: run.planId, areas });
+    const reply = await tools.things.findThings(request, { limits });
+    run.request = request;
+    run.reply = reply;
+    if (stats) stats.leftOut += reply.leftOut.hard_limit ?? 0;
+    const { kept, dropped } = withSources(reply.cards);
+    if (dropped) {
+      run.noSource += dropped;
+      audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.dropped_no_source', detail: { cards: dropped } });
+    }
+    audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.find_things', detail: { window: request.window, kinds: request.kinds.join(','), cards: kept.length } });
+    for (const card of kept) {
+      const c = await this.cardCandidate(card, q, limits, w, areas, grounding, stats, run);
+      if (c) out.set(card.id, c);
+    }
+  }
+
+  /** One Explore card as a candidate: the record behind it is read again and checked against the hard limits. */
+  private async cardCandidate(
+    card: ExploreCard,
+    q: StructuredQuery,
+    limits: HardLimits,
+    w: Window,
+    areas: string[],
+    grounding: GroundingLedger,
+    stats: ReqStats | undefined,
+    run: ExploreRun,
+  ): Promise<Candidate | undefined> {
+    const { tools } = this.d;
+    let c: Candidate | undefined;
+    if (card.kind === 'place') {
+      const p = await tools.places.get(card.id);
+      if (!p) return undefined;
+      grounding.addRecord(p.id);
+      c = this.placeCandidate(p, q, limits, w, areas, 1, stats);
+    } else if (card.kind === 'event') {
+      const e = await tools.events.get(card.id);
+      if (!e) return undefined;
+      grounding.addRecord(e.id);
+      const venue = e.venueId ? await tools.places.get(e.venueId) : undefined;
+      c = this.eventCandidate(e, venue, q, limits, areas, 1, stats);
+    } else {
+      grounding.addRecord(card.id);
+      c = this.thingCandidate(card, q, limits, areas, stats);
+    }
+    if (!c) return undefined;
+    // The sources shown are the card's own: the ones find_things stood behind.
+    c.option.sources = card.sources.map((s) => ({ url: s.link, label: s.name, seenAt: s.checkedAt }));
+    // A personal reason is for one person. Picks for a Plan never carry one.
+    const reason = run.planId ? undefined : card.reasons[0]?.sentence;
+    if (reason) c.option.why = `${reason} · ${c.option.why}`;
+    return c;
+  }
+
+  /** A thing to do. The card is all we hold about it, so the hard limits are checked on the card. */
+  private thingCandidate(card: ExploreCard, q: StructuredQuery, limits: HardLimits, areas: string[], stats?: ReqStats): Candidate | undefined {
+    const price = card.price?.currency === 'KES' ? card.price.amount : undefined;
+    const ageMin = ageFromFlags(card.flags);
+    const over = limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes;
+    const young = limits.ageYears !== undefined && ageMin !== undefined && limits.ageYears < ageMin;
+    if (over || young || (limits.noAlcohol && card.flags.includes(ALCOHOL_FLAG))) {
+      if (stats) stats.leftOut++;
+      return undefined;
+    }
+    const cautions = [...card.flags];
+    if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
+    const now = this.d.clock.now();
+    const checkedAt = card.sources.map((s) => s.checkedAt).sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? now.toISOString();
+    const fresh = now.getTime() - new Date(checkedAt).getTime() <= PLACE_FRESH_MS;
+    const trust = card.trust.toLowerCase() as TrustLabel;
+    const confidence = CARD_CONFIDENCE[trust];
+    const kindFit = !q.thingKinds?.length || (q.thingKinds as string[]).includes(card.category ?? '') ? 1 : 0.5;
+    const score = 0.35 * kindFit + 0.2 * 0.6 + 0.2 * confidence + 0.15 * (fresh ? 1 : 0) + 0.1 * areaFit(card.area ?? '', q.area, areas);
+    const actions: OptionAction[] = [{ kind: 'plan_this' }];
+    if (card.area) actions.push({ kind: 'directions', url: this.d.tools.maps.directionsUrl(card.title, card.area) });
+    actions.push({ kind: 'save' });
+    const option: FinderOption = {
+      refId: card.id,
+      origin: 'database',
+      // The answer has no kind of its own for a thing to do yet (finder/answer.ts): it goes out as a
+      // place, and its category (one of the ten thing kinds) says what it is.
+      kind: 'place',
+      title: card.title,
+      category: card.category,
+      subtitle: card.subtitle,
+      area: card.area,
+      priceFromKes: price,
+      why: [card.area, price === 0 ? 'free' : priceText(price, 'place'), card.timeLine ? card.timeLine[0]!.toLowerCase() + card.timeLine.slice(1) : undefined].filter(Boolean).join(' · '),
+      trust,
+      trustLabel: trustLabel(trust),
+      confidence,
+      freshness: { checkedAt, label: freshnessLabel(checkedAt, now) },
+      sources: [],
+      cautions,
+      actions,
+      level: 1,
+    };
+    return { option, score, good: confidence >= GOOD_CONFIDENCE && fresh && trust !== 'unconfirmed' };
+  }
+
+  /** The closest things `find_things` sent with an empty reply, checked like any card. The best two. */
+  private async exploreClosest(q: StructuredQuery, limits: HardLimits, user: UserContext, grounding: GroundingLedger, run: ExploreRun): Promise<FinderOption[]> {
+    const empty = run.reply?.empty;
+    // A reply that had cards, none of which passed our own checks, has no closest list of its own.
+    if (!empty) return this.closest(q, limits, user, grounding);
+    const now = this.d.clock.now();
+    const wide: Window = { from: startOfLocalDay(now, this.tz), to: new Date(now.getTime() + 14 * DAY), checkHours: false, label: '' };
+    const { kept, dropped } = withSources(empty.closest);
+    run.noSource += dropped;
+    const out: Candidate[] = [];
+    for (const card of kept) {
+      const c = await this.cardCandidate(card, { ...q, area: undefined }, limits, wide, [], grounding, undefined, run);
+      if (c) out.push(c);
+    }
+    return out
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 2)
+      .map((c) => c.option);
   }
 
   private async level2(
@@ -845,8 +1021,10 @@ export class Finder {
       .map((c) => c.option);
   }
 
-  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window): string {
+  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun): string {
     return JSON.stringify([
+      // The Explore words, and whose picks these are: a Plan's answer is never one person's.
+      run ? [q.kinds ?? [], q.thingKinds ?? [], q.filters?.kids ?? false, q.filters?.setting ?? '', q.filters?.free ?? false, q.nearMe ?? false, run.planId ?? ''] : 0,
       user.city,
       user.channel === 'whatsapp' ? 'wa' : 'app',
       q.intent,
@@ -976,20 +1154,7 @@ function areaFit(area: string, wanted: string | undefined, areas: string[]): num
 
 /** Whether a place is open at any point inside the window. */
 export function placeOpenIn(p: Place, w: Window, tz: CityTime): boolean {
-  const from = w.from.getTime();
-  const to = w.to.getTime();
-  // Start the day before, for opening hours that run past midnight.
-  for (let day = startOfLocalDay(new Date(from - DAY), tz).getTime(); day <= to; day += DAY) {
-    const wd = localParts(new Date(day), tz).weekday;
-    for (const h of p.hours) {
-      if (!h.days.includes(wd)) continue;
-      const open = day + hhmm(h.open) * MINUTE;
-      let close = day + hhmm(h.close) * MINUTE;
-      if (close <= open) close += DAY;
-      if (open < to && close > from) return true;
-    }
-  }
-  return false;
+  return openIn(p.hours, w.from, w.to, tz);
 }
 
 function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime): string {
@@ -1020,20 +1185,28 @@ function eventWhy(tags: string[], q: StructuredQuery, start: string, venueName: 
 function subjectOf(q: StructuredQuery): string {
   if (q.venueName) return q.venueName;
   if (q.tags.length) return q.tags.map((t) => tagLabel(t).toLowerCase()).join(' ');
-  return q.categories[0] ?? 'that';
+  if (q.categories[0]) return q.categories[0];
+  if (q.thingKinds?.[0]) return q.thingKinds[0].replace(/_/g, ' ');
+  return q.kinds?.includes('activity') ? 'things to do' : 'that';
+}
+
+/** Said when "today" was asked after the day half was over, and tonight was answered. */
+function tonightInstead(w: Window): string {
+  return w.explore?.answeredWithTonight ? ` It is after ${EXPLORE_TIME.night.from}, so I looked at tonight, not today.` : '';
 }
 
 function introLine(q: StructuredQuery, w: Window, n: number, l: HardLimits): string {
   const where = q.area ? (q.near ? ` near ${q.area}` : ` in ${q.area}`) : '';
   const when = w.label ? ` ${w.label}` : '';
   const budget = l.budgetMaxKes !== undefined ? ` under ${formatKes(l.budgetMaxKes)}` : '';
-  return `Here ${n === 1 ? 'is 1 pick' : `are ${n} picks`} for ${subjectOf(q)}${where}${when}${budget}.`;
+  return `Here ${n === 1 ? 'is 1 pick' : `are ${n} picks`} for ${subjectOf(q)}${where}${when}${budget}.${tonightInstead(w)}`;
 }
 
-function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[], tz: CityTime): string {
+/** `couldnt`: the Ask went through find_things and its reply was empty ("I couldn't find ..."). */
+function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[], tz: CityTime, couldnt = false): string {
   const where = q.area ? ` in ${q.area}` : '';
   const when = w.label ? ` ${w.label}` : '';
-  let m = `Nothing on our list yet for ${subjectOf(q)}${where}${when}.`;
+  let m = couldnt ? `I couldn't find ${subjectOf(q)}${where}${when}.${tonightInstead(w)}` : `Nothing on our list yet for ${subjectOf(q)}${where}${when}.`;
   if (closest.length) {
     m += ` Closest on our list: ${closest
       .map((o) => `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`)

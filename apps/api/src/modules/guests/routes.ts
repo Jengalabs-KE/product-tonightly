@@ -12,6 +12,8 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { markHappened, nightHasOpened } from "../plans/happened";
+import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -171,6 +173,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   });
   const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
+  const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g) : undefined;
 
   const chips = !g && p.settings.approval_needed !== true && takesIn(p)
     ? await tx<{ chipId: string; firstName: string }[]>`
@@ -197,7 +200,34 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     you: g ? { firstName: g.firstName, state: g.state } : null,
     names,
     plusGuests: plus,
+    ...(slots ? { slots } : {}),
   };
+}
+
+/**
+ * The time slots on a "when?" plan, in order. The count per slot is people who are in (approved
+ * members and light guests) and said it works; it shows only after this guest's own tap, so the
+ * list is not read top-down. An out guest's taps do not count and are not shown back as theirs.
+ */
+async function slotsOf(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<NonNullable<GuestCard["slots"]>> {
+  const rows = await tx<{ id: string; startsAt: Date; works: number; mine: boolean }[]>`
+    select s.id, s.starts_at,
+           (select count(*)::int from public.plan_slot_answers a
+             where a.slot_id = s.id and a.works and (
+               (a.user_id is not null and exists (select 1 from public.plan_members m
+                  where m.plan_id = a.plan_id and m.user_id = a.user_id and m.join_approved and m.state = 'in'))
+               or (a.guest_id is not null and exists (select 1 from public.plan_guests x
+                  where x.plan_id = a.plan_id and x.id = a.guest_id and x.join_approved and x.state = 'in' and x.kind = 'light')))) as works,
+           ${g ? tx`exists (select 1 from public.plan_slot_answers a where a.slot_id = s.id and a.works and a.guest_id = ${g.id})` : tx`false`} as mine
+      from public.plan_slots s where s.plan_id = ${p.id} order by s.position`;
+  const out = g?.state === "out";
+  const answered = !out && rows.some((r) => r.mine);
+  return rows.map((r) => ({
+    slotId: r.id,
+    startsAt: r.startsAt.toISOString(),
+    works: answered ? r.works : null,
+    mine: !out && r.mine,
+  }));
 }
 
 /**
@@ -206,12 +236,17 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
  * "I'm in" is checked with `takesIn`.
  * Locks the plan row, then the guest row.
  */
-async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in"): Promise<{ p: PlanRow; g: GuestRow }> {
+async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer" | "in" | "slots"): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
   if (what === "vote") {
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
+    if (p.status === "happened") throw over();
+    if (!OPEN.includes(p.status)) throw votesClosed();
+  } else if (what === "slots") {
+    // Slots are for the "when?" plans (shapes B and C) and, like votes, only while the plan is open.
+    if (!hasSlots(p.shape)) throw conflict("conflict", "This plan has no time slots to answer.");
     if (p.status === "happened") throw over();
     if (!OPEN.includes(p.status)) throw votesClosed();
   } else if (!(what === "in" ? takesIn(p) : takesAnswers(p))) throw over();
@@ -277,6 +312,19 @@ export const guestHandlers: Handlers = {
       return buildCard(tx, p, g);
     })),
 
+  answerGuestSlots: handler("answerGuestSlots", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "slots");
+      // Like a vote of In, a tap marks the guest in and brings an out guest back. An empty list
+      // clears the taps and leaves their answer as it is.
+      if (body.slotIds.length > 0 && g.state !== "in") {
+        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
+        g.state = "in";
+      }
+      await answerSlots(tx, p.id, { guestId: g.id }, body.slotIds);
+      return buildCard(tx, p, g);
+    })),
+
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
@@ -284,7 +332,11 @@ export const guestHandlers: Handlers = {
       if (body.state === "out" && g.kind === "named")
         throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
       // "Out" clears the pick, also after the lock, and the counts leave out an out guest's votes (see buildCard).
-      if (body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+      if (body.state === "out") {
+        await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
+        // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
+        await clearSlotAnswers(tx, p.id, { guestId: g.id });
+      }
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);
@@ -318,5 +370,19 @@ export const guestHandlers: Handlers = {
       await tx`update public.plan_guests set first_name = ${body.firstName}, updated_at = now() where id = ${g.id}`;
       g.firstName = body.firstName;
       return buildCard(tx, p, g);
+    })),
+
+  // plan/12 T11: a guest who is in says "We're here". The plan has happened; a guest has no account, so no visit row.
+  hereGuestPlan: handler("hereGuestPlan", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      if (!g) throw badToken();
+      if (!DECIDED.includes(p.status) && p.status !== "happened") throw conflict("conflict", "This plan isn't decided yet.");
+      if (g.state !== "in" || !g.joinApproved) throw conflict("conflict", "Only people who are in can say they're here.");
+      // Not before the night opens: a link holder must not end the plan days ahead (review plg3i-r1, finding 2).
+      if (!(await nightHasOpened(tx, p.id))) throw conflict("conflict", "It's too early to say you're here. Try again closer to the time.");
+      await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
+      return buildCard(tx, { ...p, status: "happened" }, g);
     })),
 };

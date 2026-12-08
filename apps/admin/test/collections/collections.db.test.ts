@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakePhone } from "@tonightly/fixtures";
 import { codeOf, type Who } from "../db/harness.ts";
 import { venueProblems, type VenueFacts } from "../../src/collections/rules.ts";
 import { CollectionsDb, defOf, definitions } from "./harness.ts";
@@ -121,8 +122,8 @@ describe("adding a venue: opt-outs", () => {
     for (const col of ["opted_out_at = now(), paused = false", "opted_out_at = null, paused = true"]) {
       const v = await db.venue();
       await db.q(
-        `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref) values ($1, '+254700000000', now(), 'claim_flow', 'fixture')`,
-        [v],
+        `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref) values ($1, $2, now(), 'claim_flow', 'fixture')`,
+        [v, fakePhone("venue", 1)],
       );
       await db.q(`update public.venue_messaging_optins set ${col} where place_id = $1`, [v]);
       expect(msg(await add(c, v))).toBe("venue refused: the venue opted out");
@@ -413,14 +414,26 @@ describe("the screen's checks and the database give the same answers", () => {
       { ageLimit: 21, category: "nightlife", subcategory: "clubs" },
       { category: "drinks", checkedDaysAgo: 20 },
       { ageLimit: 18, booking: "walk_in", status: "closed_permanently", checkedDaysAgo: null },
+      { optout: "list" },
+      { optout: "stop", status: "closed_temporarily", checkedDaysAgo: 20 },
     ];
     for (const slug of ["big-table", "family-saturday", "after-work", "friday-westlands"]) {
       const def = defOf(slug);
       const defJson = { recheck_days: def.recheck_days, never: def.never };
       for (const k of kinds) {
-        const id = await db.venue(k);
+        const { optout, ...venueOpts } = k as typeof k & { optout?: string };
+        const id = await db.venue(venueOpts);
+        if (optout === "list") await db.q(`insert into public.discovery_optouts (kind, value) values ('place_ids', $1)`, [id]);
+        if (optout === "stop") {
+          await db.q(
+            `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, opted_out_at, how, evidence_ref) values ($1, $2, now(), now(), 'claim_flow', 'fixture')`,
+            [id, fakePhone("venue", 2)],
+          );
+        }
         const row = await db.one<VenueFacts>(
-          `select id, name, locality, listing_status, status, last_verified, city_id, category, subcategory, booking_method, age_limit
+          `select id, name, locality, listing_status, status, last_verified, city_id, category, subcategory, booking_method, age_limit,
+                  (exists (select 1 from public.venue_messaging_optins o where o.place_id = places.id and (o.opted_out_at is not null or o.paused))
+                   or private.admin_venue_opted_out(places.id)) as opted_out
              from public.places where id = $1`,
           [id],
         );

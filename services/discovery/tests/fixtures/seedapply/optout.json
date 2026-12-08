@@ -1,0 +1,8 @@
+{
+  "domains": ["optedout.example"],
+  "urls": ["https://blocked-url.example/feeds/one.ics"],
+  "venues": [],
+  "organisers": [],
+  "place_ids": [],
+  "handles": []
+}

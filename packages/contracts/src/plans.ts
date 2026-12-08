@@ -70,7 +70,13 @@ export const LockReason = z.enum([
   "repick_swap",
   "repick_vote",
 ]);
-export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+export const PlanSlot = z.object({
+  id: Uuid,
+  position: z.number().int(),
+  startsAt: IsoTime,
+  /** How many people who are in said this time works (a count, never who). */
+  works: z.number().int().min(0).optional(),
+});
 /**
  * The card lines of the group loop. Counts and the organiser only: a line never names a friend
  * behind a Pass, a Can't, a budget or a missing reply, and a person who has not joined sees no first
@@ -108,6 +114,11 @@ export const PlanLoop = z.object({
   slots: z.array(PlanSlot),
   /** The organiser's "then:" line shown on the card ("then drinks at the rooftop, about 10pm"). Null when there is none. */
   thenNote: z.string().nullable().optional(),
+  /**
+   * Organiser only: "One limit is hiding 5 places" (plan/12 1.5). A count and a line, never who or how much.
+   * Null for everyone else, and when no one limit hides more than half the list.
+   */
+  limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
 });
@@ -164,6 +175,23 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
+/** POST /plans/:planId/cancel. */
+export const CancelPlanResponse = PlanResponse.extend({
+  /**
+   * Group loop: one entry per self-route booking the cancel ended (walk-ins have none). The organiser
+   * sends the text to the place themselves; Plansy sends nothing to a venue. Given once, here only.
+   */
+  toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
+/** POST /plans/:planId/reopen. */
+export const ReopenPlanResponse = PlanResponse.extend({
+  /**
+   * Group loop, re-open from a booked self-route Plan: the cancel text for the table, as cancel gives
+   * it. The organiser sends it to the place themselves; Plansy sends nothing. Given once, here only.
+   * Empty for a walk-in.
+   */
+  toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
 
 export const PlanSummary = z.object({
   id: Uuid,
@@ -403,14 +431,25 @@ export const PutAvailabilityBody = z
   .strictObject({
     answer: AvailabilityAnswer,
     ranges: z.array(TimeRange).max(8).optional(),
+    /**
+     * Group loop, shapes B and C only: the time slots that work for you. These replace your earlier
+     * taps (an empty list clears them). Any other shape refuses them (409). Not with `cant`, which
+     * clears your taps.
+     */
+    slotIds: z.array(Uuid).max(3).optional(),
   })
   .refine((b) => b.answer !== "other_time" || (b.ranges?.length ?? 0) > 0, {
     message: "other_time needs at least one range",
+  })
+  .refine((b) => b.answer !== "cant" || b.slotIds === undefined, {
+    message: "cant takes no slotIds",
   });
 export const Availability = z.object({
   userId: Uuid,
   answer: AvailabilityAnswer,
   ranges: z.array(TimeRange),
+  /** Only on your own answer, group-loop "when?" plans: the slots you tapped. Never shown for anyone else. */
+  slotIds: z.array(Uuid).optional(),
 });
 export const TimeOption = z.object({
   range: TimeRange,
@@ -420,6 +459,8 @@ export const TimeOption = z.object({
 export const AvailabilityList = z.object({
   answers: z.array(Availability),
   options: z.array(TimeOption),
+  /** Group-loop "when?" plans: the slots you tapped (yours only). */
+  mySlotIds: z.array(Uuid).optional(),
 });
 export const AvailabilityResponse = z.object({ availability: Availability });
 export const ConfirmWindowBody = TimeRange;
@@ -614,3 +655,55 @@ export const PlanMessage = z.object({
 export const PlanMessageList = z.object({ messages: z.array(PlanMessage) });
 export const PostMessageBody = z.strictObject({ body: z.string().trim().min(1).max(2000) });
 export const PlanMessageResponse = z.object({ message: PlanMessage });
+
+// "Ask for another place" after the lock (G3, plg3s2b; plan/12 1.8) ---------------------------
+
+/** The reason chip on an ask: too far, too pricey, was there recently, food doesn't work for me, other. */
+export const RepickReason = z.enum(["too_far", "too_pricey", "was_there_recently", "food_doesnt_work", "other"]);
+export type RepickReason = z.infer<typeof RepickReason>;
+/** Open until someone answers or K17 passes. Swap, quick re-pick and "other" are set by the answer routes. */
+export const RepickAskStatus = z.enum(["open", "kept", "swapped", "repicked", "other", "lapsed"]);
+export type RepickAskStatus = z.infer<typeof RepickAskStatus>;
+
+/** A reason chip and at most one preferred place (a place id). */
+export const CreateRepickAskBody = z.strictObject({ reason: RepickReason, placeId: Uuid.optional() });
+export const RepickAskParams = z.strictObject({ planId: Uuid, askId: Uuid });
+export const RepickAsksParams = z.strictObject({ planId: Uuid });
+
+/** One ask. `firstName` is set only for the organiser and co-organiser; the asker sees their own with null. */
+export const RepickAsk = z.strictObject({
+  id: Uuid,
+  status: RepickAskStatus,
+  reason: RepickReason,
+  placeId: Uuid.nullable(),
+  /** A late joiner's profile-limit ask: outside the two per plan. */
+  free: z.boolean(),
+  firstName: z.string().nullable(),
+  createdAt: IsoTime,
+  closedAt: IsoTime.nullable(),
+});
+export type RepickAsk = z.infer<typeof RepickAsk>;
+
+/** Asks made within 15 minutes of each other show as one (plan/12 1.8). */
+export const RepickAskGroup = z.strictObject({
+  askIds: z.array(Uuid).min(1),
+  count: z.number().int().min(1),
+  /** Open while any ask in the group is open. */
+  status: RepickAskStatus,
+  reasons: z.array(RepickReason),
+  placeIds: z.array(Uuid),
+  firstAt: IsoTime,
+});
+export type RepickAskGroup = z.infer<typeof RepickAskGroup>;
+
+/**
+ * `asks` are the caller's own, or all of them for the organiser and co-organiser, who also get the
+ * `groups`. `closeAt` is K16 (null before the lock); `asksOn` is the organiser's switch.
+ */
+export const RepickAskList = z.strictObject({
+  asks: z.array(RepickAsk),
+  groups: z.array(RepickAskGroup),
+  closeAt: IsoTime.nullable(),
+  asksOn: z.boolean(),
+});
+export const RepickAskResponse = z.strictObject({ ask: RepickAsk });

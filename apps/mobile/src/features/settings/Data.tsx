@@ -4,7 +4,7 @@
  * (reg. 12, Data Protection (General) Regulations 2021). You choose whether your Takes go too or
  * stay public as "Former user" with no name or photo.
  */
-import { Button, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-native";
+import { Button, Notice, Sheet, space, Text, TextField, Toggle } from "../me/kit";
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -56,22 +56,22 @@ export function DataPage() {
       <Text variant="body" color="text-2">
         Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. We prepare it within 7 days and tell you in Activity when it's ready.
       </Text>
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: space[4] }}>
         {list.loading ? <Loading /> : list.notServed ? <OpensSoon what="Downloading your data" still="Until then, ask us through the privacy notice and we'll send it within 7 days." /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> : (
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: space[3] }}>
             <Button full loading={busy} disabled={pending} onPress={() => void ask()} testID="export-ask">{pending ? "Your copy is being prepared" : "Ask for a copy"}</Button>
             {exports.length ? (
               <Section title="Your requests">
                 {exports.map((r, i) => (
                   <Row key={r.id} label={`${STATUS[r.status]} · asked ${ago(r.createdAt)}`} detail={r.status === "done" ? (r.downloadExpiresAt ? `Link works until ${new Date(r.downloadExpiresAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : null) : `Ready by ${dayLabel(r.dueDate)}`}
                     last={i === exports.length - 1} testID={`export-${r.id}`}
-                    right={r.status === "done" && r.downloadUrl ? <Button size="xs" onPress={() => void Linking.openURL(r.downloadUrl!)}>Download</Button> : undefined} />
+                    right={r.status === "done" && r.downloadUrl ? <Button size="xs" variant="secondary" onPress={() => void Linking.openURL(r.downloadUrl!)}>Download</Button> : undefined} />
                 ))}
               </Section>
             ) : null}
           </View>
         )}
-        {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+        {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
       </View>
     </Screen>
   );
@@ -118,11 +118,11 @@ export function DeletePage() {
   if (done) {
     return (
       <Screen testID="account-deleted">
-        <View style={{ marginTop: 60, gap: 12 }}>
+        <View style={{ marginTop: space[16], gap: space[3] }}>
           <Text variant="title-1" heading>Your account is closing.</Text>
           <Text variant="body" color="text-2">{`You're signed out and your profile is hidden. Everything is deleted by ${dayLabel(done)}${keepTakes ? ", except your Takes, which stay public as “Former user” with no name or photo" : ""}.`}</Text>
           <Text variant="body" color="text-2">We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.</Text>
-          <Button full onPress={() => router.replace("/tonight")} style={{ marginTop: 12 }} testID="deleted-ok">OK</Button>
+          <Button full onPress={() => router.replace("/tonight")} style={{ marginTop: space[3] }} testID="deleted-ok">OK</Button>
         </View>
       </Screen>
     );
@@ -131,7 +131,7 @@ export function DeletePage() {
   return (
     <Screen testID="settings-delete-page">
       <PageHeader title="Delete my account" />
-      <View style={{ gap: 14 }}>
+      <View style={{ gap: space[4] }}>
         <Text variant="body" color="text-2">
           You're signed out at once and your profile is hidden. Within 14 days we delete your account, profile, plans you organised (members are told), saves, private answers and contact matches.
         </Text>
@@ -147,7 +147,7 @@ export function DeletePage() {
         {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
       <Sheet open={confirm} title="Are you sure?" onClose={() => { setConfirm(false); setWord(""); }}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">This can't be undone. Type DELETE to confirm.</Text>
           <TextField label="Type DELETE" value={word} onChangeText={setWord} autoCapitalize="characters" autoCorrect={false} testID="delete-word" />
           <Button variant="danger" full loading={busy} disabled={word.trim().toUpperCase() !== "DELETE"} onPress={() => void remove()} testID="delete-confirm">Delete my account</Button>

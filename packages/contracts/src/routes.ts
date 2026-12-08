@@ -1,6 +1,7 @@
 import { z } from "zod";
 import * as A from "./auth";
 import * as Ap from "./approvals";
+import * as Bz from "./buzz";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
 import * as C from "./crews";
 import * as D from "./discovery";
@@ -170,10 +171,14 @@ export const routes = {
   confirmWindow: r({ method: "POST", path: "/plans/:planId/window", access: "user", limit: "write", params: PlanParams,
     body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
   cancelPlan: r({ method: "POST", path: "/plans/:planId/cancel", access: "user", limit: "write", params: PlanParams,
+<<<<<<< HEAD
     response: Pn.PlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
   movePlan: r({ method: "POST", path: "/plans/:planId/move", access: "user", limit: "write", params: PlanParams,
     body: Pn.MovePlanBody, response: Pn.MovePlanResponse, status: 200,
     summary: "Move a group-loop Plan to another day (organiser). Everyone is asked again. A live self booking gets a change text first and moves only when the venue said yes." }),
+=======
+    response: Pn.CancelPlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
+>>>>>>> origin/main
   planPreview: r({ method: "GET", path: "/plans/link/:linkCode", access: "public", limit: "preview",
     params: z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }), response: Pn.PlanPreview,
     status: 200, summary: "What a share link shows before you join." }),
@@ -194,6 +199,17 @@ export const routes = {
   setMyState: r({ method: "POST", path: "/plans/:planId/me/state", access: "user", limit: "write", params: PlanParams,
     body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
     summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
+
+  // Re-pick asks after the lock (G3, plg3s2b; plan/12 1.8)
+  createRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks", access: "member", limit: "write", params: Pn.RepickAsksParams,
+    body: Pn.CreateRepickAskBody, response: Pn.RepickAskResponse, status: 201,
+    summary: "Ask for another place on a locked Plan (a friend who is in; never the organiser; not on an RSVP plan)." }),
+  listRepickAsks: r({ method: "GET", path: "/plans/:planId/repick-asks", access: "member", limit: "read", params: Pn.RepickAsksParams,
+    response: Pn.RepickAskList, status: 200,
+    summary: "The asks on a Plan: all of them, in groups, for the organiser and co-organiser; any other member reads only their own." }),
+  keepRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks/:askId/keep", access: "member", limit: "write", params: Pn.RepickAskParams,
+    response: Pn.RepickAskResponse, status: 200,
+    summary: "Keep the place: closes the ask (and the asks shown with it) and tells the asker (organiser or co-organiser)." }),
 
   putAvailability: r({ method: "PUT", path: "/plans/:planId/availability", access: "user", limit: "write",
     params: PlanParams, body: Pn.PutAvailabilityBody, response: Pn.AvailabilityResponse, status: 200,
@@ -239,7 +255,7 @@ export const routes = {
     params: PlanParams, response: Pn.ResultResponse, status: 200,
     summary: "After a coin flip, the organiser takes the other tied place instead (once)." }),
   reopenPlan: r({ method: "POST", path: "/plans/:planId/reopen", access: "user", limit: "write", params: PlanParams,
-    body: Pn.ReopenPlanBody, response: Pn.PlanResponse, status: 200,
+    body: Pn.ReopenPlanBody, response: Pn.ReopenPlanResponse, status: 200,
     summary: "Open a locked Plan again (organiser), for example when nothing could win. New pitches and votes; a new deadline." }),
 
   listMessages: r({ method: "GET", path: "/plans/:planId/messages", access: "user", limit: "read", params: PlanParams,
@@ -280,6 +296,13 @@ export const routes = {
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+
+  getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why a place is buzzing: the label and the sheet of sources. Both null when it has no label." }),
+  getEventBuzz: r({ method: "GET", path: "/events/:eventId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ eventId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why an event is buzzing: the label and the sheet of sources. Both null when it has no label." }),
 
   // Trending now -----------------------------------------------------------------------------------
   getTrending: r({ method: "GET", path: "/trending", access: "public", limit: "read", query: T.TrendingQuery,

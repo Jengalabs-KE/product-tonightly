@@ -24,7 +24,7 @@ test.describe("F-2 Home and Ask", () => {
     await expect(page.getByRole("heading", { name: "Tilly's pick" })).toBeVisible();
     const took = Date.now() - started;
     if (!slow) expect(took).toBeLessThan(3000);
-    await expect(page.getByText(/My pick: /)).toBeVisible();
+    await expect(page.getByText(/^Here (is 1 pick|are \d+ picks) for /)).toBeVisible();
 
     const cards = page.locator("article.tn-card");
     expect(await cards.count()).toBeGreaterThan(1);
@@ -40,7 +40,7 @@ test.describe("F-2 Home and Ask", () => {
     await expect(pick.getByRole("link", { name: "Plan this" })).toBeVisible();
     await expect(pick.getByRole("link", { name: "Book" })).toBeVisible();
     await expect(pick.getByRole("button", { name: /^Save / })).toBeVisible();
-    await expect(pick.getByRole("link", { name: /Directions to / })).toBeVisible();
+    await expect(pick.getByRole("link", { name: /^Directions/ })).toBeVisible();
     await expect(page.getByText("Wrong or missing?")).toBeVisible();
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Report a problem" }).click();
@@ -48,7 +48,9 @@ test.describe("F-2 Home and Ask", () => {
   });
 
   test("an Ask with nothing to match says so plainly", async ({ page }) => {
-    await page.goto("/ask?q=" + encodeURIComponent("zzqx underwater karaoke"));
-    await expect(page.getByText("Nothing in our listings matches all of that yet.")).toBeVisible();
+    await page.goto("/ask?q=" + encodeURIComponent("zzqx qqvv"));
+    // The empty state's title, or Tilly's own no-results words. No card of any kind may show.
+    await expect(page.getByText(/^(Nothing matches all of that\.|Nothing on our list yet)/).first()).toBeVisible();
+    await expect(page.locator("article.tn-card")).toHaveCount(0);
   });
 });

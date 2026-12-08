@@ -1,0 +1,10 @@
+# Nairobi: the launch city. One small file per city; read by `python -m tonightly_ingest.city`.
+# The box is the same as tonightly_ingest/areas.py and services/discovery/config/cities/nairobi.toml.
+
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]   # south, west, north, east
+status = "live"

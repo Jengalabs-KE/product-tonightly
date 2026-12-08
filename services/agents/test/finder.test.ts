@@ -36,9 +36,10 @@ function setup(extra: Record<string, { reply: Record<string, unknown> }> = {}) {
 describe('date windows (Thursday 3 Dec 2026, 2pm Nairobi)', () => {
   const now = new Date(EVAL_NOW);
   const iso = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 16);
-  it('tonight runs from 6pm to 3am', () => {
+  // Was 6pm to 3am. The Explore spec's tonight is 17:00 to 05:00, and Ask uses the same window.
+  it('tonight runs from 5pm to 5am', () => {
     const w = resolveWindow({ kind: 'tonight' }, now, NAIROBI);
-    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-03T18:00', '2026-12-04T03:00']);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-03T17:00', '2026-12-04T05:00']);
   });
   it('this weekend starts Friday 5pm and ends Sunday midnight', () => {
     const w = resolveWindow({ kind: 'this_weekend' }, now, NAIROBI);
@@ -52,9 +53,10 @@ describe('date windows (Thursday 3 Dec 2026, 2pm Nairobi)', () => {
     const w = resolveWindow({ kind: 'next_week' }, now, NAIROBI);
     expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-07T00:00', '2026-12-14T00:00']);
   });
-  it('Friday night runs 8pm to 4am', () => {
+  // Was 8pm to 4am. The Explore spec's night half of a picked day is 17:00 to 05:00.
+  it('Friday night runs 5pm to 5am', () => {
     const w = resolveWindow({ kind: 'weekday', weekday: 'friday', partOfDay: 'night' }, now, NAIROBI);
-    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-04T20:00', '2026-12-05T04:00']);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-04T17:00', '2026-12-05T05:00']);
   });
   it('opening hours past midnight count', () => {
     const bar = PLACES.find((p) => p.id === 'pl_034')!; // 4pm to 2am

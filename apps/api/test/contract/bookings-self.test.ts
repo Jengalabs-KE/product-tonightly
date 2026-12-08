@@ -158,6 +158,20 @@ describe("cancel", () => {
 });
 
 describe("check-in", () => {
+  it("ends the night with a visit row for the member who checked in, evidence booking", async () => {
+    const c = await lockedPlan(env);
+    const [p] = await env.admin.sql<{ id: string }[]>`
+      insert into public.pitches (plan_id, place_id, pitched_by) values (${c.planId}, ${c.placeId}, ${c.org.userId}) returning id`;
+    await env.admin.sql`update public.plans set decided_pitch_id = ${p!.id} where id = ${c.planId}`;
+    const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
+    await env.admin.sql`update public.bookings set requested_slot = now(), confirmed_slot = now() where id = ${r.booking.id}`;
+    await ok(c.member, "POST", `${base(c.planId)}/${r.booking.id}/check-in`);
+    expect(await planStatus(env, c.planId)).toBe("happened");
+    const rows = await env.admin.sql<{ userId: string; placeId: string; evidence: string; shared: boolean }[]>`
+      select user_id, place_id, evidence, shared from public.visits where plan_id = ${c.planId}`;
+    expect(rows).toEqual([{ userId: c.member.userId, placeId: c.placeId, evidence: "booking", shared: false }]);
+  });
+
   it("marks the booking arrived once; a second check-in is refused; the plan has happened", async () => {
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);

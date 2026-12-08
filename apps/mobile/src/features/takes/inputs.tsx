@@ -2,7 +2,7 @@
  * The composer's two rating inputs, drawn with the UI kit's Icon and theme. Both are "adjustable"
  * for screen readers (swipe up or down to change), and every tap area is at least 44 px.
  */
-import { Icon, Text, useTheme } from "@tonightly/ui-native";
+import { Icon, radius, space, TAP, Text, useTheme } from "../me/kit";
 import { Pressable, View, type AccessibilityActionEvent } from "react-native";
 import { halfStep, overallLabel, starTap } from "./model";
 
@@ -15,7 +15,7 @@ export function StarInput({ value, onChange, size = 44 }: { value: number | null
     if (e.nativeEvent.actionName === "decrement" && now > 1) onChange(halfStep(now - 0.5));
   };
   return (
-    <View style={{ alignItems: "center", gap: 4 }}>
+    <View style={{ alignItems: "center", gap: space[1] }}>
       <View
         accessible
         role="slider"
@@ -26,7 +26,7 @@ export function StarInput({ value, onChange, size = 44 }: { value: number | null
         aria-valuetext={value === null ? "Not rated" : `${value} out of 5, ${overallLabel(value)}`}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={onAction}
-        style={{ flexDirection: "row", gap: 6 }}
+        style={{ flexDirection: "row", gap: space[2] }}
         testID="stars"
       >
         {[1, 2, 3, 4, 5].map((n) => {
@@ -35,10 +35,10 @@ export function StarInput({ value, onChange, size = 44 }: { value: number | null
           return (
             <View key={n} style={{ width: size, height: size }}>
               <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }} pointerEvents="none">
-                <Icon name="star" weight="fill" size={size - 4} color={c.line} />
+                <Icon name="star" weight="fill" size={size - 4} color={c["fill-2"]} />
                 {full || half ? (
                   <View style={{ position: "absolute", left: 2, top: 0, bottom: 0, width: full ? size - 4 : (size - 4) / 2, overflow: "hidden", justifyContent: "center" }}>
-                    <Icon name="star" weight="fill" size={size - 4} color={c["glow-text"]} />
+                    <Icon name="star" weight="fill" size={size - 4} color={c.text} />
                   </View>
                 ) : null}
               </View>
@@ -59,7 +59,7 @@ export function StarInput({ value, onChange, size = 44 }: { value: number | null
 export function DotsInput({ label, value, onChange }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
   const c = useTheme().colors;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: TAP }}>
       <Text variant="label">{label}</Text>
       <View
         accessible
@@ -76,8 +76,8 @@ export function DotsInput({ label, value, onChange }: { label: string; value: nu
       >
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable key={n} aria-hidden onPress={() => onChange(value === n ? undefined : n)} testID={`dot-${label}-${n}`}
-            style={{ width: 34, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: value !== undefined && n <= value ? c.primary : c["surface-2"], borderWidth: 1, borderColor: c.line }} />
+            style={{ width: TAP, height: TAP, alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: space[5], height: space[5], borderRadius: radius.pill, backgroundColor: value !== undefined && n <= value ? c.primary : c["fill-2"] }} />
           </Pressable>
         ))}
       </View>

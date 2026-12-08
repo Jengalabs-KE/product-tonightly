@@ -10,15 +10,15 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { ThemeProvider, useTheme } from "@tonightly/ui-native";
-import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
+import { useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
+import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppTheme } from "./AppTheme";
 import { screenFor } from "./analytics";
 import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 
@@ -29,27 +29,16 @@ if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
   console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
 }
 import { hasRoute } from "./api";
+import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
+import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 
-SplashScreen.preventAutoHideAsync().catch(() => undefined);
+holdSplash();
 
-/**
- * Both kits' themes, side by side, each following the phone's light or dark setting: screens still
- * on the old kit read the old theme, and v2 parts (the tab bar, the Tilly bar) read the v2 theme.
- * The v2 theme gets no display font here: Figtree is not loaded yet, and no shell part uses a display style.
- */
-export function ShellThemes({ children }: { children: ReactNode }) {
-  return (
-    <ThemeProvider theme="system">
-      <KitV2ThemeProvider theme="system">{children}</KitV2ThemeProvider>
-    </ThemeProvider>
-  );
-}
-
-/** The app's root: fonts, themes, services, error boundary, offline banner, notification taps. */
+/** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {
   const [loaded, error] = useFonts({
     BricolageGrotesque_600SemiBold,
@@ -61,23 +50,46 @@ export function RootLayout() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
-  if (!loaded && !error) return null;
+  const [shell, setShell] = useState<ColdOpen["shell"]>("booting");
+  const fonts: ColdOpen["fonts"] = loaded ? "loaded" : error ? "failed" : "loading";
+  // The splash goes once the first screen can draw: no timer, and a failed load still lets it go.
+  useHideSplash(splashCanHide({ fonts, shell }));
+  if (fonts === "loading") return null;
   return (
     <SafeAreaProvider>
-      <ShellThemes>
-        <ShellProvider onReady={() => SplashScreen.hideAsync().catch(() => undefined)}>
+      <AppTheme theme="system">
+        <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
           <ErrorBoundary>
             <AppStack />
           </ErrorBoundary>
         </ShellProvider>
-      </ShellThemes>
+      </AppTheme>
     </SafeAreaProvider>
   );
 }
 
+/** Offline, with Retry asking the phone again: a "back online" answer hides the bar until the next change. */
+function useOfflineWithRetry() {
+  const live = useOffline();
+  const [cleared, setCleared] = useState(false);
+  // A change in the live state starts over: the Retry answer only covers the moment it was asked.
+  const [seen, setSeen] = useState(live);
+  if (seen !== live) {
+    setSeen(live);
+    setCleared(false);
+  }
+  const retry = useCallback(() => {
+    void Network.getNetworkStateAsync?.()
+      .then((s) => setCleared(s.isConnected !== false && s.isInternetReachable !== false))
+      .catch(() => undefined);
+  }, []);
+  return { offline: live && !cleared, retry };
+}
+
 function AppStack() {
   const theme = useTheme();
-  const offline = useOffline();
+  const { offline, retry } = useOfflineWithRetry();
+  const savedAt = useSavedAt();
   const insets = useSafeAreaInsets();
   useScreenTracking();
   useNotificationRouting();
@@ -87,7 +99,7 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner offline={offline} />
+      <OfflineBanner offline={offline} savedAt={savedAt} onRetry={retry} />
       {/* The banner already covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>

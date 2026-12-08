@@ -6,6 +6,7 @@ import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, No
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
@@ -71,7 +72,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   ) : undefined;
 
   return (
-    <Screen testID="plan-home" bottom={bottom}>
+    <Screen testID="plan-home" bottom={bottom} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
       <PlanHeader title={planTitle(plan)} sub={sub} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       <StatusSteps steps={steps} />
       {plan.status === "cancelled" ? <View style={{ marginTop: 14 }}><Notice tone="warning">The organiser called this plan off.</Notice></View> : null}

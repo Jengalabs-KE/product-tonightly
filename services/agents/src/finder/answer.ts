@@ -56,6 +56,52 @@ export interface RunMeta {
   spend: SpendLine[];
 }
 
+/**
+ * The rungs of the cost ladder (plan section 6a), in the order the plan lists them. Each Ask is
+ * answered by one of them: the highest rung that did work for this Ask.
+ * - `live_web`: our data was short, and the web was searched this time (level 2 or 3).
+ * - `model`: a model read the Ask (the parse), whether or not the answer then came from the cache.
+ * - `answer_cache`: a saved answer was sent; nothing was read or searched again.
+ * - `parse_cache`: a saved parse read the Ask; our data was searched again.
+ * - `rules`: the rules read the Ask (or a follow-up chip refined it), and our data answered.
+ * `none` is an Ask that was stopped before any reading (over the cap, unsafe, too vague).
+ */
+export const RUNGS = ['rules', 'parse_cache', 'answer_cache', 'model', 'live_web'] as const;
+export type Rung = (typeof RUNGS)[number];
+export type RungBucket = Rung | 'none';
+export const RUNG_BUCKETS: readonly RungBucket[] = [...RUNGS, 'none'];
+
+/** The rung that answered, from three facts of the run: how it was read, whether the answer was a saved one, the level. */
+export function rungOf(run: { parsedBy: RunMeta['parsedBy']; cached: boolean; level: number | null }): RungBucket {
+  if (run.parsedBy === 'none') return 'none';
+  // A saved answer keeps the level it was built at: no web search ran this time.
+  if (!run.cached && (run.level ?? 0) >= 2) return 'live_web';
+  if (run.parsedBy === 'model') return 'model';
+  if (run.cached) return 'answer_cache';
+  if (run.parsedBy === 'cache') return 'parse_cache';
+  return 'rules';
+}
+
+/**
+ * The `outcome` text of the run in `agent_runs`: the kind of answer, `cached` when it was a saved
+ * one, and how the Ask was read. Only these words: never any of the person's.
+ */
+export function runOutcome(a: Pick<FinderAnswer, 'kind' | 'cached'> & { meta?: Pick<RunMeta, 'parsedBy'> }): string {
+  return `${a.kind}${a.cached ? ':cached' : ''}:${a.meta?.parsedBy ?? 'none'}`;
+}
+
+const PARSED_BY: readonly RunMeta['parsedBy'][] = ['model', 'rules', 'cache', 'none'];
+
+/** The rung of a run row, read back from its `outcome` and `level_used`. Null when the outcome is not a finder outcome. */
+export function rungOfOutcome(outcome: string | null, levelUsed: number | null): RungBucket | null {
+  if (!outcome) return null;
+  const parts = outcome.split(':');
+  const parsedBy = parts[parts.length - 1] as RunMeta['parsedBy'];
+  if (parts.length < 2 || parts.length > 3 || !PARSED_BY.includes(parsedBy)) return null;
+  if (parts.length === 3 && parts[1] !== 'cached') return null;
+  return rungOf({ parsedBy, cached: parts.length === 3, level: levelUsed });
+}
+
 interface Base {
   requestId: string;
   cost: { totalUsd: number; lines: CostLine[] };

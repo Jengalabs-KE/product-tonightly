@@ -1,6 +1,7 @@
-// Turns an Ask ("rooftop for 6 tonight in Westlands") into searches of our own data.
-// This is level 1 only (docs/product/17): Tilly's finder (B28) adds the live web later.
-// Pure, so it runs and is tested anywhere; area matching is passed in.
+// The Ask on the web: the call to Tilly (askTilly, below) and the shapes of her answer.
+// `parseAsk` is the old page's own reading of an Ask. The page no longer uses it (Tilly reads the Ask now);
+// it stays only because src/consumer/test/lib.test.ts still tests it. Delete both together.
+// Pure apart from askTilly's network call, which a test replaces with a fixture.
 
 export type AskWhen = "tonight" | "tomorrow" | "weekend" | null;
 
@@ -74,3 +75,211 @@ export function parseAsk(raw: string, isArea: (word: string) => boolean): AskQue
 
 /** Example Asks for the chips under the Ask bar. */
 export const ASK_EXAMPLES = ["Rooftop for 6 tonight", "Live music tonight", "Sunday brunch in Karen", "Dinner in Kilimani under 3k", "Coffee in Westlands"];
+
+// ---------------------------------------------------------------------------------------------
+// Tilly on the web (pex43). The Ask page no longer searches. It sends the words to Tilly's own
+// call, `POST /ask` (apps/api/src/modules/ask), reads the stream of events it answers with, and
+// draws the cards of the final answer. Each card shows its sources; a card with none is dropped.
+// The shapes below mirror the API's stream (contract.ts) and the finder's answer
+// (services/agents/src/finder/answer.ts). Nothing here makes a model call: the API decides that.
+// ---------------------------------------------------------------------------------------------
+
+export type AskTrust = "verified" | "found" | "unconfirmed";
+
+export interface AskSource {
+  url: string;
+  /** "Venue page", "Ticket page", "Instagram post". */
+  label: string;
+  seenAt: string;
+}
+
+export type AskAction =
+  | { kind: "plan_this" }
+  | { kind: "request_table"; route: "whatsapp_request" }
+  | { kind: "book"; route: "partner" }
+  | { kind: "message_venue"; url: string }
+  | { kind: "call_yourself" }
+  | { kind: "tickets"; url: string }
+  | { kind: "directions"; url: string }
+  | { kind: "save" };
+
+export interface AskOption {
+  /** A place or event id, or "live:..." for a find from the web that is not in our records yet. */
+  refId: string;
+  origin: "database" | "live";
+  kind: "place" | "event";
+  title: string;
+  category?: string;
+  subtitle?: string;
+  venueName?: string;
+  area?: string;
+  startsAt?: string;
+  priceFromKes?: number;
+  why: string;
+  trust: AskTrust;
+  freshness?: { checkedAt: string; label: string };
+  sources: AskSource[];
+  cautions: string[];
+  actions: AskAction[];
+}
+
+interface AnswerBase {
+  runId: string;
+}
+
+export type AskAnswer =
+  | (AnswerBase & { kind: "options"; intro: string; options: AskOption[]; notes: string[]; searched?: string; leftOut?: string; followUps: string[] })
+  | (AnswerBase & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; searched?: string; followUps: string[] })
+  | (AnswerBase & { kind: "clarify"; question: string; buttons: string[] })
+  | (AnswerBase & { kind: "off_topic"; message: string })
+  | (AnswerBase & { kind: "refused"; message: string })
+  | (AnswerBase & { kind: "rate_limited"; message: string });
+
+/** One line of the stream. The page only needs the last two kinds; the rest is progress. */
+export type AskStreamLine =
+  | { type: "answer"; answer: AskAnswer }
+  | { type: "error"; message: string }
+  | { type: "run" | "heard" | "understood" | "searching" | "options" };
+
+/** What the page gets back. It never throws: the page shows a plain notice for "failed". */
+export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string };
+
+const FAILED = "Tilly can't answer right now. Try again in a moment.";
+
+export interface AskDeps {
+  /** Where the API is, as the web server reaches it. */
+  baseUrl: string;
+  /** The network. The page passes the real one; tests pass a fixture. */
+  fetch: (input: string, init: RequestInit) => Promise<Response>;
+  /** Keeps one Ask together on the API's side. */
+  conversationId: string;
+  /** The visitor's address as our proxy saw it, so one busy server address does not use up a shared cap. */
+  forwardedFor?: string | null;
+  signal?: AbortSignal;
+}
+
+/** Reads newline-delimited JSON from a body. A line that is not JSON is skipped, not trusted. */
+export async function* readNdjson(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const parse = (line: string): unknown[] => {
+    if (!line.trim()) return [];
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        yield* parse(line);
+      }
+    }
+    buffer += decoder.decode();
+    yield* parse(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const isStr = (v: unknown): v is string => typeof v === "string";
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
+
+function readSource(v: unknown): AskSource | null {
+  if (!v || typeof v !== "object") return null;
+  const s = v as Record<string, unknown>;
+  if (!isStr(s.label) || !s.label.trim()) return null;
+  return { url: isStr(s.url) ? s.url : "", label: s.label.trim(), seenAt: isStr(s.seenAt) ? s.seenAt : "" };
+}
+
+function readOption(v: unknown): AskOption | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (!isStr(o.refId) || !isStr(o.title) || !o.title.trim()) return null;
+  if (o.kind !== "place" && o.kind !== "event") return null;
+  const trust: AskTrust = o.trust === "verified" || o.trust === "found" ? o.trust : "unconfirmed";
+  const f = o.freshness as Record<string, unknown> | undefined;
+  return {
+    refId: o.refId,
+    origin: o.origin === "live" ? "live" : "database",
+    kind: o.kind,
+    title: o.title.trim(),
+    category: isStr(o.category) ? o.category : undefined,
+    subtitle: isStr(o.subtitle) ? o.subtitle : undefined,
+    venueName: isStr(o.venueName) ? o.venueName : undefined,
+    area: isStr(o.area) ? o.area : undefined,
+    startsAt: isStr(o.startsAt) ? o.startsAt : undefined,
+    priceFromKes: typeof o.priceFromKes === "number" ? o.priceFromKes : undefined,
+    why: isStr(o.why) ? o.why : "",
+    trust,
+    freshness: f && isStr(f.checkedAt) ? { checkedAt: f.checkedAt, label: isStr(f.label) ? f.label : "" } : undefined,
+    sources: (Array.isArray(o.sources) ? o.sources : []).map(readSource).filter((s): s is AskSource => s !== null),
+    cautions: strs(o.cautions),
+    actions: (Array.isArray(o.actions) ? o.actions : []).filter((a): a is AskAction => !!a && typeof a === "object" && isStr((a as { kind?: unknown }).kind)),
+  };
+}
+
+const options = (v: unknown) => (Array.isArray(v) ? v.map(readOption).filter((o): o is AskOption => o !== null) : []);
+
+/** Checks an answer that came off the wire. Anything that is not a known answer is refused. */
+export function readAnswer(v: unknown): AskAnswer | null {
+  if (!v || typeof v !== "object") return null;
+  const a = v as Record<string, unknown>;
+  if (!isStr(a.runId)) return null;
+  const runId = a.runId;
+  switch (a.kind) {
+    case "options":
+      return { runId, kind: "options", intro: isStr(a.intro) ? a.intro : "", options: options(a.options), notes: strs(a.notes), searched: isStr(a.searched) ? a.searched : undefined, leftOut: isStr(a.leftOut) ? a.leftOut : undefined, followUps: strs(a.followUps) };
+    case "no_results":
+      return { runId, kind: "no_results", message: isStr(a.message) ? a.message : "", closest: options(a.closest), notes: strs(a.notes), searched: isStr(a.searched) ? a.searched : undefined, followUps: strs(a.followUps) };
+    case "clarify":
+      return isStr(a.question) ? { runId, kind: "clarify", question: a.question, buttons: strs(a.buttons) } : null;
+    case "off_topic":
+    case "refused":
+    case "rate_limited":
+      return isStr(a.message) ? { runId, kind: a.kind, message: a.message } : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Sends the Ask to Tilly and waits for the final answer. The Ask is anonymous (the web page has no
+ * sign-in yet), so the API answers from our own data within the signed-out cap.
+ */
+export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult> {
+  const words = text.trim().slice(0, 500);
+  if (!words) return { status: "failed", message: FAILED };
+  try {
+    const res = await deps.fetch(`${deps.baseUrl.replace(/\/$/, "")}/ask`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/x-ndjson",
+        ...(deps.forwardedFor ? { "x-forwarded-for": deps.forwardedFor } : {}),
+      },
+      body: JSON.stringify({ text: words, mode: "text", conversationId: deps.conversationId, channel: "web" }),
+      cache: "no-store",
+      signal: deps.signal,
+    });
+    if (res.status === 429) return { status: "failed", message: "You have asked a lot today. Try again tomorrow, or explore by kind of place." };
+    if (!res.ok || !res.body) return { status: "failed", message: FAILED };
+    let answer: AskAnswer | null = null;
+    for await (const line of readNdjson(res.body)) {
+      const l = line as { type?: unknown; answer?: unknown; message?: unknown };
+      if (l.type === "answer") answer = readAnswer(l.answer);
+      else if (l.type === "error") return { status: "failed", message: isStr(l.message) && l.message ? l.message : FAILED };
+    }
+    return answer ? { status: "answer", answer } : { status: "failed", message: FAILED };
+  } catch {
+    return { status: "failed", message: FAILED };
+  }
+}

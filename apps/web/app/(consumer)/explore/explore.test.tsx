@@ -61,7 +61,7 @@ function fixtureCard(id: string, now: Date = saturdayNoon) {
 const drawCard = (id: string, open = false) => renderToStaticMarkup(<ul><ExploreCard card={fixtureCard(id)} defaultWhyOpen={open} /></ul>);
 /** The card's markup split into the card itself and its why sheet. */
 function parts(html: string) {
-  const i = html.indexOf('<div class="tn-scrim"');
+  const i = html.indexOf('<div class="sheet-wrap"');
   return i < 0 ? { card: html, sheet: "" } : { card: html.slice(0, i), sheet: html.slice(i) };
 }
 
@@ -313,9 +313,9 @@ describe("kinds narrow the cards", () => {
     const chips = two.slice(two.indexOf('aria-label="Kinds"'), two.indexOf('data-testid="explore-window"'));
     expect(count(chips, "<button")).toBe(11);
     expect(count(chips, 'aria-pressed="true"')).toBe(2);
-    expect(chips).toMatch(/aria-pressed="false"[^>]*>All kinds/);
+    expect(chips).toMatch(/aria-pressed="false"[^>]*><span>All kinds/);
     const none = (await page({ when: "weekend" })).html;
-    expect(none.slice(none.indexOf('aria-label="Kinds"'))).toMatch(/aria-pressed="true"[^>]*>All kinds/);
+    expect(none.slice(none.indexOf('aria-label="Kinds"'))).toMatch(/aria-pressed="true"[^>]*><span>All kinds/);
   });
 
   it("a kind with nothing in the window says so and offers All kinds and Ask", async () => {
@@ -450,7 +450,7 @@ describe("the why line and the why sheet", () => {
     expect(sheet).toContain('href="https://example.com/fixture/fig-loop"');
     expect(sheet).toContain("Found on Plansy checks, checked 30h ago");
     expect(count(sheet, "Open source")).toBe(1); // Plansy checks has no link
-    expect(sheet).toMatch(/<button[^>]*><span>Not for me<\/span><\/button>/);
+    expect(sheet).toMatch(/<button[^>]*><span[^>]*>Not for me<\/span><\/button>/);
     // The card's own source line names the first source and says there are more.
     expect(card).toContain("Found on Made-up Trails (fixture), checked 2h ago");
     expect(card).toContain("and 1 more source in Why this?");

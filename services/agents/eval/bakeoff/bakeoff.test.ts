@@ -94,7 +94,12 @@ describe('bake-off harness', () => {
     expect(r.quality.takes!.draftKept).toBe(0);
     expect(r.pass).toBe(false);
     expect(toMarkdown(r)).toContain('**FAIL**');
-    // Broken JSON is checked on its own run: with 300 valid reply answers in the mix, a few prose Takes are under the 98% mark.
+    // json_validity is one share across all JSON calls, so 300 valid reply answers hide broken Takes in a full run.
+    // Apply the 98% mark per task here, so the gap shows even in the full run.
+    const perTask = (j: typeof r.json, task: string) => j[task]!.schemaOk / j[task]!.calls;
+    expect(perTask(r.json, 'review.draft')).toBeLessThan(0.98);
+    expect(perTask(r.json, 'booking.read_reply')).toBeGreaterThanOrEqual(0.98);
+    // Broken JSON is also checked on its own run: with 300 valid reply answers in the mix, a few prose Takes are under the 98% mark.
     const takesOnly = await runBakeoff(new CarelessModel(new FixtureProvider(offlineRecordings())), { suites: ['takes'] });
     expect(takesOnly.rules.find((x) => x.rule === 'json_validity')!.pass).toBe(false);
     expect(takesOnly.pass).toBe(false);

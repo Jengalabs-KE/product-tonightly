@@ -1,6 +1,6 @@
-import { Chip, ChipRow, IconButton, TextField } from "@tonightly/ui-native";
 import { forwardRef, useImperativeHandle, useState } from "react";
 import { View } from "react-native";
+import { Chip, ChipRow, Field, IconButton, space } from "@/src/ui";
 
 export interface ComposerHandle {
   /** Puts text in the field and focuses it. `fresh`: sending it starts a new Ask, not a follow-up. */
@@ -19,7 +19,7 @@ export const Composer = forwardRef<ComposerHandle, {
   autoFocus?: boolean;
 }>(function Composer({ chips, busy, placeholder, onSend, onChip, onVoice, onPoster, autoFocus }, ref) {
   const [text, setText] = useState("");
-  // The kit's field takes no ref: a new key mounts it again with the keyboard up.
+  // A new key mounts the field again with the keyboard up.
   const [focusKey, setFocusKey] = useState(0);
   const [fresh, setFresh] = useState(false);
   useImperativeHandle(ref, () => ({
@@ -38,21 +38,24 @@ export const Composer = forwardRef<ComposerHandle, {
     setFresh(false);
   };
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: space[3] }}>
       {chips.length ? (
-        <ChipRow scroll label="Follow-ups">
-          {chips.map((c) => <Chip key={c} size="sm" onPress={busy ? undefined : () => {
-            // A chip is a follow-up: an unsent edit of the question is dropped.
-            setFresh(false);
-            setText("");
-            onChip(c);
-          }}>{c}</Chip>)}
-        </ChipRow>
+        // The bar already has the page gutter; the chip row brings its own, so step out of it.
+        <View style={{ marginHorizontal: -space.gutter }}>
+          <ChipRow scroll label="Follow-ups">
+            {chips.map((c) => <Chip key={c} onPress={busy ? undefined : () => {
+              // A chip is a follow-up: an unsent edit of the question is dropped.
+              setFresh(false);
+              setText("");
+              onChip(c);
+            }}>{c}</Chip>)}
+          </ChipRow>
+        </View>
       ) : null}
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <IconButton icon="plus" label="Send a poster, link or invite" onPress={onPoster} size={44} />
+      <View style={{ flexDirection: "row", gap: space[2], alignItems: "center" }}>
+        <IconButton icon="plus" label="Send a poster, link or invite" onPress={onPoster} />
         <View style={{ flex: 1 }}>
-          <TextField
+          <Field
             key={focusKey}
             label="Ask Tilly"
             hideLabel
@@ -68,10 +71,10 @@ export const Composer = forwardRef<ComposerHandle, {
             maxLength={200}
             autoFocus={autoFocus || focusKey > 0}
             testID="ask-input"
-            trailing={text.trim().length >= 2 ? <IconButton icon="sparkle" iconWeight="fill" label="Ask Tilly" variant="primary" size={36} onPress={send} /> : null}
+            trailing={text.trim().length >= 2 ? <IconButton icon="sparkle" label="Ask Tilly" onPress={send} /> : null}
           />
         </View>
-        <IconButton icon="microphone" iconWeight="fill" label="Ask by voice" variant="primary" size={48} onPress={onVoice} />
+        <IconButton icon="microphone" filled label="Ask by voice" onPress={onVoice} />
       </View>
     </View>
   );

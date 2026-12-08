@@ -9,14 +9,18 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
+import { askKeepOrCancel, closePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { guestAdminHandlers } from "./guests-admin";
+import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
+import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
+import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
 const MAX_WINDOW_HOURS = 18;
@@ -100,7 +104,11 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
+<<<<<<< HEAD
   ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
+=======
+  ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
+>>>>>>> origin/main
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
@@ -260,19 +268,9 @@ export const planHandlers: Handlers = {
   }),
 
   cancelPlan: handler("cancelPlan", async ({ deps, user, params }) => {
-    await deps.db.service(user.userId, async (tx) => {
-      const row = await lockPlanRow(tx, params.planId, true);
-      await requireOrganiser(tx, row, user.userId);
-      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already closed.");
-      await tx`update public.plans set status = 'cancelled', state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-      await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
-                where target_id = ${row.id} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
-      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${row.id}, 'system', 'cancelled', 'The organiser called this Plan off.')`;
-      await tx`insert into public.notifications (user_id, type, payload)
-               select user_id, 'plan_cancelled', ${tx.json({ planId: row.id })} from public.plan_members
-                where plan_id = ${row.id} and join_approved and user_id <> ${user.userId}`;
-    });
-    return readPlanView(deps, params.planId, user.userId);
+    const toSend = await deps.db.service(user.userId, (tx) => closePlan(tx, params.planId, user.userId));
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return toSend ? { ...view, toSend } : view;
   }),
 
   // Share link ------------------------------------------------------------------------------------
@@ -407,6 +405,7 @@ export const planHandlers: Handlers = {
                   where plan_id = ${row.id} and user_id = ${user.userId} and answer = 'cant'`;
       }
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+      if (body.state === "out") await askKeepOrCancel(tx, row);
     });
     const view = await readPlanView(deps, params.planId, user.userId);
     return { member: view.plan.members.find((m) => m.userId === user.userId)! };
@@ -420,6 +419,9 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
+      // Shapes B and C: the slots that work. Any other shape has none to answer.
+      const slotPlan = isLoop(row) && hasSlots(row.shape);
+      if (body.slotIds !== undefined && !slotPlan) throw noSlots();
       const [a] = await tx<{ answer: "works" | "other_time" | "cant"; ranges: { s: string; e: string }[] }[]>`
         insert into public.plan_availability (plan_id, user_id, answer, ranges)
         values (${row.id}, ${user.userId}, ${body.answer},
@@ -431,14 +433,23 @@ export const planHandlers: Handlers = {
                  state = case when ${body.answer} = 'cant' then 'out' when state = 'out' or state = 'invited' then 'in' else state end,
                  updated_at = now()
                where plan_id = ${row.id} and user_id = ${user.userId}`;
+      let slotIds: string[] | undefined;
+      if (slotPlan) {
+        const who = { userId: user.userId };
+        if (body.answer === "cant") await clearSlotAnswers(tx, row.id, who);
+        else if (body.slotIds !== undefined) await answerSlots(tx, row.id, who, body.slotIds);
+        slotIds = await slotIdsOf(tx, row.id, who);
+      }
       await queueLockCheck(tx, row.id);
-      return a!;
+      if (body.answer === "cant") await askKeepOrCancel(tx, row);
+      return { ...a!, slotIds };
     });
     return {
       availability: {
         userId: user.userId,
         answer: saved.answer,
         ranges: saved.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })),
+        ...(saved.slotIds ? { slotIds: saved.slotIds } : {}),
       },
     };
   }),
@@ -451,9 +462,11 @@ export const planHandlers: Handlers = {
         select user_id, answer, coalesce((select json_agg(json_build_object('s', lower(x), 'e', upper(x))) from unnest(ranges) x), '[]') as ranges
           from public.plan_availability where plan_id = ${params.planId} order by created_at`;
     });
-    const options = await deps.db.service(user.userId, async (tx) => {
+    const { options, mySlotIds } = await deps.db.service(user.userId, async (tx) => {
       const state = await loadPlanState(tx, params.planId);
-      return timeOptions(state.plan).slice(0, 5);
+      // The slots you tapped: yours only, never anyone else's.
+      const mine = isLoop(state.row) && hasSlots(state.row.shape) ? await slotIdsOf(tx, params.planId, { userId: user.userId }) : undefined;
+      return { options: timeOptions(state.plan).slice(0, 5), mySlotIds: mine };
     });
     return {
       answers: answers.map((a) => ({ userId: a.userId, answer: a.answer, ranges: a.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })) })),
@@ -462,6 +475,7 @@ export const planHandlers: Handlers = {
         available: o.available,
         missing: o.missing,
       })),
+      ...(mySlotIds ? { mySlotIds } : {}),
     };
   }),
 
@@ -481,6 +495,8 @@ export const planHandlers: Handlers = {
       // Changes after the lock are ignored for this Plan (docs/product/04 edge cases).
     });
     const needs = await deps.db.service(user.userId, async (tx) => {
+      // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
+      await lockPlanRow(tx, params.planId, true);
       const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
         select budget_cap_minor, currency, not_tonight, start_area_id,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
@@ -497,6 +513,8 @@ export const planHandlers: Handlers = {
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
                  not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+      // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
+      await askLimitChecks(tx, params.planId);
       return true;
     });
     void needs;
@@ -613,17 +631,16 @@ const SETUP_WORDS: Record<v2.SetupProblem, string> = {
   rsvp_needs_one_place: "This kind of plan has exactly one place.",
 };
 
-/** Shapes B and C: replace the slots (up to 3, in the future, before the window ends). */
+/**
+ * Shapes B and C: replace the slots (up to 3, in the future, before the window ends). A slot whose
+ * time stays keeps its row and every answer on it; only a slot that left is deleted (G2 minor 13).
+ */
 async function setSlots(tx: Tx, row: PlanRow, slots: string[], nowMs: number): Promise<void> {
-  if (row.shape !== "pick_time" && row.shape !== "pick_both") throw bad(SETUP_WORDS.slots_not_on_this_shape);
+  if (!hasSlots(row.shape)) throw bad(SETUP_WORDS.slots_not_on_this_shape);
   const times = [...new Set(slots.map((s) => Date.parse(s)))].sort((a, b) => a - b);
   if (times.length > 3) throw bad(SETUP_WORDS.too_many_slots);
   if (times.some((t) => t <= nowMs)) throw bad("A time slot is already over.");
-  await tx`delete from public.plan_slots where plan_id = ${row.id}`;
-  let position = 1;
-  for (const t of times) {
-    await tx`insert into public.plan_slots (plan_id, position, starts_at) values (${row.id}, ${position++}, ${new Date(t)})`;
-  }
+  await syncSlots(tx, row.id, times);
 }
 
 /** Only ever the caller's own row: read as the caller, under the owner-only policy. */

@@ -26,7 +26,8 @@ function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boole
   useEffect(() => {
     const to = on ? 1.03 : 1;
     if (theme.reduceMotion) scale.setValue(to);
-    else Animated.timing(scale, { toValue: to, duration: 200, easing: bounce, useNativeDriver: true }).start();
+    // A selected vote is a state change: 180 ms on the pop curve (one-shot joy), never a loop.
+    else Animated.timing(scale, { toValue: to, duration: 180, easing: bounce, useNativeDriver: true }).start();
   }, [on, scale, theme.reduceMotion]);
   const look = !on
     ? { bg: c["surface-2"], fg: c.text }

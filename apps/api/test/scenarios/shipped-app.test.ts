@@ -52,14 +52,13 @@ describe("the walks' last steps on the app as it is served", () => {
     expect(bookingStatus).toBe(201);
   });
 
-  // Differs: T11 "We're here" moves the plan to happened. The served route only marks the person as
-  // here; the Plan stays 'locked', so no walk reaches an end state without the unmounted routes.
-  it.fails("\"We're here\" moves the plan to happened", () => {
+  // T11 "We're here" moves the plan to happened (plans/happened.ts; was a difference before plg3i).
+  it("\"We're here\" moves the plan to happened", () => {
     expect(afterHere).toBe("happened");
   });
 
-  // Differs: T11 "Writes a visits row for a signed-in member". The check-in writes none, so the night is not counted.
-  it.fails("the check-in writes a visits row", () => {
+  // T11 "Writes a visits row for a signed-in member": the check-in writes one (was a difference before plg3i).
+  it("the check-in writes a visits row", () => {
     expect(visits).toBeGreaterThan(0);
   });
 });

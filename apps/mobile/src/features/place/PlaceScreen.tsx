@@ -4,14 +4,13 @@
  * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" at the bottom.
  */
 import type { ResponseOf } from "@tonightly/contracts";
-import {
-  Badge, Button, Card, CredentialMark, Freshness, IconButton, Illustration, Notice, SegmentedControl, Text, useTheme,
-} from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { Button, Credential, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
 import { ApiCallError } from "@tonightly/contracts";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError, Loading } from "../explore/components/Parts";
@@ -24,15 +23,22 @@ import type { MenuResponse, PlaceRatings } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { agoText, shortDate } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
-import { artFor, artVariant, bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
+import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
 import { ReviewsTab } from "./ReviewsTab";
-import { BookSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
+import { BookingSheetHost, openBookingSheet } from "../plan/booking";
+import { placeReasons } from "../plan/booking/logic";
+import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
+
+/** The photo at the top of the page: four of the biggest steps in the kit's spacing scale. */
+const HERO_HEIGHT = space[16] * 4;
+/** The still map under Overview. */
+const MAP_HEIGHT = space[16] * 3;
 
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
@@ -59,13 +65,13 @@ export function PlaceScreen() {
   if (data.status === "error") {
     const gone = data.error instanceof ApiCallError && data.error.status === 404;
     return (
-      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 6, paddingHorizontal: 20, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
         {gone ? <Notice tone="plain" icon="info">This place isn't listed any more. It may have closed or been taken down.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
       </View>
     );
   }
-  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 60 }}><Loading label="Loading the place" /></View>;
+  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[10] }}><Loading label="Loading the place" /></View>;
   // Native deep links drop the query (shell/links.ts); on the web a crafted link could carry a fake
   // offer, so the offer card shows only in the app until there is a deal route (B09 request).
   const offer: Offer | null = Platform.OS !== "web" && typeof p.deal === "string" && p.deal
@@ -88,24 +94,22 @@ type Offer = { title: string; ends: string | null; terms: string | null; checked
 /** The offer someone tapped in Deals or This weekend (no deal route yet: B09 request). */
 function OfferCard({ offer }: { offer: Offer }) {
   return (
-    <Card flat style={{ padding: 14, gap: 6 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <Badge tone="glow" icon="sparkle">Offer</Badge>
-        {offer.ends ? <Badge tone="dusk" icon="clock">{`Ends ${shortDate(offer.ends)}`}</Badge> : null}
-        {offer.stale ? <Badge tone="warning" icon="warning">Offer may have ended</Badge> : null}
-      </View>
+    <Surface flat style={{ padding: space[4], gap: space[2] }}>
+      {/* One tag per card (kit rule): the offer tag, with the end date as a plain line. */}
+      <Tag kind="new" icon="sparkle">Offer</Tag>
       <Text variant="title-3" heading>{offer.title}</Text>
+      {offer.ends ? <Text variant="footnote" color="text-2">{`Ends ${shortDate(offer.ends)}`}</Text> : null}
+      {offer.stale ? <Text variant="footnote" color="warning" weight={600}>Offer may have ended</Text> : null}
       {offer.terms && offer.terms !== offer.title ? <Text variant="body" color="text-2">{offer.terms}</Text> : null}
-      <Text variant="caption" color="muted">{`${offer.checked} · ${offer.source}. The venue sets the terms: check with them before you go.`}</Text>
-    </Card>
+      <Text variant="footnote" color="text-muted">{`${offer.checked} · ${offer.source}. The venue sets the terms: check with them before you go.`}</Text>
+    </Surface>
   );
 }
 
 function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const theme = useTheme();
-  const c = theme.colors;
+  const c = useTheme().colors;
   const router = useRouter();
   const api = useApi();
   const src = useHubSource();
@@ -119,7 +123,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   // Each "See safe dishes" tap opens the menu filtered, even when the Menu tab is already open.
   const [safeOnly, setSafeOnly] = useState(0);
   const notTrading = place.status === "closed_temporarily" || place.status === "closed_permanently" || place.status === "opening_soon";
-  const [sheet, setSheet] = useState<"book" | "pitch" | "report" | null>(null);
+  const [sheet, setSheet] = useState<"pitch" | "report" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
   const signedIn = session.status === "signedIn";
@@ -155,7 +159,6 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const hours = place.status === "open" ? openState(place.hours, now) : null;
   const fresh = freshnessLine(place, now);
   const price = priceText(place);
-  const art = artFor(place.category, place.subcategory);
   const target = { placeId: place.id };
   const saved = saves.isSaved(target);
   const statusBadge = place.status === "closed_temporarily" ? "Closed for now" : place.status === "closed_permanently" ? "Closed for good" : place.status === "opening_soon" ? "Opening soon" : null;
@@ -178,6 +181,12 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
     router.push(`/plans?placeId=${place.id}` as never);
   };
 
+  // Book opens the booking sheet filled in with this page's facts: the same two a card would show.
+  const book = () => openBookingSheet({
+    from: "place", venue: place.name, placeId: place.id, place, category: place.category, onPlan: planThis,
+    reasons: placeReasons(place, hours?.open ? hours.text.replace(/^Open now · until /, "Open till ") : null),
+  });
+
   const menuData = menu.status === "ready" ? menu.data?.menu ?? null : null;
   const summary = menuData && mine.loaded && allergies.length ? allergySummary(menuData.items, allergies) : null;
   const allergyDate = menuData ? agoText(menuData.confirmedByVenueAt ?? menuData.fetchedAt, now, "").trim() : null;
@@ -185,44 +194,42 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        {lowData ? <View style={{ height: insets.top + 56 }} /> : (
-          <Illustration kind={art} variant={artVariant(place.id)} label={`Illustration standing in for photos of ${place.name}`} style={{ height: 300 }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
+        {/* No place photos in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
+        {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
+          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Photo of ${place.name}`} />
         )}
-        <View style={{ position: "absolute", top: insets.top + 6, left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" }}>
-          <IconButton icon="caret-left" variant="glass" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <IconButton icon="share-fat" variant="glass" label="Share" onPress={() => void share()} />
-            <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" selected={saved} label={saved ? `Saved: ${place.name}. Tap to unsave` : `Save ${place.name}`} onPress={toggleSave} />
+        <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
+          <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+          <View style={{ flexDirection: "row", gap: space[2] }}>
+            <TillyHeaderButton context={contextFor("place", { name: place.name, id: place.id })} />
+            <IconButton icon="share-fat" onPhoto label="Share" onPress={() => void share()} />
+            <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${place.name}. Tap to unsave` : `Save ${place.name}`} onPress={toggleSave} />
           </View>
         </View>
-        <View style={{ paddingHorizontal: 20, marginTop: 16, gap: 10 }}>
+        <View style={{ paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>
           {offer ? <OfferCard offer={offer} /> : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {statusBadge ? <Badge tone={place.status === "opening_soon" ? "new" : "error"}>{statusBadge}</Badge> : null}
-            {place.ageLimit && place.ageLimit >= 18 ? <Badge tone="dusk">18+</Badge> : null}
-            {!lowData ? <Badge tone="promo">Illustration: photos coming</Badge> : null}
-          </View>
+          {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
-          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price].filter(Boolean).join(" · ")}</Text>
+          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, place.ageLimit && place.ageLimit >= 18 ? "18+" : null].filter(Boolean).join(" · ")}</Text>
           {place.status !== "open" ? null : hours ? (
-            <Text variant="label" color={hours.open ? "success" : "text-2"}>{hours.text}</Text>
+            <Text variant="headline" color={hours.open ? "success" : "text-2"}>{hours.text}</Text>
           ) : (
-            <Text variant="caption" color="muted">Opening hours not checked yet</Text>
+            <Text variant="footnote" color="text-muted">Opening hours not checked yet</Text>
           )}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <Badge tone="promo" icon="storefront">Not claimed</Badge>}
-            <Freshness pill stale={fresh.stale}>{fresh.text}</Freshness>
+          <View style={{ gap: space[1] }}>
+            {place.isClaimed ? <Credential>Claimed by the venue</Credential> : <Text variant="footnote" color="text-muted">Not claimed by the venue</Text>}
+            <ProofLine text={fresh.text} stale={fresh.stale} />
           </View>
-          <Text variant="caption" color="muted">{credits.length ? `Sources: ${credits.join("; ")}` : "Source not recorded"}</Text>
+          <Text variant="footnote" color="text-muted">{credits.length ? `Sources: ${credits.join("; ")}` : "Source not recorded"}</Text>
 
           <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
 
           {summary ? (
-            <View style={{ gap: 6 }} testID="allergy-notice">
+            <View style={{ gap: space[2] }} testID="allergy-notice">
               <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies, allergyDate)}</Notice>
-              <Pressable role="button" onPress={() => { setSafeOnly((n) => n + 1); setTab("menu"); }} hitSlop={10} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
-                <Text variant="label" color="primary">See safe dishes</Text>
+              <Pressable role="button" onPress={() => { setSafeOnly((n) => n + 1); setTab("menu"); }} hitSlop={space[2]} style={{ alignSelf: "flex-start", minHeight: TAP, justifyContent: "center" }}>
+                <Text variant="headline" color="primary-text">See safe dishes</Text>
               </Pressable>
             </View>
           ) : null}
@@ -232,46 +239,46 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           ) : null}
 
           {friendTakes.length ? (
-            <Text variant="caption" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "Someone").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} (people you follow) ${friendTakes.length === 1 ? "has" : "have"} been here.${friendTakes[0]?.text ? ` "${quote(friendTakes[0].text)}"` : ""}`}</Text>
+            <Text variant="footnote" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "Someone").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} (people you follow) ${friendTakes.length === 1 ? "has" : "have"} been here.${friendTakes[0]?.text ? ` "${quote(friendTakes[0].text)}"` : ""}`}</Text>
           ) : null}
 
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }} role="group" aria-label="Actions">
-            <Button size="sm" variant="secondary" icon="map-pin" onPress={() => void directions()}>Directions</Button>
-            <Button size="sm" variant="secondary" icon="heart" iconWeight={saved ? "fill" : "regular"} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
-            <Button size="sm" variant="secondary" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
+            <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
+            <Button size="sm" kind="tinted" icon="heart" onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
+            <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
           {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
 
-          <View style={{ marginTop: 14 }}>
-            <SegmentedControl label="Place sections" value={tab} onChange={(v) => setTab(v as Tab)}
+          <View style={{ marginTop: space[3] }}>
+            <Segmented label="Place sections" value={tab} onChange={setTab}
               options={[{ value: "overview", label: "Overview" }, { value: "menu", label: "Menu" }, { value: "reviews", label: "Takes" }, { value: "events", label: "Events" }]} />
           </View>
-          <View style={{ marginTop: 6 }}>
-            {tab === "overview" ? <Overview place={place} width={width - 40} /> : null}
+          <View style={{ marginTop: space[1] }}>
+            {tab === "overview" ? <Overview place={place} width={width - space.gutter * 2} /> : null}
             {tab === "menu" ? <MenuTab key={safeOnly} menu={menu} placeName={place.name} startSafeOnly={safeOnly > 0} mine={mine} /> : null}
-            {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} /> : null}
+            {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} where={place.name} /> : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </View>
 
-          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", minHeight: 44, justifyContent: "center" }} testID="report-problem">
-            <Text variant="label" color="primary">Report a problem</Text>
+          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
+            <Text variant="headline" color="primary-text">Report a problem</Text>
           </Pressable>
         </View>
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
+      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {notTrading ? (
           <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? `Not open yet${place.opensOn ? `: opens ${shortDate(place.opensOn)} (date may change)` : ""}. Save it to hear when it opens.` : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
         ) : open.length ? (
-          <View style={{ flex: 1 }}><Button variant="glow" full icon="pitch" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
+          <View style={{ flex: 1 }}><Button kind="tinted" full icon="paper-plane-tilt" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
-          <View style={{ flex: 1 }}><Button variant="secondary" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
+          <View style={{ flex: 1 }}><Button kind="tinted" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
         {notTrading ? null : (
-          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={() => setSheet("book")} testID="book">Book</Button></View>
+          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={book} testID="book">Book</Button></View>
         )}
       </View>
-      <BookSheet open={sheet === "book"} onClose={() => setSheet(null)} place={place} onPlan={planThis} />
+      <BookingSheetHost />
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "place", id: place.id }} name={place.name} />
     </View>
@@ -290,12 +297,12 @@ function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings |
   } else tiles.push({ source: "Plansy", value: null, sub: state === "missing" ? "Coming soon" : state === "failed" ? "Couldn't load" : "Loading" });
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
   return (
-    <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+    <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], marginTop: space[1], minHeight: TAP }}>
       {tiles.map((t) => (
-        <View key={t.source} style={{ flex: 1, padding: 12, borderRadius: 16, backgroundColor: c["surface-2"], gap: 2 }}>
-          <Text variant="caption" color="muted">{t.source}</Text>
+        <View key={t.source} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
+          <Text variant="footnote" color="text-muted">{t.source}</Text>
           <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
-          <Text variant="caption" color="muted">{t.sub}</Text>
+          <Text variant="footnote" color="text-muted">{t.sub}</Text>
         </View>
       ))}
     </Pressable>
@@ -313,11 +320,11 @@ function Overview({ place, width }: { place: Place; width: number }) {
   ].filter(Boolean) as string[];
   const item = fromContractPlace(place);
   return (
-    <View style={{ gap: 14 }} testID="overview-tab">
+    <View style={{ gap: space[4] }} testID="overview-tab">
       {place.description ? <Text variant="body">{brandWords(place.description)}</Text> : null}
-      {facts.length ? <View style={{ gap: 4 }}>{facts.map((f) => <Text key={f} variant="body" color="text-2">{`• ${f}`}</Text>)}</View> : null}
-      <View style={{ gap: 6 }}>
-        <Text variant="label" heading>Opening hours</Text>
+      {facts.length ? <View style={{ gap: space[1] }}>{facts.map((f) => <Text key={f} variant="body" color="text-2">{`• ${f}`}</Text>)}</View> : null}
+      <View style={{ gap: space[2] }}>
+        <Text variant="headline" heading>Opening hours</Text>
         {lines ? lines.map((l) => (
           <View key={l.day} style={{ flexDirection: "row", justifyContent: "space-between" }}>
             <Text variant="body" weight={l.today ? 700 : 400}>{l.day}</Text>
@@ -326,11 +333,11 @@ function Overview({ place, width }: { place: Place; width: number }) {
         )) : <Text variant="body" color="text-2">Not checked yet. Call ahead.</Text>}
       </View>
       {place.address ? <Text variant="body" color="text-2">{place.address}</Text> : null}
-      <Card flat>
-        <AreaMap pins={[{ item, lat: place.location.lat, lng: place.location.lng, label: place.name }]} selected={item.key} onSelect={() => undefined} width={width - 2} height={180} still />
-      </Card>
+      <Surface flat>
+        <AreaMap pins={[{ item, lat: place.location.lat, lng: place.location.lng, label: place.name }]} selected={item.key} onSelect={() => undefined} width={width} height={MAP_HEIGHT} still />
+      </Surface>
       {place.website || place.instagram ? (
-        <Text variant="caption" color="muted">{[place.website ? `Website: ${place.website}` : null, place.instagram ? `Instagram: ${place.instagram}` : null].filter(Boolean).join(" · ")}</Text>
+        <Text variant="footnote" color="text-muted">{[place.website ? `Website: ${place.website}` : null, place.instagram ? `Instagram: ${place.instagram}` : null].filter(Boolean).join(" · ")}</Text>
       ) : null}
     </View>
   );
@@ -344,5 +351,5 @@ function PlaceEvents({ placeId, lowData, onOpen }: { placeId: string; lowData: b
   if (!data.data) return <Loading label="Loading events" height={80} />;
   const items = data.data.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now));
   if (!items.length) return <Text variant="body" color="text-2">No events listed here in the next two months.</Text>;
-  return <View style={{ gap: 10 }} testID="events-tab">{items.map((e, i) => <ItemRow key={e.key} item={e} lowData={lowData} onPress={() => onOpen(e, i)} />)}</View>;
+  return <View style={{ gap: space[3] }} testID="events-tab">{items.map((e, i) => <ItemRow key={e.key} item={e} lowData={lowData} onPress={() => onOpen(e, i)} />)}</View>;
 }

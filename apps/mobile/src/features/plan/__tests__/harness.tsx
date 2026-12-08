@@ -1,5 +1,6 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { ThemeProvider } from "@tonightly/ui-native";
+import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { makeClient, sessionClient } from "@/src/shell/api";
@@ -30,9 +31,11 @@ export async function planHarness(o: { theme?: "light" | "dark"; bookings?: Loca
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <ThemeProvider theme={o.theme ?? "light"} fonts="system">
-        <ShellProvider deps={deps}>
-          <BookingPortProvider port={bookings}>{ui}</BookingPortProvider>
-        </ShellProvider>
+        <KitV2ThemeProvider theme={o.theme ?? "light"}>
+          <ShellProvider deps={deps}>
+            <BookingPortProvider port={bookings}>{ui}</BookingPortProvider>
+          </ShellProvider>
+        </KitV2ThemeProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

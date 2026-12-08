@@ -125,6 +125,8 @@ describe("the night", () => {
     const b = await signIn(env);
     const planId = await planWith(a, [b]);
     expect((await b.client.call("getNight", { params: { planId } })).here).toEqual([]);
+    // "Did you go?" waits for the night to start, unless the Plan has already happened.
+    await expectApiError(b.client.call("nightWent", { params: { planId }, body: { went: true } }), 409);
     const here = await b.client.call("nightHere", { params: { planId } });
     expect(here.here.map((h) => h.userId)).toEqual([b.userId]);
     expect(here.me.hereAt).not.toBeNull();
@@ -136,8 +138,6 @@ describe("the night", () => {
     expect(seen.here.map((h) => h.userId)).toEqual([b.userId]);
     expect(seen.me).toEqual({ hereAt: null, homeSafeAt: null, went: null });
 
-    // "Did you go?" waits for the night to start.
-    await expectApiError(b.client.call("nightWent", { params: { planId }, body: { went: true } }), 409);
     await env.admin.sql`update public.plans set proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 hour'),
                           agreed_window = tstzrange(now() - interval '3 hours', now() - interval '1 hour') where id = ${planId}`;
     expect((await b.client.call("nightWent", { params: { planId }, body: { went: true } })).went).toEqual({ yes: 1, no: 0 });

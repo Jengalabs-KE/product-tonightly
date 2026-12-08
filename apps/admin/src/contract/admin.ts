@@ -119,7 +119,7 @@ export const adminActions = {
     roles: ["curator", "ops", "founder"],
     input: z.object({
       requestId: uuid,
-      targets: z.array(z.union([z.string().url().max(500), z.object({ table: z.enum(["places", "events"]), id: uuid })])).max(50),
+      targets: z.array(z.union([z.string().url().max(500), z.object({ table: z.enum(["places", "events", "activities"]), id: uuid })])).max(50),
     }),
     sql: { fn: "admin_takedown_targets", args: ["requestId", "targets:jsonb"] },
   },

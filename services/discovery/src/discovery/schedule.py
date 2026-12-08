@@ -39,6 +39,7 @@ from .budget import (
     load_company_budget,
     local_reader_budget,
     month_spend,
+    night_count_start,
     record_spend,
 )
 from .config import CityConfig, SourceConfig
@@ -356,7 +357,11 @@ class Scheduler:
         if self.extractor.local:
             night = self.cfg.night_of(now)
             window = self.cfg.window_bounds(night, now) if night is not None else None
-            self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock)
+            # One nightly cap for the tick and the night batch worker (which counts from 22:00): count from the
+            # start of the night this window belongs to, so the pages of either one count for both.
+            since = night_count_start(window[0]) if window is not None else None
+            self.extractor.local_budget = local_reader_budget(self.db, self.extractor.provider, window, self.clock,
+                                                              since=since)
         res = self.extractor.flush(now, self.city.tz)
         if self.extractor.local:
             alert = local_reader_alert(self.city.id, self.alerts, res, now)

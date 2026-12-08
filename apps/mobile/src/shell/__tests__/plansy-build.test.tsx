@@ -25,11 +25,13 @@ interface AppJson {
 interface EasProfile {
   extends?: string;
   distribution?: string;
+  environment?: string;
   env?: Record<string, string>;
   android?: { buildType?: string };
 }
 interface EasJson {
   build: Record<string, EasProfile>;
+  submit?: Record<string, { android?: Record<string, unknown>; ios?: Record<string, unknown> }>;
 }
 const ID = "3f2b8c1e-5d4a-4e6b-9c7d-1a2b3c4d5e6f";
 
@@ -201,6 +203,89 @@ describe("the Android test build", () => {
     expect(appJson.expo.android.package).toBe("com.jengalabs.plansy");
     expect(appJson.expo.ios.bundleIdentifier).toBe("com.jengalabs.plansy");
     expect(Number.isInteger(appJson.expo.android.versionCode)).toBe(true);
+  });
+});
+
+describe("the store build (EAS production profile and submit)", () => {
+  const APP_ID = "com.jengalabs.plansy";
+  const production = easJson.build.production;
+  const submit = easJson.submit?.production;
+  const rawApp = readFileSync(join(ROOT, "app.json"), "utf8");
+  const rawEas = readFileSync(join(ROOT, "eas.json"), "utf8");
+  const appFlat = appJson as unknown as { expo: Record<string, unknown> & { ios: Record<string, unknown>; android: Record<string, unknown> } };
+
+  it("the app ID is com.jengalabs.plansy on both platforms, and the production profile builds that app for the stores", () => {
+    expect(appJson.expo.ios.bundleIdentifier).toBe(APP_ID);
+    expect(appJson.expo.android.package).toBe(APP_ID);
+    expect(production).toBeDefined();
+    expect(production?.distribution).toBe("store");
+    expect(production?.environment).toBe("production");
+    expect(production?.android?.buildType).toBe("app-bundle"); // Google Play takes an AAB, not an APK
+    expect(production?.extends).toBeUndefined(); // it does not inherit the internal preview settings
+  });
+
+  it("has a submit profile for production that sends an Android draft to the internal test track", () => {
+    expect(submit?.android).toEqual({ track: "internal", releaseStatus: "draft" });
+    expect(submit?.ios).toEqual({});
+  });
+
+  it("both stores get a build number that can be raised by hand", () => {
+    expect(appFlat.expo.ios.buildNumber).toMatch(/^[1-9]\d*$/);
+    expect(Number.isInteger(appFlat.expo.android.versionCode) && (appFlat.expo.android.versionCode as number) >= 1).toBe(true);
+    expect(easJson.build.production).not.toHaveProperty("autoIncrement"); // appVersionSource is local: bump app.json
+  });
+
+  it("commits no secret, key path, account id or address: the founder supplies them at build time", () => {
+    expect(production?.env ?? {}).toEqual({});
+    expect(JSON.stringify(submit)).not.toMatch(/ascAppId|appleId|appleTeamId|serviceAccount|ascApiKey|keyPath|issuerId|keyId|credentialsSource/i);
+    expect(rawEas).not.toMatch(/https?:\/\/|@|\.json"|\.p8|\.p12|\.jks|\.pem|secret|token|password/i);
+    expect(appFlat.expo).not.toHaveProperty("owner");
+    expect(appFlat.expo).not.toHaveProperty("extra"); // `eas init` writes the project id here; it stays out of git
+    expect(rawApp).not.toMatch(/projectId|https?:\/\/|\.p8|\.jks|secret|token|password/i);
+  });
+
+  it("every permission the app asks for has a plain purpose text, and nothing is asked that the app does not use", () => {
+    const root = join(__dirname, "../../..");
+    const out = JSON.parse(execFileSync(join(root, "node_modules/.bin/expo"), ["config", "--type", "introspect", "--json"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { android: { permissions?: string[] }; ios: { infoPlist: Record<string, unknown> } };
+    const plist = out.ios.infoPlist;
+    // What iPhone shows when it asks. Each is the text of the permission the app really uses.
+    const texts: Record<string, string> = {
+      NSContactsUsageDescription: "contacts",
+      NSLocationWhenInUseUsageDescription: "location",
+      NSMicrophoneUsageDescription: "microphone",
+      NSPhotoLibraryUsageDescription: "photos",
+    };
+    const askedKeys = Object.keys(plist).filter((k) => /^NS.*UsageDescription/.test(k) || k === "NSLocationTemporaryUsageDescriptionDictionary");
+    expect(askedKeys.sort()).toEqual(Object.keys(texts).sort()); // no motion, camera, always-on location, full-accuracy text
+    for (const key of askedKeys) {
+      const text = String(plist[key]);
+      expect(text.length, key).toBeGreaterThan(60);
+      expect(text, key).not.toMatch(/\$\(PRODUCT_NAME\)/); // a library's stock sentence, not Plansy's own
+      expect(text, key).toMatch(/Plansy|Hold to talk/);
+    }
+    // Android: every permission that pops a question maps to one of those texts; the rest are silent ones.
+    const asksAndroid: Record<string, string> = {
+      "android.permission.READ_CONTACTS": "NSContactsUsageDescription",
+      "android.permission.ACCESS_COARSE_LOCATION": "NSLocationWhenInUseUsageDescription",
+      "android.permission.ACCESS_FINE_LOCATION": "NSLocationWhenInUseUsageDescription",
+      "android.permission.RECORD_AUDIO": "NSMicrophoneUsageDescription",
+      "android.permission.READ_EXTERNAL_STORAGE": "NSPhotoLibraryUsageDescription",
+      "android.permission.WRITE_EXTERNAL_STORAGE": "NSPhotoLibraryUsageDescription",
+    };
+    const silent = ["android.permission.INTERNET", "android.permission.MODIFY_AUDIO_SETTINGS"];
+    for (const p of out.android.permissions ?? []) {
+      expect(Object.keys(asksAndroid).concat(silent), `unexpected permission ${p}: add a purpose text or block it`).toContain(p);
+    }
+    for (const key of new Set(Object.values(asksAndroid))) expect(Object.keys(texts)).toContain(key);
+  });
+
+  it("iPhone blocks plain-HTTP calls in the store build (only the local network is let through for testers)", () => {
+    expect(appJson.expo).toMatchObject({ ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true } } } });
+  });
+
+  it("the location plugin switches off motion tracking and full-accuracy prompts the app never uses", () => {
+    const entry = appJson.expo.plugins.find((x) => Array.isArray(x) && x[0] === "expo-location");
+    expect(Array.isArray(entry) ? entry[1] : undefined).toMatchObject({ motionUsagePermission: false, locationFullAccuracyPermission: false, isAndroidMotionActivityEnabled: false });
   });
 });
 

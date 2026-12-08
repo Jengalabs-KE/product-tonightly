@@ -92,6 +92,40 @@ out=$(grep -n 'docker compose' "$HERE/healthcheck.sh" | grep -v '^[0-9]*: *#' ||
 bad=$(grep -n 'docker compose' "$ROOT"/docs/runbooks/*.md | grep -v 'rotate-a-key.md' || true)
 [ -z "$bad" ] && pass "runbooks: no hand-run docker compose outside rotate-a-key.md (which loads .env.staging first)" || fail "runbooks: docker compose line without the settings loaded" "$bad"
 
+# --- the drill line reads the latest PASS or FAIL line; a NOTRUN never hides a failed restore
+hc_line() { # hc_line <check name> <backups folder>: run the real checks (nothing reachable) and print one check's line
+  PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false STAGING_BACKUPS="$2" bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +$1 " || true
+}
+mk_log() { # mk_log <folder> <days ago>:STATE ...  (oldest first)
+  mkdir -p "$1"; : >"$1/drill-log.tsv"; local e
+  for e in "${@:2}"; do printf '%s\t%s\t1s\tfresh\t0B\tnote\n' "$(date -u -d "${e%%:*} days ago" +%Y-%m-%dT%H:%M:%SZ)" "${e#*:}" >>"$1/drill-log.tsv"; done
+}
+mk_log "$T/dl1" 3:PASS 2:FAIL 1:NOTRUN;           out=$(hc_line drill "$T/dl1")
+has "$out" "FAIL  drill" && pass "healthcheck: a FAIL then a NOTRUN shows FAIL on the drill line" || fail "healthcheck: FAIL then NOTRUN" "$out"
+has "$out" "grep FAIL" && has "$out" "tail -1" && ! has "$out" "read the last line" && pass "healthcheck: the red drill line points at the FAIL line, not the last line" || fail "healthcheck: drill FAIL line text" "$out"
+mk_log "$T/dl2" 3:PASS 1:NOTRUN;                  out=$(hc_line drill "$T/dl2")
+has "$out" "WARN  drill" && has "$out" "could not start" && pass "healthcheck: a recent PASS then a NOTRUN shows WARN on the drill line" || fail "healthcheck: PASS then NOTRUN" "$out"
+mk_log "$T/dl3" 3:NOTRUN 1:PASS;                  out=$(hc_line drill "$T/dl3")
+has "$out" "OK    drill" && pass "healthcheck: a NOTRUN, then a later PASS shows OK on the drill line" || fail "healthcheck: NOTRUN then PASS" "$out"
+mk_log "$T/dl4" 3:NOTRUN 2:NOTRUN;                out=$(hc_line drill "$T/dl4")
+has "$out" "WARN  drill" && has "$out" "could not start" && pass "healthcheck: only NOTRUN lines on record shows WARN" || fail "healthcheck: only NOTRUN" "$out"
+mk_log "$T/dl5" 5:PASS 4:FAIL 3:PASS 2:NOTRUN 1:FAIL; out=$(hc_line drill "$T/dl5")
+has "$out" "FAIL  drill" && pass "healthcheck: a PASS, a NOTRUN, then a FAIL shows FAIL" || fail "healthcheck: FAIL after NOTRUN" "$out"
+mk_log "$T/dl6" 40:PASS 1:NOTRUN 0:NOTRUN;        out=$(hc_line drill "$T/dl6")
+has "$out" "WARN  drill" && pass "healthcheck: an old PASS and a newer NOTRUN shows WARN" || fail "healthcheck: old PASS" "$out"
+mk_log "$T/dl7" 40:PASS;                          out=$(hc_line drill "$T/dl7")
+has "$out" "WARN  drill" && has "$out" "40 days ago" && pass "healthcheck: the age rule for the last PASS stays (40 days = WARN)" || fail "healthcheck: age rule" "$out"
+# --- the backup line: pg_restore that cannot run is SKIP, not "cut off"
+mkdir -p "$T/bk1"; echo "not a real dump" >"$T/bk1/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk1/tonightly_staging-20300101T000000Z.dump"
+out=$(hc_line backup "$T/bk1")
+has "$out" "SKIP  backup" && ! has "$out" "FAIL" && pass "healthcheck: with pg_restore not runnable (PG_PREFIX=false) the backup line is SKIP, not FAIL" || fail "healthcheck: backup with PG_PREFIX=false" "$out"
+
+# a pg_restore that runs and reports damage other than "input file" (cut off) is FAIL, not "unchecked"
+mkdir -p "$T/bk2"; echo "damaged" >"$T/bk2/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk2/tonightly_staging-20300101T000000Z.dump"
+printf '#!/usr/bin/env bash\necho "pg_restore: error: could not uncompress data: incorrect data check" >&2\nexit 1\n' >"$T/fake-pg.sh"
+out=$(PATH="$T/shim:$PATH" CURL_RC=1 STAGING_BACKUPS="$T/bk2" PG_PREFIX="bash $T/fake-pg.sh" bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +backup " || true)
+has "$out" "FAIL  backup" && pass "healthcheck: a damaged dump (not only a cut-off one) is FAIL" || fail "healthcheck: damaged dump" "$out"
+
 # --- one schema list for backup, drill and deploy.sh
 . "$HERE/schemas.sh"
 grep -q 'SCHEMA_ARGS' "$HERE/nightly-backup.sh" && grep -q 'SCHEMA_ARGS' "$HERE/backup-drill.sh" && pass "nightly backup and drill both dump with the shared schema list (schemas.sh)" || fail "nightly backup or drill does not use SCHEMA_ARGS"
@@ -135,12 +169,15 @@ SQL
     [ "$(ls "$BK"/*.dump | wc -l)" = 1 ] && pass "nightly backup: nothing written to the folder deploy.sh reads" || fail "nightly backup wrote into the deploy.sh folder"
     rm -f "${BK:?}/tonightly_staging-20200101T000000Z.dump"
 
-    # drill with a writer that inserts all the time (the worker does this every minute)
-    ( while :; do $P -d tonightly_staging -c "insert into public.jobs(k) values ('w')" 2>/dev/null; sleep 0.02; done ) & WRITER=$!
-    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
-    kill $WRITER 2>/dev/null; wait $WRITER 2>/dev/null; WRITER=""
+    # drill with a write that is CERTAIN to happen between the snapshot and the dump (the worker writes every minute): a pg_dump wrapper
+    # inserts one row into staging just before it runs the real pg_dump of staging (whatever flags the drill gives it). Without --snapshot the dump would hold that row
+    # and the counts taken inside the snapshot would not, so the drill would FAIL every time.
+    mkdir -p "$T/shim3"; printf '#!/bin/sh\ncase "$*" in *"-d tonightly_staging"*) psql -X -q -U postgres -d tonightly_staging -c "insert into public.jobs(k) values (current_user)" ;; esac\nexec "%s/pg_dump" "$@"\n' "$PGBIN" >"$T/shim3/pg_dump"; chmod +x "$T/shim3/pg_dump"
+    wrote_before=$($P -d tonightly_staging -tA -c "select count(*) from public.jobs where k = 'postgres'")
+    out=$(PATH="$T/shim3:$PATH" bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    wrote_after=$($P -d tonightly_staging -tA -c "select count(*) from public.jobs where k = 'postgres'")
     last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
-    [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill with no account PASSES while a writer inserts into staging (same snapshot)" || fail "drill: fresh drill with a concurrent writer (exit $rc, log $last)" "$out"
+    [ "$wrote_after" = $((wrote_before + 1)) ] && [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES although a row is written to staging after the snapshot (the write is certain, same snapshot)" || fail "drill: fresh drill with a certain concurrent write (exit $rc, log $last, wrote $wrote_before -> $wrote_after)" "$out"
     has "$out" "tables: 5 in staging, 5 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (5 tables)" || fail "drill: schema coverage" "$out"
     [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
 
@@ -163,18 +200,35 @@ SQL
     [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest: a good nightly backup with one account PASSES" || fail "drill --from-latest good backup with one account (exit $rc)" "$(grep -E 'error|STOP|Drill' <<<"$out")"
     n=$(stat -c %s "$good"); cp "$good" "$T/good.dump"; rm -f "${BK:?}"/nightly/*.dump
     head -c $((n * 85 / 100)) "$T/good.dump" >"$BK/tonightly_staging-20300101T000000Z.dump"
+    touch -d '1 hour ago' "$BK/tonightly_staging-20300101T000000Z.dump"   # older than BACKUP_FRESH_MINUTES: not "still being written"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && pass "drill --from-latest: a backup cut to 85% FAILS" || fail "drill --from-latest cut-off backup passed (exit $rc)" "$out"
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "pg_restore failed" && pass "drill --from-latest: a backup cut to 85% FAILS (on the pg_restore error alone)" || fail "drill --from-latest cut-off backup passed (exit $rc)" "$out"
     out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
-    has "$out" "FAIL  backup" && pass "healthcheck: the same cut-off backup shows FAIL on the backup line" || fail "healthcheck: cut-off backup not flagged" "$(grep ' backup' <<<"$out")"
+    has "$out" "FAIL  backup" && pass "healthcheck: the same cut-off backup (older than 10 min) shows FAIL on the backup line" || fail "healthcheck: cut-off backup not flagged" "$(grep ' backup' <<<"$out")"
+    # a cut-off dump written a moment ago may still be being written: SKIP, and not remembered as verified
+    touch "$BK/tonightly_staging-20300101T000000Z.dump"
+    out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
+    has "$out" "SKIP  backup" && ! has "$out" "FAIL  backup" && pass "healthcheck: a just-written partial dump is not FAIL (SKIP)" || fail "healthcheck: just-written partial dump" "$(grep ' backup' <<<"$out")"
+    # a good old dump with pg_restore not runnable: SKIP, not FAIL
+    cp "$T/good.dump" "$BK/tonightly_staging-20300103T000000Z.dump"; touch -d '3 hours ago' "$BK/tonightly_staging-20300103T000000Z.dump"
+    out=$(PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false bash "$HERE/healthcheck.sh" 2>&1 || true)
+    has "$out" "SKIP  backup" && pass "healthcheck: a good old dump with PG_PREFIX=false is SKIP, not FAIL" || fail "healthcheck: good dump, pg_restore not runnable" "$(grep ' backup' <<<"$out")"
     rm -f "${BK:?}"/*.dump
 
     # a table with rows in staging that is missing in the restore
     cp "$T/good.dump" "$BK/tonightly_staging-20300102T000000Z.dump"
     $P -d tonightly_staging -c "create table public.added_after(id int); insert into public.added_after values (1)"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 1 ] && has "$out" "public.added_after" && pass "drill --from-latest: a table with rows in staging that is missing in the restore FAILS" || fail "drill --from-latest missing table (exit $rc)" "$out"
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && has "$out" "LOST" && has "$out" "public.added_after" && pass "drill --from-latest: a table with rows in staging that is missing in the restore PASSES and names the table" || fail "drill --from-latest missing table (exit $rc)" "$out"
     $P -d tonightly_staging -c "drop table public.added_after"
+    rm -f "${BK:?}"/*.dump
+
+    # the runbook's "restore a chosen nightly dump" line (restore.md, Case 3's pg_restore line on a nightly file), tried on a throwaway database
+    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; nd=$(ls -1t "$BK"/nightly/*.dump | head -1)
+    $P -d tonightly_staging -c "delete from public.places"
+    pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging <"$nd" >"$T/nr.out" 2>&1; nrc=$?
+    [ "$($P -d tonightly_staging -tA -c "select count(*) from public.places")" = 50 ] && [ "$($P -d tonightly_staging -tA -c "select count(*) from public.users")" = 1 ] && pass "runbook: pg_restore --clean --if-exists of a nightly dump brings the deleted rows back (exit $nrc)" || fail "runbook: restoring a nightly dump over staging did not work (exit $nrc)" "$(head -5 "$T/nr.out")"
+    rm -f "${BK:?}"/nightly/*.dump
 
     # a pg_restore error that is not on the allow-list (a column type from a schema that is neither dumped nor prepared)
     $P -d tonightly_staging -c "create schema other_owner; create type other_owner.mood as enum ('a'); create table public.uses_other(m other_owner.mood)"
@@ -187,11 +241,16 @@ SQL
     [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "refs_other_id_fkey" && pass "drill: a foreign key into a table missing from the scratch database FAILS" || fail "drill: foreign key into a missing table passed (exit $rc)" "$out"
     $P -d tonightly_staging -c "set client_min_messages = warning" -c "drop table public.refs_other" -c "drop schema other_owner cascade"
 
-    # a drill that could not start is NOTRUN, not FAIL
+    # staging stops answering at the foreign-key read (after the first steps worked): no restore was tried, so NOTRUN, not FAIL
+    mkdir -p "$T/shim4"; printf '#!/bin/sh\ncase "$*" in *pg_constraint*) echo "server closed the connection" >&2; exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v psql)" >"$T/shim4/psql"; chmod +x "$T/shim4/psql"
+    out=$(PATH="$T/shim4:$PATH" bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = NOTRUN ] && has "$out" "no restore was tried" && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: the foreign-key read failing is logged NOTRUN (and the scratch database is dropped)" || fail "drill: foreign-key read failure (exit $rc)" "$out"
+    # a drill that could not start is NOTRUN, not FAIL (a fresh PASS first, so the log ends PASS then NOTRUN)
+    bash "$HERE/backup-drill.sh" --apply >/dev/null 2>&1
     out=$(STAGING_DB=no_such_db bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
     [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = NOTRUN ] && pass "drill: staging database not reachable is logged NOTRUN (a warning, not a red week)" || fail "drill: NOTRUN (exit $rc)" "$out"
     out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
-    has "$out" "WARN  drill" && pass "healthcheck: the drill line is WARN after a NOTRUN" || fail "healthcheck: drill after NOTRUN" "$(grep ' drill' <<<"$out")"
+    has "$out" "WARN  drill" && pass "healthcheck: the drill line is WARN after a NOTRUN (the earlier line was a PASS)" || fail "healthcheck: drill after NOTRUN" "$(grep ' drill' <<<"$out")"
   else
     SKIPPED=1; echo "  SKIP  could not start a throwaway Postgres here: part 2 not run"
   fi

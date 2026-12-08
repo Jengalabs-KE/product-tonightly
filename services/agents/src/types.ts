@@ -106,6 +106,47 @@ export interface TonightEvent {
   sources: SourceLink[];
 }
 
+/** The ten kinds of things to do (Explore spec). */
+export const THING_KINDS = [
+  'outdoors',
+  'wildlife',
+  'sights_and_culture',
+  'active_and_sport',
+  'games_and_fun',
+  'classes_and_making',
+  'wellness',
+  'family_and_kids',
+  'shows_and_screens',
+  'views_and_sundowners',
+] as const;
+export type ThingKind = (typeof THING_KINDS)[number];
+
+/**
+ * A thing to do: offered on most days (a forest walk, a museum, go-karting). A fixed date and start
+ * time makes it an event; somewhere only to eat or drink is a place.
+ */
+export interface ThingToDo {
+  id: string;
+  name: string;
+  city: string;
+  area: string;
+  kind: ThingKind;
+  tags: string[];
+  setting: 'indoor' | 'outdoor';
+  /** Good with children. */
+  kids: boolean;
+  ageMin?: number;
+  /** Per person; 0 = free; undefined = price not listed. */
+  pricePerHeadKes?: number;
+  /** "About 2 hours" on the card. */
+  durationMinutes?: number;
+  hours: OpeningHours[];
+  bookable: boolean;
+  trust: TrustLabel;
+  checkedAt: string; // ISO
+  sources: SourceLink[];
+}
+
 export type Channel = 'app' | 'web' | 'whatsapp';
 
 /** The minimum the agents know about a user. No names or phone numbers. */

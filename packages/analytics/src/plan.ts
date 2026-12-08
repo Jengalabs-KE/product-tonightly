@@ -29,7 +29,7 @@ export interface EventSpec {
 const CONSENT_TYPES = ["location", "contacts", "microphone", "notifications", "sensitive_profile", "personalisation",
   "marketing", "whatsapp_reminders"] as const;
 const FEEDS = ["events_tonight", "new_this_week", "opening_soon", "this_weekend", "business_this_month", "right_now",
-  "for_you", "seen", "collection", "search"] as const;
+  "for_you", "seen", "collection", "search", "explore", "trending"] as const;
 const TARGETS = ["place", "event", "deal", "list", "take", "plan"] as const;
 const FROM = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"] as const;
 const ROUTES = ["whatsapp", "self_whatsapp", "call_self", "walk_in", "tickets", "human", "partner"] as const;
@@ -39,8 +39,15 @@ const REACTIONS = ["yummy", "helpful", "found_it", "want_to_go", "happy_you_went
 const LEVELS = ["v0", "v1", "v2", "v3"] as const;
 const LABELS = ["verified", "found", "unconfirmed"] as const;
 const PAYMENT_PURPOSES = ["deposit", "bill_share", "chip_in", "venue_subscription"] as const;
-const ALERT_TYPES = ["new_event_favourite", "new_opening_nearby", "opening_soon", "price_drop", "tickets_on_sale",
-  "thursday_plan", "crew_birthday", "group_memory", "year_in_review", "review_nudge", "win_back"] as const;
+/**
+ * The tracked name of every alert. The first eleven are the original words; the last five (docs/product/22
+ * part 5, row pbp96) are the new alert types, which use the same name in the catalogue and here. The map from
+ * the notify catalogue's names to these is `ALERT_NAME_MAP` in alerts.ts.
+ */
+export const ALERT_TYPES = ["new_event_favourite", "new_opening_nearby", "opening_soon", "price_drop", "tickets_on_sale",
+  "thursday_plan", "crew_birthday", "group_memory", "year_in_review", "review_nudge", "win_back",
+  "deal_alert", "watch_match", "taste_match", "saved_trending", "take_counted"] as const;
+export type AlertType = (typeof ALERT_TYPES)[number];
 const ITEM_KINDS = ["place", "event", "venue_change", "deal"] as const;
 const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;
 const SHARE_WHAT = ["plan", "place", "event", "take", "list", "party"] as const;
@@ -58,6 +65,31 @@ const PLAN_MODES = ["simple", "open"] as const;
 const PLAN_SHAPES = ["pick_place", "pick_time", "pick_both", "rsvp"] as const;
 /** A guest joined without an account: `light` (a tap) or `named` (gave a name). */
 const GUEST_KINDS = ["light", "named"] as const;
+
+// Explore, trending, good-for, mute, watch and experiments (docs/product/22 part 5, row pbp96) ------------
+/** What an Explore, Why or Not-for-me tap is about. A thing to do (`activity`) has no ID field on an event. */
+const EXPLORE_TARGETS = ["place", "event", "activity"] as const;
+/** The time switch on Explore (docs/product/20 part 2). `day` is a picked day. */
+const EXPLORE_WINDOWS = ["now", "today", "tonight", "weekend", "day"] as const;
+/** The three Trending lists (docs/product/21 part 1). Trending has no "today" and no picked day. */
+const TRENDING_WINDOWS = ["now", "tonight", "weekend"] as const;
+/** Which sheet "why" opened (docs/product/20 part 3 and docs/product/21 part 4). */
+const WHY_SHEETS = ["why_this", "why_trending", "why_good_for"] as const;
+/** The ten good-for tags (docs/product/21 part 5, `good_for_tags.key`) and the four levels that may show. */
+const GOOD_FOR_TAGS = ["date_night", "big_groups", "birthdays", "work_drinks", "families", "cheap_eats", "live_music",
+  "late_night", "quiet_talk", "outdoor"] as const;
+const GOOD_FOR_LEVELS = ["strong", "fact", "checked", "likely"] as const;
+/** How a person turned an alert type off (docs/product/22 part 5) and back on. */
+const MUTE_HOWS = ["alert_action", "activity_row", "settings", "all_ideas", "whatsapp_stop", "auto_pause"] as const;
+const UNMUTE_HOWS = ["undo", "settings", "turn_back_on"] as const;
+const WATCH_KINDS = ["place", "event", "activity"] as const;
+/** Why a watch ended: it matched and told the person, it ran out, or the person removed it. */
+const WATCH_END_WHYS = ["matched", "expired", "removed"] as const;
+/** The six experiments of docs/product/22 part 7 and their arms. The first arm is the default. */
+const EXPERIMENTS = ["x1", "x2", "x3", "x4", "x5", "x6"] as const;
+const EXPERIMENT_ARMS = ["a", "b", "c"] as const;
+/** How a plan was shared (docs/product/22 part 5). */
+const SHARE_VIAS = ["invite", "whatsapp", "link", "crew"] as const;
 
 /** The occasions on the New plan screen (docs/product/04, step 3), as slugs. */
 export const OCCASIONS = ["breakfast", "brunch", "lunch", "dinner", "munchies", "drinks", "coffee", "night_out", "event",
@@ -134,7 +166,10 @@ export const TRACKING_PLAN = {
 
   // Group
   plan_created: { area: "group", from: "server",
-    props: { kind: ["plan", "party"], occasion: OCCASIONS, from: ["crew", "blank", "place", "event", "tilly", "thursday"] } },
+    props: { kind: ["plan", "party"], occasion: OCCASIONS,
+      from: ["crew", "blank", "place", "event", "tilly", "thursday", "explore", "ask", "alert", "seen", "watch"],
+      // The Ask a plan was made from, so Ask to plan can be counted (docs/product/22, M7 and M8).
+      run_id: "uuid" } },
   invite_sent: { area: "group", from: "client", props: { channel: INVITE_CHANNELS, count: "int" } },
   invite_opened: { area: "group", from: "client", props: { channel: INVITE_CHANNELS } },
   web_guest_joined: { area: "group", from: "server", props: {} },
@@ -153,8 +188,11 @@ export const TRACKING_PLAN = {
   // Group loop pilot marks B1 to B8 (plan/12 section 10.2). Every one carries the plan in the event's `plan_id`
   // field, so a count per plan needs no property for it. The sender must keep a whole number under 1,000,000
   // (the limit for an int): `create_to_share_ms` is milliseconds, so cap it at 999999 (about 16 minutes).
+  // `via` and `minutes_from_create` are added by pbp96 for the share rate (docs/product/22, M6 and M7). The
+  // sender keeps `minutes_from_create` under 1,000,000, like the other whole numbers.
   plan_shared: { area: "group", from: "server",
-    props: { mode: PLAN_MODES, shape: PLAN_SHAPES, create_to_share_ms: "int", create_to_share_taps: "int" },
+    props: { mode: PLAN_MODES, shape: PLAN_SHAPES, create_to_share_ms: "int", create_to_share_taps: "int",
+      via: SHARE_VIAS, minutes_from_create: "int" },
     required: ["mode", "shape"] },
   // The first reply from someone who is not the organiser. The time from `plan_shared` to this is mark B2.
   first_friend_reply: { area: "group", from: "server", props: {} },
@@ -198,12 +236,40 @@ export const TRACKING_PLAN = {
     props: { reason: ["spam", "fake", "offensive", "personal_info", "wrong_place", "safety", "other"] } },
 
   // Retention
-  alert_sent: { area: "retention", from: "server", props: { type: ALERT_TYPES, channel: ["push", "whatsapp"] },
+  alert_sent: { area: "retention", from: "server", props: { type: ALERT_TYPES, channel: ["push", "whatsapp", "in_app"] },
     required: ["type"] },
   alert_opened: { area: "retention", from: "client", props: { type: ALERT_TYPES }, required: ["type"] },
   thursday_plan_shown: { area: "retention", from: "server", props: {} },
   thursday_plan_accepted: { area: "retention", from: "client", props: {} },
   memory_viewed: { area: "retention", from: "client", props: {} },
+  // One tap to turn an alert type off, and back on (docs/product/22 part 5). For "Turn off all ideas" the sender
+  // writes one event per idea type that was on, so mute rate per type can be counted; `type` is left out only
+  // when no single type applies. `auto_pause` is the system's own pause and is read apart from people's choices.
+  alert_muted: { area: "retention", from: "server", props: { type: ALERT_TYPES, how: MUTE_HOWS }, required: ["how"] },
+  alert_unmuted: { area: "retention", from: "server", props: { type: ALERT_TYPES, how: UNMUTE_HOWS }, required: ["how"] },
+  // A "tell me when" watch (docs/product/22 part 5, row pbp93). Only its kind: never the words it was made from.
+  watch_made: { area: "retention", from: "server", props: { kind: WATCH_KINDS }, required: ["kind"] },
+  watch_ended: { area: "retention", from: "server", props: { kind: WATCH_KINDS, why: WATCH_END_WHYS },
+    required: ["kind", "why"] },
+  // Once a day per person and experiment, when the arm is actually seen (docs/product/22 part 7).
+  experiment_shown: { area: "retention", from: "server", props: { experiment: EXPERIMENTS, arm: EXPERIMENT_ARMS },
+    required: ["experiment", "arm"] },
+
+  // Explore, trending and good-for (docs/product/20, 21 and 22 part 5, row pbp96). The item is the event's own
+  // `place_id` or `event_id`; a thing to do has no ID field yet, so it is named by `target` alone. No words typed
+  // by the person and no position finer than the area go in any of these.
+  explore_viewed: { area: "explore", from: "client",
+    props: { window: EXPLORE_WINDOWS, tab: ["all", "trending"], personal: "bool" }, required: ["window"] },
+  why_opened: { area: "explore", from: "client", props: { target: EXPLORE_TARGETS, sheet: WHY_SHEETS },
+    required: ["target", "sheet"] },
+  not_for_me: { area: "explore", from: "client", props: { target: EXPLORE_TARGETS }, required: ["target"] },
+  trending_tapped: { area: "explore", from: "client",
+    props: { window: TRENDING_WINDOWS, position: "int", target: EXPLORE_TARGETS }, required: ["window"] },
+  good_for_tapped: { area: "explore", from: "client", props: { tag: GOOD_FOR_TAGS, level: GOOD_FOR_LEVELS },
+    required: ["tag"] },
+  // A booking hand-off written on the server (docs/product/21 part 8). The reasons are counted, never carried.
+  handoff_made: { area: "explore", from: "server", props: { party_size: "int", reasons: "int" },
+    required: ["party_size"] },
 
   // Venue side
   listing_claimed: { area: "venue", from: "server", props: { method: ["code", "site_link", "documents"] } },

@@ -3,6 +3,8 @@
 export { tokens } from "./tokens";
 export { ThemeProvider, useTheme, makeTheme, themeColors, typeStyle, elevation, type Theme, type ThemeName, type Colors, type TypeStyle } from "./theme";
 export { HapticsProvider, useHaptics, type HapticKind, type HapticsEngine } from "./haptics";
+export { MOTION, timing, useAppear, useDelayed, usePress, useRoll, type AnimatedStyle } from "./motion";
+export { pickTag, pickTags, TAG_ORDER, type PickedTag, type TagFact } from "./tags";
 export { Avatar, AvatarStack, Button, GlassButton, Icon, ICONS, Photo, Scrim, Skeleton, Tag, Text, type ButtonProps, type IconName, type PhotoProps, type TagKind, type TextProps } from "./base";
 export {
   EmptyState, GroupedList, LargeTitleHeader, LARGE_TITLE_COLLAPSE_AT, LoadingState, SearchField, SectionHeader, Sheet, Shelf, TabBar, TABS, useCollapsingTitle,

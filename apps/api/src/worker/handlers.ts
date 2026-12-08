@@ -3,6 +3,7 @@ import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
+import { lapseAsks } from "../modules/plans/repick";
 import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
@@ -45,6 +46,9 @@ export const jobHandlers: Record<string, JobHandler> = {
 
   /** K22: 48 hours after the table, a plan nobody closed expires (T17). */
   "plan.expire": (deps, job) => deps.db.service(null, (tx) => expirePlan(tx, str(job.payload.planId))),
+
+  /** K17: a re-pick ask nobody answered lapses (30 minutes, or K16 if sooner); the decision stays. */
+  "plan.repick_ask_lapse": (deps, job) => deps.db.service(null, (tx) => lapseAsks(tx, str(job.payload.planId))),
 
   /** 50% and 85% of the way to the deadline. */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
@@ -140,4 +144,6 @@ export const TIMER_JOBS: Record<string, string> = {
   walkin_offer: "plan.walkin_offer",
   plan_expire: "plan.expire",
   weekly_prompt: "crew.weekly_prompt",
+  // One per re-pick ask, on the plan (not in LOOP_TIMER_KINDS: a reschedule of the loop must keep it).
+  repick_ask_lapse: "plan.repick_ask_lapse",
 };

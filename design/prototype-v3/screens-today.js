@@ -52,10 +52,10 @@ screen('today-weekend', { t: 'Today, Saturday 11am', row: '3.1', f: 'T24', d: 'S
   <div class="sec">${sh('This weekend')}<div class="shelf">${eventCard(E.market)}${eventCard(E.sundown)}${eventCard(E.dj)}</div></div>
   <div class="sec">${sh('For tonight')}<div class="shelf">${placeCard(P.moto)}${placeCard(P.sauti)}</div></div>`, { tab: 'today' }));
 
-screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', d: 'No account: the same rows, minus your plan and Visited. Saves stay on this phone. One quiet invite to make an account.' }, () => phone(`
+screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', d: 'No account: the same rows, minus your plan and Visited. Saves stay on this phone. One quiet invite to make an account.' }, asGuest(() => phone(`
   ${todayTop({})}
   <x-a class="banner mt-4" data-go="signup-phone">${ic('phone', 'sm')}<span class="grow"><b>No account yet.</b> Your 2 saves are on this phone. Make an account to plan with friends.</span><span class="pt fn-em">Create</span></x-a>
-  ${picksRow()}${trendRow()}${socialRow()}${whatsOn()}${wantRow(true)}${collectionsRow()}`, { tab: 'today' }));
+  ${picksRow()}${trendRow()}${socialRow()}${whatsOn()}${wantRow(true)}${collectionsRow()}`, { tab: 'today' })));
 
 screen('today-empty', { t: 'Today, thin data', row: '3.1', f: 'F7, T22, T29', d: 'A new area with little activity: Trending says so plainly and shows nothing; our picks fill the space.' }, () => phone(`
   ${todayTop({ area: 'Karen' })}

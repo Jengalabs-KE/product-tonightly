@@ -12,13 +12,14 @@ const GROUPS = [
   ['3.8', 'Takes', 'Takes everywhere: vibe tags, a dish, quick reactions (F22, T26, T31).'],
 ];
 const JOURNEYS = [
-  ['First open to Today with no account', ['welcome', 'today-guest', 'place', 'account-ask', 'today-guest']],
+  ['First open to Today with no account', ['welcome', 'today-guest', 'place-guest', 'account-ask', 'no-account-me', 'today-guest']],
   ['Sign-up (keeps what was saved on the phone)', ['welcome', 'signup-phone', 'signup-code', 'signup-name', 'taste', 'taste-needs', 'move-done', 'today']],
   ['Explore to place page to Add to plan', ['explore', 'explore-map', 'explore-map-pin', 'place', 'add-to-plan', 'plan-join']],
-  ['Simply decide, with a rejection and the second best', ['plans', 'new-plan', 'add-people', 'simply-decide', 'simply-sent', 'second-best', 'decided']],
-  ['Full vote with Join and pitch', ['new-plan', 'time-picker', 'new-plan-vote', 'plan-join', 'join', 'pitch-search', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
+  ['Simply decide, with a rejection and the second best', ['plans', 'new-plan', 'add-people', 'new-plan', 'simply-decide', 'simply-sent', 'second-best', 'decided']],
+  ['Full vote: organiser sets up Join and pitch', ['plans', 'new-plan', 'time-picker', 'new-plan', 'new-plan-vote', 'plan-join', 'pitch-search', 'plan-join', 'vote-list']],
+  ['Full vote: a friend joins, pitches and votes', ['activity', 'join', 'pitch-search', 'plan-join', 'vote-list', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
   ['Guest join (no app, no account)', ['guest-join', 'guest-pitch', 'guest-vote', 'guest-done']],
-  ['Leave a Take', ['activity', 'take-new', 'take-dish', 'take-posted', 'takes']],
+  ['Leave a Take', ['activity', 'take-new', 'take-dish', 'take-new', 'take-posted', 'takes']],
 ];
 
 function themeOf(t) {

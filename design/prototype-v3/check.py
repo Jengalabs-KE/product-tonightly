@@ -47,12 +47,14 @@ def dump(sid):
 
 
 used_art = set()
+links_of = {}
 with cf.ThreadPoolExecutor(6) as ex:
     for sid, dom in ex.map(dump, ids):
         if 'class="ph' not in dom:
             problems.append(f"{sid}: did not render")
             continue
         links = set(re.findall(r'data-go="([^"]+)"', dom))
+        links_of[sid] = links
         if not links:
             problems.append(f"{sid}: no link out (dead end)")
         for g in sorted(links - known):
@@ -62,6 +64,13 @@ app = (HERE / "app.js").read_text()
 journeys = re.search(r"const JOURNEYS = \[(.*?)\n\];", app, re.S)
 for g in sorted(set(re.findall(r"'([\w-]+)'", journeys.group(1) if journeys else "")) - known):
     problems.append(f"journey step points to unknown screen '{g}'")
+# each journey must be tappable: every step links to the next one
+for name, steps in re.findall(r"\['([^']+)', \[([^\]]+)\]\]", journeys.group(1) if journeys else ""):
+    seq = re.findall(r"'([\w-]+)'", steps)
+    for a, b in zip(seq, seq[1:]):
+        if a in links_of and b not in links_of[a]:
+            problems.append(f"journey '{name}': no tap from {a} to {b}")
+    print(f"journey ok to tap: {name} ({len(seq)} screens)" if all(b in links_of.get(a, ()) for a, b in zip(seq, seq[1:])) else f"journey BROKEN: {name}")
 for f in sorted((HERE / "art").glob("*.svg")):
     if f.stat().st_size > 40_000:
         problems.append(f"art/{f.name} is over 40 KB")

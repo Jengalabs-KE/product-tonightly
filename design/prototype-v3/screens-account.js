@@ -64,7 +64,7 @@ screen('move-done', { t: 'Moved to your account', row: '3.6', f: 'F4', d: 'What 
 screen('account-ask', { t: 'Asked for an account', row: '3.6', f: 'F4', d: 'A guest taps Add to plan. The plan can stay on the phone; inviting friends in the app needs an account. Plain words, no pressure.' }, () => phone(`<div class="art" style="height:360px;border-radius:0">${artImg('rooftop')}<div class="scrim"></div></div>`, {
   notop: true, onArt: true, over: sheet(`<div class="pad"><h2 class="t2">Plan this with friends?</h2><p class="sbd t-2 mt-2">An account takes a minute: your number and a code. What you saved on this phone comes with you.</p>
   <div class="mt-4 col" style="gap:8px">${btn('Create account', { go: 'signup-phone' })}${btn('Keep the plan on this phone', { kind: 'tint', go: 'no-account-me' })}${btn('Not now', { kind: 'plain', go: 'today-guest' })}</div>
-  <div class="fn mu mt-2 center">Without an account you can still share a link; friends join in their browser.</div></div>`, { back: 'place' })
+  <div class="fn mu mt-2 center">Without an account you can still share a link; friends join in their browser.</div></div>`, { back: 'place-guest' })
 }));
 
 screen('no-account-me', { t: 'Me without an account', row: '3.6', f: 'F4, F5', d: 'No-account mode: plans and saves kept on this phone, clearly labelled, with Create account and Sign in. Appearance works too.' }, () => phone(`

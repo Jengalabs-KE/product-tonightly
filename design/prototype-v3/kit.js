@@ -2,7 +2,9 @@
    Every person, venue, event, price and count here is made up. Art is the v3 Nairobi set in art/. */
 const SCREENS = {};
 const ORDER = [];
+let GUEST = false; // true while a no-account screen renders: place cards then open the guest place page
 function screen(id, meta, fn) { SCREENS[id] = Object.assign({ id, fn }, meta); ORDER.push(id); }
+const asGuest = f => () => { GUEST = true; try { return f(); } finally { GUEST = false; } };
 
 /* ---------- icons: drawn here (24 grid, 1.8 stroke), no icon font, works offline ---------- */
 const IC = {
@@ -140,13 +142,13 @@ const PEOPLE = ['Amani K', 'Wanjiku M', 'Otieno O', 'Zawadi N', 'Kip R', 'Njeri 
 // placeCard(place, {size:'', 'tall','wide','sq', go, rank, tag})
 function placeCard(p, o = {}) {
   const t = o.tag ? `<span class="tl">${o.tag}</span>` : '';
-  return `<x-a class="pc ${o.size || ''}"${go(o.go || 'place')} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
+  return `<x-a class="pc ${o.size || ''}"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
     `${o.size === 'tall' ? `<div class="reason">${p.why}</div>` : `<div class="nm ell">${p.n}</div><div class="mt ell">${p.k} · ${p.a} · ${p.price}</div><div class="reason ell">${p.why}</div>`}</x-a>`;
 }
 function eventCard(e, o = {}) {
   return `<x-a class="pc ${o.size || ''}"${go(o.go || 'event')}><div class="art">${artImg(e.art)}<span class="tl">${tag(e.when, 'glass')}</span><span class="tr"><span class="match">${e.m}%</span></span></div><div class="nm ell">${e.n}</div><div class="mt ell">${e.at} · ${e.price}</div></x-a>`;
 }
 function listCard(p, o = {}) {
-  return `<x-a class="li"${go(o.go || 'place')} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a} · ${p.km}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
+  return `<x-a class="li"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a} · ${p.km}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
 }
 const skelCard = (w = 220, h = 148) => `<div style="width:${w}px;flex:none"><div class="sk" style="height:${h}px;border-radius:16px"></div><div class="sk ln mt-2" style="width:70%"></div><div class="sk ln mt-2" style="width:45%"></div></div>`;

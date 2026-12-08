@@ -171,9 +171,9 @@ One line per item, platform, channel and day. Counts only.
 | `family` | `instagram`, `tiktok` or `facebook` (B46's families, `20261203120000_b46_01_buzz.sql:31`). |
 | `channel` | `mention`, `hashtag` or `own_post`. |
 | `day` | Local date. |
-| `voices` | Distinct people that day (counted on your machine). |
-| `mentions` | Posts that day, after your cap of 3 per person per day (B46's `max_mentions_per_voice_day`, `b46_01_buzz.sql:112`). |
-| `self_posts`, `paid_posts` | Posts by the venue itself, and paid partnerships. Never stored as mentions: the importer stores `mentions − self_posts − paid_posts` and `min(voices, that number)`; a row where that is 0 or less is skipped and counted (S11). |
+| `voices` | Distinct people that day, **not counting the venue itself or its paid partners** (counted on your machine). A person who posts three times is one voice. |
+| `mentions` | Posts that day, after your cap of 3 per person per day (B46's `max_mentions_per_voice_day`, `b46_01_buzz.sql:112`). Includes the venue's own and paid posts; they are taken off below. |
+| `self_posts`, `paid_posts` | Posts by the venue itself, and paid partnerships. Never stored as mentions: the importer stores `mentions − self_posts − paid_posts` as `mentions` and `min(voices, that number)` as `voices`; a row where either is 0 or less is skipped and counted (S11). |
 
 Never read, and must not be in the file: handles, account IDs, names, post links, captions, comments,
 photos, video. With choice C5, the import route has no way to learn who posted. A social platform
@@ -201,6 +201,11 @@ Made-up example:
 {"item_kind": "place", "item_external_id": "plc-0001-example", "family": "instagram", "channel": "mention",
  "day": "2026-12-06", "voices": 14, "mentions": 17, "self_posts": 2, "paid_posts": 0}
 ```
+
+Worked case: the venue, 2 paid partners and 1 fan who posts 3 times in a day. The file says `voices: 1`
+(the fan only; the venue and partners are not counted), `mentions: 6`, `self_posts: 1`, `paid_posts: 2`.
+The importer stores `mentions` 3 and `voices` `min(1, 3)` = 1. A row whose only posters are the venue or
+paid partners has `voices: 0` and is skipped.
 
 ## 3. Source tags, licence class, risk tier and provenance
 
@@ -244,7 +249,7 @@ or open data".
 | Review excerpts | `public.place_review_excerpts` (`b08_03_places.sql:168-180`): 300 characters, no reviewer name, photo, ID or link | `source_id`, `market`, `review_date` |
 | Events | B02's discovery store: `discovery_sources` row with `adapter = 'own_import'`, `source_type` = the new `own_import` value ranked last (S14), and `source_ref` = our source (`20261130101100_b08_12_b02_discovery.sql:12-25`); `discovery_item_sources` keeps each source's own facts (`b08_12…:62-75`). B26 publishes to `events`, and `event_sources` keeps the link (`20261130100300_b08_04_events.sql:65-79`). Own items are never re-checked (S13) | `source_id`, `url` = `page_url` (stored, never fetched), `first_seen`, `last_checked` null, `evidence` per field |
 | Things to do | `activity_field_values` and `activity_sources` (`pex_01_activities.sql:133-170`) if a place record maps to one | As places |
-| Trend counts | `ranking.buzz_observations` (`b46_01_buzz.sql:26-59`), written only through `ranking.record_buzz` (`b46_01_buzz.sql:126-181`) | `source_id`, `family`, `channel`, `day`, `observed_at` = end of `day`; `voice_key = '*'`, `url` null, new count columns `voices` and `mentions` (S11), always with `is_self` and `is_paid` false |
+| Trend counts | `ranking.buzz_observations` (`b46_01_buzz.sql:26-59`), written only through `ranking.record_buzz` (`b46_01_buzz.sql:126-181`) | `source_id`, `family`, `channel`, `day`, `observed_at` = end of `day`; `voice_key = '*'`, `url` null, the existing `voices` and `mentions` columns, filled as in S11, always with `is_self` and `is_paid` false |
 | The run | Run log (section 4) | File name, SHA-256, counts, errors by record number. Never content |
 
 Photos are never imported (`place_photos` gets no rows from these sources), so no Google or social photo
@@ -447,7 +452,7 @@ Every notice is a `takedown_requests` row with its 24-hour due time
 | --- | --- | --- |
 | One review excerpt | `private.vendor_excerpt_takedown` (`b27_01…:453-471`): deletes that text for the place from every source | Text hash in `vendor_excerpt_blocks` (`b27_01…:425-450`); the trigger already covers every source |
 | One source's data on one place (wrong or unwanted facts, rating) | New `private.own_item_takedown(source, place, request)` (S9): deletes that source's field values, rating, excerpts, `place_sources` and external IDs for the place; recomputes; hides the place if the rule in 5.4 says so; tombstones it for the warehouse | `own_import_blocks` row (scope `item`, platform + external ID + place). The importer skips it; a trigger refuses it from any `own` source |
-| One event from one source | Same function for events: deletes that source's `event_sources` and `discovery_item_sources` rows; the event is hidden if no source is left (as `purge_source`, `b08_09…:271-278`), and, if only own data named it, its title and venue text on `events` and its title and location on `discovery_items` are scrubbed (S15) | `own_import_blocks` (scope `item`, platform + external ID + event, and the event ID it came from) |
+| One event from one source | Same function for events: deletes that source's `event_sources` and `discovery_item_sources` rows; the event is hidden if no source is left (as `purge_source`, `b08_09…:271-278`), and, if only own data named it, every copy of it is emptied or deleted, as the purge does (S15(b): the merged `payload`, `events_history`, `ticket_url`, embedding and answer cache included) | `own_import_blocks` (scope `item`, platform + external ID + event, and the event ID it came from) |
 | One trend count | Same function: deletes the source's `buzz_observations` for the item, and the item's `ranking.buzz` row so the label goes now | `own_import_blocks` (scope `item`); also `ranking.buzz_optouts` if the venue asks for no label (`b46_01_buzz.sql:62-69`) |
 | Personal data of a non-user found anyway | Hide at once (`admin_takedown_act` hide), then the item action above | Allow-list change in the plug-in plus a block row (policy step 3, `05-takedown-policy.md:66`) |
 
@@ -493,7 +498,7 @@ or write a row, so a new source key cannot bring the data back.
 | `candidates`, `verification_queue`, `venue_changes`, `deals`, `page_cache` | `purge_source` (`b08_09…:239-248`); open queue items closed (`b27_01…:333-337`) | The purge transaction |
 | `vendor_rating_holds` | B27 purge hook (`b27_01…:332`) | The purge transaction |
 | Events, `event_sources`, B02's discovery store and its history | `purge_source` (`b08_09…:231`, `:271-278`) and `purge_discovery_source` (`b08_12…:198-231`) | The purge transaction |
-| **Event title, venue text and location** of events only own data named (`events.title`, `events.venue_name`, `discovery_items.title`, `discovery_items.location`) | The event scrub (S15), run by the purge and by `own_item_takedown`; both existing functions keep these bare facts | The purge transaction |
+| **Event title, venue text and location** of events only own data named (`events.title`, `events.venue_text`, `discovery_items.title`, `discovery_items.location`) | The event scrub (S15), run by the purge and by `own_item_takedown`. The purge keeps these bare facts for events another source lists; the takedown of an event only own data named empties them and every other copy (S15(b)) | The purge transaction |
 | Things to do | `activity_on_purge_started` (`pex_01_activities.sql:577-601`) | The purge transaction |
 | "Good for" evidence | `ranking.on_purge_run_goodfor` (`20261208123000_pbp41b_01_good_for.sql:677-689`) | The purge transaction |
 | **Search** documents (`ranking.place_docs`, `ranking.event_docs`) and `places.search_text` | B25 drains the refresh queue at purge end (`b25_01_search_docs.sql:825-845`); `search_text` is generated | The purge transaction |
@@ -587,16 +592,22 @@ or write a row, so a new source key cannot bring the data back.
 * **S10. Run log modes.** `vendor_import_runs.mode` check (`b27_01…:28-29`) adds `'events'`, `'trends'`,
   `'market_switch'`.
 * **S11. Trend rows and caches.** `ranking.buzz_observations.voice_key` check
-  (`b46_01_buzz.sql:36`, `:52`) allows `'*'` on `mention` rows. Add two nullable integer columns,
-  `voices` and `mentions`, set only on `'*'` rows (check: both set when `voice_key = '*'`, both null
-  otherwise). A trigger requires, for `own` sources, `voice_key = '*'`, `url is null` (no post links, so
-  no person can be traced), `is_self = false` and `is_paid = false`. The importer stores
-  `mentions − self_posts − paid_posts` and `min(voices, mentions)` of that, so self and paid posts are never
-  counted as mentions (a row left with 0 is skipped). **`ranking.refresh_buzz`
-  (`b46_03_buzz_first_seen.sql:32`, join at `:74-75`) is changed so a family's voices are
-  `count(distinct voice)` for named voices plus `sum(voices)` for `'*'` rows** (today the `voice <> '*'`
-  filter at `b46_03:148` gives own rows 0 voices, so they could never reach `min_family_voices` or make a
-  family). Mentions likewise add `sum(mentions)`. `ranking.trending_inputs`
+  (`b46_01_buzz.sql:36`, `:52`) allows `'*'` on `mention` rows. **No column is added**: the existing
+  `not null` columns `voices` and `mentions` (`b46_01_buzz.sql:37-38`, written by `record_buzz` at `:138`)
+  carry the own counts, and every other adapter's rows stay as they are. A trigger requires, for `own`
+  sources, `voice_key = '*'`, `url is null` (no post links, so no person can be traced), `is_self = false`
+  and `is_paid = false`. The file's `voices` already leaves out the venue and its paid partners (2.2). The
+  importer stores `mentions − self_posts − paid_posts` as `mentions` and `min(voices, mentions stored)` as
+  `voices`; a row left with 0 of either is skipped and counted. So the venue and paid partners are never in
+  `voices`: venue + 2 paid partners + 1 fan posting 3 times gives `voices` 1. **`ranking.refresh_buzz`
+  (`b46_03_buzz_first_seen.sql:32`, join at `:74-75`) is changed so the signal rows also carry `star_voices`
+  (the `voices` of a counted `'*'` mention row) and a family's voices are
+  `greatest(count(distinct voice)` for named voices, `max(poster_voices)`, `max(star_voices))`**: the
+  busiest day stands in, as for posters at `b46_03:148-149`, never the sum over days. One person posting on
+  three days is 1 voice and earns no family. (Today the `voice <> '*'` filter at `b46_03:148` gives own rows
+  0 voices, so they could never reach `min_family_voices`.) Mentions are **not** changed: B46 already adds a
+  counted `'*'` row's `voices` to `mentions` (`b46_03:87`), and the rule stays "voices, not posts".
+  `ranking.trending_inputs`
   (`pltrend_03_inputs_people_rsvp.sql:17`, joins at `:79`, `:87`) gets the same change. Both also add `private.own_market_on`. New
   hook on `purge_runs` insert and on a source pause: delete `ranking.buzz` rows and
   `ranking.trending_lists` rows for items with observations from that source, and set their open
@@ -622,8 +633,17 @@ or write a row, so a new source key cannot bring the data back.
   `source_pause_changed`), opt-out, market-off (S5) and purge; shown again when allowed and no takedown holds
   it. Today pause recomputes places only, and the discovery writer keeps such an event live
   (`writer.py:410-412`, `status_only`). (b) The event scrub: for an event only own data named, empty
-  `events.title` and `events.venue_name` and `discovery_items.title` and `discovery_items.location` to a
-  fixed "Listing removed" text. It runs in `purge_source`'s hook and in `own_item_takedown`.
+  `events.title` and `events.venue_text` (the real column, `b08_04_events.sql:27`) and
+  `discovery_items.title` and `discovery_items.location` to a fixed "Listing removed" text. The purge
+  (`purge_source`, `b08_09_data_jobs.sql:275-294`, and `purge_discovery_source`, `b08_12…:213-218`)
+  already clears the rest, and its hook calls the scrub. **`own_item_takedown` for an event that only own
+  data named does the same emptying itself**, because it runs neither purge. On `discovery_items`:
+  `payload`, `score_parts` and `reasons` set empty, and `venue_name` (a real column there) set null. On
+  `events`: `title`, `venue_text` (fixed text), and `ticket_url`, `description`, `organiser_name` and
+  `performers` cleared. It deletes the event's `events_history` and `answer_cache` rows, sets the event's
+  `embedding` to null and writes a warehouse tombstone. An event a better source also lists keeps its text:
+  only this source's `event_sources` and `discovery_item_sources` rows go, and the discovery item is set
+  back for a re-merge from the sightings that remain.
 
 ### 7.2 Code changes
 
@@ -700,10 +720,10 @@ Python tests in `services/own-import/tests/`, database tests in `supabase/tests/
 | 50 | Social platforms deliver trends only (S2) | pgTAP `social_source_trends_only`: an `instagram`, `tiktok` or `facebook` source with `places`, `reviews` or `events` kinds is refused |
 | 51 | No Instagram handle read from a place (2.2) | `places_plugin_never_reads_instagram`: a record with `instagram` stores nothing from it |
 | 52 | Google check at start-up (S12, 7.2) | `test_b09_startup_refuses_google_key_with_google_maps_source` |
-| 53 | Trend rows can earn `talked_about`; self and paid posts are not mentions (2.2, S11) | pgTAP `own_trend_row_earns_talked_about`: three own days with voices ≥ `min_family_voices` earn the label; a row of 17 mentions with 2 self and 3 paid stores 12; a row of all self posts is skipped |
+| 53 | Trend rows can earn `talked_about`; self and paid posts are not mentions (2.2, S11) | pgTAP `own_trend_row_earns_talked_about`: three own days with `voices` ≥ `min_family_voices` earn the label; a row of 17 mentions with 2 self and 3 paid stores 12; a row of all self posts is skipped; the existing `voices` and `mentions` columns are used and no column is added; one voice posting on three days (voices 1 each day) earns no family, because the busiest day is counted, not the sum; a row whose only voices are the venue or paid partners (file `voices` 0) earns none; the venue + 2 paid partners + 1 fan with 3 posts stores `voices` 1 |
 | 54 | Free text, URLs and social links (2.3) | `event_title_scrubbed` (a title with a phone number, an email and an `@handle` is cleaned), `urls_lose_query_strings` (`?igshid=…&utm_source=…#x` is gone from `website`, `page_url`, `ticket_url`), `website_drops_social_profiles` (an Instagram, TikTok or Facebook profile or post link in `website` is empty; a `web` source with an Instagram `page_url` is refused); also `test_free_text_fields_scrubbed` for `name`, `address`, `locality`, `category_raw` and `venue_name` |
 | 55 | API cache of place pages at most 1 hour (6.5) | `test_place_page_cache_max_age_3600` |
-| 56 | Event scrub after purge and takedown (5.4, 6.1, S15) | pgTAP `own_event_scrub_after_purge_and_takedown`: for an event only own data named, `events.title`, `events.venue_name`, `discovery_items.title` and `discovery_items.location` are the fixed text after the purge and after `own_item_takedown`; an event a better source also lists keeps its text |
+| 56 | Event scrub after purge and takedown (5.4, 6.1, S15) | pgTAP `own_event_scrub_after_purge_and_takedown`: for an event only own data named, `events.title`, `events.venue_text`, `discovery_items.title` and `discovery_items.location` are the fixed text after the purge and after `own_item_takedown`; also, after `own_item_takedown`, `discovery_items.payload` is `{}` and holds no title or venue name (checked by text search), `discovery_items.venue_name` is null, `events.ticket_url` is null, no `events_history` or `answer_cache` row is left for the event, its embedding is null and a warehouse tombstone exists; an event a better source also lists keeps its text |
 | 57 | Failed and refused deliveries are cleaned (4.2, 6.5) | `test_failed_delivery_removed_within_24h` |
 | 58 | No file text in process logs (4.1) | `test_cli_logs_record_number_only` |
 
@@ -720,8 +740,10 @@ trend rows in one `own` source, all shared with fixture open data where possible
    IDs, ratings, excerpts, candidates, queue, events, discovery store, things to do, good-for evidence,
    search documents, embeddings, answer cache, buzz observations, buzz labels, trending lists and
    entries; warehouse tombstones written and applied by a warehouse run; the inbox empty. **For every
-   event only the own source named, check that `events.title`, `events.venue_name`,
-   `discovery_items.title` and `discovery_items.location` hold the fixed "Listing removed" text, and that
+   event only the own source named, check that `events.title`, `events.venue_text`,
+   `discovery_items.title` and `discovery_items.location` hold the fixed "Listing removed" text, that
+   `discovery_items.payload` is empty and holds no title or venue name, that `events_history` has no row
+   for the event, and that
    process logs and the Postgres log hold no record text.** Also check that a re-check run made no request
    for an own item.
 4. Re-import the same delivery: nothing taken down comes back.

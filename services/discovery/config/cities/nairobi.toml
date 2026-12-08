@@ -328,3 +328,20 @@ onboarded = false
 # B31 writes form submissions to the queue itself; not crawled here.
 enabled = false
 dir = "var/inbox/submissions"
+
+# Partner feeds (plan/18: none signed). A partner's own iCal or RSS feed, read only after a written
+# agreement. Filed as the `partner` source and credited by `name`. Loading refuses an enabled one
+# without `name` and `agreement` (a short reference and the date of the written yes; never a
+# person's name, address or phone). Steps: services/discovery/README.md, "Adding a partner feed".
+# Example only, not a real partner:
+# [[sources]]
+# id = "partner:example-venue"
+# adapter = "ical"                      # or "rss"
+# source_type = "partner_feed"
+# licence = "partner-agreement"
+# risk_tier = "low"
+# onboarded = false
+# cadence = "nightly"
+# name = "Example Venue Ltd"            # the business, shown as the credit
+# agreement = { ref = "PF-2027-001", signed = 2027-01-15 }
+# url = "https://example-venue.example/events.ics"

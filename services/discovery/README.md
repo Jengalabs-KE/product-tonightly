@@ -232,6 +232,37 @@ Always sent to a person whatever the score: the first 20 items from a new source
 3. **New vendor format:** add a mapper to `FORMATS` in `adapters/vendor.py` and set `format = "<name>"` in the config.
 4. Set `onboarded = true` only after a person has checked the source's first 20 items.
 
+## Adding a partner feed
+
+A partner is a business that sends us its own events or listing as an iCal or RSS feed. None is signed
+yet (plan/18). A partner's feed is read only after a **written agreement**: Nilay agrees it and sends the
+emails; agents never contact a partner.
+
+1. **Get the written yes.** Keep the signed agreement outside git. Give it a short reference, like
+   `PF-2027-001`, and note the date it was signed.
+2. **Check the feed.** Public iCal or RSS, https, and its robots.txt allows us. Ask the partner to leave
+   people's names, phone numbers and emails out of it: we drop descriptions and never store a person's
+   details from a feed, but less in is better.
+3. **Add a `[[sources]]` block** to `config/cities/<city>.toml` (there is a commented example at the end
+   of `nairobi.toml`):
+   - `id = "partner:<short-name>"`, a new id never used before;
+   - `adapter = "ical"` or `"rss"`, `source_type = "partner_feed"`, `onboarded = false`;
+   - `name`: the partner business, as it should be credited (2 to 80 characters, no email or phone);
+   - `agreement = { ref = "PF-2027-001", signed = 2027-01-15 }`: the reference and date only. Never a
+     person's name, address or phone; the reference may hold letters, digits and `. _ / -` only;
+   - `url` or `urls`: the feed.
+4. **Load the config** (`discovery run --dry-run --source partner:<short-name>`). Loading refuses an
+   enabled partner feed without `name` and `agreement`, and a reference or name that looks like a
+   person's details. A partner feed may stay `enabled = false` without them until the agreement is in.
+5. **What the writer does:** the source is stored as type `partner`, licence class `partner`, with
+   `name` as the credit. Its values rank below a claimed venue's own answers, our own checks and open
+   data (`private.licence_rank`). If a `sources` row with the same id was filed before as another kind,
+   the writer does not relabel it (only staff may) and does not read the feed until staff fix it.
+6. **Stopping it** works as for any source: staff pause or opt out the `sources` row (it is not read
+   from the next run), an opt-out of its domain stops every fetch, `discovery purge-source` removes its
+   values, and a takedown is honoured within 24 hours. When an agreement ends, set `enabled = false`
+   the same day and purge the source if the agreement says so.
+
 ## What is stubbed
 
 - **Model:** no key. `extract.Extractor` queues what rules cannot read and sends nothing (`waiting_for_key` in each tick's output); `StubProvider` answers from recorded readings in tests. A real provider implements `ModelProvider` (`submit_batch`, `poll_batch`); there is no tools parameter anywhere. `provider_from_env` gives none without `DISCOVERY_MODEL_API_KEY`, none while zero spend is on, and none at all today (no paid provider is built). With zero spend on, the schedule drops any provider it was given, except the reader on our own server (next point).

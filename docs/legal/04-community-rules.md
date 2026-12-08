@@ -43,7 +43,7 @@ Plansy works because people share honest views about real nights out. These rule
 
 ### What happens if rules are broken
 
-- Our AI tools flag possible problems; **people decide** on removals. Two things are hidden automatically until a person checks: phone numbers in posts, and clear spam.
+- Our AI tools flag possible problems; **people decide** on removals. Three things are hidden automatically until a person checks: phone numbers in posts, clear spam, and abusive or sexual words (slurs, explicit sexual words and direct abuse) in Takes and comments.
 - If we remove your content or limit your account, we tell you which rule and why. **You can appeal once**, and a different person reviews it.
 - Serious or repeated breaks can lead to account suspension or closure.
 - Every 6 months we publish how many items we removed and why.

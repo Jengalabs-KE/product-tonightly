@@ -37,6 +37,36 @@ local_test_db() {
   if [[ "$url" =~ (prod|production|staging|stage|live|supabase\.co|supabase\.com|amazonaws|azure|render\.com|neon\.tech|pooler) ]]; then
     echo "the URL names a live, staging or hosted database"; return 1
   fi
+  # libpq reads more than the URL's host: ?host=, ?hostaddr=, ?service= and the like can send psql
+  # to another machine. Only sslmode and connect_timeout are allowed in the query, each once.
+  # Percent-encoded names and repeated names are refused as well.
+  local query=""
+  if [[ "$url" == *\?* ]]; then
+    query=${url#*\?}
+    if [[ "$query" == *%* || "$query" == *'#'* ]]; then
+      echo "the URL's query string is percent-encoded or has a fragment"; return 1
+    fi
+    local seen="" pair name
+    local IFS='&'
+    for pair in $query; do
+      name=${pair%%=*}
+      case "$name" in
+        sslmode|connect_timeout) ;;
+        *) echo "the URL has a query parameter '$name' (only sslmode and connect_timeout are allowed)"; return 1 ;;
+      esac
+      case " $seen " in
+        *" $name "*) echo "the URL repeats the query parameter '$name'"; return 1 ;;
+      esac
+      seen="$seen $name"
+    done
+  fi
+  # The same inputs can arrive from the environment.
+  local v
+  for v in PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE; do
+    if [ -n "${!v:-}" ]; then
+      echo "the environment variable $v is set (it can send psql to another host); unset it"; return 1
+    fi
+  done
   rest=${url#*://}
   rest=${rest%%\?*}
   userhost=${rest%%/*}
@@ -48,8 +78,6 @@ local_test_db() {
   elif [[ "$host" =~ ^\[(.*)\]$ ]]; then host=${BASH_REMATCH[1]}
   elif [[ "$host" =~ ^([^:]*):([0-9]+)$ ]]; then host=${BASH_REMATCH[1]}; port=${BASH_REMATCH[2]}
   fi
-  # A socket path given as ?host=/var/run/postgresql leaves the host part empty.
-  if [ -z "$host" ] && [[ "$url" =~ [\?\&]host=/ ]]; then host=localhost; fi
   case "$host" in
     localhost|127.0.0.1|::1) ;;
     *) echo "host '$host' is not this machine"; return 1 ;;
@@ -76,7 +104,7 @@ db_seconds=""
 run_sql_test() {
   local file=$1 out
   echo "--- $file"
-  out=$(cd "$ROOT/supabase/tests" && PGOPTIONS='--client-min-messages=warning' psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -At -f "$file" 2>&1)
+  out=$(cd "$ROOT/supabase/tests" && PGOPTIONS='--client-min-messages=warning' env -u PGHOST -u PGHOSTADDR -u PGSERVICE -u PGSERVICEFILE psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -At -f "$file" 2>&1)
   local rc=$?
   # Expected failures (pgTAP todo, waiting for ps209's S11) do not fail the drill.
   local bad

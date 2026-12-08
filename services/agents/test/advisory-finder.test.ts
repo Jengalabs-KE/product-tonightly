@@ -1,0 +1,228 @@
+/**
+ * Area advisories in the finder (ps30 fix round 1): the answer cache, live web, what Tilly says,
+ * and cautions on warned events. The finder only asks hooks (`optionAllowed`, `hiddenArea`,
+ * `advisoryVersion`); the API's catalogue answers them from the database (apps/api advisory tests).
+ * Areas and messages are made up. Clock: Thursday 3 Dec 2026, 14:00 in Nairobi.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildRecordings } from '../eval/run.js';
+import { EVAL_NOW } from '../eval/cases.js';
+import { AuditLog } from '../src/audit/log.js';
+import type { FinderAnswer, FinderOption } from '../src/finder/answer.js';
+import { Finder, type AdvisoryTarget } from '../src/finder/router.js';
+import { FixtureProvider } from '../src/model/fixture-provider.js';
+import { createMockTools } from '../src/tools/mocks/index.js';
+import { NO_LIMITS, type UserContext } from '../src/types.js';
+import { ManualClock } from '../src/util/clock.js';
+import { CounterIds } from '../src/util/ids.js';
+
+const MSG = 'Made-up march: roads closed in Westlands.';
+const WARN = 'Made-up march nearby: expect slow traffic.';
+/** "in Westlands" is read as near Westlands: the area and its neighbours are all named, so all are hidden for the test. */
+const WEST = ['westlands', 'parklands', 'lavington', 'gigiri', 'kileleshwa'];
+
+const user = (id = 'u1'): UserContext => ({ userId: id, city: 'Nairobi', channel: 'app', limits: NO_LIMITS, signedIn: true, phoneVerified: false });
+
+/** A staff state the hooks read: areas hidden or warned (by lower-case name), and a version that moves with each change. */
+function staff() {
+  const s = { hidden: new Set<string>(), warned: new Set<string>(), version: 'v0', checked: [] as AdvisoryTarget[] };
+  const hooks = {
+    optionAllowed: async (t: AdvisoryTarget) => {
+      s.checked.push(t);
+      const area = (t.area ?? '').toLowerCase();
+      if (s.hidden.has(area)) return { allowed: false, notices: [] };
+      return { allowed: true, notices: s.warned.has(area) ? [WARN] : [] };
+    },
+    hiddenArea: async (areas: string[]) =>
+      areas.length && areas.every((a) => s.hidden.has(a.toLowerCase()))
+        ? { sentence: `I'm leaving ${areas[0]} out that day. ${MSG} Try Kilimani or Karen instead.`, reason: `${areas[0]}: ${MSG}` }
+        : undefined,
+    advisoryVersion: async () => s.version,
+  };
+  return { s, hooks };
+}
+
+function setup(hooks: Record<string, unknown>, extra: Record<string, { reply: Record<string, unknown> }> = {}, over: Record<string, unknown> = {}) {
+  const clock = new ManualClock(EVAL_NOW);
+  const ids = new CounterIds();
+  const tools = createMockTools(clock, ids);
+  const model = new FixtureProvider({ ...buildRecordings(), ...extra });
+  const finder = new Finder({ model, tools, clock, ids, audit: new AuditLog(clock), ...hooks, ...over });
+  return { finder, tools, clock, model };
+}
+
+const titles = (a: FinderAnswer) => (a.kind === 'options' ? a.options.map((o) => o.title) : []);
+const areasOf = (a: FinderAnswer): string[] => (a.kind === 'options' ? a.options.map((o) => (o.area ?? '').toLowerCase()) : []);
+
+describe('the answer cache and advisories', () => {
+  it('a model-read answer saved before a hide does not offer the area afterwards (the saved options are checked again)', async () => {
+    const { s, hooks } = staff();
+    const { finder } = setup(hooks);
+    const first = await finder.ask(user('a'), 'live jazz this weekend');
+    expect(first.kind).toBe('options');
+    const area = areasOf(first)[0]!;
+    // The advisory is raised, but the version is not read (as if a hit came in between): the hit is still checked.
+    s.hidden.add(area);
+    const again = await finder.ask(user('b'), 'live jazz this weekend');
+    expect(again.kind).toBe('options');
+    expect(again.cached).toBe(true);
+    expect(areasOf(again)).not.toContain(area);
+  });
+
+  it('a saved answer is not served once an advisory changed: raised or lifted', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools } = setup(hooks);
+    await finder.ask(user('a'), 'live jazz this weekend');
+    const same = await finder.ask(user('b'), 'live jazz this weekend');
+    expect(same.cached).toBe(true);
+    const calls = tools.events.calls;
+    s.version = 'v1';
+    const after = await finder.ask(user('c'), 'live jazz this weekend');
+    expect(after.cached).toBe(false);
+    expect(tools.events.calls).toBeGreaterThan(calls);
+  });
+
+  it('a saved "leaving it out" answer is not served after a lift (model-read)', async () => {
+    const { s, hooks } = staff();
+    const { finder } = setup(hooks);
+    for (const a of WEST) s.hidden.add(a);
+    const out = await finder.ask(user('a'), 'rooftop bar in Westlands');
+    expect(out.kind).toBe('no_results');
+    s.hidden.clear();
+    s.version = 'v1';
+    const back = await finder.ask(user('b'), 'rooftop bar in Westlands');
+    expect(back.kind).toBe('options');
+    expect(back.cached).toBe(false);
+  });
+
+  it('the same holds for an Ask read by the rules (a chip that refines the last Ask)', async () => {
+    const { s, hooks } = staff();
+    const { finder } = setup(hooks);
+    for (const a of WEST) s.hidden.add(a);
+    const first = await finder.ask(user('a'), 'rooftop bar in Westlands');
+    const prev = { ...first.meta!.query!, budgetMaxKes: 100000 };
+    const chip = await finder.ask(user('a'), 'Cheaper', { previous: prev });
+    expect(chip.meta!.parsedBy).toBe('rules');
+    expect(chip.kind).toBe('no_results');
+    s.hidden.clear();
+    s.version = 'v1';
+    const lifted = await finder.ask(user('a'), 'Cheaper', { previous: prev });
+    expect(lifted.kind).toBe('options');
+    expect(lifted.cached).toBe(false);
+  });
+
+  it('a warned area gets its note back on a saved answer', async () => {
+    const { s, hooks } = staff();
+    const { finder } = setup(hooks);
+    const first = await finder.ask(user('a'), 'live jazz this weekend');
+    const area = areasOf(first)[0]!;
+    s.warned.add(area);
+    const again = await finder.ask(user('b'), 'live jazz this weekend');
+    expect(again.cached).toBe(true);
+    const warned = (again as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => (o.area ?? '').toLowerCase() === area);
+    expect(warned.length).toBeGreaterThan(0);
+    for (const o of warned) expect(o.cautions).toContain(WARN);
+  });
+
+  it('a failed version read means the saved answer is not used', async () => {
+    const { hooks } = staff();
+    const { finder } = setup({ ...hooks, advisoryVersion: async () => { throw new Error('down'); } });
+    await finder.ask(user('a'), 'live jazz this weekend');
+    expect((await finder.ask(user('b'), 'live jazz this weekend')).cached).toBe(false);
+  });
+});
+
+describe('live web and advisories', () => {
+  it('asking for a hidden area fetches nothing and offers nothing from the web', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools } = setup(hooks);
+    for (const a of WEST) s.hidden.add(a);
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    expect(a.kind).toBe('no_results');
+    expect(a.levelReached).toBe(1);
+    expect(tools.web.calls).toHaveLength(0);
+    expect(tools.pages.calls).toHaveLength(0);
+    expect(tools.social.calls).toHaveLength(0);
+  });
+
+  it('a live find in a hidden area is dropped; the same Ask with no advisory offers it', async () => {
+    const plain = setup(staff().hooks);
+    const base = await plain.finder.ask(user(), 'sushi in Westlands');
+    const liveBefore = (base as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o: FinderOption) => o.origin === 'live');
+    expect(liveBefore.length).toBeGreaterThan(0);
+
+    const { hooks } = staff();
+    // The area is not "named hidden" (no hiddenArea hook), but a live find carries a hidden area.
+    const { finder } = setup({ ...hooks, hiddenArea: async () => undefined, optionAllowed: async (t: AdvisoryTarget) => ({ allowed: t.origin !== 'live', notices: [] }) });
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    const live = a.kind === 'options' ? a.options.filter((o) => o.origin === 'live') : [];
+    expect(live).toEqual([]);
+  });
+});
+
+describe('what Tilly says for a hidden area', () => {
+  it('the older path: the reason and other areas come first, and it is the answer\'s message', async () => {
+    const { s, hooks } = staff();
+    const { finder } = setup(hooks);
+    for (const a of WEST) s.hidden.add(a);
+    const a = await finder.ask(user(), 'rooftop bar in Westlands');
+    expect(a.kind).toBe('no_results');
+    if (a.kind !== 'no_results') return;
+    expect(a.message.startsWith("I'm leaving Westlands out that day.")).toBe(true);
+    expect(a.message).toContain(MSG);
+    expect(a.message).toMatch(/Try Kilimani or Karen instead/);
+    for (const o of a.closest) expect(o.why.startsWith(`Westlands: ${MSG}`)).toBe(true);
+  });
+
+  it('find_things: the reply\'s sentence leads the message, with no closest things and for a Plan', async () => {
+    const { hooks } = staff();
+    const clock = new ManualClock(EVAL_NOW);
+    const ids = new CounterIds();
+    const tools = createMockTools(clock, ids);
+    const sentence = `I'm leaving Westlands out that day. ${MSG} Try Kilimani instead.`;
+    tools.things.findThings = async (req) => ({
+      window: { start: '2026-12-04T17:00:00+03:00', end: '2026-12-05T05:00:00+03:00', timeZone: 'Africa/Nairobi', label: 'Tonight' },
+      personalised: false,
+      where: req.where,
+      cards: [],
+      leftOut: {},
+      empty: { closest: [], sentence, reason: 'area_advisory' },
+    });
+    const finder = new Finder({ model: new FixtureProvider(buildRecordings()), tools, clock, ids, audit: new AuditLog(clock), ...hooks, liveWeb: true });
+    for (const planId of [undefined, 'plan_7']) {
+      const a = await finder.ask(user(`u_${planId ?? 'me'}`), 'drinks in Westlands tomorrow night', { rulesOnly: true, planId });
+      expect(a.kind).toBe('no_results');
+      if (a.kind !== 'no_results') continue;
+      expect(a.message.startsWith(sentence)).toBe(true);
+      expect(a.closest).toEqual([]);
+      // Nothing more is fetched when the area is left out.
+      expect(a.levelReached).toBe(1);
+    }
+    expect(tools.web.calls).toHaveLength(0);
+  });
+});
+
+describe('a warned event shows the caution', () => {
+  it('with a venue, and with none', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools } = setup(hooks);
+    const first = await finder.ask(user('a'), 'live jazz this weekend');
+    expect(first.kind).toBe('options');
+    // The event record carries the notice (the API's catalogue puts it there for every warned event);
+    // the first event has no venue at all.
+    const source = tools.events as unknown as { get: (id: string) => Promise<{ id: string; notices?: string[]; venueId?: string } | undefined> };
+    const original = source.get.bind(source);
+    let n = 0;
+    source.get = async (id) => {
+      const e = await original(id);
+      return e ? { ...e, venueId: n++ === 0 ? undefined : e.venueId, notices: [WARN] } : e;
+    };
+    s.version = 'v1';
+    const warned = await finder.ask(user('b'), 'live jazz this weekend');
+    expect(warned.kind).toBe('options');
+    const events = (warned as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => o.kind === 'event');
+    expect(events.length).toBeGreaterThan(0);
+    for (const o of events) expect(o.cautions).toContain(WARN);
+    expect(titles(warned).length).toBeGreaterThan(0);
+  });
+});

@@ -39,9 +39,9 @@ export async function areasFor(deps: Deps, placeIds: string[], eventIds: string[
   const out = new Map<string, string | null>();
   if (!placeIds.length && !eventIds.length) return out;
   const rows = await deps.db.service(null, (tx) => tx<{ key: string; areaId: string | null }[]>`
-    select 'place:' || p.id as key, p.area_id from public.places p where p.id = any(${placeIds}::uuid[])
+    select 'place:' || p.id as key, private.place_area(p.id) as area_id from public.places p where p.id = any(${placeIds}::uuid[])
     union all
-    select 'event:' || e.id as key, p.area_id from public.events e left join public.places p on p.id = e.place_id
+    select 'event:' || e.id as key, private.event_area(e.id) as area_id from public.events e
      where e.id = any(${eventIds}::uuid[])`);
   for (const r of rows) out.set(r.key, r.areaId);
   return out;

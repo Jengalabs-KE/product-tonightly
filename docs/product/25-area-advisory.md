@@ -42,9 +42,10 @@ It only changes what is suggested from now on. A plan already set in a hidden ar
 
 - The day that counts is **the day of the outing**, in **Nairobi time (Africa/Nairobi)**:
   - for a plan, its agreed time, else its suggested time;
-  - for an ask, the time the ask is about (its window start); else now;
+  - for an ask, the time the ask is about; else now. A window of several days ("this weekend", "next week", "this month") is checked on **every Nairobi day it covers**: hidden on all of them, the item is left out; hidden or warned on only some, it stays with the message. A night that runs to 05:00 counts as the evening's day;
   - for search and feeds, the `at` the app sends; else now;
   - for an event, the event's own start time, wherever it is listed.
+- **Which area?** A place's own area; a place with no area but a location takes the area whose outline covers it (the lowest priority number wins). An event takes its place's area; an event with no place takes the area covering its venue point. One database rule (`private.place_area`, `private.event_area`) is shared by the API and the notify jobs.
 - An advisory is **on from 00:00 on its first day to the end of its last day**, Nairobi time, both days included.
 - It covers **one to 14 days**. A last day before the first day is refused. Days that are already over are refused.
 - **Lifting** ends it at once, even in the middle of its days. The row stays for the record, with who lifted it, when and why. An advisory that is lifted or over cannot be lifted again.
@@ -57,7 +58,9 @@ It only changes what is suggested from now on. A plan already set in a hidden ar
 | Search, `GET /search` | `places/discovery.ts` | Hidden areas' rows left out; warned rows get the flag `advisory:warn` and `display.advisory`; the response lists `advisories` on at `at`. A take, visit or deal counts through its place; a list (collection) card is kept. |
 | Feeds, `GET /feeds/:feed` | `places/discovery.ts` | The same as search. |
 | Events list, `GET /events` | `places/routes.ts` | Each event on its own day; warned events carry `advisory`; the response lists `advisories` on during the range. |
-| Tilly's Ask | `ask/catalog.ts` | Search and `find_things` leave hidden areas out at the ask's time; a warned place gets the message as a notice, which the finder shows as a caution. A named hidden area: no cards, the reason, and the closest things elsewhere, each carrying "CBD: <message>". |
+| Tilly's Ask | `ask/catalog.ts`, `finder/router.ts` | Search and `find_things` leave hidden areas out over the ask's days; a warned place or event (with or without a venue) gets the message as a notice, which the finder shows as a caution. A named hidden area: no cards, the reason and other areas **as the first sentence of Tilly's message** (also with no closest things, and for a Plan), then the closest things elsewhere, each carrying "CBD: <message>". The older path (an Ask with no time, "next week", a venue) asks the same question through a hook and says the same. A hidden area is not searched on the web or Instagram. |
+| Tilly's saved answers | `finder/router.ts` | The finder's answer cache is keyed on the advisory set (every advisory not lifted or over, and the Nairobi day), so an answer made before a raise or a lift is not served. Each saved option is also checked again whoever found it (a rules-read, model-read or cached Ask): hidden ones go, a warned one gets its message back. A saved answer left with no options is built again. If the advisory read fails, the saved answers are not used. |
+| Weekend ideas, "new this week", "event at your favourite place" (push) | `services/notify` | A thing in an area hidden on that day is left out; other ideas still go. Weekend ideas are checked for Saturday noon; an event at its own start; a new place today and tomorrow. |
 | Tilly's picks for a plan | `ask/suggest.ts` | At the plan's time: hidden areas' places left out (if the plan's area is hidden, the search widens to the city); a warned pick carries the message in its flags and on the saved pitch. |
 | Let Tilly pick | `plans/tilly-pick.ts` | At the proposed time: if the chosen area is hidden, "nothing", with the reason and other areas. Otherwise hidden places are left out and a warned pick's "why" ends with the message. On confirm, the place is checked again: if its area became hidden since, the person gets a fresh pick. |
 | Public list, `GET /advisories?cityId=…&at=…` | `advisory/routes.ts` | The advisories on at that moment (now by default): area, level, days, message. Never who raised it. |
@@ -95,10 +98,9 @@ One protest-day Ask is in Tilly's eval (`services/agents/eval/suites/advisory-se
 ## Known limits
 
 - The Today banner waits for P4.3 (above).
-- **The finder's in-memory answer cache** (`services/agents/src/finder/router.ts`, up to 12 hours) can return an answer made before a new hide advisory. Fixing it needs a change in a file this part could not touch (see the hand-over).
-- **Warned events in Tilly's answers** keep their place but do not show the message: the finder's event record has no notice field yet (same file).
-- **Live web finds** (Tilly's level 2 and 3) are not filtered by area advisories (same file).
-- Asking by name for a hidden area gives the reason through `find_things`; the older search path answers "nothing on our list" without the reason.
+- A person who names a venue still gets it dropped when its whole area is hidden over the asked days on the older Ask path (`places.search({ nameContains })`); `findByName` and `get` always keep it. Left for a later round.
+- Quick re-pick, Trending now, collections and the area browser are not checked yet.
+- The finder's cache holds up to 12 hours; the version in its key makes a raise or a lift count at once. The "event at your favourite place" push in `src/producers/saved-place.ts` (the one the jobs run) is not filtered yet: its own file needs the same one line as `src/producers.ts`.
 - Picks for a plan never carry a personal reason, so the "closest elsewhere" reason line is not shown there.
 - One advisory names one area. A closure across several areas needs one advisory per area.
 

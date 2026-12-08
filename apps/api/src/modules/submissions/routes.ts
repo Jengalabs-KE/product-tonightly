@@ -11,7 +11,7 @@ import { ApiError, bad, notFound, unavailable } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { POSTER_MAX_BYTES, POSTER_TYPES, posterStore } from "./posters";
-import { queueSubmission } from "./queue";
+import { queueSubmission, safeEventFields } from "./queue";
 import { cleanFields, readSubmission, type ReadResult } from "./reader";
 
 export const DRAFT_DAYS = 7;
@@ -217,9 +217,11 @@ export const submissionHandlers: Handlers = {
         fieldEvidence: row.extracted?.evidence ?? {},
         readerFlags: row.extracted?.flags ?? [],
       });
-      const payload = { ...row.payload, fields, sentAt };
+      // Kept and shown: no phone number in any field, and the ticket link only if it is an official page (T51).
+      const kept = body.kind === "event" ? safeEventFields(fields as EventFields).fields : fields;
+      const payload = { ...row.payload, fields: kept, sentAt };
       if (body.kind === "event") {
-        const f = fields as EventFields;
+        const f = kept as EventFields;
         const city = await cityFor(tx, user.userId);
         const when = localParts(f.startsAt!, city.timeZone);
         await tx`update public.event_submissions set

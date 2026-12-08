@@ -27,6 +27,7 @@ _PAY = re.compile(
 _BUSINESS_PAY = re.compile(r"pay\s*bill|\btill\b|buy\s*goods|business\s+(?:number|no)|account\s*(?:no|number|name)?", re.I)
 _BUSINESS_LABEL_END = re.compile(
     r"(?:pay\s*bill|\btill|buy\s*goods)\s*(?:no\.?|number|#)?\s*[:.\-]?\s*$", re.I)
+_PAY_BEFORE = re.compile(r"\b(?:pay|send|lipa|tuma)\s*(?:to|kwa|on|via)?\s*[:\-]?\s*$", re.I)
 _PERSONAL_TILL = re.compile(r"\bpersonal\s+till\b|\bpochi\s+la\s+biashara\b", re.I)
 PAY_WINDOW = 60  # characters between the pay words and the number
 
@@ -59,6 +60,8 @@ def asks_personal_mpesa(text: str | None) -> bool:
         return True
     if any(_BUSINESS_LABEL_END.search(text[max(0, s - 30):s]) for s, _ in phones):
         return True  # "Till: 0712 345 678": a till or paybill that is really a phone number
+    if any(_PAY_BEFORE.search(text[max(0, s - 20):s]) for s, _ in phones):
+        return True  # "Pay 0712 345 678", "lipa: 0712..."
     for m in _PAY.finditer(text):
         for s, e in phones:
             if m.end() <= s <= m.end() + PAY_WINDOW:

@@ -114,7 +114,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
-| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`) until Nilay says yes for it after its terms are read.** Mookh: public pages only, never `/api/`. |
+| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`), and switching one on also needs a recorded permission (see "Event sources" below).** Mookh: public pages only, never `/api/`. |
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
 | `ig_business_discovery` | Newest posts of a list of public Instagram business and creator accounts, through Meta's official Business Discovery API | **Off.** See "Social sources" below. Needs the Meta app and App Review. |
 | `ig_connected` | A claimed venue's own Instagram posts, with that venue's own token | **Off.** See "Social sources" below. |
@@ -130,6 +130,50 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
+
+## Event sources: what may be read today (plan/18 section 2c)
+
+No ticket or listing site we read clearly allows reusing its listings. So events come from venues,
+promoters and cleared venue pages first; the big ticket sites wait for a feed or written permission.
+
+| Source | Today | Switched on when |
+| --- | --- | --- |
+| Venue and promoter submissions, forwarded posters | **On** (the T51 fallback) | already on |
+| Venues' own event feeds (`ical:venues`, `rss:organisers`) | Off; none cleared | site by site, once each feed is cleared |
+| Luma city feed (`luma:nairobi`) | **Off** | Nilay says yes (D6); feed only, never page reads |
+| Ticketsasa, Quicket Kenya | Off | D5: written permission or a feed |
+| Mookh | Off | Mookh's written consent (its terms bar copying) |
+| KenyaBuzz, Madfun, Myjiji, Hustlesasa, EatOut, Nairobi Restaurant Week | Never read (no parser) | written permission; we may link out meanwhile |
+| allevents.in | Never read | its API only, if Nilay buys a licence |
+| Eat App | Never read | later, for bookings, after its partner programme |
+| Eventbrite, Ticketmaster | Never read | not used |
+
+The never-read sites are in `sites.py`: a config, a seed or a fetch that points at them is refused.
+
+**Ticket links.** An event shows only an official ticket page: the ticket site's own event page, or the
+venue's or organiser's site (`privacy.ticket_link`). Phone, SMS, email, WhatsApp and Telegram links, link
+shorteners and link-in-bio pages, social profiles, and any link carrying a phone number or a till are
+dropped. An event whose only way to pay is a personal number or till ("M-Pesa 07..", "send money to",
+"tuma kwa", "lipa kwa simu", "Till: 07..") goes to a person and is shown with no payment route; the number
+is removed from every field. A Paybill or a business Till next to an official page is fine. The API's
+form (`apps/api/src/modules/submissions/queue.ts`) applies the same rule, because it queues directly.
+
+**Switch a ticket site or Luma on** (only after Nilay's yes):
+
+1. Keep the written yes somewhere safe (not in git if it names people).
+2. In `config/cities/nairobi.toml`, in that source's block, set `enabled = true` and add
+   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept" }`.
+   Without all three, the source is refused before any fetch.
+3. Run `uv run discovery run --source <source id> --city nairobi --dry-run` and check the events.
+4. Commit the config change; the next night reads it.
+
+**Switch one venue feed on:** set `enabled = true` on `ical:venues` (or `rss:organisers`) and add the feed
+to its `cleared` list, `cleared = [{ url = "...", note = "who cleared it, when, why" }]`. Only cleared URLs
+are read; the rest of the list waits. Then dry-run as above.
+
+**How many events do we have?** `uv run discovery events-coverage --city nairobi` counts live events that
+start between now and midnight at the end of day 14 (Nairobi time), by area (every area listed, zeros
+too, plus "no area") and by source. Cancelled, postponed and past events are left out. Counts only.
 
 ## Social sources (Instagram, Facebook Pages, TikTok)
 
@@ -194,7 +238,7 @@ confidence = 0.30 x source_reliability
 
 Rejected whatever the score: no title, no date, already over, online only, outside the city, already cancelled.
 
-Always sent to a person whatever the score: the first 20 items from a new source; opening soon, pop-ups, chef moves, moves and closures (a closure also needs two independent signals); a new venue; private-looking parties; anything aimed at children; free events at unknown venues; payment to a personal M-Pesa number; business events with paid registration above KES 10,000 or no named organiser; claims of government or big-brand partnership; poster reader output that had unexpected fields; possible duplicates.
+Always sent to a person whatever the score: the first 20 items from a new source; opening soon, pop-ups, chef moves, moves and closures (a closure also needs two independent signals); a new venue; private-looking parties; anything aimed at children; free events at unknown venues; payment to a personal M-Pesa number or till (English, Swahili or Sheng); business events with paid registration above KES 10,000 or no named organiser; claims of government or big-brand partnership; poster reader output that had unexpected fields; possible duplicates.
 
 ## Freshness
 
@@ -223,7 +267,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## Add a source
 
-1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. Done.
+1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. A feed URL is read only once it is also in that source's `cleared` list with a note. Done.
 2. **New kind of source:**
    - Add `src/discovery/adapters/<name>.py` with a class that subclasses `BaseAdapter`, sets `name`, and implements `fetch() -> list[RawItem]`. Fetch only through `self.ctx.fetcher`. Put facts in `fields` using the field names in `normalise.py`, say where each came from in `evidence`, and put signals in `flags` (for example `personal_mpesa`). Free text you need for detection goes in `fields["_text"]` (scrubbed, never stored).
    - Register it in `adapters/__init__.py` (`REGISTRY`).

@@ -43,6 +43,13 @@ queue too).
   `new_venue` (every place), `age_18_imagery` (18+ with a poster), `children`, `private_party_like`,
   `payment_to_personal_number`, `government_or_brand_claim`, `free_at_new_venue`,
   `paid_business_event_unknown_organiser`; otherwise `mid_confidence`.
+- **Official ticket links only, and no personal pay route (T51, plan/18 section 2c).** A ticket link is
+  kept only if it is an official event page (`officialTicketUrl`): WhatsApp, Telegram, phone, shortener,
+  link-in-bio, social and number-carrying links are dropped and the queue row gets
+  `payment_to_personal_number`. Asking to pay a person ("M-Pesa 07..", "send money to", "tuma kwa",
+  "lipa kwa simu", "Till: 07..") gets the same code; a Paybill or business Till does not. Phone numbers
+  are taken out of every event field kept on the candidate and the submission row (`safeEventFields`), and
+  a link carrying a number is not kept in the evidence. Same rule as discovery's `privacy.py`.
 - **Urgency:** an event starting within 48 hours is urgent and due within 2 working hours
   (09:00-23:00 Nairobi); others are due by 23:00 the same day (the next day after 21:00).
 - **Candidate fields** use the names the console expects (`apps/admin/src/lib/queue.ts` on B21's

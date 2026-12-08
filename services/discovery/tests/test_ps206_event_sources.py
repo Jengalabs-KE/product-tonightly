@@ -212,6 +212,7 @@ PERSONAL = [
     "Buy goods till number 0712345678",
     "Pochi la Biashara 0712 345 678",
     "0712 345 678 (M-Pesa) for VIP",
+    "Kids fun day! Pay 0712 345 678 to book",
 ]
 BUSINESS = [
     "Pay via M-Pesa Paybill 123456, account TICKET",

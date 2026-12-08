@@ -3,7 +3,7 @@ import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
 import { shownVote, swipeQueue, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
-import { defaultDeadline, memberLine, pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
+import { canBringBack, defaultDeadline, memberLine, organiserAlone, pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 
@@ -111,5 +111,22 @@ describe("huddle", () => {
     const list = { answers: [{ userId: "1", answer: "works" as const, ranges: [] }, { userId: "2", answer: "other_time" as const, ranges: [{ start: isoAt(DAY, 21 * 60), end: isoAt(DAY, 22 * 60) }] }, { userId: "3", answer: "cant" as const, ranges: [] }], options: [] };
     const h = histogram(list, win, DAY, 19 * 60, 23 * 60);
     expect(h.map((x) => Math.round(x * 3))).toEqual([0, 1, 1, 1, 2, 2, 0, 0]);
+  });
+});
+
+describe("alone and bring it back (F19, F17)", () => {
+  const m = (userId: string, state: "in" | "out" | "invited", joinApproved = true) => ({ userId, state, joinApproved });
+  it("the organiser is alone when nobody else is let in and not out", () => {
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in")] } as never)).toBe(true);
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "out"), m("g", "in", false)] } as never)).toBe(true);
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "invited")] } as never)).toBe(false);
+  });
+  it("only the organiser, only a called-off plan, only before its time", () => {
+    const now = Date.parse(win.start) - 3600_000;
+    const p = { status: "cancelled" as const, myRole: "organiser" as const, agreedWindow: null, proposedWindow: win };
+    expect(canBringBack(p, now)).toBe(true);
+    expect(canBringBack({ ...p, myRole: "member" }, now)).toBe(false);
+    expect(canBringBack({ ...p, status: "expired" }, now)).toBe(false);
+    expect(canBringBack(p, Date.parse(win.start))).toBe(false);
   });
 });

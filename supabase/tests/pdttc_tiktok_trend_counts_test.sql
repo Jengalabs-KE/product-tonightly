@@ -143,12 +143,17 @@ select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag =
           'a venue opt-out deletes its rows');
 select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacestaysbar'), 1,
           'other items'' rows stay');
-select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplacejazznightnairobi', 5);
-update public.events set listing_status = 'removed' where id = '00000000-0000-4000-8000-0000000d7e01';
-select is((select count(*)::int from ranking.tiktok_trend_counts where kind = 'event'), 0,
+-- A removed event stays removed (events_keep_removed), so this uses a throwaway event; d7e01 is never removed.
+insert into public.events (id, title, category, starts_at, listing_status, place_id, city_id)
+select '00000000-0000-4000-8000-0000000d7e02', 'Testplace Throwaway Night', 'events', now() + interval '4 days', 'live',
+       '00000000-0000-4000-8000-0000000d7a01', c.id from public.cities c where c.slug = 'nairobi';
+select pg_temp.put('00000000-0000-4000-8000-0000000d7e02', 'event', 'testplacethrowawaynight', 5);
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacethrowawaynight'), 1,
+          'the throwaway event has a row before it is removed');
+update public.events set listing_status = 'removed' where id = '00000000-0000-4000-8000-0000000d7e02';
+select is((select count(*)::int from ranking.tiktok_trend_counts where hashtag = 'testplacethrowawaynight'), 0,
           'removing an event deletes its rows');
 delete from ranking.tiktok_trend_counts where hashtag = 'testplacestaysbar';
-update public.events set listing_status = 'live' where id = '00000000-0000-4000-8000-0000000d7e01';
 
 -- Purge.
 select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplacejazznightnairobi', 5);

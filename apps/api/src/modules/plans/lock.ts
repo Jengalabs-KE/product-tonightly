@@ -8,6 +8,7 @@
  */
 import {
   autoConfirmWindow,
+  canDecideNow,
   decide,
   effectiveDeadline,
   lockStatus,
@@ -21,6 +22,9 @@ import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VE
 import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
+
+/** What an organiser alone with no place is told (F19). */
+export const ALONE_NO_PLACE = "It's just you so far. Add a place, then lock it. Or invite friends to pitch and vote.";
 
 /** Replaces the Plan's open deadline and nudge timers with ones for its current version. */
 export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
@@ -142,7 +146,10 @@ export async function evaluatePlan(
 
   if (opts.trigger === "organiser") {
     if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");
-    if (!turnout(state.plan, state.pool, state.votes).quorum)
+    const t = turnout(state.plan, state.pool, state.votes);
+    // Alone (nobody else in), the organiser decides whenever they like, once there is a place (F19).
+    if (t.alone && t.poolSize === 0) throw new ApiError(409, "conflict", ALONE_NO_PLACE);
+    if (!canDecideNow(t))
       throw new ApiError(409, "quorum_not_met", "Not enough people have voted yet. Half the group needs to vote on 3 places.");
     return doLock(tx, planId, "organiser", false);
   }
@@ -151,7 +158,18 @@ export async function evaluatePlan(
   switch (s.action) {
     case "open":
       return { locked: false, action: "open" };
+    case "wait_for_place":
+      // Alone with no place at the deadline: nothing to lock on and nobody to wait for. Say once what to do.
+      if (opts.trigger === "deadline") {
+        await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+                 select ${planId}, 'system', 'alone_no_place', ${ALONE_NO_PLACE}
+                  where not exists (select 1 from public.plan_messages where plan_id = ${planId} and kind = 'alone_no_place')`;
+      }
+      return { locked: false, action: "open" };
     case "lock":
+      // Alone past the deadline: a new place or vote does not lock by itself; the timer or the
+      // organiser's tap does, so the organiser can add more than one place and then choose.
+      if (s.reason === "organiser_alone" && opts.trigger === "vote") return { locked: false, action: "open" };
       return doLock(tx, planId, s.reason === "all_voted" ? "all_voted" : "deadline", false);
     case "lock_needs_confirm":
       return doLock(tx, planId, "extension", true);

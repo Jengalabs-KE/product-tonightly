@@ -204,8 +204,17 @@ def cmd_takedown(args) -> int:
         url=args.url, venue=args.venue, organiser=args.organiser,
     )
     _after(store, city, now, optout)
+    trend_rows = 0
+    if args.venue:
+        # The trends job's counts for that venue go too (its opt-out list is this same list).
+        from .trends.config import TRENDS_CONFIG_DIR, load_trends
+        from .trends.job import forget_venue_by_name
+
+        if (TRENDS_CONFIG_DIR / f"{args.city}.toml").exists():
+            trend_rows = forget_venue_by_name(load_trends(args.city), store, args.venue)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
-          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list.")
+          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list."
+          + (f" {trend_rows} trend rows deleted." if trend_rows else ""))
     return 0
 
 
@@ -537,6 +546,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--city", default="nairobi")
     s.add_argument("--fixtures")
     s.set_defaults(func=cmd_sources)
+
+    # The Instagram trends job (P2, decision 46): its own commands, its own client, off by default.
+    from .trends.cli import add_parser as add_trends
+
+    add_trends(sub)
     return p
 
 

@@ -26,21 +26,22 @@ describe("STORE_REVIEW_PHONE and STORE_REVIEW_CODE (config)", () => {
   });
 
   it("refuses to start with one half, a real-range number, or a weak code", () => {
+    const U = { STORE_REVIEW_UNTIL: "2027-01-31" };
     const bad: Record<string, string>[] = [
-      { STORE_REVIEW_PHONE: "+254000555123" },
-      { STORE_REVIEW_CODE: "482915" },
-      { STORE_REVIEW_PHONE: "+254712345678", STORE_REVIEW_CODE: "482915" },
-      { STORE_REVIEW_PHONE: "0700555123", STORE_REVIEW_CODE: "482915" },
-      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "48291" },
-      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "000000" },
-      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "123456" },
-      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "654321" },
-      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: "31 Jan" },
+      { STORE_REVIEW_PHONE: "+254000555123", ...U },
+      { STORE_REVIEW_CODE: "482915", ...U },
       { STORE_REVIEW_UNTIL: "2027-01-31" },
-    ].map((e) => ("STORE_REVIEW_UNTIL" in e || !("STORE_REVIEW_PHONE" in e && "STORE_REVIEW_CODE" in e) ? e : { ...e, STORE_REVIEW_UNTIL: "2027-01-31" }));
+      { STORE_REVIEW_PHONE: "+254712345678", STORE_REVIEW_CODE: "482915", ...U },
+      { STORE_REVIEW_PHONE: "0700555123", STORE_REVIEW_CODE: "482915", ...U },
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "48291", ...U },
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "000000", ...U },
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "123456", ...U },
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "654321", ...U },
+      { STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915", STORE_REVIEW_UNTIL: "31 Jan" },
+    ];
+    for (const e of bad) expect(() => storeReviewFrom(e), JSON.stringify(e)).toThrow(STORE_REVIEW_BAD);
     // Phone and code alone, with no end date, are refused too.
     expect(() => storeReviewFrom({ STORE_REVIEW_PHONE: "+254000555123", STORE_REVIEW_CODE: "482915" })).toThrow(STORE_REVIEW_BAD);
-    for (const e of bad) expect(() => storeReviewFrom(e), JSON.stringify(e)).toThrow(STORE_REVIEW_BAD);
     expect(() => loadConfig({ ...REAL, TONIGHTLY_ENV: "production", STORE_REVIEW_CODE: "482915" })).toThrow(STORE_REVIEW_BAD);
   });
 });

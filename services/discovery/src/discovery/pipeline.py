@@ -90,11 +90,16 @@ class RunReport:
 class PageLinkChecker:
     """Ticket or venue link check: the page loads and mentions the item. Uses the polite fetcher."""
 
-    def __init__(self, fetcher: Fetcher):
+    def __init__(self, fetcher: Fetcher, clearances: dict[str, Any] | None = None):
         self.fetcher = fetcher
         self.cache: dict[str, bool | None] = {}
+        # venue-page sources and their clearance lists: a link on such an item is checked only when cleared
+        self.clearances = clearances or {}
 
     def __call__(self, url: str, item: Item) -> bool | None:
+        gates = [self.clearances.get(link.source) for link in getattr(item, "sources", None) or []] if self.clearances else []
+        if gates and all(c is not None for c in gates) and any(c.why_not(url) for c in gates):
+            return None  # only venue pages vouch for this link and it is not cleared: we may not look
         if url in self.cache:
             return self.cache[url]
         try:
@@ -201,6 +206,7 @@ def run(
 
     # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []
+    clearances: dict[str, Any] = {}
     for src in sources:
         if before_source is not None and not before_source(src):
             report.per_source[src.id] = {"found": 0, "dropped": 0, "errors": [], "skipped": True}
@@ -213,6 +219,8 @@ def run(
         report.dropped.extend(res.dropped)
         skipped_pages = list(getattr(adapter, "not_cleared", []))
         report.not_cleared.extend((src.id, u, w) for u, w in skipped_pages)
+        if getattr(adapter, "clearance", None) is not None:
+            clearances[src.id] = adapter.clearance
         report.errors.extend(getattr(adapter, "notes", []))
         report.per_source[src.id] = {"found": len(res.items), "dropped": len(res.dropped), "errors": list(res.errors),
                                      "skipped": False, "pages": (pages.counts.get(src.id) if pages else None) or {},
@@ -266,7 +274,7 @@ def run(
         now=now,
         venues=registry,
         history=history,
-        link_checker=PageLinkChecker(fetcher) if link_check else None,
+        link_checker=PageLinkChecker(fetcher, clearances) if link_check else None,
         human_only=set(human_only or ()),
     )
     for cl in result.clusters:

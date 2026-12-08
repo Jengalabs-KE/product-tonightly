@@ -264,6 +264,7 @@ class JsonLdAdapter(BaseAdapter):
     def __init__(self, source, ctx):
         super().__init__(source, ctx)
         self.not_cleared: list[tuple[str, str]] = []  # (url, why) skipped: not on the clearance list
+        self.clearance = None
         self.notes: list[str] = []
 
     def seed_pages(self) -> list[Seed]:
@@ -297,6 +298,7 @@ class JsonLdAdapter(BaseAdapter):
         if not seeds:
             return items
         clearance = load_clearance(self.clearance_path())
+        self.clearance = clearance  # the run's link checks use it too
         gated = GatedFetcher(self.ctx.fetcher, clearance)
         outer, self.ctx = self.ctx, replace(self.ctx, fetcher=gated)
         try:

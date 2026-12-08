@@ -16,7 +16,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import delivery as dlv
-from .model import KINDS, PLATFORMS
+from .model import FAMILIES, KINDS, PLATFORMS
 from .pgstore import PLATFORM_HOME, PgRunLog, connect, discovery_source_id, load_source
 from .store import SourceInfo, google_key_vars
 
@@ -70,6 +70,8 @@ def add(url: str, key: str, platform: str, kinds: list[str], credit: str, name: 
         raise OpError("The key's platform and --platform must agree, and be a known platform.")
     if not kinds or any(k not in KINDS for k in kinds):
         raise OpError(f"--kinds is one or more of {', '.join(KINDS)}.")
+    if platform in FAMILIES and set(kinds) != {"trends"}:
+        raise OpError(f"A {platform} source delivers trend counts only: --kinds trends.")
     if not 2 <= len(credit) <= 60:
         raise OpError("--credit is 2 to 60 characters, naming the platform (choice C8).")
     with connect(url) as conn, conn.transaction():

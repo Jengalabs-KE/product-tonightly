@@ -15,6 +15,9 @@ create table public.own_sources (
   platform      text not null check (platform in ('google_maps', 'instagram', 'tiktok', 'facebook', 'web', 'other')),
   kinds         text[] not null check (kinds <@ array['places', 'reviews', 'events', 'trends']::text[]
                                        and cardinality(kinds) > 0),
+  -- S2: a social platform delivers trend counts only (no places, reviews or events from it).
+  constraint own_sources_social_trends_only
+    check (platform not in ('instagram', 'tiktok', 'facebook') or kinds <@ array['trends']::text[]),
   credit_label  text not null check (char_length(credit_label) between 2 and 60),
   onboarded     boolean not null default false,   -- choice C4: 20 items checked, at most 2 corrections
   checks        integer not null default 0 check (checks >= 0),
@@ -49,7 +52,7 @@ create table public.source_decisions (
   source_id   uuid not null references public.sources (id) on delete restrict,
   action      text not null check (action in ('on', 'off', 'market', 'review_text', 'reopen_purged')),
   detail      jsonb not null default '{}'::jsonb,
-  decided_by  uuid not null,
+  decided_by  uuid not null references public.users (id) on delete restrict,   -- a staff member (S3)
   reason      text not null check (char_length(reason) >= 10),
   decided_at  timestamptz not null default now()
 );
@@ -102,6 +105,15 @@ language sql stable set search_path = '' as $$
   select nullif(btrim(coalesce(current_setting('tonightly.decision_reason', true), '')), '')
 $$;
 
+-- Is this person a founder, an active user with the founder role in staff_roles (S4)? A UUID that
+-- a connection merely sets in `tonightly.actor` does not count: it must be on the staff list.
+create or replace function private.ps209_is_founder(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p_user is not null and exists (
+    select 1 from public.staff_roles r join public.users u on u.id = r.user_id
+     where r.user_id = p_user and r.role = 'founder' and u.status = 'active')
+$$;
+
 -- A new own source is created paused and off in every market.
 create or replace function private.sources_own_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -132,8 +144,8 @@ begin
   end if;
   turning_on := (old.paused and not new.paused) or (old.opted_out and not new.opted_out);
   if turning_on or new.market_switches is distinct from old.market_switches then
-    if who is null or why is null or char_length(why) < 10 then
-      raise exception 'switching an own source on or changing its markets needs a named person and a reason of 10 or more characters'
+    if not private.ps209_is_founder(who) or why is null or char_length(why) < 10 then
+      raise exception 'switching an own source on or changing its markets needs the founder and a reason of 10 or more characters'
         using errcode = '55000';
     end if;
     if jsonb_typeof(new.market_switches) <> 'object' or exists (
@@ -167,7 +179,8 @@ begin
   end if;
   -- Switching off never needs a reason (anyone allowed may stop a source at once); it is recorded
   -- when a person is named.
-  if (new.paused and not old.paused) and who is not null then
+  if (new.paused and not old.paused) and who is not null
+     and exists (select 1 from public.users u where u.id = who) then
     insert into public.source_decisions (source_id, action, detail, decided_by, reason)
     values (new.id, 'off', '{}'::jsonb, who, coalesce(case when char_length(why) >= 10 then why end,
                                                        'switched off (no reason given)'));
@@ -240,6 +253,7 @@ grant select on public.own_sources, public.source_decisions, public.own_import_b
 grant all on public.own_sources, public.source_decisions, public.own_import_blocks to service_role;
 
 revoke execute on function private.own_sources_check(), private.ps209_append_only(), private.own_platform_blocked(text),
-  private.ps209_decision_reason(), private.sources_own_insert(), private.sources_own_decision()
+  private.ps209_decision_reason(), private.sources_own_insert(), private.sources_own_decision(),
+  private.ps209_is_founder(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function private.own_platform_blocked(text) to service_role;

@@ -66,6 +66,62 @@ select is((select count(*)::int from public.source_decisions where source_id = p
 select throws_ok($$ delete from public.source_decisions $$, '55000', null, 'decisions are append-only');
 select pg_temp.undecide();
 
+-- 20 (founder half). Only an active founder switches on or changes markets, whatever UUID a connection sets.
+insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, paused, market_switches)
+values ('own.web.t209f', 'own', 'Test own web pages (founder rule)', 'https://web.example#f', 'own_collected', 4, true, '{}');
+insert into public.own_sources (source_id, platform, kinds, credit_label)
+values (pg_temp.src('own.web.t209f'), 'web', array['places'], 'Test web pages');
+insert into public.staff_roles (user_id, role) values (pg_temp.uid('bob'), 'ops');
+create or replace function pg_temp.decide_as(who uuid, why text) returns void language sql as $$
+  select set_config('tonightly.actor', who::text, true), set_config('tonightly.decision_reason', why, true);
+$$;
+select pg_temp.decide_as('00000000-0000-4000-8000-0000000fffff', 'test: a made-up UUID tries to switch on');
+select throws_ok($$ update public.sources set paused = false where key = 'own.web.t209f' $$, '55000', null,
+  'own_on_refuses_non_founder_actor: a UUID that is nobody is refused');
+select pg_temp.decide_as(pg_temp.uid('sam'), 'test: a curator tries to switch on');
+select throws_ok($$ update public.sources set paused = false where key = 'own.web.t209f' $$, '55000', null,
+  'a curator is refused');
+select pg_temp.decide_as(pg_temp.uid('bob'), 'test: an ops member tries to switch on');
+select throws_ok($$ update public.sources set paused = false where key = 'own.web.t209f' $$, '55000', null,
+  'an ops member is refused');
+select throws_ok($$ update public.sources set market_switches = '{"KE": true}' where key = 'own.web.t209f' $$, '55000', null,
+  'an ops member cannot change markets either');
+select pg_temp.decide_as(pg_temp.uid('sam'), 'test: a curator tries a market change');
+select throws_ok($$ update public.sources set market_switches = '{"GB": true}' where key = 'own.web.t209' $$, '55000', null,
+  'a curator cannot change the markets of a source that is on');
+select is((select count(*)::int from public.source_decisions where source_id = pg_temp.src('own.web.t209f')), 0,
+  'and none of these left a decision row');
+select throws_ok(
+  format($$ insert into public.source_decisions (source_id, action, decided_by, reason)
+           values (%L, 'on', %L, 'test: decided_by must be a user') $$,
+         pg_temp.src('own.web.t209f'), '00000000-0000-4000-8000-0000000fffff'),
+  '23503', null, 'decided_by must name a real user (staff reference)');
+select pg_temp.decide_as(pg_temp.uid('fran'), 'test: the founder switches the founder-rule source on');
+select lives_ok($$ update public.sources set paused = false where key = 'own.web.t209f' $$, 'the founder can');
+select pg_temp.undecide();
+
+-- 50. A social platform delivers trend counts only (S2).
+select lives_ok(
+  $$ insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, paused, market_switches)
+     values ('own.instagram.t209s', 'own', 'Test own instagram', 'https://www.instagram.com#own.instagram.t209s',
+             'own_collected', 4, true, '{}') $$, 'a social own source can be added paused');
+select throws_ok(
+  format($$ insert into public.own_sources (source_id, platform, kinds, credit_label)
+           values (%L, 'instagram', array['places', 'reviews'], 'Test instagram') $$, pg_temp.src('own.instagram.t209s')),
+  '23514', null, 'social_source_trends_only: instagram with places and reviews is refused');
+select throws_ok(
+  format($$ insert into public.own_sources (source_id, platform, kinds, credit_label)
+           values (%L, 'tiktok', array['events'], 'Test tiktok') $$, pg_temp.src('own.instagram.t209s')),
+  '23514', null, 'and so is tiktok with events');
+select lives_ok(
+  format($$ insert into public.own_sources (source_id, platform, kinds, credit_label)
+           values (%L, 'facebook', array['trends'], 'Test facebook') $$, pg_temp.src('own.instagram.t209s')),
+  'a social source with trends only is accepted');
+select throws_ok(
+  format($$ update public.own_sources set kinds = array['trends', 'places'] where source_id = %L $$,
+         pg_temp.src('own.instagram.t209s')),
+  '23514', null, 'and cannot be widened later');
+
 -- 27 (database half). The console's source door passes its reason; a curator cannot change markets.
 select throws_ok(
   format($$ select private.admin_source_update(%L, %L, '{"market_switches": {"KE": false}}', 'curator tries markets') $$,

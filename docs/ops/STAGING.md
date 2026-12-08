@@ -88,7 +88,7 @@ Git ignores this file. It never leaves the server.
 | `SMS_COUNTRIES` | `254` |
 | `SMS_MAX_PER_HOUR`, `SMS_MAX_PER_DAY` | Low caps (template: 50 and 200) |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
-| `STAFF_GATEWAY_SECRET` | Empty on staging |
+| `STAFF_GATEWAY_SECRET` | Empty for SSH-tunnel use. **Required for the fixed link (step 8):** 32+ random characters from `openssl rand -hex 32`, typed into the file on the server. `deploy.sh` refuses a real run of the link without it |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
 
 **Step 4. Build the staging database, once.**
@@ -163,7 +163,7 @@ Nothing here has been run yet.
 | A guest opens it from WhatsApp | No app. No warning page is mentioned | No app. No warning page is mentioned | No app, but **a warning page first**, again every 7 days | No app. No warning page: it is an ordinary secure web address |
 | Business use | **No.** The free plan is "only suitable for non-commercial use" | Terms seen do not ban it. A free site must not collect card details | Terms seen do not ban it, and do not clearly grant it | Terms seen do not ban it |
 | Ports opened on the server | None | None | None | **80 and 443** |
-| Main limits | Beta. Bandwidth cap with no number given | The free service can be ended at any time | 1 GB sent and 20,000 requests a month | No uptime promise. 5 certificates a week for the same name |
+| Main limits | Beta. Bandwidth cap with no number given | The free service can be ended at any time | 1 GB sent and 20,000 requests a month | No uptime promise. 5 certificates a week for the same name, **and 50 a week shared by every `sslip.io` name in the world** (see step 8, "Before the yes") |
 | Sources, read 8 December 2026 | [pricing](https://tailscale.com/pricing), [Funnel](https://tailscale.com/kb/1223/funnel), [key expiry](https://tailscale.com/kb/1028/key-expiry), [terms](https://tailscale.com/terms) | [get started](https://developers.cloudflare.com/tunnel/get-started/), [DNS](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/dns/), [terms](https://www.cloudflare.com/terms/) | [free limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), [warning page](https://ngrok.com/docs/faq/browser-warning), [terms](https://ngrok.com/tos) | [free names](https://nip.io/), [certificate limits](https://letsencrypt.org/docs/rate-limits/), [certificate FAQ](https://letsencrypt.org/docs/faq/), [automatic HTTPS](https://caddyserver.com/docs/automatic-https), [Oracle addresses](https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingpublicIPs.htm), [Docker and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/) |
 
 Not confirmed, so check before relying on it:
@@ -173,6 +173,8 @@ Not confirmed, so check before relying on it:
 - ngrok: whether signing up asks for a card.
 - The free name service (`sslip.io`, the same service as `nip.io`) states no price, no terms and no uptime promise. We read it as free because there is nothing to sign up for.
 - The text of the Let's Encrypt subscriber agreement was not read.
+- **The certificate may not be issued.** Neither `sslip.io` nor `nip.io` is on the Public Suffix List (checked in the round 1 review, list of 7 December 2026). Let's Encrypt counts 50 certificates a week per registered domain using that list, so all names under `sslip.io` share one allowance of 50, and all names under `nip.io` share another. On a busy week the first certificate can fail, and guests would see a browser security error. So `nip.io` is no safe fallback for this.
+- Whether Caddy's second certificate provider (ZeroSSL) steps in without an email address was not confirmed from the provider's own pages. Do not count on it.
 - Oracle: the pages say the address stays when the server is stopped. That it also stays through a reboot is our reading.
 - Whether the Oracle account already lets ports 80 and 443 in.
 
@@ -191,18 +193,21 @@ If Nilay says no to open ports, the next best is ngrok, with its warning page. I
 
 ### What Nilay does once
 
+0. **Before the yes: check recent certificate issuance for `sslip.io`.** Search a public certificate log (for example crt.sh, search for `sslip.io`) and count the certificates issued in the last 7 days. Let's Encrypt allows 50 a week for all of `sslip.io` together, so if the count is near 50, wait or use the step 7 quick tunnel instead. Send no project detail in that search.
 1. Say yes to this, in these words or your own: "Open ports 80 and 443 on the staging server so the test link stays the same." The yes also covers the Let's Encrypt subscriber agreement, which the server accepts by itself on first start. Write the words and the time in `STATUS.md`.
 2. In the Oracle Cloud console, note the server's public IPv4 address.
-3. In the same console, add two inbound rules for the server: TCP port 80 and TCP port 443, from `0.0.0.0/0`. Add nothing else.
-4. On the server, open `infra/staging/.env.staging` in an editor and set these three lines. The name is the public address with dashes in place of dots, then `.sslip.io`. The example uses a made-up address.
+3. First, on the server, check that nothing else listens on 80 or 443: `ss -ltn` and `docker ps`. If something does, stop here and ask Nilay.
+4. In the same console, add two inbound rules, TCP port 80 and TCP port 443, from `0.0.0.0/0`. Put them in a **network security group** attached to the server's network card. A security list covers the whole subnet, not one server, unless you have confirmed the server is alone in its subnet. Add nothing else.
+5. On the server, open `infra/staging/.env.staging` in an editor and set these four lines. The name is the public address with dashes in place of dots, then `.sslip.io`. The example uses a made-up address. For the fourth line, make a value with `openssl rand -hex 32` and type it in the editor. Do not paste it into chat or git.
 
    ```
    STAGING_FIXED_HOST=203-0-113-7.sslip.io
    STAGING_FIXED_BIND=0.0.0.0
    STAGING_PUBLIC_URL=https://203-0-113-7.sslip.io
+   STAFF_GATEWAY_SECRET=<32+ characters, typed on the server>
    ```
 
-There is no key or password for this route. Do not put the real address in git.
+The staff secret means staff tools need a header that the public link never adds. `deploy.sh` refuses a real run with the link on if the secret is empty or under 32 characters. Do not put the real address or the secret in git.
 
 Leave the server's address as it is. Oracle can also "reserve" an address that outlives the server, but that is a new address, so it would change how you reach the server too. Its price is not confirmed.
 
@@ -216,17 +221,15 @@ COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply
 
 It rebuilds the web app for the new link, once, and starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
 
-If it does not open, read the log:
+The same checks apply to `rollback --apply`, and to `COMPOSE_PROFILES='*'`, which switches on every profile.
+
+If it does not open, read the log. If the log shows the certificate was refused (a rate limit), Caddy retries by itself. Meanwhile use the step 7 quick tunnel. The log also may show a note about HTTP/3 (UDP 443). That is harmless: only TCP is opened, and browsers fall back to it.
 
 ```bash
 docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
 ```
 
-A plain `deploy.sh deploy --apply` later should leave the link running. After `deploy.sh down`, switch it on again with the command above. To start only the link, with no redeploy:
-
-```bash
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link up -d fixed-link
-```
+A plain `deploy.sh deploy --apply` later should leave the link running. After `deploy.sh down`, switch it on again with the command above. Always use that command to switch it on. Do not start the link with a bare `docker compose ... up`: that skips the `deploy.sh` checks (staff secret, address, name). The link's own start script only refuses a bind other than `0.0.0.0`.
 
 ### Switch it off
 
@@ -240,9 +243,10 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 
 - **Anyone with the link can sign in as any number** when `STAGING_SEED_SIGNIN=on`. Staging holds test data only. No real names, numbers or contacts.
 - **A fixed link makes that matter more.** It never changes, and every certificate is listed in public logs. Expect strangers and bots to find it. It is not a secret.
-- **Give no staff role to any staging account.** A stranger could sign in as that number and get the staff tools.
+- **Staff tools need the staff secret.** With the link on, `STAFF_GATEWAY_SECRET` is set, so a stranger who signs in as a staff number still gets "staff tools open only through the staff gateway". Still give a staff role only to a made-up test account.
+- **All visitors share one address.** The API sees every visitor through the link as one address, so they share the per-address limits. One bot can use up the sign-in limit and lock every tester out. If that happens, wait for the limit to pass, or switch the link off. Passing the real address through is a follow-up (Caddyfile).
 - **Open only ports 80 and 443 in Oracle.** Docker's open ports skip the server's own firewall (ufw), so the Oracle rules are the gate.
-- **If the free name stops answering,** use the same name ending in `.nip.io` (change both lines and switch on again), or go back to step 7.
+- **If the free name stops answering,** go back to step 7. The same name ending in `.nip.io` is the same service and shares the same kind of certificate limit, so it is no safe fallback.
 
 ## Roll back
 
@@ -267,7 +271,8 @@ Each command shows its plan first if you leave out `--apply`.
 
 ## Known limits
 
-- **Public links share one rate limit.** Through step 7 or step 8, the API sees every visitor at the same address. Many testers at once may be told to slow down.
+- **Public links share one rate limit.** Through step 7 or step 8, the API sees every visitor at the same address. Many testers at once may be told to slow down, and through the fixed link one bot can use up the sign-in limit and lock every tester out.
+- **The fixed link may not get a certificate.** All `sslip.io` names share one Let's Encrypt allowance of 50 a week (step 8, "Not confirmed").
 - **Map pins on the web map are off.** `/api/places` reads through Supabase's REST API, and the stack's REST API serves the main local database, not `tonightly_staging`. Search, place pages and Plans go through our API and work.
 - **Live vote totals use polling** (every 15 s on web). Supabase Realtime serves the main local database only. Both apps already fall back to polling.
 - **The mobile app** can point at staging through `EXPO_PUBLIC_API_URL=<STAGING_PUBLIC_URL>/_api` in a test build. Building the Android test build is B36's job, not this one.

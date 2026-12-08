@@ -72,8 +72,13 @@ for v in SUPABASE_JWT_SECRET API_HASH_KEY; do
 done
 
 # ---- Fixed test link (docs/ops/STAGING.md step 8). Without the profile nothing here runs. ----
-if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* ]]; then
+# "*" turns on every profile, so it counts as fixed-link too.
+if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* || ",${COMPOSE_PROFILES:-}," == *,'*',* ]]; then
   fixed_wrong=()
+  # Staff routes must need a header the public path never adds (apps/api/src/lib/http.ts).
+  staff_secret=${STAFF_GATEWAY_SECRET:-}
+  [ ${#staff_secret} -ge 32 ] \
+    || fixed_wrong+=("STAFF_GATEWAY_SECRET must be set, 32+ characters (openssl rand -hex 32, typed on the server), so staff tools are not reachable through the public link")
   [[ "${STAGING_FIXED_HOST:-}" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] \
     || fixed_wrong+=("STAGING_FIXED_HOST must be a bare host name, with no https:// and no slash")
   [ "${STAGING_FIXED_BIND:-}" = 0.0.0.0 ] \
@@ -82,7 +87,8 @@ if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* ]]; then
     || fixed_wrong+=("STAGING_PUBLIC_URL must be https:// followed by STAGING_FIXED_HOST")
   if [ ${#fixed_wrong[@]} -gt 0 ]; then
     printf 'Fixed link not ready: %s\n' "${fixed_wrong[@]}"
-    if [ "$APPLY" = 1 ] && [ "$CMD" = deploy ]; then die "fix the fixed-link lines in $ENV_FILE (step 8)."; fi
+    # Every real command that starts containers is refused, not only deploy.
+    if [ "$APPLY" = 1 ] && { [ "$CMD" = deploy ] || [ "$CMD" = rollback ]; }; then die "fix the fixed-link lines in $ENV_FILE (step 8)."; fi
   fi
   if [ "${STAGING_SEED_SIGNIN:-}" = on ]; then
     echo "WARNING: public link with STAGING_SEED_SIGNIN=on: anyone with the link can sign in as any number. Test data only."

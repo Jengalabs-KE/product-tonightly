@@ -124,7 +124,7 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");
-    for (const w of ["You're organising · Dinner", "Saturday dinner", "3 coming · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
+    for (const w of ["You're organising · Dinner", "Saturday dinner", "2 coming · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
   });
   it("the plan page, deciding", () => {
     const html = draw("plan-deciding");
@@ -175,6 +175,14 @@ describe("each state says the right thing", () => {
     expect(words("plan-voting")).toContain("Send");
     // Called off: you can read the chat, not write in it.
     expect(inner(draw("plan-cancelled"))).not.toContain("Message the crew");
+  });
+  it("Square up: a Maybe gets no share by default; the organiser can still add them", () => {
+    const html = inner(draw("square-up"));
+    // A person's chip is pressed when they are in the split. Amani and Wanjiru are Going; Otieno is Maybe.
+    const pressedFor = (name: string) => new RegExp(`<button[^>]*aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*${name}`).exec(html)?.[1];
+    expect(pressedFor("Amani")).toBe("true");
+    expect(pressedFor("Wanjiru")).toBe("true");
+    expect(pressedFor("Otieno")).toBe("false");
   });
   it("Square up, before and after Work it out", () => {
     const before = words("square-up");

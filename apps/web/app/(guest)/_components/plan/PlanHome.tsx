@@ -213,7 +213,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const win = plan.agreedWindow ?? plan.proposedWindow;
-  const inMembers = plan.members.filter((m) => m.joinApproved && m.state !== "out");
+  const inMembers = plan.members.filter((m) => m.joinApproved && m.state === "in");
   const out = plan.myState === "out";
   // "Can't make it" is on every plan screen until the night has happened (DESIGN-NOTES rule 5).
   const canLeave = open || (decided && plan.status !== "happened");

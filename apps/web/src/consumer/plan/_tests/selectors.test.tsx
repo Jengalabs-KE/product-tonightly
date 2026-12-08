@@ -58,7 +58,9 @@ describe("the plan page, organiser, voting", () => {
     expect(attr(b[0]!.open, "type")).toBe("submit");
   });
   it("text Voting deadline changed. The crew sees the new time.", () => expect(text(view("plan-deadline-changed"))).toContain("Voting deadline changed. The crew sees the new time."));
-  it("text N coming · N of N answered the time", () => expect(text(html)).toMatch(/3 coming · 2 of 3 answered the time/));
+  // The made-up plan has three people: two Going and Otieno on Maybe. A Maybe is not coming.
+  it("text N coming · N of N answered the time", () => expect(text(html)).toMatch(/2 coming · 2 of 3 answered the time/));
+  it("a Maybe is not counted as coming", () => expect(text(html)).not.toMatch(/3 coming/));
   it("li.c-pitch rows, each with a radio In that says if it is checked", () => {
     const rows = [...html.matchAll(/<li class="c-pitch">/g)].map((m) => block(html.slice(m.index), /<li class="c-pitch">/)!);
     expect(rows).toHaveLength(3);

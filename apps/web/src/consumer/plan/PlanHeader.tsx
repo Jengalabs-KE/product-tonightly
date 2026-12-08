@@ -23,7 +23,7 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   const [error, setError] = useState<string | null>(null);
   const organiser = plan.members.find((m) => m.role === "organiser");
   const members = plan.members.filter((m) => m.joinApproved);
-  const coming = members.filter((m) => m.state !== "out");
+  const coming = members.filter((m) => m.state === "in");
   const answered = members.filter((m) => m.answered).length;
   const step = stepIndex(plan, pitchCount);
   const open = isOpen(plan.status);

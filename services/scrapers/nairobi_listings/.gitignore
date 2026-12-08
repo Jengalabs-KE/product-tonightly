@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Crawlee's storage folder (this job keeps Crawlee in memory; ignored in case a setting changes)
+storage/
+var/
+*.db
+*.sqlite

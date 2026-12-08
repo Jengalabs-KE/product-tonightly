@@ -68,6 +68,26 @@ LOGIN_PATHS = ("/accounts/login", "/challenge", "/accounts/suspended", "/account
                "/accounts/onetap", "/auth_platform")
 
 
+import re as _re
+
+# The only requests the job may make: a hashtag's web info (the iPhone API host, which Instaloader 4.16 uses
+# for hashtags), a location page's JSON, an account's page, the start page (for the web app's tokens) and the
+# web app's GraphQL endpoint (profile and timeline queries). Every other host or path is refused unsent.
+ALLOWED = (
+    ("i.instagram.com", _re.compile(r"^/api/v1/tags/web_info/?$")),
+    ("www.instagram.com", _re.compile(r"^/?$")),
+    ("www.instagram.com", _re.compile(r"^/api/graphql/?$")),
+    ("www.instagram.com", _re.compile(r"^/explore/locations/[0-9]{1,24}/?$")),
+    ("www.instagram.com", _re.compile(r"^/explore/tags/[a-z0-9_]{2,60}/?$")),
+    ("www.instagram.com", _re.compile(r"^/[a-z0-9._]{1,30}/?$")),
+)
+
+
+def allowed(url: str) -> bool:
+    u = urlsplit(url)
+    return u.scheme == "https" and any(u.netloc == h and p.match(u.path or "/") for h, p in ALLOWED)
+
+
 def classify(status: int, headers: dict[str, str], body: bytes, url: str) -> tuple[str, str | None]:
     """('ok' | 'gone' | 'redirect', None) or ('challenge', kind)."""
     path = urlsplit(url).path.lower()
@@ -155,6 +175,9 @@ class Guard:
         """Everything that must hold before one request; counts it, then waits."""
         if self.run_started is None:
             self.start()
+        if not allowed(url):
+            # Nothing outside the three reads: no media download, no other API, no other host. Not sent, not counted.
+            raise StopRun("refused a request outside the trends reads")
         self.check_switches()
         pace = self.cfg.pace
         today = self.today()

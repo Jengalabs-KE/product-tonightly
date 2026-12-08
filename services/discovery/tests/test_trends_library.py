@@ -80,6 +80,20 @@ def test_library_never_retries_location_and_account(tmp_path):
         assert len(fake.seen) == 1
 
 
+def test_guard_refuses_other_hosts_and_paths(tmp_path):
+    """No media download, no other API: refused unsent and uncounted."""
+    import requests
+
+    seen = []
+    guard = _guard(tmp_path)
+    with guarded_requests(guard, lambda req: seen.append(req.url) or FakeAnswer()):
+        for url in ("https://scontent.example/x.jpg", "https://i.instagram.com/api/v1/media/1/info/",
+                    "https://www.instagram.com/accounts/edit/", "http://www.instagram.com/", "https://www.instagram.com/p/ABC/x/"):
+            with pytest.raises(StopRun):
+                requests.Session().get(url)
+    assert seen == [] and guard.run_requests == 0
+
+
 def test_requests_patch_is_removed_after_use(tmp_path):
     import requests
 

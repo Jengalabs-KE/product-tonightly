@@ -249,7 +249,9 @@ class ScriptedClient:
         self.calls.append((kind, target))
         result: Any = []
         for step in self.script.get((kind, target), [FakeAnswer(200, {"status": "ok"})]):
-            url = f"https://www.instagram.com/{kind}/{target}/"
+            url = {"hashtag": f"https://www.instagram.com/explore/tags/{target}/",
+                   "location": f"https://www.instagram.com/explore/locations/{target}/"}.get(
+                kind, f"https://www.instagram.com/{target}/")
             self.guard.before(url)
             if isinstance(step, FakeAnswer):
                 self.guard.after(step.status, step.headers, step.as_bytes(), url)

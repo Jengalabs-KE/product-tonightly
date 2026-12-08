@@ -10,6 +10,10 @@
  * `leftOut`, never scored down. What the row cannot confirm (unknown hours, a diet not confirmed)
  * is kept with a flag and loses a little score.
  *
+ * Where and what: an asked area keeps its own places first and widens to its neighbours when it has
+ * fewer than three (the whole city only when it and its neighbours have none). Asked words (tags)
+ * pull the order; when anything matches one, only matches are picked.
+ *
  * Surfaces share the order. The only surface rules (documented, tested):
  * - `tilly_suggest` and `tilly_pick` never pick a paid placement (G6);
  * - `tilly_suggest` keeps at most 2 picks from one area, so the group sees a real choice;
@@ -187,6 +191,7 @@ function fitOf(item: EngineItem, c: Ctx): number {
 }
 
 function tasteOf(item: EngineItem, tastes: Record<string, number> | undefined): number | null {
+  if (typeof item.taste === "number" && Number.isFinite(item.taste)) return Math.max(0, Math.min(1, item.taste));
   if (!tastes || Object.keys(tastes).length === 0) return null;
   const keys = [lc(item.category), ...(item.tags ?? [])];
   const vals = keys.map((k) => tastes[k]).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
@@ -324,6 +329,7 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
 
   const leftOut = new Map<string, number>();
   const kept: EnginePick[] = [];
+  const byIdTags = new Map<string, string[]>();
   for (const item of unique) {
     const why = hardRule(item, c);
     if (why) {
@@ -349,27 +355,41 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     if (item.area) pick.area = item.area;
     if (typeof item.pricePerHead === "number") pick.pricePerHead = item.pricePerHead;
     kept.push(pick);
+    byIdTags.set(pick.id, item.tags ?? []);
   }
   kept.sort(byScore);
 
-  // Asked areas first; with too few there, their neighbours, then the rest of the city.
+  // Asked areas first; with too few there, their neighbours. The rest of the city only when the
+  // asked areas and their neighbours have nothing at all.
   let widened = false;
   let ordered = kept;
   if (asked.size > 0) {
     const tier = (p: EnginePick) => (asked.has(lc(p.area)) ? 0 : near.has(lc(p.area)) ? 1 : 2);
-    const inArea = kept.filter((p) => tier(p) === 0);
     const want = options.widenBelow ?? 3;
+    const inArea = kept.filter((p) => tier(p) === 0);
     const nearby = kept.filter((p) => tier(p) === 1);
-    const rest = kept.filter((p) => tier(p) === 2);
     ordered = inArea;
-    if (ordered.length < want) {
+    if (ordered.length < want && nearby.length > 0) {
       widened = true;
       ordered = [...ordered, ...nearby];
-      if (ordered.length < want) ordered = [...ordered, ...rest];
     }
-    const out = leftOut.get("area") ?? 0;
+    if (ordered.length === 0 && kept.length > 0) {
+      widened = true;
+      ordered = kept;
+    }
     const dropped = kept.length - ordered.length;
-    if (dropped > 0) leftOut.set("area", out + dropped);
+    if (dropped > 0) leftOut.set("area", (leftOut.get("area") ?? 0) + dropped);
+  }
+
+  // The asked words: when anything left matches one of them, only matches are picked. With no
+  // match at all, the rest stand as the closest things.
+  if (c.tags.length > 0) {
+    const matches = (p: EnginePick) => (byIdTags.get(p.id) ?? []).some((t) => c.tags.includes(t));
+    const matching = ordered.filter(matches);
+    if (matching.length > 0 && matching.length < ordered.length) {
+      leftOut.set("no_match", (leftOut.get("no_match") ?? 0) + ordered.length - matching.length);
+      ordered = matching;
+    }
   }
 
   // Surface rules: how many, and Tilly's area spread.

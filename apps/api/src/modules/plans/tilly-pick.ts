@@ -30,6 +30,8 @@ import { handler, type Handlers } from "../../lib/http";
 import { choosePicks, type RankedCandidate } from "../ask/agents";
 import { askRuntime } from "../ask/runtime";
 import { searchOpenFirst } from "../ask/suggest";
+import { loadAdvisories } from "../places/advisories";
+import { tillyCandidates } from "../places/picks";
 import { flagsOf, loadPlanState } from "./engine";
 import { readPlanView } from "./read";
 
@@ -140,11 +142,10 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
     { city, kinds: ["place"], filters: { areaIds: req.areaId ? [req.areaId] : undefined }, limit: 30 },
     new Date(req.proposedWindow.start),
   );
-  const display = new Map(found.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
   const ids = found.map((r) => r.id);
   if (!ids.length) return { kind: "nothing", message: NOTHING };
 
-  let picked: { id: string; name: string; reason: string; area?: string; category?: string; priceFromKes?: number } | null = null;
+  let picked: { id: string; name: string; reason: string; area?: string; category?: string; priceFromKes?: number; score: number } | null = null;
   try {
     await deps.db.service(userId, async (tx) => {
       // The plan the organiser is about to make, with the same people. A request that could not
@@ -165,26 +166,22 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
         .filter((id) => placeById.has(id))
         .map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
       const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
-      const candidates: RankedCandidate[] = scored.scores.map((s) => {
-        const d = display.get(s.placeId) ?? {};
-        return {
-          id: s.placeId,
-          kind: "place" as const,
-          name: s.name,
-          area: d.area,
-          priceFromKes: typeof d.price_per_head_minor === "number" ? Math.round(d.price_per_head_minor / 100) : undefined,
-          category: d.category,
-          eligible: s.eligible,
-          score: s.score,
-          publicFlags: flagsOf(s.failures, s.unknowns),
-          fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
-          longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
-        };
-      });
+      // The one engine orders what the group check let through and gives the reason (plan/19 3b.2).
+      const now = new Date();
+      const win = { start: new Date(req.proposedWindow.start), end: new Date(req.proposedWindow.end) };
+      const [area] = req.areaId ? await tx<{ name: string }[]>`select name from public.areas where id = ${req.areaId}` : [];
+      const advisories = await loadAdvisories(deps, city, win.start, win.end);
+      const candidates: RankedCandidate[] = tillyCandidates(
+        found,
+        scored.scores,
+        { at: now, ...(win.end > now ? { window: { start: win.start > now ? win.start : now, end: win.end } } : {}), ...(area ? { areas: [area.name] } : {}) },
+        flagsOf,
+        { advisories },
+      );
       const [pick] = choosePicks(candidates, new Set(), Math.max(1, (state.profiles ?? []).length), 1);
       const chosen = pick ? candidates.find((c) => c.id === pick.id) : undefined;
       throw new DryRun(pick && chosen
-        ? { id: pick.id, name: chosen.name, reason: pick.reason, area: chosen.area, category: chosen.category, priceFromKes: chosen.priceFromKes }
+        ? { id: pick.id, name: chosen.name, reason: pick.reason, area: chosen.area, category: chosen.category, priceFromKes: chosen.priceFromKes, score: chosen.score }
         : null);
     });
   } catch (e) {
@@ -206,6 +203,7 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
     },
     time: req.proposedWindow,
     why: picked.reason,
+    matchScore: picked.score,
     token,
     expiresAt: new Date(expires).toISOString(),
   };

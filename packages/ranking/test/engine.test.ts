@@ -208,10 +208,22 @@ describe("order", () => {
     const idx = tilly.map((p) => base.indexOf(p.id));
     expect([...idx].sort((x, y) => x - y)).toEqual(idx);
   });
-  it("an asked area comes first; too few there widens to neighbours and says so", () => {
+  it("an asked area comes first; too few there widens to neighbours (never the whole city) and says so", () => {
     const r = suggest(ask({ areas: ["Karen"] }), [place("k", { area: "Karen" }), place("l", { area: "Langata" }), place("w", { area: "Westlands" })], { neighbours: { Karen: ["Langata"] } });
-    expect(r.picks.map((p) => p.id)).toEqual(["k", "l", "w"]);
+    expect(r.picks.map((p) => p.id)).toEqual(["k", "l"]);
     expect(r.widened).toBe(true);
+    expect(r.leftOut).toEqual({ area: 1 });
+  });
+  it("an area with nothing at all, nor its neighbours, falls back to the city", () => {
+    const r = suggest(ask({ areas: ["Gigiri"] }), [place("w", { area: "Westlands" })]);
+    expect(r.picks.map((p) => p.id)).toEqual(["w"]);
+    expect(r.widened).toBe(true);
+  });
+  it("asked words: only matches when anything matches; the closest things when nothing does", () => {
+    const items = [place("sushi", { tags: ["sushi"] }), place("pizza", { tags: ["pizza"], friendsSaved: 9 })];
+    expect(suggest(ask({ tags: ["sushi"] }), items).picks.map((p) => p.id)).toEqual(["sushi"]);
+    expect(suggest(ask({ tags: ["sushi"] }), items).leftOut).toEqual({ no_match: 1 });
+    expect(suggest(ask({ tags: ["ramen"] }), items).picks.map((p) => p.id)).toEqual(["pizza", "sushi"]);
   });
   it("pitch leaves out what is already pitched", () => {
     const r = suggest(ask({ surface: "pitch", exclude: ["a"] }), [place("a"), place("b")]);

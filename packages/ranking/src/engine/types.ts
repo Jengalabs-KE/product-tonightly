@@ -79,6 +79,8 @@ export interface EngineItem {
   /** 0 to 5, only when enough Takes exist. */
   rating?: number | null;
   ratingCount?: number | null;
+  /** The asker's taste match (0 to 1), when the caller already worked it out (the search SQL does). */
+  taste?: number | null;
   /** How many of the asker's friends saved it. Absent: not known (a Plan never shares this). */
   friendsSaved?: number | null;
   activity?: Activity | null;

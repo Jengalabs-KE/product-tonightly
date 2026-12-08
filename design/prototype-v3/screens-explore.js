@@ -3,7 +3,7 @@
 const quickChips = (on = []) => chips([
   chip('Filters', { icon: 'filter', go: 'explore-filtered' }),
   chip('Open now', { on: on.includes('open'), icon: 'clock', go: 'explore-filtered' }),
-  chip('Under 2 km', { on: on.includes('km'), go: 'explore-filtered' }),
+  chip('This area', { on: on.includes('km'), go: 'explore-filtered' }),
   chip('KES–KES KES', { down: true, go: 'explore-filtered' }),
   chip('4+', { icon: 'star', go: 'explore-filtered' })]);
 const vibeChips = (on = []) => chips(['Live music', 'Rooftop', 'Chill', 'Dates', 'Big groups', 'Choma'].map(v => chip(v, { on: on.includes(v), line: !on.includes(v), sm: true, go: 'explore-filtered' })));
@@ -22,7 +22,7 @@ const mapPins = sel => pinAt(P.mlima, 92, 230, { sel, go: sel ? 'place' : 'explo
   `<span class="dotpin" style="left:170px;top:520px"></span><span class="dotpin" style="left:330px;top:350px"></span><span class="dotpin" style="left:230px;top:200px"></span>`;
 const mapChrome = () => `<div style="position:absolute;top:54px;left:0;right:0;z-index:10"><div class="pad row">${gb('chevL', { go: 'explore' })}<x-a class="search glass grow" data-go="search">${ic('search', 'sm')}Search places, food, areas</x-a></div>
   <div class="mt-3 chips">${chip('Open now', { glass: true, on: true, icon: 'clock' })}${chip('Tonight', { glass: true })}${chip('Live music', { glass: true })}${chip('Rooftop', { glass: true })}</div></div>
-  <div style="position:absolute;right:16px;top:190px;z-index:10" class="col">${gb('layers')}${gb('locate')}</div>`;
+  <div style="position:absolute;right:16px;top:190px;z-index:10" class="col">${gb('layers')}${gb('locate', { go: 'location-consent' })}</div>`;
 
 screen('explore', { t: 'Explore', row: '3.2', f: 'F10, T23, T26', d: 'Browse by what you want: search, one-tap chips, vibe tags from Takes, the map as a main way in, trending places and events, picks from your tastes.' }, () => phone(`
   ${largeTitle('Explore', gb('map', { go: 'explore-map' }))}
@@ -30,7 +30,7 @@ screen('explore', { t: 'Explore', row: '3.2', f: 'F10, T23, T26', d: 'Browse by 
   <div class="mt-3">${quickChips()}</div><div class="mt-2">${vibeChips()}</div>
   <x-a class="pad mt-4" data-go="explore-map" style="display:block"><div class="art" style="height:150px;background:var(--map-land)"><div style="position:absolute;inset:0;transform:scale(.5) translate(-50%,-40%);transform-origin:0 0;width:780px;height:1688px">${mapSvg()}</div>
     <div style="position:absolute;inset:0">${pinAt(P.mlima, 80, 80, { label: false })}${pinAt(P.sauti, 170, 100, { label: false })}${pinAt(P.moto, 250, 70, { label: false })}</div>
-    <span class="tr">${btn('Open map', { kind: 'fill', size: 'sm', icon: 'map' })}</span><span class="tl">${tag('34 open near you', 'glass')}</span></div></x-a>
+    <span class="tr">${btn('Open map', { kind: 'fill', size: 'sm', icon: 'map' })}</span><span class="tl">${tag('34 open in Westlands', 'glass')}</span></div></x-a>
   <div class="sec">${sh('Trending places and events', { see: 'today-2' })}<div class="shelf">${placeCard(P.stage, { tag: tag('Up 3× this week', 'glass', 'trend') })}${eventCard(E.benga)}${placeCard(P.mlima, { tag: tag('Up 2× this week', 'glass', 'trend') })}</div></div>
   <div class="sec">${sh('Picks for your taste', { sub: 'You said: grills, rooftops, under KES 2,000' })}<div class="shelf">${placeCard(P.moto, { size: 'wide' })}${placeCard(P.mlima, { size: 'wide' })}</div></div>
   <div class="sec">${sh('This weekend', { see: 'today-weekend' })}<div class="shelf">${eventCard(E.market)}${eventCard(E.dj)}${eventCard(E.sundown)}</div></div>
@@ -48,7 +48,7 @@ screen('explore-map', { t: 'Map', row: '3.2', f: 'F10', d: 'A full-screen drawn 
 
 screen('explore-map-pin', { t: 'Map, pin tapped', row: '3.2', f: 'F10, T23, T44', d: 'The tapped pin grows and the place card rises: score, reason, booking status. Tap the card for the full page.' }, () => phone(`
   <div class="map">${mapSvg()}</div>${mapPins(true)}${mapChrome()}
-  <div style="position:absolute;left:12px;right:12px;bottom:95px;z-index:15"><x-a class="card row" data-go="place" style="box-shadow:var(--elev);gap:12px;align-items:flex-start"><span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg('rooftop')}</span><span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Rooftop bar · 1.2 km · KES 1,800 pp</span><div class="reason">${P.mlima.why}</div><div class="mt-2">${tag('Live slot: 8pm for 6', 'ok')}</div></span><span class="match flat">92%</span></x-a></div>`, { tab: 'explore', notop: true }));
+  <div style="position:absolute;left:12px;right:12px;bottom:95px;z-index:15"><x-a class="card row" data-go="place" style="box-shadow:var(--elev);gap:12px;align-items:flex-start"><span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg('rooftop')}</span><span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Rooftop bar · Westlands · KES 1,800 pp</span><div class="reason">${P.mlima.why}</div><div class="mt-2">${tag('Live slot: 8pm for 6', 'ok')}</div></span><span class="match flat">92%</span></x-a></div>`, { tab: 'explore', notop: true }));
 
 screen('explore-offline', { t: 'Map offline', row: '3.2', f: 'T50', d: 'The map needs a connection; the list from your last visit shows instead, with its time.' }, () => phone(`
   ${largeTitle('Explore', gb('map'))}
@@ -67,24 +67,24 @@ screen('search-empty', { t: 'Search, nothing found', row: '3.2', f: 'F2', d: 'No
   ${empty('empty-search', 'No going-out places match', 'Plansy shows places for a night or a day out. We didn’t match “dentist”.', btn('Search “Kilimani” instead', { kind: 'tint', go: 'explore-filtered' }))}
   <div class="mt-2">${grp([li({ t: 'Show everyday places', s: 'Offices, shops and services', sw: false })])}</div>`));
 
-const placeBody = () => `
-  <div class="art" style="height:360px;border-radius:0">${artImg('rooftop')}<div class="scrim"></div>
+/* The place page. p is the place (Mlima Rooftop by default); o holds what differs: popular dishes, Takes, hours, booking line. */
+const MLIMA_TAKE = `<div class="card"><div class="row">${av('Njeri W')}<span class="grow"><span class="fn-em">Njeri</span> <span class="fn mu">· 3 days ago</span></span><span class="row" style="gap:2px;color:var(--rating)">${ic('star', 'sm').repeat(4)}</span></div><p class="sbd mt-2" style="margin-bottom:0">Best sunset view in Westlands. The Dawa is strong. Gets loud after 10.</p><div class="row mt-2">${tag('Dawa cocktail', '', 'dish')}<span class="grow"></span><span class="fn mu row" style="gap:4px">${ic('heart', 'sm')}12</span></div></div>`;
+const placeBody = (p = P.mlima, o = {}) => `
+  <div class="art" style="height:360px;border-radius:0">${artImg(p.art)}<div class="scrim"></div>
     <div style="position:absolute;top:54px;left:16px;right:16px" class="row">${gb('chevL', { go: 'explore', art: true })}<span class="grow"></span>${gb('share', { art: true })}${gb('save', { art: true })}</div>
-    <div class="ov"><div class="row">${tag('Stand-in art', 'glass')}</div><h1 class="t1 mt-2" style="color:#FFFFFF">Mlima Rooftop</h1><div class="sbd">Rooftop bar · Westlands · KES 1,800 pp · 1.2 km</div></div></div>
-  <div class="pad mt-3 row"><span class="fn ok" style="font-weight:600">Open till 1am</span><span class="fn mu">· Checked 6 Dec</span></div>
-  <x-a class="pad mt-3" data-go="why-this" style="display:block"><div class="card row" style="gap:12px"><span class="match flat" style="height:40px;min-width:52px;font-size:17px">92%</span><span class="grow"><span class="fn-em">Why it’s a match for you</span><div class="reason">${P.mlima.why}</div></span>${ic('chevR', 'sm')}</div></x-a>
-  <div class="pad mt-3 row">${tag('Live slot', 'ok')}<span class="fn t-2">Tables for 6 at 8pm and 9:30pm, checked 4 min ago</span></div>
+    <div class="ov"><div class="row">${tag('Stand-in art', 'glass')}</div><h1 class="t1 mt-2" style="color:#FFFFFF">${p.n}</h1><div class="sbd">${p.k} · ${p.a} · ${p.price}${dist(p)}</div></div></div>
+  <div class="pad mt-3 row"><span class="fn ok" style="font-weight:600">${p.open}</span><span class="fn mu">· Checked 6 Dec</span></div>
+  <x-a class="pad mt-3" data-go="why-this" style="display:block"><div class="card row" style="gap:12px"><span class="match flat" style="height:40px;min-width:52px;font-size:17px">${p.m}%</span><span class="grow"><span class="fn-em">Why it’s a match for you</span><div class="reason">${p.why}</div></span>${ic('chevR', 'sm')}</div></x-a>
+  <div class="pad mt-3 row">${tag(p.book[0], p.book[1])}<span class="fn t-2">${o.bookTxt || 'Tables for 6 at 8pm and 9:30pm, from the venue’s booking page, checked 4 min ago'}</span></div>
   <div class="pad mt-4 btns">${btn('Add to plan', { go: GUEST ? 'account-ask' : 'add-to-plan', icon: 'plus' })}${btn('Book with Tilly', { kind: 'tint', go: GUEST ? 'account-ask' : 'book-tilly', icon: 'sparkle' })}</div>
-  <div class="mt-4">${chips(['Views', 'Cocktails', 'Chill', 'Good for groups', 'Loud after 10'].map(v => chip(v, { sm: true, line: true, go: 'explore-filtered' })))}</div>
+  <div class="mt-4">${chips((o.vibes || ['Views', 'Cocktails', 'Chill', 'Good for groups', 'Loud after 10']).map(v => chip(v, { sm: true, line: true, go: 'explore-filtered' })))}</div>
   <div class="cp mu pad mt-1">Vibe tags from 23 Takes</div>
-  <div class="sec">${sh('Popular here', { sub: 'Dishes and drinks tagged in Takes' })}<div class="shelf">${[['Dawa cocktail', '14 Takes', 'cup'], ['Mbuzi skewers', '9 Takes', 'grill'], ['Mango mojito', '6 Takes', 'glass']].map(([n, c, i]) => `<div class="card" style="width:150px">${ic(i, 'lg')}<div class="hl mt-2">${n}</div><div class="fn mu">${c}</div></div>`).join('')}</div></div>
+  <div class="sec">${sh('Popular here', { sub: 'Dishes and drinks tagged in Takes' })}<div class="shelf">${(o.popular || [['Dawa cocktail', '14 Takes', 'cup'], ['Mbuzi skewers', '9 Takes', 'grill'], ['Mango mojito', '6 Takes', 'glass']]).map(([n, c, i]) => `<div class="card" style="width:150px">${ic(i, 'lg')}<div class="hl mt-2">${n}</div><div class="fn mu">${c}</div></div>`).join('')}</div></div>
   <div class="sec">${grp([li({ t: 'Tell me if a table frees up', s: 'Alerts only. We never book without your tap.', lead: tile('primary-fill', 'bell'), chev: true, go: 'place-alert' })])}</div>
-  <div class="sec">${sh('Takes', { see: 'takes', seeLabel: 'All 23' })}<div class="pad col" style="gap:8px">
-    <div class="card"><div class="row">${av('Njeri W')}<span class="grow"><span class="fn-em">Njeri</span> <span class="fn mu">· 3 days ago</span></span><span class="row" style="gap:2px;color:var(--rating)">${ic('star', 'sm').repeat(4)}</span></div><p class="sbd mt-2" style="margin-bottom:0">Best sunset view in Westlands. The Dawa is strong. Gets loud after 10.</p><div class="row mt-2">${tag('Dawa cocktail', '', 'dish')}<span class="grow"></span><span class="fn mu row" style="gap:4px">${ic('heart', 'sm')}12</span></div></div>
-  </div></div>
+  <div class="sec">${sh('Takes', { see: 'takes', seeLabel: o.allTakes || 'All 23' })}<div class="pad col" style="gap:8px">${o.takes || MLIMA_TAKE}</div></div>
   <div class="sec">${sh('Talked about online', { see: 'social-sources', seeLabel: 'Sources' })}<div class="pad"><x-a class="card row" data-go="social-sources" style="gap:12px">${ic('trend', 'lg')}<span class="grow sbd"><b class="tnum">80+</b> mentions this week<br><span class="fn mu">Example numbers · news and guides, Plansy</span></span>${ic('chevR', 'sm')}</x-a></div></div>
-  <div class="sec">${grp([li({ t: 'Hours', val: '4pm–1am', chev: true }), li({ t: 'Address', s: '9th floor, a made-up tower, Westlands', chev: true }), li({ t: 'Phone', val: '07xx xxx xxx' }), li({ t: 'Facts checked', val: '6 Dec', s: 'From the venue’s own page and a map listing' })], 'Facts')}</div>
-  <div class="sec">${sh('On here')}<div class="shelf">${eventCard(E.sundown)}</div></div><div style="height:24px"></div>`;
+  <div class="sec">${grp([li({ t: 'Hours', val: o.hours || '4pm–1am', chev: true }), li({ t: 'Address', s: o.address || '9th floor, a made-up tower, Westlands', chev: true }), li({ t: 'Phone', val: '07xx xxx xxx' }), li({ t: 'Facts checked', val: '6 Dec', s: 'From the venue’s own page and a map listing' })], 'Facts')}</div>
+  ${o.noEvents ? '' : `<div class="sec">${sh('On here')}<div class="shelf">${eventCard(E.sundown)}</div></div>`}<div style="height:24px"></div>`;
 
 screen('place-guest', { t: 'Place page, no account', row: '3.2', f: 'F4, F10', d: 'The same page without an account: Save works on the phone; Add to plan and Book with Tilly ask for an account first, with Keep on this phone.' }, asGuest(() => phone(placeBody(), { notop: true, onArt: true })));
 screen('place', { t: 'Place page', row: '3.2', f: 'F10, T23, T25, T26, T31, T44', d: 'Full place page: art or photo, open and checked date, why it’s a match, booking status, Add to plan (the one filled button), Book with Tilly, vibe tags, Popular here, alerts, Takes, buzz, facts.' }, () => phone(placeBody(), { notop: true, onArt: true }));
@@ -93,7 +93,7 @@ screen('place-3', { t: 'Place page, facts', row: '3.2', f: 'T25', d: 'Facts with
 
 screen('why-this', { t: 'Why this', row: '3.2', f: 'T23', d: 'What made the score, the personalisation switch and Not for me, one tap from every card.' }, () => phone(placeBody(), {
   notop: true, over: sheet(`<div class="pad"><div class="t2">Why Mlima Rooftop: 92%</div><div class="mt-3 col" style="gap:10px">
-  ${[['users', '4 friends saved it'], ['pin', '1.2 km from you, in Westlands'], ['clock', 'Open till 1am tonight'], ['heart', 'You like rooftops (your taste pick)']].map(([i, t]) => `<div class="row sbd">${ic(i, 'sm')}${t}</div>`).join('')}</div>
+  ${[['users', '4 friends saved it'], ['pin', 'In Westlands, the area you chose'], ['clock', 'Open till 1am tonight'], ['heart', 'You like rooftops (your taste pick)']].map(([i, t]) => `<div class="row sbd">${ic(i, 'sm')}${t}</div>`).join('')}</div>
   <div class="fn mu mt-3">Venues can’t pay for a score, a reason or a place in a row.</div></div>
   <div class="mt-4">${grp([li({ t: 'Use my taste and friends', sw: true }), li({ t: 'Not for me', s: 'Hide it; undo from Me', go: 'explore' })])}</div>`, { back: 'place' })
 }));
@@ -105,7 +105,7 @@ screen('place-alert', { t: 'Tell me if a table frees up', row: '3.2', f: 'T28', 
 
 screen('add-to-plan', { t: 'Add to plan', row: '3.2', f: 'F10, F12', d: 'From a place: pitch it to a plan that is open, or start a new plan with it.' }, () => phone(placeBody(), {
   notop: true, over: sheet(`<div class="pad"><div class="t2">Add Mlima Rooftop to…</div></div><div class="mt-3">${grp([
-    li({ t: 'Friday choma night', s: 'Pitching open till 6pm · you have 2 of 3 pitches left', lead: `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg('nyama-choma')}</span>`, chev: true, go: 'plan-join' }),
+    li({ t: 'Friday choma night', s: 'Already pitched by Zawadi · you have 1 of 2 pitches left', lead: `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg('nyama-choma')}</span>`, chev: true, go: 'plan-join' }),
     li({ t: 'Saturday brunch', s: 'Decided: Chai na Chapo', lead: `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg('brunch')}</span>`, val: 'Closed' }),
   ])}</div><div class="pad mt-4">${btn('New plan with this place', { kind: 'tint', icon: 'plus', go: 'new-plan' })}</div>`, { back: 'place' })
 }));
@@ -121,6 +121,6 @@ screen('event', { t: 'Event page', row: '3.2', f: 'F10, T25, T44', d: 'An event:
   <div class="art" style="height:320px;border-radius:0">${artImg('live-music')}<div class="scrim"></div><div style="position:absolute;top:54px;left:16px;right:16px" class="row">${gb('chevL', { go: 'explore', art: true })}<span class="grow"></span>${gb('share', { art: true })}</div>
   <div class="ov"><h1 class="t1" style="color:#FFFFFF">Benga Thursday</h1><div class="sbd">Thu 11 Dec · 9pm · Sauti Lounge</div></div></div>
   <div class="pad mt-3 row">${tag('Few left', 'wn')}<span class="fn t-2">The ticket seller said so 2h ago</span></div>
-  <x-a class="pad mt-3" data-go="why-this" style="display:block"><div class="card row" style="gap:12px"><span class="match flat" style="height:40px;min-width:52px;font-size:17px">86%</span><span class="grow reason"><b>You like live music</b> · Zawadi is going</span>${ic('chevR', 'sm')}</div></x-a>
+  <x-a class="pad mt-3" data-go="why-this" style="display:block"><div class="card row" style="gap:12px"><span class="match flat" style="height:40px;min-width:52px;font-size:17px">86%</span><span class="grow reason"><b>You like live music</b> · 2 friends are going</span>${ic('chevR', 'sm')}</div></x-a>
   <div class="pad mt-4 btns">${btn('Add to plan', { go: 'add-to-plan', icon: 'plus' })}${btn('Tickets', { kind: 'tint', icon: 'ticket', go: 'event' })}</div>
   <div class="sec">${grp([li({ t: 'Price', val: 'KES 1,000' }), li({ t: 'Venue', val: 'Sauti Lounge', chev: true, go: 'place' }), li({ t: 'Checked', val: 'Today 4pm', s: 'From the ticket seller’s page' })])}</div>`, { notop: true, onArt: true }));

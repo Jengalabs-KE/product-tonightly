@@ -39,8 +39,14 @@ screen('take-dish', { t: 'Tag a dish', row: '3.8', f: 'T31', d: 'Pick what you h
   <div class="sec">${grp([li({ t: 'Mbuzi choma', s: 'Tagged in 21 Takes', tick: true, go: 'take-new' }), li({ t: 'Kuku choma', s: 'Tagged in 12 Takes', go: 'take-new' }), li({ t: 'Ugali and sukuma', s: 'Tagged in 9 Takes', go: 'take-new' }), li({ t: 'Kachumbari', s: 'Tagged in 6 Takes', go: 'take-new' })], 'Popular here')}</div>
   <div class="sec">${grp([li({ t: 'Add “Tusker-battered fish”', s: 'Type your own (made-up example)', lead: tile('primary-fill', 'plus'), go: 'take-new' })])}</div>`));
 
-screen('take-posted', { t: 'Take posted', row: '3.8', f: 'F22, T31', d: 'Back on the place page: the Take is first, the dish counts in Popular here. Undo for 10 seconds.' }, () => phone(placeBody().replace('Mlima Rooftop', 'Mlima Rooftop'), {
-  notop: true, scroll: 560, title: 'Mlima Rooftop', over: `<div class="toast">${ic('check', 'sm')}<span class="grow"><b>Your Take is up.</b> Friends see it in Takes.</span><x-a class="pt fn-em" data-go="take-new">Undo</x-a></div>`
+const MOTO_TAKES = `<div class="card"><div class="row">${av('Amani K')}<span class="grow"><span class="fn-em">Amani</span> <span class="fn mu">· just now</span></span><span class="row" style="gap:2px;color:var(--rating)">${ic('star', 'sm').repeat(4)}</span></div><p class="sbd mt-2" style="margin-bottom:0">Huge platters, fast service. Ask for the kachumbari on the side.</p><div class="row mt-2">${tag('Mbuzi choma', '', 'dish')}<span class="grow"></span><span class="fn mu">#loud #goodforgroups #fastservice</span></div></div>
+  <div class="card"><div class="row">${av('Kip R')}<span class="grow"><span class="fn-em">Kip</span> <span class="fn mu">· 2 days ago</span></span><span class="row" style="gap:2px;color:var(--rating)">${ic('star', 'sm').repeat(4)}</span></div><p class="sbd mt-2" style="margin-bottom:0">Huge platters, fast service. Ask for the kachumbari on the side.</p><div class="row mt-2">${tag('Mbuzi choma', '', 'dish')}<span class="grow"></span><span class="fn mu row" style="gap:4px">${ic('heart', 'sm')}8</span></div></div>`;
+const motoPage = () => placeBody(P.moto, {
+  popular: [['Mbuzi choma', '22 Takes', 'grill'], ['Kuku choma', '12 Takes', 'grill'], ['Ugali and sukuma', '9 Takes', 'dish']],
+  takes: MOTO_TAKES, allTakes: 'All 25', hours: '11am–midnight', address: 'Ngong Road, a made-up spot, Kilimani', noEvents: true,
+  vibes: ['Choma', 'Good for groups', 'Loud', 'Fast service'], bookTxt: 'You asked the venue for 6 at 8pm. No answer yet.' });
+screen('take-posted', { t: 'Take posted', row: '3.8', f: 'F22, T31', d: 'Back on Moto Choma Garden’s page: your Take is first, and Mbuzi choma now counts 22 Takes in Popular here. Undo for 10 seconds.' }, () => phone(motoPage(), {
+  notop: true, scroll: 560, title: 'Moto Choma Garden', over:`<div class="toast">${ic('check', 'sm')}<span class="grow"><b>Your Take is up.</b> Friends see it in Takes.</span><x-a class="pt fn-em" data-go="take-new">Undo</x-a></div>`
 }));
 
 screen('takes-empty', { t: 'Takes, empty', row: '3.8', f: 'F22', d: 'No Takes yet: a short reason to write the first one.' }, () => phone(`

@@ -2,14 +2,17 @@
    Pitch a spot (going-out places only), list or swipe, Join and pitch, Simply decide with the second best, guests.
    (F12, F13, F16, F18, F20, T34 to T38). Decision rules (3.4) and Tilly booking (3.5) are entry points only. */
 const planThumb = a => `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg(a)}</span>`;
+/* One pitch limit everywhere (F13): 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. This plan has 6 people: 2 each.
+   Five votes in each place: 5 of 6 have voted. Amani pitched Moto Choma Garden, so 1 of 2 pitches is left. */
 const PIT = [
-  { p: P.moto, by: 'Amani', y: 4, m: 1, n: 0 },
-  { p: P.mlima, by: 'Zawadi', y: 3, m: 1, n: 1 },
+  { p: P.moto, by: 'Amani', y: 3, m: 1, n: 1 },
+  { p: P.mlima, by: 'Zawadi', y: 3, m: 0, n: 2 },
   { p: P.sauti, by: 'Kip', y: 1, m: 2, n: 2 },
 ];
+const PIT_YOU = { p: P.stage, by: 'you', y: 2, m: 1, n: 2 }; // the pitch made on pitch-search
 const voteBar = (y, m, n) => `<div class="vote-bar"><i class="y" style="flex:${y}"></i><i class="m" style="flex:${m}"></i><i class="n" style="flex:${n || .001}"></i></div>`;
-const planHead = (title, sub, back = 'plans') => `${navBar('', { back, right: gb('share') + gb('dots') })}<div class="pad"><h1 class="t1">${title}</h1><div class="sbd t-2 mt-1">${sub}</div></div>`;
-const orgNote = () => `<div class="pad mt-4"><div class="note-pin"><span class="fn-em">${ic('edit', 'sm')} Note from Amani</span><br>Budget around 1,500 each. Baraka can’t do late, so we start at 8.</div></div>`;
+const planHead = (title, sub, back = 'plans') => `${navBar('', { back, right: gb('share') + gb('dots', { go: 'plan-calloff-ask' }) })}<div class="pad"><h1 class="t1">${title}</h1><div class="sbd t-2 mt-1">${sub}</div></div>`;
+const orgNote = () => `<div class="pad mt-4"><div class="note-pin"><span class="fn-em">${ic('edit', 'sm')} Note from Amani</span><br>Budget around 1,500 each. We start at 8 so everyone can make it.</div></div>`;
 
 screen('plans', { t: 'Plans', row: '3.3', f: 'F12, F16', d: 'Your plans, newest first, then your saved groups. “+” starts a plan.' }, () => phone(`
   ${largeTitle('Plans', gb('plus', { go: 'new-plan' }))}
@@ -26,7 +29,7 @@ screen('plans', { t: 'Plans', row: '3.3', f: 'F12, F16', d: 'Your plans, newest 
 
 screen('plans-empty', { t: 'Plans, empty', row: '3.3', f: 'F12', d: 'No plans yet: one clear start, and a plan for one is fine.' }, () => phone(`
   ${largeTitle('Plans', gb('plus', { go: 'new-plan' }))}
-  ${empty('empty-plans', 'Nothing planned. Yet.', 'Start a plan, add friends, and decide together. Or just pick a place for yourself.', btn('Start a plan', { go: 'new-plan' }))}`, { tab: 'plans' }));
+  ${empty('empty-plans', 'Nothing planned. Yet.', 'Start a plan, add friends, and decide together. Or just pick a place for yourself.', btn('Start a plan', { go: 'new-plan' }) + btn('Pick a place for yourself', { kind: 'plain', go: 'plan-solo' }))}`, { tab: 'plans' }));
 
 screen('groups', { t: 'Groups', row: '3.3', f: 'F16', d: 'Saved, named groups; groups from past plans; suggested groups. Contacts only after consent.' }, () => phone(`
   ${navBar('Groups', { back: 'plans', right: btn('New', { kind: 'plain', size: 'sm', go: 'add-people' }) })}
@@ -46,7 +49,7 @@ const newPlanBody = vote => `
     <x-a class="tile ${vote ? '' : 'on'} row" data-go="new-plan" style="gap:12px">${rad(!vote)}<span class="grow"><b class="hl">Simply decide</b><br><span class="fn mu">Plansy suggests strong options; you pick. If someone says no, the second best comes up.</span></span></x-a>
     <x-a class="tile ${vote ? 'on' : ''} row" data-go="new-plan-vote" style="gap:12px">${rad(vote)}<span class="grow"><b class="hl">Join and pitch, then vote</b><br><span class="fn mu">Everyone joins and pitches by a time you set, then votes. Decides when all have voted or time is up.</span></span></x-a>
   </div>
-  ${vote ? `<div class="mt-4">${grp([li({ t: 'Pitching closes', val: 'Fri 6:00 pm', chev: true, go: 'time-picker' }), li({ t: 'Voting closes', val: 'Fri 7:00 pm', chev: true, go: 'time-picker' }), li({ t: 'Pitches each', val: '1 to 3 · 2 for 6 people', chev: true }), li({ t: 'Most people', val: '8', chev: true, go: 'waitlist' }), li({ t: 'Note from you', s: 'Pinned at the top of the plan', chev: true })], '', 'Places in play are going-out places only.')}</div>` : ''}`;
+  ${vote ? `<div class="mt-4">${grp([li({ t: 'Pitching closes', val: 'Fri 6:00 pm', chev: true, go: 'time-picker' }), li({ t: 'Voting closes', val: 'Fri 7:00 pm', chev: true, go: 'time-picker' }), li({ t: 'Pitches each', s: '3 up to 4 people · 2 for 5 to 8 · 1 for 9 or more', val: '2 for 6 people', chev: true }), li({ t: 'Most people', val: '8', chev: true, go: 'waitlist' }), li({ t: 'Note from you', s: 'Pinned at the top of the plan', chev: true })], '', 'Places in play are going-out places only.')}</div>` : ''}`;
 screen('new-plan', { t: 'New plan: Simply decide', row: '3.3', f: 'F12, F13', d: 'Time slots by kind of night, day chips, a big time, who, and the one choice that matters: Simply decide or Join and pitch.' }, () => phone(newPlanBody(false), { white: true, dock: btn('Show me strong options', { go: 'simply-decide' }) }));
 screen('new-plan-vote', { t: 'New plan: Join and pitch', row: '3.3', f: 'F12, F13, F20, T36, T37', d: 'Join and pitch chosen: the organiser sets when pitching and voting close, pitches each (1 to 3 by group size), the most people, and a pinned note.' }, () => phone(newPlanBody(true), { white: true, scroll: 330, title: 'New plan', dock: btn('Send invites', { go: 'plan-join' }) }));
 
@@ -78,8 +81,8 @@ const optCard = (p, i, o = {}) => `<x-a class="card ${o.sel ? 'tile on' : ''}" d
 screen('simply-decide', { t: 'Simply decide: strong options', row: '3.3', f: 'F13, T23, T38', d: 'Plansy suggests three strong options that fit everyone’s food needs, spend and travel. The organiser picks one. “Why these” is the entry to the rules (row 3.4).' }, () => phone(`
   ${navBar('Pick one', { back: 'new-plan' })}
   <div class="pad"><h1 class="t2">Strong options for 6, Friday 8pm</h1><x-a class="fn pt row mt-1" data-go="why-won" style="gap:4px">${ic('info', 'sm')}Why these</x-a></div>
-  <div class="pad mt-2 fn t-2">Fits all 6: under KES 2,000 each · Kilimani or Westlands · has a halal option</div>
-  <div class="pad mt-4 col" style="gap:12px">${optCard(P.moto, 0, { sel: true, why: '<b>Fits everyone</b> · Amani and Kip love choma' })}${optCard(P.mlima, 1, { why: '<b>Fits everyone</b> · 3 of you saved it' })}${optCard(P.stage, 2, { why: '<b>Cheapest</b> · rising this week' })}</div>
+  <div class="pad mt-2 fn t-2">Fits all 6: everyone’s spend, travel and food needs. Personal settings stay private.</div>
+  <div class="pad mt-4 col" style="gap:12px">${optCard(P.moto, 0, { sel: true, why: '<b>Fits everyone</b> · 2 of you love choma' })}${optCard(P.mlima, 1, { why: '<b>Fits everyone</b> · 3 of you saved it' })}${optCard(P.stage, 2, { why: '<b>Cheapest</b> · rising this week' })}</div>
   <div class="pad mt-3 fn"><x-a class="pt" data-go="pitch-search">Search for another place</x-a></div>`, { dock: btn('Send Moto Choma Garden', { go: 'simply-sent' }) }));
 
 screen('simply-sent', { t: 'Simply decide: one said no', row: '3.3', f: 'F13, T34, T35', d: 'Answers come in. Baraka says no (too far), so the second best is ready. Nudge the one who hasn’t answered.' }, () => phone(`
@@ -89,22 +92,48 @@ screen('simply-sent', { t: 'Simply decide: one said no', row: '3.3', f: 'F13, T3
     li({ t: 'Zawadi, Kip, Njeri, Otieno', s: 'In', lead: avs(['Zawadi N', 'Kip R']), right: `<span class="ok">${ic('check')}</span>` }),
     li({ t: 'Baraka', s: '“Too far for me tonight, can we stay in Westlands?”', lead: av('Baraka T'), right: tag('No', 'er') }),
     li({ t: 'Achieng', s: 'Hasn’t answered', lead: av('Achieng A'), right: btn('Nudge', { kind: 'tint', size: 'sm', go: 'simply-sent' }) })], 'Answers')}</div>
-  <div class="pad mt-4">${callout('pri', 'refresh', '<b>The second best is ready.</b> Mlima Rooftop is in Westlands and fits everyone, Baraka too.')}</div>`, { dock: btn('See the second best', { go: 'second-best' }) + btn('Keep Moto Choma Garden', { kind: 'plain', go: 'decided' }) }));
+  <div class="pad mt-4">${callout('pri', 'refresh', '<b>The second best is ready.</b> Mlima Rooftop fits everyone, including the one who said no.')}</div>`, { dock: btn('See the second best', { go: 'second-best' }) + btn('Keep Moto Choma Garden', { kind: 'plain', go: 'decided-pick' }) }));
 
 screen('second-best', { t: 'Second best', row: '3.3', f: 'F13', d: 'The second best, and why it now fits. One tap offers it to the group; the first choice is kept if you prefer.' }, () => phone(`
   ${navBar('Second best', { back: 'simply-sent' })}
-  <div class="pad"><h1 class="t2">Offer Mlima Rooftop instead?</h1><div class="sbd t-2 mt-1">It fits Baraka’s “Westlands only” and everyone’s budget. The 4 who said yes are asked again with one tap.</div></div>
-  <div class="pad mt-4">${optCard(P.mlima, 1, { sel: true, go: 'second-best', why: '<b>Fits all 6 now</b> · Westlands · tables for 6 at 8pm' })}</div>
-  <div class="pad mt-4">${callout('', 'info', 'If someone says no again, the next best comes up. You can always pick yourself.')}</div>`, { dock: btn('Offer Mlima Rooftop', { go: 'decided' }) + btn('Pick myself', { kind: 'plain', go: 'pitch-search' }) }));
+  <div class="pad"><h1 class="t2">Offer Mlima Rooftop instead?</h1><div class="sbd t-2 mt-1">It fits all 6 on travel and budget. The 4 who said yes are asked again with one tap.</div></div>
+  <div class="pad mt-4">${optCard(P.mlima, 1, { sel: true, go: 'second-best', why: '<b>Fits all 6 now</b> · tables for 6 at 8pm' })}</div>
+  <div class="pad mt-4">${callout('', 'info', 'If someone says no again, you pick, or call the plan off. Plansy stops after the second best.')}</div>`, { dock: btn('Offer Mlima Rooftop', { go: 'second-best-asked' }) + btn('Pick myself', { kind: 'plain', go: 'pitch-search' }) }));
 
-screen('why-won', { t: 'Why these (entry to 3.4)', row: '3.3', f: 'F21 entry only', d: 'Entry point only. The decision rules and their simulation are row 3.4, another session.' }, () => phone(`
+/* The group answers the second best (new). Nothing is decided by a vote: the organiser locks it in. */
+screen('second-best-asked', { t: 'Second best: the group answers', row: '3.3', f: 'F13, T34', d: 'Mlima Rooftop was offered. The 4 who said yes are asked again, and so is the one who said no. The organiser locks it in, or sees what happens on another no.' }, () => phone(`
+  ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Simply decide')}
+  <div class="pad mt-4">${callout('pri', 'send', '<b>Mlima Rooftop offered.</b> The 4 who said yes are asked again, and so is the one who said no. They answer with one tap.')}</div>
+  <div class="pad mt-4"><div class="card row" style="gap:12px">${planThumb('rooftop')}<span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Second best · Westlands</span></span>${tag('5 yes', 'ok')}</div></div>
+  <div class="sec">${grp([
+    li({ t: 'Zawadi, Kip, Njeri, Otieno', s: 'Yes again', lead: avs(['Zawadi N', 'Kip R']), right: `<span class="ok">${ic('check')}</span>` }),
+    li({ t: 'Baraka', s: 'Yes: “Westlands is fine, thanks”', lead: av('Baraka T'), right: `<span class="ok">${ic('check')}</span>` }),
+    li({ t: 'Achieng', s: 'Hasn’t answered', lead: av('Achieng A'), right: tag('Waiting', '') })], 'Answers · 5 of 6')}</div>
+  <div class="pad mt-4 fn mu">A vote never locks the plan. You lock it in when you’re ready, or the leader is locked at the deadline.</div>`,
+  { dock: btn('Lock in Mlima Rooftop', { go: 'decided-second' }) + btn('If someone says no again', { kind: 'plain', go: 'second-best-no' }) }));
+
+/* The second best is rejected too (new) */
+screen('second-best-no', { t: 'Second best rejected too', row: '3.3', f: 'F13', d: 'Two places got a no. Plansy stops offering. The organiser picks, or calls the plan off. Nothing is sent without a tap.' }, () => phone(`
+  ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Simply decide')}
+  <div class="pad mt-4">${callout('wn', 'x', '<b>No again.</b> Someone said no to Mlima Rooftop too.')}</div>
+  <div class="sec">${grp([
+    li({ t: 'Moto Choma Garden', s: '4 yes · 1 no · 1 not answered', lead: planThumb('nyama-choma'), tick: false }),
+    li({ t: 'Mlima Rooftop', s: '4 yes · 1 no · 1 not answered', lead: planThumb('rooftop') })], 'Tried so far')}</div>
+  <div class="sec">${grp([
+    li({ t: 'Plansy stops offering', s: 'Two places is enough to ask of friends.' }),
+    li({ t: 'You pick', s: 'From the strong options, or search for another place.' }),
+    li({ t: 'Or call it off', s: 'Everyone who joined is told. You can undo it for 10 seconds.', go: 'plan-calloff-ask', chev: true })], 'What happens next')}</div>`,
+  { dock: btn('Pick a place', { go: 'simply-decide' }) + btn('Call off the plan', { kind: 'plain', go: 'plan-calloff-ask' }) }));
+
+screen('why-won', { t: 'Why these (entry to 3.4)', row: '3.3', f: 'F21 entry only', d: 'Entry point only. The reasons are counts and no names: nobody’s own limits or food needs show on a shared screen. The decision rules and their simulation are row 3.4.' }, () => phone(`
   ${navBar('Why these', { back: 'simply-decide' })}
-  <div class="pad"><div class="col" style="gap:10px">${[['leaf', 'Food needs: 1 halal, 1 no pork. All three have both.'], ['wallet', 'Spend: everyone said under KES 2,000.'], ['pin', 'Travel: Baraka can’t go past Westlands, others are fine.'], ['heart', 'Taste: four of you like grills, three saved Mlima.']].map(([i, t]) => `<div class="card row sbd" style="gap:12px">${ic(i)}<span>${t}</span></div>`).join('')}</div>
-  <div class="callout mt-4">${ic('info', 'sm')}<span>Entry point only. How the winner and the runner-up are chosen is designed in row 3.4.</span></div></div>`, { dock: btn('Back to options', { kind: 'tint', go: 'simply-decide' }) }));
+  <div class="pad"><div class="col" style="gap:10px">${[['leaf', 'Fits everyone’s food needs and travel.'], ['wallet', 'Spend: within everyone’s limit.'], ['heart', 'Taste: 4 of 6 like grills, 3 of 6 saved Mlima Rooftop.']].map(([i, t]) => `<div class="card row sbd" style="gap:12px">${ic(i)}<span>${t}</span></div>`).join('')}</div>
+  <div class="callout mt-4">${ic('lock', 'sm')}<span>Personal settings stay private. This page shows counts, never who set what.</span></div>
+  <div class="callout mt-2">${ic('info', 'sm')}<span>Entry point only. How the winner and the runner-up are chosen is designed in row 3.4.</span></div></div>`, { dock: btn('Back to options', { kind: 'tint', go: 'simply-decide' }) }));
 
 /* Join and pitch, then vote */
-const pitchRows = () => PIT.map(x => li({ t: x.p.n, s: `Pitched by ${x.by} · ${x.p.a} · ${x.p.price}`, lead: planThumb(x.p.art), right: `<span class="match flat">${x.p.m}%</span>`, go: 'place' })).join('');
-screen('plan-join', { t: 'Plan: Join and pitch', row: '3.3', f: 'F20, F13, T34, T37', d: 'The Join and pitch step: a clock to the organiser’s time, the pinned note, who has joined, Nudge, places pitched so far, Pitch a spot. The vote opens at 6pm.' }, () => phone(`
+const pitchRows = list => list.map(x => li({ t: x.p.n, s: `Pitched by ${x.by} · ${x.p.a} · ${x.p.price}`, lead: planThumb(x.p.art), right: `<span class="match flat">${x.p.m}%</span>`, go: 'place' })).join('');
+const planJoinBody = (list, foot) => `
   ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Uni crew')}
   <div class="pad mt-4"><div class="card row" style="gap:14px"><span class="ring" style="--p:62%"><span>1h 20</span></span><span class="grow"><span class="hl">Join and pitch</span><br><span class="fn mu">Until 6:00pm. Then everyone votes until 7pm. It decides when all have voted or time is up.</span></span></div></div>
   ${orgNote()}
@@ -112,8 +141,13 @@ screen('plan-join', { t: 'Plan: Join and pitch', row: '3.3', f: 'F20, F13, T34, 
     li({ t: '4 going · 1 maybe', s: 'Amani, Zawadi, Kip, Otieno · Njeri maybe', lead: avs(['Amani K', 'Zawadi N', 'Kip R']) }),
     li({ t: '1 can’t go', s: 'Achieng left a note for Amani', lead: av('Achieng A') }),
     li({ t: 'Baraka hasn’t joined', lead: av('Baraka T'), right: btn('Nudge 1', { kind: 'tint', size: 'sm', go: 'plan-join' }) })], 'People · 6')}</div>
-  <div class="sec">${grp([pitchRows()], 'Places pitched · 3', 'You have 2 of 2 pitches left. Going-out places only.')}</div>`,
-  { dock: btn('Pitch a spot', { icon: 'plus', go: 'pitch-search' }) + `<div class="note"><x-a data-go="vote-list" class="pt">Preview the vote</x-a></div>` }));
+  <div class="sec">${grp([pitchRows(list)], `Places pitched · ${list.length}`, foot)}</div>`;
+screen('plan-join', { t: 'Plan: Join and pitch', row: '3.3', f: 'F20, F13, T34, T37', d: 'The Join and pitch step: a clock to the organiser’s time, the pinned note, who has joined, Nudge, places pitched so far, Pitch a spot. 2 pitches each for 6 people; 1 is left. The vote opens at 6pm.' }, () => phone(
+  planJoinBody(PIT, 'You have 1 of 2 pitches left. Going-out places only.'),
+  { dock: btn('Pitch a spot', { icon: 'plus', go: 'pitch-search' }) + `<div class="note"><x-a data-go="vote-list" class="pt">Preview the vote</x-a> · <x-a data-go="plan-nobody" class="pt">If nobody joins</x-a></div>` }));
+screen('plan-join-2', { t: 'Plan: a spot pitched', row: '3.3', f: 'F13, F20', d: 'After pitching Stage Nine Bar: it shows in the list as pitched by you, and the count left goes down to 0 of 2.' }, () => phone(
+  planJoinBody(PIT.concat([PIT_YOU]), 'You have 0 of 2 pitches left. You’ve used both. Going-out places only.'),
+  { scroll: 400, title: 'Friday choma night', dock: btn('Preview the vote', { go: 'vote-list' }) + `<div class="note">Voting opens at 6pm. Everyone can still pitch until then.</div>` }));
 
 screen('join', { t: 'Invite: join and answer', row: '3.3', f: 'F20, T35, T38', d: 'An invitee: Going, Maybe or Can’t go; then three quick taps (food needs, most I’ll spend, can’t travel to), then pitch.' }, () => phone(`
   ${navBar('', { back: 'activity', close: true })}
@@ -132,13 +166,14 @@ screen('join-cant', { t: 'Can’t go: Not tonight', row: '3.3', f: 'F12, T35', d
   <div class="pad mt-4">${grp([li({ t: 'Ask me next time this group plans', sw: true })])}</div>`, { white: true, dock: btn('Send to Amani', { go: 'plans' }) }));
 
 screen('pitch-search', { t: 'Pitch a spot', row: '3.3', f: 'F12, F13, T23', d: 'Search with cards to pitch from; suggestions that fit this group first; going-out places only; how many pitches you have left.' }, () => phone(`
-  ${navBar('Pitch a spot', { back: 'plan-join', right: `<span class="fn-em mu" style="padding-right:8px">2 left</span>` })}
+  ${navBar('Pitch a spot', { back: 'plan-join', right: `<span class="fn-em mu" style="padding-right:8px">1 left</span>` })}
   <div class="pad"><div class="search">${ic('search', 'sm')}Search going-out places</div></div>
   <div class="mt-3">${chips([chip('Fits the group', { on: true }), chip('Saved by you'), chip('Near Westlands'), chip('Under KES 2,000')])}</div>
-  <div class="pad mt-4 col" style="gap:12px">${[P.mlima, P.stage, P.kona].map((p, i) => `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:12px;gap:12px;align-items:flex-start">${`<span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg(p.art)}</span>`}<span class="grow"><span class="hl">${p.n}</span><br><span class="fn mu">${p.k} · ${p.a} · ${p.price}</span><div class="reason">${p.why}</div></span><span class="match flat">${p.m}%</span></div><div class="row" style="padding:0 12px 12px">${i === 0 ? tag('Already pitched by Zawadi', '') : btn('Pitch', { kind: 'tint', size: 'sm', icon: 'plus', go: 'plan-join' })}<span class="grow"></span><x-a class="fn pt" data-go="place">Details</x-a></div></div>`).join('')}</div>`, { tab: false }));
+  <div class="pad mt-2 fn t-2">2 pitches each for 6 people. You have 1 of 2 left.</div>
+  <div class="pad mt-3 col" style="gap:12px">${[[P.mlima, 'Zawadi'], [P.sauti, 'Kip'], [P.stage, '']].map(([p, by]) => `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:12px;gap:12px;align-items:flex-start">${`<span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg(p.art)}</span>`}<span class="grow"><span class="hl">${p.n}</span><br><span class="fn mu">${p.k} · ${p.a} · ${p.price}</span><div class="reason">${p.why}</div></span><span class="match flat">${p.m}%</span></div><div class="row" style="padding:0 12px 12px">${by ? tag('Already pitched by ' + by, '') : btn('Pitch', { kind: 'tint', size: 'sm', icon: 'plus', go: 'plan-join-2' })}<span class="grow"></span><x-a class="fn pt" data-go="place">Details</x-a></div></div>`).join('')}</div>`, { tab: false }));
 
 const swipeCard = (p, back) => `<div class="swc ${back ? 'back' : ''}"><div class="art">${artImg(p.art)}<span class="tl">${tag('Pitched by Amani', 'glass')}</span><span class="tr"><span class="match">${p.m}%</span></span></div>
-  <div style="padding:14px 16px"><div class="t3">${p.n}</div><div class="fn mu">${p.k} · ${p.a} · ${p.price} · ${p.km}</div><div class="reason">${p.why}</div>
+  <div style="padding:14px 16px"><div class="t3">${p.n}</div><div class="fn mu">${p.k} · ${p.a} · ${p.price}${dist(p)}</div><div class="reason">${p.why}</div>
   <div class="card mt-3" style="padding:10px 12px;background:var(--surface-2)"><span class="fn">“Huge platters, fast service, loud music after 10.” <span class="mu">· Take by Kip</span></span></div>
   <div class="row mt-2 fn mu" style="gap:6px">${ic('link', 'sm')}2 posts linked · news and guides · <span class="pt">See</span></div></div></div>`;
 screen('vote-swipe', { t: 'Vote: swipe', row: '3.3', f: 'F18, T23', d: 'Full-screen cards with art or photo, a Take and linked posts. Right for yes, left for no, up for maybe. Matches show as they form.' }, () => phone(`
@@ -148,30 +183,85 @@ screen('vote-swipe', { t: 'Vote: swipe', row: '3.3', f: 'F18, T23', d: 'Full-scr
   <div style="position:absolute;bottom:52px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:22px"><x-a class="swbtn no" data-go="vote-list">${ic('x', 'lg')}</x-a><x-a class="swbtn maybe" data-go="vote-list">${ic('updown')}</x-a><x-a class="swbtn yes" data-go="match">${ic('heart', 'lg')}</x-a></div>`));
 
 screen('match', { t: 'A match forms', row: '3.3', f: 'F18', d: 'Everyone who has voted said yes: the match shows at once. The plan still waits for all votes or the time.' }, () => phone(`
-  <div class="nb">${gb('x', { go: 'plan-join' })}<span class="ttl">3 of 3 · closes 7pm</span><span class="sp"></span></div>
-  ${swipeCard(P.mlima)}
+  <div class="nb">${gb('x', { go: 'plan-join' })}<span class="ttl">2 of 3 · closes 7pm</span><span class="sp"></span></div>
+  ${swipeCard(P.moto)}
   <div class="dim"></div><div style="position:absolute;left:24px;right:24px;top:220px;z-index:60" class="card center"><div class="avs" style="justify-content:center">${PEOPLE.slice(0, 4).map(n => av(n, 'lg')).join('')}</div><h2 class="dsp mt-4" style="font-size:30px">It’s a match</h2><p class="sbd t-2">All 4 who voted said yes to <b>Moto Choma Garden</b>. Waiting for 2 more, or 7pm.</p>${btn('Keep voting', { go: 'vote-list' })}</div>`));
 
 screen('vote-list', { t: 'Vote: list', row: '3.3', f: 'F18, F20', d: 'Places in play as a list: your vote on each, live counts, a match badge as it forms, who still has to vote.' }, () => phone(`
   ${navBar('Vote', { back: 'plan-join', right: gb('cards', { go: 'vote-swipe' }) })}
   <div class="pad">${seg([['List', 'vote-list'], ['Swipe', 'vote-swipe']], 0)}</div>
-  <div class="pad mt-3 row"><span class="ring" style="--p:40%;width:44px;height:44px"><span style="width:36px;height:36px">36m</span></span><span class="grow fn t-2">4 of 6 voted. Decides when all have voted, or at 7pm.</span>${btn('Nudge 2', { kind: 'tint', size: 'sm', go: 'vote-list' })}</div>
-  <div class="pad mt-4 col" style="gap:12px">${PIT.map((x, i) => `<div class="card"><div class="row" style="gap:12px">${planThumb(x.p.art)}<span class="grow"><span class="hl">${x.p.n}</span><br><span class="fn mu">by ${x.by} · ${x.p.m}% match</span></span>${i === 0 ? tag('Match', 'ok', 'heart') : ''}</div>
+  <div class="pad mt-3 row"><span class="ring" style="--p:40%;width:44px;height:44px"><span style="width:36px;height:36px">36m</span></span><span class="grow fn t-2">5 of 6 voted. Decides when all have voted, or at 7pm.</span>${btn('Nudge 1', { kind: 'tint', size: 'sm', go: 'vote-list' })}</div>
+  <div class="pad mt-4 col" style="gap:12px">${PIT.concat([PIT_YOU]).map((x, i) => `<div class="card"><div class="row" style="gap:12px">${planThumb(x.p.art)}<span class="grow"><span class="hl">${x.p.n}</span><br><span class="fn mu">by ${x.by} · ${x.p.m}% match</span></span>${i < 2 ? tag('3 yes', 'ok') : ''}</div>
     <div class="mt-3">${voteBar(x.y, x.m, x.n)}</div><div class="row mt-2"><span class="fn mu grow">${x.y} yes · ${x.m} maybe · ${x.n} no</span>${seg([['No', 'vote-list'], ['Maybe', 'vote-list'], ['Yes', 'match']], i === 0 ? 2 : i === 1 ? 1 : 0).replace('class="seg"', 'class="seg" style="width:180px"')}</div></div>`).join('')}</div>
-  <div class="pad mt-4 fn mu">When the last vote is in, the plan moves to <x-a class="pt" data-go="decided">It’s on</x-a>. If time runs out first, it closes with the votes it has (<x-a class="pt" data-go="vote-ended">a tie at 7pm</x-a>). <x-a class="pt" data-go="vote-offline">Offline?</x-a></div>`));
+  <div class="pad mt-4 fn mu">When the last vote is in, the plan moves to <x-a class="pt" data-go="decided">It’s on</x-a>. If time runs out first, it closes with the votes it has (<x-a class="pt" data-go="vote-ended">a tie at 7pm</x-a>, or <x-a class="pt" data-go="vote-none">no votes at all</x-a>). <x-a class="pt" data-go="vote-offline">Offline?</x-a></div>`));
+
+screen('vote-none', { t: 'Time up with no votes', row: '3.3', f: 'F20', d: 'Voting closed at 7pm and nobody voted. Plansy does not pick for the group. The organiser adds time, picks, or calls the plan off.' }, () => phone(`
+  ${planHead('Friday choma night', 'Voting closed at 7pm · 0 of 6 voted', 'plan-join')}
+  <div class="pad mt-4">${callout('wn', 'timer', '<b>Nobody voted.</b> Time ran out with no votes, so nothing is decided.')}</div>
+  <div class="sec">${grp([pitchRows(PIT.concat([PIT_YOU]))], 'Places pitched · 4')}</div>
+  <div class="sec">${grp([
+    li({ t: 'Plansy does not pick for you', s: 'A plan with no votes stays open until you act.' }),
+    li({ t: 'Add an hour', s: 'Everyone who hasn’t voted gets one nudge. You see the message first.' }),
+    li({ t: 'Call off the plan', s: 'Everyone who joined is told. You can undo it for 10 seconds.', chev: true, go: 'plan-calloff-ask' })], 'What happens next')}</div>`,
+  { dock: btn('Add an hour to voting', { go: 'vote-list' }) + btn('Pick a place myself', { kind: 'plain', go: 'simply-decide' }) }));
+
+screen('plan-nobody', { t: 'Nobody has joined yet', row: '3.3', f: 'F20', d: 'Invites are out and nobody has joined. The organiser can still pitch, nudge everyone or switch to Simply decide. Nothing is decided on its own.' }, () => phone(`
+  ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Uni crew')}
+  <div class="pad mt-4"><div class="card row" style="gap:14px"><span class="ring" style="--p:12%"><span>5h 40</span></span><span class="grow"><span class="hl">Nobody has joined yet</span><br><span class="fn mu">0 of 5 joined. Invites went out 20 minutes ago. Pitching closes at 6pm.</span></span></div></div>
+  <div class="pad mt-4"><div class="card"><div class="fn-em">The nudge we’d send</div><div class="sbd mt-1">“Amani invited you to Friday choma night, Fri 12 Dec, 8pm. Join and pitch by 6pm.”</div><div class="fn mu mt-2">${ic('lock', 'sm')} You see this before anything is sent.</div></div></div>
+  <div class="sec">${grp([
+    li({ t: 'You can still pitch', s: 'Your pitches show to friends when they join.' }),
+    li({ t: 'At 6pm with nobody in', s: 'We ask you: add time, switch to Simply decide, or call it off.' }),
+    li({ t: 'Call off the plan', s: 'You can undo it for 10 seconds.', chev: true, go: 'plan-calloff-ask' })], 'What happens next')}</div>`,
+  { dock: btn('Send the nudge to all 5', { go: 'plan-nobody' }) + btn('Switch to Simply decide', { kind: 'plain', go: 'simply-decide' }) }));
+
+screen('plan-calloff-ask', { t: 'Call off the plan?', row: '3.3', f: 'F17', d: 'The organiser calls the plan off. The message to friends shows first. Nothing is booked, so nothing is cancelled with a venue.' }, () => phone(planJoinBody(PIT, 'You have 1 of 2 pitches left. Going-out places only.'), {
+  over: sheet(`<div class="pad"><div class="t2">Call off Friday choma night?</div>
+  <div class="card mt-3"><div class="fn-em">The message to the 4 who joined</div><div class="sbd mt-1">“Amani called off Friday choma night. Nothing was booked.”</div></div>
+  <div class="fn mu mt-3">You can undo it for 10 seconds.</div>
+  <div class="mt-4">${btn('Call off the plan', { go: 'plan-called-off' })}</div>${btn('Keep the plan', { kind: 'plain', go: 'plan-join' })}</div>`, { back: 'plan-join' })
+}));
+
+screen('plan-called-off', { t: 'Plan called off, undo', row: '3.3', f: 'F17', d: 'Called off. Friends were told. Undo works for 10 seconds and brings back the pitches and votes; after that the plan can be copied into a new one.' }, () => phone(`
+  ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Called off', 'plans')}
+  <div class="pad mt-4">${callout('wn', 'x', '<b>Called off.</b> The 4 who joined were told. Nothing was booked.')}</div>
+  <div class="sec">${grp([
+    li({ t: 'Undo for 10 seconds', s: 'Brings back the people, pitches and votes. Friends are told it’s back on.', chev: true, go: 'plan-join' }),
+    li({ t: 'After that', s: 'It moves to past plans. You can copy it into a new plan with the same people.' }),
+    li({ t: 'Start a new plan', s: 'With the same people', chev: true, go: 'new-plan' })], 'What happens next')}</div>`,
+  { tab: 'plans', over: `<div class="toast">${ic('check', 'sm')}<span class="grow"><b>Plan called off.</b> Friends were told.</span><x-a class="pt fn-em" data-go="plan-join">Undo</x-a></div>` }));
 
 screen('vote-ended', { t: 'Time up with a tie', row: '3.3', f: 'F20, F21 entry', d: 'Voting closed at 7pm with 5 of 6 votes and a tie. The organiser is asked; how ties break is row 3.4.' }, () => phone(`
   ${planHead('Friday choma night', 'Voting closed at 7pm · 5 of 6 voted', 'plan-join')}
-  <div class="pad mt-4">${callout('wn', 'timer', '<b>It’s a tie.</b> Moto Choma Garden and Mlima Rooftop both have 3 yes. Amani picks.')}</div>
+  <div class="pad mt-4">${callout('wn', 'timer', '<b>It’s a tie.</b> Moto Choma Garden and Mlima Rooftop both have 3 yes. The organiser picks.')}</div>
   <div class="pad mt-4 col" style="gap:12px">${optCard(P.moto, 0, { sel: true, go: 'vote-ended', why: '3 yes · 1 maybe · 1 no' })}${optCard(P.mlima, 1, { go: 'vote-ended', why: '3 yes · 2 no' })}</div>
-  <div class="pad mt-3 fn"><x-a class="pt" data-go="why-won">How ties break (row 3.4)</x-a></div>`, { dock: btn('Pick Moto Choma Garden', { go: 'decided' }) }));
+  <div class="pad mt-3 fn"><x-a class="pt" data-go="why-won">How ties break (row 3.4)</x-a></div>`, { dock: btn('Pick Moto Choma Garden', { go: 'decided-tie' }) }));
 
-screen('decided', { t: 'It’s on', row: '3.3', f: 'F13, F20, F9 entry', d: 'Decided: the winner, the runner-up, why it won (entry to 3.4) and Book with Tilly (entry to 3.5).' }, () => phone(`
+/* One "It's on" for each way a plan can be decided (F13, F20). Each says what really happened and names no friend's setting. */
+const decidedScreen = o => phone(`
   ${navBar('', { back: 'plans', right: gb('share') })}
-  <div class="pad center"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dxl mt-3">It’s on.</h1><p class="sbd t-2">All 6 voted. Moto Choma Garden won with 5 yes.</p></div>
-  <div class="pad mt-2"><div class="art" style="height:170px">${artImg('nyama-choma')}<div class="scrim"></div><div class="ov"><div class="t3" style="color:#FFFFFF">Moto Choma Garden</div><div class="fn">Fri 12 Dec · 8pm · 6 people · Kilimani</div></div></div></div>
-  <div class="mt-4">${grp([li({ t: 'Why it won', chev: true, go: 'why-won', lead: tile('text-muted', 'info') }), li({ t: 'Runner-up: Mlima Rooftop', s: 'Comes up if this one can’t take you', chev: true, go: 'place', lead: tile('text-muted', 'refresh') }), li({ t: 'Square up later', s: 'Bill split after the night', chev: true, lead: tile('text-muted', 'wallet'), go: 'still-coming' })])}</div>`,
-  { dock: btn('Book with Tilly', { icon: 'sparkle', go: 'book-tilly' }) + `<div class="note">Booking is designed in row 3.5; this is the entry point.</div>` }));
+  <div class="pad center"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dxl mt-3">It’s on.</h1><p class="sbd t-2">${o.line}</p></div>
+  <div class="pad mt-2"><div class="art" style="height:170px">${artImg(o.art)}<div class="scrim"></div><div class="ov"><div class="t3" style="color:#FFFFFF">${o.n}</div><div class="fn">${o.when}</div></div></div></div>
+  <div class="mt-4">${grp([
+    o.why ? li({ t: o.why[0], s: o.why[1], chev: true, go: 'why-won', lead: tile('text-muted', 'info') }) : '',
+    o.next ? li({ t: o.next[0], s: o.next[1], chev: true, go: 'place', lead: tile('text-muted', 'refresh') }) : '',
+    li({ t: 'Square up later', s: 'Bill split after the night', chev: true, lead: tile('text-muted', 'wallet'), go: 'still-coming' })].filter(Boolean))}</div>`,
+  { dock: btn('Book with Tilly', { icon: 'sparkle', go: 'book-tilly' }) + `<div class="note">Booking is designed in row 3.5; this is the entry point.</div>` });
+screen('decided', { t: 'It’s on: full vote', row: '3.3', f: 'F13, F20, F9 entry', d: 'Join and pitch, then vote: all 6 voted and Moto Choma Garden won. The runner-up, why it won (entry to 3.4) and Book with Tilly (entry to 3.5).' }, () => decidedScreen({
+  line: 'All 6 voted. Moto Choma Garden won with 5 yes.', art: 'nyama-choma', n: 'Moto Choma Garden', when: 'Fri 12 Dec · 8pm · 6 people · Kilimani',
+  why: ['Why it won', 'Counts only, no names'], next: ['Runner-up: Mlima Rooftop', 'Comes up if this one can’t take you'] }));
+screen('decided-pick', { t: 'It’s on: Simply decide pick', row: '3.3', f: 'F13', d: 'Simply decide: the organiser kept the first pick. No vote ran, so it says who answered, not who won.' }, () => decidedScreen({
+  line: 'The organiser picked Moto Choma Garden. 4 said yes, 1 said no and 1 hasn’t answered.', art: 'nyama-choma', n: 'Moto Choma Garden', when: 'Fri 12 Dec · 8pm · 6 people · Kilimani',
+  why: ['Why this was suggested', 'Counts only, no names'], next: ['Second best: Mlima Rooftop', 'Still ready if plans change'] }));
+screen('decided-second', { t: 'It’s on: the second best', row: '3.3', f: 'F13', d: 'Simply decide, after a no: the group said yes to the second best and the organiser locked it in.' }, () => decidedScreen({
+  line: 'The group said yes to the second best: 5 of 6 answered yes. The organiser locked it in.', art: 'rooftop', n: 'Mlima Rooftop', when: 'Fri 12 Dec · 8pm · 6 people · Westlands',
+  why: ['Why the second best', 'Counts only, no names'], next: ['First pick: Moto Choma Garden', 'Had 1 no, so it was set aside'] }));
+screen('decided-solo', { t: 'It’s on: a plan for one', row: '3.3', f: 'F12, F13', d: 'Just the organiser: no vote and no group, so it says so. Inviting friends is still one tap away.' }, () => decidedScreen({
+  line: 'Just you, so there was no vote. Sauti Lounge is your pick.', art: 'live-music', n: 'Sauti Lounge', when: 'Thu 11 Dec · 6pm · just you · Westlands',
+  next: ['Other pick: Stage Nine Bar', 'Still saved in case plans change'] }));
+screen('decided-tie', { t: 'It’s on: after a tie', row: '3.3', f: 'F20', d: 'Time ran out with a tie. The organiser picked, and the screen says so.' }, () => decidedScreen({
+  line: 'It was a tie after 5 of 6 voted, 3 yes each. The organiser picked Moto Choma Garden.', art: 'nyama-choma', n: 'Moto Choma Garden', when: 'Fri 12 Dec · 8pm · 6 people · Kilimani',
+  why: ['How the tie was broken', 'The organiser chose between the two'], next: ['Tied: Mlima Rooftop', '3 yes · 2 no'] }));
 
 screen('still-coming', { t: 'On the night: still coming?', row: '3.3', f: 'T35', d: 'Two hours before: “Still coming?” with Yes, No and Late. One tap.' }, () => phone(`
   ${planHead('Friday choma night', 'Tonight · 8pm · Moto Choma Garden')}
@@ -193,8 +283,8 @@ screen('waitlist', { t: 'Most people and the line', row: '3.3', f: 'T36', d: 'Th
 screen('plan-solo', { t: 'Group of 1', row: '3.3', f: 'F12, F13', d: 'Just the organiser: Simply decide works alone; inviting is optional.' }, () => phone(`
   ${planHead('Thursday after work', 'Thu 11 Dec · 6pm · just you')}
   <div class="pad mt-4"><div class="card row" style="gap:12px">${av('Amani K', 'me lg')}<span class="grow sbd">Just you so far. Pick a spot for yourself, or invite people any time.</span></div></div>
-  <div class="pad mt-4 col" style="gap:12px">${optCard(P.sauti, 0, { sel: true, go: 'plan-solo', why: '<b>Opens 6pm</b> · 0.9 km · you like live music' })}${optCard(P.stage, 1, { go: 'plan-solo' })}</div>`,
-  { dock: btn('Go to Sauti Lounge', { go: 'decided' }) + btn('Invite people', { kind: 'plain', go: 'add-people' }) }));
+  <div class="pad mt-4 col" style="gap:12px">${optCard(P.sauti, 0, { sel: true, go: 'plan-solo', why: '<b>Opens 6pm</b> · Westlands · you like live music' })}${optCard(P.stage, 1, { go: 'plan-solo' })}</div>`,
+  { dock: btn('Go to Sauti Lounge', { go: 'decided-solo' }) + btn('Invite people', { kind: 'plain', go: 'add-people' }) }));
 
 screen('plan-12', { t: 'Group of 12', row: '3.3', f: 'F13, F18, F20, T34', d: 'Twelve people: 1 pitch each, pitches grouped, a progress bar for joining, Nudge 4.' }, () => phone(`
   ${planHead('Choma Sundays', 'Sun 14 Dec · 2pm · 12 people')}
@@ -218,12 +308,13 @@ screen('guest-join', { t: 'Guest: open the link', row: '3.3', f: 'F20, F4', d: '
   <div class="pad mt-4">${seg([['Going', 'guest-pitch'], ['Maybe', 'guest-pitch'], ['Can’t go', 'guest-done']], 0)}</div>`), { white: true, dock: btn('Join and pitch', { go: 'guest-pitch' }) + '<div class="note">No app or account needed.</div>' }));
 
 screen('guest-pitch', { t: 'Guest: pitch a spot', row: '3.3', f: 'F13, F20', d: 'The guest can pitch one or two places from a short list, or skip.' }, () => phone(browser(`
-  <div class="pad mt-3"><h1 class="t2">Pitch a spot?</h1><div class="sbd t-2">You can pitch 2. Or skip and just vote at 6pm.</div></div>
-  <div class="mt-4">${grp([P.mlima, P.stage, P.kona].map((p, i) => li({ t: p.n, s: `${p.k} · ${p.a} · ${p.price}`, lead: planThumb(p.art), right: ck(i === 1) })))}</div>`), { white: true, dock: btn('Pitch Stage Nine Bar', { go: 'guest-vote' }) + btn('Skip', { kind: 'plain', go: 'guest-vote' }) }));
+  <div class="pad mt-3"><h1 class="t2">Pitch a spot?</h1><div class="sbd t-2">2 pitches each for 6 people: you have 2 left. Or skip and just vote at 6pm.</div></div>
+  <div class="mt-4">${grp([P.mlima, P.stage, P.kona].map((p, i) => li({ t: p.n, s: i === 0 ? 'Already pitched by Zawadi' : `${p.k} · ${p.a} · ${p.price}`, lead: planThumb(p.art), right: i === 0 ? '' : ck(i === 2) })))}</div>`), { white: true, dock: btn('Pitch Kona Late', { go: 'guest-vote' }) + btn('Skip', { kind: 'plain', go: 'guest-vote' }) }));
 
 screen('guest-vote', { t: 'Guest: vote', row: '3.3', f: 'F18, F20', d: 'Voting is open: Yes, Maybe or No on each place, in the browser.' }, () => phone(browser(`
   <div class="pad mt-3 row"><h1 class="t2 grow">Vote by 7pm</h1><span class="fn mu">5 of 6 voted</span></div>
-  <div class="pad mt-3 col" style="gap:12px">${PIT.map((x, i) => `<div class="card"><div class="row" style="gap:12px">${planThumb(x.p.art)}<span class="grow"><span class="hl">${x.p.n}</span><br><span class="fn mu">${x.p.a} · ${x.p.price}</span></span></div><div class="mt-3">${seg([['No', 'guest-vote'], ['Maybe', 'guest-vote'], ['Yes', 'guest-vote']], i === 0 ? 2 : -1)}</div></div>`).join('')}</div>`), { white: true, dock: btn('Send my votes', { go: 'guest-done' }) }));
+  <div class="pad mt-1 fn t-2">You pitched 1 of 2: Kona Late is in the list.</div>
+  <div class="pad mt-3 col" style="gap:12px">${PIT.concat([{ p: P.kona, by: 'you' }]).map((x, i) => `<div class="card"><div class="row" style="gap:12px">${planThumb(x.p.art)}<span class="grow"><span class="hl">${x.p.n}</span><br><span class="fn mu">${x.p.a} · ${x.p.price}${x.by === 'you' ? ' · Pitched by you' : ''}</span></span></div><div class="mt-3">${seg([['No', 'guest-vote'], ['Maybe', 'guest-vote'], ['Yes', 'guest-vote']], i === 0 ? 2 : -1)}</div></div>`).join('')}</div>`), { white: true, dock: btn('Send my votes', { go: 'guest-done' }) }));
 
 screen('guest-done', { t: 'Guest: done', row: '3.3', f: 'F4, F20', d: 'Done. The result comes by WhatsApp link. The app and an account are offered, not needed.' }, () => phone(browser(`
   <div class="pad center mt-8"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-4">You’re in.</h1><p class="sbd t-2">We’ll show the winner here at 7pm. Amani shares it in your WhatsApp group.</p></div>

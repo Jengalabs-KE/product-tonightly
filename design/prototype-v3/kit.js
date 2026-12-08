@@ -5,6 +5,9 @@ const ORDER = [];
 let GUEST = false; // true while a no-account screen renders: place cards then open the guest place page
 function screen(id, meta, fn) { SCREENS[id] = Object.assign({ id, fn }, meta); ORDER.push(id); }
 const asGuest = f => () => { GUEST = true; try { return f(); } finally { GUEST = false; } };
+let LOC = false; // true only on screens drawn after the person allowed location: distances show, otherwise areas only
+const asLocated = f => () => { LOC = true; try { return f(); } finally { LOC = false; } };
+const dist = p => (LOC ? ` · ${p.km}` : '');
 
 /* ---------- icons: drawn here (24 grid, 1.8 stroke), no icon font, works offline ---------- */
 const IC = {
@@ -124,9 +127,9 @@ const sheet = (body, o = {}) => `<div class="dim"${go(o.back)}></div><div class=
 
 /* ---------- made-up places, events and people ---------- */
 const P = {
-  mlima: { id: 'mlima', n: 'Mlima Rooftop', k: 'Rooftop bar', a: 'Westlands', art: 'rooftop', price: 'KES 1,800 pp', km: '1.2 km', m: 92, why: '<b>4 friends saved it</b> · near you · open till 1am', open: 'Open till 1am', book: ['Live slot', 'ok'] },
+  mlima: { id: 'mlima', n: 'Mlima Rooftop', k: 'Rooftop bar', a: 'Westlands', art: 'rooftop', price: 'KES 1,800 pp', km: '1.2 km', m: 92, why: '<b>4 friends saved it</b> · in Westlands · open till 1am', open: 'Open till 1am', book: ['Live slot', 'ok'] },
   moto: { id: 'moto', n: 'Moto Choma Garden', k: 'Nyama choma', a: 'Kilimani', art: 'nyama-choma', price: 'KES 1,200 pp', km: '2.4 km', m: 88, why: '<b>Your taste: grills</b> · groups of 6+ · open now', open: 'Open till midnight', book: ['Asked venue', 'pri'] },
-  sauti: { id: 'sauti', n: 'Sauti Lounge', k: 'Live music bar', a: 'Westlands', art: 'live-music', price: 'KES 1,500 pp', km: '0.9 km', m: 85, why: '<b>Benga set at 9pm</b> · Zawadi went last week', open: 'Opens 6pm', book: ['Typical hours only', ''] },
+  sauti: { id: 'sauti', n: 'Sauti Lounge', k: 'Live music bar', a: 'Westlands', art: 'live-music', price: 'KES 1,500 pp', km: '0.9 km', m: 85, why: '<b>Benga set at 9pm</b> · 2 friends went last week', open: 'Opens 6pm', book: ['Typical hours only', ''] },
   leaf: { id: 'leaf', n: 'Leaf Garden', k: 'Garden restaurant', a: 'Karen', art: 'garden', price: 'KES 2,600 pp', km: '11 km', m: 81, why: '<b>Quiet, outdoor</b> · good for dates', open: 'Open till 11pm', book: ['Live slot', 'ok'] },
   chapo: { id: 'chapo', n: 'Chai na Chapo', k: 'Brunch café', a: 'Kilimani', art: 'brunch', price: 'KES 900 pp', km: '2.0 km', m: 79, why: '<b>New this month</b> · on a budget', open: 'Opens 8am', book: ['Unknown', ''] },
   kona: { id: 'kona', n: 'Kona Late', k: 'Club', a: 'Westlands', art: 'dj-night', price: 'KES 1,000 entry', km: '1.4 km', m: 74, why: '<b>Late night</b> · DJ till 4am', open: 'Opens 10pm', book: ['Typical hours only', ''] },
@@ -151,6 +154,6 @@ function eventCard(e, o = {}) {
   return `<x-a class="pc ${o.size || ''}"${go(o.go || 'event')}><div class="art">${artImg(e.art)}<span class="tl">${tag(e.when, 'glass')}</span><span class="tr"><span class="match">${e.m}%</span></span></div><div class="nm ell">${e.n}</div><div class="mt ell">${e.at} · ${e.price}</div></x-a>`;
 }
 function listCard(p, o = {}) {
-  return `<x-a class="li"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a} · ${p.km}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
+  return `<x-a class="li"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a}${dist(p)}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
 }
 const skelCard = (w = 220, h = 148) => `<div style="width:${w}px;flex:none"><div class="sk" style="height:${h}px;border-radius:16px"></div><div class="sk ln mt-2" style="width:70%"></div><div class="sk ln mt-2" style="width:45%"></div></div>`;

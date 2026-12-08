@@ -71,6 +71,43 @@ export function decide(list: readonly Advisory[], areaId: string | null | undefi
   return warn ? { action: "warn", advisory: warn } : { action: "keep" };
 }
 
+/** The outing's time: one moment, or a window of days (a weekend, next week). */
+export type When = Date | { from: Date; to: Date };
+
+export const whenStart = (w: When): Date => (w instanceof Date ? w : w.from);
+
+/** At most this many days of a window are checked (a month and a bit). */
+const MAX_WINDOW_DAYS = 45;
+const NIGHT_TAIL_MS = 5 * 3600_000;
+
+/**
+ * One moment per Nairobi day the window covers (the end counts as exclusive, as the Explore window's
+ * does). A single moment is itself. Noon is used for the days of a window: Nairobi has no clock change.
+ */
+export function momentsOf(w: When): Date[] {
+  if (w instanceof Date) return [w];
+  const first = nairobiDay(w.from);
+  // A night runs to 05:00 the next morning: those small hours belong to the evening's day, so the
+  // window's last day is the day of (end - 5 hours - 1 ms), never earlier than the first day.
+  const lastRaw = nairobiDay(new Date(w.to.getTime() - NIGHT_TAIL_MS - 1));
+  const last = lastRaw > first ? lastRaw : first;
+  const out: Date[] = [w.from];
+  for (let d = addDays(first, 1), n = 1; d <= last && n < MAX_WINDOW_DAYS; d = addDays(d, 1), n++) out.push(new Date(`${d}T12:00:00+03:00`));
+  return out;
+}
+
+/**
+ * What to do with one area over several moments. Hidden on every one: "hide". Hidden or warned on
+ * only some: "warn", with the message (the item is still offered, and the caution says why).
+ */
+export function decideMoments(list: readonly Advisory[], areaId: string | null | undefined, moments: readonly Date[]): Decision {
+  const ds = moments.map((m) => decide(list, areaId, m));
+  const first = ds[0];
+  if (first && ds.every((d) => d.action === "hide")) return first;
+  const some = ds.find((d) => d.action === "hide") ?? ds.find((d) => d.action === "warn");
+  return some && some.action !== "keep" ? { action: "warn", advisory: some.advisory } : { action: "keep" };
+}
+
 export interface Applied<T> {
   /** The items that stay, in their order, each with the advisory to show when its area is warned. */
   kept: { item: T; note?: Advisory }[];

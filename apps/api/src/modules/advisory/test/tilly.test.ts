@@ -82,6 +82,46 @@ describe("Ask (Tilly's catalogue)", () => {
     expect(p?.notices).toContain(ADVISORIES[0]!.message);
   });
 
+  // Finding 6: a window of several days is checked on every Nairobi day it covers.
+  const THU_TO_SUN = { from: new Date("2026-12-10T16:00:00.000Z"), to: new Date("2026-12-13T21:00:00.000Z") };
+  const SAT_HIDE = adv("3", CBD, "hide", "2026-12-12");
+
+  it("a weekend window with a hide on one later day keeps the place, with the message", async () => {
+    const { catalog } = catalogWith({ advisories: [SAT_HIDE] });
+    const r = await catalog.search({ city: "Nairobi" }, THU_TO_SUN);
+    expect(r.data.map((p) => p.id)).toEqual([P_CBD, P_WEST, P_KILI]);
+    expect(r.data[0]!.notices).toContain(SAT_HIDE.message);
+  });
+
+  it("hidden on every day the window covers: dropped", async () => {
+    const { catalog } = catalogWith({ advisories: [adv("3", CBD, "hide", "2026-12-10", "2026-12-13")] });
+    const r = await catalog.search({ city: "Nairobi" }, THU_TO_SUN);
+    expect(r.data.map((p) => p.id)).toEqual([P_WEST, P_KILI]);
+  });
+
+  it("'next week' is not judged on today: a hide today only does not touch it, and the older path's window arrives with the query", async () => {
+    const { catalog } = catalogWith({ advisories: [adv("3", CBD, "hide", "2026-12-10")] });
+    const nextWeek = { from: "2026-12-14T00:00:00+03:00", to: "2026-12-20T23:59:00+03:00" };
+    const r = await catalog.search({ city: "Nairobi", window: nextWeek });
+    expect(r.data.map((p) => p.id)).toEqual([P_CBD, P_WEST, P_KILI]);
+    expect(r.data[0]!.notices ?? []).toEqual([]);
+    // The same window on the protest day itself is judged on that day.
+    const today = await catalog.search({ city: "Nairobi", window: { from: "2026-12-10T16:00:00Z", to: "2026-12-10T20:00:00Z" } });
+    expect(today.data.map((p) => p.id)).toEqual([P_WEST, P_KILI]);
+  });
+
+  it("a night that runs to 05:00 is judged on the evening's day", async () => {
+    const { catalog } = catalogWith({ advisories: [adv("3", CBD, "hide", "2026-12-10")] });
+    const r = await catalog.search({ city: "Nairobi", window: { from: "2026-12-10T14:00:00Z", to: "2026-12-11T02:00:00Z" } });
+    expect(r.data.map((p) => p.id)).toEqual([P_WEST, P_KILI]);
+  });
+
+  it("asking by name for an area hidden on only one of several days is not refused", async () => {
+    const { catalog } = catalogWith({ advisories: [SAT_HIDE] });
+    const reply = await catalog.findThings({ city: "nairobi", window: "weekend", where: { areas: ["cbd"] }, kinds: ["place"], categories: ["food"], source: "tilly", limit: 8 } as never);
+    expect(reply.empty?.sentence ?? "").not.toMatch(/leaving CBD out/);
+  });
+
   it("events: each on its own day; the protest-day event in the hidden area goes", async () => {
     rankingRows.search = [ranked("event", E_CBD), ranked("event", E_WEST)];
     const { catalog } = catalogWith();

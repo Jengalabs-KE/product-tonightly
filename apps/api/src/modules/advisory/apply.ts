@@ -7,7 +7,7 @@
  * and the failure is logged (`advisory.read_failed`, with the path). A broken read never empties a feed.
  */
 import type { Deps } from "../../deps";
-import { activeAt, addDays, applyAdvisories, decide, hiddenAreaMessage, labelled, nairobiDay, noteFor, otherAreas, overlapsDays, toNote, toPublic, type Advisory, type Applied, type Decision } from "./rules";
+import { activeAt, addDays, applyAdvisories, decide, decideMoments, hiddenAreaMessage, labelled, momentsOf, nairobiDay, noteFor, otherAreas, overlapsDays, toNote, toPublic, whenStart, type Advisory, type Applied, type Decision, type When } from "./rules";
 import { areasFor, cityAreas, readAdvisories } from "./store";
 
 export type Kind = "place" | "event";
@@ -156,12 +156,20 @@ export const NAMED_DAYS = 7;
  * nothing goes, and any advisory on its area from today for the next 7 days is added as a notice.
  * `notices` is the finder's own field: every notice becomes a caution on the option.
  */
-export async function adviseTilly<T extends { id: string; notices?: string[] }>(deps: Deps, where: string, kind: Kind, items: T[], at: Date | undefined, now: Date): Promise<T[]> {
+export async function adviseTilly<T extends { id: string; notices?: string[] }>(deps: Deps, where: string, kind: Kind, items: T[], at: When | undefined, now: Date): Promise<T[]> {
   if (!items.length) return items;
-  const advice = await advise(deps, where, items.map((i) => ({ kind, id: i.id, at: at ?? now })), { now });
+  const advice = await advise(deps, where, items.map((i) => ({ kind, id: i.id, at: at ? whenStart(at) : now })), { now });
   if (!advice.advisories.length) return items;
   const withNote = (item: T, a: Advisory | undefined) => (a ? { ...item, notices: [...(item.notices ?? []), a.message] } : item);
-  if (at) return applyTo(advice, items, (i) => ({ kind, id: i.id, at })).kept.map(({ item, note }) => withNote(item, note));
+  if (at) {
+    const moments = momentsOf(at);
+    const out: T[] = [];
+    for (const i of items) {
+      const d = decideMoments(advice.advisories, advice.areas.get(`${kind}:${i.id}`), moments);
+      if (d.action !== "hide") out.push(withNote(i, d.action === "warn" ? d.advisory : undefined));
+    }
+    return out;
+  }
   const from = nairobiDay(now);
   return items.map((i) => withNote(i, noteFor(advice.advisories, advice.areas.get(`${kind}:${i.id}`), from, addDays(from, NAMED_DAYS))));
 }
@@ -188,11 +196,14 @@ export interface HiddenArea {
  * up to three other areas of the same city that are not hidden. Undefined otherwise, or when the
  * read fails (then the search runs as usual and simply finds nothing in a hidden area).
  */
-export async function hiddenAreas(deps: Deps, where: string, areaIds: string[], at: Date): Promise<HiddenArea | undefined> {
+export async function hiddenAreas(deps: Deps, where: string, areaIds: string[], when: When): Promise<HiddenArea | undefined> {
   if (!areaIds.length) return undefined;
+  const moments = momentsOf(when);
+  const at = moments[0]!;
   try {
-    const list = await readAdvisories(deps, { fromDay: addDays(nairobiDay(at), -1), toDay: addDays(nairobiDay(at), 1) });
-    const hits = areaIds.map((id) => decide(list, id, at));
+    const list = await readAdvisories(deps, { fromDay: addDays(nairobiDay(at), -1), toDay: addDays(nairobiDay(moments[moments.length - 1]!), 1) });
+    // Hidden on every day the window covers; hidden on only some days, the search runs and notes the message.
+    const hits = areaIds.map((id) => decideMoments(list, id, moments));
     if (!hits.every((d) => d.action === "hide")) return undefined;
     const advisory = (hits[0] as Extract<Decision, { action: "hide" }>).advisory;
     const areas = (await cityAreas(deps, advisory.areaId)).filter((a) => !areaIds.includes(a.id));

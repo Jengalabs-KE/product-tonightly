@@ -15,6 +15,7 @@ import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
 import { adviseTilly, adviseTillyEvents, hiddenAreas } from "../advisory/apply";
+import type { When } from "../advisory/rules";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
@@ -238,7 +239,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
   }
 
   /** `at`: the outing time for area advisories (ps30); now when left out. */
-  async search(q: PlaceQuery, at?: Date): Promise<Costed<Place[]>> {
+  async search(q: PlaceQuery & { window?: { from: string; to: string } }, at?: When): Promise<Costed<Place[]>> {
+    // The older Ask path sends its window with the query (ps30 fix 1): every day of it counts.
+    const when: When | undefined = at ?? (q.window ? { from: new Date(q.window.from), to: new Date(q.window.to) } : undefined);
     const city = citySlug(q.city);
     const tags = q.tags ?? [];
     const res = await this.ranking.search(null, {
@@ -250,7 +253,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       limits: this.extra(q.limits),
       limit: Math.min(q.limit ?? 30, 40),
     });
-    const places = await this.placesByIds(res.results.map((r) => r.id), res.results, at ?? this.now());
+    const places = await this.placesByIds(res.results.map((r) => r.id), res.results, when ?? this.now());
     // Our search ranks by meaning and words; the finder needs the asked-for kind, so keep only real matches.
     const want = tags.map((t) => words(t).toLowerCase());
     const kept = places.filter((p) => {
@@ -276,7 +279,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
   }
 
   /** With `at`, a suggestion: area advisories hide or note (ps30). Without, a named record: noted only. */
-  private async placesByIds(ids: string[], results: SearchResult[] = [], at?: Date): Promise<Place[]> {
+  private async placesByIds(ids: string[], results: SearchResult[] = [], at?: When): Promise<Place[]> {
     if (!ids.length) return [];
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
@@ -463,7 +466,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const areas = typeof req.where === "object" && "areas" in req.where ? await this.areaNames(req.where.areas, city) : undefined;
     const leftOut: Record<string, number> = {};
     // ps30: every named area hidden that day: say why, and offer the closest things elsewhere.
-    const hidden = areas ? await hiddenAreas(this.deps, "ask:find_things", (await this.areaIds(areas, city)) ?? [], w.start) : undefined;
+    const hidden = areas ? await hiddenAreas(this.deps, "ask:find_things", (await this.areaIds(areas, city)) ?? [], { from: w.start, to: w.end }) : undefined;
     const found = hidden ? [] : await this.things(req, city, tz, { from: w.start, to: w.end, parts: req.dayParts ?? [], areas, checkHours: true, tonight: w.window === "tonight" }, opts, leftOut);
     const cards = found.slice(0, limitOf(req));
     const reply: ExploreReply = { window: replyWindow(w, tz), personalised: false, where: req.where, cards, leftOut };
@@ -524,7 +527,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       const seen = new Set<string>();
       const found: Place[] = [];
       for (const pass of passes()) {
-        for (const p of (await this.search({ city, ...pass, areas: w.areas, limits, limit: 40 }, w.at ?? w.from)).data) {
+        for (const p of (await this.search({ city, ...pass, areas: w.areas, limits, limit: 40 }, w.at ?? { from: w.from, to: w.to })).data) {
           if (!seen.has(p.id) && hasWords([p.name, p.subcategory ?? "", ...p.tags.map(words)])) {
             seen.add(p.id);
             found.push(p);

@@ -65,3 +65,13 @@ export { replan, scoreForSameGroup, resolveQuickRevote, type ReplanInput, type R
 export * as v2 from "./v2/index.js";
 
 export { simulate as simulateV2, makeGroup as makeV2Group, reportLines as v2ReportLines, type SimOptions, type SimProblem, type SimReport, type SimGroup } from "./simulate-v2.js";
+export {
+  BOOKING_TRUST,
+  mayBook,
+  venueRecord,
+  type OrganiserRecord,
+  type BookingRefusal,
+  type MayBook,
+  type VenueAsk,
+  type VenueRecord,
+} from "./booking-trust.js";

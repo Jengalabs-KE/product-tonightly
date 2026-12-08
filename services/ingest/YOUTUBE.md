@@ -163,14 +163,23 @@ venue posts itself, shown as "From YouTube") is a different, smaller feature; it
 - Entry point: `python -m tonightly_ingest.youtube <command>`, from `services/ingest`, with
   `DATABASE_URL` set. No new dependency: standard library and `psycopg`.
 - `run --area nairobi [--limit N] [--dry-run]`
-  1. Deletes expired rows (always, also while paused).
+  1. Deletes expired rows, and the rows of any item that is removed, under a takedown hold or opted
+     out in any list (always, also while paused or forbidden, before the verdict check).
   2. Stops, exit 0, with one plain line, when: the verdict is not `allowed`; the source is paused or
      opted out; or `YOUTUBE_API_KEY` is not set. No request is made.
   3. Picks the items: live upcoming events first (soonest first), then places not read for longest
      (never read first). Only live listings in the area box, not removed, not under a takedown, not
-     opted out (this source's opt-outs, `ranking.buzz_optouts`, and `public.source_optouts` with
-     scope `venue` and the place id). Places only in going-out categories (food, drinks, nightlife,
-     culture, events), not permanently closed. Names that are or could be a person's name are skipped.
+     opted out. One rule, `ranking.youtube_item_blocked`, decides "removed, held or opted out" for
+     the candidate list, the save guard and the delete. It reads this source's opt-outs,
+     `ranking.buzz_optouts`, `public.source_optouts` with scope `venue` (the app stores a lower-cased
+     venue name, matched with the place name, or an event's title and venue) and
+     `public.discovery_optouts` of kinds `place_ids`, `venues` and `organisers` (an event's organiser
+     name). Places only in going-out categories (food, drinks, nightlife, culture, events), not
+     permanently closed. Names that are or could be a person's name are skipped.
+     Event words (live, concert, show, tour, party, night, nights, fest, festival, experience,
+     edition) never count as a sign that a name is a venue. An event is searched only when its title
+     holds a real place word (bar, lounge, garden, hall ...) or the name of its known venue;
+     otherwise it is skipped, and the run log says how many were skipped and why (never a name).
   4. For each item: one `search.list` call (videos published in the last 7 days, Kenya region),
      asking only for the video id and title; then one `videos.list` call for the view counts of the
      videos whose title names the item. Titles are checked in memory and dropped.
@@ -226,6 +235,10 @@ Services and link to the Google Privacy Policy. "YouTube" must never be part of 
   ```
   The purge pauses the source and a trigger deletes every `ranking.youtube_counts` row from it in the
   same transaction.
+- The app's own takedown paths need no command: a listing moved to `removed` (the console's
+  `admin_remove_listing`), a new `buzz_optouts` row, an open or closed takedown request naming the
+  item, and a new venue, place-id or organiser opt-out each delete the item's counts in the same
+  transaction (triggers in the migration). Every run also sweeps, as a second net.
 
 ### Schedule
 

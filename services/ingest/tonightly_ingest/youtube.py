@@ -89,6 +89,17 @@ VENUE_WORDS = frozenset(GENERIC | {
     "choma", "nyama", "sushi", "tacos", "burger", "burgers", "wine", "beer", "cocktail", "cocktails", "jazz",
     "karaoke", "comedy", "edition", "experience", "brunch", "picnic", "carnival", "expo", "fair",
 })
+# Words about an occasion, not a place: "DJ Kalonje Live" and "Bensoul Album Launch Party" say what
+# is on, never where. They are not evidence that a name is a venue (looks_like_person), and for an
+# event they do not make a title searchable (event_names_a_place).
+EVENT_WORDS = frozenset({
+    "live", "concert", "show", "tour", "party", "night", "nights", "fest", "festival", "experience", "edition",
+})
+# Activities that can also stand in a person's billing ("Nviiri Jazz Brunch"): not place evidence for an event.
+ACTIVITY_WORDS = frozenset({"jazz", "karaoke", "comedy", "brunch", "picnic", "carnival", "expo", "fair"})
+FILLER_WORDS = frozenset({"the", "a", "an", "and", "nairobi", "kenya", "ke", "ltd", "limited", "co", "company"})
+# Real place words: a title holding one names a kind of place.
+EVENT_PLACE_WORDS = frozenset(w for w in VENUE_WORDS if w not in EVENT_WORDS | ACTIVITY_WORDS | FILLER_WORDS)
 # Words that put a person's name in front of a venue ("Mama Oliech", "DJ ...") and common given
 # names in Kenya. A name with one of these and no venue word could be a person: never searched.
 PERSON_WORDS = frozenset("""
@@ -281,8 +292,9 @@ class Item:
     last_read: datetime | None = None  # newest count row of this source
     removed: bool = False
     held: bool = False  # under an open or closed takedown
-    opted_out: bool = False  # this source's opt-outs, buzz opt-outs, venue opt-outs
+    opted_out: bool = False  # blocked in any list: this source's, buzz, venue, place id, organiser
     performers: tuple[str, ...] = field(default=())
+    venue: str = ""  # events: the name of the place the event is held at, when known
 
 
 def looks_like_person(name: str, performers: Iterable[str] = ()) -> bool:
@@ -294,11 +306,23 @@ def looks_like_person(name: str, performers: Iterable[str] = ()) -> bool:
         pw = normalise(p).split()
         if pw and _find(words, pw) is not None:
             return True
-    has_venue_word = any(w in VENUE_WORDS for w in words) or any(w.isdigit() for w in words)
+    # Event words (live, concert, party ...) never count as venue evidence.
+    has_venue_word = any(w in VENUE_WORDS and w not in EVENT_WORDS for w in words) or any(w.isdigit() for w in words)
     if not has_venue_word and any(w in PERSON_WORDS for w in words):
         return True
     # "Wanjiku's", "Otieno s": a possessive with no venue word reads as a person's name.
     return not has_venue_word and bool(re.search(r"[a-z]'s\b", name.lower()))
+
+
+def event_names_a_place(title: str, venue: str = "") -> bool:
+    """True when an event's title holds a real place word or the name of its known venue. An event
+    title with only event words ("DJ Kalonje Live", "Bensoul Album Launch Party") may be a person's
+    name and is not searched."""
+    words = normalise(title).split()
+    if any(w in EVENT_PLACE_WORDS for w in words):
+        return True
+    v = [w for w in normalise(venue).split() if w not in EVENT_WORDS]
+    return bool(v) and not set(v) <= FILLER_WORDS and _find_name(words, v) is not None
 
 
 def why_not(item: Item, bbox: BBox, now: datetime) -> str | None:
@@ -321,11 +345,23 @@ def why_not(item: Item, bbox: BBox, now: datetime) -> str | None:
             return "cancelled"
         if item.starts_at is None or not now <= item.starts_at < now + timedelta(days=EVENT_DAYS):
             return "not upcoming"
+        if not event_names_a_place(item.name, item.venue):
+            return "event title names no place"
     else:
         return "unknown kind"
     if looks_like_person(item.name, item.performers):
         return "could be a person's name"
     return None
+
+
+def skip_reasons(items: Iterable[Item], bbox: BBox, now: datetime) -> dict[str, int]:
+    """How many candidates were skipped, by reason. Counts only: no name reaches a log."""
+    out: dict[str, int] = {}
+    for i in items:
+        r = why_not(i, bbox, now)
+        if r is not None:
+            out[r] = out.get(r, 0) + 1
+    return out
 
 
 _NEVER = datetime(1970, 1, 1, tzinfo=UTC)
@@ -469,6 +505,7 @@ class SourceState:
 class Db(Protocol):
     def ensure_source(self) -> SourceState: ...
     def delete_expired(self, now: datetime) -> int: ...
+    def delete_blocked(self) -> int: ...
     def place_words(self, area: str) -> list[str]: ...
     def candidates(self, bbox: BBox, now: datetime, cap: int) -> list[Item]: ...
     def calls_today(self, day: date) -> tuple[int, int]: ...
@@ -501,12 +538,16 @@ def cmd_run(db: Db, *, area: str, limit: int, dry_run: bool, env: dict[str, str]
     bbox = AREAS[area]
     src = db.ensure_source()
     gone = db.delete_expired(now)
+    # Counts of items removed, held or opted out in any list go on every run, whatever the verdict.
+    blocked = db.delete_blocked()
     db.commit()
-    log(f"Expired rows deleted: {gone}.")
+    log(f"Expired rows deleted: {gone}. Rows of removed, held or opted-out items deleted: {blocked}.")
     limit = max(0, min(limit, SEARCH_PER_RUN))
     wait = waiting_on(src, env)
     if dry_run:
-        items = pick(db.candidates(bbox, now, limit * 5), bbox, limit, now)
+        cands = db.candidates(bbox, now, limit * 5)
+        items = pick(cands, bbox, limit, now)
+        _log_skips(cands, bbox, now, log)
         log(f"Dry run: no request, no count written. Would read {len(items)} items.")
         for it in items:
             log(f"  {it.kind} {it.id}: {build_query(it, area)}")
@@ -523,7 +564,9 @@ def cmd_run(db: Db, *, area: str, limit: int, dry_run: bool, env: dict[str, str]
     budget = Budget(search_today=s_today, units_today=u_today,
                     record=lambda method, units: db.record_call(day, method, units))
     client = Client(key=key, transport=transport, budget=budget, sleep=sleep)
-    items = pick(db.candidates(bbox, now, limit * 5), bbox, limit, now)
+    cands = db.candidates(bbox, now, limit * 5)
+    items = pick(cands, bbox, limit, now)
+    _log_skips(cands, bbox, now, log)
     place_words = db.place_words(area)
     rows: list[CountRow] = []
     stopped: Stop | None = None
@@ -548,6 +591,11 @@ def cmd_run(db: Db, *, area: str, limit: int, dry_run: bool, env: dict[str, str]
         log(_scrub(str(stopped), key))
         return EXIT_STOPPED
     return EXIT_OK
+
+
+def _log_skips(cands: list[Item], bbox: BBox, now: datetime, log: Callable[[str], None]) -> None:
+    for reason, n in sorted(skip_reasons(cands, bbox, now).items()):
+        log(f"Skipped {n} candidates: {reason}.")
 
 
 def _scrub(text: str, key: str) -> str:

@@ -157,6 +157,80 @@ def test_held_removed_and_opted_out_places_are_not_candidates(db_conn):
     assert not ids & {removed, held, opted, buzz_opted}
 
 
+def add_event(cur, title: str, place_id: str | None = None, organiser: str | None = None) -> str:
+    eid = str(uuid.uuid4())
+    cur.execute(
+        """insert into public.events (id, title, category, starts_at, place_id, organiser_name, listing_status)
+           values (%s, %s, 'events', now() + interval '3 days', %s, %s, 'live')""",
+        (eid, title, place_id, organiser))
+    return eid
+
+
+def put_count(cur, kind: str, item_id: str, source_id: str) -> None:
+    cur.execute("""insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total,
+                                                       query, api_method, fetched_at, expires_at)
+                   values (%s, %s, current_date, %s, 1, 5, 'q', 'search.list+videos.list', now(),
+                           now() + interval '29 days')""", (kind, item_id, source_id))
+
+
+def test_venue_name_and_discovery_optouts_block_search_save_and_delete(db_conn):
+    from tonightly_ingest.areas import AREAS
+
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        by_name = add_place(cur, "Pdytb Named Optout Lounge")
+        by_id = add_place(cur, "Pdytb Id Optout Lounge")
+        by_venue = add_place(cur, "Pdytb Venue Optout Lounge")
+        live = add_place(cur, "Pdytb Open Lounge")
+        ev_org = add_event(cur, "Pdytb Organiser Night", organiser="Pdytb Org Ltd")
+        ev_ok = add_event(cur, "Pdytb Open Night at Pdytb Open Lounge", place_id=live)
+        for pid in (by_name, by_id, by_venue):
+            put_count(cur, "place", pid, src.id)
+        put_count(cur, "event", ev_org, src.id)
+        put_count(cur, "event", ev_ok, src.id)
+        # as private.admin_add_optout stores it: lower-cased, trimmed venue name
+        cur.execute("insert into public.source_optouts (pattern, scope) values ('pdytb named optout lounge', 'venue')")
+        cur.execute("insert into public.discovery_optouts (kind, value) values ('place_ids', %s)", (by_id,))
+        cur.execute("insert into public.discovery_optouts (kind, value) values ('venues', 'pdytb venue optout lounge')")
+        cur.execute("insert into public.discovery_optouts (kind, value) values ('organisers', 'pdytb org ltd')")
+    # the triggers already deleted the counts in the same transaction
+    assert counts(db_conn, by_name) == counts(db_conn, by_id) == counts(db_conn, by_venue) == 0
+    assert counts(db_conn, ev_org) == 0 and counts(db_conn, ev_ok) == 1
+    ids = {i.id for i in ydb.candidates(AREAS["nairobi"], NOW, 100000)}
+    assert live in ids and not ids & {by_name, by_id, by_venue}
+    assert ev_org not in ids
+    for kind, pid in (("place", by_name), ("place", by_id), ("place", by_venue), ("event", ev_org)):
+        row = yt.shape_row(yt.Item(kind, pid, "x", "drinks", -1.27, 36.81), src.id, "q", {}, True, NOW)
+        assert ydb.save([row]) == 0
+
+
+def test_delete_blocked_removes_counts_of_removed_held_and_opted_out_items(db_conn):
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        ok = add_place(cur, "Pdytb Fine Lounge")
+        removed = add_place(cur, "Pdytb Gone Lounge")
+        held = add_place(cur, "Pdytb Hold Lounge")
+        buzz = add_place(cur, "Pdytb Buzz Lounge")
+        for pid in (ok, removed, held, buzz):
+            put_count(cur, "place", pid, src.id)
+        # Simulate rows that were stored before the block: disable the triggers for the setup of the states.
+        cur.execute("alter table ranking.buzz_optouts disable trigger user")
+        cur.execute("alter table public.takedown_requests disable trigger user")
+        cur.execute("alter table public.places disable trigger user")
+        cur.execute("update public.places set listing_status = 'removed' where id = %s", (removed,))
+        cur.execute("""insert into public.takedown_requests (channel, scope, targets)
+                       values ('email', 'item',
+                               jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)))""",
+                    (held,))
+        cur.execute("insert into ranking.buzz_optouts (kind, id) values ('place', %s)", (buzz,))
+        cur.execute("alter table ranking.buzz_optouts enable trigger user")
+        cur.execute("alter table public.takedown_requests enable trigger user")
+        cur.execute("alter table public.places enable trigger user")
+    assert ydb.delete_blocked() == 3
+    assert counts(db_conn, ok) == 1
+    assert counts(db_conn, removed) == counts(db_conn, held) == counts(db_conn, buzz) == 0
+
+
 def test_takedown_deletes_rows_and_blocks_later_reads(db_conn, allowed):
     ydb, src = setup(db_conn, paused=False)
     with db_conn.cursor() as cur:

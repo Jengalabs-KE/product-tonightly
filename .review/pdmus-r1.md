@@ -34,5 +34,5 @@ Data rules (DECISIONS #46): public, keyless feed only; robots.txt by RFC 9309 th
 
 Database tests: `supabase/tests/pdmus_music_charts_test.sql` was not run (no database, by design). By reading, it would pass as written, but it misses finding 1, because every row is inserted as the test owner.
 
-Tests: not run yet (this line is updated after the test run)
+Tests: pass (`timeout 900 uv run pytest tests/test_charts.py tests/test_cli.py tests/test_adapters.py` in services/discovery: 54 passed in 0.55s, Python 3.13, no network; database test not run)
 Verdict: fix needed

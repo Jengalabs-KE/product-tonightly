@@ -30,6 +30,43 @@ describe("abusive and sexual words", () => {
     }
   });
 
+  it("finds Swahili verb forms with prefixes and endings", () => {
+    for (const t of [
+      "nitakutomba",
+      "nikutomba",
+      "anatombwa",
+      "wanatombana",
+      "tomba",
+      "kutomba",
+      "nikutombe",
+      "tombwa",
+      "tombana",
+      "nitakutoooooomba",
+      "n i t a k u t o m b a",
+    ]) {
+      expect(hasAbusiveText(t), t).toBe(true);
+    }
+  });
+
+  it("finds the mother insult in its common spellings", () => {
+    for (const t of [
+      "kuma ya mamako",
+      "kuma mamako",
+      "kuma mamayako",
+      "kuma mama yako",
+      "kuma ya mama yako",
+      "kumamamako",
+    ]) {
+      expect(hasAbusiveText(t), t).toBe(true);
+    }
+  });
+
+  it("does not flag look-alike innocent words", () => {
+    for (const t of ["tombo", "tombs", "the tomb of a king", "kuma", "mamako", "mama yako ni mzuri"]) {
+      expect(findAbusiveTerms(t), t).toEqual([]);
+    }
+  });
+
   it("finds swapped, spaced, stretched and look-alike forms", () => {
     for (const t of [
       "b1tch",

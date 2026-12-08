@@ -43,11 +43,7 @@ const TERMS: readonly string[] = [
   ...w("rimjob", "s"),
   ...w("cumshot", "s"),
   "send nudes",
-  "tomba", // Swahili: to have sex (vulgar)
-  "kutomba",
-  "nikutombe",
-  "tombwa",
-  "tombana",
+  // Swahili "tomba" (to have sex, vulgar) is matched as a stem in STEMS below.
   "mboro", // Swahili: penis (vulgar)
   "mboo",
   // Direct abuse.
@@ -74,7 +70,23 @@ const TERMS: readonly string[] = [
   "kuma mako",
   "kuma nyoko",
   "kuma ya mama",
+  "kuma mamako",
+  "kuma mamayako",
+  "kuma mama yako",
+  "kuma ya mamako",
+  "kuma ya mamayako",
+  "kuma ya mama yako",
   "kula mavi",
+];
+
+/**
+ * Swahili builds verbs with prefixes (subject, tense, object) and endings, so a vulgar root is
+ * matched as a stem, not as fixed forms. Every group is optional and of bounded length, with no
+ * nested repeats, so matching stays linear. The Swahili and Sheng forms still want a native
+ * speaker's check.
+ */
+const STEMS: readonly RegExp[] = [
+  /^(ni|u|a|tu|m|wa|ku)?(na|li|ta|me|ki)?(ku|ni|m|wa|tu|ji)?tomb(a|wa|ana|eni|e)$/,
 ];
 
 /** Letters from other scripts that look like Latin ones. */
@@ -191,7 +203,12 @@ function words(folded: string, swap: Record<string, string>): string[] {
 
 function scan(tokens: string[], found: Set<string>): void {
   for (let i = 0; i < tokens.length; i++) {
-    if (!tokens[i]) continue;
+    const tok = tokens[i];
+    if (!tok) continue;
+    const cut = /(.)\1\1/.test(tok) ? squeeze(tok) : tok;
+    STEMS.forEach((re, n) => {
+      if (re.test(tok) || re.test(cut)) found.add(`stem${n}`);
+    });
     for (const e of ENTRIES) {
       if (found.has(e.key) || i + e.words.length > tokens.length) continue;
       if (e.words.every((wd, k) => same(tokens[i + k]!, wd))) found.add(e.key);

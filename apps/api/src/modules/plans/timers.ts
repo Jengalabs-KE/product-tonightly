@@ -66,7 +66,11 @@ function clockPlan(row: PlanRow): v2.Plan {
 /** K3: when friends stop suggesting. Undefined when the plan has no cutoff (shape D). */
 export function suggestionsCloseAt(row: PlanRow): number | undefined {
   const cutoff = v2.cutoffOf(clockPlan(row));
-  return cutoff === undefined ? undefined : v2.k3SuggestionsClose(row.createdAt.getTime(), cutoff);
+  if (cutoff === undefined) return undefined;
+  const k3 = v2.k3SuggestionsClose(row.createdAt.getTime(), cutoff);
+  // ps34 (F20): the organiser's "join and pitch until" closes suggestions at their own time.
+  const own = row.mode === "open" && typeof row.settings.pitch_until === "string" ? Date.parse(row.settings.pitch_until) : NaN;
+  return Number.isFinite(own) ? Math.min(own, k3) : k3;
 }
 
 /**

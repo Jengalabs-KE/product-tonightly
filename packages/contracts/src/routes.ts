@@ -238,6 +238,9 @@ export const routes = {
   planTotals: r({ method: "GET", path: "/plans/:planId/totals", access: "user", limit: "read", params: PlanParams,
     response: Pn.TotalsResponse, status: 200, summary: "Vote totals per pitch, and the Realtime topic for live updates." }),
 
+  rejectOption: r({ method: "POST", path: "/plans/:planId/pitches/:pitchId/reject", access: "user", limit: "vote",
+    params: PitchParams, response: Pn.PlanResponse, status: 200,
+    summary: "Simply decide: \"Not this one\". The next best option comes up for the organiser (ps34)." }),
   lockPlan: r({ method: "POST", path: "/plans/:planId/lock", access: "user", limit: "write", params: PlanParams,
     response: Pn.ResultResponse, status: 200, summary: "Lock early (organiser, needs quorum)." }),
   getResult: r({ method: "GET", path: "/plans/:planId/result", access: "user", limit: "read", params: PlanParams,

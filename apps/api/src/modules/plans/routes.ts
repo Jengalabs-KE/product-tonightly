@@ -12,6 +12,7 @@ import { addLoopPitch } from "../pitches/routes";
 import { askKeepOrCancel, closePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
+import { flowHandlers, setPitchUntil } from "./flow";
 import { guestAdminHandlers } from "./guests-admin";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
@@ -103,6 +104,7 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
+  ...flowHandlers,
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
@@ -176,7 +178,8 @@ export const planHandlers: Handlers = {
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick;
+      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick ||
+        body.pitchUntil !== undefined;
       if (loopOnly && !isLoop(row)) {
         await requireMember(tx, row.id, user.userId);
         throw bad("Modes, slots, the head count, \"Just pick\" and re-pick are for group-loop Plans only.");
@@ -199,6 +202,12 @@ export const planHandlers: Handlers = {
         if (Object.keys(body).length === 1) return;
       }
       requireOpen(row);
+      // "More options" first, so "join and pitch until" sent with it applies to the open vote (ps34, F20).
+      if (body.mode === "open" && body.pitchUntil) {
+        await openVote(tx, row.id, user.userId);
+        row.mode = "open";
+      }
+      if (body.pitchUntil !== undefined) await setPitchUntil(tx, row, body.pitchUntil, user.userId);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
       if (body.headCount !== undefined) {
         await tx`update public.plans set head_count = ${body.headCount}, updated_at = now() where id = ${row.id}`;
@@ -243,7 +252,8 @@ export const planHandlers: Handlers = {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
-      if (body.mode === "open") await openVote(tx, row.id, user.userId);
+      if (body.mode === "open" && !body.pitchUntil) await openVote(tx, row.id, user.userId);
+      else if (body.pitchUntil !== undefined) await settleLoop(tx, row.id);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),

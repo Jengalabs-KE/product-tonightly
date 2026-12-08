@@ -308,6 +308,10 @@ def test_seed_every_source_serves_the_venue_and_the_event(db, tmp_path_factory):
     row = one(db, "select listing_table, listing_id::text from discovery_items where id = %s", EVENT_ITEM)
     assert row and row[0] == "events", f"the writer did not publish the drill event: {row} {sync}"
     STATE["event"] = row[1]
+    # Before the takedown the discovery store holds the event's text (so the later "emptied" check means something).
+    live_vis, live_payload = one(db, "select visibility, payload::text from discovery_items where id = %s", EVENT_ITEM)
+    assert live_vis == "live" and "Drill Night Event" in live_payload
+    assert one(db, "select count(*) from discovery_item_sources where item_id = %s", EVENT_ITEM)[0] > 0
 
     p, e = _ids()
     db.execute("update places set city_id = coalesce(city_id, %s) where id = %s", (STATE["city"], p))
@@ -369,6 +373,28 @@ def test_the_worker_refreshes_the_search_docs_within_a_minute(db):
 @pytest.mark.parametrize("name", list(CHECKS))
 def test_gone_after_takedown(db, name):
     assert not CHECKS[name](db), f"{name} still serves the taken-down item"
+
+
+def test_discovery_store_copy_is_emptied(db):
+    # Plan/19 2.13: removed from every source and cache. The discovery store holds its own copy of the event
+    # (item payload, sightings, history, merge winners); it must be emptied like a source purge empties it,
+    # keeping only the id and the link to the listing (so the hold still works on a re-import).
+    vis, payload, title, venue, parts, reasons, table, lid = one(
+        db, """select visibility, payload::text, title, venue_name, score_parts::text, reasons::text,
+                      listing_table, listing_id::text from discovery_items where id = %s""", EVENT_ITEM)
+    assert vis != "live" and vis == "taken_down", f"the discovery item is still {vis}"
+    assert payload == "{}", f"the discovery item still holds its payload: {payload[:80]}"
+    assert parts == "{}" and reasons == "[]" and not venue and not title
+    assert (table, lid) == ("events", STATE["event"]), "the item lost the link the hold needs"
+    assert one(db, "select count(*) from discovery_item_sources where item_id = %s", EVENT_ITEM)[0] == 0, \
+        "sightings keep the source's text"
+    assert one(db, "select count(*) from discovery_history where item_id = %s", EVENT_ITEM)[0] == 0, \
+        "history keeps the item's text"
+    winners = one(db, "select count(*) from discovery_merges where canonical_id = %s and field_winners <> '{}'::jsonb",
+                  EVENT_ITEM)[0]
+    assert winners == 0, "merge field winners keep outside values"
+    assert one(db, "select private.discovery_listing_held('events', %s::uuid)", STATE["event"])[0], \
+        "the hold no longer finds the takedown"
 
 
 # -------------------------------------------------------------------------------------------- 4. re-import

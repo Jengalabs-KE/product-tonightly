@@ -259,3 +259,33 @@ src/discovery/
   cli.py                     the discovery command
 tests/fixtures/              saved feeds and pages (synthetic, no personal data)
 ```
+
+## Reddit mention counts (pdrdt, off)
+
+How often known places and live events are named in r/Nairobi and r/Kenya, per day. It is its own hourly job, not part of the nightly event loop, and it ships **switched off** behind a **closed terms gate**.
+
+**Terms verdict: not checked.** On 8 Dec 2026 Reddit's Data API Terms (`redditinc.com/policies/data-api-terms`), Developer Terms (`redditinc.com/policies/developer-terms`) and Data API Wiki (`support.reddithelp.com`) could not be read from here (the first two refused automated reading; the wiki answered 403). Only Reddit's archived 2015-16 API wiki on GitHub could be read: OAuth clients "may make up to 60 requests per minute", the rate-limit headers are `X-Ratelimit-Used`, `X-Ratelimit-Remaining`, `X-Ratelimit-Reset`, the user agent should read `<platform>:<app ID>:<version string> (by /u/<reddit username>)`, and application-only tokens come from `https://www.reddit.com/api/v1/access_token` with the `client_credentials` grant for "confidential clients (web apps / scripts)". As far as is known, and unverified here, commercial use of the Data API needs Reddit's written approval. So `terms_approved = false`, and the job blocks every call even when keys are set.
+
+**What it does.** Gets an application-only token (one form POST, the keys in a Basic header), reads the newest posts (and comments, if `count_comments = true`) of each subreddit from `oauth.reddit.com` through `PoliteFetcher`, matches titles and bodies against the names of live places and live events in memory, drops the text, and stores counts only: item kind and id, subreddit, day, mentions, source, endpoint, licence class (`partner`) and `fetched_at`. No username, author id, post or comment id, link, title or text is stored, logged or put in an error. A mention never creates an item. Names that are a common word or look like a person's name are skipped; a one-word name counts only on an exact, case-sensitive match. Reddit pages and `.json` page addresses are never read (`sites.py`), and no user's login is ever used.
+
+**Re-runs never double a count.** Each run recounts the whole window (`window_days`, today and yesterday) and replaces the stored counts of each day it read completely; a day read only in part (a rate-limit stop) is left for the next run. No post id is kept, not even hashed.
+
+**Limits we obey.** At most `max_calls_per_run` calls (30), at least a second between calls (`--min-interval`, default 2). Reddit's rate-limit headers are read after every call: at `ratelimit_reserve` (5) or fewer requests left, or on a 429, the run stops and does not retry; the next hourly run goes on. A lock stops two runs at once. After `alert_after_failures` (3) failed runs in a row an alert is raised (`reddit_counts_failing:<source>`, to the alert log, the webhook and, on the database, `discovery_alerts`).
+
+**Keys, by name only** (server env file `~/.config/plansy/discovery-nairobi.env`, never git): `PLANSY_REDDIT_CLIENT_ID`, `PLANSY_REDDIT_CLIENT_SECRET`, and optionally `PLANSY_REDDIT_USERNAME` (the app owner's Reddit name, for the user agent).
+
+**Switch on** (Nilay's steps, in order):
+
+1. Ask Reddit for written approval of this use: a commercial consumer app reading r/Nairobi and r/Kenya through the Data API with an application-only token, about 30 requests an hour, storing only daily counts of mentions of known venues and events (no usernames, post ids, text or links), not used for model training, with deletion on request. Record the answer and the date in DECISIONS.
+2. Create the Reddit app (type "script" or "web app", so it has a secret) and put the two keys in the env file.
+3. In `config/cities/nairobi.toml`, under `reddit:nairobi`, set `terms_approved = true` and `enabled = true`.
+4. Try it: `uv run discovery reddit-counts --city nairobi --dry-run` (calls, saves nothing), then once without `--dry-run`.
+5. Add the hourly line by hand: `bash deploy/reddit-counts.sh nairobi --print` prints it. The script installs nothing.
+
+**Switch off:** `enabled = false` (or `terms_approved = false`) in the city file; the next run makes no call and says why. Staff pausing or opting out the source does the same.
+
+**Purge (kill switch):** `uv run discovery purge-source --source reddit:nairobi --reason "..."` removes every count and stops all further calls. On the database the same happens through `private.purge_source` (a `purge_runs` trigger) and the discovery source's opt-out.
+
+**Take down a venue or event:** `uv run discovery takedown --venue "<name>" --reason "..."` (or `--item`) removes its counts at once and adds it to the opt-out list, so it is never counted again.
+
+Files: `src/discovery/reddit_counts.py`, `deploy/reddit-counts.sh`, migration `supabase/migrations/20261208141000_pdrdt_01_reddit_counts.sql` (`public.reddit_mention_counts`, service-only). This is outside buzz: it does not touch `ranking.buzz_observations` or the trending score, and it never changes a rating. Tests: `uv run pytest tests/test_reddit_counts.py`.

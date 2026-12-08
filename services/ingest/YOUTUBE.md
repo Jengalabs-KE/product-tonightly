@@ -172,14 +172,20 @@ venue posts itself, shown as "From YouTube") is a different, smaller feature; it
      opted out. One rule, `ranking.youtube_item_blocked`, decides "removed, held or opted out" for
      the candidate list, the save guard and the delete. It reads this source's opt-outs,
      `ranking.buzz_optouts`, `public.source_optouts` with scope `venue` (the app stores a lower-cased
-     venue name, matched with the place name, or an event's title and venue) and
+     venue name, matched with the place name, the event's own `venue_text`, or an event's title) and
      `public.discovery_optouts` of kinds `place_ids`, `venues` and `organisers` (an event's organiser
-     name). Places only in going-out categories (food, drinks, nightlife, culture, events), not
-     permanently closed. Names that are or could be a person's name are skipped.
-     Event words (live, concert, show, tour, party, night, nights, fest, festival, experience,
-     edition) never count as a sign that a name is a venue. An event is searched only when its title
-     holds a real place word (bar, lounge, garden, hall ...) or the name of its known venue;
-     otherwise it is skipped, and the run log says how many were skipped and why (never a name).
+     name). An event follows its venue: it is also blocked when its place is removed or under an open
+     or closed takedown hold, and its counts are deleted in the same transaction (the place trigger
+     sweeps its events; the takedown trigger sweeps every blocked item). Places only in going-out
+     categories (food, drinks, nightlife, culture, events), not permanently closed. Names that are or
+     could be a person's name are skipped.
+     An event is searched only when it has a known venue (its linked place), the venue's name is not
+     a person's, and its title, once the venue name, event words (live, concert, show, tour, party,
+     night, nights, fest, festival, experience, edition), activity words (jazz, brunch ...), filler
+     words and joining words (at, in ...) are taken out, has nothing left. So "Jazz Night at Kifaru
+     Lounge" at Kifaru Lounge is searched; "Nviiri Live at Carnivore" is not. A place word alone is
+     not enough, and a venue word never clears a person word. Skipped events are counted in the run
+     log by reason (never a name). Events with only a `venue_text` and no place are never searched.
   4. For each item: one `search.list` call (videos published in the last 7 days, Kenya region),
      asking only for the video id and title; then one `videos.list` call for the view counts of the
      videos whose title names the item. Titles are checked in memory and dropped.

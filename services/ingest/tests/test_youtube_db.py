@@ -157,12 +157,17 @@ def test_held_removed_and_opted_out_places_are_not_candidates(db_conn):
     assert not ids & {removed, held, opted, buzz_opted}
 
 
-def add_event(cur, title: str, place_id: str | None = None, organiser: str | None = None) -> str:
+def add_event(cur, title: str, place_id: str | None = None, organiser: str | None = None,
+              venue_text: str | None = None) -> str:
+    """An event always has a venue (events_has_venue): a place, or else a venue_text."""
     eid = str(uuid.uuid4())
+    if place_id is None and venue_text is None:
+        venue_text = "Pdytb Test Venue"
     cur.execute(
-        """insert into public.events (id, title, category, starts_at, place_id, organiser_name, listing_status)
-           values (%s, %s, 'events', now() + interval '3 days', %s, %s, 'live')""",
-        (eid, title, place_id, organiser))
+        """insert into public.events (id, title, category, starts_at, place_id, venue_text, organiser_name,
+                                      listing_status)
+           values (%s, %s, 'events', now() + interval '3 days', %s, %s, %s, 'live')""",
+        (eid, title, place_id, venue_text, organiser))
     return eid
 
 
@@ -204,6 +209,66 @@ def test_venue_name_and_discovery_optouts_block_search_save_and_delete(db_conn):
         assert ydb.save([row]) == 0
 
 
+def test_event_with_only_venue_text_follows_a_venue_optout(db_conn):
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        ev = add_event(cur, "Pdytb Jazz Night at Pdytb Kiza Lounge", venue_text="Pdytb Kiza Lounge")
+        other = add_event(cur, "Pdytb Jazz Night at Pdytb Open Bar", venue_text="Pdytb Open Bar")
+        put_count(cur, "event", ev, src.id)
+        put_count(cur, "event", other, src.id)
+        cur.execute("select ranking.youtube_item_blocked('event', %s)", (ev,))
+        assert cur.fetchone()[0] is False
+        cur.execute("insert into public.discovery_optouts (kind, value) values ('venues', 'pdytb kiza lounge')")
+    assert counts(db_conn, ev) == 0 and counts(db_conn, other) == 1  # deleted in the same transaction
+    with db_conn.cursor() as cur:
+        cur.execute("select ranking.youtube_item_blocked('event', %s)", (ev,))
+        assert cur.fetchone()[0] is True
+    row = yt.shape_row(yt.Item("event", ev, "x", "events", -1.27, 36.81), src.id, "q", {}, True, NOW)
+    assert ydb.save([row]) == 0
+
+
+def test_event_with_only_venue_text_follows_a_source_venue_optout(db_conn):
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        ev = add_event(cur, "Pdytb Jazz Night at Pdytb Kiza Lounge", venue_text="  Pdytb Kiza Lounge ")
+        put_count(cur, "event", ev, src.id)
+        cur.execute("insert into public.source_optouts (pattern, scope) values ('pdytb kiza lounge', 'venue')")
+    assert counts(db_conn, ev) == 0
+
+
+def test_event_at_a_removed_place_is_blocked_and_its_counts_go(db_conn):
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        place = add_place(cur, "Pdytb Removal Lounge")
+        ev = add_event(cur, "Pdytb Removal Lounge Night", place_id=place)
+        put_count(cur, "event", ev, src.id)
+        cur.execute("update public.places set listing_status = 'removed' where id = %s", (place,))
+    assert counts(db_conn, ev) == 0  # the place trigger swept its events
+    with db_conn.cursor() as cur:
+        cur.execute("select ranking.youtube_item_blocked('event', %s)", (ev,))
+        assert cur.fetchone()[0] is True
+    row = yt.shape_row(yt.Item("event", ev, "x", "events", -1.27, 36.81), src.id, "q", {}, True, NOW)
+    assert ydb.save([row]) == 0
+
+
+def test_event_at_a_place_under_a_takedown_hold_is_blocked_and_its_counts_go(db_conn):
+    ydb, src = setup(db_conn, paused=False)
+    with db_conn.cursor() as cur:
+        place = add_place(cur, "Pdytb Hold Venue Lounge")
+        ev = add_event(cur, "Pdytb Hold Venue Lounge Night", place_id=place)
+        put_count(cur, "event", ev, src.id)
+        cur.execute("""insert into public.takedown_requests (channel, scope, targets)
+                       values ('email', 'item',
+                               jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)))""",
+                    (place,))
+    assert counts(db_conn, ev) == 0  # the takedown trigger swept the blocked items
+    with db_conn.cursor() as cur:
+        cur.execute("select ranking.youtube_item_blocked('event', %s)", (ev,))
+        assert cur.fetchone()[0] is True
+    row = yt.shape_row(yt.Item("event", ev, "x", "events", -1.27, 36.81), src.id, "q", {}, True, NOW)
+    assert ydb.save([row]) == 0
+
+
 def test_delete_blocked_removes_counts_of_removed_held_and_opted_out_items(db_conn):
     ydb, src = setup(db_conn, paused=False)
     with db_conn.cursor() as cur:
@@ -215,7 +280,7 @@ def test_delete_blocked_removes_counts_of_removed_held_and_opted_out_items(db_co
             put_count(cur, "place", pid, src.id)
         # Simulate rows that were stored before the block: disable the triggers for the setup of the states.
         cur.execute("alter table ranking.buzz_optouts disable trigger user")
-        cur.execute("alter table public.takedown_requests disable trigger user")
+        cur.execute("alter table public.takedown_requests disable trigger pdytb_takedown_youtube")
         cur.execute("alter table public.places disable trigger user")
         cur.execute("update public.places set listing_status = 'removed' where id = %s", (removed,))
         cur.execute("""insert into public.takedown_requests (channel, scope, targets)
@@ -224,7 +289,7 @@ def test_delete_blocked_removes_counts_of_removed_held_and_opted_out_items(db_co
                     (held,))
         cur.execute("insert into ranking.buzz_optouts (kind, id) values ('place', %s)", (buzz,))
         cur.execute("alter table ranking.buzz_optouts enable trigger user")
-        cur.execute("alter table public.takedown_requests enable trigger user")
+        cur.execute("alter table public.takedown_requests enable trigger pdytb_takedown_youtube")
         cur.execute("alter table public.places enable trigger user")
     assert ydb.delete_blocked() == 3
     assert counts(db_conn, ok) == 1

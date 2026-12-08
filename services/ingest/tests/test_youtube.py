@@ -26,7 +26,7 @@ def place(pid: str, name: str, **kw) -> yt.Item:
 
 def event(eid: str, name: str, hours: float, **kw) -> yt.Item:
     base = dict(kind="event", id=eid, name=name, category="events", lat=-1.29, lng=36.82, status="scheduled",
-                starts_at=NOW + timedelta(hours=hours))
+                starts_at=NOW + timedelta(hours=hours), venue="Kifaru Lounge")  # an event has a known venue
     return yt.Item(**{**base, **kw})
 
 
@@ -360,33 +360,58 @@ def test_event_words_are_not_venue_evidence():
     assert not yt.EVENT_WORDS & yt.EVENT_PLACE_WORDS
 
 
-@pytest.mark.parametrize("title", [
-    "DJ Kalonje Live",
-    "Nviiri the Storyteller Live in Concert",
-    "Bensoul Album Launch Party",
-])
-def test_events_with_only_event_words_are_not_searched(title, allowed):
-    ev = event("e-x", title, 5)
+PERSON_EVENTS = [  # (title, venue): the review's own six titles, then the older three
+    ("Bien Live at Kiza Lounge", "Kiza Lounge"),
+    ("Nviiri Live at Carnivore", "Carnivore"),
+    ("Nyashinski Live at Alchemist Bar", "Alchemist Bar"),
+    ("Otile Brown Album Launch at Kiza", "Kiza"),
+    ("DJ Kalonje Live at Kiza Lounge", "Kiza Lounge"),
+    ("Mejja Birthday Bash Club Edition", "Club"),
+    ("DJ Kalonje Live", "Kifaru Lounge"),
+    ("Nviiri the Storyteller Live in Concert", "Kifaru Lounge"),
+    ("Bensoul Album Launch Party", "Kifaru Lounge"),
+]
+
+
+@pytest.mark.parametrize("title,venue", PERSON_EVENTS)
+def test_events_with_a_name_left_in_the_title_are_not_searched(title, venue, allowed):
+    ev = event("e-x", title, 5, venue=venue)
     assert yt.why_not(ev, NAIROBI, NOW) == "event title names no place"
     assert yt.pick([ev], NAIROBI, 5, NOW) == []
     db = FakeDb([ev])
     rc, lines = run(db, fail_transport)  # a request would fail the test
     assert rc == 0 and db.saved == []
     assert any("Skipped 1 candidates: event title names no place" in line for line in lines)
-    assert not any(w in line for line in lines for w in ("Kalonje", "Nviiri", "Bensoul"))  # no name in the log
+    assert not any(w in line for line in lines for w in ("Kalonje", "Nviiri", "Bensoul", "Bien", "Mejja", "Otile"))
 
 
-def test_event_with_a_real_place_word_or_known_venue_is_still_searched():
-    assert yt.why_not(event("e1", "Jazz Night at Kifaru Lounge", 5), NAIROBI, NOW) is None
-    assert yt.why_not(event("e2", "Sunday Brunch Garden Party", 5), NAIROBI, NOW) is None
-    assert yt.why_not(event("e3", "Nviiri Live at Carnivore", 5, venue="Carnivore"), NAIROBI, NOW) is None
-    assert yt.why_not(event("e4", "Nviiri Live at Alchemist", 5, venue="Alchemist Bar"), NAIROBI, NOW) is None
-    # a venue that is not in the title is no evidence
-    assert yt.why_not(event("e5", "Nviiri Live in Concert", 5, venue="Carnivore"), NAIROBI, NOW) \
-        == "event title names no place"
-    # an event word alone, or a venue named only by a filler word, is no evidence
-    assert yt.why_not(event("e6", "Bensoul Live", 5, venue="Live"), NAIROBI, NOW) == "event title names no place"
-    assert yt.why_not(event("e7", "Bensoul and Friends", 5, venue="The"), NAIROBI, NOW) == "event title names no place"
+@pytest.mark.parametrize("title,venue", [
+    ("Kifaru Lounge Jazz Night", "Kifaru Lounge"),
+    ("Jazz Night at Kifaru Lounge", "Kifaru Lounge"),
+    ("Live at Carnivore", "Carnivore"),
+    ("The Carnivore Party", "Carnivore"),
+    ("Alchemist Bar Live", "Alchemist Bar"),
+    ("Alchemist Live", "Alchemist Bar"),
+])
+def test_event_whose_title_is_only_its_venue_is_searched(title, venue):
+    assert yt.why_not(event("e1", title, 5, venue=venue), NAIROBI, NOW) is None
+
+
+@pytest.mark.parametrize("title,venue", [
+    ("Jazz Night at Kifaru Lounge", ""),  # no linked place: no known venue
+    ("Kifaru Lounge Party", "Carnivore"),  # a venue that is not in the title
+    ("Bensoul Live", "Live"),  # a venue that is only an event word
+    ("Bensoul and Friends", "The"),  # a venue that is only a filler word
+    ("Mama Oliech Night", "Mama Oliech"),  # a venue name that could be a person's
+    ("Mama Oliech Restaurant Night", "Mama Oliech"),
+])
+def test_event_with_no_known_or_person_like_venue_is_not_searched(title, venue):
+    assert yt.why_not(event("e1", title, 5, venue=venue), NAIROBI, NOW) == "event title names no place"
+
+
+def test_event_with_a_listed_performer_is_not_searched():
+    ev = event("e1", "Kifaru Lounge Night", 5, performers=("Kifaru Lounge",))
+    assert yt.why_not(ev, NAIROBI, NOW) == "could be a person's name"
 
 
 def test_pick_skips_removed_held_opted_out_and_others():
@@ -416,8 +441,8 @@ def test_pick_order_events_soonest_then_places_longest_unread():
         place("p-a", "Alpha Bar", last_read=NOW - timedelta(days=5)),
         place("p-new2", "Echo Bar"),
         place("p-new1", "Delta Bar"),
-        event("e-2", "Second Party at Kifaru Lounge", 48),
-        event("e-1", "First Party at Kifaru Lounge", 3),
+        event("e-2", "Party at Kifaru Lounge", 48),
+        event("e-1", "Kifaru Lounge Party", 3),
     ]
     assert [i.id for i in yt.pick(items, NAIROBI, 10, NOW)] == ["e-1", "e-2", "p-new1", "p-new2", "p-a", "p-b"]
     assert [i.id for i in yt.pick(items, NAIROBI, 3, NOW)] == ["e-1", "e-2", "p-new1"]

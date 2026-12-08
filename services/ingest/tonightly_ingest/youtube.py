@@ -91,7 +91,7 @@ VENUE_WORDS = frozenset(GENERIC | {
 })
 # Words about an occasion, not a place: "DJ Kalonje Live" and "Bensoul Album Launch Party" say what
 # is on, never where. They are not evidence that a name is a venue (looks_like_person), and for an
-# event they do not make a title searchable (event_names_a_place).
+# event they do not make a title searchable (event_is_only_its_venue).
 EVENT_WORDS = frozenset({
     "live", "concert", "show", "tour", "party", "night", "nights", "fest", "festival", "experience", "edition",
 })
@@ -314,15 +314,26 @@ def looks_like_person(name: str, performers: Iterable[str] = ()) -> bool:
     return not has_venue_word and bool(re.search(r"[a-z]'s\b", name.lower()))
 
 
-def event_names_a_place(title: str, venue: str = "") -> bool:
-    """True when an event's title holds a real place word or the name of its known venue. An event
-    title with only event words ("DJ Kalonje Live", "Bensoul Album Launch Party") may be a person's
-    name and is not searched."""
+# Joining words of a title ("Jazz Night at Kifaru Lounge"): never part of a name.
+CONNECTOR_WORDS = frozenset({"at", "in", "on", "by", "with", "presents", "feat", "ft", "x", "from"})
+
+
+def event_is_only_its_venue(title: str, venue: str = "") -> bool:
+    """True when an event may be searched: it has a known venue, the venue's name is not a person's,
+    and the title, once the venue name, event words, activity words, filler words and joining words
+    are taken out, has nothing left. Anything left could be a person's name ("Nviiri Live at
+    Carnivore", "DJ Kalonje Live at Kiza Lounge"), so the event is skipped. A place word alone
+    is not enough, and a venue word never clears a person word."""
+    v = normalise(venue).split()
+    if not v or set(v) <= FILLER_WORDS | EVENT_WORDS or looks_like_person(venue):
+        return False
     words = normalise(title).split()
-    if any(w in EVENT_PLACE_WORDS for w in words):
-        return True
-    v = [w for w in normalise(venue).split() if w not in EVENT_WORDS]
-    return bool(v) and not set(v) <= FILLER_WORDS and _find_name(words, v) is not None
+    span = _find_name(words, v)
+    if span is None:
+        return False
+    rest = words[:span[0]] + words[span[1]:]
+    ignore = EVENT_WORDS | ACTIVITY_WORDS | FILLER_WORDS | CONNECTOR_WORDS
+    return all(w in ignore for w in rest)
 
 
 def why_not(item: Item, bbox: BBox, now: datetime) -> str | None:
@@ -345,8 +356,13 @@ def why_not(item: Item, bbox: BBox, now: datetime) -> str | None:
             return "cancelled"
         if item.starts_at is None or not now <= item.starts_at < now + timedelta(days=EVENT_DAYS):
             return "not upcoming"
-        if not event_names_a_place(item.name, item.venue):
+        # The title is searched, so it must be the venue and nothing else. The venue name itself
+        # has passed the person check; the title has nothing left that could be a name.
+        if not event_is_only_its_venue(item.name, item.venue):
             return "event title names no place"
+        if any(_find(normalise(item.name).split(), normalise(p).split()) for p in item.performers):
+            return "could be a person's name"
+        return None
     else:
         return "unknown kind"
     if looks_like_person(item.name, item.performers):

@@ -86,6 +86,7 @@ Other commands:
 | `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
+| `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
 | `discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json` | Seed finder: reads robots.txt and one page of each listed site once; proposes feeds, schema.org events, event sitemaps and social handles (text only). Writes a proposal file only: every row is `switch: off`, nothing is enabled. No key, no database. Social and Google hosts are never asked |
 
 `--source` takes an adapter name (`luma`, `ical`, `rss`, `jsonld`, `vendor`, `poster`, `submissions`), a source id (`luma:nairobi`) or `all`.
@@ -161,6 +162,46 @@ The config holds only the **names** of the variables. A name that is not a plain
 Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
 
 Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
+
+## Music charts (Apple Music and Spotify, Kenya)
+
+Later suggestions for music nights need to know what kind of music is charting. `charts.py` reads a country's chart where an allowed free route exists and stores dated trend counts. **Both sources are off today**, for the reasons below.
+
+**What is stored**, per chart and chart date: the source tag, the chart link, a licence or terms note, a credit line, the fetch time, the country, and the track counts by genre (`afro`, `hip_hop`, `rnb_soul`, `pop`, `gospel`, `reggae_dancehall`, `electronic_dance`, `rock`, `latin`, `jazz_blues`, `country`, and `other` for anything unknown). Per entry: rank, the store's public track id, a link built from that id, and the mapped genre. Never artist names, track titles, artwork or anything about listeners. Tables: `discovery_music_charts`, `discovery_music_chart_entries`, `discovery_music_feed_state` (migration `20261209112000_pdmus_music_charts.sql`; SQLite makes the same tables locally).
+
+### Terms verdicts (checked 8 Dec 2026)
+
+| Source | Route | What we read | Verdict |
+| --- | --- | --- | --- |
+| `music:apple:ke` | Apple's keyless feed generator: `https://rss.marketingtools.apple.com/api/v2/ke/music/most-played/100/songs.json` (JSON, no key, no login) | [robots.txt](https://rss.marketingtools.apple.com/robots.txt) holds only a comment: nothing is disallowed. The [feed generator page](https://rss.marketingtools.apple.com/) shows no terms and no terms link. The [Marketing Tools site](https://toolbox.marketingtools.apple.com/) links only to Apple's general [site terms](https://www.apple.com/legal/internet-services/terms/site.html). No terms that name the RSS feeds were found. The [Apple Media Services Terms](https://www.apple.com/legal/internet-services/itunes/), section F, say: "You may use the Services and Content only for personal, noncommercial purposes" and "You may not use any software, device, automated process ... to scrape, copy, or perform measurement, analysis, or monitoring of, any portion of the Content or Services". Whether they cover these feeds is not stated. Not read: section Q (Apple Music) in full, and the [linking policies](https://performance-partners.apple.com/linking-policies). The Apple Music API needs a paid developer token: not used. | **unclear: off.** The reader is built and tested on a made-up fixture only. |
+| `music:spotify:ke` | [charts.spotify.com](https://charts.spotify.com/charts/view/regional-ke-daily/latest) (the old `spotifycharts.com` redirects there), or the Spotify Web API | `charts.spotify.com/robots.txt` answered 404. The chart page is built by script; the logged-out page shows no chart and no download. The [Developer Terms](https://developer.spotify.com/terms) (section IV 2.1) forbid "crawling" or "scraping ... by automated means (including bots, scrapers, and spiders)", and (IV 3.1.1) "you may not create persistent copies of, store, aggregate or create compilations or databases of Spotify Content", where Spotify Content includes metadata. Every Web API call needs a token from a [registered app](https://developer.spotify.com/documentation/web-api/concepts/authorization) (an account). | **forbidden: off.** No reader is built. |
+
+**What Nilay would have to do to switch one on.** Apple: get written confirmation from Apple (or a licence such as the Apple Music Feed through the partner programme) that storing daily genre counts of the public chart is allowed, then set `verdict = "allowed"` with the date and link, and `enabled = true`. Spotify: there is no free route; it would need Spotify's written permission to store chart data, plus a registered developer app (an account, which agents may not create). Until then it stays a written verdict.
+
+### Run it (the scheduler calls this once a day)
+
+```bash
+uv run discovery charts --city nairobi                     # daily; with DISCOVERY_DATABASE_URL set it writes Postgres
+uv run discovery charts --city nairobi --dry-run \
+    --fixtures tests/fixtures/charts --now 2026-12-07T09:00:00+03:00   # offline, made-up feed, saves nothing
+```
+
+Exit code 1 when a source was blocked, failed or rejected (the alert is raised too); 0 otherwise, including "off" and "unchanged".
+
+- **Polite fetching:** through `PoliteFetcher`: robots.txt by RFC 9309, user agent `PlansyDiscoveryBot`, at least 5 s per host, and a robots.txt refusal, 401, 403, 429 or bot check stops the source (the host rests at least 24 hours). Charts change daily, so the job checks at most daily.
+- **Unchanged feed:** the ETag is sent back (`If-None-Match`); a 304 or the same bytes as last time is not parsed again. A chart date already stored is never written again.
+- **Bad feed:** malformed, empty, fewer than `min_entries` entries, or fewer than `min_share` of the last stored chart: nothing is written and an alert (`music_chart:<source>:rejected`) is raised: in `discovery_alerts` on Postgres, plus the log and webhook as the other alerts; locally a line in `var/alerts.log`. A dry run only prints it.
+
+### Switch a source on or off
+
+1. `enabled` in `[[music_charts]]` of `config/cities/nairobi.toml` (default off). The loader refuses `enabled = true` unless `verdict = "allowed"` and the source has a reader. Each source carries `verdict_date` and `verdict_links`.
+2. In the database, staff's switches on the source's `sources` row (key = the source tag): `paused` stops it; `opted_out` stops it for good. `discovery_sources.opted_out` stops it too. All are read before any request, and the database refuses chart rows from a stopped source (error 55000).
+
+### Takedown
+
+`discovery purge-source --source music:apple:ke --reason "..."` removes every chart, entry and feed state row of the source and leaves it stopped (`discovery_sources.opted_out`), so a later run makes no request and cannot bring rows back. The database purge (`private.purge_source` on the `sources` row) does the same through a trigger on `purge_runs`. Both finish in seconds; the promise is 24 hours. Re-enabling needs a person to clear the opt-out on purpose.
+
+Tests: `uv run pytest tests/test_charts.py` (offline); database: `supabase/tests/pdmus_music_charts_test.sql`.
 
 ## Confidence score
 

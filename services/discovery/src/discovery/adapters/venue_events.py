@@ -21,10 +21,12 @@ from __future__ import annotations
 import asyncio
 import re
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
 from html.parser import HTMLParser
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from .. import privacy, taxonomy
@@ -87,6 +89,93 @@ def parse_seed_line(line: str, number: int = 0) -> Seed | None:
         if extra.startswith("links="):
             pattern = extra[len("links="):].strip()
     return Seed(url=url, venue=venue, checked=checked, verdict=verdict, link_pattern=pattern, line=number)
+
+
+def read_seed_lines(opt: dict, path: Callable[[str], Path], on_error: Callable[[str], None] | None = None,
+                    source_id: str = "venue_events") -> list[Seed]:
+    """Every seed line of a source: its `seeds_file` (resolved by `path`) and its inline `seeds`."""
+    raw: list[Seed] = []
+    if opt.get("seeds_file"):
+        p = path(opt["seeds_file"])
+        if not p.exists():
+            if on_error:
+                on_error(f"{source_id}: seed list {p} not found")
+        else:
+            for i, line in enumerate(p.read_text().splitlines(), 1):
+                s = parse_seed_line(line, i)
+                if s is not None:
+                    raw.append(s)
+    for i, line in enumerate(opt.get("seeds") or [], 1):
+        s = parse_seed_line(str(line), -i)
+        if s is not None:
+            raw.append(s)
+    return raw
+
+
+def _seed_host(s: Seed) -> str:
+    try:
+        parts = urlsplit(s.url) if s.url else None
+    except ValueError:
+        return ""
+    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
+        return ""
+    return _bare_host(s.url)
+
+
+def classify_seeds(raw: list[Seed], today: date, max_age: int) -> tuple[list[Seed], list[tuple[str, str]]]:
+    """(seeds that may be fetched, [(line, why not)] for the rest). A host with any line that is not
+    cleared is not fetched at all, even if another line for it says `allowed`: the stricter rule wins."""
+    ok: list[Seed] = []
+    skipped: list[tuple[str, str]] = []
+    for s in raw:
+        why = None
+        if not _seed_host(s):
+            why = "not an http(s) page address"
+        elif not s.venue:
+            why = "no venue name"
+        elif s.verdict != ALLOWED:
+            why = f"verdict is {s.verdict or 'missing'!r}, not 'allowed'"
+        elif s.checked is None:
+            why = "no date for the robots.txt and terms check"
+        elif s.checked > today:
+            why = "check date is in the future"
+        elif (today - s.checked).days > max_age:
+            why = f"robots.txt and terms were checked more than {max_age} days ago; check again"
+        if why:
+            skipped.append((s.url or f"line {s.line}", why))
+        else:
+            ok.append(s)
+    cleared = {id(s) for s in ok}
+    denied = {h for h in (_seed_host(s) for s in raw if id(s) not in cleared) if h}
+    for s in [s for s in ok if s.host in denied]:
+        ok.remove(s)
+        skipped.append((s.url, "another line for this host is not cleared; the stricter line wins"))
+    return ok, skipped
+
+
+def denied_seed_hosts(opt: dict, data_dir: Path, today: date) -> set[str]:
+    """Hosts of seed lines that are not cleared (refused, ask-founder, stale, undated, ...). Nothing may
+    fetch them, by any path: CityConfig.held_hosts() adds them to every fetcher's never-fetch set."""
+    def path(v: str) -> Path:
+        p = Path(v)
+        return p if p.is_absolute() else data_dir / p
+
+    raw = read_seed_lines(opt, path)
+    ok, _ = classify_seeds(raw, today, int(opt.get("verdict_max_age_days", 365)))
+    cleared = {id(s) for s in ok}
+    return {h for h in (_seed_host(s) for s in raw if id(s) not in cleared) if h}
+
+
+@contextmanager
+def only_host(fetcher: Any, host: str):
+    """While inside, the fetcher follows no redirect (nor robots.txt redirect) off `host` (www. ignored).
+    A fetcher without the feature (a test double) is used as it is."""
+    scope = getattr(fetcher, "only_host", None)
+    if scope is None:
+        yield
+        return
+    with scope(host):
+        yield
 
 
 class _Links(HTMLParser):
@@ -190,42 +279,9 @@ class VenueEventsAdapter(BaseAdapter):
 
     def seeds(self) -> list[Seed]:
         """Seeds that may be fetched. Every other line is recorded in `skipped` with the reason."""
-        raw: list[Seed] = []
-        if self.opt.get("seeds_file"):
-            p = self.path(self.opt["seeds_file"])
-            if not p.exists():
-                self.errors.append(f"{self.source.id}: seed list {p} not found")
-            else:
-                for i, line in enumerate(p.read_text().splitlines(), 1):
-                    s = parse_seed_line(line, i)
-                    if s is not None:
-                        raw.append(s)
-        for i, line in enumerate(self.opt.get("seeds") or [], 1):
-            s = parse_seed_line(str(line), -i)
-            if s is not None:
-                raw.append(s)
-        max_age = int(self.opt.get("verdict_max_age_days", 365))
-        today = self.ctx.now.date()
-        ok: list[Seed] = []
-        for s in raw:
-            why = None
-            parts = urlsplit(s.url) if s.url else None
-            if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
-                why = "not an http(s) page address"
-            elif not s.venue:
-                why = "no venue name"
-            elif s.verdict != ALLOWED:
-                why = f"verdict is {s.verdict or 'missing'!r}, not 'allowed'"
-            elif s.checked is None:
-                why = "no date for the robots.txt and terms check"
-            elif s.checked > today:
-                why = "check date is in the future"
-            elif (today - s.checked).days > max_age:
-                why = f"robots.txt and terms were checked more than {max_age} days ago; check again"
-            if why:
-                self.skipped.append((s.url or f"line {s.line}", why))
-            else:
-                ok.append(s)
+        raw = read_seed_lines(self.opt, self.path, self.errors.append, self.source.id)
+        ok, skipped = classify_seeds(raw, self.ctx.now.date(), int(self.opt.get("verdict_max_age_days", 365)))
+        self.skipped.extend(skipped)
         return ok
 
     # ------------------------------------------------------------------ crawl
@@ -287,7 +343,8 @@ class VenueEventsAdapter(BaseAdapter):
                 return  # the host pushed back earlier in this run: nothing more is asked of it
             try:
                 if depth == 0:
-                    resp = self.ctx.fetcher.get(url)  # the seed: always read, its links are needed
+                    with only_host(self.ctx.fetcher, seed.host):  # no redirect hop off the venue's host
+                        resp = self.ctx.fetcher.get(url)  # the seed: always read, its links are needed
                     page = resp.final_url or url
                     if _bare_host(page) != seed.host:
                         self.skipped.append((url, f"redirected to another host ({_bare_host(page)}) that was not cleared"))
@@ -300,7 +357,8 @@ class VenueEventsAdapter(BaseAdapter):
                     if new:
                         await context.add_requests(new, strategy="same-hostname")
                 else:
-                    items.extend(self.read(url, lambda r, url=url: self._parse(r.final_url or url, r.text, r.content_type, seed)))
+                    with only_host(self.ctx.fetcher, seed.host):
+                        items.extend(self.read(url, lambda r, url=url: self._parse(r.final_url or url, r.text, r.content_type, seed)))
             except SourceBlocked as e:
                 self.stopped_hosts.add(seed.host)
                 self.errors.append(f"{self.source.id}: {seed.venue}: stopped for this host ({e})")

@@ -53,6 +53,19 @@ beforeEach(() => {
   rankingRows.search = [ranked("place", P_CBD), ranked("place", P_WEST), ranked("place", P_KILI)];
 });
 
+describe("area lookup (finding 5)", () => {
+  it("asks the database for each place's and event's area through the shared fallback (polygon when there is no place or area)", async () => {
+    const { deps, calls } = fakeDeps({ advisories: ADVISORIES });
+    const { areasFor } = await import("../store");
+    await areasFor(deps, [P_CBD], [E_CBD]);
+    const sql = calls.map((c) => c.text).find((t) => /'place:' \|\| p\.id/.test(t))!;
+    expect(sql).toMatch(/private\.place_area\(p\.id\)/);
+    expect(sql).toMatch(/private\.event_area\(e\.id\)/);
+    // No join to the place table for the event: an event with no place must still get its area.
+    expect(sql).not.toMatch(/left join public\.places/);
+  });
+});
+
 describe("Ask (Tilly's catalogue)", () => {
   it("search: the hidden area's places go; a warned place keeps its place with the message as a notice", async () => {
     const { catalog } = catalogWith();

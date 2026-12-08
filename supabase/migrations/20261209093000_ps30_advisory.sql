@@ -138,3 +138,53 @@ grant execute on function
   private.admin_advisory_raise(uuid, uuid, date, date, text, text),
   private.admin_advisory_lift(uuid, uuid, text)
   to service_role;
+
+-- 5. Area readers shared by the API and the notify jobs (fix round 1) ------------------------------------
+-- One rule for "which area is this?": a place's own area, else the area whose polygon covers its
+-- location (lowest priority number wins, as B11's trigger does); an event takes its place's area,
+-- and an event with no place takes the area covering its venue point.
+
+create or replace function private.area_of_point(p_city uuid, p_point extensions.geography) returns uuid
+language sql stable set search_path = '' as $$
+  select a.id from public.areas a
+   where p_point is not null and a.polygon is not null
+     and (p_city is null or a.city_id = p_city)
+     and extensions.st_covers(a.polygon, p_point)
+   order by a.priority, a.name limit 1
+$$;
+
+create or replace function private.place_area(p_place uuid) returns uuid
+language sql stable set search_path = '' as $$
+  select coalesce(p.area_id, private.area_of_point(p.city_id, p.location)) from public.places p where p.id = p_place
+$$;
+
+create or replace function private.event_area(p_event uuid) returns uuid
+language sql stable set search_path = '' as $$
+  select coalesce(private.place_area(e.place_id), private.area_of_point(e.city_id, e.venue_location))
+    from public.events e where e.id = p_event
+$$;
+
+-- Is the area hidden on the Nairobi day of this moment? A null area is never hidden.
+create or replace function private.area_hidden_at(p_area uuid, p_at timestamptz) returns boolean
+language sql stable set search_path = '' as $$
+  select p_area is not null and exists (
+    select 1 from public.area_advisories v
+     where v.area_id = p_area and v.level = 'hide' and v.lifted_at is null
+       and (p_at at time zone 'Africa/Nairobi')::date between v.first_day and v.last_day)
+$$;
+
+-- The latest change to any advisory (raise or lift): the finder's answer cache is only good
+-- when nothing changed since it was stored.
+create or replace function private.advisory_changed_at() returns timestamptz
+language sql stable set search_path = '' as $$
+  select max(greatest(raised_at, coalesce(lifted_at, raised_at))) from public.area_advisories
+$$;
+
+revoke execute on function
+  private.area_of_point(uuid, extensions.geography), private.place_area(uuid), private.event_area(uuid),
+  private.area_hidden_at(uuid, timestamptz), private.advisory_changed_at()
+  from public, anon, authenticated, service_role;
+grant execute on function
+  private.area_of_point(uuid, extensions.geography), private.place_area(uuid), private.event_area(uuid),
+  private.area_hidden_at(uuid, timestamptz), private.advisory_changed_at()
+  to service_role;

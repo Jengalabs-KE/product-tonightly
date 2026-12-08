@@ -76,6 +76,33 @@ describe("area advisories", () => {
     expect((r.advisories ?? []).length).toBe(2);
   });
 
+  it("an event with no place, and a place with no area, inside a hidden area's polygon are left out", async () => {
+    const w = await world();
+    // A square polygon (made up) around the point (36.8, -1.27), on the hidden area; the warned area has none.
+    await env.admin.sql`
+      update public.areas set polygon = extensions.st_multi(extensions.st_makeenvelope(36.79, -1.28, 36.81, -1.26, 4326))::extensions.geography
+       where id = ${w.hidden}`;
+    const [ev] = await env.admin.sql<{ id: string }[]>`
+      insert into public.events (title, category, starts_at, ends_at, city_id, listing_status, label, venue_text, venue_location)
+      values (${`Test Advisory Concert ${randomUUID().slice(0, 6)}`}, 'events', now() + interval '1 hour', now() + interval '4 hours',
+              ${w.cityId}, 'live', 'found', 'Made-up hall',
+              extensions.st_setsrid(extensions.st_makepoint(36.8, -1.27), 4326)::extensions.geography)
+      returning id`;
+    const [pl] = await env.admin.sql<{ id: string }[]>`
+      insert into public.places (name, category, location, city_id, listing_status, currency)
+      values (${`Test Advisory Loose ${randomUUID().slice(0, 6)}`}, 'drinks',
+              extensions.st_setsrid(extensions.st_makepoint(36.805, -1.265), 4326)::extensions.geography, ${w.cityId}, 'live', 'KES')
+      returning id`;
+    await env.admin.sql`update public.places set area_id = null where id = ${pl!.id}`;
+    const [row] = await env.admin.sql<{ e: string | null; p: string | null }[]>`select private.event_area(${ev!.id}::uuid) as e, private.place_area(${pl!.id}::uuid) as p`;
+    expect(row).toEqual({ e: w.hidden, p: w.hidden });
+    await w.raise(w.hidden, "hide", MSG_HIDE);
+    const r = await caller(env).client.call("listEvents", { query: { cityId: w.cityId } });
+    expect(r.events.map((e) => e.id)).not.toContain(ev!.id);
+    const [h] = await env.admin.sql<{ hidden: boolean }[]>`select private.area_hidden_at(${w.hidden}::uuid, now()) as hidden`;
+    expect(h!.hidden).toBe(true);
+  });
+
   it("a place in a hidden area still opens on its own page, unchanged", async () => {
     const w = await world();
     await w.raise(w.hidden, "hide", MSG_HIDE);

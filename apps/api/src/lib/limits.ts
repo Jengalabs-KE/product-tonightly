@@ -46,6 +46,12 @@ export const OTP = {
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+  /**
+   * The fixed store-review code never expires, so in production every number in the reserved range
+   * (the reviewer's and the rest alike, so it can't be picked out) gets tighter caps on tries.
+   */
+  reservedPerIp: [{ name: "otp_verify.reserved.ip.hour", windowSeconds: 3600, max: 10 }],
+  reservedPerPhone: [{ name: "otp_verify.reserved.phone.day", windowSeconds: 86400, max: 40 }],
   /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
   /** An IPv6 site (/48) holds 65,536 /64s: it gets a bigger allowance of its own. */

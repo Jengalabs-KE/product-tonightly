@@ -7,8 +7,9 @@
  */
 import type { ConsentWords } from "@/src/shell/consents";
 import { C_CON, C_LOC, C_PER } from "@/src/shell/consents";
+import { C_AI } from "../ask/aiConsent";
 
-export type ConsentType = "location" | "contacts" | "microphone" | "notifications" | "sensitive_profile" | "personalisation" | "marketing" | "whatsapp_reminders";
+export type ConsentType = "location" | "contacts" | "microphone" | "notifications" | "sensitive_profile" | "personalisation" | "marketing" | "whatsapp_reminders" | "ai_assistant";
 
 /** The same shape as the shell's ConsentWords, for asks the shell does not carry. */
 export type AskWords = Omit<ConsentWords, "id" | "type"> & { id: string; type: ConsentType };
@@ -37,6 +38,7 @@ export const ASKS: Partial<Record<ConsentType, AskWords>> = {
   contacts: plansy(C_CON),
   personalisation: plansy(C_PER),
   microphone: C_MIC,
+  ai_assistant: { ...C_AI },
 };
 
 /** One Settings line per consent (docs/legal/07 "Settings line"), in the order Settings lists them. */
@@ -44,6 +46,7 @@ export const SETTINGS_LINES: Array<{ type: ConsentType; label: string; line: str
   { type: "location", label: "Location", line: "Used for \"near me\" and fair travel." },
   { type: "contacts", label: "Contacts", line: "Used to find friends already on Plansy.", offNote: "Turning it off deletes your matches." },
   { type: "microphone", label: "Microphone", line: "Only for voice notes." },
+  { type: "ai_assistant", label: "Tilly, the AI helper", line: "Asks Groq, Cerebras or Google Gemini to answer your questions." },
   { type: "personalisation", label: "Personalised picks", line: "Learns what you like from what you open, save, vote for and book.", offNote: "Off stops new learning and deletes your taste profile within 24 hours." },
   { type: "notifications", label: "Plan notifications", line: "When friends vote, when a plan is locked, and before you head out." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", line: "Only messages about your plans and bookings." },

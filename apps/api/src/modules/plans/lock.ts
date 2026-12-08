@@ -11,14 +11,15 @@ import {
   decide,
   effectiveDeadline,
   lockStatus,
-  nudgeTimes,
   turnout,
-  whoToNudge,
+  voteWindowV1,
 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
 import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { armVoteReminders, reopenedAt } from "./nudge-timers";
+import { sendAutoReminder } from "./nudges";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
 
@@ -32,12 +33,8 @@ export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
   const deadline = effectiveDeadline(plan);
   await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
            values ('plan_deadline', ${row.id}, ${new Date(deadline)}, ${row.stateVersion})`;
-  for (const t of nudgeTimes(plan)) {
-    if (t > now && t < deadline) {
-      await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
-               values ('plan_nudge', ${row.id}, ${new Date(t)}, ${row.stateVersion})`;
-    }
-  }
+  // T34: half-way and 1 hour before the deadline in force (custom, extended or re-opened).
+  await armVoteReminders(tx, row.id, voteWindowV1(plan, await reopenedAt(tx, row.id)), now, row.stateVersion);
 }
 
 /** Bumps the version (old timers go stale) and returns the new one. */
@@ -167,17 +164,21 @@ export async function evaluatePlan(
   }
 }
 
-/** The nudge timer: tell each member what they still owe (answer the time, pitch, vote). */
-export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { skipped: string }> {
+/**
+ * The nudge timer (T34), both flows: remind everyone who still owes a vote, once per reminder time.
+ * `timerId` names the timer that fired, so a timer for a deadline that has since moved does nothing.
+ */
+export async function nudgePlan(
+  tx: Tx,
+  planId: string,
+  expectedVersion: number | null,
+  timerId?: string | null,
+): Promise<{ nudged: number } | { skipped: string }> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
-  // Group-loop nudges follow the message cap of plan/12 1.7, a later part.
-  if (isLoop(state.row)) return { skipped: "group_loop" };
   if (!isOpen(state.row.status)) return { skipped: "closed" };
-  if (expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
-  await maybeAutoConfirm(tx, state);
-  const who = whoToNudge(state.plan, state.pool, state.votes);
-  for (const w of who) {
-    await notifyMembers(tx, state, "plan_nudge", { missing: w.missing }, [w.memberId]);
-  }
-  return { nudged: who.length };
+  // The older flow bumps the version whenever the deadline moves. The group loop's bookings bump it
+  // too, so there the timer's own time is checked against the closing time instead.
+  if (!isLoop(state.row) && expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
+  if (!isLoop(state.row)) await maybeAutoConfirm(tx, state);
+  return sendAutoReminder(tx, state, timerId ?? null);
 }

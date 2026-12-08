@@ -17,6 +17,7 @@ import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
+import { armVoteReminders, reopenedAt } from "./nudge-timers";
 import { agreeSlot, worksBySlot } from "./slots";
 import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
 
@@ -242,6 +243,8 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   if (isOpen(row.status)) {
     await add("plan_deadline", t.cutoff);
     await add("plan_lock_confirm", t.lockAt);
+    // T34: the vote reminders, half-way and 1 hour before the cutoff in force.
+    await armVoteReminders(tx, row.id, v2.voteWindow(loop.input, await reopenedAt(tx, row.id)), state.now, row.stateVersion);
   }
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
   // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.

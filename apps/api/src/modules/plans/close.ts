@@ -144,12 +144,13 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
              settings = settings || ${tx.json({ custom_deadline: cutoff !== null })}::jsonb,
              state_version = state_version + 1, updated_at = now()
            where id = ${row.id}`;
+  // Written before the timers: the vote reminders (T34) count half-way from this re-open.
+  await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+           values (${row.id}, 'system', 'reopened', 'The organiser opened the vote again. Vote before the new deadline.')`;
   await settleLoop(tx, row.id);
   // plan_changes has no "reopen" value: this is a change of the lock.
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${row.id}, 'lock', ${userId}, 'The organiser opened the vote again.')`;
-  await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
-           values (${row.id}, 'system', 'reopened', 'The organiser opened the vote again. Vote before the new deadline.')`;
   await tx`insert into public.notifications (user_id, type, payload)
            select user_id, 'plan_reopened', ${tx.json({ planId: row.id })} from public.plan_members
             where plan_id = ${row.id} and join_approved and state <> 'out' and user_id <> ${userId}`;

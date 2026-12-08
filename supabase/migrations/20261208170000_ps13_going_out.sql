@@ -7,8 +7,9 @@
 -- packages/core/src/categories.ts (isGoingOut); apps/api/test/contract/going-out.test.ts holds the
 -- two in step. No data is changed here.
 --
--- Changed: ranking.nearest_places, ranking.search, ranking.place_pool, ranking.place_id_breaks and
--- ranking.trending_live. `create or replace` keeps their rights. ranking.feed is left as it is.
+-- Changed: ranking.nearest_places, ranking.search, ranking.place_pool, ranking.place_id_breaks,
+-- ranking.trending_live and ranking.prow_by_id (a fix, below). `create or replace` keeps their rights.
+-- ranking.feed is left as it is.
 
 -- Load the trigram and vector libraries in this session, so the search function may set their
 -- settings for its own run (as in 20261201120100_b25_02_search.sql).
@@ -30,6 +31,14 @@ revoke all on function private.is_going_out(text, text) from public;
 grant execute on function private.is_going_out(text, text) to anon, authenticated, service_role;
 
 -- Feeds --------------------------------------------------------------------------------------------
+
+-- A fix this rule needs. In 20261201120100 the body said `p.id = id`, which SQL reads as the column,
+-- so every ID gave the first place in the table: Opening soon drew that one place (a shop, say) on
+-- every card, and its flags went onto friends' Takes.
+create or replace function ranking.prow_by_id(id uuid) returns ranking.prow
+language sql stable parallel safe as $$
+  select row(p.id, p.name, p.category, p.subcategory, p.location, p.area_id, p.city_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.booking_method, p.is_claimed, p.age_limit, p.group_capacity, p.first_seen, p.last_seen, p.last_verified, p.confidence, p.opens_on, p.listing_status)::ranking.prow from public.places p where p.id = $1
+$$;
 
 -- The n nearest going-out places to a point: an everyday place must not use up a feed's room.
 create or replace function ranking.nearest_places(c ranking.ctx, radius_km float8, n integer) returns setof uuid

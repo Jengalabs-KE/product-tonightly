@@ -55,7 +55,9 @@ describe("search", () => {
       const browsed = (await r.search(null, { kinds: ["place"], at: AT, ...here, limit: 49, filters: { radiusKm: 0.2 } })).results.map((x) => x.id);
       expect(browsed).toContain(p.kitchen);
       for (const id of p.everyday) expect(browsed).not.toContain(id);
-      expect(await found(r, ["business"])).toEqual([]);
+      // No going-out place of ours is "business": search falls back to other business places, never the offices.
+      const business = await found(r, ["business"]);
+      for (const id of p.everyday) expect(business).not.toContain(id);
       expect(await found(r, ["food"])).toEqual([p.kitchen]);
     });
   });
@@ -110,10 +112,16 @@ describe("feeds", () => {
       const cafe = await place("New Cafe", "food", "cafe", "opening_soon");
       const office = await place("New Desks", "business", "coworking_space", "opening_soon");
       const shop = await place("New Mart", "other", "supermarket", "opening_soon");
-      const ids = (await r.feed(null, "opening_soon", { at: AT, ...here, pageSize: 50 })).items.map((i) => i.id);
+      const items = (await r.feed(null, "opening_soon", { at: AT, ...here, pageSize: 50 })).items;
+      const ids = items.map((i) => i.id);
       expect(ids).toContain(cafe);
       expect(ids).not.toContain(office);
       expect(ids).not.toContain(shop);
+      // Each card draws its own place.
+      for (const i of items) {
+        const row = (await db.query<{ name: string }>("select name from public.places where id = $1", [i.id])).rows[0]!;
+        expect(i.display.name).toBe(row.name);
+      }
     });
   });
 

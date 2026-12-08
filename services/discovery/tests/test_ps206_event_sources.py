@@ -1,0 +1,428 @@
+"""ps206 (plan/19 item 2.6, T51): event sources as plan/18 section 2c allows them today.
+
+Every phone number here is made up.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from discovery.adapters import REGISTRY, AdapterContext
+from discovery.adapters.poster import PosterAdapter, PosterReading
+from discovery.adapters.submissions import SubmissionsAdapter
+from discovery.config import load_city
+from discovery.dedupe import dedupe
+from discovery.event_coverage import NO_AREA, count_events, window
+from discovery.fetch import PoliteFetcher, fixture_transport
+from discovery.models import Decision, Event, EventStatus, SourceLink, SourceType, to_jsonable
+from discovery.normalise import normalise
+from discovery.optout import OptOutList
+from discovery.privacy import asks_personal_mpesa, scrub, ticket_link
+from discovery.scoring import ScoringContext, decide
+from discovery.sites import SiteNotAllowed, check_permissions, check_source, no_parser_site
+
+from helpers import FIXTURES, collect, fixture_ctx
+
+NAIROBI = ZoneInfo("Africa/Nairobi")
+ROOT = Path(__file__).resolve().parents[1]
+REAL = ROOT / "config" / "cities" / "nairobi.toml"
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
+
+
+def _real_with(tmp_path: Path, source_id: str, extra: str) -> Path:
+    """The committed config with lines added to one source block (after its id line)."""
+    text = REAL.read_text()
+    marker = f'id = "{source_id}"\n'
+    assert marker in text
+    (tmp_path / "cities").mkdir(exist_ok=True)
+    (tmp_path / "cities" / "nairobi.toml").write_text(text.replace(marker, marker + extra + "\n", 1))
+    return tmp_path
+
+
+# ------------------------------------------------------------------ 1. the committed config reads no ticket site
+
+
+def test_the_committed_config_reads_no_ticket_or_listing_site_and_not_luma():
+    city = load_city("nairobi")
+    check_permissions(city)  # nothing on that needs a permission
+    on = city.select("all")
+    assert not [s.id for s in on if s.adapter in ("ticketing", "luma")]
+    assert city.source("luma:nairobi").enabled is False
+    for sid in ("ticketing:ticketsasa", "ticketing:mookh", "ticketing:quicket"):
+        src = city.source(sid)
+        assert src.enabled is False and "permission" not in src.options
+    for sid in ("ical:venues", "rss:organisers"):  # venue feeds: off, and none cleared yet
+        src = city.source(sid)
+        assert src.enabled is False and src.options.get("cleared") == []
+    # Nothing enabled points at a ticket or listing host.
+    hosts = ("ticketsasa", "mookh", "quicket", "lu.ma", "luma.com", "madfun", "allevents", "kenyabuzz")
+    for s in on:
+        assert not any(h in json.dumps(s.options) for h in hosts), s.id
+
+
+# ------------------------------------------------------------------ 2. a ticket source needs a recorded permission
+
+
+@pytest.mark.parametrize("sid", ["ticketing:mookh", "ticketing:ticketsasa", "ticketing:quicket", "luma:nairobi"])
+def test_a_ticket_source_or_luma_switched_on_without_a_recorded_permission_is_refused(tmp_path, sid):
+    text = REAL.read_text()
+    head, tail = text.split(f'id = "{sid}"\n', 1)
+    tail = tail.replace("enabled = false", "enabled = true", 1)
+    (tmp_path / "cities").mkdir()
+    (tmp_path / "cities" / "nairobi.toml").write_text(head + f'id = "{sid}"\n' + tail)
+    city = load_city("nairobi", tmp_path)
+    assert city.source(sid).enabled
+    with pytest.raises(SiteNotAllowed, match="no recorded permission"):
+        check_permissions(city)
+    # The adapter refuses too, before any request.
+    log: list[str] = []
+
+    def transport(url, headers, timeout):  # pragma: no cover (must never be called)
+        log.append(url)
+        raise AssertionError(f"fetched {url}")
+
+    fetcher = PoliteFetcher(transport=transport, optout=OptOutList(), min_interval=0, sleep=lambda s: None)
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=OptOutList(), now=datetime(2026, 12, 3, 1, tzinfo=NAIROBI),
+                         data_dir=ROOT)
+    src = city.source(sid)
+    res = REGISTRY[src.adapter](src, ctx).collect()
+    assert res.items == [] and log == []
+    assert any("refused" in e and "permission" in e for e in res.errors)
+
+
+def test_a_half_recorded_permission_is_refused_and_a_full_one_passes(tmp_path):
+    half = _real_with(tmp_path, "ticketing:mookh", 'permission = { by = "Nilay", date = "2026-12-20" }')
+    text = (half / "cities" / "nairobi.toml").read_text()
+    head, tail = text.split('id = "ticketing:mookh"\n', 1)
+    (half / "cities" / "nairobi.toml").write_text(head + 'id = "ticketing:mookh"\n' + tail.replace("enabled = false", "enabled = true", 1))
+    with pytest.raises(SiteNotAllowed, match="missing kept_at"):
+        check_permissions(load_city("nairobi", half))
+    full = text.replace('date = "2026-12-20" }', 'date = "2026-12-20", kept_at = "legal/consents/mookh.pdf" }')
+    head, tail = full.split('id = "ticketing:mookh"\n', 1)
+    (half / "cities" / "nairobi.toml").write_text(head + 'id = "ticketing:mookh"\n' + tail.replace("enabled = false", "enabled = true", 1))
+    city = load_city("nairobi", half)
+    check_permissions(city)
+    assert city.source("ticketing:mookh").enabled
+
+
+# ------------------------------------------------------------------ 3. the newly listed sites are never read
+
+NEW_SITES = {
+    "madfun": "https://madfun.com/event/fx-show",
+    "myjiji": "https://www.myjiji.co.ke/events/fx",
+    "allevents": "https://allevents.in/nairobi/fx-show",
+    "kenyabuzz": "https://www.kenyabuzz.com/events/fx",
+    "eatout": "https://eatout.co.ke/events/fx",
+    "eatout ": "https://nairobirestaurantweek.co.ke/",
+    "eatapp": "https://eatapp.co/restaurants/fx",
+    "hustlesasa": "https://hustle.events/fx-show",
+}
+
+
+@pytest.mark.parametrize("name,url", list(NEW_SITES.items()))
+def test_a_config_or_link_pointing_at_a_never_read_site_is_refused(name, url):
+    site = no_parser_site(url)
+    assert site is not None and site.name == name.strip()  # the fetcher and the seed reader refuse it too
+    with pytest.raises(SiteNotAllowed, match="never read"):
+        check_source("ical:venues", "ical", {"urls": [url]})
+    with pytest.raises(SiteNotAllowed, match="never read"):
+        check_source("ical:venues", "ical", {"urls": [], "cleared": [{"url": url, "note": "someone said yes"}]})
+    with pytest.raises(SiteNotAllowed, match="has no parser"):
+        check_source(f"ticketing:{name.strip()}", "ticketing", {"site": name.strip(), "listing_urls": [url]})
+
+
+def test_the_fetcher_never_asks_a_never_read_site_for_anything():
+    from discovery.fetch import Blocked
+
+    asked: list[str] = []
+    f = PoliteFetcher(transport=lambda u, h, t: asked.append(u), optout=OptOutList(), min_interval=0, sleep=lambda s: None)
+    for url in NEW_SITES.values():
+        with pytest.raises(Blocked):
+            f.get(url)
+    assert asked == []
+
+
+# ------------------------------------------------------------------ 4. official ticket links only
+
+@pytest.mark.parametrize("url", [
+    "tel:+254712345678",
+    "sms:0712345678",
+    "mailto:tickets@example.com",
+    "https://wa.me/254712345678",
+    "https://api.whatsapp.com/send?phone=254712345678",
+    "https://chat.whatsapp.com/AbCdEf",
+    "https://t.me/fxshowtickets",
+    "https://telegram.me/fxshow",
+    "https://bit.ly/3fxShow",
+    "https://tinyurl.com/fxshow",
+    "https://linktr.ee/fxshow",
+    "https://www.instagram.com/fx.promoter/",
+    "https://m.facebook.com/fxpromoter",
+    "https://www.tiktok.com/@fxpromoter",
+    "https://x.com/fxpromoter",
+    "https://venue.example/tickets?phone=0712345678",
+    "https://venue.example/pay/+254-712-345-678",
+    "https://venue.example/book?till=5123456",
+    "https://venue.example/lipa/mpesa-0712345678",
+    "https://tickets.example@evil.example/e/1",
+    "javascript:alert(1)",
+    "ftp://venue.example/e",
+    "",
+])
+def test_contact_shortener_social_and_number_links_never_become_a_ticket_link(url):
+    assert ticket_link(url) is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.ticketsasa.com/events/fx-gengetone-friday",
+    "https://mookh.com/event/fx-rhumba-sunday/",
+    "https://www.quicket.co.ke/events/9101-open-mic-comedy/",
+    "https://luma.com/fx002",
+    "https://madfun.com/event/fx-show",  # an organiser may link out to it; we never read it
+    "http://venue.example/events/jazz-thursday",
+    "https://venue.example/events/2026-12-12-jazz",
+])
+def test_an_official_event_page_is_kept_as_the_ticket_link(url):
+    assert ticket_link(url) == url
+
+
+def test_every_adapter_goes_through_the_ticket_link_rule(now):
+    city = load_city("nairobi", FIXTURES / "config")
+    raw = _raw(now, ticket_url="https://wa.me/254712345678")
+    ev = normalise(raw, city)
+    assert ev.ticket_url is None and "contact_link_removed" in ev.flags
+
+
+# ------------------------------------------------------------------ 5. personal pay routes
+
+PERSONAL = [
+    "Tickets KES 500, M-Pesa 0712345678 to reserve",
+    "Send money to 0712 345 678 via M-Pesa",
+    "Pay to +254 712 345 678 before Friday",
+    "Tuma 1000 kwa 0712 345 678 upate ticket",
+    "Tuma pesa kwa +254 (0) 712-345-678",
+    "Lipa kwa simu 07 12 34 56 78",
+    "Tiketi: nitumie doh 0733 123 456 alafu nikutumie code",
+    "Till: 0712-345-678",
+    "Buy goods till number 0712345678",
+    "Pochi la Biashara 0712 345 678",
+    "0712 345 678 (M-Pesa) for VIP",
+]
+BUSINESS = [
+    "Pay via M-Pesa Paybill 123456, account TICKET",
+    "Pay via M-Pesa Paybill 123456, account TICKET. Enquiries 0712 345 678",
+    "Lipa na M-Pesa Buy Goods Till 5123456. Table bookings call 0712 345 678",
+    "Tickets on the door",
+    "Doors 19:00 on 12/12/2026, KES 1 000 - 2 500",
+]
+
+
+@pytest.mark.parametrize("text", PERSONAL)
+def test_personal_pay_wording_in_english_swahili_and_sheng_is_spotted(text):
+    import re
+
+    assert asks_personal_mpesa(text)
+    clean = scrub(text)
+    assert "[phone removed]" in clean and not re.search(r"\d{6,}", re.sub(r"[\s().+-]", "", clean))
+
+
+@pytest.mark.parametrize("text", BUSINESS)
+def test_a_paybill_or_business_till_is_not_personal(text):
+    assert not asks_personal_mpesa(text)
+
+
+def _raw(now, source="submissions:form", st=SourceType.PROMOTER_SUBMISSION, **fields):
+    from discovery.models import ItemKind, RawItem
+
+    base = {"title": "Fx Amapiano Night", "start": now + timedelta(days=2), "venue_name": "Fx Lounge, Westlands"}
+    base.update(fields)
+    return RawItem(source=source, source_type=st, url="submission:fx", licence="submitted-with-consent",
+                   fetched_at=now, kind=ItemKind.EVENT, fields=base, external_id=f"{source}:{base['title']}")
+
+
+def _decided(item, city, now):
+    cluster = dedupe([item], now).clusters[0]
+    return cluster.item, decide(cluster, ScoringContext(city=city, now=now, link_checker=lambda u, i: True))
+
+
+def _no_number_anywhere(ev) -> None:
+    blob = json.dumps(to_jsonable(ev))
+    for digits in ("712345678", "712 345 678", "345 678", "345678", "12 34 56 78", "733 123 456"):
+        assert digits not in blob, digits
+
+
+def test_a_submission_asking_to_pay_a_person_is_queued_with_no_payment_route_and_no_number(now):
+    ctx = fixture_ctx(now)
+    adapter = SubmissionsAdapter(ctx.city.source("submissions:form"), ctx)
+    raw = adapter.from_payload({
+        "id": "sub-fx-1", "kind": "event", "consent": True, "submitted_by": {"role": "promoter"},
+        "fields": {"title": "Fx Amapiano Night. Tuma 1000 kwa 0712 345 678", "start": "2026-12-05T21:00:00+03:00",
+                   "venue_name": "Fx Lounge, Westlands", "organiser": "Fx Events +254 712 345 678",
+                   "ticket_url": "https://wa.me/254712345678", "notes": "Lipa kwa simu 0712 345 678 upate ticket"},
+    })
+    ev = normalise(raw, ctx.city)
+    assert {"personal_mpesa", "no_payment_route", "contact_link_removed"} <= ev.flags
+    assert ev.ticket_url is None
+    _no_number_anywhere(ev)
+    item, verdict = _decided(ev, ctx.city, now)
+    assert verdict.decision == Decision.QUEUE
+    assert any("personal M-Pesa" in r and "no payment route" in r for r in verdict.reasons)
+    _no_number_anywhere(item)
+
+
+def test_a_poster_asking_to_send_money_to_a_number_is_queued_with_no_number(now, tmp_path):
+    class Reader:
+        def read(self, image, hint):
+            return PosterReading(fields={
+                "title": "Fx Rhumba Sunday", "start": "2026-12-06T16:00:00+03:00", "venue_name": "Fx Gardens, Karen",
+                "organiser": "Fx Rhumba Club", "payment_text": "Send money to +254 733 123 456 to book"},
+                confidence=0.95, model="fixture")
+
+    (tmp_path / "p1.json").write_text(json.dumps({"consent": True, "image": "p1.jpg", "submitted_by": "promoter"}))
+    (tmp_path / "p1.jpg").write_bytes(b"fx")
+    ctx = fixture_ctx(now)
+    src = ctx.city.source("poster:inbox")
+    src.options["dir"] = str(tmp_path)
+    [raw] = PosterAdapter(src, ctx, reader=Reader(), second=Reader()).fetch()
+    ev = normalise(raw, ctx.city)
+    assert "personal_mpesa" in ev.flags and "no_payment_route" in ev.flags and ev.ticket_url is None
+    _no_number_anywhere(ev)
+    assert _decided(ev, ctx.city, now)[1].decision == Decision.QUEUE
+
+
+def test_a_feed_item_with_a_personal_number_in_any_field_is_flagged(now):
+    city = load_city("nairobi", FIXTURES / "config")
+    ev = normalise(_raw(now, source="ical:venues", st=SourceType.CALENDAR_FEED,
+                        _text="Reserve your slot: M-Pesa 0712 345 678"), city)
+    assert "personal_mpesa" in ev.flags and ev.ticket_url is None
+    _no_number_anywhere(ev)
+
+
+def test_a_paybill_with_an_official_page_is_not_personal_and_keeps_its_link(now):
+    city = load_city("nairobi", FIXTURES / "config")
+    ev = normalise(_raw(now, ticket_url="https://venue.example/events/fx-night",
+                        _text="Pay via M-Pesa Paybill 123456, account FXNIGHT. Enquiries 0712 345 678"), city)
+    assert "personal_mpesa" not in ev.flags and "no_payment_route" not in ev.flags
+    assert ev.ticket_url == "https://venue.example/events/fx-night"
+
+
+def test_a_personal_number_beside_an_official_page_is_still_checked_but_keeps_the_page(now):
+    city = load_city("nairobi", FIXTURES / "config")
+    ev = normalise(_raw(now, ticket_url="https://venue.example/events/fx-night", _text="or M-Pesa 0712 345 678"), city)
+    assert "personal_mpesa" in ev.flags and "no_payment_route" not in ev.flags
+    assert ev.ticket_url == "https://venue.example/events/fx-night"
+    assert _decided(ev, city, now)[1].decision == Decision.QUEUE
+
+
+# ------------------------------------------------------------------ 6. one cleared feed at a time
+
+
+def test_one_cleared_feed_is_read_and_the_uncleared_one_in_the_same_source_is_not(now):
+    ctx = fixture_ctx(now)
+    src = ctx.city.source("ical:venues")
+    src.options["urls"] = ["https://mtaasocial.example/events.ics", "https://uncleared.example/events.ics"]
+    src.options["cleared"] = [{"url": "https://mtaasocial.example/events.ics", "note": "test fixture"}]
+    res = collect("ical:venues", ctx)
+    assert res.items
+    assert not any("uncleared.example" in u for u in ctx.fetcher.log)
+    assert any("1 feed(s) not cleared" in e for e in res.errors)
+
+
+def test_a_feed_source_switched_on_with_nothing_cleared_reads_nothing(now):
+    ctx = fixture_ctx(now)
+    src = ctx.city.source("rss:organisers")
+    src.options["cleared"] = []
+    res = collect("rss:organisers", ctx)
+    assert res.items == [] and ctx.fetcher.log == []
+
+
+def test_a_cleared_feed_needs_a_note():
+    with pytest.raises(SiteNotAllowed, match="needs a url and a note"):
+        check_source("ical:venues", "ical", {"urls": ["https://v.example/e.ics"],
+                                             "cleared": [{"url": "https://v.example/e.ics", "note": " "}]})
+
+
+# ------------------------------------------------------------------ 7. the 14-day count
+
+
+def _ev(start, area=None, status=EventStatus.SCHEDULED, sources=("ical:venues",)):
+    return Event(id=f"evt_{start.isoformat()}_{area}", title="Fx", start=start, end=None, timezone="Africa/Nairobi",
+                 category="music", area=area, status=status,
+                 sources=[SourceLink(source=s, source_type=SourceType.CALENDAR_FEED, url="https://v.example",
+                                     licence="t", fetched_at=start) for s in sources])
+
+
+def test_the_14_day_window_ends_at_nairobi_midnight_of_day_15():
+    now = datetime(2026, 12, 3, 9, 0, tzinfo=NAIROBI)
+    start, end = window(now, NAIROBI)
+    assert start == now and end == datetime(2026, 12, 17, 0, 0, tzinfo=NAIROBI)
+    # 21:00 UTC is midnight in Nairobi: a UTC clock still on the 2nd gives the same window as Nairobi's 3rd.
+    utc_now = datetime(2026, 12, 2, 21, 30, tzinfo=ZoneInfo("UTC"))
+    assert window(utc_now, NAIROBI)[1] == datetime(2026, 12, 17, 0, 0, tzinfo=NAIROBI)
+
+
+def test_the_count_handles_the_edge_cancelled_past_no_area_and_zero_areas():
+    now = datetime(2026, 12, 3, 9, 0, tzinfo=NAIROBI)
+    utc = ZoneInfo("UTC")
+    events = [
+        _ev(datetime(2026, 12, 3, 20, 0, tzinfo=NAIROBI), "Westlands", sources=("ical:venues", "jsonld:seeds")),
+        _ev(datetime(2026, 12, 16, 23, 59, tzinfo=NAIROBI), "Westlands"),        # last minute of day 14: in
+        _ev(datetime(2026, 12, 16, 20, 59, tzinfo=utc), "Kilimani"),              # 23:59 Nairobi: in
+        _ev(datetime(2026, 12, 16, 21, 0, tzinfo=utc), "Kilimani"),               # 00:00 on the 17th Nairobi: out
+        _ev(datetime(2026, 12, 17, 0, 0, tzinfo=NAIROBI), "Karen"),               # out
+        _ev(datetime(2026, 12, 3, 8, 59, tzinfo=NAIROBI), "Karen"),               # already started: out
+        _ev(datetime(2026, 12, 1, 20, 0, tzinfo=NAIROBI), "Karen"),               # past: out
+        _ev(datetime(2026, 12, 5, 20, 0, tzinfo=NAIROBI), "Karen", EventStatus.CANCELLED),
+        _ev(datetime(2026, 12, 5, 20, 0, tzinfo=NAIROBI), "Karen", EventStatus.POSTPONED),
+        _ev(datetime(2026, 12, 5, 20, 0, tzinfo=NAIROBI), "Karen", EventStatus.SOLD_OUT),   # still on: counts
+        _ev(datetime(2026, 12, 6, 20, 0, tzinfo=NAIROBI), None),
+        _ev(datetime(2026, 12, 6, 21, 0, tzinfo=NAIROBI), "  "),
+    ]
+    events.append(Event(id="evt_nodate", title="Fx", start=None, end=None, timezone="Africa/Nairobi", category="music"))
+    cov = count_events(events, now, NAIROBI, ["Westlands", "Kilimani", "Karen", "CBD"])
+    assert cov.total == 6
+    assert cov.by_area == {"Westlands": 2, "Kilimani": 1, "Karen": 1, "CBD": 0, NO_AREA: 2}
+    assert cov.by_source == {"ical:venues": 6, "jsonld:seeds": 1}
+    assert list(cov.as_dict()) == ["from", "until", "total", "by_area", "by_source"]
+
+
+def test_an_empty_store_lists_every_area_with_zero():
+    city = load_city("nairobi")
+    cov = count_events([], datetime(2026, 12, 3, 9, tzinfo=NAIROBI), city.tz, city.areas)
+    assert cov.total == 0 and cov.by_source == {}
+    assert set(cov.by_area) == set(city.areas) | {NO_AREA} and not any(cov.by_area.values())
+
+
+def test_the_events_coverage_command_counts_the_live_store(tmp_path, capsys):
+    from discovery.cli import main
+
+    db = tmp_path / "d.db"
+    assert main(["run", "--source", "all", "--city", "nairobi", "--fixtures", str(FIXTURES), "--db", str(db),
+                 "--now", "2026-12-03T09:00:00+03:00", "--no-link-check"]) == 0
+    capsys.readouterr()
+    # The fixture run sends everything to a person; a person approves the queued events, so they go live.
+    from discovery.store import Store
+
+    now = datetime(2026, 12, 3, 9, 0, tzinfo=NAIROBI)
+    store = Store(str(db))
+    approved = [r["item_id"] for r in store.queue() if r["kind"] == "event"]
+    for item_id in approved:
+        store.resolve(item_id, "approved", "ops-1", now)
+    live = [r for r in store.live_items() if r["kind"] == "event"]
+    in_window = [r for r in live if r["start_at"] and now <= datetime.fromisoformat(r["start_at"]) < datetime(2026, 12, 17, tzinfo=NAIROBI)
+                 and r["status"] not in ("cancelled", "postponed", "removed")]
+    store.close()
+    assert in_window
+    assert main(["events-coverage", "--city", "nairobi", "--db", str(db), "--now", "2026-12-03T09:00:00+03:00",
+                 "--config-dir", str(FIXTURES / "config"), "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["until"].startswith("2026-12-17T00:00:00+03:00")
+    assert out["total"] == len(in_window) > 0
+    assert out["total"] == sum(out["by_area"].values())
+    assert NO_AREA in out["by_area"] and "CBD" in out["by_area"]
+    assert all(isinstance(v, int) for v in out["by_source"].values())  # counts only, no titles

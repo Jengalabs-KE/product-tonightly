@@ -1,6 +1,9 @@
 // With the Explore setting unset, /explore is the page it was before the new Explore: the place search.
 // The saved markup under __snapshots__ was written from that page as it stood on main (761daea1), before the
 // setting check went in, with this same faked API. So a pass here means a visitor sees no change.
+// pt26 added one thing on purpose: the quick chip row (open now, distance, price, rating, vibes) under the
+// search box. The saved markup was re-written for it; the diff was that row and nothing else, and the
+// request to GET /places with no chip on is unchanged (checked below). Chip tests: chips.test.tsx.
 import { ApiCallError } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";

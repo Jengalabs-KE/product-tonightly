@@ -5,8 +5,8 @@ Files changed: services/ingest/MAPILLARY.md (new), .handover/pdmap-build.md
 Wiring files touched: none
 Tests run and result: none. No Python file was added or changed, so there were no tests to run. `ruff` and `pytest` were not run, because the diff touches no code.
 Database tests owed (server gate): none. No job, no loader and no SQL were written.
-Waiting on Nilay: whether to ask Mapillary for written permission (terms section 3(c)) or wait for a robots.txt change. Any Mapillary account, client_id or token is his alone. Nothing to switch on.
-Terms and robots verdict: forbidden.
+Waiting on Nilay: choose one (we do not choose for him): (i) no job; (ii) a link-only or embed-only tile job (tiles.mapillary.com, no robots rules) with no people check of our own, which needs his client token and his call under the photo rule (plan/17, T32); (iii) ask Mapillary in writing (terms section 3(c)). Any Mapillary account, client_id or token is his alone. Nothing to switch on.
+Terms and robots verdict: API host forbidden; tile route open but cannot check people. (The no-people check and thumbnails need graph.mapillary.com, which robots.txt closes; area search does not. Tile limit: 50,000 requests a day. See MAPILLARY.md.)
   - https://graph.mapillary.com/robots.txt (read 8 Dec 2026, HTTP 200, I fetched it myself): "User-agent: *" / "Disallow: /"
   - https://www.mapillary.com/terms (effective 15 Feb 2024, read 8 Dec 2026), section 5, things users must not do: "Bypass or ignore instructions contained in our robots.txt file"
   - same terms, section 5: no "data mining, robots or similar data gathering or extraction methods not approved by Mapillary"

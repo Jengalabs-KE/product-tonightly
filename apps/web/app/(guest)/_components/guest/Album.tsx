@@ -35,6 +35,10 @@ export interface AlbumPanelProps {
   onConsent: (v: boolean) => void;
   onPick: (file: File) => void;
   onRemove: (photoId: string) => void;
+  /** "Report this photo": files it for a person to look at within 24 hours. */
+  onReport?: (photoId: string) => void;
+  /** Photos reported in this visit, so the button turns into a thank-you. */
+  reported?: readonly string[];
 }
 
 /** What the album looks like. Pure: draws what it is given. */
@@ -64,6 +68,15 @@ export function AlbumPanel(p: AlbumPanelProps) {
                     <button type="button" className="pg-btn pg-btn--plain" disabled={p.busy !== null} onClick={() => p.onRemove(ph.photoId)} data-testid={`album-remove-${ph.photoId}`}>
                       {p.busy === `remove:${ph.photoId}` ? "Removing…" : "Remove"}
                     </button>
+                  ) : null}
+                  {p.onReport && !ph.mine ? (
+                    p.reported?.includes(ph.photoId) ? (
+                      <p className="pg-fn" role="status" data-testid={`album-reported-${ph.photoId}`}>Thanks. A person will look at it within 24 hours.</p>
+                    ) : (
+                      <button type="button" className="pg-btn pg-btn--plain" disabled={p.busy !== null} onClick={() => p.onReport?.(ph.photoId)} data-testid={`album-report-${ph.photoId}`}>
+                        {p.busy === `report:${ph.photoId}` ? "Sending…" : "Report this photo"}
+                      </button>
+                    )
                   ) : null}
                 </li>
               ))}
@@ -112,6 +125,7 @@ export function GuestAlbumSection({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  const [reported, setReported] = useState<string[]>([]);
   const busyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -149,6 +163,12 @@ export function GuestAlbumSection({ code }: { code: string }) {
       onConsent={setConsent}
       onPick={(f) => void run("add", () => guestAlbumClient.add(code, f, consent, { maxBytes: album?.limits.maxBytes }))}
       onRemove={(id) => void run(`remove:${id}`, () => guestAlbumClient.remove(code, id))}
+      reported={reported}
+      onReport={(id) => void run(`report:${id}`, async () => {
+        await guestAlbumClient.report(code, id);
+        setReported((x) => [...x, id]);
+        return album!;
+      })}
     />
   );
 }

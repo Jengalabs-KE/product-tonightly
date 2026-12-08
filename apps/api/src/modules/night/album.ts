@@ -67,7 +67,7 @@ async function readRows(tx: Tx, c: AlbumCaller): Promise<{ rows: Row[]; counts: 
       from public.plan_album_photos a
       left join public.users u on u.id = a.user_id
       left join public.plan_guests g on g.id = a.guest_id
-     where a.plan_id = ${c.planId} and a.removed_at is null and a.ready_at is not null
+     where a.plan_id = ${c.planId} and a.removed_at is null and a.held_at is null and a.ready_at is not null
      order by a.created_at, a.id`;
   // Unfinished uploads still inside their window count too, so parallel adds cannot pass a limit.
   const live = tx`a.removed_at is null and (a.ready_at is not null or a.created_at > now() - make_interval(mins => ${ALBUM_PENDING_MINUTES}))`;
@@ -202,6 +202,30 @@ export async function removePhoto(deps: Deps, actor: string | null, check: Check
   return getAlbum(deps, actor, check);
 }
 
+/**
+ * Anyone on the Plan can report a photo: the report is a takedown request (channel listing_button) naming
+ * it, so the 24-hour promise covers it. A photo already under an open request is not reported twice.
+ * The reporter is not stored; the request carries only the photo and the optional note.
+ */
+export async function reportPhoto(deps: Deps, actor: string | null, check: Check, photoId: string, note: string | undefined): Promise<{ received: true }> {
+  await deps.db.service(actor, async (tx) => {
+    const c = await check(tx, false);
+    const [r] = await tx<{ id: string }[]>`
+      select id from public.plan_album_photos
+       where id = ${photoId} and plan_id = ${c.planId} and removed_at is null for update`;
+    if (!r) throw notFound("No such photo in this album.");
+    const target = JSON.stringify([{ table: "plan_album_photos", id: photoId }]);
+    const [open] = await tx`
+      select 1 from public.takedown_requests
+       where targets @> ${target}::jsonb and state in ('received', 'hidden', 'escalated')`;
+    if (open) return;
+    await tx`
+      insert into public.takedown_requests (channel, scope, targets, details)
+      values ('listing_button', 'item', ${target}::jsonb, ${note ?? "Reported from a plan album."})`;
+  });
+  return { received: true };
+}
+
 const guestToken = (c: { req: { header(n: string): string | undefined } }) => c.req.header("x-guest-token");
 
 export const albumHandlers: Handlers = {
@@ -213,6 +237,8 @@ export const albumHandlers: Handlers = {
     finishPhoto(deps, user.userId, (tx, lock) => asMember(tx, params.planId, user.userId, lock), params.photoId)),
   removeAlbumPhoto: handler("removeAlbumPhoto", ({ deps, user, params }) =>
     removePhoto(deps, user.userId, (tx, lock) => asMember(tx, params.planId, user.userId, lock), params.photoId)),
+  reportAlbumPhoto: handler("reportAlbumPhoto", ({ deps, user, params, body }) =>
+    reportPhoto(deps, user.userId, (tx, lock) => asMember(tx, params.planId, user.userId, lock), params.photoId, body.note)),
 
   getGuestAlbum: handler("getGuestAlbum", ({ deps, params, c }) =>
     getAlbum(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock))),
@@ -222,4 +248,6 @@ export const albumHandlers: Handlers = {
     finishPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId)),
   removeGuestAlbumPhoto: handler("removeGuestAlbumPhoto", ({ deps, params, c }) =>
     removePhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId)),
+  reportGuestAlbumPhoto: handler("reportGuestAlbumPhoto", ({ deps, params, body, c }) =>
+    reportPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId, body.note)),
 };

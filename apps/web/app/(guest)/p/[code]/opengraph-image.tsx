@@ -15,7 +15,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   if (!r.ok) return siteCard(r.reason === "expired" ? "This link has expired" : "Open the plan");
   const p = r.preview;
   return linkCard({
-    overline: inviteOverline(p.organiserFirstName),
+    overline: inviteOverline(),
     title: planTitle(p.title, p.occasion),
     when: inviteLine(formatWhen(p.planDate, p.proposedWindow), p.memberCount),
     cta: "Vote in your browser. No app needed.",

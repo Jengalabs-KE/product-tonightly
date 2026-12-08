@@ -208,7 +208,11 @@ async function run(scheme, idx) {
   await shot("permissions-location-off");
   await tid("perm-microphone-off").click().catch(() => undefined);
   await go("/settings?page=data", "settings-data-page");
-  await tid("export-ask").click();
+  const download = page.waitForEvent("download", { timeout: 15000 }).catch(() => null);
+  await tid("export-download").click();
+  const zip = await download;
+  // The browser download is enough; the file holds a made-up account's data and is never kept.
+  await zip?.delete().catch(() => undefined);
   await page.waitForTimeout(800);
   await shot("data-export-ready");
 

@@ -21,7 +21,7 @@ const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOSt
 /** B37's routes: the only ones an account waiting for deletion may still call. */
 const PRIVACY = /^\/me\/(account-deletion|data-export)$/;
 /** A tiny stand-in zip: the zip signature, then filler. Made-up content only. */
-export function fakeZip(): Uint8Array {
+export function fakeZip(): Uint8Array<ArrayBuffer> {
   return new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...Array.from({ length: 60 }, (_, i) => i)]);
 }
 let seq = 0;

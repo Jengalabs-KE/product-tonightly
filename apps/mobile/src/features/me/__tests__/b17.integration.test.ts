@@ -4,8 +4,10 @@
  *
  * - A Take written with the composer's body, seen by its author; comments where only the author
  *   replies; reactions; a report.
- * - Account deletion to the end: the request ends every session at once, and B08's nightly job
- *   deletes the account, keeping the Takes as "Former user" only when asked.
+ * - Account deletion to the end through B37's real route (`POST /me/account-deletion`, as the app
+ *   calls it): the request ends every session at once, and B08's nightly job deletes the account,
+ *   keeping the Takes as "Former user" only when asked.
+ * - "Download my data" (`GET /me/data-export`) hands the app a whole zip.
  */
 import { randomUUID } from "node:crypto";
 import { ApiCallError } from "@tonightly/contracts";
@@ -15,14 +17,12 @@ import { loadConfig } from "../../../../../api/src/config";
 import { makeDeps } from "../../../../../api/src/deps";
 import { connect, type Db } from "../../../../../api/src/lib/db";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, silentLogger } from "../../../../../api/src/lib/providers";
-import { endSessions } from "../../../../../api/src/modules/auth/sessions";
 import { mountTakes } from "../../../../../api/src/modules/takes";
 import { makeClient, sessionClient } from "../../../shell/api";
 import { memoryKv } from "../../../shell/kv.web";
 import { SessionStore } from "../../../shell/session";
 import { createBody, EMPTY } from "../../takes/model";
 import { makeB17Client } from "../data/caller";
-import { requestDeletion } from "../dev/standins";
 
 const DB = process.env.MOBILE_IT_DB ?? "tonightly_mobile_it";
 // This test writes places and runs the deletion job: never on the shared database.
@@ -104,17 +104,23 @@ describe("B17 on the real API", () => {
     const t1 = (await keep.b17.call("createTake", { body: createBody({ ...EMPTY, overall: 4 }, { kind: "place", id: PLACE }) })).take;
     const t2 = (await gone.b17.call("createTake", { body: createBody({ ...EMPTY, overall: 2 }, { kind: "place", id: PLACE }) })).take;
 
-    const r = await requestDeletion(db, endSessions, keep.id, true);
-    await requestDeletion(db, endSessions, gone.id, false);
-    expect(r.type).toBe("delete");
-    // Every session ended: the phone's next call is refused and its session clears.
+    // Before deleting: the download is a whole zip with a plain file name.
+    const file = await keep.b17.call("downloadMyData");
+    expect([...file.bytes.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    expect(file.fileName).toMatch(/^plansy-data-\d{4}-\d{2}-\d{2}\.zip$/);
+
+    const r = await keep.b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes: true } });
+    await gone.b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes: false } });
+    expect(r).toMatchObject({ scheduled: true, keepTakes: true });
+    expect(r.dueBy).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // The rest of the API treats the asking session as signed out: the phone's next call is refused and its session clears.
     await expect(keep.api.call("getMe")).rejects.toMatchObject({ status: 401 });
     expect(keep.session.getState().status).toBe("signedOut");
     // The profile is hidden at once (B09 reads only live accounts).
     const other = await person("Viewer");
     await expect(other.api.call("getUser", { params: { userId: keep.id } })).rejects.toMatchObject({ status: 404 });
 
-    // The nightly job, run as if 13 days had passed.
+    // The nightly job, run as if the 7 days had passed.
     await db.sql`update public.users set deleted_at = now() - interval '1 minute' where id in ${db.sql([keep.id, gone.id])}`;
     await db.sql`select private.delete_due_accounts()`;
     const users = await db.sql`select id from public.users where id in ${db.sql([keep.id, gone.id])}`;

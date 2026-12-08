@@ -436,6 +436,47 @@ def test_person_names_are_skipped_in_any_case(name):
     assert make_matcher(Known("place", "plc_x", name))[1] == "looks like a person's name"
 
 
+@pytest.mark.parametrize("name", ["Wanjiru's", "J. Kamau", "John-Kamau", "JOHN-KAMAU", "Kamau, John", "John Kamau."])
+def test_punctuation_does_not_get_a_person_name_past_the_rules(name):
+    ms, skipped = build_matchers([Known("place", "plc_x", name)])
+    assert ms == [] and skipped[0][1] in ("looks like a person's name", "a one-word name")
+    assert matches(ms, "My friend Wanjiru's birthday") == set()
+    assert matches(ms, "my friend john kamau said hi") == set()
+
+
+EVENT_TITLES = ["Salsa Night", "Open Mic Night", "Ladies Night", "Trivia Night", "Movie Night", "Game Night",
+                "Reggae Night", "Afrobeats Night", "Rhumba Night", "Gospel Brunch", "Easter Brunch", "Pool Party",
+                "Kids Party", "Book Club", "Live Band", "Stand Up Comedy", "Valentine's Dinner"]
+
+
+@pytest.mark.parametrize("title", EVENT_TITLES)
+def test_common_event_titles_are_skipped(title):
+    m, why = make_matcher(Known("event", "evt_x", title))
+    assert m is None and why == "a generic title"
+
+
+@pytest.mark.parametrize("name", ["Kipepeo Rooftop Bar", "Java House", "Brew Bistro", "Geco Cafe", "Sarit Centre",
+                                  "Pizza Inn", "The Alchemist Bar"])
+def test_venue_names_still_count(name):
+    ms, _ = build_matchers([Known("place", "plc_x", name)])
+    assert len(ms) == 1 and matches(ms, f"lunch at {name.upper()} today") == {("place", "plc_x")}
+
+
+def test_sunset_jazz_picnic_still_counts():
+    ms, _ = build_matchers([Known("event", "evt_x", "Sunset Jazz Picnic")])
+    assert matches(ms, "sunset jazz picnic tickets?") == {("event", "evt_x")}
+
+
+def test_generic_event_title_counts_nothing_end_to_end():
+    store = Store()
+    add_item(store, "evt_salsa", "event", "Salsa Night", start="2026-12-06T13:00:00+00:00", venue="Somewhere Hall")
+    answers = {**ANSWERS, "Nairobi/new/1": {"kind": "Listing", "data": {"after": None, "children": [
+        {"kind": "t3", "data": {"id": "fakex1", "name": "t3_fakex1", "author": "made_up_user_9", "created_utc": 1796274000,
+                                "subreddit": "Nairobi", "title": "salsa night tonight?", "selftext": ""}}]}}}
+    rep = job(store, FakeReddit(answers))[0].run(NOW)
+    assert not rep.failed and counts(store) == {}
+
+
 @pytest.mark.parametrize("name", ["Wanjiru", "Mwangi", "Ochieng"])
 def test_one_word_names_are_skipped_unless_allow_listed(name):
     ms, skipped = build_matchers([Known("place", "plc_x", name)])

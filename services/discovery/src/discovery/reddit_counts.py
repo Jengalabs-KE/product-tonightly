@@ -139,11 +139,34 @@ GENERIC_EXTRA = frozenset({"shop", "shops", "store", "stores", "wine", "wines", 
 GENERIC_WORDS = COMMON_WORDS | VENUE_WORDS | GENERIC_EXTRA
 
 
-def _person_like(name: str) -> bool:
-    """Two or three alphabetic words and no venue or event word, in any letter case ("JOHN KAMAU", "john kamau")."""
-    words = [w for w in name.casefold().split() if w not in ARTICLES[:3]]
-    return 2 <= len(words) <= 3 and all(re.fullmatch(r"[^\W\d_]+", w) for w in words) \
-        and not any(w in VENUE_WORDS for w in words)
+# An event title of at most two words that ends in one of these is a kind of evening, not a name ("Salsa Night").
+EVENT_END_WORDS = frozenset({"night", "nights", "party", "brunch", "dinner", "lunch", "session", "sessions", "social",
+                             "show", "festival", "tasting", "screening", "band", "club", "quiz", "gig"})
+# Phrases that read as generic on their own ("Open Mic Night", "Stand Up Comedy").
+GENERIC_PHRASES = (("open", "mic"), ("stand", "up"))
+
+
+def _generic_event(content: list[str]) -> bool:
+    words, i, rest = content, 0, []
+    while i < len(words):
+        if any(tuple(words[i:i + len(p)]) == p for p in GENERIC_PHRASES):
+            i += 2
+            continue
+        rest.append(words[i])
+        i += 1
+    return len(rest) <= 2 and (not rest or rest[-1] in EVENT_END_WORDS or len(rest) < len(words)
+                               and all(w in GENERIC_WORDS for w in rest))
+
+
+def _content_words(name: str) -> list[str]:
+    """The words of a name after punctuation is turned into spaces (norm_name). Articles and one-letter letters
+    (a possessive "s", an initial) are dropped, so "Wanjiru's" is one word and "J. Kamau" is one word."""
+    return [w for w in norm_name(name).split() if w not in ARTICLES and not (len(w) == 1 and w.isalpha())]
+
+
+def _person_like(words: list[str]) -> bool:
+    """Two or three alphabetic words and no venue or event word, in any letter case ("JOHN-KAMAU", "Kamau, John")."""
+    return 2 <= len(words) <= 3 and all(w.isalpha() for w in words) and not any(w in VENUE_WORDS for w in words)
 
 
 def make_matcher(k: Known, allow_one_word: frozenset[str] = frozenset()) -> tuple[Matcher | None, str]:
@@ -154,12 +177,14 @@ def make_matcher(k: Known, allow_one_word: frozenset[str] = frozenset()) -> tupl
     """
     name = " ".join((k.name or "").split())
     norm = norm_name(name)
-    content = [w for w in norm.split() if w not in ARTICLES]
+    content = _content_words(name)
     if len(norm) < 4 or not content:
         return None, "name too short"
     if all(w in GENERIC_WORDS for w in content):
         return None, "a generic title"
-    if _person_like(name):
+    if k.kind == "event" and _generic_event(content):
+        return None, "a generic title"
+    if _person_like(content):
         return None, "looks like a person's name"
     if len(content) == 1:
         if norm not in allow_one_word or len(norm) < 6:

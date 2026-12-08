@@ -52,5 +52,15 @@ export const STATUS_TEXT: Record<Plan["status"], string> = {
 export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
 export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
 
+/** Nobody but the organiser is in (F19). The API's rule: then the organiser decides without quorum. */
+export const organiserAlone = (p: Pick<Plan, "members" | "organiserId">) =>
+  !p.members.some((m) => m.joinApproved && m.state !== "out" && m.userId !== p.organiserId);
+
+/** The organiser can bring a called-off plan back until a minute before its time (F17). */
+export function canBringBack(p: Pick<Plan, "status" | "myRole" | "agreedWindow" | "proposedWindow">, now = Date.now()): boolean {
+  const start = Date.parse((p.agreedWindow ?? p.proposedWindow)?.start ?? "");
+  return p.status === "cancelled" && p.myRole === "organiser" && start > now + 60_000;
+}
+
 /** Where a plan's share link opens: the guest page (B19's route group). */
 export const planLinkPath = (linkCode: string) => `/p/${encodeURIComponent(linkCode)}`;

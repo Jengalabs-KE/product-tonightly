@@ -37,6 +37,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  const [reported, setReported] = useState<string[]>([]);
   const busyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -93,6 +94,15 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
                     {ph.canRemove ? (
                       <Button variant="ghost" size="sm" icon="x" disabled={busy !== null} loading={busy === `remove:${ph.photoId}`}
                         onPress={() => void run(`remove:${ph.photoId}`, () => port.remove(planId, ph.photoId))} testID={`album-remove-${ph.photoId}`} label="Remove this photo">Remove</Button>
+                    ) : null}
+                    {!ph.mine ? (
+                      reported.includes(ph.photoId) ? (
+                        <View testID={`album-reported-${ph.photoId}`}><Text variant="caption" color="muted">Thanks. A person will look at it within 24 hours.</Text></View>
+                      ) : (
+                        <Button variant="ghost" size="sm" disabled={busy !== null} loading={busy === `report:${ph.photoId}`}
+                          onPress={() => void run(`report:${ph.photoId}`, async () => { await port.report(planId, ph.photoId); setReported((x) => [...x, ph.photoId]); return a; })}
+                          testID={`album-report-${ph.photoId}`} label="Report this photo">Report this photo</Button>
+                      )
                     ) : null}
                   </View>
                 ))}

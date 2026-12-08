@@ -10,6 +10,8 @@
  *   say it is done. "Done" makes the API fetch the file, check it is the image it says, and take out
  *   location and camera data (`stripImageMeta`) before anyone can see it. The apps strip it first too.
  * - The person who added a photo and the organiser can remove it. Its file is then deleted.
+ * - Anyone on the Plan can report a photo (a member, or a joined guest). It goes to the takedown queue,
+ *   where staff can hide it or remove it within 24 hours.
  * - With no Storage set up the album reads `switchedOn: false` and adding answers 503 `unavailable`.
  */
 import { z } from "zod";
@@ -75,6 +77,15 @@ export const AlbumUpload = z.object({
 });
 export type AlbumUpload = z.infer<typeof AlbumUpload>;
 
+export const AlbumReportBody = z.strictObject({
+  /** Optional words for the person who looks at it (500 characters). */
+  note: z.string().trim().min(1).max(500).optional(),
+});
+export type AlbumReportBody = z.infer<typeof AlbumReportBody>;
+
+export const AlbumReportAck = z.object({ received: z.literal(true) });
+export type AlbumReportAck = z.infer<typeof AlbumReportAck>;
+
 const PlanParams = z.strictObject({ planId: Uuid });
 const PlanPhotoParams = z.strictObject({ planId: Uuid, photoId: Uuid });
 const GuestPhotoParams = z.strictObject({ linkCode: GuestLinkParams.shape.linkCode, photoId: Uuid });
@@ -91,6 +102,9 @@ export const albumRoutes = {
   removeAlbumPhoto: r({ method: "DELETE", path: "/plans/:planId/album/photos/:photoId", access: "user", limit: "write",
     params: PlanPhotoParams, response: AlbumView, status: 200,
     summary: "Remove a photo (the one who added it, or the organiser). Its file is deleted." }),
+  reportAlbumPhoto: r({ method: "POST", path: "/plans/:planId/album/photos/:photoId/report", access: "user", limit: "write",
+    params: PlanPhotoParams, body: AlbumReportBody, response: AlbumReportAck, status: 200,
+    summary: "Report a photo (any approved member). It goes to the takedown queue, which is answered within 24 hours." }),
 } as const;
 
 export const guestAlbumRoutes = {
@@ -105,4 +119,7 @@ export const guestAlbumRoutes = {
   removeGuestAlbumPhoto: r({ method: "DELETE", path: "/guest/plans/:linkCode/album/photos/:photoId", access: "public", limit: "write",
     params: GuestPhotoParams, response: AlbumView, status: 200,
     summary: "A guest removes a photo they added (header x-guest-token)." }),
+  reportGuestAlbumPhoto: r({ method: "POST", path: "/guest/plans/:linkCode/album/photos/:photoId/report", access: "public", limit: "write",
+    params: GuestPhotoParams, body: AlbumReportBody, response: AlbumReportAck, status: 200,
+    summary: "A joined guest reports a photo (header x-guest-token). It goes to the takedown queue." }),
 } as const;

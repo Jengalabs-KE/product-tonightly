@@ -196,6 +196,74 @@ describe("removing", () => {
   });
 });
 
+describe("reporting and taking down a photo (review round 1, finding 4)", () => {
+  async function onePhoto(n: Awaited<ReturnType<typeof night>>) {
+    const up = await n.g.client.call("startGuestAlbumPhoto", { params: n.gp, body: jpeg });
+    const path = arrive(jpegWithGps());
+    await n.g.client.call("finishGuestAlbumPhoto", { params: { ...n.gp, photoId: up.photoId } });
+    return { id: up.photoId, path };
+  }
+  const targets = (id: string) => JSON.stringify([{ table: "plan_album_photos", id }]);
+
+  it("a member and a joined guest can report a photo; it lands once in the takedown queue", async () => {
+    const n = await night();
+    const photo = await onePhoto(n);
+    expect(await n.b.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: { note: "That is me" } })).toEqual({ received: true });
+    expect(await n.a.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} })).toEqual({ received: true });
+    const rows = await env.admin.sql<{ channel: string; state: string }[]>`
+      select channel, state from public.takedown_requests where targets @> ${targets(photo.id)}::jsonb`;
+    expect(rows).toEqual([{ channel: "listing_button", state: "received" }]);
+  });
+
+  it("a guest can report a member's photo", async () => {
+    const n = await night();
+    const up = await n.b.client.call("startAlbumPhoto", { params: n.m, body: jpeg });
+    arrive(jpegWithGps());
+    await n.b.client.call("finishAlbumPhoto", { params: { ...n.m, photoId: up.photoId } });
+    expect(await n.g.client.call("reportGuestAlbumPhoto", { params: { ...n.gp, photoId: up.photoId }, body: {} })).toEqual({ received: true });
+  });
+
+  it("someone not on the plan, or a link code alone, cannot report; an unknown photo is 404", async () => {
+    const n = await night();
+    const photo = await onePhoto(n);
+    const stranger = await signIn(env);
+    await expectApiError(stranger.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} }), 403);
+    await expectApiError(caller(env).client.call("reportGuestAlbumPhoto", { params: { ...n.gp, photoId: photo.id }, body: {} }), 401, "guest_token_invalid");
+    await expectApiError(n.b.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: "00000000-0000-4000-8000-000000000000" }, body: {} }), 404);
+    const rows = await env.admin.sql`select 1 from public.takedown_requests where targets @> ${targets(photo.id)}::jsonb`;
+    expect(rows).toHaveLength(0);
+  });
+
+  it("staff can target the photo; hide takes it out of the album, reject shows it again, remove clears its path and queues the file", async () => {
+    const n = await night();
+    const photo = await onePhoto(n);
+    await n.b.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} });
+    const [req] = await env.admin.sql<{ id: string }[]>`select id from public.takedown_requests where targets @> ${targets(photo.id)}::jsonb`;
+    const staff = await signIn(env);
+    await env.admin.sql`insert into public.staff_roles (user_id, role) values (${staff.userId}, 'founder')`;
+    const act = (action: string, reason?: string) =>
+      env.admin.sql`select private.admin_takedown_act(${staff.userId}, ${req!.id}, ${action}, ${reason ?? null})`;
+    const album = async () => (await n.b.client.call("getAlbum", { params: n.m })).photos.map((p) => p.photoId);
+    await env.admin.sql`select private.admin_takedown_targets(${staff.userId}, ${req!.id}, ${JSON.stringify([{ table: "plan_album_photos", id: photo.id }])}::jsonb)`;
+    await act("hide");
+    expect(await album()).toEqual([]);
+    await act("reject", "This is a normal party photo.");
+    expect(await album()).toEqual([photo.id]);
+
+    // A second request, decided "remove": the path is cleared and the file queued for deletion.
+    await n.b.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} });
+    const [req2] = await env.admin.sql<{ id: string }[]>`
+      select id from public.takedown_requests where targets @> ${targets(photo.id)}::jsonb and state = 'received'`;
+    await env.admin.sql`select private.admin_takedown_act(${staff.userId}, ${req2!.id}, 'remove', 'Asked by a person in it.')`;
+    expect(await album()).toEqual([]);
+    const [row] = await env.admin.sql<{ path: string | null; removedAt: Date | null }[]>`select path, removed_at from public.plan_album_photos where id = ${photo.id}`;
+    expect(row).toMatchObject({ path: null });
+    expect(row!.removedAt).not.toBeNull();
+    const queued = await env.admin.sql`select 1 from public.storage_deletions where path = ${photo.path}`;
+    expect(queued).toHaveLength(1);
+  });
+});
+
 describe("data rights", () => {
   it("download my data includes a member's album photos, and account deletion removes them and queues the files", async () => {
     const n = await night();

@@ -344,7 +344,7 @@ describe("Square up never moves money and never asks for a card or PIN", () => {
     const called = [...src.matchAll(/api\.call\("([A-Za-z]+)"/g)].map((m) => m[1]);
     expect(new Set(called)).toEqual(new Set(["getPlan", "listPitches", "getResult", "getPlace", "getNight", "nightHere", "nightHomeSafe", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp", "postMessage",
       // pt41: the shared album on a happened plan.
-      "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto"]));
+      "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto", "reportAlbumPhoto"]));
     // No STK push, Daraja, payment intent, till or card code in the folder (the maths copy is B23's calculator).
     const code = readdirSync(dir).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(dir, f), "utf8")).join("\n").replace(/\/\/.*$/gm, "");
     expect(code).not.toMatch(/stk|daraja|paymentIntent|createIntent|@tonightly\/payments|type="password"/i);

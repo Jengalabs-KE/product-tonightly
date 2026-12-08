@@ -18,6 +18,7 @@ export function memberAlbum(api: Client, planId: string) {
   return {
     list: () => api.call("getAlbum", { params }),
     remove: (photoId: string) => api.call("removeAlbumPhoto", { params: { planId, photoId } }),
+    report: (photoId: string, note?: string) => api.call("reportAlbumPhoto", { params: { planId, photoId }, body: note ? { note } : {} }),
     add: (file: Blob, consent: boolean, opts: FlowOptions = {}) => addAlbumPhoto(file, consent, steps, opts),
   };
 }
@@ -33,6 +34,10 @@ export interface MemberAlbumViewProps {
   onConsent: (v: boolean) => void;
   onPick: (file: File) => void;
   onRemove: (photoId: string) => void;
+  /** "Report this photo": files it for a person to look at within 24 hours. */
+  onReport?: (photoId: string) => void;
+  /** Photos reported in this visit. */
+  reported?: readonly string[];
 }
 
 /** What the album looks like. Pure. */
@@ -56,6 +61,13 @@ export function MemberAlbumView(p: MemberAlbumViewProps) {
                   <Text variant="caption" color="muted" as="p">Added by {who(ph)}</Text>
                   {ph.canRemove ? (
                     <Button variant="ghost" size="xs" disabled={p.busy !== null} loading={p.busy === `remove:${ph.photoId}`} onClick={() => p.onRemove(ph.photoId)} data-testid={`album-remove-${ph.photoId}`}>Remove</Button>
+                  ) : null}
+                  {p.onReport && !ph.mine ? (
+                    p.reported?.includes(ph.photoId) ? (
+                      <div data-testid={`album-reported-${ph.photoId}`}><Text variant="caption" color="muted" as="p">Thanks. A person will look at it within 24 hours.</Text></div>
+                    ) : (
+                      <Button variant="ghost" size="xs" disabled={p.busy !== null} loading={p.busy === `report:${ph.photoId}`} onClick={() => p.onReport?.(ph.photoId)} data-testid={`album-report-${ph.photoId}`}>Report this photo</Button>
+                    )
                   ) : null}
                 </li>
               ))}
@@ -93,6 +105,7 @@ export function MemberAlbum({ api, planId }: { api: Client; planId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  const [reported, setReported] = useState<string[]>([]);
   const busyRef = useRef<string | null>(null);
   const routes = useMemo(() => memberAlbum(api, planId), [api, planId]);
 
@@ -131,6 +144,12 @@ export function MemberAlbum({ api, planId }: { api: Client; planId: string }) {
       onConsent={setConsent}
       onPick={(f) => void run("add", () => routes.add(f, consent, { maxBytes: album?.limits.maxBytes }))}
       onRemove={(id) => void run(`remove:${id}`, () => routes.remove(id))}
+      reported={reported}
+      onReport={(id) => void run(`report:${id}`, async () => {
+        await routes.report(id);
+        setReported((x) => [...x, id]);
+        return album!;
+      })}
     />
   );
 }

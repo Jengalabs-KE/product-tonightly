@@ -71,6 +71,17 @@ describe("the album view", () => {
   });
 });
 
+describe("reporting a photo", () => {
+  it("a member can report a photo someone else added, not their own; once sent it says so", () => {
+    const out = view({ onReport: () => undefined });
+    expect(out).toContain(`album-report-${P1}`);
+    expect(out).not.toContain(`album-report-${P2}`);
+    const sent = view({ onReport: () => undefined, reported: [P1] });
+    expect(sent).not.toContain(`album-report-${P1}`);
+    expect(text(sent)).toContain("A person will look at it within 24 hours");
+  });
+});
+
 describe("the album routes", () => {
   it("go through the typed client, and the bytes sent carry no location", async () => {
     const calls: [string, unknown][] = [];
@@ -85,7 +96,9 @@ describe("the album routes", () => {
     await routes.add(new Blob([jpegWithGps() as BlobPart], { type: "image/jpeg" }), true, { redraw: async () => null, put: async (_l, b) => { sent = b; } });
     expect(hasLocation(sent!)).toBe(false);
     await routes.remove(P2);
-    expect(calls.map(([n]) => n)).toEqual(["getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto"]);
+    await routes.report(P1, "That's me");
+    expect(calls.map(([n]) => n)).toEqual(["getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto", "reportAlbumPhoto"]);
+    expect(calls[4]![1]).toEqual({ params: { planId: PLAN, photoId: P1 }, body: { note: "That's me" } });
     expect(calls[1]![1]).toMatchObject({ params: { planId: PLAN }, body: { contentType: "image/jpeg", consent: true } });
     expect(calls[3]![1]).toEqual({ params: { planId: PLAN, photoId: P2 } });
   });

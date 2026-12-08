@@ -29,6 +29,7 @@ import type { GuestCard } from "../_lib/guest/contract";
 import { mockBackend, resetMock, setMockStatus } from "../_lib/guest/mock";
 import { GET as albumGET, POST as albumPOST } from "../guest-api/[code]/album/route";
 import { DELETE as photoDELETE, POST as photoPOST } from "../guest-api/[code]/album/[photoId]/route";
+import { POST as reportPOST } from "../guest-api/[code]/album/[photoId]/report/route";
 
 (globalThis as { React?: typeof React }).React = React;
 
@@ -133,6 +134,16 @@ describe("the album panel", () => {
     expect(panel({ consent: true })).not.toMatch(/disabled=""[^>]*data-testid="album-file"/);
   });
 
+  it("a viewer can report a photo someone else added, and not their own; once sent it says so", () => {
+    const out = panel({ onReport: () => undefined });
+    expect(out).toContain(`album-report-${PHOTO}`);
+    expect(out).not.toContain(`album-report-${OTHER}`);
+    expect(text(out)).toContain("Report this photo");
+    const sent = panel({ onReport: () => undefined, reported: [PHOTO] });
+    expect(sent).not.toContain(`album-report-${PHOTO}`);
+    expect(text(sent)).toContain("A person will look at it within 24 hours");
+  });
+
   it("over a limit, the add button is gone; an empty album says so", () => {
     expect(panel({ album: album({ canAdd: false }) })).toContain('data-testid="album-full"');
     expect(panel({ album: album({ photos: [] }) })).toContain('data-testid="album-empty"');
@@ -181,7 +192,26 @@ describe("this site's album routes", () => {
     expect((await albumPOST(req("POST", { contentType: "image/jpeg", bytes: 10, consent: true }), ctx("FRIDINNER"))).status).toBe(401);
     expect((await photoPOST(req("POST"), ctx("FRIDINNER", PHOTO))).status).toBe(401);
     expect((await photoDELETE(req("DELETE"), ctx("FRIDINNER", PHOTO))).status).toBe(401);
+    expect((await reportPOST(req("POST", {}), ctx("FRIDINNER", PHOTO))).status).toBe(401);
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it("a report goes to the API with the guest's own token, and someone not on the plan is refused by it", async () => {
+    vi.stubEnv("GUEST_PLAN_MOCK", "0");
+    vi.stubEnv("API_URL", "http://api.test");
+    h.jar.set("pgt_FRIDINNER", "gst_abcdefghijklmnopqrstuvwx");
+    const seen: { url: string; token: string | null; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const token = new Headers(init.headers).get("x-guest-token");
+      seen.push({ url, token, body: JSON.parse(String(init.body)) });
+      return token === "gst_abcdefghijklmnopqrstuvwx" ? Response.json({ received: true }) : Response.json({ error: { code: "guest_token_invalid", message: "This browser is not on this plan." } }, { status: 401 });
+    }));
+    const res = await reportPOST(req("POST", { note: "That's me" }), ctx("FRIDINNER", PHOTO));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ report: { received: true } });
+    expect(seen).toEqual([{ url: `http://api.test/guest/plans/FRIDINNER/album/photos/${PHOTO}/report`, token: "gst_abcdefghijklmnopqrstuvwx", body: { note: "That's me" } }]);
+    const stranger = await guestAlbumApi.report("FRIDINNER", "gst_zzzzzzzzzzzzzzzzzzzzzzzz", PHOTO);
+    expect(stranger.ok).toBe(false);
   });
 
   it("refuses an upload without the consent tick or of another type", async () => {

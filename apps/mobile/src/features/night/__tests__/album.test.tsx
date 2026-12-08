@@ -27,11 +27,13 @@ function album(o: Partial<AlbumView> = {}): AlbumView {
 const wrap = (ui: ReactNode) => <ThemeProvider theme="light" fonts="system">{ui}</ThemeProvider>;
 const id = (t: string) => screen.getByTestId(t);
 
-function fakePort(first: AlbumView): AlbumPort & { added: boolean[]; removed: string[] } {
+function fakePort(first: AlbumView): AlbumPort & { added: boolean[]; removed: string[]; reports: string[] } {
   const added: boolean[] = [];
   const removed: string[] = [];
+  const reports: string[] = [];
   return {
-    added, removed,
+    added, removed, reports,
+    report: vi.fn(async (_p: string, photoId: string) => { reports.push(photoId); }),
     list: vi.fn(async () => first),
     add: vi.fn(async (_p: string, consent: boolean) => {
       added.push(consent);
@@ -74,6 +76,22 @@ describe("the album on the night screen", () => {
     fireEvent.click(await screen.findByTestId(`album-remove-${P2}`));
     await waitFor(() => expect(screen.queryByTestId(`album-photo-${P2}`)).toBeNull());
     expect(port.removed).toEqual([P2]);
+  });
+
+  it("reports someone else's photo and says a person will look; one's own has no report button", async () => {
+    const port = fakePort(album());
+    render(wrap(<NightAlbum planId={PLAN} port={port} />));
+    expect(screen.queryByTestId(`album-report-${P2}`)).toBeNull();
+    fireEvent.click(await screen.findByTestId(`album-report-${P1}`));
+    await waitFor(() => expect(id(`album-reported-${P1}`).textContent).toContain("within 24 hours"));
+    expect(port.reports).toEqual([P1]);
+  });
+
+  it("sends the report through the typed client", async () => {
+    const calls: [string, unknown][] = [];
+    const api = { call: vi.fn(async (n: string, r: unknown) => { calls.push([n, r]); return { received: true }; }) } as never;
+    await liveAlbum(api).report(PLAN, P1);
+    expect(calls).toEqual([["reportAlbumPhoto", { params: { planId: PLAN, photoId: P1 }, body: {} }]]);
   });
 
   it("says photos are not switched on when there is no Storage, with no crash and nothing to add", async () => {

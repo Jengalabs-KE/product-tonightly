@@ -34,6 +34,8 @@ export interface AlbumPort {
   /** Adds one photo; null when the person cancelled the picker. */
   add(planId: string, consent: boolean, maxBytes?: number): Promise<AlbumView | null>;
   remove(planId: string, photoId: string): Promise<AlbumView>;
+  /** "Report this photo": the API files it in the takedown queue, answered within 24 hours. */
+  report(planId: string, photoId: string): Promise<void>;
 }
 
 export const NEEDS_CONSENT = "Tick the box to say the people in this photo are happy for it to be shared.";
@@ -69,6 +71,7 @@ export function liveAlbum(api: Client, phone: AlbumPhone = phoneAlbumPhone): Alb
   return {
     list: (planId) => api.call("getAlbum", { params: { planId } }),
     remove: (planId, photoId) => api.call("removeAlbumPhoto", { params: { planId, photoId } }),
+    report: async (planId, photoId) => { await api.call("reportAlbumPhoto", { params: { planId, photoId }, body: {} }); },
     async add(planId, consent, maxBytes = ALBUM_LIMITS.maxBytes) {
       if (!consent) throw new AlbumError(NEEDS_CONSENT);
       const picked = await phone.pick();

@@ -30,7 +30,7 @@ describe("nothing in the night folder starts a payment", () => {
     expect([...used].sort()).toEqual(
       ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare",
         // pt41: the shared album on a happened plan.
-        "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto"].sort(),
+        "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto", "reportAlbumPhoto"].sort(),
     );
     for (const name of used) expect(Object.keys(routes)).toContain(name);
     // No route in the contract takes a payment, a card or a till: check the whole table, so a new one can't slip in unseen.

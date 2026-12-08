@@ -9,7 +9,7 @@ import { json } from "./http";
 import { CODE_OF, fail, ok, REASON_OF, STATUS_OF, type Outcome } from "./outcome";
 
 /** This site's answer for an album call: `{ album }` or `{ upload }`, or the error in the guest routes' shape. */
-export function albumResponse<T>(o: Outcome<T>, key: "album" | "upload"): Response {
+export function albumResponse<T>(o: Outcome<T>, key: "album" | "upload" | "report"): Response {
   return o.ok ? json({ [key]: o.value }) : json({ error: { code: CODE_OF[o.reason], message: o.message } }, STATUS_OF[o.reason]);
 }
 
@@ -92,6 +92,8 @@ async function send<T>(
 }
 
 const uuid = /^[0-9a-f-]{36}$/i;
+export const isReportAck = (v: unknown): v is { received: true } => isObj(v) && v.received === true;
+
 
 export const guestAlbumApi = {
   list: (code: string, token: string, f: Fetch = fetch): Promise<Outcome<GuestAlbum>> =>
@@ -102,4 +104,8 @@ export const guestAlbumApi = {
     !uuid.test(photoId) ? Promise.resolve(fail("bad_request")) : send(f, code, token, `/photos/${photoId}/done`, "POST", isGuestAlbum),
   remove: (code: string, token: string, photoId: string, f: Fetch = fetch): Promise<Outcome<GuestAlbum>> =>
     !uuid.test(photoId) ? Promise.resolve(fail("bad_request")) : send(f, code, token, `/photos/${photoId}`, "DELETE", isGuestAlbum),
+  /** "Report this photo": the API files it in the takedown queue. Only a joined guest of the plan can. */
+  report: (code: string, token: string, photoId: string, note?: string, f: Fetch = fetch): Promise<Outcome<{ received: true }>> =>
+    planMockOn() ? Promise.resolve(fail("unavailable")) : !uuid.test(photoId) ? Promise.resolve(fail("bad_request"))
+      : send(f, code, token, `/photos/${photoId}/report`, "POST", isReportAck, note ? { note } : {}),
 };

@@ -7,7 +7,7 @@ import type { GuestAlbum } from "./album";
 import { BROKE, GuestCallError, OFFLINE } from "./client";
 import type { GuestErrorCode } from "./contract";
 
-async function call<T>(code: string, method: "GET" | "POST" | "DELETE", path: string, key: "album" | "upload", body?: unknown): Promise<T> {
+async function call<T>(code: string, method: "GET" | "POST" | "DELETE", path: string, key: "album" | "upload" | "report", body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/guest-api/${encodeURIComponent(code)}/album${path}`, {
@@ -33,6 +33,8 @@ async function call<T>(code: string, method: "GET" | "POST" | "DELETE", path: st
 export const guestAlbumClient = {
   list: (code: string) => call<GuestAlbum>(code, "GET", "", "album"),
   remove: (code: string, photoId: string) => call<GuestAlbum>(code, "DELETE", `/${encodeURIComponent(photoId)}`, "album"),
+  report: (code: string, photoId: string, note?: string) =>
+    call<{ received: true }>(code, "POST", `/${encodeURIComponent(photoId)}/report`, "report", note ? { note } : {}),
   add: (code: string, file: Blob, consent: boolean, opts: FlowOptions = {}) => {
     const steps: AlbumSteps<GuestAlbum> = {
       start: (body) => call<AlbumLink>(code, "POST", "", "upload", body),

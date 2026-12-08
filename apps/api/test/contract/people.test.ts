@@ -115,6 +115,39 @@ describe("follows", () => {
   });
 });
 
+describe("blocks", () => {
+  it("block hides each side from the other and ends follows; list and unblock; never yourself or a stranger", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    await b.client.call("updateMe", { body: { firstName: "Wairimu" } });
+    await a.client.call("follow", { params: { userId: b.userId } });
+    await b.client.call("follow", { params: { userId: a.userId } });
+    expect((await a.client.call("getUser", { params: { userId: b.userId } })).id).toBe(b.userId);
+
+    expect(await a.client.call("blockUser", { params: { userId: b.userId } })).toEqual({ blocked: true });
+    expect(await a.client.call("blockUser", { params: { userId: b.userId } })).toEqual({ blocked: true });
+    // Both sides stop seeing each other, and following ends both ways.
+    await expectApiError(a.client.call("getUser", { params: { userId: b.userId } }), 404);
+    await expectApiError(b.client.call("getUser", { params: { userId: a.userId } }), 404);
+    expect((await a.client.call("listFollowing")).users).toEqual([]);
+    expect((await b.client.call("listFollowing")).users).toEqual([]);
+
+    const list = await a.client.call("listBlocks");
+    expect(list.blocked).toHaveLength(1);
+    expect(list.blocked[0]).toMatchObject({ id: b.userId, firstName: "Wairimu" });
+    expect((await b.client.call("listBlocks")).blocked).toEqual([]);
+
+    expect(await a.client.call("unblockUser", { params: { userId: b.userId } })).toEqual({ blocked: false });
+    expect((await a.client.call("listBlocks")).blocked).toEqual([]);
+    expect((await a.client.call("getUser", { params: { userId: b.userId } })).id).toBe(b.userId);
+
+    await expectApiError(a.client.call("blockUser", { params: { userId: a.userId } }), 400);
+    await expectApiError(a.client.call("blockUser", { params: { userId: "00000000-0000-4000-8000-000000000000" } }), 404);
+    const guest = await signIn(env, { guest: "Moraa" });
+    await expectApiError(guest.client.call("blockUser", { params: { userId: a.userId } }), 403);
+  });
+});
+
 describe("saves", () => {
   it("save a place and an event, twice is fine, unsave; hidden places can't be saved", async () => {
     const [placeId] = await seedPlaces(env, 1);

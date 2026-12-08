@@ -129,3 +129,14 @@ export const SaveResponse = z.object({ save: Save });
 export const SaveList = z.object({ saves: z.array(Save) });
 
 export const FollowResponse = z.object({ following: z.boolean() });
+
+/** Blocking (Apple 1.2, Google user-content rules): either side of a block stops seeing the other. */
+export const BlockedPerson = z.object({
+  id: Uuid,
+  handle: z.string().nullable(),
+  firstName: z.string().nullable(),
+  photoPath: z.string().nullable(),
+  blockedAt: IsoTime,
+});
+export const BlockList = z.object({ blocked: z.array(BlockedPerson) });
+export const BlockResponse = z.object({ blocked: z.boolean() });

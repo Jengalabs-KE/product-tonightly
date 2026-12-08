@@ -14,7 +14,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
-import { isNotServed, useB17 } from "../me/data/client";
+import { isNotServed } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
@@ -262,15 +262,15 @@ export function FoodPage() {
 }
 
 export function BlockedPage() {
-  const b17 = useB17();
-  const list = useLoad(() => b17.call("listBlocks"), "blocks");
+  const api = useApi();
+  const list = useLoad(() => api.call("listBlocks"), "blocks");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const unblock = async (id: string) => {
     if (working) return;
     setWorking(id);
     try {
-      await b17.call("unblockUser", { params: { userId: id } });
+      await api.call("unblockUser", { params: { userId: id } });
       list.setData((d) => (d ? { blocked: d.blocked.filter((b) => b.id !== id) } : d));
     } catch (e) {
       setError(isNotServed(e) ? "Unblocking opens soon." : messageFor(e));

@@ -60,7 +60,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const block = async () => {
     setBusy(true);
     try {
-      await b17.call("blockUser", { params: { userId } });
+      await api.call("blockUser", { params: { userId } });
       setBlockAsk(false);
       setBlocked(true);
       setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, plans or profile. Undo it in Settings › Privacy › Blocked people." });

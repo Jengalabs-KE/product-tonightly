@@ -4,7 +4,10 @@
  *  - a local mock (mock.ts), only when GUEST_PLAN_MOCK=1 and TONIGHTLY_ENV is local or test.
  * Server only. Nothing here reads cookies: callers pass the token in.
  */
-import { isGuestCard, isLinkCode, type GuestCard, type GuestErrorCode, type JoinResult, type VoteValue } from "./contract";
+import {
+  isAskAnswer, isGuestCard, isLinkCode, isSpotList,
+  type AskAnswer, type GuestCard, type GuestErrorCode, type JoinResult, type PitchTarget, type Spot, type VoteValue,
+} from "./contract";
 import { fail, ok, REASON_OF, type Outcome } from "./outcome";
 
 export interface GuestBackend {
@@ -13,6 +16,9 @@ export interface GuestBackend {
   vote(code: string, token: string, pitchId: string, value: VoteValue): Promise<Outcome<GuestCard>>;
   answer(code: string, token: string, state: "in" | "out"): Promise<Outcome<GuestCard>>;
   rename(code: string, token: string, firstName: string): Promise<Outcome<GuestCard>>;
+  spots(code: string, token: string, q: string): Promise<Outcome<{ spots: Spot[] }>>;
+  pitch(code: string, token: string, target: PitchTarget): Promise<Outcome<GuestCard>>;
+  ask(code: string, token: string, question: string): Promise<Outcome<AskAnswer>>;
 }
 
 /** Is the local mock on? Both flags, so a leftover variable can never switch it on elsewhere. */
@@ -56,6 +62,8 @@ async function send(
   method: "GET" | "POST" | "PUT",
   token: string | null,
   body?: unknown,
+  /** Pitching and Ask: a refusal says why in the API's own words, and a limit stays a 429. */
+  opts: { ownWords?: boolean; timeoutMs?: number } = {},
 ): Promise<Outcome<unknown>> {
   if (!isLinkCode(code)) return fail("gone");
   const base = apiBase();
@@ -75,7 +83,7 @@ async function send(
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 5000),
     });
   } catch {
     return fail("unavailable");
@@ -84,6 +92,12 @@ async function send(
   if (res.ok) return json === null ? fail("unavailable") : ok(json);
   const code2 = json?.error?.code as GuestErrorCode | undefined;
   const reason = code2 ? REASON_OF[code2] : undefined;
+  if (opts.ownWords && res.status < 500) {
+    const said = typeof json?.error?.message === "string" ? json.error.message.trim().slice(0, 300) || undefined : undefined;
+    if (reason) return fail(reason, reason === "gone" || reason === "bad_token" ? undefined : said);
+    if (res.status === 429) return fail("limit", said);
+    return fail("refused", said);
+  }
   if (reason) return fail(reason);
   if (res.status === 429) return fail("unavailable", "Too many tries. Wait a minute and try again.");
   // An API without the guest routes answers 404, 405 or 501 with its own codes: the page falls back.
@@ -116,6 +130,17 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
     vote: async (code, token, pitchId, value) => asCard(await send(f, code, "/vote", "PUT", token, { pitchId, value })),
     answer: async (code, token, state) => asCard(await send(f, code, "/answer", "PUT", token, { state })),
     rename: async (code, token, firstName) => asCard(await send(f, code, "/name", "PUT", token, { firstName })),
+    spots: async (code, token, q) => {
+      const o = await send(f, code, `/spots?q=${encodeURIComponent(q)}`, "GET", token, undefined, { ownWords: true });
+      if (!o.ok) return o;
+      return isSpotList(o.value) ? ok(o.value) : fail("unavailable");
+    },
+    pitch: async (code, token, target) => asCard(await send(f, code, "/pitches", "POST", token, target, { ownWords: true })),
+    ask: async (code, token, question) => {
+      const o = await send(f, code, "/ask", "POST", token, { question }, { ownWords: true, timeoutMs: 12_000 });
+      if (!o.ok) return o;
+      return isAskAnswer(o.value) ? ok(o.value) : fail("unavailable");
+    },
   };
 }
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
+import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
@@ -67,6 +68,26 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   );
 
   const joined = card?.you != null;
+
+  // "Pitch a spot" and "Ask Tilly" share the one-change-at-a-time rule and show their own errors.
+  const link: ExtrasLink = {
+    sayIn: () => answer("in"),
+    act: async (key, work) => {
+      if (busyRef.current) return undefined;
+      busyRef.current = key;
+      setBusy(key);
+      setError(null);
+      setNotice(null);
+      try {
+        return await work();
+      } finally {
+        busyRef.current = null;
+        setBusy(null);
+      }
+    },
+    apply,
+    stop,
+  };
 
   const vote = (pitchId: string, value: VoteValue) =>
     void run(`vote:${pitchId}:${value}`, async () => {
@@ -146,7 +167,13 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     );
   }
 
-  if (rsvpOnly) return <ItsOn card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()} />;
+  if (rsvpOnly) {
+    return (
+      <ItsOn card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null} link={link} /> : null}
+      </ItsOn>
+    );
+  }
 
   return (
     <Frame bar="wide">
@@ -182,6 +209,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         )}
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
+        <GuestExtras code={code} card={card} busy={busy !== null} link={link} />
         {card.names ? <div style={{ marginTop: 20 }}><WhoIn card={card} /></div> : null}
         {joined && card.you?.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
@@ -195,9 +223,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 }
 
 /** A locked plan, or an RSVP plan: the winner, when, who is coming, and in or can't. */
-function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
+function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName, children }: {
   card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
-  onAnswer: (s: "in" | "out") => void; onSaveName: () => void;
+  onAnswer: (s: "in" | "out") => void; onSaveName: () => void; children?: ReactNode;
 }) {
   const w = card.winner;
   const rsvp = card.shape === "rsvp";
@@ -233,6 +261,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
           </p>
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
+        {children}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>

@@ -54,6 +54,8 @@ export {
   lockStatus,
   extendDeadline,
   lockEarly,
+  organiserAlone,
+  canDecideNow,
   nudgeTimes,
   whoToNudge,
   type LockAction,

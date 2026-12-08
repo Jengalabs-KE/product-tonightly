@@ -4,6 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatTime } from "@/src/lib/format.ts";
 import { claimDetail } from "../data.ts";
 import { DecisionForm } from "../DecisionForm.tsx";
+import { DocumentOpen } from "../DocumentOpen.tsx";
 
 export const metadata = { title: "Venue claim" };
 
@@ -86,7 +87,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
           ) : (
             <ul>
               {c.documents.map((d, i) => (
-                <li key={`${d}-${i}`}>{d}</li>
+                <li key={`${d}-${i}`}>
+                  <DocumentOpen claimId={c.id} index={i} name={d} />
+                </li>
               ))}
             </ul>
           )}

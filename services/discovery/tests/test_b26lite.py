@@ -30,12 +30,15 @@ B26LITE = Path(__file__).parent / "fixtures" / "ticketing_b26lite"
 TICKETING = Path(__file__).parent / "fixtures" / "ticketing"
 NIGHT = datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI)
 
+# A made-up permission record (test data only): a ticket source with none is refused (plan/18 2c).
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
 SOURCES = """
 [[sources]]
 id = "ticketing:tsasa"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+PERMIT
 site = "ticketsasa"
 listing_urls = ["https://tsasa.example/events"]
 include = "/events/[a-z0-9-]+$"
@@ -45,6 +48,7 @@ id = "ticketing:mookh"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+PERMIT
 site = "mookh"
 sitemap_url = "https://mookh.example/sitemap.xml"
 
@@ -53,10 +57,11 @@ id = "ticketing:quicket"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+PERMIT
 site = "quicket"
 listing_urls = ["https://quicket.example/events/kenya/"]
 include = "^$"
-"""
+""".replace("PERMIT", PERMIT)
 
 
 @pytest.fixture
@@ -604,7 +609,8 @@ def test_the_scheduler_and_run_put_the_hold_on_the_fetcher(city):
     real = load_city("nairobi")
     f = PoliteFetcher(transport=Recording(), min_interval=0, sleep=lambda s: None)
     assert f.held_hosts == set()
-    run(real, "luma:nairobi", store=Store(), fetcher=f, optout=OptOutList(), now=NIGHT, data_dir=ROOT, dry_run=True)
+    # Luma is off until D6 (plan/18 2c), so an enabled source that fetches nothing stands in for it.
+    run(real, "poster:whatsapp", store=Store(), fetcher=f, optout=OptOutList(), now=NIGHT, data_dir=ROOT, dry_run=True)
     assert "mookh.com" in f.held_hosts
 
 

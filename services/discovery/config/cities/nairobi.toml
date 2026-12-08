@@ -62,6 +62,14 @@ browser_allow = []
 # onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
 # Order matters: the night reads sources in this order. robots.txt is read on every run; anything it
 # disallows is never fetched (RFC 9309 longest match). Founder's-risk sources stay off (plan/10 s. 11).
+#
+# Event sources follow plan/18 section 2c. No ticket or listing site we read clearly allows reusing its
+# listings, so every ticket site and the Luma feed is off. Switching one on needs BOTH `enabled = true`
+# AND Nilay's recorded yes in the same block, or the source is refused before any fetch:
+#   permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the written yes is kept" }
+# Venue and organiser feeds (ical, rss) are read one by one: only a URL listed under `cleared` with a note
+# is read, even when the source is on. Madfun, Myjiji, allevents.in, KenyaBuzz, Hustlesasa, EatOut,
+# Nairobi Restaurant Week and Eat App are never read for now (sites.py): no block may point at them.
 
 [[sources]]
 id = "luma:nairobi"
@@ -72,6 +80,9 @@ risk_tier = "low"
 onboarded = false
 cadence = "nightly"
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
+# plan/18 2c: use after D6 (Nilay's yes), feed only, never page reads. Off until then; switching it on
+# also needs `permission = { by, date, kept_at }`.
+enabled = false
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
 horizon_days = 60
 
@@ -83,7 +94,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
+# Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "ticketsasa"
 # robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
@@ -99,7 +111,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after Mookh's written consent. Terms bar copying; robots bars /api/, /ticket/,
+# /checkout/, /embed/. Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
@@ -116,7 +129,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
+# Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "quicket"
 # robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
@@ -200,10 +214,14 @@ onboarded = false
 cadence = "nightly"
 enabled = false
 # Venue and organiser .ics feeds. Add public feed URLs here as ops finds them (B38).
+# plan/18 2c: use now site by site once cleared; the rest after Nilay's word. Only a URL also listed
+# under `cleared` is read, one at a time, e.g.
+#   cleared = [{ url = "https://letsdrift.co.ke/calendar/?ical=1", note = "terms read 2026-12-10 by ..., plan/18 row" }]
 urls = [
   "https://letsdrift.co.ke/calendar/?ical=1",
   "https://sbs.strathmore.edu/en/events/?ical=1",
 ]
+cleared = []
 
 [[sources]]
 id = "rss:organisers"
@@ -271,6 +289,8 @@ urls = [
   "https://techmoran.com/feed/",
   "https://cioafrica.co/feed/",
 ]
+# plan/18 2c: only feeds cleared one by one are read (see ical:venues). None is cleared yet.
+cleared = []
 
 [[sources]]
 id = "jsonld:seeds"

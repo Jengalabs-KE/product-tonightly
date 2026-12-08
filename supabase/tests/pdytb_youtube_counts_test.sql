@@ -109,15 +109,27 @@ $$;
 insert into public.places (id, name, category, location, listing_status, source_ids)
 select ('00000000-0000-4000-8000-00000000e0' || n)::uuid, 'Pdytb Takedown Place ' || n, 'drinks',
        extensions.st_setsrid(extensions.st_makepoint(36.8101, -1.2671), 4326)::extensions.geography, 'live', '{}'
-  from unnest(array['01', '02', '03', '04', '05', '06', '07']) n;
-insert into public.events (id, title, category, starts_at, place_id, organiser_name, listing_status)
-values ('00000000-0000-4000-8000-00000000e101', 'Pdytb Removed Event', 'events', now() + interval '2 days', null, null, 'live'),
+  from unnest(array['01', '02', '03', '04', '05', '06', '07', '08', '09']) n;
+-- every event has a venue (events_has_venue): a place, or a venue_text
+insert into public.events (id, title, category, starts_at, place_id, venue_text, organiser_name, listing_status)
+values ('00000000-0000-4000-8000-00000000e101', 'Pdytb Removed Event', 'events', now() + interval '2 days', null,
+        'Pdytb Test Venue', null, 'live'),
        ('00000000-0000-4000-8000-00000000e102', 'Pdytb Organiser Event', 'events', now() + interval '2 days', null,
-        'Pdytb Org Ltd', 'live');
+        'Pdytb Test Venue', 'Pdytb Org Ltd', 'live'),
+       -- 08: venue_text only; 09: at a place that is removed; 0a: at a place under a takedown hold
+       ('00000000-0000-4000-8000-00000000e108', 'Pdytb Jazz Night at Pdytb Kiza Lounge', 'events',
+        now() + interval '2 days', null, ' Pdytb Kiza Lounge ', null, 'live'),
+       ('00000000-0000-4000-8000-00000000e109', 'Pdytb Removed Place Night', 'events', now() + interval '2 days',
+        '00000000-0000-4000-8000-00000000e008', null, null, 'live'),
+       ('00000000-0000-4000-8000-00000000e10a', 'Pdytb Held Place Night', 'events', now() + interval '2 days',
+        '00000000-0000-4000-8000-00000000e009', null, null, 'live');
 select pg_temp.put('place', ('00000000-0000-4000-8000-00000000e0' || n)::uuid)
   from unnest(array['01', '02', '03', '04', '05', '06', '07']) n;
 select pg_temp.put('event', '00000000-0000-4000-8000-00000000e101');
 select pg_temp.put('event', '00000000-0000-4000-8000-00000000e102');
+select pg_temp.put('event', '00000000-0000-4000-8000-00000000e108');
+select pg_temp.put('event', '00000000-0000-4000-8000-00000000e109');
+select pg_temp.put('event', '00000000-0000-4000-8000-00000000e10a');
 select is(ranking.youtube_item_blocked('place', '00000000-0000-4000-8000-00000000e001'), false,
           'an ordinary place is not blocked');
 
@@ -151,6 +163,30 @@ select is(pg_temp.n('00000000-0000-4000-8000-00000000e006'), 0::bigint, 'a venue
 insert into public.discovery_optouts (kind, value) values ('organisers', 'pdytb org ltd');
 select is(pg_temp.n('00000000-0000-4000-8000-00000000e102'), 0::bigint,
           'an organisers opt-out deletes an event''s counts at once');
+
+-- An event follows its venue. (a) venue_text only: a venue opt-out of that name blocks it.
+select is(ranking.youtube_item_blocked('event', '00000000-0000-4000-8000-00000000e108'), false,
+          'setup: an event with only venue_text is not blocked yet');
+select lives_ok($$select private.admin_add_optout('Pdytb Kiza Lounge', 'venue', null)$$,
+                'the venue Pdytb Kiza Lounge opts out');
+select is(ranking.youtube_item_blocked('event', '00000000-0000-4000-8000-00000000e108'), true,
+          'an event with only venue_text follows its venue''s opt-out');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e108'), 0::bigint,
+          'and its counts are deleted at once');
+-- (b) a removed place takes the counts of its events with it.
+select lives_ok($$select private.admin_remove_listing('places', '00000000-0000-4000-8000-00000000e008', 'takedown')$$,
+                'the console removes the place of an event');
+select is(ranking.youtube_item_blocked('event', '00000000-0000-4000-8000-00000000e109'), true,
+          'an event at a removed place is blocked');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e109'), 0::bigint,
+          'and its counts are deleted at once');
+-- (c) an open takedown hold on the place.
+insert into public.takedown_requests (channel, scope, targets)
+values ('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', '00000000-0000-4000-8000-00000000e009')));
+select is(ranking.youtube_item_blocked('event', '00000000-0000-4000-8000-00000000e10a'), true,
+          'an event at a place under a takedown hold is blocked');
+select is(pg_temp.n('00000000-0000-4000-8000-00000000e10a'), 0::bigint,
+          'and its counts are deleted at once');
 
 -- The job's own sweep (every run): rows stored before a block still go.
 alter table ranking.buzz_optouts disable trigger user;

@@ -119,12 +119,18 @@ language sql stable security definer set search_path = '' as $$
              select 1 from public.events e left join public.places p on p.id = e.place_id
               where e.id = p_id
                 and (e.listing_status = 'removed'
+                     -- an event follows its venue: a removed place, a place under a takedown hold,
+                     or p.listing_status = 'removed'
+                     or private.admin_takedown_hold('places', e.place_id) is not null
+                     -- and a venue opt-out, by the place's name or by the event's own venue_text
                      or exists (select 1 from public.source_optouts o
                                  where o.scope = 'venue'
-                                   and o.pattern in (lower(btrim(e.title)), lower(btrim(p.name))))
+                                   and o.pattern in (lower(btrim(e.title)), lower(btrim(p.name)),
+                                                     lower(btrim(e.venue_text))))
                      or exists (select 1 from public.discovery_optouts d
                                  where (d.kind = 'venues'
-                                        and lower(btrim(d.value)) in (lower(btrim(e.title)), lower(btrim(p.name))))
+                                        and lower(btrim(d.value)) in (lower(btrim(e.title)), lower(btrim(p.name)),
+                                                                      lower(btrim(e.venue_text))))
                                     or (d.kind = 'organisers'
                                         and lower(btrim(d.value)) = lower(btrim(e.organiser_name)))
                                     or (d.kind = 'place_ids' and lower(btrim(d.value)) = e.place_id::text))))
@@ -147,6 +153,10 @@ language plpgsql security definer set search_path = '' as $$
 begin
   delete from ranking.youtube_counts
    where kind = case tg_table_name when 'places' then 'place' else 'event' end and item_id = new.id;
+  if tg_table_name = 'places' then  -- the events held at a removed place go with it
+    delete from ranking.youtube_counts c
+     where c.kind = 'event' and c.item_id in (select e.id from public.events e where e.place_id = new.id);
+  end if;
   return null;
 end $$;
 create trigger pdytb_places_removed after insert or update of listing_status on public.places

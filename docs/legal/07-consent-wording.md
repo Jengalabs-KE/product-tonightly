@@ -25,6 +25,7 @@ Every consent the app asks for is written here, word for word, with an ID and a 
 | C-LIVE | `live_location` **(new type, see note)** | Each time the user taps Share my plan with live location | Consent, per night | 1 |
 | C-CON | `contacts` | First tap on "Invite from contacts" | Consent | 1 |
 | C-MIC | `microphone` | First voice note or spoken Ask | Consent | 1 |
+| C-AI | `ai_assistant` **(new type, 8 Dec 2026)** | The first question to Tilly in the app (typed, tapped or from a link), before it is sent | Consent | 1 |
 | C-NOT | `notifications` | When the user creates or joins a plan | Consent (OS) | 1 |
 | C-SEN | `sensitive_profile` | Onboarding step "Allergies, diet and faith", or the first time the user adds one | Explicit consent | 1 |
 | C-PER | `personalisation` | Sign-up, its own screen | Consent | 1 |
@@ -76,6 +77,17 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body:** Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
 - **Buttons:** [Allow microphone] [Type instead]
 - **Note:** "never used to train AI" must be true in the speech provider's contract (`dpia/05`).
+
+## C-AI v1: Tilly, the AI helper (app stores)
+
+- **Drafted:** 8 Dec 2026. **Status:** draft. **Why:** Apple's guideline 5.1.2(i) asks apps to name the outside AI service that gets personal data and to ask before the first send. Google expects the same in the Data safety form.
+- **Asked:** before the first question to Tilly leaves the phone; again only if the words change (rule 9). Signed in, the answer is stored with the account; signed out, on the phone.
+- **Title:** Ask Tilly, our AI helper?
+- **Body:** To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.
+- **Buttons:** [Allow and ask] [Not now]
+- **If no:** You can still explore places and plan with friends without Tilly.
+- **Settings line:** Tilly, the AI helper [On/Off]. Asks Groq, Cerebras or Google Gemini to answer your questions.
+- **Note:** the providers are the free hosts in plan/19 rows 1.10 and 1.11. If the provider list changes, this text gets a new version. A no-training contract or paid tier is an open item (advocate and Nilay).
 
 ## C-NOT v1: notifications
 
@@ -219,3 +231,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | 29 Nov 2026 | All v1 | First draft | B37 |
 | 30 Nov 2026 | C-CON v1 (still draft, never live) | Body no longer says "we never see your contacts": scrambled numbers can be guessed (`dpia/02`), so the promise was too strong | B37 review |
 | 30 Nov 2026 | C-WAC v1, C-WAG v1, C-WAG-T v1 (new, draft for the advocate); C-WAR "asked when" now includes the 1:1 chat | Decision 36: free 1:1 WhatsApp planning, Plan groups, hand-run test (audit B48 s.4) | WG3 |
+| 8 Dec 2026 | C-AI v1 (new, draft) | App store review: name the AI services and ask before the first question to Tilly | Store readiness |

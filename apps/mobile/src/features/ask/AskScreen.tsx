@@ -19,7 +19,9 @@ import { uuid } from "./model/ids";
 import { BookingSheetHost } from "../plan/booking";
 import { openBookFromOption } from "./components/OptionCard";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
-import { useTilly, useWho } from "./model/useTilly";
+import { tillyMode, useTilly, useWho } from "./model/useTilly";
+import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
+import { ConsentAsk } from "../settings/ConsentAsk";
 import { fixturePosters, livePosters } from "./poster/posterPort";
 import { PosterSheet } from "./poster/PosterSheet";
 import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
@@ -60,6 +62,14 @@ export function AskScreen() {
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
+  // C-AI: the live Tilly sends questions to an outside AI service, so it asks first (Apple 5.1.2(i)).
+  // The made-up fixture Tilly never leaves the phone and needs no ask.
+  const needsAi = tillyMode() === "live";
+  const [ai, setAi] = useState<AiAnswer | "loading">(needsAi ? "loading" : "yes");
+  const aiRef = useRef<AiAnswer | "loading">(needsAi ? "loading" : "yes");
+  const [aiBusy, setAiBusy] = useState(false);
+  /** The question waiting for the C-AI answer. */
+  const [pendingAsk, setPendingAsk] = useState<{ input: { text?: string; voice?: VoiceNote }; opts: { followUp?: boolean } } | null>(null);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -88,9 +98,22 @@ export function AskScreen() {
     };
   }, [tilly, kv, who]);
 
+  useEffect(() => {
+    if (!needsAi) return;
+    let live = true;
+    void aiAnswer({ kv, who, api: signedIn ? api : null }).then((a) => {
+      if (!live) return;
+      aiRef.current = a;
+      setAi(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsAi, kv, who, api, signedIn]);
+
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
-  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+  const runAsk = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
       inflight.current.ctrl.abort();
@@ -149,6 +172,38 @@ export function AskScreen() {
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
   }, [tilly, analytics, recorder, thread.turns]);
+
+  /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
+  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+    if (aiRef.current === "yes") return runAsk(input, opts);
+    setNotice(null);
+    setPendingAsk({ input, opts });
+  }, [runAsk]);
+
+  // A question asked while the saved answer was still loading goes once it turns out to be a yes.
+  useEffect(() => {
+    if (ai !== "yes" || !pendingAsk) return;
+    const waiting = pendingAsk;
+    setPendingAsk(null);
+    void runAsk(waiting.input, waiting.opts);
+  }, [ai, pendingAsk, runAsk]);
+
+  async function onAiConsent(yes: boolean) {
+    if (aiBusy) return;
+    setAiBusy(true);
+    const saved = await answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.ask` }, yes);
+    setAiBusy(false);
+    if (!saved) return setNotice("We couldn't save your answer. Check your connection and try again.");
+    aiRef.current = yes ? "yes" : "no";
+    setAi(aiRef.current);
+    const waiting = pendingAsk;
+    setPendingAsk(null);
+    if (!yes) {
+      if (waiting?.input.voice) recorder.discard(waiting.input.voice);
+      return setNotice(C_AI.ifNo);
+    }
+    if (waiting) void runAsk(waiting.input, waiting.opts);
+  }
 
   // Opened with a question (the microphone and poster sheets open from their own params above).
   const started = useRef(false);
@@ -266,6 +321,9 @@ export function AskScreen() {
             </Pressable>
             {thread.quota ? <QuotaLine q={thread.quota} /> : null}
           </View>
+        ) : null}
+        {pendingAsk && ai !== "loading" && ai !== "yes" ? (
+          <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={aiBusy} onAnswer={(y) => void onAiConsent(y)} />
         ) : null}
         {notice ? <Notice tone="warning" icon="warning-circle">{notice}</Notice> : null}
         {thread.turns.map((t, i) => (

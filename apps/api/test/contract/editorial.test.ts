@@ -84,12 +84,22 @@ describe("GET /editorial", () => {
     await env.admin.sql`
       insert into public.takedown_requests (channel, scope, received_at, state, targets)
       values ('email', 'item', now(), 'received', ${env.admin.sql.json([{ table: "places", id: ids[3]! }])})`;
-    // A takedown that hides the listing removes the pick itself.
+    // A hidden listing keeps its pick but is left out while hidden.
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${ids[4]!}`;
     const out = await caller(env).client.call("getEditorial", { query: { areaId: w.areaId } });
     expect(out.items.map((i) => i.place.id)).toEqual([ids[0], ...ids.slice(5)]);
     const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.editorial_picks where area_id = ${w.areaId}`;
-    expect(left!.n).toBe(9);
+    expect(left!.n).toBe(10);
+    // Back to live, it shows again in the same position.
+    await env.admin.sql`update public.places set listing_status = 'live' where id = ${ids[4]!}`;
+    const back = await caller(env).client.call("getEditorial", { query: { areaId: w.areaId } });
+    expect(back.items.map((i) => i.place.id)).toEqual([ids[0], ...ids.slice(4)]);
+    // A removed listing loses the pick.
+    await env.admin.sql`update public.places set listing_status = 'removed' where id = ${ids[4]!}`;
+    const gone = await caller(env).client.call("getEditorial", { query: { areaId: w.areaId } });
+    expect(gone.items.map((i) => i.place.id)).toEqual([ids[0], ...ids.slice(5)]);
+    const [after] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.editorial_picks where area_id = ${w.areaId}`;
+    expect(after!.n).toBe(9);
   });
 
   it("answers 404 for an area it does not know", async () => {

@@ -17,8 +17,9 @@
 --       admin_editorial_remove     curator, founder   take a pick out (a published month stays live)
 --       admin_editorial_publish    curator, founder   publish an area's month (10 to 20 picks)
 --       admin_editorial_unpublish  curator, founder   take an area's month down
---   * A place that is taken down or removed (listing hidden or removed) loses its picks at once, with
---     an audit row; a purged place (row deleted) loses them by the foreign key.
+--   * A place whose listing goes to removed loses its picks at once, with an audit row; a purged place
+--     (row deleted) loses them by the foreign key. A hidden listing keeps its picks: hidden can be
+--     undone (appeal, merge undone, takedown rejected), and the read leaves a non-live place out.
 --   * private.editorial_showable: the read-time check the API uses (live, open, in the area, no
 --     takedown, venue not opted out or paused).
 --
@@ -202,8 +203,11 @@ end $$;
 create trigger editorial_picks_guard before insert or update on public.editorial_picks
   for each row execute function private.editorial_picks_guard();
 
--- A place that is taken down or removed loses its picks the same moment. The rest of a published
+-- A place whose listing is removed loses its picks the same moment. The rest of a published
 -- month keeps showing, even below 10 (the curator is warned in admin and adds a replacement).
+-- Hidden is not removed: the listing may come back, so its picks stay. The read (editorial_showable
+-- and the read policy) leaves the place out while it is hidden, and publish refuses it until the
+-- listing is live again or the curator removes the pick.
 create or replace function private.editorial_drop_on_takedown() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -220,7 +224,7 @@ begin
 end $$;
 
 create trigger places_editorial_drop after update of listing_status on public.places
-  for each row when (new.listing_status in ('hidden', 'removed') and old.listing_status is distinct from new.listing_status)
+  for each row when (new.listing_status = 'removed' and old.listing_status is distinct from new.listing_status)
   execute function private.editorial_drop_on_takedown();
 
 -- Who reads what ------------------------------------------------------------------------------------

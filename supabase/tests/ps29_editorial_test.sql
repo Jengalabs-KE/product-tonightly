@@ -200,9 +200,22 @@ select throws_ok(format('select private.admin_editorial_remove(%L, %L, %L)', pg_
                  '22023', null, 'a removal needs a reason');
 select is((select count(*)::int from public.audit_log where action = 'admin.editorial.remove'), 1, 'the removal is logged');
 
--- 9. A taken-down or purged place loses its picks -------------------------------------------------------
+-- 9. A hidden place keeps its picks; a removed or purged place loses them ---------------------------------
+create temp table ed_pos as
+  select position from public.editorial_picks where place_id = pg_temp.pl(6) and month = pg_temp.month();
 update public.places set listing_status = 'hidden' where id = pg_temp.pl(6);
-select is((select count(*)::int from public.editorial_picks where place_id = pg_temp.pl(6)), 0, 'a hidden (taken-down) place loses every pick');
+select is((select count(*)::int from public.editorial_picks where place_id = pg_temp.pl(6)), 1, 'a hidden place keeps its pick');
+select is(pg_temp.rows('anon', format('select 1 from public.editorial_picks where month = %L', pg_temp.month())), 8::bigint,
+          '...but anon does not see it while hidden');
+select is((select count(*)::int from public.audit_log where action = 'editorial.auto_remove' and detail ->> 'place_id' = pg_temp.pl(6)::text), 0,
+          '...and no auto-remove audit row is written');
+update public.places set listing_status = 'live' where id = pg_temp.pl(6);
+select is(pg_temp.rows('anon', format('select 1 from public.editorial_picks where month = %L', pg_temp.month())), 9::bigint,
+          'back to live, the pick shows again');
+select is((select position from public.editorial_picks where place_id = pg_temp.pl(6) and month = pg_temp.month()), (select position from ed_pos),
+          '...in the same position');
+update public.places set listing_status = 'removed' where id = pg_temp.pl(6);
+select is((select count(*)::int from public.editorial_picks where place_id = pg_temp.pl(6)), 0, 'a removed place loses every pick');
 select ok((select count(*) from public.audit_log where action = 'editorial.auto_remove' and detail ->> 'place_id' = pg_temp.pl(6)::text) >= 1,
           '...with an audit row');
 select is((select array_agg(position order by position) from public.editorial_picks where month = pg_temp.month()),

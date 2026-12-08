@@ -75,7 +75,12 @@ The reason is the one line a person reads under the place. Write it for them.
   moment of reading, even before a curator removes it.
 - **When a month is not published, the list is empty.** We never fill it with other places and
   never show last month's picks. Today simply hides the row.
-- When a place is removed from the app (a takedown or a purge), its picks go with it.
+- A place whose listing is only **hidden** (a moderation hide, a merge, a takedown not yet decided)
+  keeps its picks. It is left out while it is hidden and comes back with the listing. A hidden pick
+  still counts towards the 20, and publish refuses it until the curator removes it or the listing is
+  live again.
+- Only a removed or purged place loses its picks. The others move up to close the gap, and the
+  change is written to the audit log.
 
 ## Where the rules live
 

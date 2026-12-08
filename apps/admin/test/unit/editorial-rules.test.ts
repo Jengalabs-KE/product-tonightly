@@ -188,6 +188,12 @@ describe("the method doc and the database say the same", () => {
     ]) {
       expect(sql, sentence).toContain(sentence);
     }
+    // Only a removed or purged place loses its picks. A hidden listing can come back (appeal, undone
+    // merge, rejected takedown), so the pick stays and the read leaves it out meanwhile.
+    const trigger = /create trigger places_editorial_drop[\s\S]*?execute function/.exec(sql)?.[0] ?? "";
+    expect(trigger).toContain("new.listing_status = 'removed'");
+    expect(trigger).not.toContain("hidden");
+    expect(doc).toMatch(/only a removed or purged place loses its picks/i);
     // The month is taken in the city's own time zone, never in UTC.
     expect(sql).toContain("date_trunc('month', p_at at time zone c.time_zone)");
   });

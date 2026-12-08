@@ -28,7 +28,7 @@ describe("nothing in the night folder starts a payment", () => {
     const used = new Set<string>();
     for (const f of files) for (const m of text(f).matchAll(/\.call\(\s*"([A-Za-z]+)"/g)) used.add(m[1]!);
     expect([...used].sort()).toEqual(
-      ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare"].sort(),
+      ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightAskHomeSafe", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare"].sort(),
     );
     for (const name of used) expect(Object.keys(routes)).toContain(name);
     // No route in the contract takes a payment, a card or a till: check the whole table, so a new one can't slip in unseen.

@@ -15,7 +15,7 @@ import { dayOf, dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
-import { checkState, sharePlanMessage, shareTripMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { askNoteText, askOffer, checkState, sharePlanMessage, shareTripMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
@@ -109,6 +109,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const [homeSafe, setHomeSafe] = useState<HomeSafeSettings | null>(null);
   const [calNote, setCalNote] = useState<string | null>(null);
   const [travel, setTravel] = useState<number | null>(null);
+  const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
 
   // A waiting "I'm home" got through: show it.
   useEffect(() => onHomeSafeTold(() => void loadHomeSafe(kv, card.myId, card.planId).then(setHomeSafe)), [kv, card.myId, card.planId]);
@@ -145,6 +146,15 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const onTheNight = decided && !calledOff && (phase === "soon" || phase === "on" || afterNight);
   // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
   const goingHome = decided && !calledOff && (phase === "on" || phase === "after");
+  // "Home safe?" to the crew (T42): once the night has started, not from the saved copy, and only while
+  // someone else still in hasn't said they're home.
+  const askable = decided && !calledOff && !n.fromCache && (phase === "on" || phase === "after" || phase === "morning");
+  const ask = askOffer(card.people, marks.view, now);
+  const askCrew = async () => {
+    setAskNote(null);
+    const r = await marks.askCrew();
+    if (r) setAskNote({ text: askNoteText(r, card), sent: r.outcome === "sent" });
+  };
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((p) => p.id === id)?.name ?? "A friend");
 
   /** Opens another app. Tracks the kind only (never the address or a number). */
@@ -288,6 +298,17 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 {marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null}
                 {marks.view && marks.view.here.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${marks.view.here.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
                 {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
+                {askable && ask.kind === "ready" ? (
+                  <View style={{ gap: 6 }} testID="ask-crew">
+                    <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
+                    <Text variant="caption" color="muted">{`One notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} still in who haven't said they're home, with "I'm home safe" one tap away. Plansy doesn't check on anyone by itself.`}</Text>
+                  </View>
+                ) : null}
+                {askable && ask.kind === "wait" && !askNote ? (
+                  <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>
+                ) : null}
+                {askNote ? <View testID="ask-note"><Notice tone={askNote.sent ? "success" : "plain"}>{askNote.text}</Notice></View> : null}
+                {marks.askError ? <View testID="ask-error"><Notice tone="error">{marks.askError}</Notice></View> : null}
                 {marks.error && !marks.view ? (
                   <View style={{ gap: 6 }} testID="marks-error">
                     <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>

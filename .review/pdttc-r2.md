@@ -10,8 +10,15 @@ Majors: 1
 6. [minor] services/ingest/tonightly_ingest/tiktok_trends_db.py:105 Round 1 finding 9, still open as the hand-over says: an event is matched and its rows kept when its venue is opted out, removed or under takedown, and organiser opt-outs (`discovery_optouts` kind organisers) are not read. Does it break the takedown rule in normal use? No: the admin console's own removal and takedown of a venue do not remove its events either (`admin_remove_listing` touches only the place; `admin_takedown_targets` adds merge families, not a venue's events), so those events stay live listings across the app, the rows hold counts only, and nothing reads the table yet. Minor. Suggested fix: join `place_id` and apply the venue's block to its events in `load_targets`, the row guard and the opt-out trigger.
 7. [low] supabase/migrations/20261209116000_pdttc_tiktok_trend_counts.sql:171 The delete trigger fires only on `removed`. Items that become `hidden` keep their rows for good (the guard only refuses new ones, and there is no retention): a merged-away record (the admin merge hides it and moves its outside ids to the kept record, so a later outside-id opt-out no longer finds it), an event hidden by the discovery opt-out sweep, and listings hidden by another source's purge. Nothing reads them today. Suggested fix: delete on any change away from `live`, or have ps208 read live items only and say so.
 8. [low] services/ingest/tonightly_ingest/tiktok_trends_db.py:97 `load_targets` now calls `ranking.tiktok_venue_opted_out` once per Nairobi place, and each call normalises every venue opt-out with unaccent and a regex. With every Nairobi place loaded this grows as places times opt-outs. Suggested fix: compute the opt-out keys once in a CTE and join, if the run gets slow.
-Tests: pending
+Tests: pass
 Verdict: fix needed
+
+## Tests run
+
+- In services/ingest, on the branch as it is (933baf6): `timeout 900 python3 -m pytest -q tests/test_tiktok_trends.py tests/test_tiktok_trends_db.py` gave `52 passed, 19 skipped in 0.24s` (I first installed the pinned `duckdb==2.0.1` and `psycopg[binary]==3.3.9` from requirements.txt; conftest imports duckdb). The 19 skips are the database tests: no DATABASE_URL.
+- `ruff check tonightly_ingest tests` gave `All checks passed!`.
+- Not run: `supabase/tests/pdttc_tiktok_trend_counts_test.sql` and the 19 database pytest tests. There is no Supabase database here: Postgres 16 binaries exist but without postgis, vector or pgtap, and starting a scratch cluster failed in the sandbox (`could not open file .../global/pg_control: Permission denied`). Finding 1 is from reading `private.admin_keep_removed` (b21_01 lines 151-166: for an old `removed` row it copies `listing_status` back from `old` unless `tonightly.admin_listing` is on), not from a run.
+- The new database pytest tests run in a rolled-back transaction each and never set a removed row back to live, so finding 1 does not touch them. I found no wrong column or table name in them (`place_external_ids (place_id, system, external_id)`, `buzz_optouts (kind, id, reason)`, `takedown_requests (channel, scope, targets)` all match their migrations).
 
 ## The four round 1 majors
 

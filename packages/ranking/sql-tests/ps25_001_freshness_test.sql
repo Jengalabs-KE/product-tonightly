@@ -71,6 +71,21 @@ select ok(not pg_temp.feed_has('nearby', jsonb_build_object('city', 'ps25-test',
 select ok(pg_temp.feed_has('nearby', '{"city":"ps25-test","lat":-1.26,"lng":36.80,"radius_km":5}', pg_temp.tid('22')),
           'nearby with no area: every place');
 
+-- 4b. For You with an area far from the person (review finding 4) --------------------------------------------------
+-- A third area about 44 km east of the person, with one old place (not new, not picked, not rising).
+insert into public.areas (id, city_id, slug, name) values (pg_temp.tid('13'), pg_temp.tid('1'), 'test-far', 'Test Far');
+insert into public.places (id, name, category, location, listing_status, status, source_ids, city_id, area_id, first_seen) values
+  (pg_temp.tid('23'), 'Test Far Hall', 'food', extensions.st_setsrid(extensions.st_makepoint(37.20, -1.26), 4326)::extensions.geography, 'live', 'open', '{}', pg_temp.tid('1'), pg_temp.tid('13'), now() - interval '300 days');
+select ok(ranking.refresh_places(array[pg_temp.tid('23')]) >= 1, 'the far place document is written');
+select ok(pg_temp.feed_has('for_you', jsonb_build_object('city', 'ps25-test', 'lat', -1.26, 'lng', 36.80, 'area_id', pg_temp.tid('13')), pg_temp.tid('23')),
+          'For You with an area over 20 km away: the area''s place is there');
+select ok(not pg_temp.feed_has('for_you', jsonb_build_object('city', 'ps25-test', 'lat', -1.26, 'lng', 36.80, 'area_id', pg_temp.tid('13')), pg_temp.tid('21')),
+          'For You with that area: places of other areas are left out');
+select ok(not pg_temp.feed_has('for_you', '{"city":"ps25-test","lat":-1.26,"lng":36.80}', pg_temp.tid('23')),
+          'For You with no area: the candidates are as before (the far old place is not one)');
+select ok(pg_temp.feed_has('for_you', '{"city":"ps25-test","lat":-1.26,"lng":36.80}', pg_temp.tid('21')),
+          'For You with no area: a place near the person is still there');
+
 -- 5. Takes older than 90 days leave the feeds, and stay in the table ------------------------------------------
 insert into public.user_profiles (user_id) values (pg_temp.uid('alice')), (pg_temp.uid('bob')), (pg_temp.uid('carol'))
 on conflict (user_id) do nothing;

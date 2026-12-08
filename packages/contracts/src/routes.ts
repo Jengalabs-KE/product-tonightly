@@ -1,5 +1,6 @@
 import { z } from "zod";
 import * as A from "./auth";
+import * as Ad from "./advisory";
 import * as Ap from "./approvals";
 import * as Bz from "./buzz";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
@@ -296,6 +297,11 @@ export const routes = {
   getEventBuzz: r({ method: "GET", path: "/events/:eventId/buzz", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Bz.BuzzResponse, status: 200,
     summary: "Why an event is buzzing: the label and the sheet of sources. Both null when it has no label." }),
+
+  // Area advisories (ps30) -------------------------------------------------------------------------
+  listAdvisories: r({ method: "GET", path: "/advisories", access: "public", limit: "read", query: Ad.AdvisoryListQuery,
+    response: Ad.AdvisoryList, status: 200,
+    summary: "Area advisories on at a moment (now when `at` is left out): warn or hide, with the staff message." }),
 
   // Trending now -----------------------------------------------------------------------------------
   getTrending: r({ method: "GET", path: "/trending", access: "public", limit: "read", query: T.TrendingQuery,

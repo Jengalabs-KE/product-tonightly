@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AdvisoryNote, AreaAdvisory } from "./advisory";
 import { BuzzField } from "./buzz";
 import { IsoTime, LatLng, Uuid } from "./common";
 
@@ -72,6 +73,8 @@ export const EventCard = z.object({
   status: z.string(),
   label: z.enum(["verified", "found", "unconfirmed"]),
   lastChecked: IsoTime.nullable(),
+  /** Set when the event's area has a "warn" advisory on its day: the line to show with it. */
+  advisory: AdvisoryNote.optional(),
 });
 export const Event = EventCard.extend({
   description: z.string().nullable(),
@@ -93,4 +96,8 @@ export const EventListQuery = z.strictObject({
   placeId: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
-export const EventList = z.object({ events: z.array(EventCard) });
+export const EventList = z.object({
+  events: z.array(EventCard),
+  /** Area advisories on during the listed range; events in a hidden area on their day are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
+});

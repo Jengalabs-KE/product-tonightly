@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NightView as Marks } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { phaseOf, type NightCard } from "./card";
-import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type MarkResult, type NightLoad } from "./load";
+import { askCrewHomeSafe, loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type AskResult, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import { NightView } from "./NightView";
 import { createTapGuard, type TapKey } from "./tapGuard";
@@ -38,6 +38,8 @@ export function NightPage({ planId }: { planId: string }) {
   const [hereBusy, setHereBusy] = useState(false);
   const [safeBusy, setSafeBusy] = useState(false);
   const [tapError, setTapError] = useState<string | null>(null);
+  const [askBusy, setAskBusy] = useState(false);
+  const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
   const run = useRef(0);
   const guard = useRef(createTapGuard());
 
@@ -116,6 +118,27 @@ export function NightPage({ planId }: { planId: string }) {
     else setTapError(r.message);
   };
 
+  // "Home safe?" to the crew: one call per tap, through the same guard. The server keeps the limit.
+  const askCrew = async () => {
+    if (guard.current.busy("askCrew")) return;
+    setAskBusy(true);
+    setTapError(null);
+    setAskNote(null);
+    let r: AskResult | null;
+    try {
+      r = await guard.current.run("askCrew", () => askCrewHomeSafe(api, planId, card.tz));
+    } catch {
+      r = { ok: false, message: "That didn't work on our side. Try again in a moment." };
+    } finally {
+      setAskBusy(false);
+    }
+    if (r === null) return;
+    if (r.ok) {
+      setMarks(r.view);
+      setAskNote({ text: r.note, sent: r.sent });
+    } else setTapError(r.message);
+  };
+
   return (
     <NightView
       card={card}
@@ -134,6 +157,9 @@ export function NightPage({ planId }: { planId: string }) {
       onHomeSafe={() => void tap("homeSafe", sendHomeSafe, setSafeBusy)}
       homeSafeBusy={safeBusy}
       tapError={tapError}
+      onAskCrew={() => void askCrew()}
+      askBusy={askBusy}
+      askNote={askNote}
       savedNote={state.savedAt !== null ? savedAgo(state.savedAt, now) : null}
     />
   );

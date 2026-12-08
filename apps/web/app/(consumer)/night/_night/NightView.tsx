@@ -7,6 +7,7 @@ import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
+import { askOffer } from "./load";
 import { Section } from "./parts";
 
 export interface NightViewProps {
@@ -26,6 +27,11 @@ export interface NightViewProps {
   homeSafeBusy: boolean;
   /** A failed tap, in words. */
   tapError: string | null;
+  /** "Home safe?" to the crew (T42). Not offered without it. */
+  onAskCrew?: () => void;
+  askBusy?: boolean;
+  /** What the last ask did, in words. */
+  askNote?: { text: string; sent: boolean } | null;
   /** When the card on screen was saved on this browser (no connection); null when it is live. */
   savedNote: string | null;
 }
@@ -46,6 +52,9 @@ export function NightView(p: NightViewProps) {
   const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
   const cal = googleCalendarUrl(card);
   const live = p.savedNote === null;
+  // "Home safe?" to the crew (T42): once the night has started, live, and only while someone is not home yet.
+  const askable = live && !!p.onAskCrew && !calledOff && (phase === "on" || phase === "after" || phase === "morning");
+  const ask = askOffer(card.people, p.marks, p.now);
 
   return (
     <div className="c-wrap nt-page c-stack" data-phase={phase}>
@@ -159,6 +168,16 @@ export function NightView(p: NightViewProps) {
                     ) : null
                   ) : null}
                   {p.marks && p.marks.homeSafe.length ? <div data-testid="home-safe-list"><Text variant="caption" color="muted" as="p">Home safe: {p.marks.homeSafe.map((x) => nameOf(x.userId)).join(", ")}</Text></div> : null}
+                  {askable && ask.kind === "ready" ? (
+                    <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="ask-crew">
+                      <Button variant="secondary" loading={!!p.askBusy} onClick={p.onAskCrew}>Ask the crew: home safe?</Button>
+                      <Text variant="caption" color="muted" as="p">One notification to the {ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} still in who haven&apos;t said they&apos;re home, with &quot;I&apos;m home safe&quot; one tap away. Plansy doesn&apos;t check on anyone by itself.</Text>
+                    </div>
+                  ) : null}
+                  {askable && ask.kind === "wait" && !p.askNote ? (
+                    <div data-testid="ask-wait"><Text variant="caption" color="muted" as="p">Your crew was asked at {clock(ask.lastAt, card.tz)}. You can ask again at {clock(ask.nextAt, card.tz)}.</Text></div>
+                  ) : null}
+                  {p.askNote ? <div data-testid="ask-note"><Notice tone={p.askNote.sent ? "success" : "plain"}>{p.askNote.text}</Notice></div> : null}
                   {p.tapError ? <Notice tone="error">{p.tapError}</Notice> : null}
                   {p.marksError && live ? (
                     <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="marks-error">

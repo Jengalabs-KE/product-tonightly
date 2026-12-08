@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { phaseOf, type NightCard } from "../_night/card";
 import { rideLinks, shareTripMessage } from "../_night/links";
-import { loadNight } from "../_night/load";
+import { askCrewHomeSafe, askNote, askOffer, loadMarks, loadNight } from "../_night/load";
 import { NightView, type NightViewProps } from "../_night/NightView";
-import { END, ME, PLAN, START, makeWorld } from "./world";
+import { ACHIENG, END, ME, OTIENO, PLAN, START, WANJIRU, makeWorld } from "./world";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -50,6 +50,78 @@ describe("share my trip: the venue being left, never an address or a location", 
     const sent = decodeURIComponent(block.match(/https:\/\/wa\.me\/\?text=([^"]+)/)![1]!.replace(/&amp;/g, "&"));
     expect(sent).toContain("Saffron Yard");
     for (const leak of ["Riverside", "Westlands", "-1.2641", "36.8029", "maps", "http"]) expect(sent).not.toContain(leak);
+  });
+});
+
+describe("Home safe? asks the crew", () => {
+  const onAt = START + 3600_000;
+  async function night(now: number, as = ME) {
+    const world = makeWorld({ now: () => now });
+    const r = await loadNight(world.api(as), PLAN, as);
+    if (r.kind !== "ready") throw new Error(r.kind);
+    const m = await loadMarks(world.api(as), PLAN);
+    if (m.kind !== "ok") throw new Error(m.kind);
+    return { world, card: r.card, marks: m.view };
+  }
+  const page = (c: NightCard, now: number, marks: NightViewProps["marks"], over: Partial<NightViewProps> = {}) =>
+    html(<NightView {...props(c, now, { marks, onAskCrew: () => undefined, ...over })} />);
+
+  it("is offered once the night is on, to someone who is in, while a friend isn't home yet", async () => {
+    const { card: c, marks } = await night(onAt);
+    const out = page(c, onAt, marks);
+    expect(out).toContain('data-testid="ask-crew"');
+    expect(text(out)).toContain("Ask the crew: home safe?");
+    expect(text(out)).toContain("Plansy doesn't check on anyone by itself");
+  });
+
+  it("is not offered before the night starts, from the saved copy, or to someone who is only a maybe", async () => {
+    const before = await night(START - 30 * 60_000);
+    expect(page(before.card, START - 30 * 60_000, before.marks)).not.toContain("ask-crew");
+    const on = await night(onAt);
+    expect(page(on.card, onAt, on.marks, { savedNote: "Saved 2 min ago" })).not.toContain("ask-crew");
+    const maybe = await night(onAt, ACHIENG);
+    expect(page(maybe.card, onAt, maybe.marks)).not.toContain("ask-crew");
+  });
+
+  it("when everyone else still in is home, the ask is not offered", async () => {
+    const { world, card: c } = await night(onAt);
+    await world.api(WANJIRU).call("nightHomeSafe", { params: { planId: PLAN } });
+    await world.api(OTIENO).call("nightHomeSafe", { params: { planId: PLAN } });
+    const m = await loadMarks(world.api(ME), PLAN);
+    if (m.kind !== "ok") throw new Error(m.kind);
+    expect(page(c, onAt, m.view)).not.toContain("ask-crew");
+    expect(askOffer(c.people, m.view, onAt)).toEqual({ kind: "hidden" });
+  });
+
+  it("an ask reaches only friends still in and not home; a second one inside 30 minutes sends nothing and says when", async () => {
+    const { world, card: c } = await night(onAt);
+    await world.api(OTIENO).call("nightHomeSafe", { params: { planId: PLAN } });
+    const first = await askCrewHomeSafe(world.api(ME), PLAN, c.tz);
+    expect(first).toMatchObject({ ok: true, sent: true });
+    expect(world.notified).toEqual([WANJIRU]); // not the asker, not Otieno (home), not Achieng (maybe)
+    if (!first.ok) throw new Error();
+    expect(first.note).toBe("Asked 1 friend. They get a notification with \"I'm home safe\" one tap away.");
+    const again = await askCrewHomeSafe(world.api(WANJIRU), PLAN, c.tz);
+    expect(again).toMatchObject({ ok: true, sent: false });
+    if (!again.ok) throw new Error();
+    expect(again.note).toBe("Your crew was asked at 8pm. Nothing more was sent. You can ask again at 8:30pm.");
+    expect(world.notified).toEqual([WANJIRU]);
+    // The page shows the wait instead of the button.
+    const out = page(c, onAt + 5 * 60_000, first.view);
+    expect(out).not.toContain('data-testid="ask-crew"');
+    expect(text(out)).toContain("Your crew was asked at 8pm. You can ask again at 8:30pm.");
+  });
+
+  it("the server's refusal before the night starts is shown in words", async () => {
+    const { world, card: c } = await night(START - 10 * 60_000);
+    const r = await askCrewHomeSafe(world.api(ME), PLAN, c.tz);
+    expect(r).toEqual({ ok: false, message: "You can ask once the night has started." });
+    expect(world.notified).toEqual([]);
+  });
+
+  it("nobody left to ask is said plainly", () => {
+    const view = { planId: PLAN, here: [], homeSafe: [], went: { yes: 0, no: 0 }, me: { hereAt: null, homeSafeAt: null, went: null }, ask: null };
+    expect(askNote({ outcome: "nobody_to_ask", asked: 0, night: view }, "Africa/Nairobi")).toBe("Everyone else still in has said they're home. Nobody was asked.");
   });
 });
 

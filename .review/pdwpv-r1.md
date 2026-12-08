@@ -2,7 +2,7 @@
 
 Reviewer: a fresh session that did not write this code. Model: opus, effort: high.
 Diff: `9c124f40c0d0fc1f0e676d188db524ea96d80f01...origin/oracle/pdwpv` (tip 99a2f8d5).
-Status of this file: draft, tests not yet run.
+Status of this file: final for round 1.
 
 Round: 1
 Findings: 10
@@ -18,8 +18,16 @@ Majors: 2
 8. [minor] services/ingest/tonightly_ingest/wikiviews.py:300 `run` keeps fetching ended events. `REFRESH_BLOCKED_SQL` blocks cancelled and not-live events, but not ones that have ended. Only `link` drops them, and `link` cannot run while robots.txt forbids geosearch. The brief limits the job to upcoming events. Suggested fix: block an event once `coalesce(ends_at, starts_at + interval '6 hours') < now() - <grace>`.
 9. [low] services/ingest/WIKIVIEWS.md:124 The weekly `link` exits 3 on the robots.txt refusal, and the suggested schedule alerts on exit 3, so every Monday raises a false alarm until Nilay decides. Suggested fix: leave `link` off the schedule for now, or exit 0 with a "waiting on decision" line when the refusal is the known geosearch one.
 10. [low] services/ingest/tonightly_ingest/wikiviews.py:428 `write_views` overwrites the link's `fetched_at` (when the article was found) with the views fetch time, so the link's provenance time is lost. It also moves `checked_through` on a 404 even after the source was paused mid-run (a link update is not covered by the source switch). Also, `run --area` (line 187) is checked but never used: `run` fetches every link. Suggested fix: add a separate `views_fetched_at` column, and filter `links_due` by area or drop the flag.
-Tests: pending
+Tests: pass
 Verdict: fix needed
+
+## Tests run (on the branch as it is, tip 99a2f8d5)
+
+- `python3 -m pip install -r services/ingest/requirements-dev.txt`: ok.
+- In `services/ingest`, `timeout 900 python3 -m pytest -q tests/test_wikiviews.py tests/test_wikiviews_db.py`: `64 passed, 7 skipped in 0.23s`. The 7 skipped are every test in `tests/test_wikiviews_db.py` ("DATABASE_URL not set"), as the brief allows. No database was started.
+- In `services/ingest`, `ruff check tonightly_ingest tests`: `All checks passed!`
+- Not run: pgTAP `supabase/tests/pdwpv_wikipedia_views_test.sql` (needs a database). The migration has never been applied anywhere. I read both closely instead (see below).
+- Extra check, a scratch script that was not committed: I ran the real `Client` against today's `en.wikipedia.org/robots.txt` (fetched logged out) with a fake transport. Geosearch is refused ("disallows /w/api.php") and pageviews are allowed. With a 429 on `wikimedia.org/robots.txt`, the pageviews request still went out (finding 6).
 
 ## Step 1: was round 1 earned?
 
@@ -27,4 +35,24 @@ Yes. The build brief file is not in the repo; the review brief's context pack gi
 
 ## Answers to "Look for"
 
-(Filled in below once tests have run.)
+1. **Does it do what the goal says, and nothing extra?** Mostly. It has its own job, source tag `wikipedia_pageviews` (created paused), provenance on every row (source, API URL, fetch time; a link also stores how it matched and the distance), a takedown path, coverage counts and a status command. It does not touch `ranking.buzz_observations` or `main`. The extra table `ranking.wikipedia_runs` serves `status`, which is in scope. But the main path, daily counts, would record most days as zero on the suggested schedule (finding 1). Today nothing is linked at all, because robots.txt forbids geosearch. That is the honest result the brief allowed for.
+2. **Bugs:** findings 1, 2, 3, 6, 7 and 8.
+3. **Tests:** they run and pass, and they test the change: client rules, linking rules, windows, rows, the gate and the commands, with a fake store. The 7 database tests and the pgTAP file are owed. No test covers a day the API has not loaded yet (finding 1), a full tile during reconcile (finding 2), a URL opt-out added after linking (finding 3), or a network error (finding 6). The pytest and pgTAP files match the schema I read: column names, check constraints, error codes 23505, 23514, 55000 and P0001, the `admin_takedown_hold` targets shape, and `purge_source` writing `purge_runs` after pausing.
+4. **Repo rules:** no secrets, no hard-coded paths, no personal data (fixtures are made up; the contact comes from `INGEST_CONTACT`). No `main` change, no workflow change, and no vendor name in the code or docs.
+5. **DECISIONS #46 and rule 1, point by point:**
+   - Public pages or official free APIs only: yes. Pageviews comes from the Wikimedia API (CC0); geosearch is the Action API.
+   - robots.txt respected: yes for 200, 404, 5xx and HTML. No for a network error (it crashes, it does not disallow) or a 429 (read as "allow"), finding 6.
+   - Terms read: yes, with links and dates in WIKIVIEWS.md. Two pages are marked "not checked".
+   - No logins or fake accounts, no CAPTCHA, no proxies: yes.
+   - Slow rate and back-off: yes. One request at a time, 1 s pause, cap of 400, Retry-After honoured, back-off from 5 s doubling to 300 s.
+   - Venue facts and trend counts only: yes. Person-qualified titles are refused.
+   - Source tag, provenance and kill switch: yes. Writes are refused while paused (trigger, 55000).
+   - Credit: the text is in WIKIVIEWS.md and the `status` output.
+   - Takedown within 24 hours: the CLI works, even while paused. Gaps are in findings 3, 4 and 5.
+6. **Attacks:**
+   - *Robots verdict:* right for both hosts. I read both today. `en.wikipedia.org/robots.txt` has `User-agent: *` … `Disallow: /w/`, so `/w/api.php?action=query&list=geosearch` is forbidden. Python's first-match parser reaches the same verdict here as RFC longest-match would. `wikimedia.org/robots.txt` answers 302 to `www.wikimedia.org/robots.txt`, which answers 404, so everything is allowed. At run time: a redirect is followed by urllib, missing (4xx) allows, 401, 403 and 5xx disallow, and a 200 with HTML disallows. Network errors and 429 are mishandled (finding 6).
+   - *`link` stopping:* on robots, the cap (`CapReached` is a `Stop`) or an `ItemError`, the language is not marked searched, so nothing is dropped. Only languages finished in full can drop links. Partial adds are kept and are fine. The hole is a full tile, which does not stop the run (finding 2). `link` never blocks links; only `run`'s refresh does.
+   - *Takedown and opt-outs:* `--place` and `--event` delete all languages' links and views, and record an opt-out the insert trigger enforces, so a later `link` cannot re-add it. This works while paused: no gate is applied and no source switch fires on delete or on the opt-out insert. `--article` works for the canonical URL, including the mobile host and percent-encoding. A different spelling silently misses (finding 5). Another language's article for the same venue is not touched (`--place` covers that). On `run`: held, removed, cancelled and buzz-opted-out items are blocked before fetching. Ended events and admin-console URL opt-outs are not (findings 3 and 8).
+   - *Migration:* names and constraints are consistent. The generated `item_id` is handled correctly in the before trigger. Triggers fire in alphabetical order (opt-out, then source switch, then touch); either order refuses correctly. Deletes are allowed on a paused source (the switch fires on insert and on update of `source_id` only), so takedown and purge work. The purge trigger runs after `purge_source` pauses the source and deletes links; views go by cascade. RLS is on all four tables. Rights are revoked from `public`, `anon`, `authenticated` and `service_role`, the same pattern as b46. Finding 4 covers the URL form in the trigger.
+   - *`run`:* days are UTC days, consistent with the API. The 30-day backfill is capped. A rerun adds nothing (primary key and upsert). Bot traffic is excluded (`agent=user` in the URL, a database check, and agent filtering in `shape`). The failures are days not yet loaded (finding 1) and gaps over 30 days (finding 7).
+   - *Person, area, road or chain in ordinary use:* person, chain and disambiguation are refused by title qualifier. Areas are refused by coordinate type, a comma or the last word; roads by the last word. A chain is a name two places share. In ordinary use a person's article is rarely geotagged, and it would also need a 0.92 name match within 250 m. The leftover risk, an unqualified area article with no coordinate type and a venue listed under the bare area name within 250 m of the area's pin, is rare. I did not count it as a finding.

@@ -73,7 +73,11 @@ async function addTimer(planId: string, kind: string) {
 describe("cancel (T12)", () => {
   it("from an open plan: cancelled, no timer left, one change logged, and nothing to send", async () => {
     const p = await loopPlan();
-    expect((await pending(p.planId)).map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    // ps34 T34: one or two reminders, as the time of day leaves room for them before the cutoff.
+    const kinds = (await pending(p.planId)).map((t) => t.kind);
+    expect(kinds.filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(kinds.filter((k) => k === "plan_nudge").length).toBeGreaterThanOrEqual(1);
+    expect(kinds.filter((k) => k === "plan_nudge").length).toBeLessThanOrEqual(2);
     // Kinds other parts add are stopped too: the list is not fixed.
     await addTimer(p.planId, "plan_expire");
     await addTimer(p.planId, "walkin_offer");
@@ -277,7 +281,7 @@ describe("re-open the vote (T10)", () => {
     expect(cutoff).toBeGreaterThan(Date.now() + 60_000);
     expect(cutoff).toBeLessThanOrEqual(Date.parse(p.slot));
     expect(plan.deadline).toBe(plan.loop!.cutoff);
-    const timers = await pending(p.planId);
+    const timers = (await pending(p.planId)).filter((t) => t.kind !== "plan_nudge"); // ps34 T34 reminders aside
     expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
     expect(timers[0]!.due.getTime()).toBe(cutoff);
     expect(timers[1]!.due.getTime()).toBe(Date.parse(plan.loop!.lockAt!));
@@ -345,7 +349,7 @@ describe("re-open the vote (T10)", () => {
     const cutoff = Date.parse(r.plan.loop!.cutoff!);
     expect(cutoff).toBeGreaterThan(Date.now() + 60_000);
     expect(cutoff).toBeLessThanOrEqual(Date.parse(p.slot));
-    const timers = await pending(p.planId);
+    const timers = (await pending(p.planId)).filter((t) => t.kind !== "plan_nudge"); // ps34 T34 reminders aside
     expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
     expect(timers[0]!.due.getTime()).toBe(cutoff);
     expect(await changes(p.planId, "lock")).toHaveLength(lockRows + 1);

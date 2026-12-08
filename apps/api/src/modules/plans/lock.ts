@@ -19,6 +19,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
 import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { remindLoop } from "./night";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
 
@@ -168,10 +169,10 @@ export async function evaluatePlan(
 }
 
 /** The nudge timer: tell each member what they still owe (answer the time, pitch, vote). */
-export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { skipped: string }> {
+export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { reminded: number; slots: string[] } | { skipped: string }> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
-  // Group-loop nudges follow the message cap of plan/12 1.7, a later part.
-  if (isLoop(state.row)) return { skipped: "group_loop" };
+  // Group-loop reminders (ps34, T34): half-time and 1 hour before the cutoff, each to a person once.
+  if (isLoop(state.row)) return remindLoop(tx, planId);
   if (!isOpen(state.row.status)) return { skipped: "closed" };
   if (expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
   await maybeAutoConfirm(tx, state);

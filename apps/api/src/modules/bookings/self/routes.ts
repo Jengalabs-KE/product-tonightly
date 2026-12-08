@@ -15,15 +15,18 @@
  * inside it, or with none set, the organiser's own tap is enough (modules/approvals/standing.ts).
  */
 import { randomInt } from "node:crypto";
+import { alertChange } from "../../plans/night";
 import type { Tx } from "../../../lib/db";
 import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
+import { mayBook } from "@tonightly/huddle-engine";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
 import { markHappened } from "../../plans/happened";
 import { membership } from "../../plans/read";
 import { memberPlan, organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
+import { enforceMayBook, organiserRecord, UNDO_WINDOW_MS, venueReplyRecord } from "./trust";
 import type { Booking, LimitReason, SelfRoute } from "./contract";
 
 /** States that end an attempt (G2's index). Anything else is the plan's one live attempt. */
@@ -146,6 +149,17 @@ export async function changeBooking(tx: Tx, b: BookingRow, change: Change, what:
   return row!;
 }
 
+/**
+ * ps34 T37: the organiser's own booking step changed the booking the group relies on (confirmed, or
+ * a table given up): tell the people Going and Maybe, not the organiser who did it. A plan that is
+ * called off, expires or happens sends its own message instead, so those paths do not call this.
+ */
+async function alertBooking(tx: Tx, before: BookingRow | null, after: BookingRow, by: string): Promise<void> {
+  if (after.state === before?.state) return;
+  if (after.state !== "confirmed" && before?.state !== "confirmed") return;
+  await alertChange(tx, after.planId, "booking", by, { bookingState: after.state });
+}
+
 /** Moves the plan and bumps its version (old timers go stale; the realtime trigger fires). */
 async function setPlanStatus(tx: Tx, plan: PlanRow, status: string): Promise<void> {
   await tx`update public.plans set status = ${status}, state_version = state_version + 1, updated_at = now() where id = ${plan.id}`;
@@ -226,6 +240,9 @@ export const selfBookingHandlers: SelfHandlers = {
         select id, price_per_head_minor, currency from public.places where id = ${body.placeId} and listing_status <> 'removed'`;
       if (!place) throw notFound("No such place.");
 
+      // ps34 T45 (B1, B2): the cap on tables held at once, and the no-show count.
+      await enforceMayBook(tx, user.userId, plan.id, body.route === "walk_in");
+
       // One live attempt per plan. An agent or desk attempt is withdrawn first (plan/12 section 4, row 34).
       let withdrewBookingId: string | null = null;
       const [live] = await tx<BookingRow[]>`select ${COLUMNS(tx)} from public.bookings where plan_id = ${plan.id}
@@ -263,6 +280,7 @@ export const selfBookingHandlers: SelfHandlers = {
 
       if (through) {
         await setPlanStatus(tx, plan, target === "confirmed" ? "booked" : "booking");
+        await alertBooking(tx, null, b!, user.userId);
         if (target === "handed_off") await scheduleSelfChecks(tx, b!);
       } else if (plan.status !== "locked") {
         await setPlanStatus(tx, plan, "locked");
@@ -283,6 +301,7 @@ export const selfBookingHandlers: SelfHandlers = {
       if (body.answer === "yes") {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot }, "said_yes");
         await setPlanStatus(tx, plan, "booked");
+        await alertBooking(tx, b, row, user.userId);
         return { booking: bookingOut(row) };
       }
       if (body.answer === "no") {
@@ -304,6 +323,7 @@ export const selfBookingHandlers: SelfHandlers = {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: slot, requestedSlot: slot,
           standingApprovalId: gate.standingApprovalId }, "another_time", extra);
         await setPlanStatus(tx, plan, "booked");
+        await alertBooking(tx, b, row, user.userId);
         return { booking: bookingOut(row) };
       }
       const row = await changeBooking(tx, b, { state: "counter_offered", requestedSlot: slot, awaitingApproval: "confirmed", approvalReasons: gate.reasons },
@@ -345,9 +365,51 @@ export const selfBookingHandlers: SelfHandlers = {
       await stopSelfChecks(tx, b.id, "cancelled");
       const row = await changeBooking(tx, b, { state: "cancelled_by_user", awaitingApproval: null, approvalReasons: null }, "cancelled");
       if (plan.status === "booked" || plan.status === "booking") await setPlanStatus(tx, plan, "locked");
+      await alertBooking(tx, b, row, user.userId);
       // The organiser tells the venue themselves (plan/12 section 2.5, self route). Nothing is sent.
       const messageToSend = b.route === "walk_in" ? null : cancelText(b, plan.timeZone ?? "Africa/Nairobi");
       return { booking: bookingOut(row), messageToSend };
+    });
+  }),
+
+  bookingTrust: selfHandler("bookingTrust", async ({ deps, user, params, query }) => {
+    return deps.db.service(user.userId, async (tx) => {
+      // The organiser's own record: only they see it.
+      const plan = await organiserPlan(tx, params.planId, user.userId);
+      const rec = await organiserRecord(tx, user.userId, plan.id);
+      const held = mayBook(rec, false);
+      const walk = mayBook(rec, true);
+      let venue = null;
+      if (query.placeId) {
+        const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${query.placeId} and listing_status <> 'removed'`;
+        if (!place) throw notFound("No such place.");
+        venue = await venueReplyRecord(tx, place.id);
+      }
+      const no = !held.ok ? held : !walk.ok ? walk : null;
+      return {
+        canBook: held.ok, canWalkIn: walk.ok,
+        refusal: no && !no.ok ? no.reason : null, message: no && !no.ok ? no.message : null,
+        openBookings: rec.openBookings, noShows: rec.noShows, venue,
+      };
+    });
+  }),
+
+  undoSelfBooking: selfHandler("undoSelfBooking", async ({ deps, user, params }) => {
+    return deps.db.service(user.userId, async (tx) => {
+      const plan = await organiserPlan(tx, params.planId, user.userId);
+      const b = await loadBooking(tx, plan.id, params.bookingId);
+      if (!isSelfRoute(b.route))
+        throw new ApiError(409, "conflict", "The booking assistant made this booking. Cancel it from its sheet.");
+      if (b.arrivedAt) throw new ApiError(409, "conflict", "You have checked in. This booking can't be undone now.");
+      if (isFinal(b.state) && b.state !== "confirmed") throw new ApiError(409, "conflict", "This booking has already ended.");
+      if (Date.now() - b.createdAt.getTime() > UNDO_WINDOW_MS)
+        throw new ApiError(409, "conflict", "Undo is only for the first 30 minutes. Cancel the booking instead.");
+      await stopSelfChecks(tx, b.id, "undone");
+      // Taken back, not cancelled: nothing goes to the venue and it never counts as a no-show or an open table.
+      const row = await changeBooking(tx, b, { state: "withdrawn", awaitingApproval: null, approvalReasons: null }, "undone_wrong_booking");
+      if (plan.status === "booked" || plan.status === "booking") await setPlanStatus(tx, plan, "locked");
+      await alertBooking(tx, b, row, user.userId);
+      return { booking: bookingOut(row) };
     });
   }),
 

@@ -146,6 +146,6 @@ function tillyEventRow(id: string) {
 }
 
 /** A ranked row as B25's search returns it. */
-export function ranked(kind: "place" | "event", id: string, display: Record<string, unknown> = {}) {
-  return { kind, id, score: 1, parts: {}, flags: [] as string[], display: { name: id, ...display }, relevance: 1 };
+export function ranked(kind: "place" | "event" | "deal" | "list", id: string, display: Record<string, unknown> = {}) {
+  return { kind, id, score: 1, parts: {}, flags: [] as string[], display: { name: id, ...display } as Record<string, unknown>, relevance: 1 };
 }

@@ -16,9 +16,13 @@ LAT, LNG = -1.2900, 36.8000
 
 
 def place(key, name, north_m=0.0, *, category="drinks", status="open", phone=None, website=None,
-          created="2026-06-01", overture=False, used=False, holds_merged=False, blocked=False) -> Place:
-    v = Venue(key, name, LNG, LAT + north_m * M, category, status, phone, website, blocked=blocked)
-    return Place(v, created=created, overture=overture, used=used, holds_merged=holds_merged)
+          created="2026-06-01", overture=False, used=False, holds_merged=False, blocked=False,
+          sources=None, brand=False) -> Place:
+    v = Venue(key, name, LNG, LAT + north_m * M, category, status, phone, website, brand=brand, blocked=blocked)
+    if sources is None:
+        sources = {"overture"} if overture else set()
+    return Place(v, created=created, overture=overture, used=used, holds_merged=holds_merged,
+                 sources=frozenset(sources))
 
 
 def merged_pairs(p):
@@ -44,7 +48,7 @@ def test_same_venue_from_two_sources_is_one_merge():
 
 def test_same_venue_twice_from_one_source_is_one_merge_keeping_the_oldest():
     a = place("a", "Test Kahawa Corner", 0, category="food", overture=True, created="2026-03-01")
-    b = place("b", "Test Kahawa Corner", 30, category="food", overture=True, created="2026-02-01")
+    b = place("b", "Test Kahawa Corner", 25, category="food", overture=True, created="2026-02-01")
     p = plan([a, b])
     assert merged_pairs(p) == {("b", "a")}
 
@@ -159,10 +163,20 @@ def test_three_copies_end_with_one_kept_record_and_no_chain():
     assert kept.isdisjoint({m.merged for m in p.merges})  # never A into B into C
 
 
-def test_a_record_that_already_holds_merges_stays_the_keeper():
+def test_the_overture_record_is_kept_before_one_that_holds_merges():
+    # The agreed order is used or claimed, then Overture, then oldest. A record that holds merges is
+    # never hidden (no chains), so a person decides this pair.
     old = place("k", "Test Carnivore Grill", 0, category="food", holds_merged=True, created="2026-11-01")
     new = place("n", "Test Carnivore Grill", 15, category="food", overture=True, created="2026-01-01")
-    assert merged_pairs(plan([old, new])) == {("k", "n")}
+    p = plan([old, new])
+    assert p.merges == []
+    assert [(a.keep, a.hide, a.reason) for a in p.asks] == [("n", "k", "holds_merged")]
+
+
+def test_a_record_that_holds_merges_is_kept_before_an_older_one_without():
+    old = place("o", "Test Carnivore Grill", 0, category="food", created="2026-01-01")
+    held = place("k", "Test Carnivore Grill", 15, category="food", holds_merged=True, created="2026-11-01")
+    assert merged_pairs(plan([old, held])) == {("k", "o")}
 
 
 # Runs ------------------------------------------------------------------------------------------
@@ -224,7 +238,8 @@ class FakeConn:
 
 
 def row(key, name, north_m, overture=False, created="2026-06-01"):
-    return (key, name, LNG, LAT + north_m * M, "drinks", "open", None, None, False, created, overture, False, False)
+    return (key, name, LNG, LAT + north_m * M, "drinks", "open", None, None, False, created, overture, False, False,
+            ["overture"] if overture else ["osm"], False)
 
 
 ROWS = [
@@ -268,3 +283,59 @@ def test_cli_needs_a_database_url(monkeypatch, capsys):
     assert dedupe.main(["--area", "nairobi", "--dry-run"]) == 2
     with pytest.raises(SystemExit):
         dedupe.main(["--area", "atlantis"])
+
+
+# Two records of one source (finding 4) ----------------------------------------------------------
+
+def test_same_source_same_name_120m_apart_is_asked_not_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 120, category="food", overture=True)
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
+def test_same_source_within_30m_is_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 28, category="food", overture=True)
+    assert len(plan([a, b]).merges) == 1
+
+
+def test_same_source_far_apart_with_a_unique_phone_is_merged():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True, phone="0700000042")
+    b = place("b", "Test Chicken Hut", 120, category="food", overture=True, phone="+254 700 000 042")
+    assert len(plan([a, b]).merges) == 1
+
+
+def test_a_branded_pair_phone_is_no_proof():
+    kw = {"category": "food", "sources": {"osm"}, "phone": "0700000042", "brand": True}
+    a = place("a", "Test Chicken Hut", 0, **kw)
+    b = place("b", "Test Chicken Hut", 120, **kw)
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
+def test_two_sources_120m_apart_still_merge_by_name():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True)
+    b = place("b", "Test Chicken Hut", 120, category="food", sources={"osm"})
+    assert len(plan([a, b]).merges) == 1
+
+
+# The ask row (finding 1) -------------------------------------------------------------------------
+
+def test_an_ask_row_names_both_places_with_links_and_has_a_name():
+    ask = plan([place("a", "Test Java House 1", 0), place("b", "Test Java House 2", 20)]).asks[0]
+    ev, fields = dedupe._ask_evidence(ask), dedupe._ask_fields(ask)
+    assert "Test Java House 1" in ev["text"] and "Test Java House 2" in ev["text"]
+    assert "/places/a" in ev["text"] and "/places/b" in ev["text"]
+    assert ev["url"] == f"/places/{ask.keep}"
+    assert "Test Java House 1" in fields["name"] and "Test Java House 2" in fields["name"]
+
+
+def test_the_asked_rule_counts_open_and_rejected_items_and_a_live_hold():
+    sql = " ".join(dedupe.ASKED_SQL.split())
+    assert "q.state IS DISTINCT FROM 'decided'" in sql  # open
+    assert "c.decision = 'rejected'" in sql
+    assert "c.decision = 'held' AND q.decided_at > now() - interval '7 days'" in sql
+    assert "merged" not in sql  # a merge leaves one live record; nothing to count

@@ -102,5 +102,109 @@ select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('osm'), pg_temp.p('ov'))),
           '55000', 'in either order');
 
+-- 5. The Overture key follows the kept place, and the split puts it back --------------------------------
+insert into t values
+  ('ovh',  pg_temp.place('Test Key Bar', '{"overture":"ps202-ov-20"}')),
+  ('kosm', pg_temp.place('Test Key Bar', '{"osm":"node/ps202-20"}'));
+insert into public.place_sources (place_id, source, source_id, licence, attribution) values
+  (pg_temp.p('ovh'), 'overture', 'ps202-ov-20', 'CDLA-Permissive-2.0', 'Overture Maps Foundation');
+insert into public.saves (user_id, place_id) values (pg_temp.uid('alice'), pg_temp.p('kosm'));
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('kosm'), pg_temp.p('ovh'))),
+          'ok', 'a used OSM-only place keeps, and the Overture record is hidden');
+select is((select source_ids ->> 'overture' from public.places where id = pg_temp.p('kosm')), 'ps202-ov-20',
+          'the Overture key moved to the kept place');
+select is((select source_ids ? 'overture' from public.places where id = pg_temp.p('ovh')), false, 'the hidden place has no Overture key');
+select is((select place_id from public.place_external_ids where system = 'overture' and external_id = 'ps202-ov-20'),
+          pg_temp.p('kosm'), 'the outside ID row follows');
+select is((select place_id from public.place_sources where source = 'overture' and source_id = 'ps202-ov-20'),
+          pg_temp.p('kosm'), 'so does the Overture credit row');
+-- An Overture reload finds the kept place by the key and updates it (the loader names its source).
+select set_config('tonightly.source', 'overture', true);
+update public.places set status = 'closed_permanently' where source_ids ->> 'overture' = 'ps202-ov-20';
+select set_config('tonightly.source', '', true);
+select is((select status from public.places where id = pg_temp.p('kosm')), 'closed_permanently',
+          'a reload updates the place people see');
+select is((select status from public.places where id = pg_temp.p('ovh')), 'unverified', 'and not the hidden one');
+select ok((private.admin_merge_undo(pg_temp.uid('sam'), (select id from public.merges where merged_id = pg_temp.p('ovh')),
+           'two venues after all') ->> 'undone')::boolean, 'staff split it');
+select is((select source_ids ->> 'overture' from public.places where id = pg_temp.p('ovh')), 'ps202-ov-20', 'the key went back');
+select is((select source_ids ? 'overture' from public.places where id = pg_temp.p('kosm')), false, 'and left the kept place');
+select is((select place_id from public.place_sources where source = 'overture' and source_id = 'ps202-ov-20'),
+          pg_temp.p('ovh'), 'the Overture credit row went back');
+select is((select status from public.places where id = pg_temp.p('kosm')), 'unverified',
+          'the kept place no longer shows the other venue''s status');
+
+-- 6. Merge, OSM reload, split: no OSM value of the other venue stays on the kept place ---------------
+insert into t values
+  ('ka',  pg_temp.place('Test Reload Bar', '{"overture":"ps202-ov-21"}')),
+  ('kb',  pg_temp.place('Test Reload Bar', '{"osm":"node/ps202-21"}'));
+insert into public.place_sources (place_id, source, source_id, licence, attribution) values
+  (pg_temp.p('ka'), 'overture', 'ps202-ov-21', 'CDLA-Permissive-2.0', 'Overture Maps Foundation'),
+  (pg_temp.p('kb'), 'osm', 'node/ps202-21', 'ODbL-1.0', '© OpenStreetMap contributors (ODbL 1.0)');
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
+select pg_temp.p('kb'), 'phone', '"0700000021"'::jsonb, id, 'open', true from public.sources where key = 'osm';
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('ka'), pg_temp.p('kb'))),
+          'ok', 'the OSM-only record is merged into the Overture one');
+-- The next OSM run: the OSM ID points at ka, so the run drops ka's OSM values (the copies too),
+-- writes the OSM values it has now, and moves the credit row to ka.
+delete from public.place_field_values v using public.sources s
+ where v.place_id = pg_temp.p('ka') and s.id = v.source_id and s.key = 'osm';
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
+select pg_temp.p('ka'), 'instagram', '"test_reload_bar"'::jsonb, id, 'open', false from public.sources where key = 'osm';
+update public.place_sources set place_id = pg_temp.p('ka') where source = 'osm' and source_id = 'node/ps202-21';
+select ok((private.admin_merge_undo(pg_temp.uid('sam'), (select id from public.merges where merged_id = pg_temp.p('kb')),
+           'two venues after all') ->> 'undone')::boolean, 'staff split it after the reload');
+select is((select count(*)::int from public.place_field_values v join public.sources s on s.id = v.source_id
+            where v.place_id = pg_temp.p('ka') and s.key = 'osm'), 0, 'no OSM value is left on the kept place');
+select is((select place_id from public.place_sources where source = 'osm' and source_id = 'node/ps202-21'),
+          pg_temp.p('kb'), 'the OSM credit row went back with the OSM ID');
+select is(private.place_credit_ids(pg_temp.p('ka')), array[pg_temp.p('ka')], 'the kept place no longer carries the OSM credit');
+select is((select place_id from public.place_external_ids where system = 'osm' and external_id = 'node/ps202-21'),
+          pg_temp.p('kb'), 'and the OSM ID is back');
+
+-- 7. A queue merge on a duplicate question really merges the two places -------------------------------
+insert into t values
+  ('qa', pg_temp.place('Test Ask Bar One', '{"overture":"ps202-ov-30"}')),
+  ('qb', pg_temp.place('Test Ask Bar Two', '{"osm":"node/ps202-30"}')),
+  ('qc', pg_temp.place('Test Ask Bar Three', '{"osm":"node/ps202-31"}'));
+create temp table ask_items (name text primary key, item uuid);
+create or replace function pg_temp.ask(p_name text, p_keep uuid, p_hide uuid) returns uuid language plpgsql as $$
+declare cid uuid; qid uuid;
+begin
+  insert into public.candidates (kind, fields, evidence, source_id, match_id, match_score, decision)
+  values ('place', jsonb_build_object('name', 'x / y'),
+          jsonb_build_object('text', 'Possible duplicate', 'dedupe_pair', p_keep::text || '|' || p_hide::text,
+                             'keep_id', p_keep, 'hide_id', p_hide),
+          (select id from public.sources where key = 'staff'), p_keep, 0.9, 'queued')
+  returning id into cid;
+  insert into public.verification_queue (candidate_id, reason_codes, due_by) values (cid, array['mid_confidence'], now() + interval '7 days')
+  returning id into qid;
+  insert into ask_items values (p_name, qid);
+  return qid;
+end $$;
+select pg_temp.ask('merge', pg_temp.p('qa'), pg_temp.p('qb'));
+select pg_temp.ask('publish', pg_temp.p('qa'), pg_temp.p('qc'));
+create or replace function pg_temp.err(p_sql text) returns text language plpgsql as $$
+declare st text := 'ok';
+begin
+  begin execute p_sql; exception when others then st := sqlstate; end;
+  return st;
+end $$;
+select is(pg_temp.err(format('select private.admin_queue_decide(%L, %L, ''publish'')',
+          pg_temp.uid('sam'), (select item from ask_items where name = 'publish'))), '22023',
+          'Approve is refused on a duplicate question: there is nothing to publish');
+select is(pg_temp.err(format('select private.admin_queue_decide(%L, %L, ''merge'', null, %L)',
+          pg_temp.uid('sam'), (select item from ask_items where name = 'merge'), pg_temp.p('qc'))), '22023',
+          'a merge into a place the item does not name is refused');
+select is((select listing_status from public.places where id = pg_temp.p('qb')), 'live', 'and nothing was hidden');
+select ok((private.admin_queue_decide(pg_temp.uid('sam'), (select item from ask_items where name = 'merge'), 'merge', null,
+           pg_temp.p('qa')) ->> 'decision') = 'merge', 'the merge decision is taken');
+select is((select listing_status from public.places where id = pg_temp.p('qb')), 'hidden', 'the other place is hidden: one live record');
+select is((select listing_status from public.places where id = pg_temp.p('qa')), 'live', 'the chosen place stays live');
+select is((select count(*)::int from public.merges where kept_id = pg_temp.p('qa') and merged_id = pg_temp.p('qb') and undone_at is null),
+          1, 'a merge row exists, so staff can split it');
+select is((select decision from public.candidates where match_id = pg_temp.p('qa') and evidence ? 'dedupe_pair'
+            and evidence ->> 'hide_id' = pg_temp.p('qb')::text), 'merged', 'the item is marked merged');
+
 select * from finish();
 rollback;

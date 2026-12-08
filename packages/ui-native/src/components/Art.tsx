@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
+import { WORDMARK_RATIO, appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
 import { useSvgUid } from "../lib/util";
+import { useTheme } from "../theme";
 
 const a11y = (label?: string | null) => (label ? ({ accessible: true, role: "img", "aria-label": label } as const) : ({ "aria-hidden": true } as const));
 
@@ -35,20 +36,21 @@ export function CrewArt({ width = 176, label }: { width?: number; label?: string
   return <View style={{ width, height: (width * 300) / 353 }} {...a11y(label)}><SvgXml xml={crewSvg(uid)} width="100%" height="100%" /></View>;
 }
 
-export function Mark({ size = 48, disc, discOpacity, label = "Tonightly" }: { size?: number; disc?: string; discOpacity?: number; label?: string | null }) {
-  const uid = useSvgUid();
-  return <View style={{ width: size, height: size }} {...a11y(label)}><SvgXml xml={markSvg(uid, disc, discOpacity)} width="100%" height="100%" /></View>;
+/** The Plansy mark (the bubble p). Follows the theme; pass `dark` on a background that is always dark. */
+export function Mark({ size = 48, dark, label = "Plansy" }: { size?: number; dark?: boolean; label?: string | null }) {
+  const theme = useTheme();
+  return <View style={{ width: size, height: size }} {...a11y(label)}><SvgXml xml={markSvg(dark ?? theme.name === "dark")} width="100%" height="100%" /></View>;
 }
 
-/** The drawn wordmark. Never set "Tonightly" in a font as a logo. */
+/** The drawn wordmark. Never set "Plansy" in a font as a logo. Keep it 72 wide or more (height 28). */
 export function Wordmark({ height = 32, dark }: { height?: number; dark?: boolean }) {
-  const uid = useSvgUid();
-  return <View style={{ height, width: (height * 550) / 112 }} {...a11y("Tonightly")}><SvgXml xml={wordmarkSvg(uid, dark)} width="100%" height="100%" /></View>;
+  const theme = useTheme();
+  return <View style={{ height, width: height * WORDMARK_RATIO }} {...a11y("Plansy")}><SvgXml xml={wordmarkSvg(dark ?? theme.name === "dark")} width="100%" height="100%" /></View>;
 }
 
 export function AppIcon({ size = 64 }: { size?: number }) {
   const uid = useSvgUid();
-  return <View style={{ width: size, height: size }} {...a11y("Tonightly app icon")}><SvgXml xml={appIconSvg(uid)} width="100%" height="100%" /></View>;
+  return <View style={{ width: size, height: size }} {...a11y("Plansy app icon")}><SvgXml xml={appIconSvg(uid)} width="100%" height="100%" /></View>;
 }
 
 /** Tilly's avatar: the moon bubble with two dot eyes on night plum. */

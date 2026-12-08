@@ -21,7 +21,7 @@ export function Gallery({ only }: { only?: string }) {
   return (
     <ThemeProvider theme="light" className="g-page">
       <header className="g-head">
-        <Text variant="title-1">Tonightly web kit</Text>
+        <Text variant="title-1">Plansy web kit</Text>
         <Text variant="body" color="text-2">Every component in light and dark. Press Tab to walk the controls; set your browser text size larger to check scaling.</Text>
         <nav className="g-nav" aria-label="Stories">
           {list.map((s) => <a key={s.id} href={`#${s.id}`}>{s.title}</a>)}

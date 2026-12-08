@@ -176,7 +176,11 @@ venue posts itself, shown as "From YouTube") is a different, smaller feature; it
      videos whose title names the item. Titles are checked in memory and dropped.
   5. Writes one row per item and Nairobi day. A rerun of the same day updates that row, never adds a
      second one.
-  - `--dry-run` prints the items and queries it would use. It makes no request and writes nothing.
+  - `--dry-run` prints the items and queries it would use. It makes no request and writes no count
+    (expired rows are still deleted).
+- The source row is type `feed`, licence class `public_page`: the closest of the six classes for a
+  public source used under its own terms without a contract (`partner` needs an agreement, `open` an
+  open licence, `vendor` a paid feed).
 - `takedown --place <id> | --event <id> [--request <takedown request id>]` deletes the item's rows and
   adds it to `ranking.youtube_optouts`, so no later run reads it.
 - `status` prints the verdict, the switch, whether a key is set (never the key), today's budget and

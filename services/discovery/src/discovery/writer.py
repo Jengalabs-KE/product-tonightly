@@ -632,10 +632,15 @@ class LiveWriter:
             lid = m.listing_ids[0]
             same = {"id": lid, "listing_status": status[lid]}
         else:
-            # Backstop: a listing holding this ticket link that the date window did not read.
-            link = self._event_with_ticket(item.ticket_url)
-            if link is not None and str(link["id"]) not in status:
-                same = self._existing_event_by_ticket(item.ticket_url, item.start)
+            # Takedown backstop: a removed or held listing holding this ticket link (same time, within 3
+            # hours) is never published again under a new ID, whatever the matcher said about titles.
+            link = self._existing_event_by_ticket(item.ticket_url, item.start)
+            if link is not None:
+                if link["listing_status"] == "removed" or self._held("events", str(link["id"])):
+                    rep.refused.append((item.id, "the listing holding this ticket link is removed or under a takedown"))
+                    return
+                if str(link["id"]) not in status:
+                    same = link  # a live listing the date window did not read
         if same is not None:
             if same["listing_status"] == "removed" or self._held("events", str(same["id"])):
                 rep.refused.append((item.id, "the listing this matches is removed or under a takedown"))
@@ -906,7 +911,8 @@ class LiveWriter:
                 match = self._suggested_live_match(item)
             if match is None:
                 same = self._existing_event_by_ticket(item.ticket_url, item.start)
-                match = str(same["id"]) if same is not None else None
+                if same is not None and same["listing_status"] != "removed" and not self._held("events", str(same["id"])):
+                    match = str(same["id"])  # a removed or held listing is never a suggested merge target
             return "event", {k: v for k, v in f.items() if v not in (None, "", [])}, match
         match = self.registry().match(item.name, item.lat, item.lng)
         mid = match.id if match and _uuid(match.id) else None

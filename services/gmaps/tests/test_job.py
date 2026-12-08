@@ -127,6 +127,8 @@ def test_cli_dry_run_with_a_clearing_record_says_what_it_would_do(capsys, monkey
     print(out)
     assert code == 0
     assert "would write ChIJTestPlaceAAA1" in out
+    assert "place_field_values" not in out
+    assert "facts stay in place_sources only" in out
     assert "skip ChIJTestPlaceCCC3" in out
 
 

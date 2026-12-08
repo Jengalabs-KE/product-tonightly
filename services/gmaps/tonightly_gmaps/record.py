@@ -66,7 +66,7 @@ class GmapsPlace:
         d = asdict(self)
         d.pop("provenance")
         d.pop("dropped")
-        d.pop("phone")  # the phone lives only in its own field value
+        d.pop("phone")  # load_rows adds the normalised business phone to raw_facts itself
         return d
 
 

@@ -146,14 +146,12 @@ Provenance on every record: source `google_maps_web`, external ID (the Google pl
 licence class `public_page`, credit "Google Maps", fetch time, extract version. Field values carry
 source, licence class and fetch time; the `place_sources` row carries all of it.
 
-Where values could surface (plan/18: Google content may not go on a non-Google map):
+Where values go (plan/18: Google content may not go on a non-Google map):
 
-* `place_field_values` → `places` columns, through `private.recompute_place_fields`. Ranking is by
-  licence class first: venue, ours, open (Overture, OSM), partner, **public_page**, vendor. A value from
-  here never replaces one from a venue, our checks, Overture or OSM, but it would fill an empty field
-  or beat a vendor value, and `places` is public, including on our own map. **Before any live run this
-  needs a decision**; the simplest fix is to stop writing field values and keep facts in
-  `place_sources` only.
+* **No `place_field_values` row is written, and `private.recompute_place_fields` is never called.**
+  Every fact read (name, address, category, hours, price, phone, website, status) stays in
+  `place_sources.raw_facts` only, with its provenance. Nothing from here can become a shown value in
+  `public.places`. The database rules for hand-written field values (ranking, purge, takedown) stay.
 * `place_ratings_external` and `place_external_ids`: the migration adds restrictive read rules, so
   visitors and app users never read this source's rows.
 * `place_sources.raw_facts`: staff and service only.

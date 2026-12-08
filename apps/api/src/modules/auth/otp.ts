@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
-import { seedSignInActive } from "../../config";
+import { isStoreReviewPhone, seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
@@ -12,7 +12,9 @@ import { startSession } from "./sessions";
 function normalise(deps: Deps, phone: string): string {
   const e164 = toE164(phone);
   // The fixture range is for tests and local runs only; in production it is never a real person.
-  if (deps.config.env === "production" && isFakePhone(e164)) throw bad("That phone number doesn't look right.");
+  // The one exception is the configured store-review number, which lives in that range on purpose.
+  if (deps.config.env === "production" && isFakePhone(e164) && !isStoreReviewPhone(deps.config, e164))
+    throw bad("That phone number doesn't look right.");
   return e164;
 }
 
@@ -34,6 +36,12 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
   if (seedSignInActive(deps.config)) {
     await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
     return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0 };
+  }
+  // Store review sign-in: the fixed reviewer number gets no SMS and no code row; its code is checked
+  // against the server's setting at verify time. Still counted per IP and per number.
+  if (isStoreReviewPhone(deps.config, e164)) {
+    await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: OTP.resendSeconds };
   }
   // Only countries we serve (SMS to premium international ranges is the classic way to run up a bill).
   if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
@@ -109,9 +117,15 @@ export async function verifyOtp(
 
   // Staging seeded sign-in: any 6 digits are accepted and no code is looked up.
   const seeded = seedSignInActive(deps.config);
+  // Store review sign-in: the fixed number and its fixed code (the per-number verify limit above caps guessing).
+  const reviewer = !seeded && isStoreReviewPhone(deps.config, e164);
 
   // Step 1: check the code. A wrong try is counted and committed even though the call fails.
-  const check: CheckOutcome = seeded ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
+  const check: CheckOutcome = seeded ? { ok: true } : reviewer
+    ? safeEqual(a.code, deps.config.storeReview!.code)
+      ? { ok: true }
+      : { ok: false, error: new ApiError(400, "code_wrong", "That code isn't right.") }
+    : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
     const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number; expired: boolean }[]>`
       select id, code_hash, attempts, max_attempts, expires_at <= now() as expired
         from public.auth_codes
@@ -156,6 +170,11 @@ export async function verifyOtp(
     if (seeded && isNew) {
       await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
       deps.log.info("staging test account seeded", { userId });
+    }
+    // Mark the store reviewers' account, so it can be found and removed after review.
+    if (reviewer && isNew) {
+      await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
+      deps.log.info("store review account made", { userId });
     }
     return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew });
   });

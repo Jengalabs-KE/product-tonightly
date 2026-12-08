@@ -45,6 +45,14 @@ export interface Config {
    * It does nothing outside staging, and the API refuses to start with it set in production.
    */
   stagingSeedSignIn: boolean;
+  /**
+   * STORE_REVIEW_PHONE and STORE_REVIEW_CODE (app store review): one fixed number in the reserved
+   * +254 000 range signs in with one fixed 6-digit code and no SMS, so Apple and Google reviewers can
+   * sign in from anywhere. Off unless both are set. Works in every environment, production included,
+   * because store review runs against the live app. Never in git or seed data: the values live only in
+   * the server's settings and in the store consoles' reviewer notes.
+   */
+  storeReview: { phone: string; code: string } | null;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -64,6 +72,22 @@ function int(v: string | undefined, fallback: number): number {
 export const SEED_SIGNIN_IN_PRODUCTION =
   "refusing to start: STAGING_SEED_SIGNIN is set but TONIGHTLY_ENV is production. " +
   "That switch lets any phone number sign in with no code and is for staging only. Remove it from the production settings.";
+
+export const STORE_REVIEW_BAD =
+  "refusing to start: STORE_REVIEW_PHONE and STORE_REVIEW_CODE must be set together, the phone must be in the " +
+  "reserved +254 000 range (+254000 and six digits), and the code must be 6 digits that are not all the same or a run like 123456.";
+
+/** Reads the reviewer sign-in pair; null when both are empty, an error when only one is set or either is unsafe. */
+export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: string } | null {
+  const phone = (e.STORE_REVIEW_PHONE ?? "").trim();
+  const code = (e.STORE_REVIEW_CODE ?? "").trim();
+  if (!phone && !code) return null;
+  if (!/^\+254000\d{6}$/.test(phone) || !/^\d{6}$/.test(code) || /^(\d)\1{5}$/.test(code) ||
+      "0123456789".includes(code) || "9876543210".includes(code)) {
+    throw new Error(STORE_REVIEW_BAD);
+  }
+  return { phone, code };
+}
 
 export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   const env = (e.TONIGHTLY_ENV ?? "local") as Env;
@@ -100,9 +124,15 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     workerId: e.WORKER_ID ?? `worker-${process.pid}`,
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
+    storeReview: storeReviewFrom(e),
   };
   checkConfig(cfg);
   return cfg;
+}
+
+/** True when `e164` is the configured store-review number. */
+export function isStoreReviewPhone(cfg: Config, e164: string): boolean {
+  return cfg.storeReview !== null && cfg.storeReview.phone === e164;
 }
 
 /** True when the staging seeded sign-in is in force: the switch is on and this is staging. */

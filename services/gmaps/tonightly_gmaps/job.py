@@ -185,7 +185,8 @@ def _places(targets, reader, store, src_id: str, blocks, s: Settings, dry_run, s
         what = ", ".join(f"{n} {t}" for t, n in sorted(tables.items()))
         if dry_run:
             c["would_write"] += 1
-            res.lines.append(f"would write {gid} -> {place_id or '<our place>'}: {what}")
+            res.lines.append(f"would write {gid} -> {place_id or '<our place>'}: {what} "
+                             "(facts stay in place_sources only; no shown value is changed)")
             continue
         try:
             store.write(place_id, rows)

@@ -54,14 +54,9 @@ def test_load_rows_carry_provenance():
     rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
     rows = load_rows(rec, "place-1", "src-gmaps")
     tables = {r.table for r in rows}
-    assert tables == {"place_field_values", "place_ratings_external", "place_sources", "place_external_ids"}
+    assert tables == {"place_ratings_external", "place_sources", "place_external_ids"}
     for r in rows:
         assert r.values["place_id"] == "place-1"
-        if r.table == "place_field_values":
-            assert r.values["source_id"] == "src-gmaps"
-            assert r.values["source"] == "google_maps_web"
-            assert r.values["licence_class"] == "public_page"
-            assert r.values["fetched_at"] == "2026-12-09T01:30:00+00:00"
         if r.table == "place_ratings_external":
             assert r.values["source_id"] == "src-gmaps"
             assert (r.values["rating"], r.values["rating_count"], r.values["as_of"]) == (4.4, 1210, "2026-12-09")
@@ -72,11 +67,45 @@ def test_load_rows_carry_provenance():
     facts = ps["raw_facts"]
     assert facts["url"].startswith("https://www.google.com/maps/place/")
     assert facts["licence_class"] == "public_page" and facts["credit"] == "Google Maps"
-    assert "phone" not in facts
+    assert facts["phone"] == "+254712345678"
     ext = next(r for r in rows if r.table == "place_external_ids").values
     assert ext == {"place_id": "place-1", "system": "google_maps_web", "external_id": "ChIJTestPlaceAAA1"}
-    fields = {r.values["field"] for r in rows if r.table == "place_field_values"}
-    assert fields == {"name", "address", "category", "subcategory", "hours", "price_band", "phone", "website", "status"}
+
+
+def test_no_place_field_values_row_is_ever_loaded():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rec.status = "open"
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    assert not any(r.table == "place_field_values" for r in rows)
+
+
+def test_every_fact_read_is_kept_in_raw_facts_with_provenance():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rec.status = "open"
+    ps = next(r for r in load_rows(rec, "place-1", "src-gmaps") if r.table == "place_sources").values
+    facts = ps["raw_facts"]
+    for key in ("name", "address", "category", "hours", "price_band", "phone", "website", "status"):
+        assert facts[key] is not None, key
+    assert facts["status"] == "open"
+    assert ps["source"] == "google_maps_web" and ps["attribution"] == "Google Maps"
+    assert facts["url"] and facts["licence_class"] == "public_page" and facts["extract_version"] == "gmaps-shape-1"
+
+
+def test_business_phone_in_raw_facts_does_not_refuse_the_record():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    assert scan_rows(rows) == []
+
+
+def test_planted_email_in_raw_facts_is_still_caught():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    ps = next(r for r in rows if r.table == "place_sources")
+    ps.values["raw_facts"]["address"] = "write to jane.test@example.com"
+    assert scan_rows(rows)
+    ps.values["raw_facts"]["address"] = "12 Test Road"
+    ps.values["raw_facts"]["hours_note"] = "call 0722 000 111"
+    assert scan_rows(rows)
 
 
 def test_planted_reviews_names_photos_and_emails_are_never_kept():
@@ -126,5 +155,42 @@ def test_records_without_id_name_or_location_are_refused(raw):
 def test_scan_catches_personal_data_if_it_reached_a_row():
     rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
     rows = load_rows(rec, "place-1", "src-gmaps")
-    rows[0].values["value"] = "write to jane.test@example.com"
+    ps = next(r for r in rows if r.table == "place_sources")
+    ps.values["raw_facts"]["name"] = "write to jane.test@example.com"
     assert scan_rows(rows)
+
+
+def test_pgstore_write_runs_no_field_value_insert_and_no_recompute():
+    import psycopg
+
+    from tonightly_gmaps.load import PgStore
+
+    sql: list[str] = []
+
+    class Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, q, params=None):
+            sql.append(q)
+
+    class Conn:
+        def transaction(self):
+            return Cur()
+
+        def cursor(self):
+            return Cur()
+
+    store = PgStore.__new__(PgStore)
+    store._psycopg = psycopg
+    store.conn = Conn()
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rec.status = "open"
+    store.write("00000000-0000-4000-8000-000000000001", load_rows(rec, "00000000-0000-4000-8000-000000000001", "src-gmaps"))
+    text = "\n".join(sql).lower()
+    assert "place_field_values" not in text
+    assert "recompute_place_fields" not in text
+    assert "place_sources" in text and "place_ratings_external" in text

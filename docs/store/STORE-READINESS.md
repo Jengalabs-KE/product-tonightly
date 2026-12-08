@@ -4,14 +4,14 @@ Checked 8 Dec 2026 against the store rules in agency-plan `research/notes/agency
 
 **Status words.** *Done*: in the code or docs now. *Row*: a Plan 19 row (`plan/19-sprint-plan-2026-12-08.md`) is building it; this branch did not touch that code. *Nilay*: only Nilay can do it (accounts, keys, legal facts, money).
 
-**In short.** The app-side store work that no sprint row owned is done: reviewer sign-in, AI consent, block and unblock, the public deletion, child-safety, terms and support pages, the company details in the legal texts, and the listing and privacy-form drafts. Four rows must land before the first submission: **T10** (in-app deletion), **P4.2** (sign-in screen without dead Apple and Google buttons, terms accepted at sign-up), **P4.6** (a text filter before posting) and **N13** (no demo reviews in the store build). The rest is Nilay's.
+**In short.** The app-side store work that no sprint row owned is done: reviewer sign-in, AI consent, the public deletion, child-safety, terms and support pages, the company details in the legal texts, and the listing and privacy-form drafts. Blocking comes with **plsblock**, which must land on `main` before this branch. Four rows must land before the first submission: **T10** (in-app deletion), **P4.2** (sign-in screen without dead Apple and Google buttons, terms accepted at sign-up), **P4.6** (a text filter before posting) and **N13** (no demo reviews in the store build). The rest is Nilay's.
 
 ## Rule by rule
 
 | # | Rule (store) | Status | Where it lives | Note |
 | --- | --- | --- | --- | --- |
 | 1 | Report content and people (Apple 1.2; Google user content) | Done | `apps/api/src/modules/takes/contract.ts` (`POST /reports`), `apps/mobile/src/features/takes/Report.tsx` | Takes, comments, replies and profiles. Plans are private groups and are reported by email (child-safety page). |
-| 2 | Block a person (Apple 1.2; Google) | Done (this branch) | `apps/api/src/modules/follows/routes.ts`, `packages/contracts/src/routes.ts` (`blockUser`, `unblockUser`, `listBlocks`), `apps/mobile/src/features/me/People.tsx`, `settings/Privacy.tsx` | The screens were built but the API had no route, so they said "opens soon". The database already hides blocked pairs everywhere (`private.is_blocked_between`). A block also ends following both ways. Blocking an unknown ID answers the same, so it can't probe for accounts. |
+| 2 | Block a person (Apple 1.2; Google) | **Row: comes with plsblock, not this branch** | `apps/api/src/modules/blocks/routes.ts`, `apps/api/src/modules/takes/contract.ts` (both from plsblock) | This branch carries no block code. plsblock adds the block routes, hides the blocked person's comments and plan chat, removes them from shared plans and Crews, and answers 404 for an unknown ID (safe: account IDs are random UUIDs, and `GET /users/:id` answers alike for hidden and missing people). **This branch must not land, and the app must not be submitted to a store, before plsblock is on `main`.** plsblock's database tests are still owed. |
 | 3 | Filter objectionable text before it is posted (Apple 1.2) | **Row P4.6 (F22, Takes)**: orchestrator to add it to that row | `apps/api/src/modules/takes/shared.ts` (`autoHide`) | Today only phone numbers and contact details are caught (hidden until a moderator checks). Needed: the same hold for a list of abusive and sexual terms in Takes and comments. Not built here because P4.6 rebuilds the Takes code. |
 | 4 | Terms accepted before posting; banned content defined (Google) | Banned content: Done. Acceptance: **Row P4.2 (F4 sign-up)** | `docs/legal/04-community-rules.md`, site `/terms`; sign-up in `apps/mobile/src/features/onboarding/` | The phone screen says "18 and over" and links the privacy notice, but no terms are accepted and stored (`TOU-x`). Add it to the new sign-up. |
 | 5 | Published contact for users (Apple 1.2) | Done (this branch) | site `/support`, footer; `support@nucleus.business` | |
@@ -68,7 +68,7 @@ Checked 8 Dec 2026 against the store rules in agency-plan `research/notes/agency
 
 ## How this was checked
 
-- API: `apps/api/test/auth/store-review-signin.test.ts`, `staging-seed-signin.test.ts`, `test/contract/people.test.ts` (blocks), `coverage.test.ts`, `route-table.test.ts` on the shared test database.
+- API: `apps/api/test/auth/store-review-signin.test.ts`, `staging-seed-signin.test.ts`, `coverage.test.ts`, `route-table.test.ts` on the shared test database.
 - Mobile: the whole suite (1,207 pass; one plan-sheet test fails on `main` too), lint and typecheck.
 - Site: tests, build and a page check of `/delete-account`, `/child-safety`, `/terms`, `/support` and both privacy pages.
 - The C-AI migration was applied and tried inside a rolled-back transaction on the test database.

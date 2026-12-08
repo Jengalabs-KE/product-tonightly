@@ -1,0 +1,130 @@
+"""Record shape, provenance on every row, and nothing personal kept."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+import pytest
+from conftest import PAGES
+
+from tonightly_gmaps.load import load_rows, scan_rows
+from tonightly_gmaps.record import Refused, shape
+
+WHEN = datetime(2026, 12, 9, 1, 30, tzinfo=UTC)
+PROVENANCE_FIELDS = {"source", "external_id", "url", "licence_class", "credit", "fetched_at", "extract_version"}
+PLANTED = ["Jane Testperson", "John Example", "jane.test@example.com", "owner@test-rooftop.example",
+           "photo-of-people", "contrib", "DJ night", "Parking?", "0722 000 111", "Great views"]
+
+
+def _page(name: str) -> dict:
+    return json.loads((PAGES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_shape_keeps_the_venue_facts():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    assert rec.google_place_id == "ChIJTestPlaceAAA1"
+    assert rec.name == "Test Rooftop Lounge"
+    assert rec.address == "Test Towers, 12 Example Road, Nairobi"
+    assert (rec.lat, rec.lng) == (-1.2921, 36.8219)
+    assert rec.category == "drinks" and rec.subcategory == "cocktail bar"
+    assert rec.hours == {"0": ["17:00-23:00"], "4": ["17:00-02:00"]}
+    assert rec.price_band == 2
+    assert (rec.rating, rec.rating_count) == (4.4, 1210)
+    assert rec.status == "open"
+    assert rec.phone == "+254712345678"
+    assert rec.website == "https://test-rooftop.example"
+
+
+def test_every_provenance_field_and_the_source_tag():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    p = rec.provenance.__dict__
+    assert set(p) == PROVENANCE_FIELDS
+    assert all(p.values())
+    assert p["source"] == "google_maps_web"
+    assert p["external_id"] == "ChIJTestPlaceAAA1"
+    assert p["url"] == "https://www.google.com/maps/place/?q=place_id:ChIJTestPlaceAAA1"
+    assert p["licence_class"] == "public_page"
+    assert p["credit"] == "Google Maps"
+    assert p["fetched_at"] == "2026-12-09T01:30:00+00:00"
+    assert p["extract_version"] == "gmaps-shape-1"
+
+
+def test_load_rows_carry_provenance():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    tables = {r.table for r in rows}
+    assert tables == {"place_field_values", "place_ratings_external", "place_sources", "place_external_ids"}
+    for r in rows:
+        assert r.values["place_id"] == "place-1"
+        if r.table == "place_field_values":
+            assert r.values["source_id"] == "src-gmaps"
+            assert r.values["source"] == "google_maps_web"
+            assert r.values["licence_class"] == "public_page"
+            assert r.values["fetched_at"] == "2026-12-09T01:30:00+00:00"
+        if r.table == "place_ratings_external":
+            assert r.values["source_id"] == "src-gmaps"
+            assert (r.values["rating"], r.values["rating_count"], r.values["as_of"]) == (4.4, 1210, "2026-12-09")
+    ps = next(r for r in rows if r.table == "place_sources").values
+    assert ps["source"] == "google_maps_web" and ps["source_id"] == "ChIJTestPlaceAAA1"
+    assert ps["attribution"] == "Google Maps" and ps["release"] == "gmaps-shape-1"
+    assert ps["fetched_at"] == "2026-12-09T01:30:00+00:00"
+    facts = ps["raw_facts"]
+    assert facts["url"].startswith("https://www.google.com/maps/place/")
+    assert facts["licence_class"] == "public_page" and facts["credit"] == "Google Maps"
+    assert "phone" not in facts
+    ext = next(r for r in rows if r.table == "place_external_ids").values
+    assert ext == {"place_id": "place-1", "system": "google_maps_web", "external_id": "ChIJTestPlaceAAA1"}
+    fields = {r.values["field"] for r in rows if r.table == "place_field_values"}
+    assert fields == {"name", "address", "category", "subcategory", "hours", "price_band", "phone", "website", "status"}
+
+
+def test_planted_reviews_names_photos_and_emails_are_never_kept():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    blob = json.dumps([r.values for r in rows], default=str) + json.dumps(rec.facts(), default=str)
+    for planted in PLANTED:
+        assert planted not in blob, planted
+    for key in ("reviews", "reviewer_names", "photos", "posts", "questions_and_answers", "owner_email", "author"):
+        assert f'"{key}"' not in blob
+    assert scan_rows(rows) == []
+
+
+def test_email_in_address_drops_the_address_and_google_link_is_not_a_website():
+    rec = shape(_page("ChIJTestPlaceBBB2"), WHEN)
+    assert rec.address is None and "address" in rec.dropped
+    assert rec.website is None
+    assert rec.price_band == 2
+
+
+def test_closed_status_is_never_written_as_a_field_value():
+    rec = shape(_page("ChIJTestPlaceBBB2"), WHEN)
+    assert rec.status == "closed_temporarily"
+    rows = load_rows(rec, "place-2", "src-gmaps")
+    assert not any(r.values.get("field") == "status" for r in rows)
+    facts = next(r for r in rows if r.table == "place_sources").values["raw_facts"]
+    assert facts["status"] == "closed_temporarily"
+
+
+def test_phone_in_the_name_refuses_the_record():
+    with pytest.raises(Refused, match="phone number or email"):
+        shape(_page("ChIJTestPlaceCCC3"), WHEN)
+
+
+@pytest.mark.parametrize("raw", [
+    {},
+    {"place_id": "x", "name": "Test", "lat": 1, "lng": 1},
+    {"place_id": "ChIJTestPlaceZZZ9", "lat": 1, "lng": 1},
+    {"place_id": "ChIJTestPlaceZZZ9", "name": "Test", "lat": 0, "lng": 0},
+    {"place_id": "ChIJTestPlaceZZZ9", "name": "Test", "lat": 95, "lng": 1},
+])
+def test_records_without_id_name_or_location_are_refused(raw):
+    with pytest.raises(Refused):
+        shape(raw, WHEN)
+
+
+def test_scan_catches_personal_data_if_it_reached_a_row():
+    rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
+    rows = load_rows(rec, "place-1", "src-gmaps")
+    rows[0].values["value"] = "write to jane.test@example.com"
+    assert scan_rows(rows)

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { configWarnings } from "./config";
 import type { Deps } from "./deps";
 import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
@@ -87,6 +88,7 @@ export interface AppOptions {
 }
 
 export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
+  if (deps.config) for (const w of configWarnings(deps.config)) deps.log.warn(w, {});
   const app = new Hono();
   app.use("*", async (c, next) => {
     await next();

@@ -5,7 +5,8 @@
 // unused and can be deleted by its owner.
 import { useEffect, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-web";
+import { useRouter } from "next/navigation";
+import { Button, Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-web";
 import { Card } from "@/src/consumer/plan/PlanSections";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { DataRights } from "./DataRights";
@@ -16,6 +17,7 @@ type Audience = "everyone" | "friends" | "only_me";
 
 const WORDING = "web-2026-11-30";
 const CONSENTS: Array<{ type: ConsentType; label: string; description: string }> = [
+  { type: "contacts", label: "Contacts", description: "Find friends already on Tonightly. Switching this off deletes your matches." },
   { type: "location", label: "Location", description: "Show what's near you and travel times. Only while you use Tonightly." },
   { type: "notifications", label: "Notifications", description: "Votes closing, “It's on”, reminders on the day." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", description: "Plan reminders on WhatsApp on the day of a plan." },
@@ -23,6 +25,41 @@ const CONSENTS: Array<{ type: ConsentType; label: string; description: string }>
   { type: "sensitive_profile", label: "Allergies, diet and faith rules", description: "Keep them so plans never suggest the wrong place. Switching this off deletes them at once." },
   { type: "marketing", label: "News from Tonightly", description: "Now and then: new features and city guides." },
 ];
+
+/** Signs every device out, this browser too (POST /auth/sign-out/everywhere). */
+export function SignOutEverywhere() {
+  const { api, signOut } = useSession();
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.call("signOutEverywhere");
+      await signOut();
+      router.push("/");
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="c-stack" style={{ gap: "0.625rem", alignItems: "flex-start" }}>
+      <Text variant="caption" color="muted" as="p">Lost a phone, or signed in somewhere you shouldn't stay? This signs out every phone and browser on your account, this one too.</Text>
+      {sure ? (
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <Button variant="danger" size="sm" loading={busy} onClick={() => void go()}>Yes, sign out everywhere</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setSure(false)}>Cancel</Button>
+        </div>
+      ) : (
+        <Button variant="secondary" size="sm" onClick={() => setSure(true)}>Sign out everywhere…</Button>
+      )}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </div>
+  );
+}
 
 export function PrivacyScreen() {
   const { state, api } = useSession();
@@ -95,6 +132,11 @@ export function PrivacyScreen() {
           {CONSENTS.map((c) => <Toggle key={c.type} checked={!!granted[c.type]} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />)}
         </div>
       </Card>
+      {state.status === "signed-in" && !state.me.deleteAt ? (
+        <Card id="devices" title="Signed-in devices">
+          <SignOutEverywhere />
+        </Card>
+      ) : null}
       <Card id="rights" title="Your rights" note="Under the Kenya Data Protection Act 2019.">
         <ul className="c-stack" style={{ margin: 0, paddingLeft: "1.25rem", gap: "0.375rem" }}>
           <li><Text variant="body" as="span">See the data we hold about you, and get a copy.</Text></li>

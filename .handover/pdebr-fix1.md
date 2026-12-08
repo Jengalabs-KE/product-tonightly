@@ -22,7 +22,7 @@ Tests run and result (Mac, uv, every command under the heavy lock):
 
 Database tests owed (server gate): the Postgres variants of tests/test_eventbrite_rechecks.py and
 tests/test_eventbrite.py: `cd services/discovery && DISCOVERY_TEST_DATABASE_URL=<db> uv run pytest tests/test_eventbrite.py tests/test_eventbrite_rechecks.py`
-(use the variable the conftest names). The "source paused" skip is read from `public.sources` on Postgres only. It goes
+(DISCOVERY_TEST_DATABASE_URL is the variable tests/conftest.py reads). The "source paused" skip is read from `public.sources` on Postgres only. It goes
 through the same skip branch as "no token" and "disabled", which are tested on SQLite, so the fall-back is the same.
 
 Self-check against "Done when":

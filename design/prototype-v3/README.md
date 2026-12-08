@@ -77,8 +77,25 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 | 3.3 | `simply-decide` | Simply decide: strong options | F13, T23, T38 |
 | 3.3 | `simply-sent` | Simply decide: one said no | F13, T34, T35 |
 | 3.3 | `second-best` | Second best | F13 |
-| 3.3 | `why-won` | Why these (entry to 3.4) | F21 entry only |
+| 3.3 | `second-best-asked` | Second best: the group answers | F13, T34 |
+| 3.3 | `second-best-no` | Second best rejected too | F13 |
+| 3.3 | `why-won` | Why these (entry to 3.4), counts and no names | F21 entry only |
 | 3.3 | `plan-join` | Plan: Join and pitch | F20, F13, T34, T37 |
+| 3.3 | `plan-join-2` | Plan: a spot pitched | F13, F20 |
+| 3.3 | `plan-nobody` | Nobody has joined yet | F20 |
+| 3.3 | `plan-calloff-ask` | Call off the plan? | F17 |
+| 3.3 | `plan-called-off` | Plan called off, undo | F17 |
+| 3.3 | `vote-none` | Time up with no votes | F20 |
+| 3.3 | `decided-pick` | It’s on: Simply decide pick | F13 |
+| 3.3 | `decided-second` | It’s on: the second best | F13 |
+| 3.3 | `decided-solo` | It’s on: a plan for one | F12, F13 |
+| 3.3 | `decided-tie` | It’s on: after a tie | F20 |
+| 3.1 | `today-back` | Today after sign-in | F4 |
+| 3.1 | `location-consent` | Location consent: Near me | T25, Kenya DPA |
+| 3.1 | `location-consent-now` | Location consent: Right now | T24, Kenya DPA |
+| 3.6 | `signin-code` | Sign in: code | F4 |
+| 3.6 | `signin-code-error` | Sign in code: wrong | F4 |
+| 3.6 | `health-consent` | Health facts consent | T38, Kenya DPA |
 | 3.3 | `join` | Invite: join and answer | F20, T35, T38 |
 | 3.3 | `join-cant` | Can’t go: Not tonight | F12, T35 |
 | 3.3 | `pitch-search` | Pitch a spot | F12, F13, T23 |
@@ -86,7 +103,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 | 3.3 | `match` | A match forms | F18 |
 | 3.3 | `vote-list` | Vote: list | F18, F20 |
 | 3.3 | `vote-ended` | Time up with a tie | F20, F21 entry |
-| 3.3 | `decided` | It’s on | F13, F20, F9 entry |
+| 3.3 | `decided` | It’s on: full vote | F13, F20, F9 entry |
 | 3.3 | `still-coming` | On the night: still coming? | T35 |
 | 3.3 | `resize` | Resize the booking? | T35 |
 | 3.3 | `waitlist` | Most people and the line | T36 |
@@ -126,7 +143,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 | F7 immersive Today | `today` to `today-4`, `today-new`, `today-reliable`, `today-late`, `today-weekend`, `social-sources` |
 | F10 Explore | `explore`, `explore-filtered`, `explore-map`, `explore-map-pin`, `search`, `place`, `event`, `add-to-plan`, `book-tilly` |
 | F12 make a plan | `new-plan` (slots by kind of night, day chips), `time-picker`, `add-people`, `join-cant` (Not tonight), `pitch-search`, `add-to-plan`; no dropdowns, all rows use a chevron |
-| F13 pitch limit, Simply decide | `new-plan-vote` (1 to 3 each), `plan-12` (1 each), `simply-decide`, `simply-sent`, `second-best` |
+| F13 pitch limit, Simply decide | `new-plan-vote` (3 up to 4 people, 2 for 5 to 8, 1 for 9 or more), `plan-join`, `plan-join-2`, `plan-12` (1 each), `simply-decide`, `simply-sent`, `second-best`, `second-best-asked`, `second-best-no`, `decided-pick`, `decided-second` |
 | F16 groups | `groups`, `add-people`, `contacts-consent`, `plans` |
 | F18 list or swipe | `vote-list`, `vote-swipe`, `match` |
 | F20 Join and pitch | `new-plan-vote`, `plan-join`, `join`, `vote-list`, `vote-ended`, `guest-join` to `guest-done` |
@@ -134,18 +151,29 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 
 ## The journeys, with their taps
 
-`check.py` proves each one: every step has a tap to the next.
+`check.py` checks each one: every step has a tap to the next, and a fixed list of required journeys must end on the right screen with the right words (for example the winner's name on each "It's on", "Welcome back" after sign-in, Moto Choma Garden after a Take). It reads the rendered screen text, so a journey that taps through to the wrong place fails.
 
 1. **First open, no account:** `welcome` → "Look around first, no account" → `today-guest` → a card → `place-guest` → "Add to plan" → `account-ask` → "Keep the plan on this phone" → `no-account-me` → "Want to go" → `today-guest`.
 2. **Sign-up:** `welcome` → "Create account" → `signup-phone` → "Send code" → `signup-code` (sixth digit) → `signup-name` → "Next" → `taste` → "Next" → `taste-needs` → "Done" → `move-done` (lists what moved) → "Go to Today" → `today`. 8 taps plus typing.
 3. **Explore to Add to plan:** `explore` → map card → `explore-map` → a pin → `explore-map-pin` → the card → `place` → "Add to plan" → `add-to-plan` → "Friday choma night" → `plan-join`. 5 taps.
-4. **Simply decide, a no, the second best:** `plans` → "+" → `new-plan` → "Who" → `add-people` → "Done" → "Show me strong options" → `simply-decide` → "Send Moto Choma Garden" → `simply-sent` (Baraka says no) → "See the second best" → `second-best` → "Offer Mlima Rooftop" → `decided`. 7 taps for the organiser.
-5. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join` → "Preview the vote" → `vote-list`.
-6. **Full vote, a friend:** `activity` → the invite → `join` (Going; three quick taps) → "Join and pitch a spot" → `pitch-search` → "Pitch" → `plan-join` → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` → "Square up later" → `still-coming`.
-7. **Guest join:** `guest-join` (no app, no account) → "Join and pitch" → `guest-pitch` → "Pitch Stage Nine Bar" → `guest-vote` → "Send my votes" → `guest-done`. 3 taps.
-8. **Leave a Take:** `activity` → "How was Moto Choma Garden?" → `take-new` → "Tag a dish" → `take-dish` → "Done" → "Post Take" → `take-posted` → "All 23" → `takes`. 5 taps.
+4. **Sign-in:** `welcome` → "Sign in" → `signin` → "Send code" → `signin-code` (sixth digit) → `today-back` ("Welcome back": 2 saves and 1 plan from this phone were added). It never goes through sign-up. A wrong code goes to `signin-code-error` and back to `signin-code`.
+5. **Simply decide, keep the first pick:** `plans` → "+" → `new-plan` → "Who" → `add-people` → "Done" → "Show me strong options" → `simply-decide` → "Send Moto Choma Garden" → `simply-sent` (one says no) → "Keep Moto Choma Garden" → `decided-pick` ("The organiser picked… 4 said yes, 1 said no, 1 hasn't answered").
+6. **Simply decide, a no, the second best:** `simply-sent` → "See the second best" → `second-best` → "Offer Mlima Rooftop" → `second-best-asked` (the group answers: "The 4 who said yes are asked again") → "Lock in Mlima Rooftop" → `decided-second`. If someone says no again: "If someone says no again" → `second-best-no` (Plansy stops; the organiser picks or calls it off).
+7. **Group of 1:** `plans` → "What a new person sees" → `plans-empty` → "Pick a place for yourself" → `plan-solo` → "Go to Sauti Lounge" → `decided-solo` ("Just you, so there was no vote").
+8. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` (1 of 2 pitches left) → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` (Stage Nine Bar listed, 0 of 2 left) → "Preview the vote" → `vote-list`.
+9. **Full vote, a friend:** `activity` → the invite → `join` (Going; three quick taps) → "Join and pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` ("All 6 voted. Moto Choma Garden won with 5 yes.") → "Square up later" → `still-coming`.
+10. **Time up with a tie:** `plan-join` → "Preview the vote" → `vote-list` → "a tie at 7pm" → `vote-ended` → "Pick Moto Choma Garden" → `decided-tie`.
+11. **Time up with no votes:** `vote-list` → "no votes at all" → `vote-none` (add an hour, pick, or call off).
+12. **Nobody has joined yet:** `plan-join` → "If nobody joins" → `plan-nobody`.
+13. **Call off and undo (F17):** `plan-join` → "…" → `plan-calloff-ask` (the message shows first) → "Call off the plan" → `plan-called-off` → "Undo" → `plan-join`.
+14. **Guest join:** `guest-join` (no app, no account) → "Join and pitch" → `guest-pitch` (2 left) → "Pitch Kona Late" → `guest-vote` (Kona Late listed, "Pitched by you") → "Send my votes" → `guest-done`. 3 taps.
+15. **Leave a Take:** `activity` → "How was Moto Choma Garden?" → `take-new` → "Tag a dish" → `take-dish` → "Done" → "Post Take" → `take-posted` (Moto Choma Garden's page, your Take first, Mbuzi choma 22 Takes) → "All 25" → `takes`. 5 taps.
+16. **Location asked first:** `today` → area → `area-switch` → "Near me" → `location-consent` (Allow, or Not now back to `area-switch`); "Right now" → `location-consent-now` → "Allow" → `today-late` (distances show only here).
+17. **Health facts have their own yes:** `taste-needs` → "How we keep it" → `health-consent` → back to `taste-needs`.
 
-Groups of 1, 3 and 12: `plan-solo` (just the organiser; Simply decide works alone), the Simply decide and Join and pitch journeys with 6 (3 places in play), and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line).
+**Pitch limit, one rule on every screen:** 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. The group of 6 gets 2: `new-plan-vote`, `plan-join` (1 of 2 left), `pitch-search`, `plan-join-2` (0 of 2), `add-to-plan`, `guest-pitch`, `guest-vote`. `plan-12` gets 1.
+
+Groups of 1, 3 and 12: `plan-solo` (just the organiser), the 6-person journeys, and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line). **A group of 3 is not drawn** (safe default: 3 pitches each, same screens as the group of 6 with the limit set to 3).
 
 ## The art set
 
@@ -214,6 +242,12 @@ Patterns were taken from products I know; no pages were fetched in this session.
 - **P0's own review (0.5) is not in the repo** or the inputs file, so Takes were designed from F22, T26 and T31, and no review finding is drawn.
 - **The P3 inputs file** (`plan/20-p3-design-inputs.md`) is on `oracle/pdin3`, not yet on `main`; it was read from there.
 - **Not designed (next sprint, by the brief):** collections progress, follows (only the alert of T28 is drawn), menu tab, group chat, occasion columns. T39 vote hiding, T40 bill split and T33 WhatsApp card are not drawn ("Square up later" is a row only).
+- **Fix round 1 (review pv3-r1, findings 1 to 7) is done; findings 8 to 27 are not fixed**, except where a changed line sat on them: 9 (vote counts now add up: 5 of 6 voted, 5 votes in each place; the match card shows Moto Choma Garden) and 13 (the live-slot line names its source). Still open: 8 (no group of 3), 10 (guest mode leaks through the tab bar), 11, 12, 14 to 27.
+- **Plan states drawn after the review (finding 7):** time up with no votes (`vote-none`), second best rejected too (`second-best-no`), nobody has joined yet (`plan-nobody`), call off and undo (`plan-calloff-ask`, `plan-called-off`). Still not drawn: half voted as its own screen (`vote-list` is that state), organiser alone (`plan-solo`). Safe default for anything else: the plan stays open and asks the organiser; nothing is decided or sent without a tap.
+- **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason.
+- **Distances show only after location is allowed** (`today-late`). Everywhere else cards show the area. The pitch search (`pitch-search`) draws the group of 6 only; `plan-12`’s “Pitch your one spot” also opens it.
+- **The friend’s journey still uses Amani as the user**, so `plan-join` shows Amani’s own pitch as the friend’s first (finding 11, not fixed).
+- **Square up later** still opens `still-coming` (finding 17, a scope question for Nilay: where is bill split designed?).
 - **Phone only.** No web or Android screens; the guest screens show the phone's browser.
 - **Taps are shallow.** Chips, segments and switches show one state; some taps open the nearest screen, not a new state. Text fields do not type.
 - **Some back buttons go to a fixed screen**, not to wherever you came from (for example the guest place page goes back to Explore).

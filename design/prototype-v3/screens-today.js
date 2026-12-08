@@ -1,6 +1,6 @@
 /* Row 3.1: Today. Immersive rows that follow the time and the day (F7, T22 to T25, T27 to T30). */
 const timeChips = on => chips(['Right now', 'Tonight', 'Tomorrow', 'This weekend', 'Late night'].map((l, i) =>
-  chip(l, { on: i === on, icon: i === 0 ? 'bolt' : '', go: ['today-late', 'today', 'today', 'today-weekend', 'today-late'][i] })));
+  chip(l, { on: i === on, icon: i === 0 ? 'bolt' : '', go: [on === 0 ? 'today-late' : 'location-consent-now', 'today', 'today', 'today-weekend', 'today-late'][i] })));
 const todayTop = (o = {}) => `
   <div class="lt" style="padding-bottom:0"><div><h1>Today</h1><x-a class="row fn t-2" data-go="area-switch" style="gap:4px;margin-top:2px">${o.when || 'Thursday evening'} · <b class="pt" style="font-weight:600">${o.area || 'Westlands'}</b>${ic('chevD', 'sm')}</x-a></div><div class="row">${gb('link', { go: 'paste-link' })}${gb('bell', { go: 'activity', dot: true })}</div></div>
   <div class="pad mt-3"><x-a class="search" data-go="tilly-entry">${ic('sparkle', 'sm')}<span>Ask Tilly: “cheap rooftop for 6 tonight”</span></x-a></div>
@@ -11,7 +11,7 @@ const livePlan = () => `<x-a class="pad mt-4" data-go="plan-join" style="display
 
 const socialCard = (p, n, src) => `<x-a class="pc"${go('social-sources')}><div class="art">${artImg(p.art)}<span class="tr"><span class="match">${p.m}%</span></span></div><div class="nm ell">${p.n}</div><div class="fn"><b class="tnum">${n}</b> <span class="mu">mentions this week</span></div><div class="cp mu ell">${src}</div></x-a>`;
 
-const trendRow = (tabOn = 0) => `<div class="sec">${sh('Trending near you', { see: 'explore', sub: 'Rising against each place’s own normal week' })}
+const trendRow = (tabOn = 0) => `<div class="sec">${sh('Trending in Westlands', { see: 'explore', sub: 'Rising against each place’s own normal week' })}
   <div class="pad" style="margin-bottom:12px">${seg([['Trending', 'today'], ['New and rising', 'today-new'], ['Reliable', 'today-reliable']], tabOn)}</div>
   <div class="shelf">${(tabOn === 0 ? [P.stage, P.mlima, P.sauti] : tabOn === 1 ? [P.chapo, P.stage, P.kona] : [P.moto, P.leaf, P.mlima]).map((p, i) =>
     `<div style="position:relative">${placeCard(p, { tag: tabOn === 0 ? tag(['Up 3× this week', 'Up 2× this week', 'Up 60%'][i], 'glass', 'trend') : tabOn === 1 ? tag(['Opened 3 weeks ago', 'New on Plansy', 'New night'][i], 'glass') : tag(['Good every week', '4.6 · 80 Takes', 'Steady for a year'][i], 'glass') })}</div>`).join('')}</div></div>`;
@@ -29,7 +29,7 @@ const friendsRow = () => `<div class="sec">${sh('Friends lately', { see: 'takes'
 const collectionsRow = () => `<div class="sec">${sh('Collections')}<div class="shelf">${[['cover-jacaranda', 'Sundowners'], ['cover-late-night', 'After 11pm'], ['nyama-choma', 'Choma Sundays']].map(([a, n]) => `<x-a class="pc" data-go="explore"><div class="art" style="height:120px">${artImg(a)}<div class="scrim"></div><div class="ov hl">${n}</div></div></x-a>`).join('')}</div></div>`;
 
 function todayBody(o = {}) {
-  return todayTop(o) + (o.guest ? '' : livePlan()) + picksRow() + trendRow(o.trendTab || 0) + socialRow() + whatsOn() + wantRow(o.guest) + (o.guest ? '' : visitedRow()) + friendsRow() + collectionsRow() + '<div style="height:24px"></div>';
+  return todayTop(o) + (o.note || '') + (o.guest ? '' : livePlan()) + picksRow() + trendRow(o.trendTab || 0) + socialRow() + whatsOn() + wantRow(o.guest) + (o.guest ? '' : visitedRow()) + friendsRow() + collectionsRow() + '<div style="height:24px"></div>';
 }
 
 screen('today', { t: 'Today, 6pm Thursday', row: '3.1', f: 'F7, T23, T24, T25', d: 'Rows ordered for a weekday evening: your plan, our picks, trending, talked about, what’s on, want to go, visited, friends, collections. Every card has a match score and a one-line reason.' }, () => phone(todayBody(), { tab: 'today' }));
@@ -39,12 +39,25 @@ screen('today-4', { t: 'Today, the end', row: '3.1', f: 'F7, F22', d: 'Friends l
 screen('today-new', { t: 'Today: New and rising', row: '3.1', f: 'T22', d: 'The second of the three trending lists.' }, () => phone(todayBody({ trendTab: 1 }), { tab: 'today', scroll: 600 }));
 screen('today-reliable', { t: 'Today: Reliable', row: '3.1', f: 'T22', d: 'The third list: places that are good every week, so big venues are not lost.' }, () => phone(todayBody({ trendTab: 2 }), { tab: 'today', scroll: 600 }));
 
-screen('today-late', { t: 'Today, 11pm: Right now', row: '3.1', f: 'T24, T30', d: 'Right now mode at 11pm: only places open now and walkable; late rows first; an area advisory with a hide switch.' }, () => phone(`
+screen('today-late', { t: 'Today, 11pm: Right now', row: '3.1', f: 'T24, T30', d: 'Right now mode at 11pm, after location was allowed: only places open now and walkable, with distances; late rows first; an area advisory with a hide switch.' }, asLocated(() => phone(`
   ${todayTop({ when: 'Thursday, 11:04pm', chip: 0 })}
   <div class="pad mt-4">${callout('wn', 'info', '<b>Heads up in Westlands tonight</b><br>Road works on a main road until 2am (made-up example). Places past it are hidden. <x-a class="pt" data-go="today">Show them</x-a>')}</div>
   <div class="sec">${sh('Open now, within 15 minutes', { sub: 'Right now: only places that take walk-ins at this hour' })}<div class="grp" style="margin:0 16px">${listCard(P.kona)}${listCard(P.stage)}${listCard(P.mlima)}</div></div>
   <div class="sec">${sh('Late eats')}<div class="shelf">${placeCard(P.moto)}${placeCard(P.stage)}</div></div>
-  <div class="sec">${sh('Still on tonight')}<div class="shelf">${eventCard(E.dj)}${eventCard(E.benga)}</div></div>`, { tab: 'today' }));
+  <div class="sec">${sh('Still on tonight')}<div class="shelf">${eventCard(E.dj)}${eventCard(E.benga)}</div></div>`, { tab: 'today' })));
+
+/* Sign-in lands here: straight to Today, with a note because what was kept on the phone was merged (F4) */
+screen('today-back', { t: 'Today after sign-in', row: '3.6', f: 'F4', d: 'Sign in ends on Today, not on sign-up. A “Welcome back” note says what from this phone was added to the account, once.' }, () => phone(
+  todayBody({ note: `<div class="pad mt-4">${callout('pri', 'check', '<b>Welcome back.</b> We added 2 saves and 1 plan from this phone to your account. Nothing was replaced.')}</div>` }), { tab: 'today' }));
+
+/* Consent for location: asked on first use of Near me or Right now, with a clear way to say no (Kenya DPA 2019) */
+const locationSheet = (allow, notNow, back) => sheet(`<div class="pad center"><div class="icon-tile" style="background:var(--primary-fill);width:56px;height:56px;border-radius:16px;margin:4px auto 0">${ic('locate', 'lg')}</div><div class="t2 mt-3">Use your location?</div>
+  <p class="sbd t-2 mt-2">Plansy uses it to show how far places are and what’s open near you right now. Until you say yes, you see areas only, like Westlands.</p></div>
+  <div class="pad mt-3 col" style="gap:10px">${[['lock', 'Only while the app is open.'], ['ban', 'Never shared with friends or venues.'], ['refresh', 'Turn it off any time in Me, Privacy.']].map(([i, t]) => `<div class="row sbd" style="gap:12px">${ic(i, 'sm')}<span>${t}</span></div>`).join('')}</div>
+  <div class="pad mt-4">${btn('Allow while using Plansy', { go: allow })}</div>${btn('Not now', { kind: 'plain', go: notNow })}
+  <div class="pad fn mu center mt-3">Kenya Data Protection Act 2019: your consent, your choice.</div>`, { back });
+screen('location-consent', { t: 'Location consent: Near me', row: '3.1', f: 'T25, Kenya DPA', d: 'First tap on Near me (or the map’s locate button): ask first, say what for, and keep a clear “Not now”. No distances show until yes.' }, () => phone(todayBody(), { tab: 'today', over: locationSheet('today', 'area-switch', 'area-switch') }));
+screen('location-consent-now', { t: 'Location consent: Right now', row: '3.1', f: 'T24, Kenya DPA', d: 'First tap on Right now: the same ask. Not now keeps Today on the chosen area.' }, () => phone(todayBody({ chip: 0 }), { tab: 'today', over: locationSheet('today-late', 'today', 'today') }));
 
 screen('today-weekend', { t: 'Today, Saturday 11am', row: '3.1', f: 'T24', d: 'Saturday late morning: brunch and day plans come first; the evening rows move down.' }, () => phone(`
   ${todayTop({ when: 'Saturday morning', chip: 3, area: 'Kilimani' })}
@@ -60,7 +73,7 @@ screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', 
 screen('today-empty', { t: 'Today, thin data', row: '3.1', f: 'F7, T22, T29', d: 'A new area with little activity: Trending says so plainly and shows nothing; our picks fill the space.' }, () => phone(`
   ${todayTop({ area: 'Karen' })}
   ${picksRow().replace('Westlands', 'Karen')}
-  <div class="sec">${sh('Trending near you')}<div class="pad"><div class="card row" style="gap:12px">${ic('trend', 'lg')}<span class="grow sbd">Not enough going on in Karen yet to call anything trending. We show this list once 5 places are moving. <x-a class="pt" data-go="area-switch">Try Westlands</x-a></span></div></div></div>
+  <div class="sec">${sh('Trending in Karen')}<div class="pad"><div class="card row" style="gap:12px">${ic('trend', 'lg')}<span class="grow sbd">Not enough going on in Karen yet to call anything trending. We show this list once 5 places are moving. <x-a class="pt" data-go="area-switch">Try Westlands</x-a></span></div></div></div>
   <div class="sec">${sh('Talked about online')}<div class="pad"><div class="card sbd t-2">No source has talked about places in Karen this week. <x-a class="pt" data-go="social-sources">How we count</x-a></div></div></div>
   <div class="sec">${sh('What’s on nearby')}<div class="shelf">${eventCard(E.sundown)}</div></div>`, { tab: 'today' }));
 
@@ -68,17 +81,17 @@ screen('today-loading', { t: 'Today, loading and a failed row', row: '3.1', f: '
   ${todayTop({})}
   <div class="pad mt-4"><div class="sk" style="height:190px;border-radius:16px"></div></div>
   <div class="sec"><div class="pad"><div class="sk ln" style="width:40%;height:18px"></div></div><div class="shelf mt-3">${skelCard()}${skelCard()}</div></div>
-  <div class="sec">${sh('Trending near you')}<div class="pad"><div class="card row" style="gap:12px">${ic('refresh')}<span class="grow sbd">This row didn’t load. Showing the list from 5:40pm.</span>${btn('Try again', { kind: 'tint', size: 'sm', go: 'today' })}</div></div><div class="shelf mt-3">${placeCard(P.stage)}${placeCard(P.mlima)}</div></div>`, { tab: 'today' }));
+  <div class="sec">${sh('Trending in Westlands')}<div class="pad"><div class="card row" style="gap:12px">${ic('refresh')}<span class="grow sbd">This row didn’t load. Showing the list from 5:40pm.</span>${btn('Try again', { kind: 'tint', size: 'sm', go: 'today' })}</div></div><div class="shelf mt-3">${placeCard(P.stage)}${placeCard(P.mlima)}</div></div>`, { tab: 'today' }));
 
 screen('today-offline', { t: 'Today offline, low data', row: '3.1', f: 'T50', d: 'Offline: lists from the last visit, marked with their time. Low data: photos wait for a tap; the art (under 4 KB) stays.' }, () => phone(`
   ${todayTop({})}
   <div class="banner mt-4">${ic('wifiOff', 'sm')}<span class="grow"><b>You’re offline.</b> These lists are from 8:12pm. Votes and saves wait until you’re back; nothing is sent for you.</span></div>
-  ${picksRow()}<div class="sec">${sh('Trending near you', { sub: 'From 8:12pm' })}<div class="shelf">${placeCard(P.stage)}${placeCard(P.mlima)}</div></div>
+  ${picksRow()}<div class="sec">${sh('Trending in Westlands', { sub: 'From 8:12pm' })}<div class="shelf">${placeCard(P.stage)}${placeCard(P.mlima)}</div></div>
   <div class="sec">${sh('Talked about online')}<div class="pad">${empty('offline', '', 'Comes back when you’re online.')}</div></div>`, { tab: 'today' }));
 
 screen('area-switch', { t: 'Area switcher', row: '3.1', f: 'T25', d: 'Pick the area every row follows. Near me needs location, asked only here.' }, () => phone(todayBody(), {
   tab: 'today', over: sheet(`<div class="pad"><div class="t2">Show me</div></div><div class="mt-3">${grp([
-    li({ t: 'Near me', s: 'Uses your location while the app is open', lead: tile('primary-fill', 'locate'), go: 'today' }),
+    li({ t: 'Near me', s: 'Asks to use your location first', lead: tile('primary-fill', 'locate'), go: 'location-consent' }),
     li({ t: 'Westlands', tick: true, go: 'today' }), li({ t: 'Kilimani', go: 'today-weekend' }), li({ t: 'Karen', go: 'today-empty' }), li({ t: 'CBD', go: 'today' }), li({ t: 'Lavington', go: 'today' })])}</div>`, { back: 'today' })
 }));
 

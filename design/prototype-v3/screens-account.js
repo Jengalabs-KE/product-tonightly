@@ -20,12 +20,22 @@ screen('signup-code', { t: 'Code', row: '3.6', f: 'F4, decision 44', d: 'Six cel
   <div class="pad mt-4 fn mu center">Resend in 0:24 · <x-a class="pt" data-go="code-error">Wrong code?</x-a></div>
   <div class="pad mt-6">${callout('wn', 'info', 'Test build: any 6 digits work. Real codes come later (decision 44).')}</div>`, { white: true }));
 
-screen('code-error', { t: 'Code: wrong, expired, too many', row: '3.6', f: 'F4', d: 'A wrong code says so and keeps the digits; expired and too-many-tries say what to do next.' }, () => phone(`
-  ${navBar('', { back: 'signup-code' })}
+/* Sign-in has its own code screens, so a returning person never goes through sign-up (F4) */
+screen('signin-code', { t: 'Sign in: code', row: '3.6', f: 'F4, decision 44', d: 'The code for signing in. It goes straight to Today with a Welcome back note. In test builds any 6 digits work (decision 44).' }, () => phone(`
+  ${navBar('', { back: 'signin' })}
+  <div class="pad"><h1 class="t1">Enter the code</h1><p class="sbd t-2 mt-2">Sent to 0712 345 678. <x-a class="pt" data-go="signin">Change</x-a></p></div>
+  <div class="pad mt-6"><x-a data-go="today-back" style="display:block"><div class="code"><span>4</span><span>8</span><span>1</span><span>2</span><span class="cur"></span><span></span></div></x-a></div>
+  <div class="pad mt-4 fn mu center">Resend in 0:24 · <x-a class="pt" data-go="signin-code-error">Wrong code?</x-a></div>
+  <div class="pad mt-6">${callout('wn', 'info', 'Test build: any 6 digits work. Real codes come later (decision 44).')}</div>`, { white: true }));
+
+const codeErrorBody = back => phone(`
+  ${navBar('', { back })}
   <div class="pad"><h1 class="t1">Enter the code</h1></div>
   <div class="pad mt-6"><div class="code err"><span>4</span><span>8</span><span>1</span><span>2</span><span>0</span><span>9</span></div><div class="fn er center mt-3">That code doesn’t match. Check it and try again.</div></div>
   <div class="pad mt-6 col" style="gap:8px">${callout('', 'timer', '<b>Code expired?</b> Codes last 10 minutes. Send a new one.')}${callout('', 'lock', '<b>5 wrong tries</b> means a 15-minute wait, to keep your number safe.')}</div>`,
-  { white: true, dock: btn('Send a new code', { go: 'signup-code' }) }));
+  { white: true, dock: btn('Send a new code', { go: back }) });
+screen('code-error', { t: 'Code: wrong, expired, too many', row: '3.6', f: 'F4', d: 'A wrong code says so and keeps the digits; expired and too-many-tries say what to do next.' }, () => codeErrorBody('signup-code'));
+screen('signin-code-error', { t: 'Sign in code: wrong', row: '3.6', f: 'F4', d: 'The same wrong-code help, going back to the sign-in code, not to sign-up.' }, () => codeErrorBody('signin-code'));
 
 screen('signup-name', { t: 'Your name', row: '3.6', f: 'F4', d: 'First name only. Then the short taste pick, which can be skipped.' }, () => phone(`
   ${navBar('', { back: 'signup-code' })}
@@ -37,7 +47,7 @@ screen('signin', { t: 'Sign in', row: '3.6', f: 'F4', d: 'Sign in is its own scr
   ${navBar('', { back: 'welcome' })}
   <div class="pad"><h1 class="t1">Welcome back</h1><p class="sbd t-2 mt-2">Sign in with your number.</p></div>
   <div class="pad mt-4">${phoneField('0712 345 678')}</div>
-  <div class="pad mt-4 fn mu">New here? <x-a class="pt" data-go="signup-phone">Create an account</x-a></div>`, { white: true, dock: btn('Send code', { go: 'signup-code' }) }));
+  <div class="pad mt-4 fn mu">New here? <x-a class="pt" data-go="signup-phone">Create an account</x-a></div>`, { white: true, dock: btn('Send code', { go: 'signin-code' }) }));
 
 const tasteTiles = [['rooftop', 'Rooftops', 1], ['nyama-choma', 'Choma', 1], ['live-music', 'Live music', 0], ['brunch', 'Brunch', 0], ['garden', 'Gardens', 1], ['dj-night', 'Late nights', 0]];
 screen('taste', { t: 'Taste pick', row: '3.6', f: 'T7', d: 'Short and skippable: what you like, a usual budget, your areas. It shapes the match scores.' }, () => phone(`
@@ -52,10 +62,16 @@ screen('taste-needs', { t: 'Three quick taps', row: '3.6', f: 'T38', d: 'Food ne
   ${navBar('', { back: 'taste', right: btn('Skip', { kind: 'plain', size: 'sm', go: 'move-done' }) })}
   <div class="pad"><h1 class="t1">Three quick taps</h1><p class="sbd t-2 mt-1">So we never suggest a place that won’t work for you.</p></div>
   <div class="pad mt-4"><div class="fn-em">Food needs</div></div><div class="mt-2">${chips(['Halal', 'Vegetarian', 'No pork', 'Nut allergy', 'Gluten-free'].map((a, i) => chip(a, { on: i === 0, sm: true })), true)}</div>
-  <div class="pad mt-2 fn mu">${ic('lock', 'sm')} Allergies are health facts: kept private, used only to filter. <x-a class="pt" data-go="contacts-consent">How we keep it</x-a></div>
+  <div class="pad mt-2 fn mu">${ic('lock', 'sm')} Allergies are health facts: kept private, used only to filter. <x-a class="pt" data-go="health-consent">How we keep it</x-a></div>
   <div class="pad mt-6"><div class="fn-em">Most I’ll spend each</div><div class="mt-2">${seg(['1,000', '2,000', '4,000', 'No limit'], 1)}</div></div>
   <div class="pad mt-6"><div class="fn-em">Can’t travel to</div></div><div class="mt-2">${chips(['Karen', 'CBD at night', 'Ruaka', 'Anywhere is fine'].map((a, i) => chip(a, { on: i === 0, sm: true })), true)}</div>`,
   { white: true, dock: btn('Done', { go: 'move-done' }) }));
+
+screen('health-consent', { t: 'Health facts consent', row: '3.6', f: 'T38, Kenya DPA', d: 'Allergies and food needs are health facts. They have their own yes, apart from contacts and location. Saying no still lets you use Plansy.' }, () => phone(`
+  ${navBar('', { back: 'taste-needs', close: true })}
+  <div class="pad center"><div class="icon-tile" style="background:var(--primary-fill);width:64px;height:64px;border-radius:16px;margin:16px auto 0">${ic('leaf', 'lg')}</div><h1 class="t1 mt-4">Keep your food needs?</h1></div>
+  <div class="pad mt-6 col" style="gap:14px">${[['leaf', 'Allergies and food needs are health facts. We keep them only to filter places for you.'], ['lock', 'Other people see a count, never who set what.'], ['ban', 'We never sell them or use them for ads.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete them.']].map(([i, t]) => `<div class="row sbd" style="gap:12px;align-items:flex-start">${ic(i)}<span>${t}</span></div>`).join('')}</div>`,
+  { white: true, dock: btn('Allow health facts', { go: 'taste-needs' }) + btn('Not now', { kind: 'plain', go: 'taste-needs' }) + '<div class="note">Kenya Data Protection Act 2019: your consent, your choice. Not now means we don’t save them.</div>' }));
 
 screen('move-done', { t: 'Moved to your account', row: '3.6', f: 'F4', d: 'What was kept on the phone is now in the account, listed plainly.' }, () => phone(`
   <div class="pad center mt-8"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-4">You’re set, Amani.</h1><p class="sbd t-2">We moved what you had on this phone into your account.</p></div>

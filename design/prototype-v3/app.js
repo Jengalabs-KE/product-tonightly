@@ -14,12 +14,22 @@ const GROUPS = [
 const JOURNEYS = [
   ['First open to Today with no account', ['welcome', 'today-guest', 'place-guest', 'account-ask', 'no-account-me', 'today-guest']],
   ['Sign-up (keeps what was saved on the phone)', ['welcome', 'signup-phone', 'signup-code', 'signup-name', 'taste', 'taste-needs', 'move-done', 'today']],
+  ['Sign-in (a returning person goes straight to Today)', ['welcome', 'signin', 'signin-code', 'today-back']],
   ['Explore to place page to Add to plan', ['explore', 'explore-map', 'explore-map-pin', 'place', 'add-to-plan', 'plan-join']],
-  ['Simply decide, with a rejection and the second best', ['plans', 'new-plan', 'add-people', 'new-plan', 'simply-decide', 'simply-sent', 'second-best', 'decided']],
-  ['Full vote: organiser sets up Join and pitch', ['plans', 'new-plan', 'time-picker', 'new-plan', 'new-plan-vote', 'plan-join', 'pitch-search', 'plan-join', 'vote-list']],
-  ['Full vote: a friend joins, pitches and votes', ['activity', 'join', 'pitch-search', 'plan-join', 'vote-list', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
+  ['Simply decide, keep the first pick', ['plans', 'new-plan', 'add-people', 'new-plan', 'simply-decide', 'simply-sent', 'decided-pick']],
+  ['Simply decide, a no, and the second best (the group answers)', ['simply-sent', 'second-best', 'second-best-asked', 'decided-second']],
+  ['Simply decide, the second best rejected too', ['simply-sent', 'second-best', 'second-best-asked', 'second-best-no', 'simply-decide']],
+  ['Group of 1: Simply decide alone', ['plans', 'plans-empty', 'plan-solo', 'decided-solo']],
+  ['Full vote: organiser sets up Join and pitch', ['plans', 'new-plan', 'time-picker', 'new-plan', 'new-plan-vote', 'plan-join', 'pitch-search', 'plan-join-2', 'vote-list']],
+  ['Full vote: a friend joins, pitches and votes', ['activity', 'join', 'pitch-search', 'plan-join-2', 'vote-list', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
+  ['Time up with a tie: the organiser picks', ['plan-join', 'vote-list', 'vote-ended', 'decided-tie']],
+  ['Time up with no votes', ['plan-join', 'vote-list', 'vote-none']],
+  ['Nobody has joined yet', ['plan-join', 'plan-nobody']],
+  ['Organiser calls the plan off, then undoes it (F17)', ['plan-join', 'plan-calloff-ask', 'plan-called-off', 'plan-join']],
   ['Guest join (no app, no account)', ['guest-join', 'guest-pitch', 'guest-vote', 'guest-done']],
   ['Leave a Take', ['activity', 'take-new', 'take-dish', 'take-new', 'take-posted', 'takes']],
+  ['Location asked first: Near me and Right now', ['today', 'area-switch', 'location-consent', 'area-switch', 'today', 'location-consent-now', 'today-late']],
+  ['Health facts have their own yes', ['taste-needs', 'health-consent', 'taste-needs']],
 ];
 
 function themeOf(t) {

@@ -66,6 +66,29 @@ export {
   type QuickRepickResult,
 } from "./repick.js";
 
+export {
+  checkPitchUntil,
+  phaseOf,
+  canActInFlow,
+  nextActionOf,
+  voteResult,
+  canReject,
+  simplyDecide,
+  mayDecide,
+  organiserDecides,
+  type Phase,
+  type PitchTimeProblem,
+  type FlowRefusal,
+  type NextAction,
+  type Proposal,
+  type VoteResult,
+  type Reject,
+  type RejectRefusal,
+  type SimplyDecided,
+  type OrganiserAct,
+  type DecideRefusal,
+} from "./flow.js";
+
 /**
  * Config for the v1 fit score as v2 uses it (04 "The fit score"): no
  * stand-in votes, and a stored Love scores as In (0.8).

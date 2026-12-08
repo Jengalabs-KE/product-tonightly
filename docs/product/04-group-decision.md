@@ -283,3 +283,31 @@ All weights are configuration per city and per occasion. They are tuned by A/B t
 ## What the group sees, in words
 
 On the decided card: "Kilimani Rooftop won. 5 of 6 said In, nobody passed." Below: "How we decide: everyone counts the same, nobody is sent where they can't go, and the place most people are happy with wins."
+
+## Decision rules and simulation (ps34, 9 Dec)
+
+Today's rules for the group flow behind the plan screens (plan/19 3b.3; F13, F20, F21), written so a test can check each one. Code: `packages/huddle-engine/src/v2/flow.ts`; the simulation: `packages/huddle-engine/src/simulate-v2.ts`. No new screens: these sit behind the ones Nilay approves.
+
+| Rule | What it says |
+| --- | --- |
+| R1 Join and pitch | Open vote only. When the organiser sets a "join and pitch until" time, people join and add places until then, and nobody votes or taps Can't. The vote opens at that time; after it only the organiser (or co-organiser) adds a place. The time must be in the future and before the cutoff (K1). Without one, the plan works as before (suggestions close at K3). |
+| R2 When the vote decides | Only when everyone who is in has voted (one pick each in Simple mode, a vote on every place in the open vote), or the time ends (K1). Before that the leader shows but there is no result. The result goes to the organiser to confirm; K2 still locks on the leader if nobody acts. |
+| R3 Simply decide | The organiser gets the options in order (Simple mode's rule). Anyone who is in may turn down the one on top ("Not this one"); the second best then comes up, with the line "Place B was turned down, so Place A, the next best, comes up." A named guest's or an out person's reject does not count. Nothing left: Plansy offers 2 new options, or the organiser opens the vote or just picks. |
+| R4 Every result | A winner, one reason line, and the runner-up whenever another place could win. |
+| R5 Who decides | Only the organiser, or the co-organiser they made, confirms, overrides ("Just pick", to any place that breaks no limit) or books. A member or guest never can. |
+| R6 No dead ends | Every result maps to one next action: wait for votes, wait for pitches, organiser confirms, organiser picks (tie or no votes), offer new options (nothing can win), or book. |
+
+**The simulation.** Many made-up groups of 1 to 12 people (every size equally often), with light and named guests, people who dropped out, late joiners, Simple mode and the open vote, 1 to 6 options with some breaking a profile limit, fit scores with ties, nobody / some / everyone answering, Can'ts, rejects, and clocks before and after the cutoff. Each result is checked against nine hard limits: the winner never breaks a limit (H1); is an option that was not removed or turned down (H2); a decided result has a reason line, names its winner and a runner-up when another place could win (H3); every result has a next action, and "offer new options" only when nothing can win (H4); Simple mode's winner has the most picks (H5); the open vote's winner has the most In unless the guard stopped it (H6); no count is above the number of people who can vote (H7); "ready" only when all voted or the time ended (H8); late joiners who are in count and people who dropped out do not (H9).
+
+**Bad pick found and fixed.** The first run broke H3 in 101 of 6,000 groups: in the open vote, when the guard stopped every other place, the result named no runner-up. The runner-up is now the best of the guarded places. Re-run:
+
+- Seed `ps34`, 6000 made-up groups.
+- Group sizes: 1 500, 2 500, 3 500, 4 500, 5 500, 6 500, 7 500, 8 500, 9 500, 10 500, 11 500, 12 500.
+- Modes: open 3019, simple 2981.
+- Cases: with guests 3932, with late joiners 3160, nobody answered 1727, a tie on the top count 2513, an option breaking a limit 1915; Simply decide brought up a second best 358.
+- Results: decided 4061, needs_organiser 1805, nothing_passes 134, simply:decided 1812, simply:needs_organiser 951, simply:no_second_best 218.
+- Why lines: coin_flip 37, everyone_passed 38, fewest_pass 221, fit_score 255, guard 4, most_in 1434, most_maybe 62, most_picks 1616, no_picks_default 941, no_votes 917, organiser_tiebreak 43, shorter_trip 8, simply:most_picks 1537, simply:no_picks_default 951, simply:tie_fit 68, simply:tie_organiser_pick 207, tie_fit 84, tie_organiser_pick 340.
+- Next actions: offer_new_options 134, organiser_confirm 3381, organiser_pick 1805, simply:offer_new_options 218, simply:organiser_confirm 1812, simply:organiser_pick 951, wait_for_votes 680.
+- Hard limits broken: 0.
+
+The test `packages/huddle-engine/test/v2/simulate.test.ts` runs the same seed on every test run, so a rule change that breaks a hard limit fails there.

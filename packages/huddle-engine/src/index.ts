@@ -63,3 +63,5 @@ export {
 export { decide, scoreAll, pickOther, nextBest, reasonsFor, summaryFor, type DecideInput } from "./decide.js";
 export { replan, scoreForSameGroup, resolveQuickRevote, type ReplanInput, type ReplanOption } from "./replan.js";
 export * as v2 from "./v2/index.js";
+
+export { simulate as simulateV2, makeGroup as makeV2Group, reportLines as v2ReportLines, type SimOptions, type SimProblem, type SimReport, type SimGroup } from "./simulate-v2.js";

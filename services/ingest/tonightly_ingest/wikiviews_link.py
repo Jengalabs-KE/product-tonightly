@@ -278,29 +278,71 @@ def link(items: Iterable[Item], articles: Iterable[Article], bbox) -> LinkResult
     return result
 
 
+Circle = tuple[float, float, float]  # (lat, lng, radius in metres)
+
+SPLIT_MAX_DEPTH = 4  # a full circle is split into four smaller ones at most this many times (radius / 1.41 each)
+SPLIT_MAX_REQUESTS = 120  # extra geosearch requests one `link` run may spend on splitting, all languages together
+
+
+def split_circle(c: Circle) -> list[Circle]:
+    """Four circles that together cover circle c: the four quarters' centres, radius c / sqrt(2) (+1% and
+    rounded up, so the flat-earth arithmetic never leaves a gap)."""
+    lat, lng, r = c
+    dlat = (r / 2) / 111_320
+    dlng = (r / 2) / (111_320 * max(math.cos(math.radians(lat)), 0.05))
+    radius = math.ceil(r / math.sqrt(2) * 1.01)
+    return [(round(lat + sy * dlat, 6), round(lng + sx * dlng, 6), float(radius))
+            for sy in (-1, 1) for sx in (-1, 1)]
+
+
+def inside_circles(lat: float, lng: float, margin_m: float, circles: Iterable[Circle]) -> bool:
+    """Is the point within `margin_m` of the inside of any of the circles?"""
+    return any(distance_m(lat, lng, c_lat, c_lng) <= r + margin_m for c_lat, c_lng, r in circles)
+
+
 @dataclass(frozen=True)
 class Reconciled:
-    add: list[Link]
+    add: list[Link]  # new links (an inactive link found again is made active again)
     keep: list[Link]
     drop: list[tuple[str, str, int]]  # (kind, item_id, page_id) of links to mark inactive; views are kept
+    rename: list[Link] = field(default_factory=list)  # same page id, new title: the stored row takes the new title
 
 
-def reconcile(existing: Iterable[Link], fresh: Iterable[Link], searched_langs: Iterable[str]) -> Reconciled:
-    """Compare stored links with this run's. A stored link whose article is gone, renamed (same page
-    id, new title) or no longer passes the rules is dropped (made inactive, its views kept), but only
-    for languages searched in full this run: a run cut short, or with any full (cut-off) geosearch
-    tile in that language, never drops what it did not see."""
+def reconcile(existing: Iterable[Link], fresh: Iterable[Link], searched_langs: Iterable[str], *,
+              ineligible: Iterable[tuple[str, str]] = (),
+              full_circles: dict[str, list[Circle]] | None = None,
+              coords: dict[tuple[str, str], tuple[float, float]] | None = None) -> Reconciled:
+    """Compare stored links with this run's. Three rules, in this order:
+
+    1. An item that is no longer eligible (`ineligible`: ended, closed, removed), whatever the search
+       found, loses its link: dropped (made inactive, views kept).
+    2. An answer that lists the stored article under a new title (same page id) renames the link, cut off
+       or not. The row and its views stay.
+    3. A stored link the answers do not list is dropped only where the search was complete. It is kept
+       when its language was not searched to the end (`searched_langs`), when its item lies near a
+       circle that was still full at the split limit (`full_circles[lang]`, with the item's place from
+       `coords`; near = within the link distance limit of the circle), or when the item has no place in
+       `coords` (outside the area searched): the search never looked there."""
     langs = set(searched_langs)
+    gone = set(ineligible)
+    full = full_circles or {}
+    where = coords
     fresh_by = {(lk.kind, lk.item_id, lk.lang, lk.page_id): lk for lk in fresh}
-    add, keep, drop = [], [], []
+    add, keep, drop, rename = [], [], [], []
     seen = set()
     for old in existing:
         k = (old.kind, old.item_id, old.lang, old.page_id)
         new = fresh_by.get(k)
-        if new is not None and new.title == old.title:
+        if (old.kind, old.item_id) in gone:
+            drop.append((old.kind, old.item_id, old.page_id))
+            seen.add(k)  # a fresh link for a gone item cannot exist (eligible() leaves it out); never re-add
+        elif new is not None and new.title == old.title:
             keep.append(old)
             seen.add(k)
-        elif old.lang in langs:
+        elif new is not None:
+            rename.append(new)
+            seen.add(k)
+        elif old.lang in langs and not _near_full_circle(old, full.get(old.lang, ()), where):
             drop.append((old.kind, old.item_id, old.page_id))
         else:
             keep.append(old)
@@ -308,7 +350,21 @@ def reconcile(existing: Iterable[Link], fresh: Iterable[Link], searched_langs: I
     for k, lk in fresh_by.items():
         if k not in seen:
             add.append(lk)
-    return Reconciled(add=add, keep=keep, drop=drop)
+    return Reconciled(add=add, keep=keep, drop=drop, rename=rename)
+
+
+def _near_full_circle(old: Link, circles: Iterable[Circle],
+                      where: dict[tuple[str, str], tuple[float, float]] | None) -> bool:
+    """True when this link's article might have been cut off of the answers: no place for the item
+    (outside the area searched; only judged when the caller gives `coords`), or the item is within
+    reach of a circle that was still full."""
+    if where is None:
+        return False
+    pos = where.get((old.kind, old.item_id))
+    if pos is None:
+        return True
+    margin = EVENT_LINK_MAX_M if old.kind == "event" else LINK_MAX_M
+    return inside_circles(pos[0], pos[1], margin, circles)
 
 
 def tiles(points: Iterable[tuple[float, float]], bbox) -> list[tuple[float, float]]:

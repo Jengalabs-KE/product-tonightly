@@ -34,9 +34,12 @@ from .wikiviews_client import (
     urllib_transport,
 )
 from .wikiviews_link import (
+    SPLIT_MAX_DEPTH,
+    SPLIT_MAX_REQUESTS,
     TILE_LIMIT,
     TILE_RADIUS_M,
     Article,
+    Circle,
     Item,
     Link,
     article_url,
@@ -45,6 +48,7 @@ from .wikiviews_link import (
     parse_article_url,
     parse_geosearch,
     reconcile,
+    split_circle,
     tiles,
     url_optout_ids,
 )
@@ -89,6 +93,7 @@ class Store(Protocol):
     def domain_opted_out(self) -> bool: ...
     def items(self, bbox: BBox) -> list[Item]: ...
     def links(self) -> list[StoredLink]: ...
+    def ineligible_items(self) -> set[tuple[str, str]]: ...
     def apply_links(self, add: list[Link], drop: list[tuple[str, str, int]], src: SourceState,
                     fetched_at: datetime) -> dict: ...
     def refresh_blocked(self) -> int: ...
@@ -135,6 +140,39 @@ def gate(store: Store, env: dict, *, create: bool = True) -> tuple[SourceState |
     return src, contact, None
 
 
+@dataclass
+class SplitBudget:
+    """Extra geosearch requests `link` may still spend on splitting full circles, all languages together."""
+    left: int
+    used: int = 0
+
+
+def search_circle(client: Client, lang: str, circle: Circle, articles: dict[tuple[str, int], Article],
+                  budget: SplitBudget) -> tuple[list[Circle], bool]:
+    """Ask for one circle. If the answer is at the cap, ask again with four smaller circles that cover it,
+    down to SPLIT_MAX_DEPTH and while `budget` lasts, at the client's usual slow rate. Returns the circles
+    still full when splitting had to stop (their articles may be cut off) and whether the first was full."""
+    still_full: list[Circle] = []
+    first_full = False
+    todo: list[tuple[Circle, int]] = [(circle, 0)]
+    while todo:
+        c, depth = todo.pop(0)
+        found = parse_geosearch(lang, client.get_json(geosearch_url(lang, c[0], c[1], int(c[2]), TILE_LIMIT)))
+        for a in found:
+            articles[(a.lang, a.page_id)] = a
+        if len(found) < TILE_LIMIT:
+            continue
+        first_full = first_full or depth == 0
+        children = split_circle(c)
+        if depth >= SPLIT_MAX_DEPTH or budget.left < len(children):
+            still_full.append(c)
+            continue
+        budget.left -= len(children)
+        budget.used += len(children)
+        todo.extend((ch, depth + 1) for ch in children)
+    return still_full, first_full
+
+
 def cmd_link(store: Store, area: str, env: dict, make_client: ClientFactory = default_client) -> Outcome:
     bbox = AREAS[area]
     src, contact, stop = gate(store, env)
@@ -147,37 +185,35 @@ def cmd_link(store: Store, area: str, env: dict, make_client: ClientFactory = de
     articles: dict[tuple[str, int], Article] = {}
     searched: list[str] = []
     full_tiles = 0
-    cut_off: list[str] = []
+    still_full: dict[str, list[Circle]] = {}
+    budget = SplitBudget(SPLIT_MAX_REQUESTS)
     note = None
     state = "finished"
     centres = tiles(((it.lat, it.lng) for it in ok), bbox)
     try:
         for lang in LANGUAGES:
-            lang_full = False
             for lat, lng in centres:
-                found = parse_geosearch(lang, client.get_json(geosearch_url(lang, lat, lng, TILE_RADIUS_M, TILE_LIMIT)))
-                if len(found) >= TILE_LIMIT:
-                    full_tiles += 1
-                    lang_full = True
-                for a in found:
-                    articles[(a.lang, a.page_id)] = a
-            # A full tile was cut off at the cap: this language was not searched in full, so
-            # reconcile must not drop a stored link that the cut-off answer happens not to list.
-            if lang_full:
-                cut_off.append(lang)
-            else:
-                searched.append(lang)
+                full, was_full = search_circle(client, lang, (lat, lng, float(TILE_RADIUS_M)), articles, budget)
+                full_tiles += was_full
+                if full:
+                    still_full.setdefault(lang, []).extend(full)
+            # The language was searched to the end. A circle still full at the split limit was cut off at
+            # the cap: reconcile protects only the stored links of items near such a circle.
+            searched.append(lang)
     except Stop as exc:
         state, note = "stopped", str(exc)
     except ItemError as exc:
         state, note = "stopped", f"a geosearch request failed: {exc}"
     result = link(items, articles.values(), bbox)
+    coords = {(it.kind, it.id): (it.lat, it.lng) for it in items}
     # An inactive link is not "existing": if this search finds it again, it is made active again.
-    rec = reconcile((s.link for s in store.links() if s.active), result.links, searched)
+    rec = reconcile((s.link for s in store.links() if s.active), result.links, searched,
+                    ineligible=store.ineligible_items(), full_circles=still_full, coords=coords)
     counts = {**result.coverage(), "tiles": len(centres), "full_tiles": full_tiles, "languages_searched": searched,
-              "languages_cut_off": cut_off, "requests": client.requests_made}
+              "languages_cut_off": sorted(still_full), "circles_still_full": sum(map(len, still_full.values())),
+              "split_requests": budget.used, "links_renamed": len(rec.rename), "requests": client.requests_made}
     try:
-        counts.update(store.apply_links(rec.add, rec.drop, src, datetime.now(UTC)))
+        counts.update(store.apply_links(rec.add + rec.rename, rec.drop, src, datetime.now(UTC)))
     except Stopped as exc:
         store.finish_run(run_id, "stopped", counts, str(exc))
         return Outcome(0, str(exc), counts)
@@ -303,6 +339,22 @@ select id::text, kind, item_id::text, lang, title, page_id, how, distance_m, coa
   from ranking.wikipedia_article_links
 """
 
+# Stored links whose item can no longer be linked, whatever area is searched: the same state rules as
+# ITEMS_SQL (live; a place not closed for good; an event not cancelled and not ended), or the item is gone.
+INELIGIBLE_SQL = """
+select l.kind, l.item_id::text
+  from ranking.wikipedia_article_links l
+ where l.active
+   and case when l.kind = 'place' then not exists (
+               select 1 from public.places p
+                where p.id = l.place_id and p.listing_status = 'live'
+                  and p.status is distinct from 'closed_permanently')
+        else not exists (
+               select 1 from public.events e
+                where e.id = l.event_id and e.listing_status = 'live' and e.status not in ('cancelled')
+                  and coalesce(e.ends_at, e.starts_at + interval '6 hours') > now()) end
+"""
+
 URL_OPTOUTS_SQL = "select pattern from public.source_optouts where scope = 'url' and pattern like '%%wikipedia.org/%%'"
 
 REFRESH_BLOCKED_SQL = """
@@ -384,6 +436,13 @@ class PgStore:
             cur.execute(LINKS_SQL)
             return [self._stored(r) for r in cur.fetchall()]
 
+    def ineligible_items(self) -> set[tuple[str, str]]:
+        """(kind, item_id) of stored links whose item is ended, cancelled, closed or no longer live, judged
+        from the item's own state and not from the area: an item outside the searched area is not here."""
+        with self.conn.cursor() as cur:
+            cur.execute(INELIGIBLE_SQL)
+            return {(r[0], r[1]) for r in cur.fetchall()}
+
     def apply_links(self, add, drop, src, fetched_at) -> dict:
         import psycopg
 
@@ -399,7 +458,9 @@ class PgStore:
                 for lk in add:
                     try:
                         with self.conn.transaction():
-                            # The same article found again (maybe renamed): make that link active again.
+                            # The same article of the same item (a rename, or found again after a drop): the
+                            # row takes the new title and is active; its views stay. Nothing is deleted here:
+                            # the unique rules cover active links only, so an inactive row never blocks.
                             cur.execute(
                                 """update ranking.wikipedia_article_links
                                       set active = true, title = %s, how = %s, distance_m = %s, name_score = %s
@@ -409,13 +470,6 @@ class PgStore:
                             if cur.rowcount:
                                 out["links_reactivated"] = out.get("links_reactivated", 0) + cur.rowcount
                                 continue
-                            # An inactive link to some other article of this item, or another item's inactive
-                            # link to this article, is stale: its views belong to that other pairing.
-                            cur.execute(
-                                """delete from ranking.wikipedia_article_links
-                                    where not active and ((kind = %s and item_id = %s and lang = %s)
-                                                          or (lang = %s and page_id = %s))""",
-                                (lk.kind, lk.item_id, lk.lang, lk.lang, lk.page_id))
                             cur.execute(
                                 """insert into ranking.wikipedia_article_links
                                      (kind, place_id, event_id, lang, title, page_id, how, distance_m, name_score,
@@ -426,6 +480,10 @@ class PgStore:
                                  lk.item_id if lk.kind == "event" else None, lk.lang, lk.title, lk.page_id, lk.how,
                                  lk.distance_m, lk.name_score, src.id, fetched_at))
                             out["links_added"] += cur.rowcount
+                    except psycopg.errors.UniqueViolation:
+                        # Waking an old row would give the item, or the article, a second active link.
+                        # The active one wins; the old row stays inactive with its views.
+                        out["links_refused_taken"] = out.get("links_refused_taken", 0) + 1
                     except psycopg.errors.RaiseException as exc:
                         if "opted out" not in str(exc):
                             raise

@@ -178,6 +178,8 @@ describe.each(SHAPES)("$name: the winning slot is the table time", ({ shape }) =
     const [slot] = await env.admin.sql<{ startsAt: Date }[]>`
       select starts_at from public.plan_slots where id = ${c.slots[1]!.id}`;
     expect((await w.storedTableTime()).toISOString()).toBe(slot!.startsAt.toISOString());
+    // In the walk's own time it is still the 18:15 that was offered.
+    expect(Math.abs((await w.tableTime()) - Date.parse(c.slots[1]!.startsAt))).toBeLessThan(1000);
   });
 
   it("a slot later than the window start: K13, K22 and the re-pick close count from the slot", async () => {

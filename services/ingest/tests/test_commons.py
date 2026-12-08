@@ -391,6 +391,49 @@ def test_the_made_up_name_titles_from_the_review_are_skipped():
         assert file_skip(parse_page(page(1, title)), carnivore, []) == "person_name"
 
 
+@pytest.mark.parametrize("title", [
+    "File:Carnivore restaurant BY JANE WANJIRU.jpg",
+    "File:Carnivore, Nairobi (Jane Wanjiru).jpg",
+    "File:Jane Wanjiru, Carnivore restaurant.jpg",
+    "File:Carnivore restaurant - John Kamau.jpg",
+    "File:Carnivore restaurant Jane Wanjiru 2019.jpg",
+    "File:Carnivore restaurant, photo Jane Wanjiru.jpg",
+    "File:John Kamau dining at Carnivore.jpg",
+])
+def test_more_name_forms_are_skipped_and_counted(title):
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore", 36.8, -1.27, "restaurant")
+    f = parse_page(page(1, title))
+    assert file_skip(f, carnivore, []) == "person_name"
+    diff = Diff()
+    plan_place(diff, carnivore, [f], 0, set(), [])
+    assert diff.adds == [] and diff.counts["skipped:person_name"] == 1
+
+
+@pytest.mark.parametrize("title", [
+    "File:Sample Rooftop Lounge - terrace.jpg",
+    "File:Sample Rooftop Lounge Nairobi Kenya - terrace.jpg",
+    "File:Sample Rooftop Lounge, Nairobi.jpg",
+    "File:Sample Rooftop Lounge (terrace).jpg",
+    "File:Sample Rooftop Lounge terrace 2019.jpg",
+])
+def test_place_only_titles_in_the_new_forms_still_match(title):
+    assert file_skip(parse_page(page(1, title)), LOUNGE, []) is None
+
+
+@pytest.mark.parametrize("title", [
+    "File:Carnivore restaurant BY JANE WANJIRU.jpg",
+    "File:Jane Wanjiru, Carnivore restaurant.jpg",
+    "File:John Kamau dining at Carnivore.jpg",
+])
+def test_a_held_file_with_a_new_name_form_is_removed_on_refresh(title):
+    carnivore = Place("00000000-0000-4000-8000-000000000002", "Carnivore", 36.8, -1.27, "restaurant")
+    src, ph = held_lounge()
+    held, _ = link_held(src, ph)
+    diff = Diff()
+    plan_refresh(diff, held, {"10": parse_page(page(10, title))}, {LOUNGE.id: carnivore}, NAIROBI, [])
+    assert [(h.pageid, w) for h, w in diff.removes] == [("10", "person_name")]
+
+
 @pytest.mark.parametrize("title", ["File:Sample Rooftop Lounge terrace.jpg",
                                    "File:Sample Rooftop Lounge Nairobi at night.jpg",
                                    "File:Sample Rooftop Lounge in Westlands.jpg"])

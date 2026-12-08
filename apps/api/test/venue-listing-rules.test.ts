@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ConfirmListingBody, LISTING_FIELDS, ListingResponse, UpdateListingBody, venueListingRoutes } from "../src/modules/venue/contract";
-import { checkListing, FIELD_MAP, fieldOfStored, fieldSourceOf, isEmpty, staleFields, storedValues, weekOf } from "../src/modules/venue/rules";
+import { checkListing, composeHours, specialsOf, FIELD_MAP, fieldOfStored, fieldSourceOf, isEmpty, staleFields, storedValues, weekOf } from "../src/modules/venue/rules";
 
 const TODAY = "2026-12-08";
 const TAGS = ["rooftop", "live-music", "outdoor-seating"];
@@ -196,5 +196,61 @@ describe("contract", () => {
       },
     };
     expect(ListingResponse.parse(sample)).toEqual(sample);
+  });
+});
+
+describe("special days are served inside the hours (ps2010 fix1)", () => {
+  const WEEK = { "0": ["12:00-22:00"], "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] };
+  const closed = { date: "2026-12-25", ranges: [] as string[], note: "Closed for Christmas" };
+  const compose = (a: Partial<Parameters<typeof composeHours>[0]>) =>
+    composeHours({ served: null, week: undefined, specials: undefined, ownDates: [], today: TODAY, ...a });
+
+  it("a closed day is stored the way ranking reads it, with times as pairs", () => {
+    const h = compose({ week: WEEK, specials: [closed, { date: "2026-12-31", ranges: ["18:00-02:00"], note: null }] });
+    expect(h?.special).toEqual([{ date: "2026-12-25", ranges: [], note: "Closed for Christmas" }, { date: "2026-12-31", ranges: [["18:00", "02:00"]] }]);
+    expect(h?.["0"]).toEqual(["12:00-22:00"]);
+  });
+
+  it("special days only: another source's week is kept in its own shape, an unknown week stays unknown", () => {
+    const served = { mon: [["12:00", "22:00"]], tue: [] };
+    const h = compose({ served, specials: [closed] });
+    expect(h?.mon).toEqual([["12:00", "22:00"]]);
+    expect(h?.special).toHaveLength(1);
+    const unknown = compose({ served: null, specials: [closed] });
+    expect(Object.keys(unknown!).sort()).toEqual(["special"]); // no weekday key: ranking reads the week as unknown
+  });
+
+  it("week only: special days already served (any source) stay", () => {
+    const served = { mon: [["09:00", "17:00"]], special: [{ date: "2026-12-26", ranges: [["10:00", "14:00"]] }] };
+    const h = compose({ served, week: WEEK });
+    expect(h?.special).toEqual(served.special);
+    expect(h?.mon).toBeUndefined(); // the old week keys are replaced, not mixed with the new
+    expect(h?.["0"]).toEqual(["12:00-22:00"]);
+  });
+
+  it("the venue's own earlier days go when it removes them; other sources' days stay", () => {
+    const served = { special: [{ date: "2026-12-25", ranges: [] }, { date: "2026-12-26", ranges: [["10:00", "14:00"]] }] };
+    const h = compose({ served, specials: [], ownDates: ["2026-12-25"] });
+    expect(h?.special).toEqual([{ date: "2026-12-26", ranges: [["10:00", "14:00"]] }]);
+    expect(compose({ served: { special: [{ date: "2026-12-25", ranges: [] }] }, specials: [], ownDates: ["2026-12-25"] })).toBeNull();
+  });
+
+  it("the venue's day replaces another source's on the same date; past days are dropped", () => {
+    const served = { special: [{ date: "2026-12-25", ranges: [["10:00", "14:00"]] }, { date: "2026-12-01", ranges: [] }] };
+    expect(compose({ served, specials: [closed] })?.special).toEqual([{ date: "2026-12-25", ranges: [], note: "Closed for Christmas" }]);
+  });
+
+  it("confirming what is shown changes nothing served", () => {
+    const served = { "0": ["12:00-22:00"], special: [{ date: "2026-12-25", ranges: [], note: "Closed for Christmas" }, { date: "2026-12-26", ranges: [["10:00", "14:00"]] }] };
+    const shownSpecials = specialsOf(served, TODAY);
+    expect(compose({ served, specials: shownSpecials })?.special).toEqual(served.special);
+    expect(compose({ served, week: weekOf(served) })?.special).toEqual(served.special);
+  });
+
+  it("the read gives special days in the page's shape and reads the week from either shape", () => {
+    const served = { mon: [["12:00", "22:00"]], special: [{ date: "2026-12-26", ranges: [["10:00", "14:00"]] }, { date: "2026-12-01", ranges: [] }] };
+    expect(specialsOf(served, TODAY)).toEqual([{ date: "2026-12-26", ranges: ["10:00-14:00"], note: null }]);
+    expect(weekOf(served)?.["0"]).toEqual(["12:00-22:00"]);
+    expect(weekOf({ special: [] })).toBeNull();
   });
 });

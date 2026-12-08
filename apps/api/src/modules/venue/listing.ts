@@ -18,7 +18,7 @@ import type { Deps } from "../../deps";
 import { iso, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden } from "../../lib/errors";
 import { LISTING_FIELDS, type Listing, type ListingFieldName, type UpdateListingBody } from "./contract";
-import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
+import { checkListing, cityDate, composeHours, FIELD_MAP, fieldSourceOf, isEmpty, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
 
 const NOT_YOURS = "This page is for the venue's owner or manager. Claim the venue first.";
 
@@ -102,9 +102,8 @@ export async function readListing(tx: Tx, placeId: string, role: Role, now: Date
   const list = <T>(v: unknown, ok: (x: unknown) => x is T) => (Array.isArray(v) ? v.filter(ok) : []);
   const fields: Listing["fields"] = {
     hours: weekOf(valueOf("hours")),
-    specialDays: list(valueOf("specialDays"), (d): d is Listing["fields"]["specialDays"][number] =>
-      !!d && typeof d === "object" && typeof (d as { date?: unknown }).date === "string" && Array.isArray((d as { ranges?: unknown }).ranges))
-      .map((d) => ({ date: d.date, ranges: d.ranges.filter((r) => typeof r === "string"), note: typeof d.note === "string" ? d.note : null })),
+    // Special days are what is served: the `special` list inside the hours (ranking reads the same list).
+    specialDays: specialsOf(p.columns.hours, cityDate(now, p.timeZone ?? undefined)),
     status: p.status === "closed_temporarily" ? "closed_temporarily" : "open",
     reopensOn: text(valueOf("reopensOn")),
     phone: text(valueOf("phone")),
@@ -158,7 +157,23 @@ export async function readListing(tx: Tx, placeId: string, role: Role, now: Date
 }
 
 /** Writes the venue's own value for each field (null: the venue's value is removed), then recomputes. */
-async function writeVenueValues(tx: Tx, placeId: string, src: VenueSource, values: Map<ListingFieldName, unknown | null>): Promise<void> {
+async function writeVenueValues(tx: Tx, p: PlaceRow, src: VenueSource, values: Map<ListingFieldName, unknown | null>, now: Date): Promise<void> {
+  const placeId = p.id;
+  // Special days are served from inside the hours value (`hours.special`, where ranking reads them),
+  // so a change to the week or to the special days writes one merged hours value that keeps the rest.
+  if (values.has("hours") || values.has("specialDays")) {
+    const [own] = await tx<{ value: unknown }[]>`
+      select value from public.place_field_values where place_id = ${placeId} and source_id = ${src.id} and field = 'special_days'`;
+    const ownDates = Array.isArray(own?.value) ? (own.value as Array<{ date?: unknown }>).flatMap((d) => (typeof d?.date === "string" ? [d.date] : [])) : [];
+    const sd = values.get("specialDays");
+    values.set("hours", composeHours({
+      served: p.columns.hours,
+      week: values.has("hours") ? (values.get("hours") as Record<string, string[]> | null) : undefined,
+      specials: values.has("specialDays") ? ((Array.isArray(sd) ? sd : []) as Array<{ date: string; ranges: string[]; note: string | null }>) : undefined,
+      ownDates,
+      today: cityDate(now, p.timeZone ?? undefined),
+    }));
+  }
   const cleared: string[] = [];
   for (const [f, v] of values) {
     const stored = FIELD_MAP[f].field;
@@ -191,7 +206,7 @@ export async function updateListing(deps: Deps, placeId: string, userId: string,
     const edit: UpdateListingBody = checked.edit;
     const values = storedValues(edit);
     const wasClosed = p.status === "closed_temporarily";
-    await writeVenueValues(tx, placeId, src, values);
+    await writeVenueValues(tx, p, src, values, now);
     if (edit.status === "closed_temporarily" && !wasClosed) {
       // The closure for the "what changed" feeds; append-only.
       await tx`insert into public.venue_changes (place_id, city_id, type, effective_date, source_id, evidence, confidence)
@@ -219,7 +234,7 @@ export async function confirmListing(deps: Deps, placeId: string, userId: string
       // The value shown now, as the venue's own (a new row dated now; the value does not change).
       values.set(f, v);
     }
-    await writeVenueValues(tx, placeId, src, values);
+    await writeVenueValues(tx, p, src, values, now);
     return readListing(tx, placeId, role, now);
   });
 }

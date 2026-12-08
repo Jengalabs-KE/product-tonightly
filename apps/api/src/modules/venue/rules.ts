@@ -212,17 +212,86 @@ export function staleFields(at: Partial<Record<ListingFieldName, string | null>>
   return out;
 }
 
-/** Stored hours as the page reads them (all seven days, good ranges only), or null. */
+const DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** One range as the page writes it ("12:00-22:30") from either stored shape (that string, or ["12:00","22:30"]). */
+function rangeText(r: unknown): string | null {
+  if (typeof r === "string") return RANGE.test(r) ? r : null;
+  if (Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string" && HHMM.test(r[0]) && HHMM.test(r[1])) return `${r[0]}-${r[1]}`;
+  return null;
+}
+/** One range as ranking reads it: ["12:00","22:30"]. */
+const rangePair = (r: string): [string, string] => [r.slice(0, 5), r.slice(6)];
+
+/** Stored hours as the page reads them (all seven days, good ranges only), or null. Reads "0".."6" or mon..sun keys. */
 export function weekOf(h: unknown): Record<(typeof DAY_KEYS)[number], string[]> | null {
   if (!h || typeof h !== "object" || Array.isArray(h)) return null;
   const src = h as Record<string, unknown>;
   let any = false;
   const out = {} as Record<(typeof DAY_KEYS)[number], string[]>;
-  for (const d of DAY_KEYS) {
-    const v = src[d];
-    const list = Array.isArray(v) ? v.filter((r): r is string => typeof r === "string" && RANGE.test(r)) : [];
+  DAY_KEYS.forEach((d, i) => {
+    const v = src[d] ?? src[DAY_NAMES[i]!];
+    const list = Array.isArray(v) ? v.map(rangeText).filter((r): r is string => r !== null) : [];
     out[d] = list;
     if (list.length) any = true;
-  }
+  });
   return any ? out : null;
+}
+
+type PageSpecial = { date: string; ranges: string[]; note: string | null };
+type ServedSpecial = { date: string; ranges: unknown[]; note?: string | null };
+const isWeekKey = (k: string) => (DAY_KEYS as readonly string[]).includes(k) || (DAY_NAMES as readonly string[]).includes(k);
+
+/** The special days in a served `hours` value, whatever shape they are in (dated entries only). */
+export function servedSpecials(hours: unknown): ServedSpecial[] {
+  if (!hours || typeof hours !== "object" || Array.isArray(hours)) return [];
+  const s = (hours as { special?: unknown }).special;
+  if (!Array.isArray(s)) return [];
+  return s.filter((d): d is ServedSpecial => !!d && typeof d === "object" && typeof (d as { date?: unknown }).date === "string");
+}
+
+/** Served special days in the page's shape (string ranges, note), from today on, by date. */
+export function specialsOf(hours: unknown, today: string): PageSpecial[] {
+  return servedSpecials(hours)
+    .filter((d) => d.date >= today)
+    .map((d) => ({ date: d.date, ranges: (Array.isArray(d.ranges) ? d.ranges : []).map(rangeText).filter((r): r is string => r !== null), note: typeof d.note === "string" ? d.note : null }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The `hours` value the venue stores, so that the week and the special days both reach ranking
+ * (which reads `hours.special` as `{date, ranges: [[open, close]]}`; empty ranges mean closed).
+ * `served` is the hours value served now; the rest of it is kept as it is.
+ * - `week` (page shape; null clears it; undefined leaves the served week alone) replaces the week keys.
+ * - `specials` (the venue's whole list; undefined leaves them alone) replaces the venue's own earlier
+ *   dates (`ownDates`) and these dates; other sources' special days stay. Past dates are dropped.
+ * Returns null when nothing is left to say (no week, no special days).
+ */
+export function composeHours(args: {
+  served: unknown;
+  week: Record<string, string[]> | null | undefined;
+  specials: PageSpecial[] | undefined;
+  ownDates: readonly string[];
+  today: string;
+}): Record<string, unknown> | null {
+  const base = args.served && typeof args.served === "object" && !Array.isArray(args.served) ? (args.served as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(base)) if (k !== "special" && (args.week === undefined || !isWeekKey(k))) out[k] = v;
+  if (args.week) for (const d of DAY_KEYS) out[d] = [...(args.week[d] ?? [])];
+  let special: unknown[] = servedSpecials(base);
+  if (args.specials !== undefined) {
+    const mine = new Set([...args.ownDates, ...args.specials.map((d) => d.date)]);
+    const same = (a: unknown[], b: string[]) => a.length === b.length && a.every((r, i) => rangeText(r) === b[i]);
+    const kept = servedSpecials(base).filter((d) => !mine.has(d.date));
+    const added = args.specials.map((d) => {
+      const had = servedSpecials(base).find((s) => s.date === d.date);
+      if (had && same(had.ranges, d.ranges) && (had.note ?? null) === (d.note ?? null)) return had;
+      return { date: d.date, ranges: d.ranges.map(rangePair), ...(d.note ? { note: d.note } : {}) };
+    });
+    special = [...kept, ...added];
+  }
+  special = special.filter((d) => (d as ServedSpecial).date >= args.today).sort((a, b) => (a as ServedSpecial).date.localeCompare((b as ServedSpecial).date));
+  if (special.length) out.special = special;
+  return Object.keys(out).length ? out : null;
 }

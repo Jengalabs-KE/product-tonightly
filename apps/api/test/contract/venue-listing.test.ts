@@ -261,3 +261,68 @@ describe("a listing that is not live stays so", () => {
     expect((await patch(owner, place, { phone: "+254000100006" })).status).toBe(200);
   });
 });
+
+describe("special days reach open-now (ps2010 fix1)", () => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const MON_FRI = { "0": ["10:00-23:00"], "1": ["10:00-23:00"], "2": ["10:00-23:00"], "3": ["10:00-23:00"], "4": ["10:00-23:00"], "5": ["10:00-23:00"], "6": ["10:00-23:00"] };
+  /** Open at 19:00 Nairobi on that date, as search, Plans and the place page ask it (null: week unknown). */
+  async function openAt(place: string, date: string): Promise<boolean | null> {
+    const [r] = await env.admin.sql<{ open: boolean | null }[]>`
+      select ranking.open_for(ranking.week_ranges(p.hours),
+               case when jsonb_typeof(p.hours -> 'special') = 'array' then p.hours -> 'special' end,
+               ${`${date}T19:00:00+03:00`}::timestamptz, 30, 'Africa/Nairobi') as open
+        from public.places p where p.id = ${place}`;
+    return r!.open;
+  }
+
+  it("a closed day makes the place closed that day, and the week on other days is unchanged", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    await env.admin.sql`update public.places set hours = ${env.admin.sql.json(MON_FRI)} where id = ${place}`;
+    const closed = day(20), other = day(21);
+    expect(await openAt(place, closed)).toBe(true);
+    const l = (await patch(owner, place, { specialDays: [{ date: closed, ranges: [], note: "Closed" }] })).body.listing!;
+    expect(l.fields.specialDays).toEqual([{ date: closed, ranges: [], note: "Closed" }]);
+    expect(await openAt(place, closed)).toBe(false);
+    expect(await openAt(place, other)).toBe(true);
+    // Removed: it opens again. Sending an empty list does the same.
+    await patch(owner, place, { specialDays: [] });
+    expect(await openAt(place, closed)).toBe(true);
+  });
+
+  it("an unknown week stays unknown when only a special day is saved", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    await patch(owner, place, { specialDays: [{ date: day(20), ranges: ["12:00-15:00"], note: null }] });
+    expect(await openAt(place, day(20))).toBe(false); // 19:00 is outside the special times
+    expect(await openAt(place, day(21))).toBeNull();
+  });
+
+  it("saving only the week keeps special days, the venue's and another source's", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    const theirs = day(22), mine = day(20);
+    await env.admin.sql`update public.places set hours = ${env.admin.sql.json({ ...MON_FRI, special: [{ date: theirs, ranges: [] }] })} where id = ${place}`;
+    await patch(owner, place, { specialDays: [{ date: mine, ranges: [], note: null }] });
+    expect(await openAt(place, theirs)).toBe(false); // another source's closed day survives the venue's save
+    await patch(owner, place, { hours: { "0": ["12:00-22:00"], "1": ["12:00-22:00"], "2": ["12:00-22:00"], "3": ["12:00-22:00"], "4": ["12:00-22:00"], "5": ["12:00-22:00"], "6": ["12:00-22:00"] } });
+    expect(await openAt(place, mine)).toBe(false);
+    expect(await openAt(place, theirs)).toBe(false);
+    expect(await openAt(place, day(21))).toBe(true);
+  });
+
+  it("confirming hours or special days changes nothing served", async () => {
+    const place = await openDataPlace();
+    const owner = await signIn(env);
+    await claimFor(place, owner.userId);
+    await patch(owner, place, { hours: MON_FRI, specialDays: [{ date: day(20), ranges: [], note: "Closed" }] });
+    const [before] = await env.admin.sql<{ hours: unknown }[]>`select hours from public.places where id = ${place}`;
+    expect((await confirm(owner, place, ["hours", "specialDays"])).status).toBe(200);
+    const [after] = await env.admin.sql<{ hours: unknown }[]>`select hours from public.places where id = ${place}`;
+    expect(after!.hours).toEqual(before!.hours);
+    expect(await openAt(place, day(20))).toBe(false);
+  });
+});

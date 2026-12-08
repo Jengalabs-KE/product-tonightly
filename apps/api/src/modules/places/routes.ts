@@ -3,6 +3,7 @@ import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
 import { buzzForDetail } from "../buzz/read";
+import { NON_PUBLIC_SOURCE } from "./public-sources";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -104,7 +105,8 @@ export const placeHandlers: Handlers = {
     if (!p) throw notFound("That place isn't listed.");
     // Licence credits are facts about sources, not people (place_sources is service-only).
     const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
-      select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
+      select distinct source, licence, attribution from public.place_sources
+       where place_id = ${params.placeId} and source <> ${NON_PUBLIC_SOURCE} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
     return {

@@ -14,6 +14,7 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
+import { NON_PUBLIC_SOURCE } from "../places/public-sources";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
@@ -277,7 +278,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
              p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
-             coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources,
+             coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id and s.source <> ${NON_PUBLIC_SOURCE}), '{}') as sources,
              coalesce((select array_agg(t.slug order by pt.weight desc) from public.place_tags pt join public.tags t on t.id = pt.tag_id
                         where pt.place_id = p.id and t.status <> 'rejected' and t.tag_group <> 'diet'), '{}') as tags,
              coalesce((select array_agg(t.slug) from public.place_tags pt join public.tags t on t.id = pt.tag_id

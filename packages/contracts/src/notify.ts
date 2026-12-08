@@ -37,6 +37,8 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_repick_ask",
   "plan_repick_answer",
   "plan_quick_repick",
+  "plan_still_coming",
+  "plan_resize_offer",
   "crew_weekly_prompt",
 ] as const;
 

@@ -119,6 +119,14 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_new_places", label: "New places for your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true, later: true }),
   // K4, RSVP by (shape D). Written by the timers part (plg3t).
   T({ type: "plan_rsvp_prompt", label: "Give the venue the final number", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["organiser"] } }),
+  // T35, "Still coming? Yes / No / Late", 3 hours before the table, to members who are Going or Maybe.
+  // Counted as K14's prompt is for the organiser (plan/12 1.7), and as a friend's capped message, so a
+  // friend whose 2 are used sees it in Activity only. Written by plans/still-coming.ts (pt35).
+  T({ type: "plan_still_coming", label: "Still coming?", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["friend", "organiser"] } }),
+  // T35, "Resize the booking?" to the organiser and co-organiser after drop-outs. The API writes it
+  // only when the booking is 2 or more larger than the people going (a change of 1 never pushes).
+  // Counted for the organiser, like a change.
+  T({ type: "plan_resize_offer", label: "Fewer people than booked", group: "bookings", base: "plan", planBound: true, liveStates: ["booking", "booked"], whatsapp: "never", staleAfterMin: 6 * 60, planCap: { counts: ["friend", "organiser"] } }),
   // K13, no table yet: walk-in places. In-app only, so it takes no cap slot. Written by plg3t.
   T({ type: "plan_walkin_offer", label: "Walk-in places", group: "plans", base: "plan", planBound: true, liveStates: ["locked", "booking"], whatsapp: "never", staleAfterMin: 3 * 60, inApp: true }),
   // Keep or cancel? In-app only.

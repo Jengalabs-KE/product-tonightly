@@ -51,7 +51,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
   const organiser = plan.members.find((m) => m.role === "organiser")?.firstName ?? "The organiser";
   // An event keeps its own time; a place takes the Plan's window.
   const win = event ? { start: event.startsAt, end: event.endsAt ?? event.startsAt } : plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.joinApproved && m.state !== "out");
+  const going = plan.members.filter((m) => m.joinApproved && m.state === "in");
 
   if (data.resultFailed) {
     return (

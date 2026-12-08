@@ -123,7 +123,7 @@ export class DbHuddleClient implements HuddleClient {
         select p.id, p.link_code, p.keycode, p.occasion, p.status, p.deadline,
                lower(coalesce(p.agreed_window, p.proposed_window)) as ws, upper(coalesce(p.agreed_window, p.proposed_window)) as we,
                p.max_members, p.organiser_id, u.first_name as organiser_first_name,
-               (select count(*)::int from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out') as in_count,
+               (select count(*)::int from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state = 'in') as in_count,
                (select r.winning_pitch_id from public.plan_results r where r.plan_id = p.id order by r.created_at desc limit 1) as winner
           from public.plans p left join public.users u on u.id = p.organiser_id
          where p.id = ${planId} and p.kind = 'plan'`;

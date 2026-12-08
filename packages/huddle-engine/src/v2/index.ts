@@ -75,6 +75,7 @@ export {
   stillComingAt,
   canAnswerStillComing,
   resizeOffer,
+  expectedGoing,
   type PersonState,
   type StillComingAnswer,
   type ResizeOffer,

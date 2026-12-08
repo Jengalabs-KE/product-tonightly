@@ -168,7 +168,7 @@ export async function planForPicks(deps: Deps, planId: string, userId: string): 
   const [row] = await deps.db.service(userId, (tx) => tx<{ status: string; settings: Record<string, unknown>; member: boolean; inCount: number }[]>`
     select p.status, p.settings,
            exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved) as member,
-           (select count(*) from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out')::int as in_count
+           (select count(*) from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state = 'in')::int as in_count
       from public.plans p where p.id = ${planId} and p.kind = 'plan'`);
   // Not a member looks the same as no Plan at all (parties are not Plans for Tilly: B31 request).
   if (!row || !row.member) throw notFound("No such Plan.");

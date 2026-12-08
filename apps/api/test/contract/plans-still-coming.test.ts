@@ -310,3 +310,51 @@ describe("after a no: the head count and the resize offer", () => {
     expect(await logCount(env, bookingId)).toBe(log + 1);
   });
 });
+
+describe("the resize offer counts from the booked size", () => {
+  const offerOf = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan.loop!.resizeOffer ?? null;
+  const setHand = (planId: string, n: number) => env.admin.sql`update public.plans set head_count = ${n} where id = ${planId}`;
+
+  it("hand-set 8, booked 8, 5 in the app, no drop-out: no offer, no push; 2 drop-outs: offer 8 and 6, pushed", async () => {
+    const { org, friends, plan } = await asked(4); // the organiser and 4 friends: 5 in the app
+    await setHand(plan.id, 8);
+    await book(plan.id, org.userId, 8);
+    expect(await offerOf(org, plan.id)).toBeNull();
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+    await answer(friends[0]!, plan.id, "no"); // one drop-out: in the app, no push
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 7 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+    await answer(friends[1]!, plan.id, "no"); // two: offer 8 and 6, pushed
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 6 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(1);
+    // The head count set by hand is read, never written.
+    const [p] = await env.admin.sql<{ headCount: number }[]>`select head_count from public.plans where id = ${plan.id}`;
+    expect(p!.headCount).toBe(8);
+  });
+
+  it("a drop-out from before the booking was made does not count", async () => {
+    const { org, friends, plan } = await asked(3);
+    await answer(friends[0]!, plan.id, "no"); // before the booking
+    await book(plan.id, org.userId, 4);
+    expect(await offerOf(org, plan.id)).toBeNull();
+    await answer(friends[1]!, plan.id, "no"); // after: one drop-out, not two
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 3 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+  });
+
+  it("after a resize the same drop-outs give no further offer; someone who comes back removes it", async () => {
+    const { org, friends, plan } = await asked(4);
+    await setHand(plan.id, 8);
+    const bookingId = await book(plan.id, org.userId, 8);
+    await answer(friends[0]!, plan.id, "no");
+    await answer(friends[1]!, plan.id, "no");
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 6 });
+    await answer(friends[1]!, plan.id, "yes"); // comes back: one drop-out left
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 7 });
+    await answer(friends[2]!, plan.id, "no");
+    await ok(org, "POST", `/plans/${plan.id}/bookings/${bookingId}/resize`, { partySize: 6 });
+    expect(await offerOf(org, plan.id)).toBeNull();
+    await answer(friends[3]!, plan.id, "no"); // a new drop-out after the resize: offer 6 and 5
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 6, going: 5 });
+  });
+});

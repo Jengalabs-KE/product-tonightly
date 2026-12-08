@@ -12,7 +12,7 @@ import { planTitle, type Plan } from "./words";
 
 const TIPS = [0, 5, 10, 15];
 
-const payers = (plan: Plan) => plan.members.filter((m) => m.joinApproved && m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId);
+const payers = (plan: Plan) => plan.members.filter((m) => m.joinApproved && m.state === "in").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId);
 
 /** `initial` starts the page without the API (tests and the screenshot script); pages never pass it. */
 export function SquareUp({ planId, initial }: { planId: string; initial?: { plan?: Plan; total?: string; mode?: "even" | "custom"; reply?: SquareUpReply; failed?: boolean } }) {

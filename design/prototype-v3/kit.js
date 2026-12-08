@@ -85,14 +85,16 @@ const seg = (items, on) => `<div class="seg">${items.map((x, i) => { const [l, g
 const sw = on => `<span class="sw ${on ? 'on' : ''}"></span>`;
 const rad = on => `<span class="rad ${on ? 'on' : ''}"></span>`;
 const ck = on => `<span class="ck ${on ? 'on' : ''}">${on ? ic('check') : ''}</span>`;
-const artImg = key => `<img src="art/${key}.svg" alt="" loading="lazy">`;
+// art files live in art/; the one-file bundle (bundle.py) fills ART_SRC with data URIs instead
+const artSrc = k => (window.ART_SRC && window.ART_SRC[k]) || `art/${k}.svg`;
+const artImg = key => `<img src="${artSrc(key)}" alt="" loading="lazy">`;
 const av = (name, cls = '') => `<span class="av ${cls}">${name.split(' ').map(w => w[0]).join('').slice(0, 2)}</span>`;
 const avs = (names, more) => `<span class="avs">${names.map(n => av(n)).join('')}${more ? `<span class="av plus">+${more}</span>` : ''}</span>`;
 const sh = (title, o = {}) => `<div class="sh-h"><span class="t2">${title}</span>${o.see ? `<x-a class="see"${go(o.see)}>${o.seeLabel || 'See all'}</x-a>` : ''}</div>${o.sub ? `<div class="sh-sub">${o.sub}</div>` : ''}`;
 const li = o => `<x-a class="li ${o.lead ? 'lead' : ''}"${go(o.go)}>${o.lead || ''}<span class="tt"><b class="${o.hl ? 'hl' : ''}">${o.t}</b>${o.s ? `<span>${o.s}</span>` : ''}</span>${o.val ? `<span class="val">${o.val}</span>` : ''}${o.right || ''}${o.sw !== undefined ? sw(o.sw) : ''}${o.tick ? `<span class="tick">${ic('check')}</span>` : ''}${o.chev ? `<span class="chev">${ic('chevR', 'sm')}</span>` : ''}</x-a>`;
 const grp = (rows, head, foot) => `${head ? `<div class="gh">${head}</div>` : ''}<div class="grp">${rows.join('')}</div>${foot ? `<div class="gf">${foot}</div>` : ''}`;
 const tile = (c, i) => `<span class="icon-tile" style="background:var(--${c})">${ic(i)}</span>`;
-const empty = (art, h, p, action) => `<div class="empty"><img src="art/${art}.svg" alt="">${h ? `<h3>${h}</h3>` : ''}${p ? `<p>${p}</p>` : ''}${action ? `<div class="mt-4" style="width:100%">${action}</div>` : ''}</div>`;
+const empty = (art, h, p, action) => `<div class="empty"><img src="${artSrc(art)}" alt="">${h ? `<h3>${h}</h3>` : ''}${p ? `<p>${p}</p>` : ''}${action ? `<div class="mt-4" style="width:100%">${action}</div>` : ''}</div>`;
 const callout = (tone, icon, html) => `<div class="callout ${tone}">${ic(icon, 'sm')}<div>${html}</div></div>`;
 
 /* ---------- phone frame ---------- */

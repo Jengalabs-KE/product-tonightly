@@ -1,7 +1,7 @@
 /* Plansy prototype v3: the board, the solo view and tap-through.
-   index.html                       board of every screen (light, dark or both)
-   index.html?screen=<id>&theme=dark  one screen at phone size (390 x 844); taps move between screens
-   &shoot=1                          no side panel (used by shoot.py) */
+   index.html                          board of every screen (light, dark or both)
+   index.html#<id>--dark               one screen at phone size (390 x 844); taps move between screens
+   index.html?screen=<id>&theme=dark&shoot=1   the same, no side panel (used by shoot.py and check.py) */
 const Q = new URLSearchParams(location.search);
 const GROUPS = [
   ['3.7', 'Kit, art and theme', 'Light and dark, the Apple-like clean-up and the Nairobi art set (F5, F6).'],
@@ -35,32 +35,38 @@ function applyScroll(root) {
   root.querySelectorAll('.scr[data-scroll]').forEach(el => { const v = +el.dataset.scroll; if (v) el.scrollTop = v; });
 }
 
-if (Q.get('screen')) {
-  const id = Q.get('screen'), theme = themeOf(Q.get('theme')), shoot = Q.get('shoot');
-  document.body.className = `solo theme-${theme} ${shoot ? 'shoot' : ''}`;
-  const s = SCREENS[id] || {};
-  const idx = ORDER.indexOf(id);
-  const link = (sid, t) => `index.html?screen=${sid}&theme=${t}`;
-  document.body.innerHTML = `<div id="solo">${render(id, theme)}</div>` + (shoot ? '' :
-    `<aside class="side"><a href="index.html">← All screens</a><h2>${s.t || id}</h2><p>${s.row ? 'Row ' + s.row + ' · ' : ''}${s.f || ''}</p><p class="mu">${s.d || ''}</p>` +
-    `<p><a href="${link(id, theme === 'dark' ? 'light' : 'dark')}">Switch to ${theme === 'dark' ? 'light' : 'dark'}</a></p>` +
-    `<p>${idx > 0 ? `<a href="${link(ORDER[idx - 1], theme)}">← ${ORDER[idx - 1]}</a>` : ''}  ${idx < ORDER.length - 1 ? `<a href="${link(ORDER[idx + 1], theme)}">${ORDER[idx + 1]} →</a>` : ''}</p>` +
-    `<p class="mu">Tap anything that looks tappable. Every person, place, price and count is made up.</p></aside>`);
-  applyScroll(document);
-  document.addEventListener('click', e => {
-    const a = e.target.closest('[data-go]');
-    if (a) { e.preventDefault(); location.href = link(a.dataset.go, theme); }
-  });
-} else {
-  const want = Q.get('theme') || 'both';
+/* Where we are: #<screen-id>--<theme> or #all--<theme> (taps move by the hash, so the one-file page works too);
+   ?screen=<id>&theme=<theme> also works (shoot.py and check.py use it). */
+function route() {
+  const h = location.hash.slice(1);
+  if (h) { const [id, t] = h.split('--'); return { id: id === 'all' ? '' : id, theme: t || 'light', shoot: '' }; }
+  return { id: Q.get('screen') || '', theme: Q.get('theme') || (Q.get('screen') ? 'light' : 'both'), shoot: Q.get('shoot') || '' };
+}
+const link = (sid, t) => `#${sid || 'all'}--${t}`;
+function main() {
+  const r = route();
+  window.scrollTo(0, 0);
+  if (r.id) {
+    const id = r.id, theme = themeOf(r.theme), shoot = r.shoot;
+    document.body.className = `solo theme-${theme} ${shoot ? 'shoot' : ''}`;
+    const s = SCREENS[id] || {};
+    const idx = ORDER.indexOf(id);
+    document.body.innerHTML = `<div id="solo">${render(id, theme)}</div>` + (shoot ? '' :
+      `<aside class="side"><a href="${link('', 'both')}">← All screens</a><h2>${s.t || id}</h2><p>${s.row ? 'Row ' + s.row + ' · ' : ''}${s.f || ''}</p><p class="mu">${s.d || ''}</p>` +
+      `<p><a href="${link(id, theme === 'dark' ? 'light' : 'dark')}">Switch to ${theme === 'dark' ? 'light' : 'dark'}</a></p>` +
+      `<p>${idx > 0 ? `<a href="${link(ORDER[idx - 1], theme)}">← ${ORDER[idx - 1]}</a>` : ''}  ${idx < ORDER.length - 1 ? `<a href="${link(ORDER[idx + 1], theme)}">${ORDER[idx + 1]} →</a>` : ''}</p>` +
+      `<p class="mu">Tap anything that looks tappable. Every person, place, price and count is made up.</p></aside>`);
+    applyScroll(document);
+    return;
+  }
+  const want = r.theme;
   const themes = want === 'both' ? ['light', 'dark'] : [want];
-  const pageTheme = themeOf(want === 'both' ? 'light' : want);
-  document.body.className = `board theme-${pageTheme}`;
-  const fig = (id, t) => `<figure class="fr"><figcaption><b>${id}</b> <span>${SCREENS[id].t}</span>${t === 'dark' ? ' <i>dark</i>' : ''}</figcaption><a href="index.html?screen=${id}&theme=${t}" class="frm">${render(id, t)}</a></figure>`;
+  document.body.className = `board theme-${themeOf(want === 'both' ? 'light' : want)}`;
+  const fig = (id, t) => `<figure class="fr"><figcaption><b>${id}</b> <span>${SCREENS[id].t}</span>${t === 'dark' ? ' <i>dark</i>' : ''}</figcaption><a href="${link(id, t)}" class="frm">${render(id, t)}</a></figure>`;
   let html = `<header class="top"><b>Plansy prototype v3</b><span class="mu">${ORDER.length} screens · light and dark · 390 × 844</span><span style="flex:1"></span>` +
-    ['both', 'light', 'dark'].map(t => `<a class="tg ${t === want ? 'on' : ''}" href="index.html?theme=${t}">${t === 'both' ? 'Light + dark' : t[0].toUpperCase() + t.slice(1)}</a>`).join('') + `</header>`;
-  html += `<section class="intro"><h1>Everyone's in.</h1><p>Prototype v3 for review. Open a screen, then tap through it. Every person, place, event, price and social count is made up; social numbers are examples. Art is drawn for Plansy (art/). Read README.md for the journeys, the choices and the open questions.</p>`;
-  html += `<h2>Journeys</h2><ol class="jr">${JOURNEYS.map(([n, ids]) => `<li><b>${n}</b>: ${ids.map(i => `<a href="index.html?screen=${i}&theme=light">${i}</a>`).join(' → ')}</li>`).join('')}</ol></section>`;
+    ['both', 'light', 'dark'].map(t => `<a class="tg ${t === want ? 'on' : ''}" href="${link('', t)}">${t === 'both' ? 'Light + dark' : t[0].toUpperCase() + t.slice(1)}</a>`).join('') + `</header>`;
+  html += `<section class="intro"><h1>Everyone's in.</h1><p>Prototype v3 for review. Open a screen, then tap through it. Every person, place, event, price and social count is made up; social numbers are examples. The art is drawn for Plansy. The README in design/prototype-v3 has the journeys, the choices and the open questions.</p>`;
+  html += `<h2>Journeys</h2><ol class="jr">${JOURNEYS.map(([n, ids]) => `<li><b>${n}</b>: ${ids.map(i => `<a href="${link(i, 'light')}">${i}</a>`).join(' → ')}</li>`).join('')}</ol></section>`;
   for (const [row, name, note] of GROUPS) {
     const ids = ORDER.filter(i => SCREENS[i].row === row);
     html += `<section class="grp-b"><h2>${row} ${name}</h2><p>${note}</p><div class="board-row">${ids.map(i => themes.map(t => fig(i, t)).join('')).join('')}</div></section>`;
@@ -68,3 +74,9 @@ if (Q.get('screen')) {
   document.body.innerHTML = html;
   applyScroll(document);
 }
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-go]');
+  if (a) { e.preventDefault(); location.hash = link(a.dataset.go, themeOf(route().theme)); }
+});
+window.addEventListener('hashchange', main);
+if (document.body) main(); else document.addEventListener('DOMContentLoaded', main);

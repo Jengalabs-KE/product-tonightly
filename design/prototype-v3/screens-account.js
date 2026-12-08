@@ -43,7 +43,7 @@ const tasteTiles = [['rooftop', 'Rooftops', 1], ['nyama-choma', 'Choma', 1], ['l
 screen('taste', { t: 'Taste pick', row: '3.6', f: 'T7', d: 'Short and skippable: what you like, a usual budget, your areas. It shapes the match scores.' }, () => phone(`
   ${navBar('', { back: 'signup-name', right: btn('Skip', { kind: 'plain', size: 'sm', go: 'move-done' }) })}
   <div class="pad"><h1 class="t1">What’s your kind of night?</h1><p class="sbd t-2 mt-1">Pick a few. Change it any time in Me.</p></div>
-  <div class="pad mt-4 tiles c3">${tasteTiles.map(([a, n, on]) => `<x-a class="tile art-t ${on ? 'on' : ''}" data-go="taste">${on ? `<span class="badge">${ic('check')}</span>` : ''}<img src="art/${a}.svg" alt="" style="height:80px"><div class="lb">${n}</div></x-a>`).join('')}</div>
+  <div class="pad mt-4 tiles c3">${tasteTiles.map(([a, n, on]) => `<x-a class="tile art-t ${on ? 'on' : ''}" data-go="taste">${on ? `<span class="badge">${ic('check')}</span>` : ''}<img src="${artSrc(a)}" alt="" style="height:80px"><div class="lb">${n}</div></x-a>`).join('')}</div>
   <div class="pad mt-6"><div class="fn-em">Usual spend each</div><div class="mt-2">${seg(['Under 1,000', '1–2,000', '2–4,000', 'More'], 1)}</div></div>
   <div class="pad mt-6"><div class="fn-em">Your areas</div></div><div class="mt-2">${chips(['Westlands', 'Kilimani', 'Karen', 'CBD', 'Lavington'].map((a, i) => chip(a, { on: i < 2, sm: true })), true)}</div>`,
   { white: true, dock: btn('Next', { go: 'taste-needs' }) }));

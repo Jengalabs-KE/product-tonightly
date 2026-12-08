@@ -152,7 +152,7 @@ screen('match', { t: 'A match forms', row: '3.3', f: 'F18', d: 'Everyone who has
   ${swipeCard(P.mlima)}
   <div class="dim"></div><div style="position:absolute;left:24px;right:24px;top:220px;z-index:60" class="card center"><div class="avs" style="justify-content:center">${PEOPLE.slice(0, 4).map(n => av(n, 'lg')).join('')}</div><h2 class="dsp mt-4" style="font-size:30px">It’s a match</h2><p class="sbd t-2">All 4 who voted said yes to <b>Moto Choma Garden</b>. Waiting for 2 more, or 7pm.</p>${btn('Keep voting', { go: 'vote-list' })}</div>`));
 
-screen('vote-list', { t: 'Vote: list', row: '3.3', f: 'F18, F20, T39', d: 'Places in play as a list: your vote on each, live counts, a match badge as it forms, who still has to vote.' }, () => phone(`
+screen('vote-list', { t: 'Vote: list', row: '3.3', f: 'F18, F20', d: 'Places in play as a list: your vote on each, live counts, a match badge as it forms, who still has to vote.' }, () => phone(`
   ${navBar('Vote', { back: 'plan-join', right: gb('cards', { go: 'vote-swipe' }) })}
   <div class="pad">${seg([['List', 'vote-list'], ['Swipe', 'vote-swipe']], 0)}</div>
   <div class="pad mt-3 row"><span class="ring" style="--p:40%;width:44px;height:44px"><span style="width:36px;height:36px">36m</span></span><span class="grow fn t-2">4 of 6 voted. Decides when all have voted, or at 7pm.</span>${btn('Nudge 2', { kind: 'tint', size: 'sm', go: 'vote-list' })}</div>

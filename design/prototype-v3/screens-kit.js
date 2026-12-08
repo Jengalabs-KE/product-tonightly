@@ -29,7 +29,7 @@ screen('kit', { t: 'Kit', row: '3.7', f: 'F5', d: 'Type, three button styles, ch
 screen('art', { t: 'Art set', row: '3.7', f: 'F6', d: 'The Nairobi art set, drawn for Plansy as flat SVG in art/. It stands in for photos, and covers collections and empty states.' }, () => phone(`
   ${navBar('Nairobi art set', { back: 'me' })}
   <div class="pad fn t-2">Flat shapes, the logo's circle and stem, a dusk palette: night blue, Cobalt, Jacaranda and lamp amber for light only. No people's faces, no brands, no copied artwork. Each file is under 4 KB.</div>
-  <div class="pad mt-4 tiles">${ART.map(([k, n, u]) => `<div class="tile art-t"><img src="art/${k}.svg" alt=""><div><div class="lb ell">${n}</div><div class="cp mu ell">${u}</div></div></div>`).join('')}</div>
+  <div class="pad mt-4 tiles">${ART.map(([k, n, u]) => `<div class="tile art-t"><img src="${artSrc(k)}" alt=""><div><div class="lb ell">${n}</div><div class="cp mu ell">${u}</div></div></div>`).join('')}</div>
 `, { scroll: 0 }));
 
 screen('me', { t: 'Me', row: '3.7', f: 'F5, F4', d: 'Me, with Appearance (follows the phone by default) and Low data near the top.' }, () => phone(`

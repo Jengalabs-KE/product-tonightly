@@ -18,6 +18,9 @@ Nilay's feedback F1 to F21 (plan/19 item 0.5, point F22). This is a report only:
   M-Pesa number (0700 000 000) in the split. No venue was called, messaged or booked.
 - **Walked on screen** means tapped through on staging. **Read in code** means only read in `apps/web`, `apps/api`
   or `apps/admin`, and says so.
+- **Checklist:** the short findings are in the Feedback column of areas 6, 7, 8, 9, 11 and 12 of the
+  [Plansy review checklist](https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ), each starting "Team review". The new
+  points are tracker rows TR1 to TR10 there, status "Not started". The Verdict column is left to Nilay.
 - **Severity:** blocker = the main path does not work; major = works but badly misses Nilay's standard or confuses;
   minor = rough edge; low = polish.
 - **Not repeated** (already known): the old logo name, drawn stand-in pictures, no events, everyday places in

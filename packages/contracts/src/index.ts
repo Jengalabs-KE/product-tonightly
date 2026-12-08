@@ -7,6 +7,7 @@ export * from "./places";
 export * from "./buzz";
 export * from "./trending";
 export * from "./discovery";
+export * from "./advisory";
 export * from "./approvals";
 export * from "./system";
 export * from "./guests";

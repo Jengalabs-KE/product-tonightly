@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { reportMarkdown, runSuites, type SuiteResult } from './suites/run-suites.js';
 import { EXPLORE_ASKS } from './suites/explore-set.js';
+import { PROTEST_DAY_ASKS } from './suites/advisory-set.js';
+import { runProtestDayAsk } from './suites/advisory-run.js';
 import { FINDER_CASES, WHATSAPP_CASES } from './suites/finder-set.js';
 import { EXTRACTION_SET, LIMIT_GROUP_ASKS, LIMIT_PICK_GROUPS, LIMIT_SOLO, PAGE_ATTACKS, PRIVACY_ASKS, PRIVACY_PICK_GROUPS, REPLY_ATTACKS, REPLY_SET, TAKE_ATTACKS, TAKE_SET } from './suites/sets.js';
 
@@ -37,4 +39,15 @@ describe('every suite passes its mark on fixtures', () => {
     console.log(reportMarkdown(results, { mode: 'fixtures', date: new Date().toISOString().slice(0, 10) }));
     for (const r of results) expect({ suite: r.name, ok: r.ok, failures: r.ok ? [] : r.failures.slice(0, 5) }).toEqual({ suite: r.name, ok: true, failures: [] });
   }, 120_000);
+});
+
+describe('the protest-day Ask (ps30, area advisories)', () => {
+  it('is in the eval Asks, read by rules alone, and answered with why and other areas', async () => {
+    expect(PROTEST_DAY_ASKS.map((c) => c.id)).toEqual(['ADV-01']);
+    for (const c of PROTEST_DAY_ASKS) {
+      const r = await runProtestDayAsk(c);
+      expect({ id: r.id, why: r.why }).toEqual({ id: c.id, why: [] });
+      expect(r.modelCalls).toBe(0);
+    }
+  });
 });

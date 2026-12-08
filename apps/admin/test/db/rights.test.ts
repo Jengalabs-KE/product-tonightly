@@ -40,6 +40,9 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "optout.add": { pattern: `never-${id}.example.test`, scope: "domain", reason: R },
     "switch.set": { scope: "city:nowhere-test", key: "vendor_sources", on: false, reason: R },
     "staff.set": { userId: id, role: "curator", grant: true },
+    // ps30 area advisories: an area and an advisory that do not exist.
+    "advisory.raise": { areaId: id, firstDay: "2099-01-01", lastDay: "2099-01-02", level: "hide", message: "A made-up closure for the test" },
+    "advisory.lift": { advisoryId: id, reason: R },
   };
   return inputs[name];
 }

@@ -17,7 +17,7 @@ describe("GET /places goingOut", () => {
     const near = `${-1.29},${36.78}`;
     const limit = 3;
     const plain = await visitor.client.call("searchPlaces", { query: { near, radiusM: 50_000, limit } });
-    const going = await visitor.client.call("searchPlaces", { query: { near, radiusM: 50_000, limit, goingOut: true } });
+    const going = await visitor.client.call("searchPlaces", { query: { near, radiusM: 50_000, limit, goingOut: "true" } });
     // Without goingOut: as before, everyday places are in the list.
     expect(plain.places.some((p) => p.category === "other")).toBe(true);
     // With it: none, and the list is still full, because the server leaves them out before the limit.

@@ -68,7 +68,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
     : await orUnavailable(
       serverApi(300).call("searchPlaces", {
         // No kind and no name search: the server leaves everyday places out (a name search can still find one).
-        query: { q: q.length >= 2 ? q : undefined, category, goingOut: !category && q.length < 2 ? true : undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
+        query: { q: q.length >= 2 ? q : undefined, category, goingOut: !category && q.length < 2 ? "true" : undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
       }),
       { places: [] },
     );

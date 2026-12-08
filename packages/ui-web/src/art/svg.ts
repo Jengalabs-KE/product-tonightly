@@ -11,19 +11,28 @@ export const CRESCENT = 'M247.1 640.8 A300 300 0 1 1 353.0 754.4 Q317.0 820.4 21
 function moonDefs(id: string) {
   return `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC95C"/><stop offset="1" stop-color="#FF7A45"/></linearGradient><mask id="${id}k" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/><circle cx="512" cy="360" r="300" fill="#000"/></mask>`;
 }
-export function markSvg(uid: string, disc = '#7B5CF0', op = 0.3) {
-  const id = 'mk' + uid;
-  return `<svg viewBox="182 170 660 660" width="100%" height="100%" aria-hidden="true"><defs>${moonDefs(id)}</defs><circle cx="512" cy="500" r="300" fill="${disc}" fill-opacity="${op}"/><path d="${CRESCENT}" fill="url(#${id}g)" mask="url(#${id}k)"/></svg>`;
+// The Plansy logo, copied shape for shape from brand/v2/logo/ (see LOGO.md there). A test compares
+// these strings with the brand files, so change the brand file first.
+/** Cobalt 500 on light backgrounds, Cobalt 400 on dark ones. Only the p carries colour. */
+const P_LIGHT = '#3D6BFF';
+const P_DARK = '#6690FF';
+const MARK_PATH = 'M26,42 A32,32 0 1 1 44.6,71.1 L35.4,94.2 Q32,101.2 28,97.8 Q26,95.8 26,91 Z M58,29.0 A13.0,13.0 0 1 0 58.01,29.0 Z';
+/** The bubble p alone (plansy-mark.svg, plansy-mark-dark.svg). No disc, badge or other shape around it. */
+export function markSvg(dark = false) {
+  return `<svg viewBox="26 10 64 90" width="100%" height="100%" aria-hidden="true"><path fill="${dark ? P_DARK : P_LIGHT}" fill-rule="evenodd" d="${MARK_PATH}"/></svg>`;
 }
+/** The app icon with corners (plansy-icon-rounded.svg), for showing the icon inside a screen. */
 export function appIconSvg(uid: string) {
   const id = 'ai' + uid;
-  return `<svg viewBox="0 0 1024 1024" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A2140"/><stop offset="1" stop-color="#4A2A90"/></linearGradient>${moonDefs(id)}</defs><rect width="1024" height="1024" rx="228" fill="url(#${id}b)"/><g transform="translate(512 512) scale(.92) translate(-512 -505)"><circle cx="512" cy="500" r="300" fill="#C7B4FF" fill-opacity="0.24"/><path d="${CRESCENT}" fill="url(#${id}g)" mask="url(#${id}k)"/></g></svg>`;
+  return `<svg viewBox="0 0 1024 1024" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F7DFF"/><stop offset="1" stop-color="#1E4FE6"/></linearGradient><radialGradient id="${id}s" cx=".3" cy=".15" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1024" height="1024" rx="229" fill="url(#${id}b)"/><rect width="1024" height="1024" rx="229" fill="url(#${id}s)"/><path fill="#FFFFFF" fill-rule="evenodd" transform="translate(169.8,193.5) scale(5.9)" d="${MARK_PATH}"/></svg>`;
 }
-export const WM_PATH = 'M128.0 42V86A14 14 0 0 0 142.0 100 M120.0 60H143.0 M161.0 80A20 20 0 1 0 201.0 80A20 20 0 1 0 161.0 80Z M221.0 60V100 M221.0 100V78A18 18 0 0 1 257.0 78V100 M278.0 62V100 M299.0 80A20 20 0 1 0 339.0 80A20 20 0 1 0 299.0 80Z M339.0 60V102A18 18 0 0 1 307.2 113.6 M360.0 40V100 M360.0 100V78A18 18 0 0 1 396.0 78V100 M425.0 42V86A14 14 0 0 0 439.0 100 M417.0 60H440.0 M461.0 40V88A12 12 0 0 0 473.0 100 M492.0 60V82A18 18 0 0 0 528.0 82 M528.0 60V102A18 18 0 0 1 496.2 113.6';
-export function wordmarkSvg(uid: string, dark = false) {
-  const id = 'wm' + uid;
-  const ink = dark ? '#F7F3EE' : '#221C2B', dot = dark ? '#FFB54F' : '#FF8A4C', disc = dark ? '#B9A4FF' : '#7B5CF0';
-  return `<svg viewBox="-8 20 550 112" width="100%" height="100%" aria-hidden="true"><defs>${moonDefs(id)}</defs><g transform="translate(-28 6) scale(0.14)"><circle cx="512" cy="500" r="300" fill="${disc}" fill-opacity="0.3"/><path d="${CRESCENT}" fill="url(#${id}g)" mask="url(#${id}k)"/></g><path d="${WM_PATH}" fill="none" stroke="${ink}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle cx="278" cy="41" r="7.5" fill="${dot}"/></svg>`;
+/** Width divided by height of the wordmark. */
+export const WORDMARK_RATIO = 364.9 / 138;
+const WM_P_PATH = 'M26,42 A32,32 0 1 1 44.6,71.1 L35.4,94.2 Q32,101.2 28,97.8 Q26,95.8 26,91 Z M58,27 A15,15 0 1 0 58.01,27 Z';
+const WM_LETTERS = '<path d="M76.00,14 V100"/><circle cx="121.00" cy="70" r="23.0"/><path d="M144.00,40 V100"/><path d="M166.00,40 V100"/><path d="M166.00,100 V70 A23.0,23.0 0 0 1 212.00,70 V100"/><path stroke-width="12.88" d="M265.24,53.81 A16.5,11.78 0 1 0 249.94,70.00 A16.5,11.78 0 1 1 234.64,86.19"/><path d="M287.88,40 V70 A23.0,23.0 0 0 0 333.88,70"/><path d="M333.88,40 V106.0 A15,15 0 0 1 318.88,121.0 H289.88"/>';
+/** The wordmark (plansy-wordmark.svg, plansy-wordmark-dark.svg). */
+export function wordmarkSvg(dark = false) {
+  return `<svg viewBox="-12 2 364.9 138" width="100%" height="100%" aria-hidden="true"><path fill="${dark ? P_DARK : P_LIGHT}" fill-rule="evenodd" transform="translate(-24.375,30.625) scale(0.9375)" d="${WM_P_PATH}"/><g fill="none" stroke="${dark ? '#F3F4F6' : '#17181C'}" stroke-width="14">${WM_LETTERS}</g></svg>`;
 }
 /** Tilly: the moon bubble with two dot eyes. */
 export function tillySvg(uid: string) {

@@ -253,7 +253,7 @@ const RENDER: Record<string, Renderer> = {
   deal_alert: (c) => fit("A deal at a place you saved", `${clean(c.place?.name) || "A place you saved"} has an offer this week.`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://explore"),
   group_memory: (c) => fit("Back again?", `Back to ${clean(c.place?.name) || "that great night"}${c.crew ? ` with ${clean(c.crew.name, 30)}` : ""}?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight"),
   win_back: (c) => fit("Tonight, sorted", `${clean(c.place?.name) || "Something good"} is on tonight. Take a look?`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://tonight"),
-  sign_in_code: () => fit("Tonightly", "Your sign-in code is on its way.", "tonightly://sign-in"),
+  sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
 
 function reminder(c: RenderCtx, kind: "plan" | "party"): Content {

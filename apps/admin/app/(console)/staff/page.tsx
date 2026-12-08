@@ -44,7 +44,7 @@ export default async function Staff() {
       </table>
       <h2>Give a role</h2>
       <div className="panel" style={{ maxWidth: 520 }}>
-        <p className="small muted">The person must already have a Tonightly account (they sign in once with their work email). Paste their account ID.</p>
+        <p className="small muted">The person must already have a Plansy account (they sign in once with their work email). Paste their account ID.</p>
         <ActionForm action="staff.set" fixed={{ grant: true }} submit="Give the role">
           <div className="field">
             <label htmlFor="s-user">Account ID</label>

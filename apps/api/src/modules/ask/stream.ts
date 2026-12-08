@@ -69,19 +69,39 @@ export async function askerOf(deps: Deps, auth: AuthInfo | null, ip: string, dev
   };
 }
 
+/** The IDs of the options that come from our records (a live find has no record). */
+const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).map((o) => o.refId);
+
+/**
+ * The early "options" events go out before the answer, so they are checked here too: Tilly draws no
+ * everyday place (shops, offices, clinics). Search leaves them out; this catches a record matched by
+ * name to something found on the web.
+ */
+export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderEvent> {
+  if (e.type !== "options") return e;
+  const ids = recordIds(e.options);
+  if (!ids.length) return e;
+  const rows = await deps.db.service(null, (tx) => tx<{ id: string }[]>`
+    select id from public.places where id = any(${ids}::uuid[]) and not private.is_going_out(category, subcategory)`);
+  const everyday = new Set(rows.map((r) => r.id));
+  return everyday.size ? { ...e, options: e.options.filter((o) => !everyday.has(o.refId)) } : e;
+}
+
 /**
  * Every answer is checked again just before it is sent, so nothing taken down or closed since it was
- * found (a cached answer can be hours old) is shown: listed places must still be live and open,
- * events live (and their venue too), and live finds must not come from a source that opted out.
+ * found (a cached answer can be hours old) is shown: listed places must still be live, open and for
+ * going out, events live (and their venue too), and live finds must not come from a source that
+ * opted out.
  */
 export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<FinderAnswer> {
   if (a.kind !== "options" && a.kind !== "no_results") return a;
   const opts = a.kind === "options" ? a.options : a.closest;
-  const ids = opts.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).map((o) => o.refId);
+  const ids = recordIds(opts);
   const live = new Set<string>();
   if (ids.length) {
     const rows = await deps.db.service(null, (tx) => tx<{ id: string }[]>`
       select id from public.places where id = any(${ids}::uuid[]) and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')
+        and private.is_going_out(category, subcategory)
       union all
       select e.id from public.events e left join public.places p on p.id = e.place_id
        where e.id = any(${ids}::uuid[]) and e.listing_status = 'live' and (e.place_id is null or p.listing_status = 'live')`);
@@ -185,16 +205,19 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           sttCost = heard.costUsd;
           await send({ type: "heard", text });
         }
-        const events: Promise<void>[] = [];
+        // One after another, so a checked event keeps its place. A check that fails sends nothing.
+        let events = Promise.resolve();
         const { answer } = await askLevel1(rt, asker.user, text, {
           requestId: runId,
           previous,
           signal,
           onEvent: (e: FinderEvent) => {
-            events.push(send(e as AskStreamEvent));
+            events = events
+              .then(async () => send((await showableEvent(deps, e)) as AskStreamEvent))
+              .catch((x: Error) => deps.log.error("ask event not sent", { error: x.message.slice(0, 200) }));
           },
         });
-        await Promise.all(events);
+        await events;
         await recordRun(deps, asker, answer, text, body.mode === "voice" ? "ask_voice" : body.followUpOf ? "ask_follow_up" : "ask_text", sttCost).catch((e: Error) =>
           deps.log.error("ask run not recorded", { error: e.message.slice(0, 200) }),
         );

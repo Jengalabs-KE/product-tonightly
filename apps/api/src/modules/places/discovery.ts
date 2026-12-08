@@ -3,6 +3,8 @@ import { notFound, unauthorised } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
 import { gateWhere, viewerSwitches } from "../consents/switch";
+import { loadAdvisories } from "./advisories";
+import { ENGINE_FEEDS, feedWindow, rankFeed } from "./picks";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
@@ -112,7 +114,7 @@ export const discoveryHandlers: Handlers = {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
     const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
-    return rankingFor(deps)
+    const r = await rankingFor(deps)
       .feed(viewer, params.feed, {
         city: q.city,
         lat: pos.lat,
@@ -128,5 +130,14 @@ export const discoveryHandlers: Handlers = {
         occasion: q.occasion,
       })
       .catch(fromRanking);
+    // Today and Explore feeds: the one engine orders the place and event cards and gives each its
+    // match and reason (plan/19 3b.2). Other feeds keep the SQL's order.
+    if (!ENGINE_FEEDS.has(params.feed)) return r;
+    const at = q.at ? new Date(q.at) : new Date();
+    const w = feedWindow(params.feed, at, { includeWeekend: q.includeWeekend });
+    const advisories = await loadAdvisories(deps, q.city, w.start, w.end);
+    const origin = typeof pos.lat === "number" && typeof pos.lng === "number" ? { lat: pos.lat, lng: pos.lng, kind: "device" as const } : undefined;
+    const ranked = rankFeed(params.feed, r.items, { at, ...(origin ? { origin } : {}) }, { advisories }, { includeWeekend: q.includeWeekend });
+    return { ...r, items: ranked.items, ...(ranked.advisories.length ? { advisories: ranked.advisories } : {}) };
   }),
 };

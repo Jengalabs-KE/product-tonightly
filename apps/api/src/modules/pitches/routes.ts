@@ -2,7 +2,11 @@ import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as Engin
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
+import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { askRuntime } from "../ask/runtime";
+import { searchOpenFirst } from "../ask/suggest";
+import { loadAdvisories } from "../places/advisories";
+import { pitchIdeasFrom } from "../places/picks";
 import { askLimitChecks, makeRoom } from "../plans/list";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
@@ -231,6 +235,38 @@ export const pitchHandlers: Handlers = {
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
     const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
     return { pitches: rows.map((r) => toPitch(r, mine)) };
+  }),
+
+  /**
+   * "Pitch a spot" ideas (plan/19 3b.2): the Plan's area and time, every in member's hard limits
+   * (the ranking SQL with the Plan as context), ordered by the one engine, without what is already
+   * pitched. Group-level flags only, and no counts of what was left out (they could hint at
+   * someone's need).
+   */
+  pitchIdeas: handler("pitchIdeas", async ({ deps, user, params }) => {
+    const plan = await deps.db.service(user.userId, async (tx) => {
+      await requireMember(tx, params.planId, user.userId);
+      const row = await lockPlanRow(tx, params.planId, false);
+      const [area] = row.areaId ? await tx<{ name: string }[]>`select name from public.areas where id = ${row.areaId}` : [];
+      const pitched = await tx<{ id: string }[]>`
+        select coalesce(place_id, event_id) as id from public.pitches where plan_id = ${params.planId} and status = 'active'`;
+      return { row, areaName: area?.name, pitched: pitched.map((r) => r.id) };
+    });
+    const { row } = plan;
+    const start = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+    const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
+    const city = row.citySlug ?? "nairobi";
+    const rt = await askRuntime(deps);
+    const rows = await searchOpenFirst(
+      rt.catalog,
+      user.userId,
+      { city, planId: params.planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined }, limit: 30 },
+      start,
+    );
+    const now = new Date();
+    const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
+    const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
+    return pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, { advisories });
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

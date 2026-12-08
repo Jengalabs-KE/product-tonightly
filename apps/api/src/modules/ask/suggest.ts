@@ -12,6 +12,8 @@ import { notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
+import { loadAdvisories } from "../places/advisories";
+import { tillyCandidates } from "../places/picks";
 
 export class PlanNotOpen extends Error {}
 
@@ -61,23 +63,14 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         rows = [...rows, ...wider.filter((r) => !inArea.has(r.id))];
         scores = await score(rows.map((r) => r.id));
       }
-      const display = new Map(rows.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
-      return scores.map((s) => {
-        const d = display.get(s.placeId) ?? {};
-        return {
-          id: s.placeId,
-          kind: "place" as const,
-          name: s.name,
-          area: d.area,
-          priceFromKes: typeof d.price_per_head_minor === "number" ? Math.round(d.price_per_head_minor / 100) : undefined,
-          category: d.category,
-          eligible: s.eligible,
-          score: s.score,
-          publicFlags: flagsOf(s.failures, s.unknowns),
-          fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
-          longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
-        };
-      });
+      // The one engine orders what the group check let through, and gives the reason (plan/19 3b.2).
+      const [area] = row.areaId ? await deps.db.service(byUserId, (tx) => tx<{ name: string }[]>`select name from public.areas where id = ${row.areaId}`) : [];
+      const start = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+      const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
+      const now = new Date();
+      const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
+      const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
+      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories });
     },
 
     async pitchedIds(planId: string): Promise<Set<string>> {

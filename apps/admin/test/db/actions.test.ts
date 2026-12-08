@@ -266,6 +266,23 @@ describe("sources, opt-outs and switches (X11)", () => {
     expect(codeOf(await db.act("founder", "source.update", { sourceId: staff, changes: { paused: true }, reason: "No" }))).toBe("invalid");
   });
 
+  it("curator_cannot_change_own_market (ps209): own markets are the founder's, with a reason of 10+ characters", async () => {
+    const own = (
+      await db.one<{ id: string }>(
+        `insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, paused, market_switches)
+         values ('own.web.admintest', 'own', 'Test own web pages', 'https://web.example#own.web.admintest', 'own_collected', 4, true, '{}')
+         returning id`,
+      )
+    ).id;
+    await db.q(`insert into public.own_sources (source_id, platform, kinds, credit_label) values ($1, 'web', '{places}', 'Test web pages')`, [own]);
+    expect(codeOf(await db.act("curator", "source.update", { sourceId: own, changes: { market_switches: { KE: true } }, reason: "Kenya on please" }))).toBe("forbidden");
+    expect(codeOf(await db.act("founder", "source.update", { sourceId: own, changes: { market_switches: { KE: true } }, reason: "Kenya" }))).toBe("conflict");
+    expectOk(await db.act("founder", "source.update", { sourceId: own, changes: { market_switches: { KE: true } }, reason: "Kenya on for the made-up test" }));
+    const d = await db.q<{ action: string }>(`select action from public.source_decisions where source_id = $1`, [own]);
+    expect(d.map((r) => r.action)).toEqual(["market"]);
+    expect(codeOf(await db.act("curator", "own.takedown", { sourceId: own, kind: "place", itemId: db.world.place, reason: "Venue asked" }))).not.toBe("forbidden");
+  });
+
   it("the founder's kill switch purges a source and logs the report", async () => {
     expect(codeOf(await db.act("ops", "source.purge", { sourceId: db.world.vendor, reason: "Platform notice" }))).toBe("forbidden");
     const report = expectOk(await db.act("founder", "source.purge", { sourceId: db.world.vendor, reason: "Platform notice" }));

@@ -64,8 +64,12 @@ ANSWER_MAX_TOKENS = 60
 FIELD_LIMITS = {"id": 128, "name": 160, "description": 400, "category": 60}
 MAX_SOURCE_CATEGORIES = 8
 
-# Reasons written with `needs_review`. Only `no_answer` is tried again on a later run.
+# Reasons written with `needs_review`. `no_answer` (nothing came back, 429 or 5xx) and `host_error` (a host
+# said no, such as 400/401/402/403/404, or sent something that is not a chat completion) are not answers
+# about the place: both are tried again on a later run, and both count toward the stop after three in a row.
 NO_ANSWER = "no_answer"
+HOST_ERROR = "host_error"
+RETRIED_REASONS = (NO_ANSWER, HOST_ERROR)
 
 INSTRUCTIONS = (
     "You sort one place (a restaurant, bar, venue and so on) into exactly one category. The categories are: "
@@ -139,6 +143,7 @@ class Decision:
     confidence: float | None
     reason: str = ""
     suggested: str | None = None
+    detail: str = ""
 
 
 def decide(text: Any, min_confidence: float) -> Decision:
@@ -167,6 +172,7 @@ def decide(text: Any, min_confidence: float) -> Decision:
 class Reply:
     text: str | None = None
     no_answer: bool = False
+    host_error: bool = False
     why: str = ""
 
 
@@ -200,11 +206,13 @@ class ChatHost:
         except Exception as e:  # noqa: BLE001 (only the kind is kept: a message could carry an address or worse)
             return Reply(no_answer=True, why=f"no answer ({type(e).__name__})")
         if resp.status != 200:
-            return Reply(no_answer=resp.status == 429 or 500 <= resp.status < 600, why=f"HTTP {resp.status}")
+            if resp.status == 429 or 500 <= resp.status < 600:
+                return Reply(no_answer=True, why=f"HTTP {resp.status}")
+            return Reply(host_error=True, why=f"HTTP {resp.status}")
         try:
             text = json.loads(resp.text)["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError):
-            return Reply(text=None, why="the reply is not a chat completion")
+            return Reply(host_error=True, why="the reply is not a chat completion")
         return Reply(text=text if isinstance(text, str) else None)
 
 
@@ -311,7 +319,7 @@ def read_places(lines: Iterable[str]) -> Iterable[tuple[dict[str, Any] | None, s
 
 
 def answered_ids(path: Path) -> set[str]:
-    """Ids the output file already has an answer for. The last line for an id wins; `no_answer` is not one."""
+    """Ids the output file already has an answer for. The last line for an id wins; `no_answer` and `host_error` are not."""
     last: dict[str, dict] = {}
     if path.exists():
         for line in path.read_text().splitlines():
@@ -321,7 +329,7 @@ def answered_ids(path: Path) -> set[str]:
                 continue
             if isinstance(rec, dict) and isinstance(rec.get("id"), str):
                 last[rec["id"]] = rec
-    return {i for i, r in last.items() if r.get("reason") != NO_ANSWER}
+    return {i for i, r in last.items() if r.get("reason") not in RETRIED_REASONS}
 
 
 # ------------------------------------------------------------------ the job
@@ -388,6 +396,8 @@ class CategoryBatch:
                "reason": d.reason, "at": self._now().isoformat(timespec="seconds")}
         if d.suggested:
             rec["suggested"] = d.suggested
+        if d.detail:
+            rec["detail"] = d.detail
         self.output.parent.mkdir(parents=True, exist_ok=True)
         with self.output.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -422,6 +432,7 @@ class CategoryBatch:
         """(decision, host, model, sent). Hosts in order; the next is tried only when one gave no answer."""
         day = self._now().date().isoformat()
         tried_any = False
+        errors: list[str] = []
         for h in self.hosts:
             if h.spare and not self.spare_counter.take(h.name, day):  # type: ignore[union-attr]
                 self.log(f"{h.name}: today's cap of {self.spare_counter.cap} requests is reached")  # type: ignore[union-attr]
@@ -429,12 +440,16 @@ class CategoryBatch:
             tried_any = True
             reply = h.ask(facts)
             self._summary.by_host[h.name] = self._summary.by_host.get(h.name, 0) + 1
-            if reply.no_answer:
+            if reply.no_answer or reply.host_error:
                 self.log(f"{h.name}: {reply.why}")
+                if reply.host_error:
+                    errors.append(f"{h.name}: {reply.why}")
                 continue
             if reply.text is None:
                 return Decision(NEEDS_REVIEW, None, "bad_json"), h.name, h.model, True
             return decide(reply.text, self.min_confidence), h.name, h.model, True
+        if errors:
+            return Decision(NEEDS_REVIEW, None, HOST_ERROR, detail="; ".join(errors)), "none", "", tried_any
         return Decision(NEEDS_REVIEW, None, NO_ANSWER), "none", "", tried_any
 
     def run(self, lines: Iterable[str]) -> Summary:
@@ -487,7 +502,7 @@ class CategoryBatch:
                 s.needs_review += 1
             else:
                 s.categorised += 1
-            no_answer_run = no_answer_run + 1 if d.reason == NO_ANSWER else 0
+            no_answer_run = no_answer_run + 1 if d.reason in RETRIED_REASONS else 0
             if no_answer_run >= LOCAL_NO_ANSWERS_IN_A_ROW:
                 s.stopped = f"no host answered {no_answer_run} times in a row: stopped for tonight"
                 break

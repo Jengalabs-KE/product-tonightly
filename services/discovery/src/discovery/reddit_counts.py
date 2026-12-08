@@ -16,8 +16,8 @@ What it does, once an hour (deploy/reddit-counts.sh):
    `ratelimit_reserve` requests left, or on a 429, the run stops and does not retry; the next hourly run goes on.
 4. Matches each title and body against the names of known places and live events, in memory. The text is
    dropped at once. Nothing new is ever created from a mention: an unknown name is simply not counted.
-   A name that is a common word or looks like a person's name is skipped; a one-word name needs an exact,
-   case-sensitive match.
+   A generic title, a name that looks like a person's name (any letter case), a one-word name (unless listed in
+   `one_word_names`, then an exact case-sensitive match) and a name shared by several items are skipped.
 5. Stores only: item kind and id, subreddit, day, mention count, source, endpoint, licence class, fetched_at.
    No username, author id, post or comment id, link, title or text is stored, logged or put in an error.
 
@@ -87,6 +87,7 @@ class Settings:
     max_pages_per_listing: int = 10
     ratelimit_reserve: float = 5.0
     alert_after_failures: int = 3
+    one_word_names: frozenset[str] = frozenset()  # explicit allow list of real one-word venues (empty by default)
 
     @classmethod
     def from_source(cls, src: SourceConfig) -> "Settings":
@@ -109,6 +110,8 @@ class Settings:
             max_pages_per_listing=int(num("max_pages_per_listing", 10, 1, 10)),
             ratelimit_reserve=float(num("ratelimit_reserve", 5, 0, 100)),
             alert_after_failures=int(num("alert_after_failures", 3, 1, 50)),
+            one_word_names=frozenset(norm_name(str(n)) for n in (o.get("one_word_names") or [])
+                                     if isinstance(n, str) and n.strip()),
         )
 
 
@@ -129,35 +132,53 @@ class Matcher:
     exact: re.Pattern[str] | None = None  # case-sensitive exact match on the raw text
 
 
+ARTICLES = ("the", "a", "an", "at", "of", "and")
+# Words that make a title generic when they are the only words in it ("Coffee Shop", "Wine Tasting").
+GENERIC_EXTRA = frozenset({"shop", "shops", "store", "stores", "wine", "wines", "beer", "beers", "food", "drink",
+                           "drinks", "cocktail", "cocktails"})
+GENERIC_WORDS = COMMON_WORDS | VENUE_WORDS | GENERIC_EXTRA
+
+
 def _person_like(name: str) -> bool:
-    words = name.split()
-    return 2 <= len(words) <= 3 and all(re.fullmatch(r"[A-Z][a-z]+", w) for w in words) \
-        and not any(w.lower() in VENUE_WORDS for w in words)
+    """Two or three alphabetic words and no venue or event word, in any letter case ("JOHN KAMAU", "john kamau")."""
+    words = [w for w in name.casefold().split() if w not in ARTICLES[:3]]
+    return 2 <= len(words) <= 3 and all(re.fullmatch(r"[^\W\d_]+", w) for w in words) \
+        and not any(w in VENUE_WORDS for w in words)
 
 
-def make_matcher(k: Known) -> tuple[Matcher | None, str]:
-    """A matcher for one name, or None and the reason it is skipped."""
+def make_matcher(k: Known, allow_one_word: frozenset[str] = frozenset()) -> tuple[Matcher | None, str]:
+    """A matcher for one name, or None and the reason it is skipped.
+
+    `allow_one_word` is the explicit list (lower case, empty by default) of one-word names that are real venues.
+    Any other one-word name is skipped: it cannot be told from a first name or a common word.
+    """
     name = " ".join((k.name or "").split())
     norm = norm_name(name)
-    content = [w for w in norm.split() if w not in ("the", "a", "an", "at", "of", "and")]
+    content = [w for w in norm.split() if w not in ARTICLES]
     if len(norm) < 4 or not content:
         return None, "name too short"
-    if all(w in COMMON_WORDS for w in content):
-        return None, "a common word"
+    if all(w in GENERIC_WORDS for w in content):
+        return None, "a generic title"
     if _person_like(name):
         return None, "looks like a person's name"
     if len(content) == 1:
-        # One word: only the exact spelling and case, at least 6 letters, as a whole word.
-        if len(name) < 6 or " " in name.strip():
-            return None, "one short word"
+        if norm not in allow_one_word or len(norm) < 6:
+            return None, "a one-word name"
+        # Allow-listed: the exact spelling and case, as a whole word.
         return Matcher(k, exact=re.compile(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])")), ""
     return Matcher(k, norm=f" {norm} "), ""
 
 
-def build_matchers(items: list[Known]) -> tuple[list[Matcher], list[tuple[Known, str]]]:
+def build_matchers(items: list[Known], allow_one_word: frozenset[str] = frozenset()
+                   ) -> tuple[list[Matcher], list[tuple[Known, str]]]:
     out, skipped = [], []
+    ids_by_name: dict[str, set[tuple[str, str]]] = {}
     for k in items:
-        m, why = make_matcher(k)
+        ids_by_name.setdefault(norm_name(k.name or ""), set()).add((k.kind, k.id))
+    for k in items:
+        m, why = make_matcher(k, allow_one_word)
+        if m is not None and len(ids_by_name[norm_name(k.name or "")]) > 1:
+            m, why = None, "a name shared by more than one item"
         if m is None:
             skipped.append((k, why))
         else:
@@ -381,7 +402,7 @@ class RedditCounts:
             return rep
         tz = self.city.tz
         today, window_start = _day_bounds(now, tz, s.window_days)
-        matchers, skipped = build_matchers(known_items(self.store, now, self.optout, window_start))
+        matchers, skipped = build_matchers(known_items(self.store, now, self.optout, window_start), s.one_word_names)
         rep.known, rep.skipped_names = len(matchers), len(skipped)
         state = self._load_state()
         calls = 0

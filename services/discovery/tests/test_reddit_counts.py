@@ -67,7 +67,7 @@ def city(**opts):
     c = load_city("nairobi")
     src = c.source(SOURCE)
     src.enabled = opts.pop("enabled", True)
-    src.options = {**src.options, "terms_approved": True, **opts}
+    src.options = {**src.options, "terms_approved": True, "one_word_names": ["Mawingu"], **opts}
     return c
 
 
@@ -400,19 +400,49 @@ def test_matching_rules():
         return make_matcher(Known("place", "plc_x", name))
 
     assert m("John Kamau")[1] == "looks like a person's name"
-    assert m("The Social")[1] == "a common word"
-    assert m("Bar")[1] in ("name too short", "a common word")
-    assert m("Moyo")[1] == "one short word"
+    assert m("The Social")[1] == "a generic title"
+    assert m("Bar")[1] in ("name too short", "a generic title")
+    assert m("Moyo")[1] == "a one-word name"
     assert m("Mary Wanjiku Kamau")[1] == "looks like a person's name"
     assert m("Sunset Jazz Picnic")[0] is not None
-    mw, _ = m("Mawingu")
+    assert m("Mawingu")[0] is None  # a one-word name is skipped unless allow-listed
+    mw, _ = make_matcher(Known("place", "plc_x", "Mawingu"), frozenset({"mawingu"}))
     assert mw is not None and mw.exact is not None
-    ms, _ = build_matchers([Known("place", "plc_m", "Mawingu"), Known("place", "plc_k", "Kipepeo Rooftop Bar")])
+    ms, _ = build_matchers([Known("place", "plc_m", "Mawingu"), Known("place", "plc_k", "Kipepeo Rooftop Bar")],
+                           frozenset({"mawingu"}))
     assert matches(ms, "mawingu was nice") == set()
     assert matches(ms, "Mawingu was nice") == {("place", "plc_m")}
     assert matches(ms, "MawinguX") == set()
     assert matches(ms, "KIPEPEO rooftop-bar!") == {("place", "plc_k")}
     assert matches(ms, "Kipepeo Rooftop Barn") == set()
+
+
+@pytest.mark.parametrize("title", ["Comedy Night", "Jazz Night", "Karaoke Night", "Quiz Night", "Sunday Brunch",
+                                   "Wine Tasting", "Coffee Shop"])
+def test_generic_titles_are_skipped(title):
+    m, why = make_matcher(Known("event", "evt_x", title))
+    assert m is None and why == "a generic title"
+
+
+def test_name_shared_by_more_than_one_item_counts_for_none():
+    ms, skipped = build_matchers([Known("event", "evt_1", "Sunset Jazz Picnic"), Known("event", "evt_2", "Sunset Jazz Picnic"),
+                                  Known("place", "plc_k", "Kipepeo Rooftop Bar")])
+    assert matches(ms, "Sunset Jazz Picnic and Kipepeo Rooftop Bar") == {("place", "plc_k")}
+    assert {k.id for k, why in skipped if why == "a name shared by more than one item"} == {"evt_1", "evt_2"}
+
+
+@pytest.mark.parametrize("name", ["John Kamau", "JOHN KAMAU", "john kamau", "The John Kamau"])
+def test_person_names_are_skipped_in_any_case(name):
+    assert make_matcher(Known("place", "plc_x", name))[1] == "looks like a person's name"
+
+
+@pytest.mark.parametrize("name", ["Wanjiru", "Mwangi", "Ochieng"])
+def test_one_word_names_are_skipped_unless_allow_listed(name):
+    ms, skipped = build_matchers([Known("place", "plc_x", name)])
+    assert ms == [] and skipped[0][1] == "a one-word name"
+    assert matches(ms, f"My friend {name} said hi") == set()
+    ok, _ = build_matchers([Known("place", "plc_x", name)], frozenset({name.lower()}))
+    assert matches(ok, f"Lunch at {name} was good") == {("place", "plc_x")}
 
 
 # ------------------------------------------------------------------ the fetcher's Reddit rules

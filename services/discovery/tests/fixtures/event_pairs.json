@@ -247,5 +247,19 @@
        "2": {"t": "Quiz Night", "s": "2026-12-08T19:00", "v": "baraka", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/e/quiz-weekly"},
        "3": {"t": "Quiz Night", "s": null, "v": "baraka", "src": "social-c", "st": "curated_social", "tk": "https://tix-a.test/e/quiz-weekly"}},
      "never_together": [["1", "2"]]}
+  ],
+  "one_event_groups": [
+    {"id": "T1b", "note": "ticket site and venue site are one live event; a dateless post with the ticket link joins them",
+     "members": {
+       "1": {"t": "Kilele Rooftop Jazz", "s": "2026-12-12T20:00", "v": "kilele", "tk": "https://tix-a.test/e/kilele-jazz"},
+       "2": {"t": "Kilele Rooftop Jazz", "s": "2026-12-12T20:00", "v": "kilele", "src": "venue-kilele", "st": "venue_website"},
+       "3": {"t": "Jazz at Kilele", "s": null, "v": "kilele", "src": "social-c", "st": "curated_social", "tk": "https://tix-a.test/e/kilele-jazz"}},
+     "first_two": ["1", "2"], "late": "3"},
+    {"id": "T1", "note": "the same, with a post that names no venue",
+     "members": {
+       "1": {"t": "Kilele Rooftop Jazz", "s": "2026-12-12T20:00", "v": "kilele", "tk": "https://tix-a.test/e/kilele-jazz"},
+       "2": {"t": "Kilele Rooftop Jazz", "s": "2026-12-12T20:00", "v": "kilele", "src": "venue-kilele", "st": "venue_website"},
+       "3": {"t": "Jazz at Kilele", "s": "2026-12-12T20:00", "src": "social-c", "st": "curated_social", "tk": "https://tix-a.test/e/kilele-jazz"}},
+     "first_two": ["1", "2"], "late": "3"}
   ]
 }

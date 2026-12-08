@@ -277,3 +277,42 @@ def test_undo_of_an_event_merge_in_the_store_splits_and_stays_split(make_store, 
     assert frozenset(("s01-a", "s01-b")) in keep_apart
     again = dedupe([a, b], now, keep_apart=keep_apart, same=same)
     assert len(again.clusters) == 2
+
+
+# ---------------------------------------------------------------- review round 2 (pex12 fix2)
+
+ONE_EVENT = SET["one_event_groups"]
+
+
+@pytest.mark.parametrize("g", ONE_EVENT, ids=[g["id"] for g in ONE_EVENT])
+def test_a_post_missing_a_fact_joins_the_event_instead_of_splitting_it(g, now):
+    """A missing start or venue is not a disagreement: the group is one event, in either input order."""
+    items = _group(g, now)
+    for order in (items, list(reversed(items))):
+        res = dedupe(order, now)
+        assert len(res.clusters) == 1, g["note"]
+        assert len(res.clusters[0].members) == 3
+
+
+@pytest.mark.parametrize("g", ONE_EVENT, ids=[g["id"] for g in ONE_EVENT])
+def test_a_live_event_stays_live_when_a_later_post_misses_a_fact(g, make_store, now):
+    from discovery.scoring import Decision, Verdict
+
+    store = make_store()
+    items = _group(g, now)
+    by_key = dict(zip(g["members"], items))
+    first = [by_key[k] for k in g["first_two"]]
+    (cl,) = dedupe(first, now).clusters
+    assert len(cl.members) == 2
+    store.save(cl, Verdict(Decision.PUBLISH, 0.9, {}, {}, []), now, now + timedelta(days=1))
+    item_id = cl.item.id
+    assert store.get(item_id)["visibility"] == "live"
+    # Night 2: the post arrives; the store re-merges it with every stored sighting.
+    later = now + timedelta(days=1)
+    stored = [m for _, m in store.stored_members()]
+    existing = {r[0]: 0 for r in store.db.execute("select id from discovery_items").fetchall()}
+    res = dedupe([by_key[g["late"]]] + stored, later, existing_ids=existing)
+    assert len(res.clusters) == 1 and len(res.clusters[0].members) == 3
+    assert res.clusters[0].item.id == item_id
+    store.save(res.clusters[0], Verdict(Decision.PUBLISH, 0.9, {}, {}, []), later, later + timedelta(days=1))
+    assert store.get(item_id)["visibility"] == "live"

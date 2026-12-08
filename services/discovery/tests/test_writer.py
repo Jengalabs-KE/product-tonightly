@@ -217,7 +217,7 @@ def test_same_ticket_link_adds_a_sighting_to_the_existing_listing(live):
     assert sync.attached >= 1
 
 
-def _party_listing(store, writer, ctx, status="live", ticket=None, shift_minutes=0, title="Amapiano party (venue)"):
+def _party_listing(store, writer, ctx, status="live", ticket=None, shift_minutes=0, title="Amapiano Rooftop Party"):
     """A listing at the party's start (or shifted), as another source wrote it, and a fresh sighting of the party."""
     party_id, party_ticket, start = _party_ticket(ctx)
     eid = one(store.db, """insert into events (title, category, starts_at, venue_text, ticket_url, listing_status, label, city_id)

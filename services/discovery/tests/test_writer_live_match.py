@@ -194,3 +194,57 @@ def test_another_date_of_a_series_holding_the_link_is_still_published_without_it
 def test_find_live_match_reports_each_rows_status(status):
     m, st = find_live_match(sighting(), PLACE, [row(status=status)])
     assert m is not None and m.listing_ids == ["L-1"] and st == {"L-1": status}
+
+
+# ---------------------------------------------------------------- review round 2 (pex12 fix2)
+
+VENUE_PAGE_LINK = "https://kilele.test/jazz"  # not on a ticket site's event path
+
+
+def _unlike_sighting() -> Event:
+    return sighting(title="Friday Sounds with Trio Amani", link=VENUE_PAGE_LINK)
+
+
+def test_a_removed_listing_with_the_same_link_blocks_a_sighting_with_an_unlike_title():
+    gone = row(status="removed", link=VENUE_PAGE_LINK)
+    w = make_writer([gone], link_row={"id": "L-1", "listing_status": "removed", "starts_at": START.isoformat()})
+    rep = publish(w, _unlike_sighting())
+    assert not inserted(w) and w.links == [] and len(rep.refused) == 1
+
+
+def test_a_listing_under_a_takedown_with_the_same_link_blocks_a_sighting_with_an_unlike_title():
+    held = row(lid="L-9", link=VENUE_PAGE_LINK)
+    w = make_writer([held], held={"L-9"}, link_row={"id": "L-9", "listing_status": "live", "starts_at": START.isoformat()})
+    rep = publish(w, _unlike_sighting())
+    assert not inserted(w) and w.links == [] and len(rep.refused) == 1
+
+
+def test_the_unlike_title_sighting_is_not_matched_by_the_matcher_alone():
+    """The two tests above only mean something if the matcher finds nothing for this title."""
+    m, _ = find_live_match(_unlike_sighting(), PLACE, [row(status="removed", link=VENUE_PAGE_LINK)])
+    assert m is None
+
+
+def test_a_series_date_over_three_hours_from_the_link_holder_is_still_published():
+    holder = {"id": "L-wk", "listing_status": "removed", "starts_at": (START - timedelta(hours=4)).isoformat()}
+    w = make_writer([], link_row=holder)
+    rep = publish(w, sighting(link=VENUE_PAGE_LINK))
+    assert inserted(w) and rep.published == 1
+
+
+@pytest.mark.parametrize("status,held", [("removed", False), ("live", True)])
+def test_the_console_never_suggests_a_removed_or_held_listing_through_the_link(status, held):
+    link_row = {"id": "L-9", "listing_status": status, "starts_at": START.isoformat()}
+    w = make_writer([], held={"L-9"} if held else set(), link_row=link_row)
+    w._usable_place = lambda pid: pid
+    w._place_uuid = lambda item: PLACE
+    w._existing_event_by_ticket = lambda url, start=None: link_row
+    assert w._candidate_fields(_unlike_sighting())[2] is None
+
+
+def test_the_console_still_suggests_a_live_listing_holding_the_link():
+    link_row = {"id": "L-9", "listing_status": "live", "starts_at": START.isoformat()}
+    w = make_writer([], link_row=link_row)
+    w._usable_place = lambda pid: pid
+    w._place_uuid = lambda item: PLACE
+    assert w._candidate_fields(_unlike_sighting())[2] == "L-9"

@@ -11,9 +11,11 @@ import re
 # Kenyan mobiles and landlines (+254 7xx / 1xx, 07xx, 01xx, 020), written with or without spaces or dashes
 # between the digits ("0712 345 678", "07 12 34 56 78", "+254 (0) 712-345-678"), and generic
 # international numbers with 9 or more digits.
+# Same separator set as apps/api/src/modules/submissions/queue.ts: spaces, dashes, dots, brackets, slashes.
+_SEP = r"[\s().\/-]"
 _PHONE = re.compile(
-    r"(?<![\w+])(?:\+?254[\s-]*(?:\(0\)[\s-]*)?|0)(?:[17](?:[\s-]?\d){8}|20(?:[\s-]?\d){7})(?!\d)"
-    r"|(?<!\w)\+\d{1,3}[\s-]?\(?\d{2,4}\)?(?:[\s-]?\d{2,4}){2,4}(?!\w)"
+    rf"(?<![\w+])\(?(?:\+?254{_SEP}*(?:\(0\){_SEP}*)?|0)(?:[17](?:{_SEP}{{0,2}}\d){{8}}|\(?20\)?(?:{_SEP}{{0,2}}\d){{7}})(?!\d)"
+    rf"|(?<!\w)\+\d{{1,3}}{_SEP}{{0,2}}\(?\d{{2,4}}\)?(?:{_SEP}{{0,2}}\d{{2,4}}){{2,4}}(?!\w)"
 )
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # Asking to pay a person (T51): English, Swahili and Sheng. "M-Pesa 07..", "send money to", "tuma kwa 07..",

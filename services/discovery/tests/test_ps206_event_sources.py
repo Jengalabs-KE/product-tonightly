@@ -166,6 +166,8 @@ def test_the_fetcher_never_asks_a_never_read_site_for_anything():
     "https://www.tiktok.com/@fxpromoter",
     "https://x.com/fxpromoter",
     "https://venue.example/tickets?phone=0712345678",
+    "https://example.com/pay?phone=0712.345.678",
+    "https://example.com/pay?phone=0712/345/678",
     "https://venue.example/pay/+254-712-345-678",
     "https://venue.example/book?till=5123456",
     "https://venue.example/lipa/mpesa-0712345678",
@@ -213,6 +215,10 @@ PERSONAL = [
     "Pochi la Biashara 0712 345 678",
     "0712 345 678 (M-Pesa) for VIP",
     "Kids fun day! Pay 0712 345 678 to book",
+    "Advance 500, mpesa 0712.345.678",
+    "Lipa kwa 0712.345.678",
+    "Send money to (0712) 345 678",
+    "M-Pesa 0712/345/678 for VIP",
 ]
 BUSINESS = [
     "Pay via M-Pesa Paybill 123456, account TICKET",
@@ -220,6 +226,8 @@ BUSINESS = [
     "Lipa na M-Pesa Buy Goods Till 5123456. Table bookings call 0712 345 678",
     "Tickets on the door",
     "Doors 19:00 on 12/12/2026, KES 1 000 - 2 500",
+    "Doors 07.30pm on 01.12.2026 07.30, KES 1.500 - 2.500",
+    "Open 07/12/2026 to 10/12/2026, entry KES 1,000",
 ]
 
 

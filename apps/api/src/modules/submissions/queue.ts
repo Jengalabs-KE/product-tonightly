@@ -33,7 +33,7 @@ const PAY_WINDOW = 60;
  * country code, with spaces, dashes or brackets between the digits. Dates ("2026-12-12") and prices
  * ("1 000 - 2 500") are left alone.
  */
-const SEP = "[\\s().-]*";
+const SEP = "[\\s()./-]*";
 const PHONE = new RegExp(
   [
     `(?:\\+?254${SEP}(?:\\(0\\)${SEP})?|\\(?0)[17](?:${SEP}\\d){8}(?!\\d)`,

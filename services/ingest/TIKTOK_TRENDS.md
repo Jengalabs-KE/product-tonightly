@@ -88,13 +88,18 @@ A hashtag is kept only when all of these hold:
 - the trend list is for Kenya (`KE`);
 - the hashtag, with `#`, case, accents and punctuation removed, equals the full name of exactly one
   live Nairobi place or upcoming live Nairobi event, optionally followed by `nairobi`, `nbo`,
-  `kenya` or `ke`, and is at least 6 characters;
+  `kenya` or `ke`, and is at least 6 characters. A name made only of generic, venue, time or genre
+  words ("Rooftop Bar", "Nairobi Club", "Brunch", "Ladies Night", "Live Music") gets no hashtag
+  key, because those tags trend for the whole country;
 - that place or event is not removed, not under an open takedown, not opted out of buzz
-  (`ranking.buzz_optouts`), not opted out here (`ranking.tiktok_trend_optouts`) and not a venue
-  opt-out in `public.source_optouts`;
+  (`ranking.buzz_optouts`), not opted out here (`ranking.tiktok_trend_optouts`). A place also must
+  not have opted out in any way the admin console records (`ranking.tiktok_venue_opted_out`): by
+  its id, an outside id or its name, or by a domain, url or handle in its website or Instagram,
+  in `public.source_optouts` or `public.discovery_optouts`. An event is checked by its own id;
 - the hashtag is not, and might not be, a person's name: it is dropped if it equals any event
-  performer or organiser, and dropped if the venue name looks like a person's name (two or three
-  plain words with no venue word such as "bar", "house" or "gardens").
+  performer or organiser, and dropped if the venue name looks like a person's name (a one-word
+  name, or three, four or more plain words, with no digit and no venue or generic word such as
+  "bar", "house" or "gardens"). A made-up one-word venue name is therefore dropped too.
 
 Everything else is dropped in memory. Dropped hashtags are never stored and never logged; only
 counts are logged. The parser's creator, sound-artist, handle, video and avatar fields are never
@@ -110,6 +115,10 @@ row, it never adds a second one. Service role only. Row-level security is on and
 
 ## Takedown (within 24 hours)
 
+- Rows already stored are deleted by triggers in the same transaction when a place or event is
+  set to `removed`, when a takedown request that covers it is opened or changed (and
+  `private.admin_takedown_hold` holds it), and when a venue opt-out is added in `source_optouts`,
+  `discovery_optouts` or `ranking.buzz_optouts`. Admin takedowns need no call to this job.
 - One place, event or hashtag: `takedown --place|--event|--hashtag ... [--request <id>]`. It
   deletes the rows and records an opt-out in `ranking.tiktok_trend_optouts`, so no later run adds
   them again (the table trigger refuses them too). `--request` links the takedown request.

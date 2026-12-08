@@ -13,6 +13,10 @@
 --   * Triggers: the source switch (a paused or opted-out source cannot write, 55000), a guard that
 --     silently drops a row for a taken-down, opted-out, removed or held item, and a purge trigger that
 --     deletes a purged source's rows in the same transaction as private.purge_source.
+--   * ranking.tiktok_venue_opted_out(): the admin console's venue opt-out test (id, outside id, name,
+--     domain, url, handle; source_optouts and discovery_optouts), used by the job and the row guard.
+--   * Delete triggers: a removed place or event, a takedown request that covers one, and a venue
+--     opt-out each delete the rows already stored.
 --   * Service role only. Row-level security on; no rights for public, anon or authenticated.
 --
 -- The job creates its own source row ('tiktok_creative_center', paused) on first use; this migration
@@ -59,9 +63,40 @@ alter table ranking.tiktok_trend_optouts enable row level security;
 create trigger tiktok_trend_counts_source_switch before insert or update of source_id on ranking.tiktok_trend_counts
   for each row execute function private.source_accepts_writes();
 
+-- Has this place opted out, in any way the admin console records? The same test as the admin
+-- console's private.admin_venue_opted_out (apps/admin b21_02), kept here so this migration does not
+-- depend on it: the place id or an outside id, the venue name, or a domain, url or handle that
+-- appears in its website or Instagram, in source_optouts or discovery_optouts.
+create extension if not exists unaccent with schema extensions;
+
+create or replace function ranking.tiktok_venue_key(t text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(t, ''))), '[^a-z0-9]+', ' ', 'g'))
+$$;
+
+create or replace function ranking.tiktok_venue_opted_out(p_place uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with p as (select id, name, lower(coalesce(website, '')) as web, lower(coalesce(instagram, '')) as ig
+               from public.places where id = p_place),
+  ids as (select p_place::text as v union select lower(e.external_id) from public.place_external_ids e where e.place_id = p_place)
+  select exists (
+    select 1 from p, public.discovery_optouts d
+     where (d.kind = 'place_ids' and lower(d.value) in (select v from ids))
+        or (d.kind = 'venues' and ranking.tiktok_venue_key(d.value) <> '' and ranking.tiktok_venue_key(d.value) = ranking.tiktok_venue_key(p.name))
+        or (d.kind in ('domains', 'urls') and d.value <> '' and position(lower(d.value) in p.web) > 0)
+  ) or exists (
+    select 1 from p, public.source_optouts s
+     where (s.scope = 'venue' and (lower(s.pattern) in (select v from ids)
+              or (ranking.tiktok_venue_key(s.pattern) <> '' and ranking.tiktok_venue_key(s.pattern) = ranking.tiktok_venue_key(p.name))))
+        or (s.scope in ('domain', 'url', 'handle') and s.pattern <> ''
+              and (position(lower(s.pattern) in p.web) > 0 or position(lower(s.pattern) in p.ig) > 0))
+  )
+$$;
+
 -- A row for a taken-down hashtag or item, a venue that opted out of buzz, a venue opt-out, or an item
 -- that is not live or is under an open takedown, is dropped without an error: a batch keeps going and
--- the item is never added again.
+-- the item is never added again. For a place, "venue opt-out" is the full test above; for an event it
+-- stays the event's own id in source_optouts.
 create or replace function ranking.tiktok_trend_row_allowed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -70,6 +105,7 @@ begin
                  or (o.kind = new.kind and o.value = new.item_id::text))
      or exists (select 1 from ranking.buzz_optouts b where b.kind = new.kind and b.id = new.item_id)
      or exists (select 1 from public.source_optouts s where s.scope = 'venue' and s.pattern = new.item_id::text)
+     or (new.kind = 'place' and ranking.tiktok_venue_opted_out(new.item_id))
      or private.admin_takedown_hold(case new.kind when 'place' then 'places' else 'events' end, new.item_id) is not null
      or (new.kind = 'place' and not exists (select 1 from public.places p where p.id = new.item_id and p.listing_status = 'live'))
      or (new.kind = 'event' and not exists (select 1 from public.events e where e.id = new.item_id and e.listing_status = 'live'))
@@ -119,10 +155,67 @@ end $$;
 create trigger pdttc_purge_tiktok_trends after insert on public.purge_runs
   for each row execute function ranking.on_purge_run_tiktok_trends();
 
+-- Rows already stored go when the item is taken down by any route, not only by the CLI. These
+-- triggers never fail the admin's own write: security definer, empty search path, and deleting
+-- nothing is not an error.
+--   * a place or event whose listing_status becomes 'removed'
+create or replace function ranking.on_item_removed_tiktok_trends() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from ranking.tiktok_trend_counts
+   where kind = case tg_table_name when 'places' then 'place' else 'event' end and item_id = new.id;
+  return null;
+end $$;
+create trigger places_pdttc_removed after update of listing_status on public.places
+  for each row when (new.listing_status = 'removed' and old.listing_status is distinct from 'removed')
+  execute function ranking.on_item_removed_tiktok_trends();
+create trigger events_pdttc_removed after update of listing_status on public.events
+  for each row when (new.listing_status = 'removed' and old.listing_status is distinct from 'removed')
+  execute function ranking.on_item_removed_tiktok_trends();
+
+--   * a takedown request that covers a place or event (opened, or its targets or state changed):
+--     delete the rows of its targets that private.admin_takedown_hold now holds
+create or replace function ranking.on_takedown_request_tiktok_trends() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if jsonb_typeof(new.targets) = 'array' then
+    delete from ranking.tiktok_trend_counts c
+     using jsonb_array_elements(new.targets) t
+     where (t ->> 'table') in ('places', 'events')
+       and c.item_id::text = t ->> 'id'
+       and c.kind = case t ->> 'table' when 'places' then 'place' else 'event' end
+       and private.admin_takedown_hold(t ->> 'table', c.item_id) is not null;
+  end if;
+  return null;
+end $$;
+create trigger takedown_requests_pdttc after insert or update of targets, state on public.takedown_requests
+  for each row execute function ranking.on_takedown_request_tiktok_trends();
+
+--   * a venue opt-out (source_optouts, discovery_optouts, buzz_optouts): delete the rows of every
+--     place that now tests as opted out, and of every item with its own buzz or id opt-out
+create or replace function ranking.on_optout_tiktok_trends() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from ranking.tiktok_trend_counts c
+   where (c.kind = 'place' and ranking.tiktok_venue_opted_out(c.item_id))
+      or exists (select 1 from ranking.buzz_optouts b where b.kind = c.kind and b.id = c.item_id)
+      or exists (select 1 from public.source_optouts s where s.scope = 'venue' and s.pattern = c.item_id::text);
+  return null;
+end $$;
+create trigger source_optouts_pdttc after insert or update on public.source_optouts
+  for each statement execute function ranking.on_optout_tiktok_trends();
+create trigger discovery_optouts_pdttc after insert or update on public.discovery_optouts
+  for each statement execute function ranking.on_optout_tiktok_trends();
+create trigger buzz_optouts_pdttc after insert or update on ranking.buzz_optouts
+  for each statement execute function ranking.on_optout_tiktok_trends();
+
 -- Rights: as the rest of schema ranking, the service key only.
 revoke all on ranking.tiktok_trend_counts, ranking.tiktok_trend_optouts from public, anon, authenticated;
 grant select, insert, update, delete on ranking.tiktok_trend_counts, ranking.tiktok_trend_optouts to service_role;
 revoke execute on function ranking.tiktok_trend_takedown(text, text, uuid), ranking.tiktok_trend_row_allowed(),
-  ranking.on_purge_run_tiktok_trends()
+  ranking.on_purge_run_tiktok_trends(), ranking.tiktok_venue_key(text), ranking.tiktok_venue_opted_out(uuid),
+  ranking.on_item_removed_tiktok_trends(), ranking.on_takedown_request_tiktok_trends(),
+  ranking.on_optout_tiktok_trends()
   from public, anon, authenticated;
+grant execute on function ranking.tiktok_venue_opted_out(uuid) to service_role;
 grant execute on function ranking.tiktok_trend_takedown(text, text, uuid) to service_role;

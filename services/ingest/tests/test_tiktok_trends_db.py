@@ -188,3 +188,103 @@ def test_app_roles_have_no_rights(db_conn):
             for table in ("ranking.tiktok_trend_counts", "ranking.tiktok_trend_optouts"):
                 cur.execute("select has_table_privilege(%s, %s, 'select')", (role, table))
                 assert cur.fetchone()[0] is False
+
+
+# --- Any kind of venue opt-out is honoured; stored rows go when the item is taken down ----------------
+
+def started(db_conn):
+    conn = NoCommit(db_conn)
+    with db_conn.cursor() as cur:
+        seed(cur)
+        db.ensure_source(conn)
+        unpause(cur)
+    return conn, db.get_source(conn)
+
+
+def place_blocked(conn, place_id):
+    return next(t.blocked for t in db.load_targets(conn) if t.id == place_id)
+
+
+@pytest.mark.parametrize("sql,args", [
+    ("insert into public.source_optouts (pattern, scope) values (%s, 'venue')", ("Testplace  ROOFTOP lounge",)),
+    ("insert into public.source_optouts (pattern, scope) values (%s, 'domain')", ("testplace-example.invalid",)),
+    ("insert into public.source_optouts (pattern, scope) values (%s, 'handle')", ("testplace_ig",)),
+    ("insert into public.discovery_optouts (kind, value) values ('venues', %s)", ("Testplace Rooftop Lounge",)),
+    ("insert into public.discovery_optouts (kind, value) values ('domains', %s)", ("testplace-example.invalid",)),
+    ("insert into public.discovery_optouts (kind, value) values ('place_ids', %s)", (PLACE_ID,)),
+])
+def test_every_kind_of_venue_optout_blocks_the_place(db_conn, sql, args):
+    conn, src = started(db_conn)
+    with db_conn.cursor() as cur:
+        cur.execute("update public.places set website = 'https://www.testplace-example.invalid/menu', "
+                    "instagram = 'https://instagram.com/testplace_ig' where id = %s", (PLACE_ID,))
+        assert place_blocked(conn, PLACE_ID) is False
+        cur.execute(sql, args)
+    assert place_blocked(conn, PLACE_ID) is True
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+        # The row guard refuses it too, whoever writes.
+        cur.execute(db.UPSERT, ("place", PLACE_ID, "testplacerooftoplounge", "KE", date.today(), 1, 1, PAGE,
+                                src.id, NOW))
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+
+
+def test_optout_by_outside_id_blocks_the_place(db_conn):
+    conn, _src = started(db_conn)
+    with db_conn.cursor() as cur:
+        cur.execute("insert into public.place_external_ids (place_id, system, external_id) "
+                    "values (%s, 'osm', 'node/9')", (PLACE_ID,))
+        cur.execute("insert into public.source_optouts (pattern, scope) values ('NODE/9', 'venue')")
+    assert place_blocked(conn, PLACE_ID) is True
+
+
+def test_optout_after_rows_exist_deletes_them_and_keeps_others(db_conn):
+    conn, src = started(db_conn)
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        assert len(rows(cur)) == 2
+        cur.execute("insert into public.source_optouts (pattern, scope) values ('Testplace Rooftop Lounge', 'venue')")
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+
+
+def test_discovery_optout_after_rows_exist_deletes_them(db_conn):
+    conn, src = started(db_conn)
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        cur.execute("insert into public.discovery_optouts (kind, value) values ('place_ids', %s)", (PLACE_ID,))
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+
+
+def test_buzz_optout_after_rows_exist_deletes_them(db_conn):
+    conn, src = started(db_conn)
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        cur.execute("insert into ranking.buzz_optouts (kind, id, reason) values ('place', %s, 'test')", (PLACE_ID,))
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+
+
+def test_removing_a_place_or_event_deletes_its_rows_only(db_conn):
+    conn, src = started(db_conn)
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        cur.execute("update public.events set listing_status = 'removed' where id = %s", (EVENT_ID,))
+        assert [r[2] for r in rows(cur)] == ["testplacerooftoplounge"]
+        cur.execute("update public.places set listing_status = 'removed' where id = %s", (PLACE_ID,))
+        assert rows(cur) == []
+
+
+def test_takedown_request_deletes_the_covered_rows_only(db_conn):
+    conn, src = started(db_conn)
+    go(conn, src)
+    with db_conn.cursor() as cur:
+        cur.execute("insert into public.takedown_requests (channel, scope, targets) values "
+                    "('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)))",
+                    (PLACE_ID,))
+        assert [r[2] for r in rows(cur)] == ["testplacejazznightnairobi"]
+        # A request opened without targets, then given them, deletes at the update.
+        cur.execute("insert into public.takedown_requests (channel, scope) values ('email', 'item') returning id")
+        req = cur.fetchone()[0]
+        cur.execute("update public.takedown_requests set targets = jsonb_build_array("
+                    "jsonb_build_object('table', 'events', 'id', %s::text)) where id = %s", (EVENT_ID, req))
+        assert rows(cur) == []

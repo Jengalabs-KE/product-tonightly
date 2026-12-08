@@ -125,6 +125,14 @@ export const CancelResponse = z.object({
   messageToSend: z.string().nullable(),
 });
 
+/** T35: make the table smaller after drop-outs. Fewer people than the booking has now. */
+export const ResizeBookingBody = z.strictObject({ partySize: z.number().int().min(1).max(39) });
+export const ResizeResponse = z.object({
+  booking: Booking,
+  /** Self route: the text for the organiser or co-organiser to send the place. Plansy sends nothing. Null for a walk-in. */
+  messageToSend: z.string().nullable(),
+});
+
 export const PlanBookingResponse = z.object({
   /** The plan's latest booking, or null before the first one. */
   booking: Booking.nullable(),
@@ -209,6 +217,9 @@ export const selfBookingRoutes = {
   cancelSelfBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/cancel", access: "member", limit: "write",
     params: BookingParams, response: CancelResponse, status: 200,
     summary: "Cancel a self booking. Gives the text to send; sends nothing." }),
+  resizeSelfBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/resize", access: "member", limit: "write",
+    params: BookingParams, body: ResizeBookingBody, response: ResizeResponse, status: 200,
+    summary: "T35: the organiser or co-organiser makes a self booking smaller after drop-outs. Gives the text to send; sends nothing." }),
   checkInBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/check-in", access: "member", limit: "write",
     params: BookingParams, response: BookingResponse, status: 200,
     summary: "We're here: marks the booking arrived, once." }),

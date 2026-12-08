@@ -63,7 +63,8 @@ begin
   return new;
 end $$;
 
-create trigger place_field_values_gmaps_web_takedown before insert or update on public.place_field_values
+-- On field values, only a new value or a move counts: recompute flips is_current on existing rows.
+create trigger place_field_values_gmaps_web_takedown before insert or update of place_id, value, source_id on public.place_field_values
   for each row execute function private.gmaps_web_refuse_taken_down();
 create trigger place_ratings_external_gmaps_web_takedown before insert or update on public.place_ratings_external
   for each row execute function private.gmaps_web_refuse_taken_down();

@@ -144,10 +144,11 @@ class PgStore:
                     if r.table == "place_field_values":
                         cur.execute(
                             """insert into public.place_field_values (place_id, field, value, source_id, licence_class, fetched_at)
-                               select %(place_id)s, %(field)s, %(value)s, %(source_id)s, %(licence_class)s, %(fetched_at)s
-                               where %(value)s is distinct from (
+                               select %(place_id)s::uuid, %(field)s::text, %(value)s::jsonb, %(source_id)s::uuid,
+                                      %(licence_class)s::text, %(fetched_at)s::timestamptz
+                               where %(value)s::jsonb is distinct from (
                                  select x.value from public.place_field_values x
-                                 where x.place_id = %(place_id)s and x.field = %(field)s and x.source_id = %(source_id)s
+                                 where x.place_id = %(place_id)s::uuid and x.field = %(field)s::text and x.source_id = %(source_id)s::uuid
                                  order by x.fetched_at desc limit 1)""",
                             {**v, "value": Jsonb(v["value"])},
                         )
@@ -175,7 +176,7 @@ class PgStore:
                                on conflict (system, external_id) do nothing""",
                             v,
                         )
-                cur.execute("select private.recompute_place_fields(%s, %s, false)", (place_id, fields))
+                cur.execute("select private.recompute_place_fields(%s::uuid, %s::text[], false)", (place_id, fields))
         except self._psycopg.errors.ObjectNotInPrerequisiteState as e:
             raise StoppedByDatabase(str(e).splitlines()[0]) from e
 

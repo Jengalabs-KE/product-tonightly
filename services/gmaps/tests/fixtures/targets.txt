@@ -1,0 +1,4 @@
+# Made-up Google place IDs for the dry run (saved pages in tests/fixtures/pages).
+ChIJTestPlaceAAA1
+ChIJTestPlaceBBB2
+ChIJTestPlaceCCC3

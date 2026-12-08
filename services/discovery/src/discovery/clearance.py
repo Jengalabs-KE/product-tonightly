@@ -228,15 +228,15 @@ class GatedFetcher:
                 refused.update(url=u, why=why)
             return why
 
-        if self._hops:
-            try:
-                resp = self.inner.get(url, headers=headers, hop_check=hop)
-            except Blocked as e:
-                if refused:
-                    raise NotCleared(url, f"redirects to {refused['url']}, which is not cleared: {refused['why']}") from e
-                raise
-        else:
-            resp = self.inner.get(url, headers=headers) if headers else self.inner.get(url)
+        if not self._hops:
+            # fail closed: a fetcher that cannot check each redirect hop is never used for venue pages
+            raise NotCleared(url, "the fetcher cannot check redirect hops, so no venue page is read through it")
+        try:
+            resp = self.inner.get(url, headers=headers, hop_check=hop)
+        except Blocked as e:
+            if refused:
+                raise NotCleared(url, f"redirects to {refused['url']}, which is not cleared: {refused['why']}") from e
+            raise
         final = resp.final_url or url
         why = self.clearance.why_not(final)
         if why:
@@ -245,3 +245,73 @@ class GatedFetcher:
 
     def __getattr__(self, name: str):
         return getattr(self.inner, name)
+
+
+class _AllOf:
+    """Several clearance lists asked together: a page is cleared only when every one of them clears it."""
+
+    def __init__(self, lists: list[Clearance]):
+        self.lists = lists
+
+    def why_not(self, url: str) -> str | None:
+        for c in self.lists:
+            why = c.why_not(url)
+            if why:
+                return why
+        return None
+
+    def check(self, url: str) -> None:
+        why = self.why_not(url)
+        if why:
+            raise NotCleared(url, why)
+
+
+class VenueGate:
+    """The clearance list for the re-check jobs. An item is gated when only venue-page sources vouch for
+    it (every one of its sources is a venue-page source); a link another kind of source also vouches for
+    is checked as before. A venue-page source whose list cannot be found counts as a broken list: nothing
+    it vouches for is re-read."""
+
+    def __init__(self, clearances: dict[str, Clearance] | None = None):
+        self.clearances = dict(clearances or {})
+
+    @staticmethod
+    def _is_venue_source(key: str) -> bool:
+        return str(key).split(":", 1)[0] == "jsonld"
+
+    def _lists(self, item) -> list[Clearance]:
+        keys = [s.source for s in getattr(item, "sources", None) or []]
+        if not keys:
+            return []
+        out: list[Clearance] = []
+        for k in keys:
+            c = self.clearances.get(k)
+            if c is None and self._is_venue_source(k):
+                c = Clearance(broken=f"no clearance list for {k}")
+            if c is None:
+                return []  # another kind of source vouches for this item: not a venue-page-only item
+            out.append(c)
+        return out
+
+    def why_not(self, item, url: str) -> str | None:
+        lists = self._lists(item)
+        return _AllOf(lists).why_not(url) if lists else None
+
+    def fetcher_for(self, item, fetcher):
+        """The fetcher to use for this item's page: gated (every redirect hop too) when venue pages alone
+        vouch for it, otherwise the plain one."""
+        lists = self._lists(item)
+        return GatedFetcher(fetcher, _AllOf(lists)) if lists else fetcher
+
+
+def venue_gate(city, data_dir: Path) -> VenueGate:
+    """The gate for a city's venue-page sources, from the same lists the weekly read uses."""
+    from .adapters import AdapterContext
+    from .adapters.jsonld import JsonLdAdapter
+
+    ctx = AdapterContext(city=city, fetcher=None, optout=None, now=None, data_dir=Path(data_dir))
+    lists: dict[str, Clearance] = {}
+    for src in city.sources:
+        if src.adapter == "jsonld":
+            lists[src.id] = load_clearance(JsonLdAdapter(src, ctx).clearance_path())
+    return VenueGate(lists)

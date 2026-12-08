@@ -42,6 +42,7 @@ STEALTH_PACKAGES = ("patchright", "playwright-stealth", "browserforge", "impit",
 #: Request kinds the browser never asks for: we read text, not pictures or styling.
 SKIPPED_RESOURCES = {"image", "media", "font", "stylesheet", "websocket", "eventsource", "manifest", "texttrack", "other"}
 MAX_SUB_REQUESTS = 20  # per page; the rest are refused
+CLOSED_PORT_PROXY = {"server": "http://127.0.0.1:9"}  # port 9 (discard) is closed: nothing goes through it
 NAV_TIMEOUT_MS = 60_000
 
 
@@ -131,11 +132,16 @@ class PlaywrightRenderer:
             return route.fulfill(status=resp.status, body=resp.text, headers={"content-type": ctype})
 
         with self._launcher()() as p:
-            browser = p.chromium.launch(headless=True, chromium_sandbox=True)
+            # A proxy that points at a closed local port: anything the route handler does not answer itself
+            # (WebRTC, preconnect, anything Playwright's routing misses) cannot reach the network. Requests
+            # answered by `route.fulfill` never use it.
+            browser = p.chromium.launch(headless=True, chromium_sandbox=True, proxy=CLOSED_PORT_PROXY)
             try:
                 context = browser.new_context(user_agent=self.user_agent, accept_downloads=False,
                                               service_workers="block", java_script_enabled=True)
                 context.route("**/*", handle)
+                # `route` does not see WebSocket connections: every one is closed, to any host.
+                context.route_web_socket("**/*", lambda ws: ws.close())
                 page = context.new_page()
                 page.goto(url, wait_until="networkidle", timeout=NAV_TIMEOUT_MS)
                 html = page.content()

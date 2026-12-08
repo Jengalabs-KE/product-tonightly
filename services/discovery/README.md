@@ -144,7 +144,7 @@ The `jsonld` adapter reads a venue's own menu, hours and events pages (plan/19 i
 - Clearance never overrides robots.txt, opt-outs, the 5-second gap or a block. A cleared site that answers 401, 403 or 429, shows a bot check or sends us to a login page stops exactly like any other.
 - The run's link check does not open an uncleared page for an item that only venue pages vouch for.
 
-Nairobi today (from `knowledge/research/2026-12-explore-source-facts.md`, table B, 3 Dec 2026): **cleared**: Westgate (`westgate.co.ke`), open pages under `/movies/` only, never its booking paths. **Not cleared**: the other 24 sites, mostly because their terms could not be read ("ask the founder"). KICC's events page stays in the seed list and is not read until KICC is cleared.
+Nairobi today (from `knowledge/research/2026-12-explore-source-facts.md`, table B, 3 Dec 2026): **cleared**: none. Westgate (`westgate.co.ke`, open pages under `/movies/` only, never its booking paths) is held until Nilay says yes to reading cinema film times; its seed line is commented out. **Not cleared**: the other 24 sites, mostly because their terms could not be read ("ask the founder"). KICC's events page stays in the seed list and is not read until KICC is cleared. The re-check jobs (nightly and top 300) follow the same list: a stored item only venue pages vouch for is not re-read when its site is not cleared.
 
 **To clear a site:**
 

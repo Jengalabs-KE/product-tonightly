@@ -62,7 +62,7 @@
     {"id": "s16", "label": "same", "expect": "merge", "note": "the day in brackets",
      "a": {"t": "Saturday Kids Art Club", "s": "2026-12-05T10:00", "v": "pwani", "src": "venue-pwani", "st": "venue_website"},
      "b": {"t": "Kids Art Club (Saturday)", "s": "2026-12-05T10:00", "v": "pwani", "src": "listings-b", "st": "web_search"}},
-    {"id": "s17", "label": "same", "expect": "merge", "note": "same ticket link, doors two hours before the show",
+    {"id": "s17", "label": "same", "expect": "ask", "note": "same ticket link, doors two hours before the show: over 90 minutes apart, so a person decides (fix1)",
      "a": {"t": "Benga Revival Concert", "s": "2026-12-05T18:00", "v": "ngoma", "tk": "https://tix-b.test/events/benga-revival"},
      "b": {"t": "Benga Revival Concert", "s": "2026-12-05T20:00", "v": "ngoma", "src": "venue-ngoma", "st": "venue_website", "tk": "https://tix-b.test/events/benga-revival"}},
     {"id": "s18", "label": "same", "expect": "merge", "note": "no place IDs, map points 20 m apart",
@@ -195,5 +195,57 @@
     {"id": "d30", "label": "different", "expect": "ask", "note": "an afternoon and an evening session share one ticket link, five hours apart",
      "a": {"t": "Art Fair Session", "s": "2026-12-12T12:00", "v": "savanna", "tk": "https://tix-a.test/e/art-fair-1212"},
      "b": {"t": "Art Fair Session", "s": "2026-12-12T17:00", "v": "savanna", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/e/art-fair-1212"}}
+  ],
+  "attacks_about": "Review round 1 attacks (pex12 fix1). 'attacks' are pairs of different events that an earlier version merged; none may merge. 'groups' are three or four sightings, with the pairs of keys that must never end in one event. Kept apart from 'pairs' so the set stays 30 and 30.",
+  "attacks": [
+    {"id": "A1", "label": "different", "expect": "ask", "note": "same venue and title, 19:00 and 21:30, no link: an early and a late show",
+     "a": {"t": "Comedy Store Live", "s": "2026-12-05T19:00", "v": "ngoma", "src": "venue-ngoma", "st": "venue_website"},
+     "b": {"t": "Comedy Store Live", "s": "2026-12-05T21:30", "v": "ngoma", "src": "listings-b", "st": "web_search"}},
+    {"id": "A2", "label": "different", "expect": "apart", "note": "early and late show on one ticket page, 2.5 hours apart",
+     "a": {"t": "Stand-up Saturday (Early Show)", "s": "2026-12-05T19:00", "v": "mji", "tk": "https://tix-a.test/e/standup-saturday"},
+     "b": {"t": "Stand-up Saturday (Late Show)", "s": "2026-12-05T21:30", "v": "mji", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/e/standup-saturday"}},
+    {"id": "A3", "label": "different", "expect": "apart", "note": "an organiser page as the link on two unlike events of one venue",
+     "a": {"t": "Jazz Brunch", "s": "2026-12-06T10:00", "v": "kilele", "tk": "https://tix-a.test/o/kilele-rooftop"},
+     "b": {"t": "Sunset Yoga", "s": "2026-12-06T12:30", "v": "kilele", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/o/kilele-rooftop"}},
+    {"id": "A3b", "label": "different", "expect": "apart", "note": "a link-in-bio page as the link on two unlike events of one venue",
+     "a": {"t": "Jazz Brunch", "s": "2026-12-06T10:00", "v": "kilele", "src": "social-c", "st": "curated_social", "tk": "https://linktr.ee/kilelerooftop"},
+     "b": {"t": "Sunset Yoga", "s": "2026-12-06T12:30", "v": "kilele", "src": "listings-b", "st": "web_search", "tk": "https://linktr.ee/kilelerooftop"}},
+    {"id": "A3c", "label": "different", "expect": "apart", "note": "a chat link as the link on two unlike events of one venue",
+     "a": {"t": "Salsa Lessons", "s": "2026-12-06T19:00", "v": "baraka", "src": "social-c", "st": "curated_social", "tk": "https://wa.me/254700000000"},
+     "b": {"t": "Karaoke Contest", "s": "2026-12-06T21:00", "v": "baraka", "src": "listings-b", "st": "web_search", "tk": "https://wa.me/254700000000"}},
+    {"id": "A3d", "label": "different", "expect": "apart", "note": "a link of no known kind, with titles that are not alike",
+     "a": {"t": "Jazz Brunch", "s": "2026-12-06T10:00", "v": "kilele", "tk": "https://tix-z.test/kilele/all"},
+     "b": {"t": "Sunset Yoga", "s": "2026-12-06T12:30", "v": "kilele", "src": "listings-b", "st": "web_search", "tk": "https://tix-z.test/kilele/all"}},
+    {"id": "A10", "label": "different", "expect": "ask", "note": "two time slots on one ticket page, 2.5 hours apart",
+     "a": {"t": "Art Fair Session", "s": "2026-12-12T12:00", "v": "savanna", "tk": "https://tix-a.test/e/art-fair-1212"},
+     "b": {"t": "Art Fair Session", "s": "2026-12-12T14:30", "v": "savanna", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/e/art-fair-1212"}}
+  ],
+  "groups": [
+    {"id": "A4", "note": "four sessions of one show, two hours apart, one title",
+     "members": {
+       "1": {"t": "Kids Magic Show", "s": "2026-12-06T10:00", "v": "savanna", "src": "tix-a"},
+       "2": {"t": "Kids Magic Show", "s": "2026-12-06T12:00", "v": "savanna", "src": "listings-b", "st": "web_search"},
+       "3": {"t": "Kids Magic Show", "s": "2026-12-06T14:00", "v": "savanna", "src": "venue-savanna", "st": "venue_website"},
+       "4": {"t": "Kids Magic Show", "s": "2026-12-06T16:00", "v": "savanna", "src": "social-c", "st": "curated_social"}},
+     "never_together": [["1", "2"], ["2", "3"], ["3", "4"], ["1", "3"], ["1", "4"], ["2", "4"]]},
+    {"id": "A4b", "note": "four sightings an hour apart: each neighbour pair looks the same, the ends do not",
+     "members": {
+       "1": {"t": "Open Decks", "s": "2026-12-06T18:00", "v": "baraka", "src": "tix-a"},
+       "2": {"t": "Open Decks", "s": "2026-12-06T19:00", "v": "baraka", "src": "listings-b", "st": "web_search"},
+       "3": {"t": "Open Decks", "s": "2026-12-06T20:00", "v": "baraka", "src": "venue-baraka", "st": "venue_website"},
+       "4": {"t": "Open Decks", "s": "2026-12-06T21:00", "v": "baraka", "src": "social-c", "st": "curated_social"}},
+     "never_together": [["1", "3"], ["1", "4"], ["2", "4"]]},
+    {"id": "A5", "note": "two far branches of one chain and a post that names the venue with no map point",
+     "members": {
+       "1": {"t": "Comedy Night", "s": "2026-12-06T20:00", "v": "baraka", "src": "tix-a"},
+       "2": {"t": "Comedy Night", "s": "2026-12-06T20:00", "v": "baraka_far", "src": "listings-b", "st": "web_search"},
+       "3": {"t": "Comedy Night", "s": "2026-12-06T20:00", "vn": "Baraka Lounge", "pid": false, "ll": false, "src": "social-c", "st": "curated_social"}},
+     "never_together": [["1", "2"]]},
+    {"id": "A9", "note": "a weekly series seen on 1 and 8 December, plus a sighting of the same link with no date",
+     "members": {
+       "1": {"t": "Quiz Night", "s": "2026-12-01T19:00", "v": "baraka", "tk": "https://tix-a.test/e/quiz-weekly"},
+       "2": {"t": "Quiz Night", "s": "2026-12-08T19:00", "v": "baraka", "src": "listings-b", "st": "web_search", "tk": "https://tix-a.test/e/quiz-weekly"},
+       "3": {"t": "Quiz Night", "s": null, "v": "baraka", "src": "social-c", "st": "curated_social", "tk": "https://tix-a.test/e/quiz-weekly"}},
+     "never_together": [["1", "2"]]}
   ]
 }

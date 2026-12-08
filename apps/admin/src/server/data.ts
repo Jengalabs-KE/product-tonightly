@@ -392,6 +392,38 @@ export async function qualityByArea(staff: Staff): Promise<Row[]> {
   return rows(await db(staff).from("admin_quality_by_area").select("area_id, area_name, city_id, live_places, hidden_places, with_hours, with_contact, with_price, checked_90d, stale_60d, status_unverified, categories_covered, reports_30d, possible_duplicates, events_not_rechecked").order("live_places", { ascending: false }), "data quality");
 }
 
+// Categories (ps203) ------------------------------------------------------------------------------
+
+export interface PlaceKindQueueRow {
+  place_id: string;
+  name: string;
+  category: string;
+  subcategory: string | null;
+  area_name: string | null;
+  suggested: string | null;
+  confidence: number | null;
+  method: string;
+  why: string | null;
+  source_words: string[] | null;
+  queued_at: string;
+}
+
+/** The places waiting for a person to pick their kind, oldest first, and how many wait in all. */
+export async function placeKindQueue(staff: Staff, limit = 200): Promise<{ items: PlaceKindQueueRow[]; total: number }> {
+  const r = await db(staff).from("admin_place_kind_queue")
+    .select("place_id, name, category, subcategory, area_name, suggested, confidence, method, why, source_words, queued_at", { count: "exact" })
+    .order("queued_at").limit(limit);
+  const items = rows<PlaceKindQueueRow>(r, "the categories queue");
+  return { items, total: r.count ?? items.length };
+}
+
+/** How far sorting has got: places per state (pending, sorted, outside, review), kind and method. */
+export async function placeKindCounts(staff: Staff): Promise<{ state: string; kind: string | null; method: string | null; places: number }[]> {
+  const list = rows<{ state: string; kind: string | null; method: string | null; places: number | string }>(
+    await db(staff).from("admin_place_kind_counts").select("state, kind, method, places").limit(200), "category counts");
+  return list.map((r) => ({ ...r, places: Number(r.places) }));
+}
+
 // X10 Cost ----------------------------------------------------------------------------------------
 
 export async function costOverview(staff: Staff) {

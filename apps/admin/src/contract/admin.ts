@@ -32,6 +32,12 @@ export const OPTOUT_SCOPES = ["domain", "handle", "venue", "url"] as const;
 export const PAUSE_SCOPES = ["agent", "venue", "city", "all"] as const;
 export const AGENTS = ["finder", "suggest", "booking", "plan_manager", "take_helper", "extraction", "moderation"] as const;
 export const BOOKING_OUTCOMES = ["confirm", "decline", "needs_info"] as const;
+/** Plansy kinds (plan/17 T21). Keep in step with services/ingest categories.KINDS and public.place_kinds. */
+export const PLACE_KINDS = ["restaurant", "bar", "club", "lounge", "cafe", "rooftop", "live_music", "event_venue", "everyday"] as const;
+/** What a person may decide on the Categories page: a kind, or "outside" (going out, none of the nine). */
+export const PLACE_KIND_DECISIONS = [...PLACE_KINDS, "outside"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export type PlaceKindDecision = (typeof PLACE_KIND_DECISIONS)[number];
 
 /** One entry per action: who may call it, its input, and the SQL function the API calls. */
 export const adminActions = {
@@ -72,6 +78,11 @@ export const adminActions = {
     roles: ["curator", "ops", "founder"],
     input: z.object({ placeId: uuid, changes: jsonObject, reason: optionalReason }),
     sql: { fn: "admin_place_edit", args: ["placeId", "changes:jsonb", "reason"] },
+  },
+  "placeKind.set": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ placeId: uuid, kind: z.enum(PLACE_KIND_DECISIONS), reason: optionalReason }).strict(),
+    sql: { fn: "admin_place_kind_set", args: ["placeId", "kind", "reason"] },
   },
   "listing.status": {
     roles: ["curator", "ops", "founder"],

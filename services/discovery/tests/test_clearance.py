@@ -465,6 +465,12 @@ class FakePlaywright:
             def route(self, pattern, handler):
                 outer.handler = handler
 
+            def route_web_socket(self, pattern, handler):
+                outer.ws_pattern = pattern
+                closed = []
+                handler(type("WS", (), {"close": lambda self_: closed.append(True)})())
+                outer.ws_closed = bool(closed)
+
             def new_page(self):
                 return Page()
 
@@ -499,7 +505,9 @@ def test_the_browser_is_a_plain_launch_with_our_user_agent_and_every_request_und
                            ("https://kahawa.example/menu/form", False, "xhr", "POST")])
     html = PlaywrightRenderer(fetcher, sync_playwright=fake).render("https://kahawa.example/menu")
     assert html == SCRIPT_ONLY
-    assert fake.launch_kw == {"headless": True, "chromium_sandbox": True}  # no args, no stealth, sandbox on
+    # no args, no stealth, sandbox on; a proxy at a closed local port so nothing unrouted reaches the network
+    assert fake.launch_kw == {"headless": True, "chromium_sandbox": True, "proxy": {"server": "http://127.0.0.1:9"}}
+    assert fake.ws_pattern == "**/*" and fake.ws_closed  # every WebSocket, to any host, is closed
     assert fake.context_kw["user_agent"] == USER_AGENT and fake.context_kw["service_workers"] == "block"
     assert fake.context_kw["accept_downloads"] is False
     results = {r.request.url: r.result for r in fake.routes}

@@ -11,7 +11,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from discovery import fetch as discovery_fetch
 from discovery import sites
 from discovery.fetch import Response
 from discovery.optout import OptOutList
@@ -77,16 +76,9 @@ def web() -> FakeWeb:
 
 @pytest.fixture
 def said_yes(monkeypatch):
-    """Stands in for the sites.py change Nilay's yes would need: Meetup leaves the "never read" list.
-    Patched where discovery looks it up (the site list and the fetcher), nowhere else."""
-    real = sites.no_parser_site
-
-    def no_parser_site(url: str):
-        s = real(url)
-        return None if s is not None and s.name == "meetup" else s
-
-    monkeypatch.setattr(sites, "no_parser_site", no_parser_site)
-    monkeypatch.setattr(discovery_fetch, "no_parser_site", no_parser_site)
+    """Stands in for the sites.py change Nilay's yes would need: the Meetup entry gets `job="scrape:meetup"`.
+    The real check runs unchanged; only the site entry differs. Nothing else is patched."""
+    monkeypatch.setitem(sites.SITES, "meetup", replace(sites.SITES["meetup"], job="scrape:meetup"))
 
 
 @pytest.fixture

@@ -80,15 +80,16 @@ language sql immutable set search_path = '' as $$
   select nullif(lower(regexp_replace(btrim(n), '\s+', ' ', 'g')), '')
 $$;
 
--- Staff take a name down from the console or SQL. The operator can also run
--- `python -m tonightly_ingest.cli geonames-takedown` with the service connection.
+-- A takedown runs with the service key (the admin API acting for staff, or the operator's
+-- `python -m tonightly_ingest.cli geonames-takedown` on the service connection), like
+-- private.activity_takedown. App users cannot call it (the grants below).
 create or replace function private.area_name_takedown(gid text, name text, why text, requested_by text default 'staff')
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   new_id uuid;
 begin
-  if not private.is_staff() then
-    raise exception 'only staff can take down an area name' using errcode = 'insufficient_privilege';
+  if private.caller_role() not in ('service_role', 'postgres') and not private.is_staff() then
+    raise exception 'only the service key can take down an area name' using errcode = 'insufficient_privilege';
   end if;
   if nullif(btrim(gid), '') is null and private.area_name_key(name) is null then
     raise exception 'a takedown needs a GeoNames ID, a name, or both' using errcode = 'invalid_parameter_value';
@@ -102,8 +103,12 @@ begin
   return new_id;
 end $$;
 
-grant execute on function private.area_name_taken_down(text, text) to anon, authenticated;
-grant execute on function private.area_name_takedown(text, text, text, text) to authenticated;
+revoke execute on function private.area_name_taken_down(text, text), private.area_name_key(text),
+  private.area_name_takedown(text, text, text, text) from public, anon, authenticated, service_role;
+-- The read policy on area_names asks it whether a name is taken down (a yes/no policy helper).
+grant execute on function private.area_name_taken_down(text, text) to anon, authenticated, service_role;
+-- Takedown and purge functions are for the service key only (001_coverage_test checks it).
+grant execute on function private.area_name_takedown(text, text, text, text) to service_role;
 
 -- 5. Row level security. Everyone reads current names of a running source that no takedown covers.
 -- No one but the loader (service connection) writes. Staff read takedowns and history.
@@ -125,3 +130,46 @@ create policy area_names_history_read on public.area_names_history for select to
 create policy area_name_takedowns_history_read on public.area_name_takedowns_history for select to authenticated
   using (private.is_staff());
 grant select on public.area_names_history, public.area_name_takedowns_history to authenticated;
+
+-- 6. A purge of the geonames source (private.purge_source writes its purge_runs row after pausing the
+-- source) deletes its names and every old version of them, in the same transaction, so unpausing
+-- later cannot serve purged names. Takedown records stay: a taken-down name stays hidden on any
+-- later load. The counts go into the purge's report.
+create or replace function private.area_names_on_purge_started() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  ids uuid[];
+  n_names int;
+  n_history int;
+begin
+  with gone as (delete from public.area_names where source_id = new.source_id returning id)
+  select coalesce(array_agg(id), '{}'), count(*) into ids, n_names from gone;
+  -- The delete above wrote its own history rows; those and every older version go too.
+  delete from public.area_names_history h
+   where h.row_id = any (ids) or (h.row_data ->> 'source_id')::uuid = new.source_id;
+  get diagnostics n_history = row_count;
+  if n_names > 0 or n_history > 0 then
+    perform set_config('tonightly.area_names_purge_report',
+                       jsonb_build_object('area_names', n_names, 'area_names_history', n_history)::text, true);
+  end if;
+  return null;
+end $$;
+create trigger pdgeo_purge_started after insert on public.purge_runs
+  for each row execute function private.area_names_on_purge_started();
+
+create or replace function private.area_names_on_purge_report() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  rep text := nullif(current_setting('tonightly.area_names_purge_report', true), '');
+begin
+  if rep is not null and new.finished_at is not null and old.finished_at is null then
+    new.report := coalesce(new.report, '{}'::jsonb) || rep::jsonb;
+    perform set_config('tonightly.area_names_purge_report', '', true);
+  end if;
+  return new;
+end $$;
+create trigger pdgeo_purge_report before update of finished_at, report on public.purge_runs
+  for each row execute function private.area_names_on_purge_report();
+
+revoke execute on function private.area_names_on_purge_started(), private.area_names_on_purge_report()
+  from public, anon, authenticated, service_role;

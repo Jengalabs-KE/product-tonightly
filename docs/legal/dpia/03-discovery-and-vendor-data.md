@@ -56,6 +56,32 @@ Our line, which does not move: we never log in to collect; never get around capt
 - **Platform, contract and copyright:** **high**, accepted by the founder in writing.
 - **Prior consultation with the ODPC:** advocate to advise. Our view: the personal-data risk after measures is not high, so consultation should not be required, but filing this DPIA voluntarily may help.
 
+## 5A. Own scraper jobs (plan/19 2.14, DECISIONS #46, 8 Dec 2026)
+
+> Added in the pr1 fix round. Draft, not legal advice. This section covers the free own-run jobs that replaced the paid vendor fill. The design is in `plan/21-p3b-architecture.md`. Nothing here is switched on yet.
+
+**What each job stores.**
+
+| Job | Stores | Does not store |
+| --- | --- | --- |
+| (a) Venue and event sites | Business names, event facts, links, business contacts | Personal numbers, faces, comments |
+| (b) Google Maps public pages | Place id, rating, count, hours, status | Reviewers' names, profile links, photos of people, review text |
+| (c) TikTok Creative Center | Trend counts per hashtag or topic and day | Posters' names or handles, videos, photos |
+| (d) Instagram (Instaloader, Nilay's own account) | Counts of posts and of different posters per venue, hashtag, area and day | Handles, names, captions, comments, photos, videos, tagged people, locations of people |
+
+**The keyed poster hash.** To count different posters, a poster's handle is turned into a keyed hash at once, in memory, before anything is stored, and the handle is dropped. A keyed hash of a handle is **still pseudonymous personal data** under the Kenya Data Protection Act 2019, because whoever holds the key can link it back. So: the key is held server-side only, never in git, and is rotated; the hash is kept only where a distinct-poster count needs it, and only as long as that count needs it; it is covered by the takedown and purge paths below. If only a count of different posters is stored (no hash), that is preferred. The review of the first Instagram build found it stores the count only (a fixed placeholder key, `store.py:148`).
+
+**Library mode.** Instaloader runs as a library with pictures, videos, thumbnails, geotags, comments and metadata files all off, and posts are read in memory. A test checks that the job's working folder is empty after a run, so no picture or handle reaches the disk.
+
+**Takedown paths (within 24 hours).**
+- A venue, hashtag or poster asks to be removed: the rows are deleted at once, the name goes on the opt-out list, and the job never reads it again.
+- A whole source is purged by `private.purge_source`, which loops over the registry of source-tagged tables, so new job tables are reached too (finding 8). The takedown drill (plan/19 2.13) runs one item per registered table.
+- A staff pause, the source's kill switch, stops the next request.
+
+**The Instagram session.** The saved session is a live login for Nilay's own personal account. It is a credential, handled like a password. It lives outside every repo and container mount, owned by a separate Unix user with mode 600; agents never read, copy, log or mount it. A challenge or checkpoint stops the job, pauses the source and alerts Nilay; the job never answers it. If the session is thought to be exposed, Nilay logs out of all sessions in Instagram and deletes the file. The risk to Nilay's account (a suspension) is a platform risk the founder accepted in #46, not a risk to other people.
+
+**Residual risk.** Personal data: low to medium, if library mode and the empty-folder test pass. Platform and contract risk: high, accepted by the founder in #46. Advocate to confirm the keyed-hash position.
+
 ## 6. Actions before launch
 
 - [ ] Vendor adapter strips reviewer identity; test (B01, B33).

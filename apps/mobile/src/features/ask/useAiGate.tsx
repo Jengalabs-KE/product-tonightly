@@ -30,8 +30,9 @@ export function useAiGate(surface: string): AiGate {
 
   const [ai, setAi] = useState<AiAnswer | "loading">(needsAi ? "loading" : "yes");
   const aiRef = useRef<AiAnswer | "loading">(needsAi ? "loading" : "yes");
-  const pendingRef = useRef<{ send: () => void; onDrop?: () => void } | null>(null);
-  const [pending, setPending] = useState(false);
+  const pendingRef = useRef<{ send: () => void; onDrop?: () => void; who: string } | null>(null);
+  /** Whose question is held: the ask shows only for that person, so an account switch hides it. */
+  const [pendingFor, setPendingFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -41,10 +42,10 @@ export function useAiGate(surface: string): AiGate {
     // A new person (signed in or out) has no answer until theirs is read, and the last person's held
     // question is dropped rather than sent on the new account.
     aiRef.current = "loading";
-    pendingRef.current?.onDrop?.();
-    pendingRef.current = null;
-    setPending(false);
-    setAi("loading");
+    if (pendingRef.current && pendingRef.current.who !== who) {
+      pendingRef.current.onDrop?.();
+      pendingRef.current = null;
+    }
     void aiAnswer({ kv, who, api: signedIn ? api : null }).then((a) => {
       if (!live) return;
       aiRef.current = a;
@@ -53,7 +54,7 @@ export function useAiGate(surface: string): AiGate {
       const waiting = pendingRef.current;
       if (a === "yes" && waiting) {
         pendingRef.current = null;
-        setPending(false);
+        setPendingFor(null);
         waiting.send();
       }
     });
@@ -65,10 +66,10 @@ export function useAiGate(surface: string): AiGate {
   const run = useCallback((send: () => void, opts: { onDrop?: () => void } = {}) => {
     if (aiRef.current === "yes") return send();
     pendingRef.current?.onDrop?.();
-    pendingRef.current = { send, onDrop: opts.onDrop };
+    pendingRef.current = { send, onDrop: opts.onDrop, who };
     setNote(null);
-    setPending(true);
-  }, []);
+    setPendingFor(who);
+  }, [who]);
 
   const answer = async (yes: boolean) => {
     if (busy) return;
@@ -78,9 +79,9 @@ export function useAiGate(surface: string): AiGate {
     if (!saved) return setNote("We couldn't save your answer. Check your connection and try again.");
     aiRef.current = yes ? "yes" : "no";
     setAi(aiRef.current);
-    const waiting = pendingRef.current;
+    const waiting = pendingRef.current?.who === who ? pendingRef.current : null;
     pendingRef.current = null;
-    setPending(false);
+    setPendingFor(null);
     if (!yes) {
       waiting?.onDrop?.();
       return setNote(C_AI.ifNo);
@@ -88,7 +89,7 @@ export function useAiGate(surface: string): AiGate {
     waiting?.send();
   };
 
-  const card = pending && ai !== "loading" && ai !== "yes"
+  const card = pendingFor === who && ai !== "loading" && ai !== "yes"
     ? <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy} onAnswer={(y) => void answer(y)} />
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
   return { run, card };

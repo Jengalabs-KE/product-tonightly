@@ -8,6 +8,7 @@
     discovery queue
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
+    discovery events-coverage --city nairobi   # live events in the next 14 days, by area and source (counts only)
     discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json   # proposals only, enables nothing
 
 With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
@@ -38,6 +39,7 @@ from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
 from .db import connect_postgres, database_url
+from .sites import check_permissions
 from .store import Store
 
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
@@ -57,6 +59,7 @@ def _setup(args):
     fixtures = Path(args.fixtures).resolve() if getattr(args, "fixtures", None) else None
     config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if getattr(args, "config_dir", None) else CONFIG_DIR)
     city = load_city(args.city, config_dir)
+    check_permissions(city)  # a ticket site or Luma switched on with no recorded yes is refused (plan/18 2c)
     now = _now(args, city.tz)
     if fixtures:
         optout = OptOutList.load(fixtures / "optout.json")
@@ -247,6 +250,16 @@ def cmd_undo_merge(args) -> int:
     return 0
 
 
+def cmd_events_coverage(args) -> int:
+    """Live events starting in the next 14 days, counted by area and by source (plan/19 item 2.6)."""
+    from .event_coverage import count_events, live_events, render
+
+    city = load_city(args.city, Path(args.config_dir) if getattr(args, "config_dir", None) else None)
+    cov = count_events(live_events(_store(args)), _now(args, city.tz), city.tz, city.areas, days=args.days)
+    print(json.dumps(cov.as_dict(), indent=2) if args.json else render(cov, city.name))
+    return 0
+
+
 def cmd_sources(args) -> int:
     city = load_city(args.city, Path(args.fixtures) / "config" if args.fixtures else None)
     print(f"{city.name}: {len(city.sources)} sources")
@@ -267,6 +280,7 @@ def _scheduler(args, clock=None):
     if not url:
         raise SystemExit("this command needs the database: set DISCOVERY_DATABASE_URL or pass --database-url")
     city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    check_permissions(city)
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     store = Store(conn=connect_postgres(url))
     fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
@@ -532,6 +546,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--now", help="pretend it is this time (ISO 8601)")
     sp.add_argument("--json", action="store_true", help="print the counts as JSON")
     sp.set_defaults(func=cmd_seed_probe)
+
+    ec = sub.add_parser("events-coverage", help="count live events in the next 14 days by area and source (counts only)")
+    ec.add_argument("--days", type=int, default=14)
+    ec.add_argument("--json", action="store_true")
+    ec.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    common(ec, fixtures=False)
+    ec.set_defaults(func=cmd_events_coverage)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

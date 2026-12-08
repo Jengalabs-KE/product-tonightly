@@ -102,6 +102,16 @@ check "tick.sh exits with the tick's code (5), so the runner retries and alerts"
 DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >/dev/null 2>&1; rc=$?
 check "tick.sh exits 0 after a good tick" '[ $rc = 0 ]'
 
+echo "takedown drill guard (no database touched)"
+for name in tonightly_staging postgres plansy_live tonightly_api; do
+  DRILL_DB_NAME=$name bash "$HERE/takedown-drill.sh" --dry-run >"$T/dg" 2>&1; rc=$?
+  check "the drill refuses database $name (exit 3)" '[ $rc = 3 ] && grep -q Refusing "$T/dg"' "$(cat "$T/dg")"
+done
+DRILL_DB_NAME=tonightly_ps212_drill bash "$HERE/takedown-drill.sh" --dry-run >"$T/dg" 2>&1; rc=$?
+check "the drill accepts a drill database in a dry run" '[ $rc = 0 ] && grep -q "DRY RUN" "$T/dg"' "$(cat "$T/dg")"
+check "the drill test itself refuses a database whose name says neither test nor drill" \
+  'grep -q "\"test\" not in _name and \"drill\" not in _name" "$HERE/drill/test_takedown_drill.py"'
+
 echo "crontab installer (fake crontab)"
 cat >"$T/bin/crontab" <<'EOF'
 #!/usr/bin/env bash

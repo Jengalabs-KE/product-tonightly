@@ -8,6 +8,7 @@ What to do when something breaks, in plain steps. Written for staging on jenga-c
 | Data is lost, wrong or a migration broke it | [restore.md](restore.md) |
 | A key or password leaked, or it is time to change one | [rotate-a-key.md](rotate-a-key.md) |
 | The server is almost out of disk, or builds fail with "no space left" | [full-disk.md](full-disk.md) |
+| A places, events or trends job failed; switch the jobs on or off; run the takedown drill | [scheduled-jobs.md](scheduled-jobs.md) |
 
 ## How every runbook is laid out
 
@@ -42,5 +43,6 @@ Which check points to which runbook:
 | `queue`, `failed_jobs`, `errors` | [outage.md](outage.md), section "Jobs are late or failing" |
 | `disk` | [full-disk.md](full-disk.md) |
 | `backup`, `drill` | [restore.md](restore.md), section "Backups and the drill" |
+| `places_job`, `events_job`, `trends` | [scheduled-jobs.md](scheduled-jobs.md), section "Read a failure" |
 | `takedowns` | Not an outage: a takedown request is about to miss its 24 hours. Open the staff takedown queue, decide, reply. Escalate to Nilay if you cannot hide the item in time |
 | `budget` | Not an outage: a spending breaker tripped. Leave it tripped: it is working. Tell Nilay. Do not raise a cap yourself |

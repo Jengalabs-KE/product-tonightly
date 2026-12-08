@@ -100,3 +100,109 @@ def test_fetch_is_one_polite_request_and_cached(tmp_path, monkeypatch):
     doc = json.loads(out.read_text())
     assert len(doc["elements"]) == 11
     assert "fetched_at" in doc["plansy"]
+
+
+# Geofabrik .osm.pbf (ps201) ----------------------------------------------------------------------
+# osm_sample.osm.pbf holds the same made-up venues as the Overpass fixture (written once with
+# pyosmium; ways have four corner nodes whose bounding-box centre is the Overpass centre).
+
+PBF = Path(__file__).parent / "fixtures" / "osm_sample.osm.pbf"
+
+
+def spatial_or_skip():
+    import duckdb
+    import pytest
+
+    try:
+        osm._spatial(duckdb.connect())
+    except Exception as exc:  # the extension cannot be installed here (no network)
+        pytest.skip(f"DuckDB spatial extension not available: {exc}")
+
+
+def test_pbf_and_overpass_json_shape_to_the_same_places():
+    spatial_or_skip()
+    elements, version = osm.read_pbf_elements(PBF)
+    from_pbf = {p.osm_id: p for p in osm.shape(elements, NAIROBI, version)}
+    from_json = shaped()
+    assert sorted(from_pbf) == sorted(from_json)
+    for osm_id, p in from_json.items():
+        q = from_pbf[osm_id]
+        assert (q.name, q.category, q.subcategory, q.lng, q.lat, q.status) == (
+            p.name, p.category, p.subcategory, p.lng, p.lat, p.status), osm_id
+        assert q.fields() == p.fields(), osm_id
+        assert q.raw_facts["tags"] == p.raw_facts["tags"]
+    assert version == "2026-12-01T00:00:00Z"  # from the PBF header, like Overpass's timestamp
+
+
+def test_pbf_reads_only_named_going_out_elements_and_can_cut_to_the_box():
+    spatial_or_skip()
+    elements, _ = osm.read_pbf_elements(PBF)
+    ids = {f"{e['type']}/{e['id']}" for e in elements}
+    assert "node/1007" not in ids and "node/1008" not in ids  # no name; not a going-out venue
+    assert "node/900001" not in ids  # a way's corner node
+    assert "way/2011" in ids and "center" not in next(e for e in elements if e["id"] == 2011)
+    boxed, _ = osm.read_pbf_elements(PBF, NAIROBI)
+    assert "node/1009" not in {f"{e['type']}/{e['id']}" for e in boxed}  # Mombasa
+
+
+def test_pbf_header_timestamp_without_duckdb():
+    assert osm.pbf_timestamp(PBF) == "2026-12-01T00:00:00Z"
+    assert osm.pbf_timestamp(FIXTURE) is None  # not a PBF
+
+
+def test_read_any_picks_the_reader_by_name():
+    assert osm.is_pbf(PBF) and not osm.is_pbf(FIXTURE)
+    elements, version = osm.read_any(FIXTURE)
+    assert version == "2026-12-01T00:00:00Z" and len(elements) == 11
+
+
+class FakeDownload(io.BytesIO):
+    def __init__(self, body: bytes, modified: str | None = None):
+        super().__init__(body)
+        self.headers = {"Content-Length": str(len(body))}
+        if modified:
+            self.headers["Last-Modified"] = modified
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_geofabrik_download_replaces_the_old_copy(tmp_path, monkeypatch):
+    calls = []
+    old = tmp_path / "kenya-latest.osm.pbf"
+    old.write_bytes(b"old")
+
+    def fake_urlopen(req, timeout):
+        calls.append(req)
+        return FakeDownload(PBF.read_bytes(), "Tue, 01 Dec 2026 00:00:00 GMT")
+
+    monkeypatch.setattr(osm.urllib.request, "urlopen", fake_urlopen)
+    out = osm.fetch_geofabrik("nairobi", tmp_path)
+    assert out == old and out.read_bytes() == PBF.read_bytes()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["kenya-latest.osm.pbf"]  # one copy, no .part
+    assert calls[0].full_url == osm.GEOFABRIK["nairobi"]
+    assert calls[0].get_header("If-modified-since")  # asks whether the old copy is still current
+    assert calls[0].get_header("User-agent") == osm.USER_AGENT
+
+
+def test_geofabrik_not_modified_keeps_the_old_copy(tmp_path, monkeypatch):
+    old = tmp_path / "kenya-latest.osm.pbf"
+    old.write_bytes(b"current")
+
+    def fake_urlopen(req, timeout):
+        raise osm.urllib.error.HTTPError(req.full_url, 304, "Not Modified", {}, None)
+
+    monkeypatch.setattr(osm.urllib.request, "urlopen", fake_urlopen)
+    assert osm.fetch_geofabrik("nairobi", tmp_path).read_bytes() == b"current"
+
+
+def test_geofabrik_download_refused_past_the_disk_limit(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(osm.urllib.request, "urlopen", lambda req, timeout: FakeDownload(b"x" * 1000))
+    with pytest.raises(osm.DiskFull):
+        osm.fetch_geofabrik("nairobi", tmp_path, limit=0.0)
+    assert list(tmp_path.iterdir()) == []  # nothing written

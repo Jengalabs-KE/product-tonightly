@@ -268,10 +268,17 @@ class Unchanged(Exception):
 def pull_osm(area: str, bbox: BBox, data_dir: Path, input_path: str | None = None) -> Pulled:
     if input_path:
         path = Path(input_path)
+    elif area in osm.GEOFABRIK:
+        # The weekly pull: Geofabrik's country file (no account), not the public Overpass server.
+        # It replaces the old copy in the data folder and refuses to fill the disk past 80%.
+        path = osm.fetch_geofabrik(area, data_dir)
     else:
         path = Path(data_dir) / f"osm-{area}.json"
-        osm.fetch_overpass(bbox, path)  # one request; this is the weekly pull
-    elements, version = osm.read_complete_elements(path)  # a partial reply raises: the run ends as `error`
+        osm.fetch_overpass(bbox, path)  # one request
+    if osm.is_pbf(path):
+        elements, version = osm.read_pbf_elements(path, bbox)
+    else:
+        elements, version = osm.read_complete_elements(path)  # a partial reply raises: the run ends as `error`
     places = list(osm.shape(elements, bbox, version))
 
     def apply(conn: Any) -> str:

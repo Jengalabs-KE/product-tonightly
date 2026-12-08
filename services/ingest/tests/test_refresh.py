@@ -604,6 +604,17 @@ def test_command_without_a_database_url_stops_on_a_live_run(capsys, tmp_path, mo
     assert "DATABASE_URL is not set" in capsys.readouterr().err
 
 
+def test_command_reads_a_geofabrik_pbf_like_the_overpass_file(capsys, tmp_path, monkeypatch):
+    import duckdb as _duckdb
+
+    try:
+        osm._spatial(_duckdb.connect())
+    except Exception as exc:
+        pytest.skip(f"DuckDB spatial extension not available: {exc}")
+    code, out = cli_refresh(capsys, tmp_path, monkeypatch, FIXTURES / "osm_sample.osm.pbf")
+    assert code == 0 and "7 places" in out and "first run" in out
+
+
 # Foursquare open places (ps201) --------------------------------------------------------------------
 
 FSQ_SAMPLE = FIXTURES / "fsq_places_sample.ndjson"

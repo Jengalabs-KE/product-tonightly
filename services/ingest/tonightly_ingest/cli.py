@@ -92,7 +92,7 @@ def cmd_osm(args: argparse.Namespace) -> int:
             osm.fetch_overpass(bbox, path)
             print(f"  done in {time.time() - t:.0f}s -> {path}")
 
-    elements, version = osm.read_elements(path)
+    elements, version = osm.read_any(path)
     places = list(osm.shape(elements, bbox, version))
     print_categories(
         f"Shaped {len(places):,} named venues from OpenStreetMap {version} ({args.area})",
@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
 
     q = sub.add_parser("osm", help="Import OpenStreetMap venues for an area and join them to Overture places")
     q.add_argument("--area", choices=sorted(AREAS), default="nairobi")
-    q.add_argument("--input", help="Use a local Overpass JSON file instead of pulling the area")
+    q.add_argument("--input", help="Use a local Overpass JSON file or a Geofabrik .osm.pbf instead of pulling the area")
     q.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
     q.add_argument("--overture-input",
                    help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
@@ -272,7 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--force", action="store_true", help="Run the chosen sources even if they are not due")
     r.add_argument("--accept-drift", action="store_true",
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
-    r.add_argument("--osm-input", help="Use a saved Overpass JSON file instead of pulling OpenStreetMap")
+    r.add_argument("--osm-input",
+                   help="Use a saved Overpass JSON file or .osm.pbf instead of downloading the Geofabrik extract")
     r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
     r.add_argument("--fsq-input", help="Foursquare open places file or folder (default: $INGEST_FSQ_PATH)")
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")

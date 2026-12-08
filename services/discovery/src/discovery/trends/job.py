@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from ..monitor import Alert, AlertBook, Notifier
 from ..optout import KINDS, OptOutList
@@ -50,6 +51,51 @@ def handle_url(handle: str) -> str:
     return f"https://www.instagram.com/{handle}/"
 
 
+_NOT_HANDLES = frozenset({"p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "about", "web", "legal",
+                          "developer", "directory", "challenge", "emails", "session", "oauth", "static", "api", "ar", "s"})
+
+
+def instagram_target(url: str | None) -> tuple[str, str] | None:
+    """The trends target an Instagram URL names: ('tag', lower-case tag), ('location', id), ('handle', lower-case handle),
+    ('none', '') for any other Instagram page (a post, a reel, a search), or None when it is not an Instagram URL.
+    Host is instagram.com or any *.instagram.com (so m.instagram.com), never a look-alike such as notinstagram.com."""
+    if not url:
+        return None
+    raw = url.strip()
+    parts = urlsplit(raw if "://" in raw else f"https://{raw}")
+    host = (parts.hostname or "").lower()
+    if host != "instagram.com" and not host.endswith(".instagram.com"):
+        return None
+    seg = [s for s in parts.path.split("/") if s]
+    if len(seg) >= 3 and seg[0].lower() == "explore" and seg[1].lower() == "tags":
+        return "tag", seg[2].lstrip("#").lower()
+    if len(seg) >= 3 and seg[0].lower() == "explore" and seg[1].lower() == "locations":
+        return "location", seg[2]
+    if seg and seg[0].lower() not in _NOT_HANDLES:
+        return "handle", seg[0].lstrip("@").lower()
+    return "none", ""
+
+
+def _listed(optout: OptOutList, key: tuple[str, str]) -> bool:
+    """True when a stored opt-out URL (any form: long, mixed case, m. host) or handle names this target."""
+    if key[0] == "handle" and key[1] in optout.handles:
+        return True
+    return any(instagram_target(u) == key for u in optout.urls)
+
+
+def _hashtag_blocked(optout: OptOutList, tag: str) -> bool:
+    return optout.url_blocked(hashtag_url(tag)) or _listed(optout, ("tag", tag.lower()))
+
+
+def _location_blocked(optout: OptOutList, location_id: str) -> bool:
+    return optout.url_blocked(location_url(location_id)) or _listed(optout, ("location", str(location_id)))
+
+
+def _handle_blocked(optout: OptOutList, handle: str) -> bool:
+    h = handle.lower()
+    return optout.handle_blocked(h) or optout.url_blocked(handle_url(h)) or _listed(optout, ("handle", h))
+
+
 @dataclass
 class RunResult:
     code: int
@@ -64,13 +110,13 @@ def target_blocked(cfg: TrendsConfig, optout: OptOutList, kind: str, target: str
     """True when the opt-out list (domains, URLs, handles, venues) keeps this one target out. One rule for the plan,
     for the check before each read and for the check before each save."""
     if kind == "hashtag":
-        return optout.url_blocked(hashtag_url(target))
+        return _hashtag_blocked(optout, target)
     v = next((x for x in cfg.venues if x.id == target), None)
     if v is None or optout.venue_blocked(v.name):
         return True
     if kind == "location":
-        return bool(v.location_id) and optout.url_blocked(location_url(v.location_id))
-    return bool(v.handle) and (optout.handle_blocked(v.handle) or optout.url_blocked(handle_url(v.handle)))
+        return bool(v.location_id) and _location_blocked(optout, v.location_id)
+    return bool(v.handle) and _handle_blocked(optout, v.handle)
 
 
 def plan_targets(cfg: TrendsConfig, optout: OptOutList) -> tuple[list[tuple[str, str]], list[str]]:
@@ -394,14 +440,41 @@ def forget_by_url(cfg: TrendsConfig, store: Store, *, url: str | None = None, do
         "select distinct tag from discovery_trend_tag_days where source_id = ?", (cfg.source_id,)).fetchall()}
     n = 0
     for tag in sorted(tags):
-        if cover.url_blocked(hashtag_url(tag)):
+        if _hashtag_blocked(cover, tag):
             n += ts.forget(tag=tag)
     for v in cfg.venues:
-        if v.location_id and cover.url_blocked(location_url(v.location_id)):
+        if v.location_id and _location_blocked(cover, v.location_id):
             n += ts.forget(venue=v, location_only=True)
-        if v.handle and cover.url_blocked(handle_url(v.handle)):
+        if v.handle and _handle_blocked(cover, v.handle):
             n += ts.forget(venue=v, handle_only=True)
     return n
+
+
+def record_instagram_takedown(store: Store, optout: OptOutList, url: str, now: datetime, reason: str) -> str | None:
+    """`discovery takedown --url <Instagram URL>`: also write the canonical entry (a profile -> `handles`, a location ->
+    its bare location URL, a tag -> its lower-case tag URL) to the opt-out list and `discovery_optouts`, so the next plan
+    agrees whatever form the URL had. Returns the kind ('tag', 'location', 'handle'), 'none' for an Instagram page that
+    is no trends target (a post or reel), or None when the URL is not Instagram."""
+    from ..store import _iso
+
+    t = instagram_target(url)
+    if t is None:
+        return None
+    kind, key = t
+    if kind == "none":
+        return "none"
+    if kind == "handle":
+        optout.add("handles", key)
+        db_kind, db_value = "handles", key
+    else:
+        canon = hashtag_url(key) if kind == "tag" else location_url(key)
+        optout.add("urls", canon)
+        db_kind, db_value = "urls", canon.split("://", 1)[1].rstrip("/")
+    store.db.execute("insert into discovery_optouts (kind, value, reason, requested_at) values (?, ?, ?, ?) "
+                     "on conflict do nothing", (db_kind, db_value, reason, _iso(now)))
+    store.db.commit()
+    optout.save()
+    return kind
 
 
 def status(cfg: TrendsConfig, store: Store, state: StateDir, now: datetime) -> dict[str, Any]:

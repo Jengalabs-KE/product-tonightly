@@ -33,6 +33,10 @@ The numbers live in code in two places, kept equal by a unit test:
 - **Search (`GET /search`)**: with no `from` filter, only events that start at or after the moment asked about (was: 3 hours before it). With `from`, any event still on at `from`, as before. Meaning-search candidates now get the same time window.
 - **Feeds (`GET /feeds/:feed`)**: every feed reads events through `ranking.event_pool`, which now keeps only events that have not started. Takes older than 90 days leave For You's friends signal (was 180 days), the Friends feed (a friend's reaction no longer lifts an older Take) and the collection quote. The Friends cold-start list already used 60 days.
 - **Tilly**: an event that has started is never suggested, even when the window Tilly asked for opened earlier.
+- **Trending now (`GET /trending`)**: `ranking.trending_feed` shows an event only while `starts_at >= now()`. A place is unaffected. The job's inputs and `ranking.trending_live` still keep an event until it ends, so staff see it in the queue.
+- **For You with an area**: the candidates also include every place of the area asked for (`ranking.place_docs.area_id`), so a person far from that area still gets it. With no area, the candidates are exactly as before. The place pool has no distance limit here, and the event candidates have no distance cut-off, so nothing else drops the area's places.
+- **Web browse lists (home, `/events`, sitemap)**: they never send a `from` at or before now. Once the window has begun (Tonight at 21:00, the weekend on Saturday, "Next 7 days") the page sends only `to` and the API starts at now. A window that begins later (Tonight asked at noon, the weekend asked on Tuesday) keeps its `from`. A cached page can lag by up to 300 seconds, so an event may show for up to 5 minutes after it starts.
+- **Search guard**: the newest migration that defines `ranking.search` must keep the start-time rule (`ev_explicit`, `ev_from` defaulting to the moment asked about). A database-free test checks this, so a later migration that restores the old window fails the run.
 
 ## Area
 

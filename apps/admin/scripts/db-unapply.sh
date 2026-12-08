@@ -7,6 +7,8 @@ CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
 -- ps2011 (Data quality by area, the hand check): its views and tables. Its two functions are admin_* and go below.
+-- pu2 (Data quality by source): its two views go first; its helper function is admin_* and goes below.
+drop view if exists public.admin_source_quality, public.admin_source_quality_areas;
 drop view if exists public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources;
 drop view if exists private.quality_event_area, private.quality_drawable, private.quality_place_area, private.quality_area_rows;
 drop table if exists public.hand_check_items, public.hand_check_runs;

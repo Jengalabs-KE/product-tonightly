@@ -2,6 +2,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { sourcesOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
+import { sourceState } from "@/src/lib/sourcequality.ts";
 
 export const metadata = { title: "Sources" };
 
@@ -19,6 +20,12 @@ export default async function Sources() {
       <h1>Sources</h1>
       <p className="muted">
         Every source we read, its risk and how often people had to correct it. Anyone on the hub can stop a source; turning one back on, market switches and the kill switch are the founder&apos;s call.
+      </p>
+      <p className="small">
+        <a href="/quality/sources" data-testid="to-source-quality">
+          Data quality by source
+        </a>{" "}
+        shows each source&apos;s last data received, freshness and coverage by area.
       </p>
 
       <h2>Review text and vendor data, per market</h2>
@@ -89,7 +96,7 @@ export default async function Sources() {
         <tbody>
           {d.sources.map((s) => {
             const st = (s.stats ?? {}) as Record<string, unknown>;
-            const state = s.opted_out ? "opted out" : s.paused ? "paused" : s.human_only ? "human-only" : "on";
+            const state = sourceState(s);
             const isStaffSource = s.key === "staff";
             return (
               <tr key={String(s.id)} data-source={String(s.key)}>

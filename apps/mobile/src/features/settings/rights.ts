@@ -21,11 +21,13 @@ function loadDevice(): RightsDevice {
   let fs: FileSystem | null = null;
   let sharing: Sharing | null = null;
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional native module, as night/data/device.ts
     fs = require("expo-file-system/legacy") as FileSystem;
   } catch {
     fs = null;
   }
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional native module, as night/data/device.ts
     sharing = require("expo-sharing") as Sharing;
   } catch {
     sharing = null;

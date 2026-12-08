@@ -17,6 +17,7 @@ import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeRatings, placeTakes } from "../../../_lib/takes";
 import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
+import { placePhotoHref } from "../../_lib/photo";
 
 export const revalidate = 600;
 
@@ -146,8 +147,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
       {/* ps204: the first free photo (venue, venue website, Take), credited; art fills the rest. */}
       <div className="c-gallery" aria-hidden={hero ? undefined : true}>
         {hero ? (
-          // A plain img: a short-lived signed link from our own bucket, sized by the grid.
-          <img src={hero.url} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
+          // A plain img from this site's own photo route (the content policy allows our images only), sized by the grid.
+          <img src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
         ) : (
           <Illustration kind={art} variant={v} />
         )}

@@ -71,7 +71,7 @@ export const VenuePhotoUploadBody = z.strictObject({
   bytes: z.number().int().positive(),
 });
 export const VenuePhotoUpload = z.object({
-  bucket: z.literal("venue-photos"),
+  bucket: z.literal("place-photos"),
   /** "<place id>/<random id>.<ext>": send it to addVenuePhoto once the upload is done. */
   path: z.string(),
   /** One-time signed link: PUT the file to it. */

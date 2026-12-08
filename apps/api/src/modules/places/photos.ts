@@ -35,11 +35,11 @@ export async function placePhotos(deps: Deps, place: { id: string; name: string 
          limit ${PLACE_PHOTO_CAP * 4}`;
       // Never selects who wrote the Take: the list holds no person's name, handle or ID.
       const takes = await tx<TakePhotoRow[]>`
-        select m.id, m.storage_path, m.share_consent, k.status as take_status, k.deleted_at as take_deleted_at,
+        select m.id, m.place_copy_path as copy_path, m.share_consent, k.status as take_status, k.deleted_at as take_deleted_at,
                private.audience_allows(k.author_id, 'takes') as take_public, (k.former_user or k.author_id is null) as former_user,
                k.created_at as take_created_at, m.created_at as media_created_at
           from public.take_media m join public.takes k on k.id = m.take_id
-         where k.place_id = ${place.id} and m.share_consent and k.status = 'live' and k.deleted_at is null
+         where k.place_id = ${place.id} and m.share_consent and m.place_copy_path is not null and k.status = 'live' and k.deleted_at is null
            and not k.former_user and k.author_id is not null
            and k.created_at > now() - make_interval(days => ${TAKE_PHOTO_MAX_AGE_DAYS})
          order by k.created_at desc, m.created_at

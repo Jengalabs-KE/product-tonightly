@@ -32,10 +32,14 @@ export interface VenuePhotoRow {
   sourceReadable: boolean;
 }
 
-/** A `take_media` row with the facts of its Take. Never carries who wrote it. */
+/**
+ * A `take_media` row with the facts of its Take. Never carries who wrote it, nor the original file
+ * path (which sits in the author's folder, named by their account ID): only the place-page copy.
+ */
 export interface TakePhotoRow {
   id: string;
-  storagePath: string;
+  /** "<place id>/<photo id>.<ext>", made once the author ticked consent; null until then. */
+  copyPath: string | null;
   shareConsent: boolean;
   takeStatus: string;
   takeDeletedAt: Date | null;
@@ -50,7 +54,7 @@ export interface TakePhotoRow {
 export interface PhotoChoice {
   id: string;
   kind: PlacePhotoKind;
-  bucket: "venue-photos" | "takes";
+  bucket: "place-photos" | "takes";
   path: string;
   credit: string;
   /** The venue page a website photo came from; null otherwise. */
@@ -81,10 +85,11 @@ export function venuePhotoEligible(r: VenuePhotoRow): boolean {
   );
 }
 
-/** A Take photo may be shown: consent ticked, a live, public, not deleted Take of a current author, at most 90 days old. */
+/** A Take photo may be shown: consent ticked (and its place-page copy made), a live, public, not deleted Take of a current author, at most 90 days old. */
 export function takePhotoEligible(r: TakePhotoRow, now: Date): boolean {
   return (
     r.shareConsent &&
+    !!r.copyPath &&
     r.takeStatus === "live" &&
     r.takeDeletedAt === null &&
     r.takePublic &&
@@ -123,9 +128,9 @@ export function placePhotoList(input: {
     .filter((r) => takePhotoEligible(r, input.now))
     .sort((a, b) => newest<TakePhotoRow>((r) => r.takeCreatedAt)(a, b) || a.mediaCreatedAt.getTime() - b.mediaCreatedAt.getTime());
   const out: PhotoChoice[] = [
-    ...uploads.map((r) => ({ id: r.id, kind: "venue" as const, bucket: "venue-photos" as const, path: r.storagePath!, credit: creditFor("venue", input.venueName), pageUrl: null })),
-    ...site.map((r) => ({ id: r.id, kind: "venue_site" as const, bucket: "venue-photos" as const, path: r.storagePath!, credit: creditFor("venue_site", input.venueName), pageUrl: r.pageUrl })),
-    ...takes.map((r) => ({ id: r.id, kind: "take" as const, bucket: "takes" as const, path: r.storagePath, credit: creditFor("take", input.venueName), pageUrl: null })),
+    ...uploads.map((r) => ({ id: r.id, kind: "venue" as const, bucket: "place-photos" as const, path: r.storagePath!, credit: creditFor("venue", input.venueName), pageUrl: null })),
+    ...site.map((r) => ({ id: r.id, kind: "venue_site" as const, bucket: "place-photos" as const, path: r.storagePath!, credit: creditFor("venue_site", input.venueName), pageUrl: r.pageUrl })),
+    ...takes.map((r) => ({ id: r.id, kind: "take" as const, bucket: "takes" as const, path: r.copyPath!, credit: creditFor("take", input.venueName), pageUrl: null })),
   ];
   const seen = new Set<string>();
   return out.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true))).slice(0, cap);

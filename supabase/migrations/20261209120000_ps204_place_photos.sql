@@ -17,17 +17,45 @@ alter table public.take_media
 comment on column public.take_media.share_consent is
   'The author ticked: I may share this photo, and the people who can be recognised in it agreed. Off by default.';
 
+-- The place page shows a consented photo from a copy under "<place id>/<photo id>.<ext>" in the
+-- same private bucket, so its link never carries the author's folder (their account ID). The API
+-- makes the copy after the author ticks consent. Withdrawing consent clears the copy's path, and
+-- deleting the photo, the Take or the account deletes the row; either way the file is queued for
+-- deletion (b08_19's trigger function, on every update, as the path can be cleared by a trigger).
+alter table public.take_media
+  add column if not exists place_copy_path text
+    check (place_copy_path is null or place_copy_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|png|webp)$');
+alter table public.take_media
+  add constraint take_media_copy_needs_consent check (place_copy_path is null or share_consent);
+create index if not exists take_media_place_copy_idx on public.take_media (place_copy_path) where place_copy_path is not null;
+
+create or replace function private.take_media_consent_off() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if not new.share_consent then
+    new.share_consent_at := null;
+    new.place_copy_path := null;
+  end if;
+  return new;
+end $$;
+create trigger take_media_consent_off before insert or update of share_consent on public.take_media
+  for each row execute function private.take_media_consent_off();
+create trigger take_media_place_copy_delete after delete or update on public.take_media
+  for each row execute function private.queue_storage_delete('place_copy_path');
+
 -- A Take kept as "former user" after its author deleted their account loses its consent at once:
 -- nobody is left who can withdraw it (deleting the account takes the photo off the place page).
 create or replace function private.take_photo_consent_off() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.take_media set share_consent = false, share_consent_at = null
+  update public.take_media set share_consent = false, share_consent_at = null, place_copy_path = null
    where take_id = new.id and share_consent;
   return null;
 end $$;
-create trigger takes_photo_consent_off after update of author_id, former_user on public.takes
-  for each row when (new.former_user or new.author_id is null)
+-- The same when the author deletes the Take (deleted_at is set and the row waits for the hard
+-- delete): the place-page copy goes at once.
+create trigger takes_photo_consent_off after update of author_id, former_user, deleted_at on public.takes
+  for each row when (new.former_user or new.author_id is null or new.deleted_at is not null)
   execute function private.take_photo_consent_off();
 
 -- 2. Place photos: how consent was given, when, the page it came from, and removal ------------------
@@ -98,7 +126,11 @@ language sql stable security definer set search_path = '' as $$
      and exists (select 1 from public.venue_staff v where v.place_id = p and v.user_id = u and v.role in ('owner', 'manager'))
      and exists (select 1 from public.venue_claims c where c.place_id = p and c.status = 'verified')
 $$;
-revoke all on function private.can_manage_place_photos(uuid, uuid) from public;
+-- The API's service key only (the 001 coverage test lists what the app roles may call).
+revoke all on function private.can_manage_place_photos(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.take_photo_consent_off() from public, anon, authenticated;
+revoke all on function private.take_media_consent_off() from public, anon, authenticated;
+revoke all on function private.place_photo_not_google() from public, anon, authenticated;
 
 -- 4. The read rule. A photo is readable when it is not removed, its place is live, its source is
 --    readable (not paused, not opted out), and a venue photo carries a consent record. --------------
@@ -112,12 +144,13 @@ create policy place_photos_read on public.place_photos for select to anon, authe
 -- describe people and stay with the service key.
 grant select (consent_kind, consent_at, page_url, content_type, removed_at) on public.place_photos to anon, authenticated;
 
--- 5. The venue photos bucket: private, written only through one-time links the API signs ------------
+-- 5. The place photos bucket: private, written only through one-time links the API signs. The name
+--    is the one the worker already deletes place_photos files from (worker/handlers.ts). -----------
 do $$
 begin
   if to_regclass('storage.buckets') is not null then
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-    values ('venue-photos', 'venue-photos', false, 6291456, array['image/jpeg', 'image/png', 'image/webp'])
+    values ('place-photos', 'place-photos', false, 6291456, array['image/jpeg', 'image/png', 'image/webp'])
     on conflict (id) do update set public = false;
   end if;
 end $$;
@@ -133,7 +166,7 @@ begin
   end loop;
 end $$;
 alter table public.upload_links
-  add constraint upload_links_bucket_check check (bucket in ('takes', 'avatars', 'venue-photos'));
+  add constraint upload_links_bucket_check check (bucket in ('takes', 'avatars', 'place-photos'));
 
 -- Venue photos live under the place's folder, not the uploader's. They go when the venue removes
 -- them, when the place goes, or when the uploader's account is deleted (uploaded_by cascades, and

@@ -16,7 +16,7 @@ const venue = (over: Partial<VenuePhotoRow> = {}): VenuePhotoRow => ({
 });
 const site = (over: Partial<VenuePhotoRow> = {}) => venue({ consentKind: "venue_site_written", pageUrl: "https://venue.example/gallery", ...over });
 const take = (over: Partial<TakePhotoRow> = {}): TakePhotoRow => ({
-  id: id(), storagePath: `${AUTHOR}/${id()}.jpg`, shareConsent: true, takeStatus: "live", takeDeletedAt: null, takePublic: true,
+  id: id(), copyPath: `${PLACE}/${id()}.jpg`, shareConsent: true, takeStatus: "live", takeDeletedAt: null, takePublic: true,
   formerUser: false, takeCreatedAt: days(2), mediaCreatedAt: days(2), ...over,
 });
 
@@ -30,7 +30,7 @@ describe("the place photo list (ps204)", () => {
     const list = placePhotoList({ venueName: "Test Grill", venue: [s1, v1, v2], takes: [t1, t2], now: NOW });
     expect(list.map((p) => p.id)).toEqual([v2.id, v1.id, s1.id, t2.id, t1.id]);
     expect(list.map((p) => p.kind)).toEqual(["venue", "venue", "venue_site", "take", "take"]);
-    expect(list.map((p) => p.bucket)).toEqual(["venue-photos", "venue-photos", "venue-photos", "takes", "takes"]);
+    expect(list.map((p) => p.bucket)).toEqual(["place-photos", "place-photos", "place-photos", "takes", "takes"]);
     expect(list[2]!.pageUrl).toBe("https://venue.example/gallery");
   });
 
@@ -47,17 +47,18 @@ describe("the place photo list (ps204)", () => {
   it("credits the venue, its website or a Take, and never a person", () => {
     const list = placePhotoList({ venueName: "Test Grill", venue: [venue(), site()], takes: [take()], now: NOW });
     expect(list.map((p) => p.credit)).toEqual(["Test Grill", "Test Grill website", "From a Take"]);
-    // Nothing in the list names or points at the Take's author.
-    const text = JSON.stringify(list.map(({ id: _id, path: _path, ...rest }) => rest));
-    expect(text).not.toContain(AUTHOR);
+    // Nothing in the list names or points at the Take's author: the path is the place-page copy.
+    expect(JSON.stringify(list)).not.toContain(AUTHOR);
+    expect(list[2]!.path.startsWith(`${PLACE}/`)).toBe(true);
     for (const p of list) expect(Object.keys(p).sort()).toEqual(["bucket", "credit", "id", "kind", "pageUrl", "path"]);
     expect(creditFor("venue", "  ")).toBe("The venue");
   });
 
-  it("leaves out Take photos without consent, from removed, hidden, deleted or non-public Takes, of former users, or older than 90 days", () => {
+  it("leaves out Take photos without consent (or its copy), from removed, hidden, deleted or non-public Takes, of former users, or older than 90 days", () => {
     const ok = take();
     const out = [
       take({ shareConsent: false }),
+      take({ copyPath: null }),
       take({ takeStatus: "removed" }),
       take({ takeStatus: "hidden_pending" }),
       take({ takeDeletedAt: days(1) }),
@@ -98,7 +99,7 @@ describe("signing the list", () => {
       return `https://storage.test/${bucket}/${path}?token=r`;
     });
     expect(out.map((p) => p.id)).toEqual([list[1]!.id]);
-    expect(out[0]).toEqual({ id: list[1]!.id, kind: "venue", url: `https://storage.test/venue-photos/${list[1]!.path}?token=r`, credit: "Test Grill", pageUrl: null });
+    expect(out[0]).toEqual({ id: list[1]!.id, kind: "venue", url: `https://storage.test/place-photos/${list[1]!.path}?token=r`, credit: "Test Grill", pageUrl: null });
   });
 
   it("with no Storage at all the list is empty, never an error", async () => {

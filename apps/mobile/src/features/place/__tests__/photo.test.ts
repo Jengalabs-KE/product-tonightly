@@ -3,7 +3,7 @@ import { PlaceResponse } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import { heroPhoto } from "../photo";
 
-const PHOTO = { id: "11111111-1111-4111-8111-111111111111", kind: "venue" as const, url: "https://storage.test/object/sign/venue-photos/a.jpg?token=r", credit: "Test Grill", pageUrl: null };
+const PHOTO = { id: "11111111-1111-4111-8111-111111111111", kind: "venue" as const, url: "https://storage.test/object/sign/place-photos/a.jpg?token=r", credit: "Test Grill", pageUrl: null };
 
 describe("the place page photo (ps204)", () => {
   it("shows the first photo with its credit", () => {

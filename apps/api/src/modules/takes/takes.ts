@@ -20,6 +20,7 @@ import {
   type VerificationLevel,
 } from "../../../../../services/trust/src";
 import { latestConsent } from "../consents/routes";
+import { copyConsentedTakePhotos } from "../system/uploads";
 import { takeHandler, type TakeHandlers } from "./binder";
 import type { CriterionKey } from "./contract";
 import {
@@ -285,6 +286,8 @@ export const takeCoreHandlers: TakeHandlers = {
       await runPatterns(tx, id);
       return id;
     });
+    // ps204: the place-page copy of each consented photo (never fails the post).
+    if (body.photoConsent) await copyConsentedTakePhotos(deps, takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, takeId);
     return { take: take! };
   }),
@@ -354,6 +357,8 @@ export const takeCoreHandlers: TakeHandlers = {
       }
       if ("body" in set) await runPatterns(tx, params.takeId);
     });
+    // ps204: copies for newly consented photos; a copy that failed before is tried again here.
+    await copyConsentedTakePhotos(deps, params.takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, params.takeId);
     return { take: take! };
   }),

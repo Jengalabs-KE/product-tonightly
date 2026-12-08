@@ -632,6 +632,88 @@ def test_takedown_location_by_url(tmp_path, monkeypatch):
     assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") == 0
 
 
+def _optout_rows(store):
+    return {(r[0], r[1]) for r in store.db.execute("select kind, value from discovery_optouts").fetchall()}
+
+
+def test_takedown_location_url_with_slug(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url",
+                                          "https://www.instagram.com/explore/locations/100000000000001/example-lounge/")
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'location' and target = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-b'") > 0
+    _, out = plan_targets(job.cfg, OptOutList.load(opt))
+    assert "location:venue-a (opted out)" in out
+    assert "instagram.com/explore/locations/100000000000001" in OptOutList.load(opt).urls
+    assert ("urls", "www.instagram.com/explore/locations/100000000000001") in _optout_rows(store)
+    res, _, _ = _next_run(tmp_path, job, fake, store, opt)
+    assert "location:venue-a" not in res.read
+
+
+def test_takedown_mixed_case_profile_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://www.instagram.com/ExampleLounge.biz/")
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'account' and target = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_venue_days", "venue_id = 'venue-a'") > 0
+    loaded = OptOutList.load(opt)
+    assert "examplelounge.biz" in loaded.handles
+    assert ("handles", "examplelounge.biz") in _optout_rows(store)
+    _, out = plan_targets(job.cfg, loaded)
+    assert "account:venue-a (opted out)" in out
+
+
+def test_takedown_mixed_case_tag_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://www.instagram.com/explore/tags/TestBrunch/")
+    assert _count(store, "discovery_trend_tag_days", "tag = 'testbrunch'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'hashtag' and target = 'testbrunch'") == 0
+    assert _count(store, "discovery_trend_tag_days", "tag = 'testnightlife'") > 0
+    loaded = OptOutList.load(opt)
+    assert "instagram.com/explore/tags/testbrunch" in loaded.urls
+    assert ("urls", "www.instagram.com/explore/tags/testbrunch") in _optout_rows(store)
+    out = plan_targets(job.cfg, loaded)[1]
+    assert "#testbrunch (opted out)" in out
+
+
+def test_takedown_mobile_host_profile_url(tmp_path, monkeypatch):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://m.instagram.com/examplelounge.biz/")
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") == 0
+    assert _count(store, "discovery_trend_targets", "kind = 'account' and target = 'venue-a'") == 0
+    _, out = plan_targets(job.cfg, OptOutList.load(opt))
+    assert "account:venue-a (opted out)" in out
+
+
+def test_takedown_long_mixed_case_entry_already_in_list(tmp_path):
+    job, _ = _filled(tmp_path)
+    lst = OptOutList()
+    lst.add("urls", "https://m.instagram.com/ExampleLounge.biz/reels/")
+    lst.add("urls", "https://www.instagram.com/explore/Locations/100000000000001/Example-Lounge/")
+    lst.add("urls", "https://www.instagram.com/explore/tags/TestBrunch/")
+    _, out = plan_targets(job.cfg, lst)
+    assert {"account:venue-a (opted out)", "location:venue-a (opted out)", "#testbrunch (opted out)"} <= set(out)
+
+
+def test_takedown_post_url_matches_no_trends_target(tmp_path, monkeypatch, capsys):
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://www.instagram.com/reel/AbC123xyz/")
+    assert "matched no trends target" in capsys.readouterr().out
+    assert row_counts(store.db, SRC) == row_counts(job.store.db, SRC)
+    loaded = OptOutList.load(opt)
+    assert loaded.handles == set()
+    assert not any(k == "handles" for k, _ in _optout_rows(store))
+    _, out = plan_targets(job.cfg, loaded)
+    assert not any("opted out" in o and "venue-a" in o for o in out if o.startswith(("account", "location")))
+
+
+def test_look_alike_host_matches_no_trends_target(tmp_path, monkeypatch):
+    from discovery.trends.job import instagram_target
+
+    assert instagram_target("https://notinstagram.com/examplelounge.biz/") is None
+    assert instagram_target("https://instagram.com.evil.example/examplelounge.biz/") is None
+    job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--url", "https://notinstagram.com/examplelounge.biz/")
+    assert _count(store, "discovery_trend_own_posts", "venue_id = 'venue-a'") > 0
+    _, out = plan_targets(job.cfg, OptOutList.load(opt))
+    assert "account:venue-a (opted out)" not in out
+
+
 def test_takedown_domain_instagram(tmp_path, monkeypatch):
     job, fake, store, opt = _takedown_cli(tmp_path, monkeypatch, "--domain", "instagram.com")
     assert row_counts(store.db, SRC) == {t: 0 for t in COUNT_TABLES}

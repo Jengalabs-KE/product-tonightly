@@ -102,3 +102,56 @@ reading a Take was not possible either.
 | 11.5 | Minor | Privacy and your data | "Who sees what" offers Friends for places, Takes and plans, but the web has no way to add friends (Seen is broken, 9.2), so "Friends" means nothing yet. "Find friends" lives only on the broken Seen page. | Put friends in Me (find, invite, list) once Seen works. | TR6, F16 |
 | 11.6 | Minor | Me and Privacy | Both pages use the older fonts and cards (as in 7.4), unlike the plan pages. Light mode is clean; dark mode is readable. The off switches are dark grey in light mode and read as heavy. | Same kit as the plan pages. | F5 |
 | 11.7 | Low | Me | A light and dark switch (Device, Light, Dark) already exists and works; F5's tracker row says "Not started". | Mark that part of F5 as begun; the clean-up pass remains. | F5 |
+
+## Area 12: Venues and admin
+
+**Walked on screen, light and dark:** `/venues` signed out and signed in (a made-up owner, +254 000 805 103), venue
+search, and the claim steps for a listed bar up to "Send my claim". The claim used a made-up proof link
+(example.com) and could not be sent, so nothing reached any venue. **Admin was not reviewed on screen:** the admin
+console (`apps/admin`) is not part of staging (the staging set-up runs only the API, worker, web app and front
+door), and it needs a staff work-email sign-in. With no claim sent, there was nothing to check there either. Its
+claims queue (screen X4, `apps/admin/app/(console)/claims/`) was only seen in code.
+
+| # | Severity | Screen | What a user sees | What to change | Related |
+| --- | --- | --- | --- | --- | --- |
+| 12.1 | Blocker | `/venues` and the claim page | Straight after sign-in the page shows "No such endpoint." in red. "Send my claim" fails with the same text. The claim routes (`GET /me/venue-claims`, `POST /venue-claims`) live in the WhatsApp module, which the API server does not mount (`apps/api/src/app.ts` says it is "mounted elsewhere on purpose"). So switching WhatsApp off also switched off venue claims, even the link and documents routes that need no WhatsApp. | Mount the claim routes on their own, without WhatsApp, so a claim by link works; never show the raw error. | New (TR8) |
+| 12.2 | Major | `/venues`, signed out | Would a bar owner understand what they get? Only partly. They get one sentence ("Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Tonightly sends you") and then a sign-in box. No picture of their page, no numbers (people who saved or viewed the bar, plans that picked it), no example of a booking request, no price ("free" is said once). | A short venue landing before sign-in: a preview of the owner's page, what they can change, sample numbers, how bookings reach them, and "Free". Then find your venue, then sign in. | New (TR9); T19 |
+| 12.3 | Major | `/venues` and the claim page | "Tonightly" shows six times: the header logo, "TONIGHTLY FOR VENUES", "the bookings Tonightly sends you", "your Tonightly account", "links to your Tonightly page", "every venue on Tonightly". The venue side has not been renamed at all. | Rename to Plansy for venues. | F1 |
+| 12.4 | Major | Claim page | Two of the three proofs are switched off: "A code by WhatsApp" (no number on this listing) and "Documents" ("opens soon"). Only "a link from your website or Instagram" is left, which asks the owner to edit their own website first. Many Nairobi bars have neither. | Turn on document upload (a photo of the business permit) and a call-back option. | New (TR10) |
+| 12.5 | Minor | `/venues`, claim page | "Privacy notice" points to `http://127.0.0.1:5184/privacy` and "Ask us" (takedown) to `http://127.0.0.1:5184/takedown/`: an address that does not exist on staging, so both are dead links. | Point them at the web app's own `/privacy` and a takedown page on staging. | — |
+| 12.6 | Minor | Venue search | Searching "Gin Union" lists Western Union, Union Towers, a sports league and a school, each "other · Not claimed". | Venue search shows going-out places first. | F2, T21 |
+| 12.7 | Low | Venue pages, dark | The claim page has the Nairobi skyline art and reads well in dark. It uses the older fonts and buttons, like the night screens (7.4). | Same kit as the plan pages. | F5 |
+
+## Across every area: the look
+
+- **Two looks in one app.** The plan pages use the new kit and the phone's own font. The night screens, Square up,
+  Me, Privacy, the venue pages and the footer use an older kit with two web fonts. Going from the plan to the night
+  feels like a different app (7.4).
+- **Plain cards, few pictures.** Every screen reviewed is a stack of white (or dark grey) cards with text and
+  buttons. None shows a venue photo, a map or a friend's face. Against F7 and F10 ("immersive, interactive, not
+  plain lists"), areas 6 to 9 and 11 feel like forms.
+- **Dark mode** follows the phone and is readable everywhere. Weak spots: the plan header card and its pill
+  blend into the page (6.7).
+- **Raw errors.** "No such endpoint." shows to users on Seen, `/venues` and the claim page (9.2, 12.1).
+- **Speed.** Every page walked loaded in under about 2 seconds on the server's own network; not tested on Kenyan
+  mobile data (T15).
+
+## Where "tonightly" still shows (beyond the logo)
+
+| Where | Text | File (also on `main`) |
+| --- | --- | --- |
+| Plan chat, every system message | "Tonightly · 8:13pm" | `apps/web/src/consumer/plan/chatMine.ts:17` |
+| Place page, Ratings by source | "Tonightly" row | `apps/web/app/(consumer)/_lib/TakesPanel.tsx:49` |
+| Place page, Go with friends | "Tonightly never charges you" | place page |
+| Old Square up calculator | "Tonightly never touches the money" | `/plans/<plan>/square-up` |
+| Get the app | "Tonightly for your phone" | `/get-the-app` |
+| Privacy and your data | "using Tonightly", "while you use Tonightly", "News from Tonightly" | `/me/privacy` |
+| Venue pages | "Tonightly for venues", "your Tonightly account", "every venue on Tonightly" and more | `apps/web/app/(venue)/` |
+| Screen readers | Logo link read as "Tonightly home" | `apps/web/src/consumer/components/Logo.tsx:7` |
+| SMS sign-in code sender | "Tonightly" by default | `apps/api/src/config.ts:87` |
+
+## What `main` already changes
+
+Main is five app commits ahead of staging. From the code, none of them fixes a finding here. One touches area 7:
+"the night window rule" (`86edd5ca`) refuses guest taps on the night screen before the night opens; that does not
+make the night screen reachable (7.1).

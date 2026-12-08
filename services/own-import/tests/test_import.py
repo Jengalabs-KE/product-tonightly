@@ -233,6 +233,19 @@ def test_own_trend_all_self_row_skipped_and_voices_capped(tmp_path):
     assert [(r["mentions"], r["voices"]) for r in store.state["trends"]] == [(9, 9)]
 
 
+def test_own_trend_cap_applies_after_self_and_paid_are_off(tmp_path):
+    rep, store = _trend_run(
+        tmp_path,
+        {"day": "2026-12-01", "voices": 5, "mentions": 30, "self_posts": 10, "paid_posts": 5},
+        {"day": "2026-12-02", "voices": 2, "mentions": 20, "self_posts": 10, "paid_posts": 4},
+        {"day": "2026-12-03", "voices": 2, "mentions": 40, "self_posts": 1},
+        {"day": "2026-12-04", "voices": 7, "mentions": 9, "self_posts": 9},
+    )
+    got = {r["day"]: (r["mentions"], r["voices"]) for r in store.state["trends"]}
+    assert got == {"2026-12-01": (15, 5), "2026-12-02": (6, 2), "2026-12-03": (6, 2)}
+    assert rep.counts["skipped_no_organic_mentions"] == 1
+
+
 def test_dry_run_on_paused_source_decides_and_counts_without_writing(tmp_path):
     store = FakeStore(own_source(paused=True, onboarded=True))
     store.state["cands"] = {}

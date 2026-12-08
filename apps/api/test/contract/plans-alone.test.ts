@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, passDeadline, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { mountG4, ok } from "./bookings-self-helpers";
+import { delivered } from "./notify-delivery";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -66,6 +67,81 @@ async function join(planId: string): Promise<Who> {
   await f.client.call("joinPlan", { body: { linkCode: p!.code } });
   return f;
 }
+
+/** The organiser invites someone from the app; they never answer. */
+async function invite(org: Who, planId: string): Promise<Who> {
+  const c = await signIn(env);
+  await c.client.call("follow", { params: { userId: org.userId } });
+  await org.client.call("addPlanMembers", { params: { planId }, body: { userIds: [c.userId] } });
+  return c;
+}
+
+/** The deadline passes (extended once), then the extension passes too. */
+async function passBoth(planId: string) {
+  await passDeadline(env, planId);
+  await env.worker.tick();
+  await env.admin.sql`update public.plans set deadline = now() - interval '31 minutes' where id = ${planId}`;
+  await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${planId} and fired_at is null and kind = 'plan_deadline'`;
+  await env.worker.tick();
+}
+
+const isStillOpen = async (planId: string) => expect(["gathering", "voting"]).toContain(await status(planId));
+
+describe("older plans: invites nobody answered", () => {
+  it("one unanswered invite and a place: the organiser locks early", async () => {
+    const p = await oldPlan(1);
+    await invite(p.org, p.planId);
+    const r = await lock(p.org, p.planId);
+    expect(r.result).toMatchObject({ winningPitchId: p.pitchIds[0], needsOrganiserConfirm: false });
+    expect(await status(p.planId)).toBe("locked");
+  });
+
+  it("no place: never locks, says what to do once, then a place can be added and locked", async () => {
+    const p = await oldPlan(0);
+    await invite(p.org, p.planId);
+    expect((await expectApiError(lock(p.org, p.planId), 409, "conflict")).message).toMatch(/no place yet/i);
+    await passBoth(p.planId);
+    await isStillOpen(p.planId);
+    const lines = await env.admin.sql`select 1 from public.plan_messages where plan_id = ${p.planId} and kind = 'no_place'`;
+    expect(lines).toHaveLength(1);
+    await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: p.places[0]!, source: "search" } });
+    await lock(p.org, p.planId);
+    expect(await status(p.planId)).toBe("locked");
+  });
+
+  it("no place with a friend who joined: waits; a first vote does not lock it, the organiser does", async () => {
+    const p = await oldPlan(0);
+    const friend = await join(p.planId);
+    await passBoth(p.planId);
+    await isStillOpen(p.planId);
+    const ids: string[] = [];
+    for (const placeId of p.places.slice(0, 2))
+      ids.push((await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId, source: "search" } })).pitch.id);
+    await friend.client.call("castVote", { params: { planId: p.planId, pitchId: ids[0]! }, body: { value: "in" } });
+    await env.worker.tick();
+    await isStillOpen(p.planId);
+    // The time is up, so the organiser decides, and is asked to check the pick as at any late lock.
+    const r = await lock(p.org, p.planId);
+    expect(r.result.needsOrganiserConfirm).toBe(true);
+    expect(await status(p.planId)).toBe("locked");
+  });
+});
+
+describe("group-loop plans: invites nobody answered", () => {
+  it("no place at the cutoff: stays open; with a place the organiser locks", async () => {
+    const p = await loopPlan(0);
+    await invite(p.org, p.planId);
+    await env.admin.sql`update public.plans set deadline = now() - interval '20 minutes',
+                          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${p.planId}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${p.planId} and fired_at is null`;
+    await env.worker.tick();
+    await isStillOpen(p.planId);
+    await expectApiError(lock(p.org, p.planId), 409, "conflict");
+    await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: p.places[0]!, source: "search" } });
+    await lock(p.org, p.planId);
+    expect(await status(p.planId)).toBe("locked");
+  });
+});
 
 describe("older plans: an organiser alone", () => {
   it("no places: is told to add one, adds one, decides and books", async () => {
@@ -153,6 +229,7 @@ describe("older plans: an organiser alone", () => {
     await c.client.call("follow", { params: { userId: p.org.userId } });
     const v = await p.org.client.call("addPlanMembers", { params: { planId: p.planId }, body: { userIds: [c.userId] } });
     expect(v.plan.members.find((m) => m.userId === c.userId)).toMatchObject({ state: "invited" });
+    expect(await delivered(env, c.userId, p.planId, "plan_invite")).toEqual(["send"]);
   });
 });
 
@@ -198,6 +275,7 @@ describe("group-loop plans: an organiser alone", () => {
     await c.client.call("follow", { params: { userId: p.org.userId } });
     const v = await p.org.client.call("addPlanMembers", { params: { planId: p.planId }, body: { userIds: [c.userId] } });
     expect(v.plan.members.some((m) => m.userId === c.userId)).toBe(true);
+    expect(await delivered(env, c.userId, p.planId, "plan_invite")).toEqual(["send"]);
   });
 });
 

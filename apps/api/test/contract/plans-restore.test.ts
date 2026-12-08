@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { mountG4, ok } from "./bookings-self-helpers";
+import { delivered } from "./notify-delivery";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -57,9 +58,6 @@ const counts = async (planId: string) => {
   return r!;
 };
 
-const notes = (userId: string, planId: string, type: string) => env.admin.sql`
-  select 1 from public.notifications where user_id = ${userId} and type = ${type} and payload ->> 'planId' = ${planId}`;
-
 async function expectTimersAhead(planId: string) {
   const t = await pending(planId);
   const [v] = await env.admin.sql<{ v: number }[]>`select state_version as v from public.plans where id = ${planId}`;
@@ -84,7 +82,7 @@ describe("bring it back: group-loop plans", () => {
     expect(r.restored).toEqual({ from: "voting", to: "voting", bookingStaysCancelled: false });
     expect(await counts(p.planId)).toEqual(before);
     expect(await expectTimersAhead(p.planId)).toEqual(["plan_deadline", "plan_lock_confirm"]);
-    expect(await notes(p.friend.userId, p.planId, "plan_reopened")).toHaveLength(1);
+    expect(await delivered(env, p.friend.userId, p.planId, "plan_restored")).toEqual(["send"]);
     const line = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${p.planId} and kind = 'restored'`;
     expect(line[0]!.body).toMatch(/brought this Plan back/);
     // The share link works again.
@@ -111,7 +109,7 @@ describe("bring it back: group-loop plans", () => {
     expect(r.restored).toEqual({ from: "locked", to: "locked", bookingStaysCancelled: false });
     expect(r.plan.loop!.decidedPitchId).toBe(decided);
     expect(await expectTimersAhead(p.planId)).toEqual(["plan_expire", "walkin_offer"]);
-    expect(await notes(p.friend.userId, p.planId, "plan_locked")).toHaveLength(2);
+    expect(await delivered(env, p.friend.userId, p.planId, "plan_restored")).toEqual(["send"]);
   });
 
   it("booked: comes back decided, not booked, and says the venue booking stays cancelled", async () => {
@@ -144,6 +142,29 @@ describe("bring it back: older plans", () => {
     expect(await expectTimersAhead(p.planId)).toContain("plan_deadline");
     await env.worker.tick();
     expect((await p.org.client.call("getPlan", { params: { planId: p.planId } })).plan.status).toBe("voting");
+  });
+
+  it("gathering: back to gathering, and the friend who said out is told too", async () => {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await friend.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    await cancel(org, plan.id);
+    const r = await restore(org, plan.id);
+    expect(r.restored).toMatchObject({ from: "gathering", to: "gathering" });
+    expect(await delivered(env, friend.userId, plan.id, "plan_restored")).toEqual(["send"]);
+  });
+
+  it("locked: back to locked, and the friend is told", async () => {
+    const p = await oldPlan();
+    for (const who of [p.org, p.friend])
+      for (const pitchId of p.pitchIds) await who.client.call("castVote", { params: { planId: p.planId, pitchId }, body: { value: "in" } });
+    await env.worker.tick();
+    await cancel(p.org, p.planId);
+    const r = await restore(p.org, p.planId);
+    expect(r.restored).toEqual({ from: "locked", to: "locked", bookingStaysCancelled: false });
+    expect(await delivered(env, p.friend.userId, p.planId, "plan_restored")).toEqual(["send"]);
   });
 
   it("a Plan called off before this change comes back to voting", async () => {

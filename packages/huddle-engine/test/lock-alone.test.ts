@@ -47,7 +47,34 @@ describe("an organiser alone", () => {
     const d = effectiveDeadline(two);
     expect(lockStatus(two, three, [], d + 1)).toEqual({ action: "extend", newDeadline: d + 30 * M });
     expect(lockStatus(two, [], [], d + 1)).toMatchObject({ action: "extend" });
-    expect(lockStatus(extendDeadline(two), [], [], d + 31 * M)).toEqual({ action: "lock_needs_confirm", reason: "no_pitches" });
+    expect(lockStatus(extendDeadline(two), [], [], d + 31 * M)).toEqual({ action: "wait_for_place", reason: "no_pitches" });
+  });
+
+  it("one unanswered invite: the organiser can lock early on a place, and the deadline still nudges first", () => {
+    const p = plan(["a", "b"], { unanswered: ["b"], answers: {} });
+    expect(lockEarly(p, "a", three, [])).toEqual({ action: "lock", reason: "organiser_alone" });
+    expect(lockStatus(p, three, [], T0 - 5 * H)).toMatchObject({ action: "open", canLockEarly: true });
+    // Not alone: the invited friend still gets the 30 more minutes and the nudge.
+    expect(lockStatus(p, three, [], effectiveDeadline(p) + 1)).toMatchObject({ action: "extend" });
+  });
+
+  it("an invite stops being unanswered with an answer, a vote or a pitch", () => {
+    const p = plan(["a", "b"], { unanswered: ["b"], answers: {} });
+    expect(() => lockEarly({ ...p, answers: { b: { kind: "works" } } }, "a", three, [])).toThrow(/Quorum/);
+    expect(() => lockEarly(p, "a", three, [vote("b", "x", "yes")])).toThrow(/Quorum/);
+    expect(() => lockEarly(p, "a", [...three, pitch("w", "b")], [])).toThrow(/Quorum/);
+    // One of two friends answered: quorum rules for the whole group.
+    const mixed = plan(["a", "b", "c"], { unanswered: ["b"], answers: {} });
+    expect(() => lockEarly(mixed, "a", three, [])).toThrow(/Quorum/);
+  });
+
+  it("never locks with no place, whoever is in: it waits for one", () => {
+    for (const p of [plan(["a", "b"], { unanswered: ["b"], answers: {} }), plan(["a", "b", "c"])]) {
+      expect(() => lockEarly(p, "a", [], [])).toThrow(/no place/);
+      expect(lockStatus(p, [], [], effectiveDeadline(p) + 1)).toMatchObject({ action: "extend" });
+      const ext = extendDeadline(p);
+      expect(lockStatus(ext, [], [], effectiveDeadline(ext) + 1)).toEqual({ action: "wait_for_place", reason: "no_pitches" });
+    }
   });
 
   it("groups of 3 and 12 keep quorum: half must vote on 3 places", () => {

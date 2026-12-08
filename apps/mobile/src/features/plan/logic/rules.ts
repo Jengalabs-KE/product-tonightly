@@ -75,6 +75,11 @@ export function organiserAlone(p: Pick<Plan, "members" | "organiserId">): boolea
   return !p.members.some((m) => m.joinApproved && m.state !== "out" && m.userId !== p.organiserId);
 }
 
+/** Nobody else has answered yet. The API's rule: the organiser can still decide without quorum. */
+export function nobodyAnswered(p: Pick<Plan, "members" | "organiserId">): boolean {
+  return p.members.every((m) => m.userId === p.organiserId || !m.joinApproved || m.state === "out" || (m.state === "invited" && !m.answered));
+}
+
 /** How long Undo shows after calling a plan off. Same as the web's. */
 export const UNDO_CALL_OFF_MS = 10_000;
 

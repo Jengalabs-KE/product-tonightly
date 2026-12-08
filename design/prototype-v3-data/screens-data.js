@@ -48,6 +48,7 @@ screen('today-empty', { t: 'Today, thin area', row: 'U1', f: 'Today, empty', d: 
 screen('trending', { t: 'Trending feed', row: 'U1', f: 'Trending', d: 'Places and events by trend counts this week. Counts are rounded down; each row names its sources; no poster, handle or photo of a person.' }, () => phone(`
   ${navBar('Trending in Nairobi', { back: 'today' })}
   <div class="pad">${seg([['Places', 'trending'], ['Events', 'events']], 0)}</div>
+  <div class="mt-2">${chips([chip('All Nairobi', { on: true, go: 'trending' }), chip('Westlands', { line: true, go: 'trending' }), chip('Karen', { line: true, go: 'trending-none' })])}</div>
   <div class="pad mt-2 row" style="gap:6px">${fresh('Updated 20 min ago')}<span class="cp mu">Counts this week</span></div>
   <div class="grp mt-3">${trendRow(1, P.stage, '120+ posts', 'TikTok, Instagram', 'trending-why', { up: 'Rising' })}${trendRow(2, P.mlima, '80+ posts', 'Instagram')}${trendRow(3, P.kona, '60+ posts', 'TikTok')}${trendRow(4, P.moto, '40+ posts', 'Instagram')}${trendRow(5, P.chapo, '20+ posts', 'Instagram', 'trending-why', { up: 'New' })}</div>
   <div class="pad mt-3 cp mu">We count public posts that name a place. We keep the count, never who posted. <x-a class="cp-em" data-go="sources">How we count</x-a></div>`, {}));
@@ -59,8 +60,18 @@ screen('trending-why', { t: 'Why it’s trending', row: 'U1', f: 'Trending', d: 
 screen('trending-stale', { t: 'Trending, stale', row: 'U1', f: 'Trending, stale', d: 'The last trend run is over 2 hours old: an amber note with the time, and counts are not called live.' }, () => phone(`
   ${navBar('Trending in Nairobi', { back: 'today' })}
   <div class="pad">${seg([['Places', 'trending'], ['Events', 'events']], 0)}</div>
-  ${staleBanner('These counts are from 2pm. Trends normally refresh every hour.', 'trending')}
+  ${staleBanner('These counts are from 2pm. Trends normally refresh every hour.', 'trending-error')}
   <div class="grp mt-3">${trendRow(1, P.stage, '120+ posts', 'TikTok, Instagram')}${trendRow(2, P.mlima, '80+ posts', 'Instagram')}${trendRow(3, P.kona, '60+ posts', 'TikTok')}</div>`, {}));
+screen('trending-error', { t: 'Trending, failed to load', row: 'U1', f: 'Trending, error', d: 'The trending feed failed to load (reached by Refresh on the stale feed): plain words, Try again, no old counts shown as live. Nothing else on the screen fails.' }, () => phone(`
+  ${navBar('Trending in Nairobi', { back: 'today' })}
+  <div class="pad">${seg([['Places', 'trending'], ['Events', 'events']], 0)}</div>
+  <div class="pad mt-4">${empty('offline', 'Trending didn’t load', 'Something went wrong on our side. Places and events still work.', btn('Try again', { kind: 'tint', go: 'trending' }))}</div>
+  <div class="pad">${btn('Explore by area', { kind: 'plain', go: 'explore' })}</div>`, {}));
+screen('trending-none', { t: 'Trending, nothing yet', row: 'U1', f: 'Trending, empty', d: 'No place in Karen has enough posts this week (every source is on): an empty feed said plainly, with a way back to all of Nairobi.' }, () => phone(`
+  ${navBar('Trending in Nairobi', { back: 'trending' })}
+  <div class="pad">${seg([['Places', 'trending'], ['Events', 'events']], 0)}</div>
+  <div class="mt-2">${chips([chip('All Nairobi', { line: true, go: 'trending' }), chip('Westlands', { line: true, go: 'trending' }), chip('Karen', { on: true, go: 'trending-none' })])}</div>
+  <div class="pad mt-4">${empty('empty-search', 'Nothing trending in Karen', 'A place needs 20+ public posts this week to show here. No source is paused.', btn('Show all of Nairobi', { kind: 'tint', go: 'trending' }))}</div>`, {}));
 screen('trending-empty', { t: 'Trending, one source off', row: 'U1', f: 'Trending, source off', d: 'TikTok counts are switched off: rows show Instagram counts only and say so; nothing from the paused source shows.' }, () => phone(`
   ${navBar('Trending in Nairobi', { back: 'today' })}
   <div class="pad mt-2">${callout('pri', 'info', 'TikTok counts are paused for now. These use Instagram public counts only.')}</div>
@@ -68,6 +79,9 @@ screen('trending-empty', { t: 'Trending, one source off', row: 'U1', f: 'Trendin
   <div class="pad mt-3">${empty('empty-search', '', 'Fewer places than usual have counts this week.', btn('Explore by area', { kind: 'tint', go: 'explore' }))}</div>`, {}));
 
 /* ---------- Explore by area and the map ---------- */
+/* a saved row with no open status: offline, we do not know if it is open now (see review finding 5) */
+const offRow = (p, line, to) => `<x-a class="li"${go(to)} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a}</span><span class="reason" style="color:var(--text-2)">${line}</span></span></x-a>`;
+const savedRows = () => `${offRow(P.mlima, 'Saved at 5:12pm · checked 8 Dec', 'place-error')}${offRow(P.kona, 'Saved at 5:12pm · hours not known', 'place-bare')}`;
 screen('explore', { t: 'Explore by area', row: 'U1', f: 'Explore by area', d: 'Nairobi’s areas with rounded place counts, open now, and what each is good for. Map one tap away.' }, () => phone(`
   ${largeTitle('Explore', gb('map', { go: 'explore-map' }))}
   <div class="pad"><x-a class="search" data-go="explore-area">${ic('search', 'sm')}Places, food, areas</x-a></div>
@@ -92,11 +106,20 @@ screen('explore-empty', { t: 'Area, nothing matches', row: 'U1', f: 'Explore, em
   ${navBar('Karen', { back: 'explore' })}
   <div>${areaChips('Karen')}</div><div class="mt-2">${chips([chip('Open now', { on: true, icon: 'clock' }), chip('Live music', { on: true })])}</div>
   <div class="pad mt-4">${empty('empty-search', 'Nothing open with live music in Karen now', 'Westlands has 6 places with live music open now.', btn('Drop “Open now”', { kind: 'tint', go: 'explore-area' }))}</div>
-  <div class="pad">${btn('Show Westlands', { kind: 'plain', go: 'explore-area' })}</div>`, {}));
-screen('explore-offline', { t: 'Explore offline', row: 'U1', f: 'Explore, offline', d: 'No connection: the list saved on the phone shows with its time; the map waits for a connection.' }, () => phone(`
-  ${largeTitle('Explore', gb('map', { go: 'explore-map' }))}
+  <div class="pad">${btn('Show Westlands', { kind: 'plain', go: 'explore-area' })}</div><div class="pad">${btn('See it on the map', { kind: 'plain', go: 'explore-map-empty', icon: 'map' })}</div>`, {}));
+screen('explore-offline', { t: 'Explore offline', row: 'U1', f: 'Explore, offline', d: 'No connection: the list saved on the phone shows with its time and no open status; the map button opens the map-offline state; a place you have not saved opens place-error.' }, () => phone(`
+  ${largeTitle('Explore', gb('map', { go: 'explore-map-offline' }))}
   <div class="pad"><div class="card">${empty('offline', 'You’re offline', 'This is the Westlands list from 5:12pm. Hours and open status may have changed.')}</div></div>
-  <div class="grp mt-4">${listCard(P.mlima)}${listCard(P.sauti)}${listCard(P.moto)}</div>`, { tab: 'explore' }));
+  <div class="grp mt-4">${savedRows()}</div>`, { tab: 'explore' }));
+screen('explore-map-offline', { t: 'Map, offline', row: 'U1', f: 'Map, offline', d: 'Map tiles fail with no connection: no map is drawn, the saved list shows instead with its time, and Try again.' }, () => phone(`
+  ${navBar('Map', { back: 'explore-offline' })}
+  <div class="pad">${callout('wn', 'info', 'The map can’t load without a connection. Here is the list saved at 5:12pm. <x-a class="fn-em" data-go="explore-map">Try again</x-a>')}</div>
+  <div class="grp mt-3">${savedRows()}</div>
+  <div class="pad mt-2 cp mu">Hours and open status may have changed since 5:12pm.</div>`, {}));
+screen('explore-map-empty', { t: 'Map, no pins', row: 'U1', f: 'Map, empty', d: 'The map is drawn but no place matches the filters here: no pins, a plain note, and a way to another area. Reached by “See it on the map” on explore-empty.' }, () => phone(`
+  <div class="map">${mapSvg()}</div>${mapChrome(['Open now', 'Live music'])}
+  <div style="position:absolute;left:12px;bottom:300px;z-index:11" class="cp mu">© OpenStreetMap contributors</div>
+  <div class="sheet" style="z-index:12;bottom:83px;padding-bottom:4px;border-radius:24px 24px 0 0;box-shadow:var(--elev)"><div class="grab"></div><div class="pad">${empty('empty-search', 'No pins in Karen', 'Nothing open with live music in Karen now, so the map shows no pins. Move the map to another area.', btn('Show Westlands on the map', { kind: 'tint', go: 'explore-map' }))}</div></div>`, { tab: 'explore', notop: true }));
 screen('explore-error', { t: 'Explore, failed to load', row: 'U1', f: 'Explore, error', d: 'The area list failed: plain words, Try again, and nothing made up in its place.' }, () => phone(`
   ${navBar('Kilimani', { back: 'explore' })}
   <div>${areaChips('Kilimani')}</div>
@@ -124,6 +147,10 @@ screen('place-sources', { t: 'Place page, sources', row: 'U1', f: 'Place page, c
   <div class="pad sbd">Mlima Rooftop. Places are checked every week.</div>
   <div class="mt-3">${grp([li({ t: 'Name, kind, address', s: `${SRC.ovt}, ${SRC.osm}`, val: '8 Dec' }), li({ t: 'Hours', s: SRC.site, val: '8 Dec' }), li({ t: 'Photos', s: `${SRC.site} (credited on each)`, val: '8 Dec' }), li({ t: 'Rating', s: SRC.gmp, val: '8 Dec' }), li({ t: 'Menu and prices', s: SRC.site, val: '8 Dec' }), li({ t: 'Events', s: SRC.tix, val: 'Today' }), li({ t: 'Phone', s: 'No source has it yet', val: '—' })], 'Facts')}</div>
   <div class="mt-4">${grp([li({ t: 'Report a problem', lead: tile('primary-fill', 'edit'), chev: true, go: 'place' }), li({ t: 'Is this your venue?', s: 'Claim the page for free and fix it', lead: tile('primary-fill', 'key'), chev: true, go: 'place' })])}</div>`, {}));
+screen('place-error', { t: 'Place page, failed to load', row: 'U1', f: 'Place page, error', d: 'The place page failed to load (offline or our side): the name stays, plain words, Try again; nothing is made up in its place.' }, () => phone(`
+  ${navBar('Mlima Rooftop', { back: 'explore-offline' })}
+  <div class="pad mt-4">${empty('offline', 'Mlima Rooftop didn’t load', 'You may be offline, or something went wrong on our side. The page isn’t saved on this phone yet.', btn('Try again', { kind: 'tint', go: 'place' }))}</div>
+  <div class="pad">${btn('Back to the list', { kind: 'plain', go: 'explore-offline' })}</div>`, {}));
 screen('place-photos', { t: 'Photos, credited', row: 'U1', f: 'Place page', d: 'Photos of the place only, each credited to its source. No photos of people from social posts.' }, () => phone(`
   ${navBar('Photos', { back: 'place', close: true })}
   <div class="pad col" style="gap:12px">${[['rooftop', SRC.site], ['live-music', SRC.claim], ['garden', SRC.site]].map(([a, s]) => `<div><div class="art" style="height:220px;border-radius:16px">${artImg(a)}</div><div class="cp mu mt-1">Photo: ${s}</div></div>`).join('')}</div>`, {}));
@@ -147,7 +174,7 @@ screen('place-stale', { t: 'Place page, stale', row: 'U1', f: 'Place page, stale
 /* ---------- events: the next 14 days in Nairobi ---------- */
 const evRow = (e, day, o = {}) => `<x-a class="li" data-go="event" style="align-items:center;padding:10px 16px"><span class="art" style="width:56px;height:56px;border-radius:12px;flex:none">${artImg(e.art)}</span><span class="tt"><b class="hl ell">${e.n}</b><span>${day} · ${e.at}</span><span class="cp mu">${e.price}${o.src ? ' · ' + o.src : ''}</span></span>${o.tag || ''}</x-a>`;
 const eventsHead = on => `${navBar('What’s on', { back: 'today' })}<div class="pad">${seg([['Places', 'trending'], ['Events', 'events']], 1)}</div>
-  <div class="mt-2">${chips([chip('Next 14 days', { on: on === 0, go: 'events' }), chip('Tonight', { on: on === 1, go: 'events-empty' }), chip('This weekend', { go: 'events' }), chip('Free', { go: 'events' }), chip('Live music', { line: true, go: 'events' })])}</div>`;
+  <div class="mt-2">${chips([chip('Next 14 days', { on: on === 0, go: 'events' }), chip('Tonight', { on: on === 1, go: 'events-empty' }), chip('Tickets', { on: on === 2, line: on !== 2, go: 'events-source-off' }), chip('This weekend', { go: 'events' }), chip('Free', { go: 'events' }), chip('Live music', { line: true, go: 'events' })])}</div>`;
 screen('events', { t: 'Events, next 14 days', row: 'U1', f: 'Events list', d: 'By day, Nairobi time, from today to 24 Dec; no past events. Each event names where it came from; updated daily.' }, () => phone(`
   ${eventsHead(0)}<div class="pad mt-2 row" style="gap:6px">${fresh('Updated today 6am')}<span class="cp mu">Thu 11 to Wed 24 Dec</span></div>
   <div class="gh mt-3">Tonight, Thu 11 Dec</div><div class="grp">${evRow(E.benga, '9pm', { src: 'ticket seller', tag: tag('Few left', 'wn') })}</div>
@@ -160,6 +187,10 @@ screen('events-stale', { t: 'Events, not updated today', row: 'U1', f: 'Events l
   ${eventsHead(0)}${staleBanner('Events were last updated yesterday at 6am. Times and prices may have changed.', 'events')}
   <div class="gh mt-3">Tonight, Thu 11 Dec</div><div class="grp">${evRow(E.benga, '9pm', { src: 'ticket seller' })}</div>
   <div class="gh">Fri 12 Dec</div><div class="grp">${evRow(E.sundown, '5pm', { src: 'venue site' })}</div>`, {}));
+screen('events-source-off', { t: 'Events, a source off', row: 'U1', f: 'Events list, source off', d: 'Tickets chip while the ticket seller’s pages are switched off: the list says so and shows only free events from venue sites; nothing from the paused source shows, and no ticket prices.' }, () => phone(`
+  ${eventsHead(2)}<div class="pad mt-2">${callout('pri', 'info', 'Ticket seller pages are paused for now, so ticketed events are not shown. Free events from venue sites are below. <x-a class="fn-em" data-go="sources">Sources</x-a>')}</div>
+  <div class="gh mt-3">Fri 12 Dec</div><div class="grp">${evRow(E.sundown, '5pm', { src: 'venue site' })}</div>
+  <div class="gh">Sat 13 Dec</div><div class="grp">${evRow(E.market, '6pm', { src: 'venue site' })}</div>`, {}));
 screen('events-error', { t: 'Events, failed to load', row: 'U1', f: 'Events list, error', d: 'The list failed to load: plain words and Try again.' }, () => phone(`
   ${eventsHead(0)}<div class="pad mt-4">${empty('offline', 'Events didn’t load', 'Check your connection, then try again.', btn('Try again', { kind: 'tint', go: 'events' }))}</div>`, {}));
 screen('event', { t: 'Event page', row: 'U1', f: 'Events list', d: 'One event: when (Nairobi time), where, price, where it came from and when we checked.' }, () => phone(`

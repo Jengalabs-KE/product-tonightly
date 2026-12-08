@@ -1,3 +1,4 @@
+import { VIBE_TAGS } from "@tonightly/contracts";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -107,10 +108,18 @@ export const placeHandlers: Handlers = {
       select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
+    // pt26: the vibe tags this place's live Takes carry (b30's trigger keeps origin 'takes' rows in step
+    // with live Takes). Tags only: never who wrote them.
+    const vibeRows = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<{ slug: string }[]>`
+      select t.slug from public.place_tags pt join public.tags t on t.id = pt.tag_id
+       where pt.place_id = ${params.placeId} and pt.origin = 'takes' and pt.weight > 0 and t.status = 'shared'
+         and t.slug = any (${VIBE_TAGS.map((v) => v.slug)}::text[])
+       order by pt.count desc, t.slug`);
     return {
       place: {
         ...card(p),
         buzz,
+        vibes: vibeRows.map((r) => r.slug),
         address, cityId, phone, whatsapp, website, instagram, bookingMethod, groupCapacity, ageLimit, description, opensOn,
         // Loader data that is not an object is shown as unknown hours, never as an error.
         hours: hours && typeof hours === "object" && !Array.isArray(hours) ? hours : null,

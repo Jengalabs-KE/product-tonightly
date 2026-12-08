@@ -88,6 +88,7 @@ export const discoveryHandlers: Handlers = {
           categories: q.categories,
           subcategories: q.subcategories,
           tagsAll: q.tags,
+          vibes: q.vibes,
           areaIds: q.areaIds,
           radiusKm: q.radiusKm,
           maxTravelMin: q.maxTravelMin,

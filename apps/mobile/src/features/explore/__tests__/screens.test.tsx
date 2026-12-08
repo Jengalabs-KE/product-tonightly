@@ -356,6 +356,43 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    const chip = (name: string) => chips().getByRole("button", { name });
+    fireEvent.click(chip("Chill"));
+    expect(chip("Chill").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("vibes=chill"))).toBe(true));
+    // Only the place whose (fake) live Takes say chill.
+    await waitFor(() => expect(screen.getAllByTestId(/^result-/).length).toBe(1));
+    fireEvent.click(chip("Open now"));
+    fireEvent.click(chip("Date night"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("openNow=true")
+      && h.includes("vibes=good-for-dates%2Cchill"))).toBe(true));
+    // A vibe no place carries: nothing matches, and one tap clears it all.
+    fireEvent.click(chip("With friends"));
+    await screen.findByText("Nothing matches all of that.");
+    fireEvent.click(screen.getByText("Clear search and filters"));
+    await waitFor(() => expect(chip("Chill").getAttribute("aria-pressed")).toBe("false"));
+    expect(chips().queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("the Clear filters chip takes every quick chip off", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    fireEvent.click(chips().getByRole("button", { name: "Within 2 km" }));
+    fireEvent.click(chips().getByRole("button", { name: "Rated 4+" }));
+    expect(screen.getByLabelText("Filters, 2 on")).toBeTruthy();
+    fireEvent.click(chips().getByRole("button", { name: "Clear filters" }));
+    expect(chips().getByRole("button", { name: "Within 2 km" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("Filters")).toBeTruthy();
+  });
+
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {
     const s = await setup();
     restore = s.restore;
@@ -475,6 +512,22 @@ describe("Place page", () => {
     await screen.findAllByText(p.name);
     expect(screen.getByText("Closed for now")).toBeTruthy();
     expect(screen.queryByText(/^Open now/)).toBeNull();
+  });
+
+  it("shows the vibe tags its live Takes carry (pt26), and nothing when there are none", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const box = await screen.findByTestId("place-vibes");
+    expect(within(box).getByText("Chill")).toBeTruthy();
+    expect(within(box).getByText("Date night")).toBeTruthy();
+    cleanup();
+    params.value = { placeId: s.api.places[1]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[1]!.name);
+    expect(screen.queryByTestId("place-vibes")).toBeNull();
   });
 
   it("a place that is gone says so", async () => {

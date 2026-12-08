@@ -37,6 +37,8 @@ export const Place = PlaceCard.extend({
   credits: z.array(z.object({ source: z.string(), licence: z.string(), attribution: z.string().nullable() })),
   /** The social buzz label (pui41); `null` or missing when the place has none. */
   buzz: BuzzField.nullable().optional(),
+  /** Vibe tag slugs (VIBE_TAGS) the place's live Takes carry, most used first (pt26). */
+  vibes: z.array(z.string()).optional(),
 });
 export const PlaceResponse = z.object({ place: Place });
 

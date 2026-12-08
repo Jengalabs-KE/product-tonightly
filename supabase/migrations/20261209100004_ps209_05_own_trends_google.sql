@@ -32,6 +32,11 @@ begin
     if new.voice_key <> '*' or new.url is not null then
       raise exception 'rows from an own source are counts only: voice_key ''*'' and no link' using errcode = '23514';
     end if;
+    -- S11: the importer stores net mentions (mentions - self posts - paid posts), so an own row
+    -- is never a venue's own post and never a paid one.
+    if new.is_self or new.is_paid then
+      raise exception 'rows from an own source never count self or paid posts as mentions' using errcode = '23514';
+    end if;
   elsif new.channel = 'mention' and new.voice_key = '*' then
     raise exception 'a mention row needs a voice fingerprint' using errcode = '23514';
   end if;

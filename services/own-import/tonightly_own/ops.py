@@ -16,7 +16,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import delivery as dlv
-from .model import KINDS, PLATFORMS
+from .model import FAMILIES, KINDS, PLATFORMS
 from .pgstore import PLATFORM_HOME, PgRunLog, connect, discovery_source_id, load_source
 from .store import SourceInfo, google_key_vars
 
@@ -70,6 +70,8 @@ def add(url: str, key: str, platform: str, kinds: list[str], credit: str, name: 
         raise OpError("The key's platform and --platform must agree, and be a known platform.")
     if not kinds or any(k not in KINDS for k in kinds):
         raise OpError(f"--kinds is one or more of {', '.join(KINDS)}.")
+    if platform in FAMILIES and set(kinds) != {"trends"}:
+        raise OpError(f"A {platform} source delivers trend counts only: --kinds trends.")
     if not 2 <= len(credit) <= 60:
         raise OpError("--credit is 2 to 60 characters, naming the platform (choice C8).")
     with connect(url) as conn, conn.transaction():
@@ -298,8 +300,8 @@ def remove_waiting(inbox: Path, key: str) -> int:
 def takedown(url: str, key: str, kind: str, target: str, who: str, request: str | None = None) -> dict:
     """One item: an excerpt (any source; its text hash is blocked), or this source's data on one place,
     one event or one trend item (deleted, recomputed, hidden if the hiding rule says so, and blocked)."""
-    if kind not in ("place", "event", "trend", "excerpt"):
-        raise OpError("A takedown names a --place, --event, --trend or --excerpt.")
+    if kind not in ("place", "event", "event_item", "trend", "excerpt"):
+        raise OpError("A takedown names a --place, --event, --event-item, --trend or --excerpt.")
     with connect(url) as conn:
         conn.autocommit = True
         src = _own(conn, key)
@@ -308,6 +310,10 @@ def takedown(url: str, key: str, kind: str, target: str, who: str, request: str 
             conn.execute("select set_config('tonightly.actor', %s, true)", (who,))
             if kind == "excerpt":
                 res = conn.execute("select private.vendor_excerpt_takedown(%s, %s)", (target, request)).fetchone()[0]
+            elif kind == "event_item":
+                res = conn.execute(
+                    "select private.own_event_item_takedown(%s, %s, %s)", (src.id, target, request)
+                ).fetchone()[0]
             else:
                 res = conn.execute(
                     "select private.own_item_takedown(%s, %s, %s, %s)", (src.id, kind, target, request)

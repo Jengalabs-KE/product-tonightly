@@ -1,8 +1,8 @@
 """`own-places-v1`: one place per line (plan/20 section 2.2, "Places").
 
-Read: external_id, name, lat, lng, category_raw, address, locality, country, website, instagram,
+Read: external_id, name, lat, lng, category_raw, address, locality, country, website,
 hours, status, price_band, rating, rating_count, spread, page_url, fetched_at.
-Never read, even if present: phone, WhatsApp, e-mail, owner name, photos, reviewer data, follower
+Never read, even if present: instagram and any other social handle or link, phone, WhatsApp, e-mail, owner name, photos, reviewer data, follower
 lists, "people also visited", popular times, menus.
 """
 
@@ -18,10 +18,10 @@ from .base import (
     choice,
     count,
     fetched,
+    free_text,
     number,
     public_page,
     required_text,
-    venue_instagram,
     venue_website,
     week_hours,
 )
@@ -40,7 +40,6 @@ class OwnPlacesV1(Plugin):
         "locality",
         "country",
         "website",
-        "instagram",
         "hours",
         "status",
         "price_band",
@@ -53,14 +52,14 @@ class OwnPlacesV1(Plugin):
 
     def parse(self, rec: dict[str, Any]) -> OwnPlace:
         ext = required_text(rec, "external_id", 200)
-        name = clean.scrub(required_text(rec, "name", 200))
-        if not name or name == clean.REMOVED:
+        name = free_text(rec.get("name"), 200)
+        if not name:
             raise RecordError("no name")
         lat = number(rec, "lat", -90, 90, required=True)
         lng = number(rec, "lng", -180, 180, required=True)
         if lat == 0 and lng == 0:
             raise RecordError("location out of range")
-        raw_cat = clean.text(rec.get("category_raw"), 120)
+        raw_cat = free_text(rec.get("category_raw"), 120)
         category, sub = categories.classify(raw_cat, [])
         country = clean.text(rec.get("country"), 2)
         price = rec.get("price_band")
@@ -76,11 +75,10 @@ class OwnPlacesV1(Plugin):
             fetched_at=fetched(rec),
             category=category,
             subcategory=sub,
-            address=clean.text(rec.get("address"), 300),
-            locality=clean.text(rec.get("locality"), 120),
+            address=free_text(rec.get("address"), 300),
+            locality=free_text(rec.get("locality"), 120),
             country=country.upper() if country and country.isalpha() and len(country) == 2 else None,
             website=venue_website(rec.get("website")),
-            instagram=venue_instagram(rec.get("instagram")),
             hours=week_hours(rec.get("hours")),
             status=choice(rec, "status", STATUSES, default="open"),
             price_band=price,

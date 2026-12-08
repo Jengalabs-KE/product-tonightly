@@ -80,6 +80,7 @@ def build() -> argparse.ArgumentParser:
     g = ti.add_mutually_exclusive_group(required=True)
     g.add_argument("--place")
     g.add_argument("--event")
+    g.add_argument("--event-item", help="a discovery item ID (evt_own_...), e.g. an event still waiting for a person")
     g.add_argument("--trend")
     g.add_argument("--excerpt")
     ti.add_argument("--takedown")
@@ -167,7 +168,9 @@ def _run(args) -> int:
             )
         )
     elif args.cmd == "takedown":
-        kind, target = next((k, getattr(args, k)) for k in ("place", "event", "trend", "excerpt") if getattr(args, k))
+        kind, target = next(
+            (k, getattr(args, k)) for k in ("place", "event", "event_item", "trend", "excerpt") if getattr(args, k)
+        )
         _print(ops.takedown(_url(), args.source, kind, target, args.by, args.takedown))
     elif args.cmd == "drill":
         from . import drill

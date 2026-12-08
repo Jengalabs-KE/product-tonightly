@@ -40,6 +40,20 @@ def test_places_plugin_never_reads_phone():
     assert "722 222 222" not in _all_text(p)
 
 
+def test_places_plugin_never_reads_instagram():
+    plugin = formats.get("own-places-v1")
+    assert "instagram" not in plugin.ALLOWED
+    p = plugin.read(
+        place_rec(
+            instagram="https://www.instagram.com/made_up_venue", page_url="https://www.instagram.com/made_up_venue"
+        )
+    )
+    assert "instagram" not in {f.name for f in dataclasses.fields(p)}
+    text = _all_text(p) + json.dumps(p.facts()) + json.dumps(p.columns(), default=str)
+    assert "made_up_venue" not in text
+    assert "instagram" not in text.lower()
+
+
 def test_reviews_plugin_drops_author_and_links():
     rec = {
         "external_id": "plc-0001-example",
@@ -112,3 +126,73 @@ def test_trend_file_with_handle_refused_whole(tmp_path):
         dlv.read(folder)
     assert e.value.code == "personal_data"
     assert "made_up_handle" not in str(e.value)
+
+
+def _event_rec(**kw):
+    rec = {
+        "external_id": "evt-0001-example",
+        "title": "Made-up Jazz Night",
+        "starts_at": "2026-12-12T20:00:00+03:00",
+        "venue_external_id": "plc-0001-example",
+        "fetched_at": FETCHED,
+    }
+    rec.update(kw)
+    return rec
+
+
+def test_event_title_scrubbed():
+    e = formats.get("own-events-v1").read(
+        _event_rec(
+            title="Jazz with @made_up_person call +254 733 333 333 or a@b.example", venue_name="Bar @made_up_bar"
+        )
+    )
+    assert "made_up_person" not in e.title
+    assert "733 333 333" not in e.title
+    assert "a@b.example" not in e.title
+    assert "made_up_bar" not in (e.venue_name or "")
+
+
+def test_free_text_fields_scrubbed():
+    p = formats.get("own-places-v1").read(
+        place_rec(
+            address="Made-up Road, ask on +254 755 555 555",
+            locality="Made-up Estate @made_up_handle",
+            category_raw="Cafe a@b.example",
+        )
+    )
+    text = _all_text(p)
+    for leaked in ("755 555 555", "made_up_handle", "a@b.example"):
+        assert leaked not in text
+    only_contact = formats.get("own-places-v1").read(place_rec(address="+254 755 555 555"))
+    assert only_contact.address is None
+    ev = formats.get("own-events-v1").read(_event_rec(category_raw="Music +254 755 555 555"))
+    assert "755 555 555" not in (ev.category_raw or "")
+
+
+def test_urls_lose_query_strings():
+    p = formats.get("own-places-v1").read(
+        place_rec(
+            website="https://place-1.example/menu?utm_source=x&fbclid=abc#top",
+            page_url="https://maps.example/p/1?igshid=zz#c",
+        )
+    )
+    assert p.website == "https://place-1.example/menu"
+    assert p.page_url == "https://maps.example/p/1"
+    e = formats.get("own-events-v1").read(
+        _event_rec(
+            ticket_url="https://tickets.example/e/1?utm_campaign=a#x", page_url="https://events.example/e/1?fbclid=1"
+        )
+    )
+    assert e.ticket_url == "https://tickets.example/e/1"
+    assert e.page_url == "https://events.example/e/1"
+
+
+def test_website_drops_social_profiles():
+    p = formats.get("own-places-v1").read(
+        place_rec(
+            website="https://www.instagram.com/made_up_venue/?igshid=1",
+            page_url="https://www.facebook.com/madeup/posts/1",
+        )
+    )
+    assert p.website is None
+    assert p.page_url is None

@@ -349,10 +349,10 @@ class PgTx:
     def new_place(self, src: SourceInfo, p: OwnPlace) -> str:
         c = p.columns()
         self.cur.execute(
-            """insert into public.places (name, category, subcategory, location, address, locality, country, website, instagram,
+            """insert into public.places (name, category, subcategory, location, address, locality, country, website,
                                           hours, status, price_band, source_ids, confidence, listing_status, first_seen, last_seen)
                values (%s, %s, %s, extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
-                       %s, %s, %s, %s, %s, %s, %s, %s, jsonb_build_object(%s::text, %s::text), %s, 'live', now(), now())
+                       %s, %s, %s, %s, %s, %s, %s, jsonb_build_object(%s::text, %s::text), %s, 'live', now(), now())
                returning id::text""",
             (
                 c["name"],
@@ -364,7 +364,6 @@ class PgTx:
                 c.get("locality"),
                 c.get("country"),
                 c.get("website"),
-                c.get("instagram"),
                 Jsonb(c["hours"]) if c.get("hours") else None,
                 c.get("status", "open"),
                 c.get("price_band"),

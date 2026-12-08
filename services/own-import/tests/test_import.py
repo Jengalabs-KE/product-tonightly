@@ -178,8 +178,71 @@ def test_paused_or_market_off_source_refuses_import_but_allows_dry_run(tmp_path)
         folder = deliver(tmp_path / src.id / str(len(src.market_switches)) / str(src.paused), [place_rec(1)])
         with pytest.raises(dlv.Refused):
             importer.run(store, folder)
-        assert importer.run(store, folder, dry_run=True).state == "done"
+        rep = importer.run(store, folder, dry_run=True)
+        assert rep.state == "done"
+        if src.paused:  # counted, though a paused source may not be written
+            assert rep.counts["new_held_for_a_person"] == 1
+        assert store.stored_text() == FakeStore(src).stored_text()
     purged = FakeStore(replace(own_source(), purged=True))
     with pytest.raises(dlv.Refused) as e:
         importer.run(purged, deliver(tmp_path / "p", [place_rec(1)]), dry_run=True)
     assert e.value.code == "purged"
+
+
+def _trend_run(tmp_path, *rows):
+    src = own_source(key="own.instagram.example", platform="instagram", kinds=("trends",))
+    store = FakeStore(src)
+    pid = store.add_place()
+    store.state["known"][("place", "plc-0001-example")] = pid
+    recs = [
+        {
+            "item_kind": "place",
+            "item_external_id": "plc-0001-example",
+            "family": "instagram",
+            "channel": "mention",
+            "day": "2026-12-06",
+            **r,
+        }
+        for r in rows
+    ]
+    folder = deliver(tmp_path, recs, kind="trends", key=src.key, platform="instagram")
+    rep = importer.run(store, folder, delete_after=False)
+    return rep, store
+
+
+def test_own_trend_row_earns_talked_about(tmp_path):
+    rep, store = _trend_run(tmp_path, {"voices": 14, "mentions": 17, "self_posts": 2, "paid_posts": 3})
+    rows = store.state["trends"]
+    assert len(rows) == 1
+    assert rows[0]["mentions"] == 12
+    assert rows[0]["voices"] == min(14, 12)
+    assert rows[0]["is_self"] is False and rows[0]["is_paid"] is False
+    assert rep.counts["self_posts_not_counted"] == 2
+    assert rep.counts["paid_posts_not_counted"] == 3
+
+
+def test_own_trend_all_self_row_skipped_and_voices_capped(tmp_path):
+    rep, store = _trend_run(
+        tmp_path,
+        {"day": "2026-12-01", "voices": 4, "mentions": 4, "self_posts": 4},
+        {"day": "2026-12-02", "voices": 6, "mentions": 6, "self_posts": 1, "paid_posts": 5},
+        {"day": "2026-12-03", "voices": 9, "mentions": 10, "self_posts": 1},
+        {"day": "2026-12-04", "voices": 2, "mentions": 3, "channel": "own_post"},
+    )
+    assert rep.counts["skipped_no_organic_mentions"] == 3
+    assert [(r["mentions"], r["voices"]) for r in store.state["trends"]] == [(9, 9)]
+
+
+def test_dry_run_on_paused_source_decides_and_counts_without_writing(tmp_path):
+    store = FakeStore(own_source(paused=True, onboarded=True))
+    store.state["cands"] = {}
+    rep = importer.run(store, deliver(tmp_path, [place_rec(1), place_rec(2)]), dry_run=True)
+    assert rep.state == "done" and rep.dry_run
+    assert rep.counts["new_places"] == 2
+    assert rep.counts["field_values_written"] > 0
+    assert store.state["values"] == [] and store.state["links"] == []
+    assert store.state["writes"] == 0
+    assert store.run_logs[0]["state"] == "done"
+    # the same file as a real import is refused before any write
+    with pytest.raises(dlv.Refused):
+        importer.run(store, deliver(tmp_path / "real", [place_rec(1)]))

@@ -103,6 +103,7 @@ declare
   did text;
   exts text[];
   gone text[];
+  cands uuid[];
   rep jsonb := '{}'::jsonb;
   c bigint;
 begin
@@ -138,6 +139,16 @@ begin
                       where x ->> 'source' is distinct from did), '[]'::jsonb))
    where i.id = any (p_items) and not (i.id = any (gone)) and jsonb_typeof(i.payload -> 'sources') = 'array';
   -- A waiting item leaves the discovery queue.
+  -- The candidate B26's writer filed for it (this source's, linked to these items only) is emptied and
+  -- rejected, and its console item closed, so nobody can publish the own text from there.
+  select coalesce(array_agg(q.candidate_id), '{}') into cands from public.discovery_queue q
+   where q.item_id = any (gone) and q.candidate_id is not null;
+  update public.candidates cd set fields = '{}'::jsonb, evidence = '{"notes": ["own data taken down"]}'::jsonb, decision = 'rejected'
+   where cd.id = any (cands) and cd.source_id = p_source;
+  update public.verification_queue v set state = 'decided', decision = 'reject', decided_at = now()
+   where v.candidate_id = any (cands) and v.state <> 'decided'
+     and exists (select 1 from public.candidates cd where cd.id = v.candidate_id and cd.source_id = p_source);
+  get diagnostics c = row_count; rep := rep || jsonb_build_object('console_items_closed', c);
   update public.discovery_queue q set resolved_at = now(), resolution = 'rejected', reviewer = 'own takedown'
    where q.item_id = any (gone) and q.resolved_at is null;
   delete from public.discovery_rechecks where item_id = any (gone);

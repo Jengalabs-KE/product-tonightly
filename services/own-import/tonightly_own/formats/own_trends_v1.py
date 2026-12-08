@@ -16,8 +16,6 @@ from ..shared import clean
 from .base import Plugin, RecordError, choice, count, day
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-# B46's cap: at most 3 posts per person per day count (max_mentions_per_voice_day).
-PER_VOICE_DAY = 3
 
 
 class OwnTrendsV1(Plugin):
@@ -56,7 +54,7 @@ class OwnTrendsV1(Plugin):
             channel=choice(rec, "channel", CHANNELS),
             day=d,
             voices=voices,
-            mentions=min(mentions, PER_VOICE_DAY * max(voices, 1)),
+            mentions=mentions,
             self_posts=count(rec, "self_posts", hi=100_000) or 0,
             paid_posts=count(rec, "paid_posts", hi=100_000) or 0,
             item_external_id=ext,

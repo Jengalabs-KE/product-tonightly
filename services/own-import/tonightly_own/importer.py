@@ -365,6 +365,9 @@ def end_of_day(day, market: str) -> datetime:
     return datetime.combine(day, time(0), tzinfo=tz) + timedelta(days=1, seconds=-1)
 
 
+PER_VOICE_DAY = 3  # max_mentions_per_voice_day
+
+
 def net_mentions(t: OwnTrend) -> int:
     """plan/20 2.2 and S11: only organic posts count. Self posts and paid posts are taken off."""
     return t.mentions - t.self_posts - t.paid_posts
@@ -378,6 +381,8 @@ def buzz_rows(src: SourceInfo, t: OwnTrend, item_id: str, market: str) -> list[d
     net = net_mentions(t)
     if net <= 0 or t.channel == "own_post":
         return []
+    # B46's cap, applied after self and paid posts are off: at most 3 posts per person per day.
+    net = min(net, PER_VOICE_DAY * max(t.voices, 1))
     return [
         {
             "kind": t.item_kind,

@@ -4,7 +4,7 @@
  * Made-up names and places only.
  */
 import { describe, expect, it } from "vitest";
-import { typeDef } from "../src/catalogue";
+import { capTypes, typeDef } from "../src/catalogue";
 import { DEFAULT_CONFIG } from "../src/config";
 import { decide, type Facts, type Pref } from "../src/policy";
 import { render, type RenderCtx, type RenderPlan } from "../src/templates";
@@ -71,6 +71,45 @@ describe("the reminder's words", () => {
   });
 });
 
+describe("the per-plan limit for reminders (a friend 2, the organiser 5), kept apart from the capped set", () => {
+  const had = (planNudges: number, counted = 0) => ({ today: 0, todayCapped: 0, week: 0, sameType: 0, planNudges, planCap: { counted, changes: 0 } });
+
+  it("reminders are not in the capped set, so they never use up the slots of 'It's on' or a place change", () => {
+    expect(capTypes("friend").counted).not.toContain("plan_nudge");
+    expect(capTypes("organiser").counted).not.toContain("plan_nudge");
+  });
+
+  it("a friend gets 2 reminders about one plan, then none: also after an extension or re-open (the count is for the whole plan)", () => {
+    expect(decide(facts({ counts: had(0) }), cfg)).toMatchObject({ action: "send" });
+    expect(decide(facts({ counts: had(1) }), cfg)).toMatchObject({ action: "send" });
+    expect(reason(facts({ counts: had(cfg.planCap.friend) }))).toBe("limit");
+    expect(reason(facts({ counts: had(7) }))).toBe("limit");
+  });
+
+  it("the organiser's own limit is the organiser's number", () => {
+    const org = { ...facts().plan!, isOrganiser: true };
+    expect(reason(facts({ plan: org, counts: had(cfg.planCap.friend) }))).toBe("send");
+    expect(reason(facts({ plan: org, counts: had(cfg.planCap.organiser) }))).toBe("limit");
+  });
+
+  it("'It's on' and a place change still go after two reminders", () => {
+    for (const type of ["plan_locked", "plan_place_changed"]) {
+      const f = facts({
+        def: typeDef(type)!,
+        plan: { ...facts().plan!, status: "locked" },
+        // Two reminders sent, none of the capped messages: the capped set is empty.
+        counts: had(2, 0),
+      });
+      expect(decide(f, cfg)).toMatchObject({ action: "send" });
+    }
+  });
+
+  it("and the cap still holds a third capped message", () => {
+    const f = facts({ def: typeDef("plan_locked")!, plan: { ...facts().plan!, status: "locked" }, counts: had(0, cfg.planCap.friend) });
+    expect(reason(f)).toBe("limit");
+  });
+});
+
 /** A member who can get anything, about a Plan on Saturday at 8pm that is still voting. */
 function facts(o: Partial<Facts> = {}): Facts {
   return {
@@ -113,6 +152,17 @@ describe("the policy still applies", () => {
 
   it("the daily limit: held after 3 capped plan messages today, when the Plan is not today", () => {
     expect(reason(facts({ counts: { today: 3, todayCapped: 3, week: 3, sameType: 0 } }))).toBe("limit");
+  });
+
+  it("held by quiet hours past the closing time: dropped, not sent late (payload.expiresAt = closesAt)", () => {
+    const own = { all: pref({ quiet: { from: 9 * 60, to: 10 * 60 + 45 } }), type: null };
+    const now = at("09:30");
+    // Without the closing time the reminder would wait for 10:45 and go out after the vote closed at 10:30.
+    expect(decide(facts({ now, createdAt: now, prefs: own }), cfg)).toMatchObject({ action: "defer" });
+    const d = decide(facts({ now, createdAt: now, prefs: own, expiresAt: at("10:30") }), cfg);
+    expect(d).toMatchObject({ action: "suppress", reason: "quiet_hours" });
+    // And one held to a time before the vote closes still goes out then.
+    expect(decide(facts({ now, createdAt: now, prefs: own, expiresAt: at("11:30") }), cfg)).toMatchObject({ action: "defer" });
   });
 
   it("a closed Plan's reminder goes stale", () => {

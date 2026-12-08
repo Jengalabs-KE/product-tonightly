@@ -65,6 +65,8 @@ export interface Counts {
    * a quick re-pick. Absent means none (a message with no Plan, or a caller that does not count).
    */
   planCap?: { counted: number; changes: number };
+  /** For a type with `ownPlanCap`: how many of this type this person has had for this Plan. */
+  planNudges?: number;
 }
 
 export interface Facts {
@@ -159,6 +161,18 @@ function planCapHold(f: Facts, cfg: NotifyConfig): string | null {
   const extra = had.changes > 0 ? !cap.change : true;
   const limit = (cap.change || had.changes > 0) && extra ? cfg.planCap.friendWithChange : cfg.planCap.friend;
   return had.counted >= limit ? `already ${had.counted} messages about this plan` : null;
+}
+
+/**
+ * Vote reminders and nudges have their own count per Plan (same numbers as the cap: a friend 2, the
+ * organiser 5), kept apart from the capped set so they never hold "It's on" or a place change.
+ * It counts the whole life of the Plan, so an extension or re-open does not start it again.
+ */
+function ownCapHold(f: Facts, cfg: NotifyConfig): string | null {
+  if (!f.def.ownPlanCap || !f.plan) return null;
+  const limit = f.plan.isOrganiser ? cfg.planCap.organiser : cfg.planCap.friend;
+  const had = f.counts.planNudges ?? 0;
+  return had >= limit ? `already ${had} reminders about this plan` : null;
 }
 
 export function decide(f: Facts, cfg: NotifyConfig): Decision {
@@ -256,7 +270,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
 
-  const held = planCapHold(f, cfg);
+  const held = planCapHold(f, cfg) ?? ownCapHold(f, cfg);
   if (held) return suppress("limit", held);
 
   const fallback = channel === "push" && canWhatsApp && def.whatsapp !== "ideas_opt_in" ? "whatsapp" : null;

@@ -205,7 +205,21 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
 export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string, role: CapRole = "friend"): Promise<Counts> {
   const counts = await countWindows(tx, row, def, now, tz);
   const planCap = await countPlanCap(tx, row, def, now, role);
-  return planCap ? { ...counts, planCap } : counts;
+  const planNudges = await countPlanNudges(tx, row, def, now);
+  return { ...counts, ...(planCap ? { planCap } : {}), ...(planNudges !== null ? { planNudges } : {}) };
+}
+
+/** How many of this type (vote reminders) this person has had for this Plan, sent or in flight. Null when the type has no own cap. */
+async function countPlanNudges(tx: Tx, row: Row, def: TypeDef, now: Date): Promise<number | null> {
+  const planId = idIn(row.payload ?? {}, "planId");
+  if (!def.ownPlanCap || !planId) return null;
+  const leaseFrom = new Date(now.getTime() - LEASE_MS);
+  const [r] = await tx<{ n: number }[]>`
+    select count(*)::int as n from public.notifications n
+     where n.user_id = ${row.userId} and n.id <> ${row.id} and n.type = ${def.type} and n.payload ->> 'planId' = ${planId}
+       and n.channel in ('push', 'whatsapp')
+       and (n.state in ('sent', 'delivered', 'opened', 'whatsapp_queued') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))`;
+  return r?.n ?? 0;
 }
 
 /**

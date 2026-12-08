@@ -66,6 +66,12 @@ export interface TypeDef {
    */
   planCap?: "outside" | { counts: readonly CapRole[]; change?: boolean };
   /**
+   * Vote reminders and hand nudges (T34) have their own per-plan limit, the same numbers as the cap
+   * (a friend 2, the organiser 5), counted only among themselves. They are not in `planCap`'s set, so
+   * they never use up the slots of "It's on" or a place change.
+   */
+  ownPlanCap?: true;
+  /**
    * In-app only: the row stays in Activity (and on the plan card) and never pushes, nor goes to
    * WhatsApp. It uses no cap slot and no daily slot. (plan/G3-PARTS.md type table: "in-app").
    */
@@ -92,7 +98,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 24 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
   T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
-  T({ type: "plan_nudge", label: "Nudges to answer, pitch or vote", group: "plans", base: "plan", planBound: true, liveStates: ["gathering", "voting"], whatsapp: "guest", staleAfterMin: 3 * 60 }),
+  T({ type: "plan_nudge", label: "Nudges to answer, pitch or vote", group: "plans", base: "plan", planBound: true, liveStates: ["gathering", "voting"], whatsapp: "guest", staleAfterMin: 3 * 60, ownPlanCap: true }),
   T({ type: "plan_extended", label: "More time to vote", group: "plans", base: "plan", planBound: true, liveStates: ["voting"], whatsapp: "never", staleAfterMin: 30 }),
   T({ type: "plan_locked", label: "It's on", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "guest", staleAfterMin: 12 * 60, planCap: { counts: ["friend"] } }),
   // In-app only (the table of plan/G3-PARTS.md): it shows in Activity and on the plan card, and never pushes.

@@ -178,7 +178,8 @@ export async function autoHide(
 /**
  * The author took the number (or the words) out: that automatic report closes and its notice needs
  * no appeal. The item comes back at once unless something else still holds it: the other automatic
- * hold, another open harm report, or a moderator's hide.
+ * hold, another open harm report, or a moderator's hide. Only an automatic report that is still
+ * open and has no moderator decision is released: a report a moderator picked up or decided stays.
  */
 export async function releaseAutoHide(
   tx: Tx,
@@ -188,7 +189,7 @@ export async function releaseAutoHide(
 ): Promise<void> {
   const reports = await tx<{ id: string }[]>`
     update public.reports set status = 'dismissed', decision = 'author_edited'
-     where target_table = ${table} and target_id = ${id} and reason = ${reason} and status in ('open', 'reviewing')
+     where target_table = ${table} and target_id = ${id} and reason = ${reason} and status = 'open' and decided_by is null
     returning id`;
   if (reports.length === 0) return;
   await tx`update public.moderation_notices n set appeal_state = 'closed'

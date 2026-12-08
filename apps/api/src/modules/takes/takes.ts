@@ -304,7 +304,7 @@ export const takeCoreHandlers: TakeHandlers = {
       if (k.status === "removed") throw conflict("conflict", "This Take was removed. You can appeal from your notices.");
       const openHolds = (
         await tx<{ reason: AutoHoldReason }[]>`select reason from public.reports where target_table = 'takes' and target_id = ${params.takeId}
-                                                and reason = any (${[...AUTO_HOLD_REASONS]}::text[]) and status in ('open', 'reviewing')`
+                                                and reason = any (${[...AUTO_HOLD_REASONS]}::text[]) and status = 'open' and decided_by is null`
       ).map((r) => r.reason);
       const target = await loadTarget(tx, { placeId: k.placeId, eventId: k.eventId });
       const set: Record<string, unknown> = {};

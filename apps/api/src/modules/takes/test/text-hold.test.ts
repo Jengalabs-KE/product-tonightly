@@ -113,6 +113,19 @@ describe("a Take with abusive or sexual words", () => {
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
   });
 
+  it("a moderator's hide on the words report survives the author editing the words out", async () => {
+    const { author, take } = await takeBy(ABUSE);
+    const auto = (await queueItem(take.id)).find((i) => i.reason === "auto_abusive_text")!;
+    await mo.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { action: "hide", reason: "Abuse confirmed" } });
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "The bouncer was rude." } });
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+    expect((await author.api.call("listMyTakes")).takes.find((t) => t.id === take.id)!.status).toBe("hidden_pending");
+    const [row] = await env.admin.sql<{ status: string; decision: string | null }[]>`
+      select status, decision from public.reports where id = ${auto.reportId}`;
+    expect(row!.status).not.toBe("dismissed");
+    expect(row!.decision).not.toBe("author_edited");
+  });
+
   it("an overturned appeal on the automatic hide puts it back; an upheld one keeps it hidden", async () => {
     const a = await takeBy(ABUSE);
     const na = (await a.author.api.call("listMyNotices")).notices.find((n) => n.targetId === a.take.id)!;

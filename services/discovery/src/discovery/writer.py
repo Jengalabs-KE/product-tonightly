@@ -90,6 +90,7 @@ SOURCE_KIND = {
     "poster": ("form", "public_page"),
     "whatsapp_posters": ("form", "public_page"),
     "submissions": ("form", "public_page"),
+    "search_trends": ("feed", "public_page"),  # pdgtr: hourly search-trend counts
 }
 RISK = {"low": 1, "low-medium": 2, "medium": 2, "medium-high": 3, "high": 3}
 

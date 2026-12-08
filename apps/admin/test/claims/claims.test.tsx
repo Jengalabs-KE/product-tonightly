@@ -182,6 +182,16 @@ describe("pending claims list, oldest first, with their proof", () => {
     expect(proof).not.toContain("claims/u/"); // the folder (which names the claimant) stays out
   });
 
+  it("the detail shows an Open button for each document, and no storage path", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "documents", evidence_paths: ["claims/u/licence.pdf", "claims/u/lease.png"] })];
+    const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
+    const docs = html.split('data-testid="claim-document"').slice(1);
+    expect(docs).toHaveLength(2);
+    for (const d of docs) expect(d).toMatch(/<button[^>]*type="submit"[^>]*>Open<\/button>/);
+    expect(docs[1]).toContain('name="index" value="1"');
+    expect(html).not.toContain("claims/u/");
+  });
+
   it("a link that is not http(s) is never made clickable", () => {
     expect(toClaimView(row({ venue_link: "javascript:alert(1)" })).venueLink).toBeNull();
   });

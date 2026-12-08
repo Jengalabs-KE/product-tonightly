@@ -116,7 +116,18 @@ describe("no sensitive data is read", () => {
     }
   });
 
-  it("the console never holds the service key", () => {
-    for (const f of files) expect(readFileSync(f, "utf8"), f).not.toMatch(/SERVICE_ROLE_KEY|service_role_key/);
+  it("the console holds the service key in exactly two server files: its setting and the claim-document link", () => {
+    // Round 3 major 2 (b44v fixe): staff open claim documents through a signed link made on the server.
+    const allowed = ["src/server/env.ts", "src/server/claim-documents.ts"];
+    for (const f of files) {
+      if (allowed.some((a) => f.endsWith(a))) continue;
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/SERVICE_ROLE_KEY|service_role_key/);
+    }
+    for (const a of allowed) expect(files.some((f) => f.endsWith(a)), a).toBe(true);
+    // Neither file may reach the browser: server-only, and no NEXT_PUBLIC_ prefix on the key.
+    for (const f of files.filter((f) => allowed.some((a) => f.endsWith(a)))) {
+      expect(readFileSync(f, "utf8"), f).toContain('import "server-only"');
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/NEXT_PUBLIC_SUPABASE_SERVICE/);
+    }
   });
 });

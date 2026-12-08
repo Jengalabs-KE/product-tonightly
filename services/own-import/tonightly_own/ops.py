@@ -300,8 +300,8 @@ def remove_waiting(inbox: Path, key: str) -> int:
 def takedown(url: str, key: str, kind: str, target: str, who: str, request: str | None = None) -> dict:
     """One item: an excerpt (any source; its text hash is blocked), or this source's data on one place,
     one event or one trend item (deleted, recomputed, hidden if the hiding rule says so, and blocked)."""
-    if kind not in ("place", "event", "trend", "excerpt"):
-        raise OpError("A takedown names a --place, --event, --trend or --excerpt.")
+    if kind not in ("place", "event", "event_item", "trend", "excerpt"):
+        raise OpError("A takedown names a --place, --event, --event-item, --trend or --excerpt.")
     with connect(url) as conn:
         conn.autocommit = True
         src = _own(conn, key)
@@ -310,6 +310,10 @@ def takedown(url: str, key: str, kind: str, target: str, who: str, request: str 
             conn.execute("select set_config('tonightly.actor', %s, true)", (who,))
             if kind == "excerpt":
                 res = conn.execute("select private.vendor_excerpt_takedown(%s, %s)", (target, request)).fetchone()[0]
+            elif kind == "event_item":
+                res = conn.execute(
+                    "select private.own_event_item_takedown(%s, %s, %s)", (src.id, target, request)
+                ).fetchone()[0]
             else:
                 res = conn.execute(
                     "select private.own_item_takedown(%s, %s, %s, %s)", (src.id, kind, target, request)

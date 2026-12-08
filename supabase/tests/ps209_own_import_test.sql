@@ -346,6 +346,111 @@ values ('00000000-0000-4000-8000-0000002090f1', pg_temp.src('own.web.t209'), 'ht
 select is((select count(*)::int from public.event_sources where event_id = '00000000-0000-4000-8000-0000002090f1'), 0,
   'and it cannot come back from this source');
 
+-- 56. After a takedown no own text is left: events, waiting events, shared events, places ------------------
+select is((select title from public.events where id = '00000000-0000-4000-8000-0000002090f1'), 'Listing removed',
+  'own_event_scrub_after_purge_and_takedown: an own-only event shows a fixed text');
+select is((select count(*)::int from public.events_history where row_id = '00000000-0000-4000-8000-0000002090f1'), 0,
+  'and its old versions are gone');
+
+insert into public.discovery_sources (id, adapter, source_type, licence, risk_tier, source_ref) values
+  ('own:own.web.t209', 'own_import', 'own_collected', 'own_collected', 'high', pg_temp.src('own.web.t209')),
+  ('other:t209', 'ical', 'ical', 'open', 'low', null)
+on conflict (id) do nothing;
+-- A: published, own only (events row + discovery item). B: waiting (no events row). C: also listed by another source.
+insert into public.events (id, title, starts_at, venue_text, listing_status) values
+  ('00000000-0000-4000-8000-0000002090f2', 'Test Own Night with Jane Doe', now() + interval '6 days', 'Test Own Hall', 'live'),
+  ('00000000-0000-4000-8000-0000002090f3', 'Test Shared Night', now() + interval '7 days', 'Test Shared Hall', 'live');
+insert into public.event_sources (event_id, source_id, url) values
+  ('00000000-0000-4000-8000-0000002090f2', pg_temp.src('own.web.t209'), 'https://events.example/e/t209a'),
+  ('00000000-0000-4000-8000-0000002090f3', pg_temp.src('own.web.t209'), 'https://events.example/e/t209c'),
+  ('00000000-0000-4000-8000-0000002090f3', pg_temp.src('osm'), 'https://other.example/e/t209c');
+insert into public.discovery_items (id, kind, title, category, start_at, venue_name, location, status, confidence, decision,
+                                    visibility, payload, first_seen, last_checked, listing_table, listing_id) values
+  ('evt_own_t209a', 'event', 'Test Own Night with Jane Doe', 'nightlife', now() + interval '6 days', 'Test Own Hall',
+   extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'scheduled', 0.7, 'publish', 'live',
+   '{"title": "Test Own Night with Jane Doe"}', now(), now(), 'events', '00000000-0000-4000-8000-0000002090f2'),
+  ('evt_own_t209w', 'event', 'Test Waiting Night with Jane Doe', 'nightlife', now() + interval '5 days', 'Test Waiting Hall',
+   extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'scheduled', 0.6, 'queue', 'pending',
+   '{"title": "Test Waiting Night with Jane Doe"}', now(), now(), null, null),
+  ('evt_own_t209s', 'event', 'Test Shared Night', 'nightlife', now() + interval '7 days', 'Test Shared Hall',
+   extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'scheduled', 0.8, 'publish', 'live',
+   '{"title": "Test Shared Night", "sources": [{"source": "own:own.web.t209"}, {"source": "other:t209"}]}', now(), now(),
+   'events', '00000000-0000-4000-8000-0000002090f3');
+insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts) values
+  ('evt_own_t209a', 'own:own.web.t209', 'evt-t209-a', 'https://events.example/e/t209a', 'own_collected', now(), '{}'),
+  ('evt_own_t209w', 'own:own.web.t209', 'evt-t209-w', 'https://events.example/e/t209w', 'own_collected', now(), '{}'),
+  ('evt_own_t209s', 'own:own.web.t209', 'evt-t209-s', 'https://events.example/e/t209c', 'own_collected', now(), '{}'),
+  ('evt_own_t209s', 'other:t209', 'o-t209-s', 'https://other.example/e/t209c', 'open', now(), '{}');
+insert into public.discovery_queue (item_id, reasons, confidence, due_by)
+values ('evt_own_t209w', '["new source (own data, not yet onboarded)"]', 0.6, now() + interval '1 day');
+insert into public.discovery_history (item_id, action, detail) values
+  ('evt_own_t209a', 'created', '{"title": "Test Own Night with Jane Doe"}'),
+  ('evt_own_t209w', 'created', '{"title": "Test Waiting Night with Jane Doe"}'),
+  ('evt_own_t209s', 'created', '{"title": "Test Shared Night"}');
+
+-- The history guard stays narrow: an item that is not taken down keeps its history, whatever is set.
+select throws_ok($$ delete from public.discovery_history where item_id = 'evt_own_t209s' $$, '42501', null,
+  'discovery_history is still append-only');
+select set_config('tonightly.own_takedown_items', 'evt_own_t209s', true);
+select throws_ok($$ delete from public.discovery_history where item_id = 'evt_own_t209s' $$, '42501', null,
+  'and the setting alone does not open it for a live item');
+select set_config('tonightly.own_takedown_items', '', true);
+
+-- A. published, own only
+select lives_ok(format($$ select private.own_item_takedown(%L, 'event', '00000000-0000-4000-8000-0000002090f2') $$,
+                       pg_temp.src('own.web.t209')), 'a published own-only event is taken down');
+select is((select title from public.events where id = '00000000-0000-4000-8000-0000002090f2'), 'Listing removed', 'events.title is fixed text');
+select is((select venue_text from public.events where id = '00000000-0000-4000-8000-0000002090f2'), 'Listing removed', 'and events.venue_text');
+select is((select listing_status from public.events where id = '00000000-0000-4000-8000-0000002090f2'), 'hidden', 'and it is hidden');
+select is((select title || '|' || coalesce(venue_name, 'null') || '|' || (location is null)::text
+             from public.discovery_items where id = 'evt_own_t209a'),
+  'Listing removed|null|true', 'the discovery item has a fixed title and no venue or location');
+select is((select count(*)::int from public.discovery_history where item_id = 'evt_own_t209a'), 0, 'its discovery history is gone');
+select is((select count(*)::int from public.events_history where row_id = '00000000-0000-4000-8000-0000002090f2'), 0,
+  'and the event''s old versions');
+
+-- B. waiting in the discovery queue: no events row
+select throws_ok(format($$ select private.own_event_item_takedown(%L, 'evt_own_nobody') $$, pg_temp.src('own.web.t209')),
+  'P0002', null, 'an item this source never saw is refused');
+select lives_ok(format($$ select private.own_event_item_takedown(%L, 'evt_own_t209w') $$, pg_temp.src('own.web.t209')),
+  'a waiting own event can be taken down');
+select is((select title from public.discovery_items where id = 'evt_own_t209w'), 'Listing removed', 'its title is fixed text');
+select is((select visibility from public.discovery_items where id = 'evt_own_t209w'), 'taken_down', 'and it is taken down');
+select isnt((select resolved_at from public.discovery_queue where item_id = 'evt_own_t209w'), null, 'its queue row is closed');
+select is((select count(*)::int from public.discovery_history where item_id = 'evt_own_t209w'), 0, 'its history is gone');
+select is((select count(*)::int from public.own_import_blocks where external_id = 'evt-t209-w'), 1, 'and the file''s key is blocked');
+
+-- C. another source also lists it: its text stays
+select lives_ok(format($$ select private.own_item_takedown(%L, 'event', '00000000-0000-4000-8000-0000002090f3') $$,
+                       pg_temp.src('own.web.t209')), 'a shared event is taken down for this source');
+select is((select title from public.events where id = '00000000-0000-4000-8000-0000002090f3'), 'Test Shared Night',
+  'the event another source lists keeps its text');
+select is((select title from public.discovery_items where id = 'evt_own_t209s'), 'Test Shared Night', 'and its discovery item');
+select is((select count(*)::int from public.discovery_item_sources where item_id = 'evt_own_t209s' and source_id = 'own:own.web.t209'), 0,
+  'but this source''s sighting is gone');
+select is((select payload::text like '%own:own.web.t209%' from public.discovery_items where id = 'evt_own_t209s'), false,
+  'and is out of the merged record');
+select is((select count(*)::int from public.discovery_history where item_id = 'evt_own_t209s'), 1, 'its history stays');
+
+-- D. a place: the delivered record held in candidates and the queue, and the place's old versions
+insert into public.place_external_ids (place_id, system, external_id)
+values ('00000000-0000-4000-8000-0000002090e3', 'own.web.t209', 'plc-t209-3');
+insert into public.candidates (id, kind, fields, source_id, match_id, decision)
+values ('00000000-0000-4000-8000-0000002090c1', 'place',
+        '{"external_id": "plc-t209-3", "name": "Test Own Only Lounge", "address": "1 Test Road"}',
+        pg_temp.src('own.web.t209'), '00000000-0000-4000-8000-0000002090e3', 'queued');
+insert into public.verification_queue (id, candidate_id, reason_codes, due_by)
+values ('00000000-0000-4000-8000-0000002090c2', '00000000-0000-4000-8000-0000002090c1', array['mid_confidence'],
+        now() + interval '1 day');
+select lives_ok(format($$ select private.own_item_takedown(%L, 'place', '00000000-0000-4000-8000-0000002090e3') $$,
+                       pg_temp.src('own.web.t209')), 'an own place with a waiting candidate is taken down');
+select is((select count(*)::int from public.candidates where source_id = pg_temp.src('own.web.t209')
+             and fields ->> 'external_id' = 'plc-t209-3'), 0, 'the delivered record in candidates is gone');
+select is((select state from public.verification_queue where id = '00000000-0000-4000-8000-0000002090c2'), 'decided',
+  'and its queue row is closed');
+select is((select count(*)::int from public.places_history where row_id = '00000000-0000-4000-8000-0000002090e3'), 0,
+  'and the place''s old versions are gone');
+
 -- 38. One trend item taken down; label gone now ------------------------------------------------------
 insert into ranking.buzz (kind, id, city_id, label, mentions, families, by_family, score, week_points, baseline, rising, plansy_people)
 values ('place', pg_temp.id('P2'), (select id from public.cities where slug = 'nairobi'), 'talked_about',

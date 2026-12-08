@@ -14,7 +14,8 @@ import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
-import { answerGuestStillComing, guestStillComing } from "../plans/still-coming";
+import { lockPlanRow } from "../plans/engine";
+import { afterDropOut, answerGuestStillComing, guestStillComing } from "../plans/still-coming";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -344,8 +345,14 @@ export const guestHandlers: Handlers = {
         // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
         await clearSlotAnswers(tx, p.id, { guestId: g.id });
       }
-      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
+      // A "Still coming?" answer is kept only while it still matches (T35), as for members.
+      const keeps = tx`(${body.state} = 'in' and still_coming in ('yes', 'late')) or (${body.state} = 'out' and still_coming = 'no')`;
+      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now(),
+                 still_coming = case when ${keeps} then still_coming end, still_coming_at = case when ${keeps} then still_coming_at end
+                where id = ${g.id}`;
       g.state = body.state;
+      // T35: Can't go on a booked plan may make the booking too big: offer the organiser a resize.
+      if (body.state === "out") await afterDropOut(tx, await lockPlanRow(tx, p.id, false));
       return buildCard(tx, p, g);
     })),
 

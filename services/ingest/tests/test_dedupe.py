@@ -322,6 +322,24 @@ def test_two_sources_120m_apart_still_merge_by_name():
     assert len(plan([a, b]).merges) == 1
 
 
+def test_a_joined_overture_place_and_an_osm_only_branch_120m_apart_is_asked_branded():
+    # The Overture record the OSM loader joined to branch 1 reads as both sources (fix2, finding 1).
+    kw = {"category": "food", "brand": True}
+    a = place("a", "Test Chicken Hut", 0, overture=True, sources={"overture", "osm"}, **kw)
+    b = place("b", "Test Chicken Hut", 120, sources={"osm"}, **kw)
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
+def test_a_joined_overture_place_and_an_osm_only_branch_140m_apart_is_asked_unbranded():
+    a = place("a", "Test Chicken Hut", 0, category="food", overture=True, sources={"overture", "osm"})
+    b = place("b", "Test Chicken Hut", 140, category="food", sources={"osm"})
+    p = plan([a, b])
+    assert p.merges == []
+    assert asked(p) == {pair_key("a", "b"): "same_source_apart"}
+
+
 # The ask row (finding 1) -------------------------------------------------------------------------
 
 def test_an_ask_row_names_both_places_with_links_and_has_a_name():

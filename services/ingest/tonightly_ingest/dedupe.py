@@ -267,7 +267,11 @@ SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        p.created_at, p.source_ids ? 'overture' AS overture, private.place_in_use(p.id) AS used,
        EXISTS (SELECT 1 FROM public.merges m
                 WHERE m.kind = 'place' AND m.kept_id = p.id AND m.undone_at IS NULL) AS holds_merged,
-       ARRAY(SELECT k FROM jsonb_object_keys(p.source_ids) k) AS sources,
+       -- a place the OSM loader joined to Overture keeps only its Overture key in source_ids: its OSM
+       -- link is in place_sources and place_external_ids, so read all three
+       ARRAY(SELECT jsonb_object_keys(p.source_ids)
+             UNION SELECT s.source FROM public.place_sources s WHERE s.place_id = p.id
+             UNION SELECT e.system FROM public.place_external_ids e WHERE e.place_id = p.id) AS sources,
        -- OSM's brand tag, kept in the source's raw facts: the phone and website are the chain's
        EXISTS (SELECT 1 FROM public.place_sources s
                 WHERE s.place_id = p.id AND s.source = 'osm'

@@ -121,6 +121,22 @@ def test_a_split_pair_is_not_merged_again(db_conn):
     assert report.planned.get("left_split_before") == 1
 
 
+def test_a_place_joined_to_osm_reads_as_both_sources(db_conn):
+    # Its source_ids hold only the Overture key; the OSM link is in place_sources and place_external_ids.
+    with db_conn.cursor() as cur:
+        a = add(cur, "Test Joined Hut", 0, {"overture": "ps202-db-join"})
+        add(cur, "Test Joined Hut", 120, {"osm": "node/ps202-db-join2"})
+        cur.execute("INSERT INTO public.place_sources (place_id, source, source_id, licence) "
+                    "VALUES (%s, 'osm', 'node/ps202-db-join1', 'ODbL-1.0')", (a,))
+        cur.execute("INSERT INTO public.place_external_ids (place_id, system, external_id) "
+                    "VALUES (%s, 'osm', 'node/ps202-db-join1')", (a,))
+    places, _, _ = dedupe.load_places(db_conn, BOX)
+    assert {p.venue.key: p.sources for p in places}[a] == {"overture", "osm"}
+    plan = dedupe.plan(places)
+    assert plan.merges == []
+    assert [x.reason for x in plan.asks] == ["same_source_apart"]
+
+
 def _ask_state(cur, pair, *, state, decision=None, cand_decision="queued", decided_days_ago=0):
     cur.execute("SELECT id FROM public.sources WHERE key = 'staff'")
     src = cur.fetchone()[0]

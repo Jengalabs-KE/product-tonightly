@@ -3,11 +3,11 @@
  * guest's pitch with Tilly's picks off (finding 2). Needs the database. Every person and place is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { caller, expectApiError, makeEnv, seedPlaces, signIn, tomorrowEvening, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await makeEnv();
+  env = await testEnv();
 });
 afterAll(async () => env.close());
 

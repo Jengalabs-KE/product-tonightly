@@ -22,7 +22,7 @@ def test_dry_run_all_sources_json(capsys):
     assert data["dry_run"] is True
     assert data["counts"]["publish"] >= 1 and data["counts"]["queue"] >= 1 and data["counts"]["reject"] >= 1
     titles = {i["title"]: i for i in data["items"]}
-    assert titles["Amapiano Rooftop Party"]["decision"] == "publish"
+    assert titles["Amapiano Rooftop Party"]["decision"] == "queue"  # its only ticket page is on Luma, never read: link not checked
     assert len(titles["Amapiano Rooftop Party"]["sources"]) == 3
     # no personal data anywhere in the output
     dump = json.dumps(data)

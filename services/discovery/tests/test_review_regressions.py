@@ -43,9 +43,9 @@ class Pages:
 
 
 def _recheck(store, now, page_text):
-    party_url = "https://luma.com/fx002"
-    t = Pages({"https://luma.com/robots.txt": (200, ""), party_url: (200, page_text)})
-    for it in store.items(["live"]):
+    party_url = "https://tickets.fx.test/fx002"
+    t = Pages({"https://tickets.fx.test/robots.txt": (200, ""), party_url: (200, page_text)})
+    for it in store.items(["live", "pending"]):
         if isinstance(it, Event) and it.title == "Amapiano Rooftop Party":
             store.db.execute("update discovery_items set next_check_at=? where id=?", ("2000-01-01T00:00:00+00:00", it.id))
             if it.ticket_url != party_url:
@@ -59,6 +59,7 @@ def test_recheck_cancellation_survives_the_next_run(make_store, now):
     store = make_store()
     first = full_run(now, store)
     party = _row(first, "Amapiano Rooftop Party")
+    store.resolve(party.id, "approved", "ops-1", now)  # its Luma link is never read, so a person approves it
     res = _recheck(store, now, "<p>This event has been cancelled.</p>")
     assert any(r.item_id == party.id and r.action == "cancelled" for r in res)
     full_run(now + timedelta(hours=1), store)

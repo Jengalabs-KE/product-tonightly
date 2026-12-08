@@ -435,3 +435,85 @@ def test_the_events_coverage_command_counts_the_live_store(tmp_path, capsys):
     assert out["total"] == sum(out["by_area"].values())
     assert NO_AREA in out["by_area"] and "CBD" in out["by_area"]
     assert all(isinstance(v, int) for v in out["by_source"].values())  # counts only, no titles
+
+
+# ------------------------------------------------------------------ 6. Luma: feed only, never pages (D6)
+
+LUMA_URLS = ["https://luma.com/fx002", "https://lu.ma/fx002", "https://api.lu.ma/ics/get?entity=discover&id=x"]
+
+
+def test_luma_hosts_are_held_while_luma_is_off_and_only_its_feed_is_open_with_a_full_permission(tmp_path):
+    off = load_city("nairobi")
+    assert {"lu.ma", "luma.com", "api.lu.ma"} <= off.held_hosts()
+    on = load_city("nairobi", FIXTURES / "config")  # the fixture's luma source has a full permission
+    assert not ({"lu.ma", "luma.com", "api.lu.ma"} & on.held_hosts())
+
+
+@pytest.mark.parametrize("adapter,extra", [
+    ("ical", 'urls = ["https://lu.ma/ics/fx"]'),
+    ("rss", 'urls = ["https://luma.com/fx.rss"]'),
+    ("jsonld", 'seeds = ["https://luma.com/fx002"]'),
+    ("ical", 'urls = ["https://api.lu.ma/ics/get?entity=discover&id=x"]'),
+])
+def test_an_ical_rss_or_jsonld_entry_on_luma_is_refused(adapter, extra):
+    opts = {}
+    key, _, val = extra.partition(" = ")
+    opts[key] = json.loads(val)
+    with pytest.raises(SiteNotAllowed, match="Luma"):
+        check_source(f"{adapter}:x", adapter, opts)
+    check_source("luma:nairobi", "luma", {"url": LUMA_URLS[2]})  # the luma source's own feed is fine
+
+
+def _recording_fetcher(held):
+    log: list[str] = []
+
+    def transport(url, headers, timeout):
+        log.append(url)
+        from discovery.fetch import Response
+
+        return Response(url=url, status=200, text="<p>Fx Show</p>", content_type="text/html", final_url=url)
+
+    f = PoliteFetcher(transport=transport, optout=OptOutList(), min_interval=0, sleep=lambda s: None)
+    f.held_hosts |= held
+    return f, log
+
+
+@pytest.mark.parametrize("luma_off", [True, False])
+def test_the_link_check_never_opens_a_luma_page(luma_off):
+    from discovery.pipeline import PageLinkChecker
+
+    held = load_city("nairobi").held_hosts() if luma_off else set()  # with Luma on, the check itself skips Luma
+    f, log = _recording_fetcher(held)
+    checker = PageLinkChecker(f)
+    for u in LUMA_URLS:
+        assert checker(u, Event(id="e", title="Fx Show", start=datetime(2026, 12, 12, tzinfo=NAIROBI), end=None,
+                                timezone="Africa/Nairobi", category="events", ticket_url=u)) is None
+    assert log == []
+
+
+@pytest.mark.parametrize("luma_off", [True, False])
+def test_the_recheck_never_opens_a_luma_page_and_it_leaves_the_queue_for_a_day(make_store, now, luma_off):
+    from discovery.freshness import run_rechecks
+
+    store = make_store()
+    f, log = _recording_fetcher(load_city("nairobi").held_hosts() if luma_off else set())
+    link = SourceLink("luma:nairobi", SourceType.TICKETING, "https://api.lu.ma/ics/get?x=1", "t", now - timedelta(days=1))
+    store.seed_source_checks({"luma:nairobi": 0}, now)
+    ev = Event(id="evt_l", title="Show L", start=now + timedelta(days=2), end=None, timezone="Africa/Nairobi",
+               category="events", ticket_url="https://luma.com/fx002", sources=[link], first_seen=now,
+               last_checked=now - timedelta(days=1))
+    from discovery.models import Decision
+    from discovery.scoring import Verdict
+
+    store.save(dedupe([ev], now).clusters[0], Verdict(Decision.PUBLISH, 0.95, {}, {}, []), now, now - timedelta(minutes=1))
+    res = run_rechecks(store, f, OptOutList(), now)
+    assert [r.action for r in res] == ["skipped: site switched off"] and log == []
+    assert not [i for i in store.due_for_recheck(now + timedelta(hours=1)) if i.id == "evt_l"]
+
+
+def test_with_a_full_permission_the_luma_feed_is_still_read_and_the_link_stays_a_link(now):
+    ctx = fixture_ctx(now)
+    ctx.fetcher.held_hosts |= ctx.city.held_hosts()
+    res = collect("luma:nairobi", ctx)
+    assert res.items and not res.errors
+    assert any(i.fields.get("ticket_url", "").startswith("https://luma.com/") for i in res.items)

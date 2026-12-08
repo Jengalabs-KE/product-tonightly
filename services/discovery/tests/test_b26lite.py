@@ -514,7 +514,7 @@ def _held_fetcher(rec):
 def test_held_hosts_come_from_every_switched_off_ticket_source():
     real = load_city("nairobi")
     assert {"mookh.com", "ticketsasa.com", "quicket.co.ke"} <= real.held_hosts()
-    assert "luma.com" not in real.held_hosts()
+    assert {"luma.com", "lu.ma", "api.lu.ma"} <= real.held_hosts()  # Luma is off: its hosts are held (ps206 fix1)
 
 
 def test_the_fetcher_never_asks_a_switched_off_ticket_site_for_anything():
@@ -578,7 +578,7 @@ def test_the_nightly_recheck_does_not_fetch_a_held_ticket_link(make_store, now):
     rec = Recording()
     _, f = _held_fetcher(rec)
     n = 0
-    for it in store.items(["live"]):
+    for it in store.items(["live", "pending"]):
         if isinstance(it, Event):
             it.ticket_url = "https://mookh.com/fx-show/"
             store.update_item(it, now)

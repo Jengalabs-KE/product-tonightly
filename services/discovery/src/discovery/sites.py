@@ -98,6 +98,19 @@ SITES: dict[str, Site] = {s.name: s for s in (
 PERMISSION_ADAPTERS = frozenset({"ticketing", "luma"})
 PERMISSION_KEYS = ("by", "date", "kept_at")
 
+# Luma (plan/18 2c, D6): only the `luma` adapter's own iCal feed may ever be read, and only with a full
+# permission. Luma event pages are never read (we link out), and no other source may point at Luma.
+LUMA_HOSTS = ("lu.ma", "luma.com", "api.lu.ma")
+
+
+def is_luma_url(url: str | None) -> bool:
+    """True for a lu.ma or luma.com URL (any subdomain)."""
+    try:
+        h = _host(url or "")
+    except ValueError:
+        return False
+    return bool(h) and any(h == x or h.endswith("." + x) for x in LUMA_HOSTS)
+
 
 def permission_problem(adapter: str, enabled: bool, options: dict) -> str | None:
     """Why an enabled ticket or Luma source may not run, or None.
@@ -201,6 +214,8 @@ def check_source(source_id: str, adapter: str, options: dict) -> None:
             why = known.why_not if known else "no per-site parser exists for it"
             raise SiteNotAllowed(f"{source_id}: site {site or '(none)'!r} has no parser: {why}")
     for url in source_urls(options):
+        if adapter != "luma" and is_luma_url(url):
+            raise SiteNotAllowed(f"{source_id}: {url} is on Luma; only the luma source's own feed may be read (plan/18 2c, D6)")
         s = no_parser_site(url)
         if s is not None:
             raise SiteNotAllowed(f"{source_id}: {url} is on {s.name}, which we never read: {s.why_not}")

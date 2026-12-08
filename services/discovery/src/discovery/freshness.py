@@ -22,6 +22,7 @@ from .fetch import Fetcher, FetchError, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
+from .sites import is_luma_url
 from .store import Store
 from .taxonomy import EVENT_TYPES
 
@@ -153,6 +154,8 @@ def recheck_url(item: Item) -> str | None:
 
 
 def _url_held(fetcher, url: str) -> bool:
+    if is_luma_url(url):
+        return True  # Luma pages are never read, even with the feed on (we link out)
     is_held = getattr(fetcher, "is_held", None)
     return bool(is_held and is_held(urlsplit(url).hostname or ""))
 

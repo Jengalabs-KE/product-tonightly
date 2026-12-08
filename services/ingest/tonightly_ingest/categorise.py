@@ -100,7 +100,7 @@ class Pending:
             area=row.get("area"),
             overture_nodes=[str(n) for n in (row.get("overture_nodes") or []) if n],
             osm_tags={str(k): str(v) for k, v in tags.items() if k in OSM_WORD_KEYS and v},
-            foursquare=[_last_label(x) for x in (row.get("foursquare") or []) if x],
+            foursquare=[_clean(str(x), 200) for x in (row.get("foursquare") or []) if x],
         )
 
     def guess(self) -> KindGuess:
@@ -112,7 +112,7 @@ class Pending:
         out: list[str] = []
         for w in [self.subcategory, *reversed(self.overture_nodes),
                   *(f"{k}={v}" for k, v in sorted(self.osm_tags.items()) if k in OSM_WORD_KEYS),
-                  *self.foursquare]:
+                  *(_last_label(x) for x in self.foursquare)]:
             w = _clean(w or "", 60)
             if w and w not in out:
                 out.append(w)
@@ -120,7 +120,8 @@ class Pending:
 
 
 def _last_label(label: Any) -> str:
-    # Foursquare labels can come as a path: "Dining and Drinking > Bar > Cocktail Bar".
+    # For the words sent to the model only. The mapping gets the whole path, because the top
+    # group ("Dining and Drinking") decides what a "... Shop" label means.
     return str(label).split(">")[-1].strip()
 
 

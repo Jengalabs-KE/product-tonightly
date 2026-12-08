@@ -110,6 +110,29 @@ select private.admin_place_edit(pg_temp.uid('sam'), pg_temp.k('5'), '{"category"
 select is(pg_temp.rec(pg_temp.k('5'), 'everyday'), 'review', 'the job does not override a person''s category edit');
 select is(pg_temp.cat(pg_temp.k('5')), 'food', '...the category stays');
 
+-- 7b. Foursquare labels, as the open places loader (ps201) writes them -----------------------------
+-- The loader's own migration adds the 'fsq' source row; the test adds it so it runs without that file.
+insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule)
+values ('fsq', 'dataset', 'Foursquare Open Source Places', 'https://opensource.foursquare.com/os-places/',
+        'open', 1, 0.75, 'weekly')
+on conflict (key) do nothing;
+insert into public.places (id, name, category, subcategory, location, source_ids, listing_status) values
+  (pg_temp.k('7'), 'Test Donut House', 'other', null, pg_temp.pt(), '{"fsq":"ps203-7"}', 'live'),
+  (pg_temp.k('8'), 'Test Old Key Spot', 'other', null, pg_temp.pt(), '{"fsq":"ps203-8"}', 'live'),
+  (pg_temp.k('9'), 'Test Older Key Spot', 'other', null, pg_temp.pt(), '{"fsq":"ps203-9"}', 'live');
+insert into public.place_sources (place_id, source, source_id, licence, raw_facts) values
+  (pg_temp.k('7'), 'fsq', 'ps203-7', 'Apache-2.0',
+   '{"version":"1","category_ids":["a","b"],"category_labels":["Dining and Drinking > Bakery > Donut Shop","Dining and Drinking > Bar > Cocktail Bar"],"matched_label":null}'),
+  (pg_temp.k('8'), 'fsq', 'ps203-8', 'Apache-2.0', '{"categories":[{"name":"Retail > Clothing Store"}]}'),
+  (pg_temp.k('9'), 'fsq', 'ps203-9', 'Apache-2.0', '{"fsq_category_labels":["Nightlife Spot > Lounge"]}');
+select is((select foursquare from private.place_kind_pending(null, null, null, null, 100000) where place_id = pg_temp.k('7')),
+  array['Dining and Drinking > Bakery > Donut Shop', 'Dining and Drinking > Bar > Cocktail Bar'],
+  'a Foursquare row gives its category_labels, whole paths, to the sorting job');
+select is((select foursquare from private.place_kind_pending(null, null, null, null, 100000) where place_id = pg_temp.k('8')),
+  array['Retail > Clothing Store'], 'the older "categories" key still works');
+select is((select foursquare from private.place_kind_pending(null, null, null, null, 100000) where place_id = pg_temp.k('9')),
+  array['Nightlife Spot > Lounge'], 'the older "fsq_category_labels" key still works');
+
 -- 8. Who reads ------------------------------------------------------------------------------------
 select is(pg_temp.rows('carol', 'select * from public.place_kinds'), 0::bigint, 'a user reads no kinds');
 select is(pg_temp.rows('anon', 'select * from public.place_kinds'), -1::bigint, 'signed-out visitors cannot read kinds');

@@ -1,6 +1,6 @@
 # 17. Review feedback: answers and build plan (8 Dec 2026)
 
-Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 24 points (F1 to F24). We added 21 of our own (T1 to T21) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
+Nilay reviewed Plansy on staging on 8 Dec 2026 and gave 24 points (F1 to F24). We added 21 of our own (T1 to T21), then 31 more from research (T22 to T52) by working back from the sprint goal. Every point is answered below and placed in one of five build phases. Nothing is built until Nilay approves this plan. Readable copy (Claude Doc): https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe. Live status per point: the "Feedback tracker" in the review checklist, https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ.
 
 **Sprint plan:** the full Plansy sprint, every item placed, is `plan/19-sprint-plan-2026-12-08.md`. This list is the Plansy lane (§4, P0 to P5) of the 8–15 Dec sprint plan, `agency-plan/plans/SPRINT-PLAN-2026-12-08.md` (commit ba0447869). Checked 8 Dec: every F1–F24 and T1–T21 is in that lane. Nothing starts until Nilay says when.
 
@@ -189,6 +189,70 @@ Each step: tests on what it touches, Opus review until clean (cap three), screen
 
 Day counts are estimates for planning, not promises.
 
+## Research: our own tasks T22 to T52 (8 Dec)
+
+Five research passes on 8 Dec: going-out discovery apps, group-planning apps, booking platforms and AI booking agents, Nairobi needs, and Respia's 2020 designs. Each gap below is needed for the sprint goal. "Must" marks what the goal cannot pass without; the rest spill to the next sprint first. Sources were opened by the researchers; where only a search snippet backed a claim, it is marked "snippet".
+
+### Discovery and suggestions
+
+| # | Gap | What we will do | Source | Stage | Must |
+| --- | --- | --- | --- | --- | --- |
+| T22 | "Trending" as a raw count always shows the same big venues | Trending = rise in saves, pitches and Takes against the place's own and its category's normal level, with a minimum-activity floor. Three rows: Trending, New and rising, Reliable | [Google Maps lists](https://www.androidauthority.com/google-maps-dining-list-2026-3720627/), [Hoodline method via CBS](https://www.cbsnews.com/newyork/news/new-york-trending-food-scene-october) | P2 2.8, P3 3.9 | Must |
+| T23 | Cards don't say why they are suggested | A match score and a one-line reason on every Today, Explore and swipe card ("4 friends saved it · near you · open now"), from the one engine | [Google Maps "Your match"](https://blog.google/products-and-platforms/products/maps/now-available-new-ways-explore-google-maps/), [Beli](https://apps.apple.com/gb/app/beli/id1478375386) | P3 3.9, P4.3 | Must |
+| T24 | Today looks the same at 11am and 11pm | Row order follows time and day; chips Tonight, Tomorrow, This weekend, Late night; a "Right now" mode for walk-in places open now | [Google Maps Explore](https://support.google.com/maps/answer/10014587); Respia `text/Wireframe_analysis_.note.txt` | P3 3.1, P4.3 | Must |
+| T25 | Stale items make data look wrong | A maximum age per item (events drop at start time; Takes and photos 90 days); an area switcher (Westlands, Kilimani, Karen); "checked <date>" on every place page | [TikTok Nearby](https://newsroom.tiktok.com/tiktok-nearby-discover-whats-happening-around-you?lang=en-GB), [Time Out](https://www.timeout.com/things-to-do/how-we-do-the-do-list) | P2 2.11, P4.3 | Must |
+| T26 | Explore has no quick filters or vibe tags | One-tap chips (open now, distance, price, rating); a short tag list on Takes (date night, chill, with friends, quick bite), shown on the place page and used as filters | Respia `text/RESPIA_ADMIN_Tags_feature.docx.txt`, `D-whiteboards-and-screens.md` §C | P3 3.2, P4.3 | Must |
+| T27 | People find places on TikTok and Instagram, then lose them | A share target and a paste-link box: a shared link becomes a saved place in "Want to go". User-sent links only, no scraping | [Corner](https://apps.apple.com/app/id1668282277) | P3 3.1, P4.3 | Spill |
+| T28 | No reason to come back between plans | Follow venues and organisers; a "new at places you follow" row; "tell me if a table or ticket frees up" | [DICE](https://apps.apple.com/gb/app/dice-live-shows/id898358948), [Resy Notify](https://resy.com/join/resources/how-to-fill-empty-seats-with-resy-notify/) | P3, P4.7 | Spill |
+| T29 | Thin data at launch makes Today feel empty | A small editorial lane: 10 to 20 hand-picked places per area each month, each with a reason | [Time Out DO List](https://www.timeout.com/things-to-do/how-we-do-the-do-list) | P2, P4.3 | Must |
+| T30 | Tilly could send people into the CBD on a protest day | An admin advisory flag per area and date; Today and Tilly warn or hide; one protest-day ask in the 50-ask set | Business Daily and The Star on the June 2025 CBD closures (snippet) | P2, P3 3.10 | Must |
+
+### Takes and reviews
+
+| # | Gap | What we will do | Source | Stage | Must |
+| --- | --- | --- | --- | --- | --- |
+| T31 | Place pages feel thin | A Take can tag a dish; a "Popular here" strip ranked by mentions; quick reactions on Takes | [Yelp Popular Dishes](https://engineeringblog.yelp.com/2019/10/discovering-popular-dishes-with-deep-learning.html); Respia `text/App_Specs_.docx.txt` item 7 | P3 3.8, P4.6 | Spill |
+| T32 | No review-integrity or photo-consent rule | Written rule: paid placement never changes which Takes or reviews show. Photos: venue-owned with credit and takedown, no identifiable people without consent, a consent field on Takes photos | Respia `B-business-record.md` §10–11; [ODPC fine, Feb 2026](https://ppc.land/kenya-fines-a-health-app-kes-50-000-for-using-a-doctors-photo-without-consent/) | P0 0.4, P2 2.4 | Must |
+
+### Group flow
+
+| # | Gap | What we will do | Source | Stage | Must |
+| --- | --- | --- | --- | --- | --- |
+| T33 | Invites arrive in WhatsApp as bare links | A share card for plans, places and events (image, title, "A friend invited you to …", under 100 KB), tested in a real WhatsApp group; invite and vote-reminder messages through a free wa.me share | [Luma](https://help.luma.com/p/update-to-reminders-on-luma), [WhatsApp Events](https://digitaltrends.com/phones/whatsapp-events-adds-guest-invites-and-a-new-events-home) | P1, P4.4 | Must |
+| T34 | No-replies stall plans | "Nudge N people" button; automatic reminders to non-voters at half-time and 1 hour before the vote closes | [Partiful](https://help.partiful.com/hc/en-us/articles/27427497469595-How-do-I-message-guests-who-haven-t-RSVP-d-yet), [Doodle](https://help.doodle.com/en/articles/9457346-how-do-i-set-a-deadline-limit-participants-send-automatic-reminders-or-make-my-group-poll-hidden) | P3 3.3, P4.4 | Must |
+| T35 | Drop-outs on the day break the booking and the split | Going, Maybe, Can't go; a "Still coming? Yes / No / Late" check about 2 to 3 hours before; a "no" updates the headcount and offers the organiser "resize the booking?" | [Partiful reminders](https://help.partiful.com/en-us/articles/15525436-what-event-reminders-do-you-send), [SevenRooms](https://sevenrooms.com/en/platform/acquire/waitlist/) | P3 3.3, P4.4 | Must |
+| T36 | Big tables and ticketed nights have a hard limit | Organiser sets "max people"; extras wait in line; a drop-out offers the seat to the next person | [Luma waitlist](https://help.luma.com/p/waitlist) | P3 3.3, P4.4 | Spill |
+| T37 | Nobody is told when the organiser changes the plan | A pinned "note from the organiser"; Going and Maybe people are told when it is posted or when time, place or booking changes | [Apple Invites](https://techcrunch.com/2025/02/09/how-to-use-apples-new-event-planning-invites-app/) | P3 3.3, P4.4 | Must |
+| T38 | A vegetarian guest can end up at a steakhouse | Three taps at join (food needs and allergies, max spend, can't travel to); the same in the taste pick; used as hard filters in Simply decide, the vote and Tilly | [Partiful](https://help.partiful.com/hc/en-us/articles/26526377667739-Why-use-Partiful); Respia `text/App_specification.docx.txt` §2 | P3 3.3, P4.4 | Must |
+| T39 | The loudest friend sways the vote | Organiser switch: "hide votes until the vote closes" | [Doodle hidden poll](https://help.doodle.com/en/articles/9457346-how-do-i-set-a-deadline-limit-participants-send-automatic-reminders-or-make-my-group-poll-hidden) | P3 3.4, P4.4 | Spill |
+| T40 | Equal splits are unfair, and nobody chases payment | Equal or pick-your-items split from a typed or photographed bill; service charge and VAT shared in proportion; guests join by link; a "who has paid" list with M-Pesa "send to the payer" details and "paid in cash". Plansy never holds money | [Splitwise Itemize](https://thepaypers.com/payments/news/splitwise-launches-itemize-receipt-splitting-feature-in-the-us-and-uk) | P3, P4.4 | Must |
+| T41 | The night ends and the link goes dead | A shared photo album on each finished plan, guests included, and "Plan your own night" on the guest page | [Apple Invites](https://techcrunch.com/2025/02/09/how-to-use-apples-new-event-planning-invites-app/) | P4.6 | Spill |
+| T42 | Getting home safe is only a ride link | Bolt, Uber and Little deep links; "share my trip"; a "home safe?" ping to the group | [Ipsos for Bolt, Kenya](https://www.kenyans.co.ke/news/117854-94-cent-riders-say-hailing-apps-safer-matatus-ipsos-report); `docs/product/03` E5 | P3 3.5, P4.5 | Must |
+
+### Tilly and booking
+
+| # | Gap | What we will do | Source | Stage | Must |
+| --- | --- | --- | --- | --- | --- |
+| T43 | Venues have no simple way to answer | A fixed venue request ("Table for 6, Fri 8pm, name. Reply 1 = yes, 2 = other time, 3 = full"); a "confirmed by venue" state; a time-out ladder (WhatsApp, wait, nudge, call, next best); never "booked" without the venue's reply; a "wrong booking, undo" path | [Dineplan WhatsApp](https://learn.dineplan.com/whatsapp-booking-notification-roll-out), [Gemini calls](https://www.remio.ai/post/gemini-call-for-me-makes-business-calls-but-trust-is-the-real-hold-time) | P3 3.5 (Fable), P4.5 | Must |
+| T44 | Tilly can imply a table exists when nobody knows | Every suggestion carries a status: Live slot, Asked venue, Typical hours only, Unknown; only places that can fit the party; a shared Tilly chat link friends can continue | [Google AI Mode](https://blog.google/products/search/ai-mode-agentic-personalized/?Sid=1) | P3 3.5, P4.5 | Must |
+| T45 | No-shows and dead venues will sink trust | Per-user no-show count and a cap on open bookings; per-venue reply rate and time; only venues above a line are "bookable" | [OpenTable policy](https://www.tastingtable.com/1179757/the-opentable-reservation-penalty-youll-want-to-avoid), [Resy fraud](https://resy.com/join/resources/restaurant-reservation-fraud/) | P3 3.5, P4.5 | Must |
+| T46 | Calls and messages must say they are AI | Disclosure script ("I'm Tilly, an AI assistant booking for [first name]"), a recording line, a per-venue "no AI requests" flag. Kenyan legal advice before any real call (Nilay) | [Google Ask for Me](https://www.macrumors.com/2025/01/30/google-search-ask-for-me/) | P3 3.5, P5 | Must |
+| T47 | Venues that want a deposit have no flow | Design only this sprint: amount, refund rule and who is paid shown; the person approves an M-Pesa prompt. A payment state spec first (pending, paid, failed, unknown, settled by status query; one ID per payment). Build waits for Nilay (payments rule) | [Eat App, Bamba Nairobi](https://eatapp.co/reserve/bamba), [STK Push failures](https://kolonell.com/en/blog/mpesa-stk-push-timeout-retry-handling-kenya-2026) | P3 3.5 (Fable), P5 | Must (design) |
+| T48 | Tilly's Swahili and Sheng are untested | 15 of the 50 asks in Swahili, Sheng or mixed, text first; publish the failure rate | [IEEE Spectrum](https://spectrum.ieee.org/swahili-speech-recognition) | P3 3.10 | Must |
+
+### Platform and Kenya
+
+| # | Gap | What we will do | Source | Stage | Must |
+| --- | --- | --- | --- | --- | --- |
+| T49 | New Safaricom prefixes (0118, 0119, 0140–0143, 0180–0182) break naive checks | One phone normaliser (07, 01, +254, 254 to one form) with a test set, used by sign-in, contact matching and M-Pesa | [Tech-ish, Aug 2026](https://tech-ish.com/2026/08/10/safaricom-new-prefixes-0118-0140-0180/) | P1, P4.2 | Must |
+| T50 | "Fast on mobile data" has no numbers | First screen under 300 KB; photos lazy and under 40 KB; a low-data switch; tested on a cheap Android phone | [Techweez bundle prices](https://techweez.com/2025/11/28/safaricom-data-bundle-cuts/) | P3 (budget), P4.7 | Must |
+| T51 | Event sources are thin and scam links exist | Add Myjiji, Quicket Kenya, Madfun, allevents.in, EatOut and Eat App, Nairobi Restaurant Week to plan/18; a fallback of venue pages and promoter-submitted listings; official ticket links only, never a personal number or till | [Ticket sites compared](https://paybillke.com/guides/ticket-sites-kenya-compared), [EatOut](https://en.wikipedia.org/wiki/EatOut) | P0 0.1, P2 2.6 | Must |
+| T52 | Launch needs ODPC registration | ODPC registration (controller, and processor if needed), a named DPO, an impact assessment for location, contacts and photos. KES 4,000 per registration: Nilay decides; a lawyer confirms the thresholds | [ODPC FAQ](https://www.odpc.go.ke/faqs/); `docs/product/12` | P5, Nilay | Must (before launch) |
+
+### Next sprint, not this one
+
+Progress on collections and shareable lists ([Google Maps](https://blog.google/products-and-platforms/products/maps/now-available-new-ways-explore-google-maps/)); follows and public profiles, a menu tab, a group chat with a "Tonight at …?" prompt, occasion columns (Respia `App_Specs_.docx.txt`, `B-business-record.md` §10). Menus and allergen data need sources we don't have yet.
+
 ## Appendix: not yet in the sprint lane, 8 Dec
 
 Checked against agency-plan `plans/SPRINT-PLAN-2026-12-08.md` §4 "Plansy" at commit 2bbb3a835, and against everything raised in the review-sheet session and the review checklist. Every F1–F24 and T1–T21 is in the lane; these items are not yet named there.
@@ -227,4 +291,4 @@ Checked against agency-plan `plans/SPRINT-PLAN-2026-12-08.md` §4 "Plansy" at co
 
 | # | Item | Where it came from |
 | --- | --- | --- |
-| N16 | Tilly and the T21 category check need a paid AI model key (`AI_MODEL_API_KEY`). Check whether staging has one (a missing key may explain "Tilly is not useful"), and price the model calls in P5 | Nilay F9, F24; services/agents |
+| N16 | Tilly and the T21 category check need an AI model key (`AI_MODEL_API_KEY`). Staging has none (`docs/runbooks/rotate-a-key.md`: "Not on staging yet"), which explains much of "Tilly is not useful". Replaced by FA1 to FA5 (free AI hosts), plan/19 P1 | Nilay F9, F24; services/agents |

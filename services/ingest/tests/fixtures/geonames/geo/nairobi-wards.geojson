@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "source": {"name": "test shapes, not real wards"},
+  "features": [
+    {"type": "Feature", "properties": {"ward": "Ward A"},
+     "geometry": {"type": "Polygon", "coordinates": [[[36.70, -1.30], [36.80, -1.30], [36.80, -1.20], [36.70, -1.20], [36.70, -1.30]]]}},
+    {"type": "Feature", "properties": {"ward": "Ward B"},
+     "geometry": {"type": "MultiPolygon", "coordinates": [[[[36.80, -1.30], [36.90, -1.30], [36.90, -1.20], [36.80, -1.20], [36.80, -1.30]]]]}}
+  ]
+}

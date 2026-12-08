@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "source": {"name": "test shape, not a real boundary"},
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"county": "Test"},
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [[
+          [[36.60, -1.50], [37.10, -1.50], [37.10, -1.10], [36.60, -1.10], [36.60, -1.50]],
+          [[36.95, -1.45], [37.05, -1.45], [37.05, -1.35], [36.95, -1.35], [36.95, -1.45]]
+        ]]
+      }
+    }
+  ]
+}

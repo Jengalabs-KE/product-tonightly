@@ -27,7 +27,7 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture, refresh
+from . import geonames, hours, match, osm, overture, refresh
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -182,6 +182,48 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     return refresh.exit_code(outcomes)
 
 
+def cmd_geonames(args: argparse.Namespace) -> int:
+    """GeoNames area names (weekly). Names of areas only: nothing becomes a place card."""
+    geo = geonames.load_geo(Path(args.geo_dir) if args.geo_dir else None)
+    connect = None
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if db_url:
+        connect = partial(psycopg.connect, db_url)
+    elif not (args.dry_run and args.input):
+        print("DATABASE_URL is not set (only a dry run with --input needs no database).", file=sys.stderr)
+        return 2
+    if args.alternates and not args.input:
+        print("--alternates goes with --input.", file=sys.stderr)
+        return 2
+    inputs = (Path(args.input), Path(args.alternates) if args.alternates else None) if args.input else None
+    min_rows = (args.min_rows, args.min_rows) if args.min_rows is not None else (
+        geonames.MIN_DUMP_ROWS, geonames.MIN_ALTERNATE_ROWS)
+    outcome = geonames.run(
+        data_dir=DATA_DIR, geo=geo, area=args.area, connect=connect, input_paths=inputs, force=args.force,
+        dry_run=args.dry_run, accept_drift=args.accept_drift, min_rows=min_rows,
+    )
+    for line in geonames.describe(outcome, geo):
+        print(line)
+    return geonames.exit_code(outcome)
+
+
+def cmd_geonames_takedown(args: argparse.Namespace) -> int:
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    try:
+        with psycopg.connect(db_url) as conn:
+            takedown_id = geonames.take_down(conn, geonameid=args.geonameid, name=args.name, reason=args.reason,
+                                             by=args.by)
+            conn.commit()
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(f"Taken down ({takedown_id}): hidden from reads now, and the next GeoNames load will not write it again.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -215,6 +257,28 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     r.add_argument("--dry-run", action="store_true", help="Pull and count; write nothing (no database, no run record)")
     r.set_defaults(func=cmd_refresh)
+
+    g = sub.add_parser("geonames", help="Load GeoNames area names for Nairobi (weekly; names only, no place cards)")
+    g.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    g.add_argument("--input", help="Use a saved KE.zip instead of pulling GeoNames")
+    g.add_argument("--alternates", help="With --input: the saved alternate names zip (alternatenames/KE.zip)")
+    g.add_argument("--min-rows", type=int, help="Fewest rows a file may have before it counts as cut short")
+    g.add_argument("--geo-dir", help="Folder with the Nairobi county, ward and launch-area files "
+                                     "(default: packages/geo/data/source, or $INGEST_GEO_DIR)")
+    g.add_argument("--force", action="store_true", help="Pull even if the weekly run is not due")
+    g.add_argument("--accept-drift", action="store_true",
+                   help="Load a run whose name count is more than 5%% off the last run, after a person has checked it")
+    g.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    g.add_argument("--dry-run", action="store_true", help="Count per launch area; write nothing")
+    g.set_defaults(func=cmd_geonames)
+
+    t = sub.add_parser("geonames-takedown", help="Take down one GeoNames ID, one name, or one name on one ID")
+    t.add_argument("--geonameid", help="The GeoNames ID to hide")
+    t.add_argument("--name", help="The name to hide (case and spacing do not count)")
+    t.add_argument("--reason", required=True, help="Why, e.g. the takedown request reference")
+    t.add_argument("--by", default="operator", help="Who asked (a role or request reference, not a person's name)")
+    t.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    t.set_defaults(func=cmd_geonames_takedown)
 
     args = parser.parse_args(argv)
     return args.func(args)

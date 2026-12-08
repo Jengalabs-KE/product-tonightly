@@ -6,6 +6,8 @@ The timetable (plan row pbp23, freshness table in the build plan):
 
     OpenStreetMap   run weekly (7 days),   late after 8 days
     Overture Maps   run monthly (30 days), late after 35 days
+    Foursquare      run weekly (7 days),   late after 8 days; loads only when the file has changed,
+                    and says it is waiting (without failing) while there is no file
     Wikidata        run monthly (30 days), late after 35 days; there is no Wikidata importer yet
 
 A run pulls the source, compares it with the last accepted run (added, changed, vanished), loads it
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
@@ -35,15 +38,16 @@ from typing import Any, Literal
 
 import duckdb
 
-from . import osm, overture
+from . import fsq, osm, overture
 from .areas import BBox
 from .load import load_places
 
 DRIFT_LIMIT_PERCENT = 5  # a count more than this far from the last accepted run stops the run
 REVIEW_DAYS = 7  # a "may have closed" item is due for a person within this many days
 
-# Order matters: Overture first, so the OpenStreetMap step can join places to it.
-ORDER = ("overture", "osm", "wikidata")
+# Order matters: Overture first, so the OpenStreetMap step can join places to it, then Foursquare,
+# which joins places from either.
+ORDER = ("overture", "osm", "fsq", "wikidata")
 
 
 @dataclass(frozen=True)
@@ -51,11 +55,13 @@ class Schedule:
     interval: timedelta  # run again once this much time has passed
     late_after: timedelta  # the freshness limit: older than this and the data is late
     has_importer: bool = True
+    only_when_changed: bool = False  # a file a person puts in place: load it only when it has changed
 
 
 SCHEDULE: dict[str, Schedule] = {
     "osm": Schedule(timedelta(days=7), timedelta(days=8)),
     "overture": Schedule(timedelta(days=30), timedelta(days=35)),
+    "fsq": Schedule(timedelta(days=7), timedelta(days=8), only_when_changed=True),
     "wikidata": Schedule(timedelta(days=30), timedelta(days=35), has_importer=False),
 }
 
@@ -95,6 +101,12 @@ def is_due(source: str, last_run_at: datetime | None, now: datetime) -> bool:
 
 def fingerprint(values: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def snapshot_fsq(places: Iterable[fsq.FsqPlace]) -> dict[str, str]:
+    """Closed rows count too: a closed date on a place is a change, not a vanishing."""
+    return {p.fsq_id: fingerprint({**p.fields(), "lng": p.lng, "lat": p.lat, "closed_on": p.closed_on})
+            for p in places}
 
 
 def snapshot_osm(places: Iterable[osm.OsmPlace]) -> dict[str, str]:
@@ -176,7 +188,9 @@ class RunRecord:
     note: str = ""
 
 
-GOOD = ("ok", "accepted")  # a run counts for the timetable and as the next baseline only if it was one of these
+# A run counts for the timetable and as the next baseline only if it was one of these. `unchanged`: the
+# file was the one already loaded, so nothing was loaded and the last count still holds.
+GOOD = ("ok", "accepted", "unchanged")
 
 
 class RunLog:
@@ -239,6 +253,18 @@ class Pulled:
 Puller = Callable[[str], Pulled]  # area name -> what was pulled
 
 
+class SourceWaiting(Exception):
+    """There is nothing to pull yet (a file waits on a person). Not a failure, and no run record."""
+
+
+class Unchanged(Exception):
+    """The file is the one the last good run loaded. Nothing to load."""
+
+    def __init__(self, version: str):
+        super().__init__(version)
+        self.version = version
+
+
 def pull_osm(area: str, bbox: BBox, data_dir: Path, input_path: str | None = None) -> Pulled:
     if input_path:
         path = Path(input_path)
@@ -277,12 +303,42 @@ def pull_overture(area: str, bbox: BBox, data_dir: Path, input_path: str | None 
     return Pulled(release, snapshot_overture(rows), apply)
 
 
+FSQ_WAITING = ("waiting: no Foursquare open places file (set INGEST_FSQ_PATH or pass --fsq-input). The download "
+               "needs a Foursquare or Hugging Face account and token, which is Nilay's to make. Nothing was loaded.")
+
+
+def fsq_input_path(input_path: str | None) -> Path | None:
+    value = input_path or os.environ.get("INGEST_FSQ_PATH")
+    return Path(value) if value else None
+
+
+def pull_fsq(area: str, bbox: BBox, data_dir: Path, input_path: str | None = None) -> Pulled:
+    """Read the Foursquare file a person put in place. No file: waiting. The same file as the last good
+    run: unchanged, and it is not read again."""
+    path = fsq_input_path(input_path)
+    if path is None or not path.exists():
+        raise SourceWaiting(FSQ_WAITING)
+    version = fsq.file_version(path)
+    last = RunLog(Path(data_dir) / "refresh").last_good("fsq", area)
+    if last is not None and last.version == version:
+        raise Unchanged(version)
+    places, _ = fsq.read_file(path, bbox)
+
+    def apply(conn: Any) -> str:
+        report, _ = fsq.load_fsq(conn, places, bbox, version)
+        return ", ".join(f"{k} {v}" for k, v in report.__dict__.items() if v)
+
+    return Pulled(version, snapshot_fsq(places), apply)
+
+
 def make_pullers(
-    bbox: BBox, data_dir: Path, osm_input: str | None = None, overture_input: str | None = None
+    bbox: BBox, data_dir: Path, osm_input: str | None = None, overture_input: str | None = None,
+    fsq_input: str | None = None,
 ) -> dict[str, Puller]:
     return {
         "osm": lambda area: pull_osm(area, bbox, data_dir, osm_input),
         "overture": lambda area: pull_overture(area, bbox, data_dir, overture_input),
+        "fsq": lambda area: pull_fsq(area, bbox, data_dir, fsq_input),
     }
 
 
@@ -373,7 +429,7 @@ Connect = Callable[[], AbstractContextManager[Any]]
 @dataclass
 class Outcome:
     source: str
-    state: str  # not_due | no_importer | ok | accepted | drift | error | dry_run
+    state: str  # not_due | no_importer | waiting | unchanged | ok | accepted | drift | error | dry_run
     freshness: Freshness = "never"
     record: RunRecord | None = None
     diff: Diff = field(default_factory=Diff)
@@ -418,6 +474,8 @@ def run_due(
         if not SCHEDULE[source].has_importer:
             outcomes.append(Outcome(source, "no_importer", state, message="due, but there is no importer yet; not run"))
             continue
+        if source not in pullers:  # the caller runs only the sources it gave a puller for
+            continue
         outcomes.append(_run_one(
             source, area, state, last, log, pullers[source], clock, now,
             dry_run=dry_run, accept_drift=accept_drift, connect=connect, marker=marker,
@@ -448,7 +506,16 @@ def _run_one(
         return record
 
     try:
-        pulled = pull(area)
+        try:
+            pulled = pull(area)
+        except SourceWaiting as waiting:  # no record: it stays due, and the run does not fail
+            return Outcome(source, "waiting", state, message=str(waiting))
+        except Unchanged as same:
+            note = f"the file has not changed since the last run ({same.version}); nothing loaded"
+            facts = {"version": same.version, "total": last.total if last else 0,
+                     "last_total": last.total if last else None}
+            rec = finish("unchanged", note=note, **facts)
+            return Outcome(source, "unchanged", state, None if dry_run else rec, message=note)
         diff = diff_snapshots(log.load_snapshot(source, area), pulled.snapshot)
         drift = check_drift(last.total if last else None, len(pulled.snapshot))
         facts = {
@@ -499,7 +566,7 @@ def exit_code(outcomes: Iterable[Outcome]) -> int:
 
 
 def describe(o: Outcome) -> str:
-    if o.state in ("not_due", "no_importer"):
+    if o.state in ("not_due", "no_importer", "waiting", "unchanged"):
         return f"{o.source:<9} {o.message}"
     if o.state == "error":
         return f"{o.source:<9} FAILED: {o.message}"

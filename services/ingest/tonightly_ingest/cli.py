@@ -218,7 +218,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     outcomes = refresh.run_due(
         area=args.area,
         data_dir=DATA_DIR,
-        pullers=refresh.make_pullers(bbox, DATA_DIR, args.osm_input, args.overture_input),
+        pullers=refresh.make_pullers(bbox, DATA_DIR, args.osm_input, args.overture_input, args.fsq_input),
         sources=args.source,
         force=args.force,
         dry_run=args.dry_run,
@@ -228,7 +228,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     print(f"Open data refresh ({args.area})" + (" (dry run)" if args.dry_run else ""))
     for outcome in outcomes:
         print(refresh.describe(outcome))
-    print(f"\nCredit: {osm.ATTRIBUTION}; Overture Maps Foundation")
+    print(f"\nCredit: {osm.ATTRIBUTION}; Overture Maps Foundation; {fsq.ATTRIBUTION}")
     return refresh.exit_code(outcomes)
 
 
@@ -264,7 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
     h.set_defaults(func=cmd_hours)
 
-    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM weekly, Overture monthly)")
+    r = sub.add_parser("refresh",
+                       help="Run the open data imports that are due (OSM and Foursquare weekly, Overture monthly)")
     r.add_argument("--area", choices=sorted(AREAS), default="nairobi")
     r.add_argument("--source", action="append", choices=sorted(refresh.SCHEDULE),
                    help="Only this source (repeat for more). Default: every source that is due")
@@ -273,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
     r.add_argument("--osm-input", help="Use a saved Overpass JSON file instead of pulling OpenStreetMap")
     r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
+    r.add_argument("--fsq-input", help="Foursquare open places file or folder (default: $INGEST_FSQ_PATH)")
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     r.add_argument("--dry-run", action="store_true", help="Pull and count; write nothing (no database, no run record)")
     r.set_defaults(func=cmd_refresh)

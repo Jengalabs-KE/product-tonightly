@@ -602,3 +602,87 @@ def test_command_without_a_database_url_stops_on_a_live_run(capsys, tmp_path, mo
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert cli.main(["refresh", "--osm-input", str(OSM_OLD)]) == 2
     assert "DATABASE_URL is not set" in capsys.readouterr().err
+
+
+# Foursquare open places (ps201) --------------------------------------------------------------------
+
+FSQ_SAMPLE = FIXTURES / "fsq_places_sample.ndjson"
+
+
+def test_fsq_is_weekly_and_runs_after_osm():
+    assert refresh.SCHEDULE["fsq"].interval == timedelta(days=7)
+    assert refresh.SCHEDULE["fsq"].only_when_changed
+    assert refresh.ORDER.index("osm") < refresh.ORDER.index("fsq")
+
+
+def run_fsq(tmp_path: Path, rec: Recorder, fsq_input, clock=None, **kwargs):
+    return by_source(refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["fsq"], marker=rec.marker,
+        pullers=refresh.make_pullers(NAIROBI, tmp_path, fsq_input=fsq_input),
+        connect=lambda: nullcontext(rec.conn), clock=clock or Clock(T0), **kwargs,
+    ))["fsq"]
+
+
+def test_no_fsq_file_says_waiting_and_does_not_fail(tmp_path, monkeypatch):
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    rec = Recorder()
+    out = run_fsq(tmp_path, rec, None)
+    assert out.state == "waiting"
+    assert "Nilay" in refresh.describe(out)
+    assert refresh.exit_code([out]) == 0
+    assert RunLog(tmp_path / "refresh").records() == []  # no record: it stays due
+    assert rec.conn.commits == 0
+    missing = run_fsq(tmp_path, rec, str(tmp_path / "not-there.parquet"))
+    assert missing.state == "waiting"
+
+
+def test_the_whole_scheduled_run_passes_without_a_fsq_file(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    code = cli.main(["refresh", "--dry-run", "--source", "osm", "--source", "fsq", "--osm-input", str(OSM_OLD)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "fsq" in out and "waiting" in out
+
+
+def test_fsq_loads_only_when_the_file_changed(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh.fsq, "load_fsq", lambda conn, places, bbox, version: (refresh.fsq.LoadReport(
+        loaded=len(places)), None))
+    file = tmp_path / "fsq.ndjson"
+    file.write_text(FSQ_SAMPLE.read_text())
+    rec = Recorder()
+    first = run_fsq(tmp_path, rec, str(file))
+    assert first.state == "ok" and first.total == 6
+    assert rec.conn.commits == 1
+
+    week = Clock(T0 + timedelta(days=7, hours=1))
+    same = run_fsq(tmp_path, rec, str(file), clock=week)
+    assert same.state == "unchanged"
+    assert rec.conn.commits == 1  # nothing loaded
+    assert refresh.exit_code([same]) == 0
+    last = RunLog(tmp_path / "refresh").last_good("fsq", "nairobi")
+    assert (last.status, last.total) == ("unchanged", 6)
+
+    lines = FSQ_SAMPLE.read_text().splitlines()
+    file.write_text("\n".join(lines[1:]) + "\n")  # the rooftop bar dropped out of the new file
+    later = Clock(T0 + timedelta(days=14, hours=2))
+    changed = run_fsq(tmp_path, rec, str(file), clock=later, force=True, accept_drift=False)
+    # 5 places is 16.7% off 6: the same 5% stop as every other source.
+    assert changed.state == "drift"
+    assert rec.marked == [("fsq", ())]  # only the first run's (empty) mark: the drift run marked nothing
+    assert rec.conn.commits == 1
+
+
+def test_fsq_vanished_rows_go_to_a_person_as_may_have_closed(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh.fsq, "load_fsq", lambda conn, places, bbox, version: (refresh.fsq.LoadReport(
+        loaded=len(places)), None))
+    big = tmp_path / "big.ndjson"
+    row = json.loads(FSQ_SAMPLE.read_text().splitlines()[0])
+    rows = [{**row, "fsq_place_id": f"fx-{i}", "latitude": -1.30 + i / 10000} for i in range(40)]
+    big.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    rec = Recorder()
+    assert run_fsq(tmp_path, rec, str(big)).state == "ok"
+    big.write_text("\n".join(json.dumps(r) for r in rows[1:]) + "\n")  # 39 of 40: 2.5% off
+    out = run_fsq(tmp_path, rec, str(big), clock=Clock(T0 + timedelta(days=8)))
+    assert out.state == "ok"
+    assert rec.marked[-1] == ("fsq", ("fx-0",))

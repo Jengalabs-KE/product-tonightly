@@ -284,6 +284,24 @@ cadence = "weekly"
 # to the model reader (once there is a key) if it passes the keyword filter.
 seeds_file = "config/seeds/nairobi-jsonld.txt"
 
+# --- pdvev: venues' own event pages (plan/19 P2 2.5, 2.6; DECISIONS 46) ---
+[[sources]]
+id = "venue_events:nairobi"
+adapter = "venue_events"
+source_type = "venue_website"
+licence = "venue-own-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay switches it on. Only seed lines whose robots.txt and terms verdict is "allowed" are read.
+# Crawlee runs the queue; every request goes through our polite fetcher. Rules only (JSON-LD, iCal, RSS).
+enabled = false
+seeds_file = "config/seeds/nairobi-venue-events.txt"
+max_pages = 60                  # pages in one run, all venues together
+max_pages_per_venue = 10        # the seed page plus same-host event links
+verdict_max_age_days = 365      # a clearance older than this is not used
+# --- end pdvev ---
+
 [[sources]]
 id = "vendor:apify"
 adapter = "vendor"

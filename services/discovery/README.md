@@ -131,6 +131,29 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
 
+<!-- pdvev: venues' own event pages -->
+## Venues' own event pages (`venue_events:nairobi`)
+
+Reads events from a venue's own public event page and the event pages it links to on the same site. **Off** (`enabled = false`). Plan/19 P2 items 2.5 and 2.6; DECISIONS 46.
+
+- **Seed list:** `config/seeds/nairobi-venue-events.txt`, one venue per line: `page URL | venue name | checked YYYY-MM-DD | verdict`. Only the verdict `allowed` is ever fetched. `refused`, `ask-founder`, a missing date, a future date or a check older than `verdict_max_age_days` (365) means the line is skipped.
+- **How it reads:** Crawlee for Python (Apache-2.0, no extras) runs the queue, one page at a time, no retries, no sessions, no proxy, in memory. Crawlee fetches nothing itself: every request goes through our polite fetcher (robots.txt by RFC 9309, at least 5 s per host, Crawl-delay, opt-outs, held and private hosts, stop on 401, 403, 429, a bot check or a login page). Crawlee's own robots.txt reader is off; its HTTP client is replaced by one that refuses every call.
+- **What it keeps:** rules only (schema.org JSON-LD, iCal, RSS); no model. Title, start, end, venue, address, price, the event page and the organiser's ticket page. Never a person organiser, performers, phone numbers, emails or images. A ticket link that is a phone number, M-Pesa or chat link is dropped (the event page is kept instead) and flagged.
+- **Limits:** `max_pages` (60 a run) and `max_pages_per_venue` (10, seed page included). Only same-host links that look like event pages or calendar feeds are followed; a seed line may add `| links=<regex>` to say which.
+
+**Clear a venue.** Read its `robots.txt` and its terms with our user agent. Add the line with today's date. Write `allowed` only when both clearly allow an honest, logged-out reader; write `refused` when either forbids it; otherwise `ask-founder`. Never guess.
+
+**Switch on.** Nilay's word first. Set `enabled = true` for `venue_events:nairobi` in `config/cities/nairobi.toml`, then try it: `uv run discovery run --source venue_events:nairobi --dry-run -v`. The nightly schedule picks it up from the next night. Set `onboarded = true` only after a person has checked its first 20 items.
+
+**Switch off.** Set `enabled = false` (or pause the source in the database: `sources.paused`). Nothing is fetched from the next tick.
+
+**Purge (kill switch).** `uv run discovery purge-source --source venue_events:nairobi --reason "..."` hides everything that came only from this source and stops it being read again. The source must be known to the store (it has run once); before that, switch it off instead.
+
+**Take down.** One event: `discovery takedown --url <event page> --reason "..."`. A whole venue: `discovery takedown --domain <venue site> --reason "..."` or `--venue "<name>"`. Then set that venue's seed line to `refused`. The page or site goes on the opt-out list and is never fetched again. The promise is 24 hours; the command takes seconds.
+
+Tests: `uv run pytest tests/test_venue_events.py`.
+<!-- end pdvev -->
+
 ## Social sources (Instagram, Facebook Pages, TikTok)
 
 Instagram, Facebook and TikTok are discovery sources through the platforms' official APIs only. No Instagram, Facebook or TikTok page is ever fetched. All four sources are **off** (`enabled = false` in `config/cities/nairobi.toml`), there is no key in git, and no real Meta call is made anywhere in the tests (they use made-up, recorded answers in `tests/fixtures/social/`).

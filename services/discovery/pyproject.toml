@@ -9,6 +9,7 @@ dependencies = [
     "tzdata>=2024.1",
     "psycopg[binary]==3.3.9",
     "trafilatura==2.4.0",
+    "crawlee==1.11.5",
 ]
 
 [project.scripts]

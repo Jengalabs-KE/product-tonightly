@@ -128,7 +128,7 @@ def run_job(
         extra["sleep"] = sleep
     if clock is not None:
         extra["clock"] = clock
-    fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=cfg.gap_seconds,
+    fetcher = PoliteFetcher(transport=transport, optout=optout, job=cfg.source_id, min_interval=cfg.gap_seconds,
                             cooldowns=store.host_blocks(now), on_block=store.block_host, **extra)
     robots_gate(cfg, fetcher, gate)
     if not gate.open:

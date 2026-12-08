@@ -18,11 +18,11 @@ Overall: **not checked**. The job is built in full but stays off. The record is 
 
 A live request happens only when all five hold (`src/scrape_meetup/gate.py`):
 
-1. discovery's site list does not mark Meetup "never read" (`sites.no_parser_site` is None). **Today it does.**
+1. discovery's site list opens Meetup for this job alone (the Meetup entry names `job = "scrape:meetup"`; `sites.no_parser_site(url, job)` is None only for that job). **Today the entry names no job.**
 2. `enabled = true` in `config/meetup.toml`. **Today it is false.**
 3. Terms verdict `allowed`, or `not checked` with a filled `[permission]` record (who, date, where). **Today it is empty.**
    A `forbidden` verdict is never opened, whatever `enabled` or the permission record say.
-4. The source is not purged, paused or opted out, meetup.com is not on the opt-out list, and the host is not resting after a pushback.
+4. The source is not purged (a `purge-source` takedown record counts even before the first stored run), paused or opted out, meetup.com is not on the opt-out list, and the host is not resting after a pushback.
 5. robots.txt, read through discovery's `PoliteFetcher`, allows every listed page.
 
 Conditions 1 to 4 need no network. Any failure stops the run with every reason printed and no event-page request.
@@ -56,20 +56,20 @@ The job is not on any schedule yet.
 
 All three, in this order:
 
-1. **discovery's site list** (`services/discovery/src/discovery/sites.py`, owned by another part). The exact change:
+1. **discovery's site list** (`services/discovery/src/discovery/sites.py`, owned by another part). Add `job="scrape:meetup"` to the Meetup entry, with new robots and terms notes. `parser` stays `False`:
 
    ```diff
-   -    Site("meetup", ("meetup.com",), False,
+        Site("meetup", ("meetup.com",), False,
    -         robots="allows most pages; disallows its feeds",
    -         terms="not readable logged out on 2 Dec 2026 (terms page gave 403)",
-   -         why_not="terms could not be read logged out; the API needs a paid plan: organisers' own feeds instead"),
-   +    Site("meetup", ("meetup.com",), True,
    +         robots="allows event pages; disallows feeds, APIs and search filters (read 8 Dec 2026)",
    +         terms="not readable logged out on 8 Dec 2026 (bot check, 403); reading public event pages agreed by "
-   +               "Nilay on <date>, kept in <where>; job: services/scrapers/meetup"),
+   +               "Nilay on <date>, kept in <where>",
+            why_not="terms could not be read logged out; the API needs a paid plan: organisers' own feeds instead",
+   +         job="scrape:meetup"),
    ```
 
-   Side effects to know: `PARSER_SITES` then includes `meetup`, so a `ticketing` source naming it would pass the config check (adapters/ticketing.py has no Meetup rules, so it would read nothing), and every discovery source's fetcher may then open meetup.com links (the link check, for example).
+   Side effects: none for other sources. Meetup stays on the "never read" list for every discovery source (link check, seed lists, JSON-LD sources, a `ticketing` source naming `meetup`). Only a fetcher built with `job="scrape:meetup"` (this job's) and `check_source(..., job="scrape:meetup")` (this job's gate) pass. A discovery source whose id is `scrape:meetup` opens nothing. `purge-source` and `enabled = false` still stop the job.
 2. **`config/meetup.toml`**: fill `[permission]` (who agreed, the date, where the record is kept), or set `verdict = "allowed"` if the terms are later read and allow it; list the pages under `[crawl] pages`; set `enabled = true`.
 3. Run `uv run python -m scrape_meetup run --dry-run` and read the report before the first stored run.
 
@@ -78,13 +78,25 @@ All three, in this order:
 Both use discovery's own commands on the same store (`--db` or `DISCOVERY_DATABASE_URL`):
 
 ```sh
-# Kill switch: hide everything from this source; the job's gate then refuses to run
+# Kill switch: hide everything from this source; the job's gate then refuses to run (also before the first run)
 discovery purge-source --source scrape:meetup --reason "why"
 # One event, within 24 hours of the request; it is not read or shown again
 discovery takedown --url https://www.meetup.com/<group>/events/<number>/ --reason "why" --requested-by organiser
+# A whole group: hides its stored events at once, and the job never reads the group again
+discovery takedown --url https://www.meetup.com/<group>/ --reason "why" --requested-by organiser
+# An organiser (a company or club named on the page): stops new events from it
+discovery takedown --organiser "<name>" --reason "why" --requested-by organiser
 # All of Meetup; the gate then refuses to run
 discovery takedown --domain meetup.com --reason "why" --requested-by legal
 ```
 
-Quicker still: set `enabled = false`. On the real database, pausing the `scrape:meetup` row in `public.sources` also stops it.
-Note: `purge-source` marks the source row; the row exists once the job has stored a run. Before that, `enabled = false` is the switch.
+- `--url` matches a link equal to the target or under it, on a path-segment boundary: `/group-a` hides `/group-a/events/1` but not `/group-ab/events/1`.
+- `--organiser` stops new events of that organiser at once. The job stores no organiser name, so it cannot find a stored event by it: the stored event is hidden when the job next reads that page (not on a dry run). To hide it sooner, take down the group URL or the event URL.
+- The job never stores, logs or prints an organiser's name. Only the opt-out list and the takedown record hold the target, by design.
+- A takedown that covers a page listed in `[crawl] pages` stops the whole run (the gate refuses) until the page is removed from the config.
+- Quicker still: set `enabled = false`. On the real database, pausing the `scrape:meetup` row in `public.sources` also stops it.
+- `purge-source` writes a takedown record even when the job has stored nothing yet, and the gate reads that record, so it works before the first run too.
+
+## Known limits
+
+- Takedown URLs are case-sensitive in the path (review finding 8): give the URL exactly as Meetup writes it.

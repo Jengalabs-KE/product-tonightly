@@ -1,7 +1,8 @@
 """The gate: a live request to Meetup is made only when every condition holds.
 
-1. discovery's site list has no "never read" entry for Meetup (`sites.no_parser_site` is None, and the config
-   check `sites.check_source` accepts the pages). Today it has one, so the committed job reads nothing.
+1. discovery's site list opens Meetup for this job alone (`sites.no_parser_site(url, job)` is None for this job's
+   source id, and the config check `sites.check_source(..., job=...)` accepts the pages). Today the Meetup entry
+   names no job, so the committed job reads nothing.
 2. The job's own `enabled = true`.
 3. Terms verdict "allowed", or "not checked" with a filled permission record. "forbidden" is never opened,
    whatever `enabled` or the permission record say.
@@ -41,13 +42,13 @@ def site_reasons(cfg: JobConfig) -> list[str]:
     """Condition 1: discovery's own guard. Checked for Meetup itself and for every listed page."""
     out: list[str] = []
     for url in (BASE_URL, *cfg.pages):
-        s = sites.no_parser_site(url)
+        s = sites.no_parser_site(url, cfg.source_id)
         if s is not None:
             out.append(f"{url}: discovery's site list says {s.name} is never read ({s.why_not})")
             break
     if not out:
         try:
-            sites.check_source(cfg.source_id, "meetup", {"urls": [BASE_URL, *cfg.pages]})
+            sites.check_source(cfg.source_id, "meetup", {"urls": [BASE_URL, *cfg.pages]}, job=cfg.source_id)
         except sites.SiteNotAllowed as e:
             out.append(f"discovery's config check refuses the source: {e}")
     return out

@@ -168,3 +168,43 @@ def test_purge_source_before_the_first_run_stops_it(said_yes, open_cfg, tmp_path
         assert store.db.execute("select count(*) from discovery_item_sources").fetchone()[0] == 0
     finally:
         store.close()
+
+
+# ------------------------------------------------------------------ Meetup is opened for this job alone (major 1)
+
+
+def test_opened_for_the_job_only(said_yes, open_cfg, store, optout, web):
+    from discovery.fetch import Blocked, PoliteFetcher
+
+    # The job's own fetcher may read meetup.com ...
+    assert sites.no_parser_site(E1, "scrape:meetup") is None
+    assert go(open_cfg, store, optout, web).ran
+    # ... and nothing else may, with the entry opened for the job:
+    assert sites.no_parser_site(E1) is not None                      # no job name
+    assert sites.no_parser_site(E1, "") is not None
+    assert sites.no_parser_site(E1, "scrape:other") is not None      # another job name
+    for fetcher in (PoliteFetcher(transport=web.transport, optout=optout, sleep=web.sleep, clock=web.clock),
+                    PoliteFetcher(transport=web.transport, optout=optout, sleep=web.sleep, clock=web.clock,
+                                  job="scrape:other")):
+        web.calls.clear()
+        with pytest.raises(Blocked):
+            fetcher.get(E1)
+        assert web.calls == []
+
+
+def test_a_discovery_source_cannot_use_the_job_opening(said_yes):
+    # check_source for any discovery source, whatever its id (even the job's own id, when passed as the source id)
+    for sid in ("feed:example", "scrape:other", "scrape:meetup"):
+        with pytest.raises(sites.SiteNotAllowed):
+            sites.check_source(sid, "jsonld", {"urls": [E1]})
+        with pytest.raises(sites.SiteNotAllowed):
+            sites.check_source(sid, "html_list", {"listing_urls": [GROUP_LIST]})
+    # a ticketing source naming meetup stays refused
+    with pytest.raises(sites.SiteNotAllowed):
+        sites.check_source("ticketing:meetup", "ticketing", {"site": "meetup", "urls": [E1]})
+    assert "meetup" not in sites.PARSER_SITES
+    # only the job's own call, naming the job, passes
+    sites.check_source("scrape:meetup", "meetup", {"urls": [E1]}, job="scrape:meetup")
+
+
+GROUP_LIST = "https://www.meetup.com/nairobi-example-makers/events/"

@@ -139,3 +139,4 @@ export {
   type TrendingSignal,
 } from "./trending.js";
 export { hourOf, readTrendingFeed, runTrendingHourly, type TrendingFeedRow, type TrendingRunResult } from "./trendingJob.js";
+export * from "./engine/index.js";

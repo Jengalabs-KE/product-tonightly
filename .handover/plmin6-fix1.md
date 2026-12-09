@@ -37,7 +37,26 @@ Tests run and result:
 - `npx vitest run --config src/buzz/vitest.config.ts` (packages/ui-web): pass, "Tests 11 passed (11)".
 - `npx vitest run test/goodFor.test.tsx -u` (packages/ui-native): pass, "Tests 40 passed (40)", "Snapshots 6 updated".
 - `pnpm --filter @tonightly/ui-native typecheck` and `... ui-web typecheck`: pass.
-- `pnpm --filter @tonightly/mobile typecheck`: fails on other files only (the `@tonightly/analytics` package is not built here); no error in store-shots files.
+- `pnpm --filter @tonightly/mobile typecheck`: pass (see the lint and typecheck runs below; the earlier "fails on other files only" was because `@tonightly/analytics` was not built yet).
+- Lint and typecheck were run in part fix1a, after `pnpm --filter "@tonightly/mobile^..." build`:
+  - `pnpm --filter @tonightly/ui-web --filter @tonightly/ui-native --filter @tonightly/mobile lint`: pass, no errors or warnings.
+    ```
+    packages/ui-web lint$ eslint .
+    packages/ui-native lint$ eslint .
+    packages/ui-web lint: Done
+    packages/ui-native lint: Done
+    apps/mobile lint$ eslint .
+    apps/mobile lint: Done
+    ```
+  - `pnpm --filter @tonightly/ui-web --filter @tonightly/ui-native --filter @tonightly/mobile typecheck`: pass for all three.
+    ```
+    packages/ui-web typecheck$ tsc --noEmit
+    packages/ui-native typecheck$ tsc --noEmit
+    packages/ui-native typecheck: Done
+    apps/mobile typecheck$ tsc --noEmit && tsc -p tsconfig.node.json
+    packages/ui-web typecheck: Done
+    apps/mobile typecheck: Done
+    ```
 
 Self-check against the brief:
 - Every finding has a line above.

@@ -65,7 +65,9 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps19 | f66e1e16 (moved) | test-db.sh (fresh database) | pass | - |
 | oracle/ps19 | f66e1e16 | turbo lint (ingest; it has no typecheck) | pass | ruff: all checks passed |
 | oracle/ps19 | f66e1e16 | turbo test @tonightly/ingest (pytest, turbo selected it) | pass, **17 skipped** | 222 passed, 17 skipped |
-| oracle/ps17 | | | | |
+| oracle/ps17 | 046fde66 (moved) | test-db.sh (fresh database) | pass | - |
+| oracle/ps17 | 046fde66 | turbo lint, typecheck, test | nothing to run | the branch changes no package (0 tasks) |
+| oracle/ps17 | 046fde66 | infra/staging/test-staging.sh (static, no --build) | pass | 80 checks ok, 0 failed |
 | oracle/ps18 | | | | |
 
 ## Failures
@@ -163,6 +165,11 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
     test_stub_guard_blocks_when_not_staging (3 cases), test_stub_guard_accepts_a_query_suffix,
     test_stub_undo_restarts_even_when_restore_fails, test_stub_undo_without_a_file_changes_nothing, test_bash_is_available.
     The branch added this file, and the normal test command never runs it.
+
+### oracle/ps17 (run 9 Dec 06:32)
+
+- No failures. Note: at this tip `test-staging.sh` also calls `deploy.sh ... --apply`, with a fake `docker` first on the PATH.
+  I read deploy.sh first: its only outside command is `docker`. Nothing real ran; the staging containers were not restarted.
 
 ## Founder said
 nothing

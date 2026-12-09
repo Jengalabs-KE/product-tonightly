@@ -119,6 +119,12 @@ class TakedownResult:
     completed_at: datetime
 
 
+def _under_url(link: str, target: str) -> bool:
+    """A normalised link equals the takedown target or sits under it, on a path-segment boundary
+    (the same rule as OptOutList.url_blocked): /group-a hides /group-a/events/1 but not /group-ab/."""
+    return bool(target) and (link == target or link.startswith(target + "/"))
+
+
 class Store:
     def __init__(self, path: Path | str = ":memory:", conn: Connection | None = None):
         """SQLite at `path` (offline runs and tests), or an open Postgres connection (`conn`).
@@ -601,7 +607,7 @@ class Store:
                     ids.add(r["id"])
             elif kind == "url":
                 nu = norm_url(target)
-                if any(norm_url(u) == nu for u in links if u):
+                if any(_under_url(norm_url(u), nu) for u in links if u):
                     ids.add(r["id"])
             elif kind == "venue":
                 if norm_name(target) in (norm_name(p.get("venue_name")), norm_name(p.get("name"))):
@@ -657,7 +663,7 @@ class Store:
             d = host_of(target) or target.lower()
             for r in self.db.execute("select url from discovery_page_state").fetchall():
                 h = host_of(r[0])
-                if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and norm_url(r[0]) == norm_url(target)):
+                if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and _under_url(norm_url(r[0]), norm_url(target))):
                     urls.add(r[0])
         from .pages import links_key, recheck_key
 

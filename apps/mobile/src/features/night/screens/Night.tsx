@@ -25,6 +25,7 @@ import { homeSafeRefusal, onHomeSafeTold } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
+import { LiveNightAlbum } from "../ui/Album";
 import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
@@ -318,6 +319,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
             onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
           <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
             onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+          {/* pt41: the shared album once the plan has happened (not from the saved copy). */}
+          {card.status === "happened" && !n.fromCache ? <LiveNightAlbum planId={card.planId} /> : null}
 
           {!afterNight && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
         </>

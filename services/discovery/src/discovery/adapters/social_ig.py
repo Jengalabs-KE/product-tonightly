@@ -58,6 +58,8 @@ from .base import BaseAdapter
 
 TEXT_MAX = 1500  # the same cap extract.py uses for text the rules read and nobody stores
 SEEN_KEEP = 60  # post ids remembered per account
+SECRET_OPTIONS = ("token", "access_token", "secret", "app_secret", "client_secret", "password")  # never kept in config
+UNSURE_TO_STOP = 3  # this many code-110 refusals in a row (no subcode) stop the run, and flag nothing
 ERRORS_TO_STOP = 3  # this many failed calls in a row stop the run: the API looks down
 
 # Meta error codes: rate limiting, bad or expired token, "not a business account".
@@ -164,7 +166,7 @@ class Target:
 
 @dataclass
 class Result:
-    status: str  # ok | not_reachable | token | rate | error
+    status: str  # ok | not_reachable | unsure | token | rate | error
     posts: list[dict[str, Any]] = field(default_factory=list)
     name: str | None = None
     detail: str = ""
@@ -202,6 +204,14 @@ class _IgAdapter(BaseAdapter):
 
     def _base(self) -> str:
         return str(self.opt.get("api_base") or self.default_base).rstrip("/") + "/" + str(self.opt.get("api_version") or self.default_version)
+
+    def _holds_secret(self, entry: dict[str, Any]) -> bool:
+        """True (with a plain reason) when an account or venue entry keeps a secret in config."""
+        held = [k for k in entry if str(k).lower() in SECRET_OPTIONS]
+        if held:
+            self.say(f"refused an entry: option {held[0]!r} would keep a secret in config; "
+                     "use token_env (the name of an environment variable) instead")
+        return bool(held)
 
     def _env(self, name: str | None) -> str:
         return (os.environ.get(name or "", "") or "").strip() if name else ""
@@ -285,8 +295,11 @@ class _IgAdapter(BaseAdapter):
                 return Result("rate", detail=what)
             if code in TOKEN_CODES or resp.status == 401:
                 return Result("token", detail=what)
-            if self.reads_business_only and (code in NOT_BUSINESS_CODES or sub in NOT_BUSINESS_SUBCODES):
+            if self.reads_business_only and sub in NOT_BUSINESS_SUBCODES:
                 return Result("not_reachable", detail=what)
+            if self.reads_business_only and code in NOT_BUSINESS_CODES:
+                # code 110 alone also comes with a wrong user id of ours or a Meta fault: not proof about this account
+                return Result("unsure", detail=what)
             return Result("error", detail=what)
         posts, name = self.parse(t, body)
         return Result("ok", posts=posts, name=name)
@@ -311,6 +324,7 @@ class _IgAdapter(BaseAdapter):
         max_calls = self._num("max_calls_per_run", 400)
         stop_at = float(self.opt.get("stop_at_percent", 90))
         in_a_row = 0
+        unsure_in_a_row = 0
         for t in targets:
             self.stats["accounts"] += 1
             mine = accounts.setdefault(t.handle, {})
@@ -327,6 +341,8 @@ class _IgAdapter(BaseAdapter):
                 self.say(f"stopped: {max_calls} calls this run (max_calls_per_run); the rest next run")
                 break
             result, usage = self.call(t)
+            if result.status != "unsure":
+                unsure_in_a_row = 0
             if result.status == "ok":
                 in_a_row = 0
                 mine["checked_at"] = now.isoformat()
@@ -337,6 +353,15 @@ class _IgAdapter(BaseAdapter):
                             checked_at=now.isoformat())
                 self.stats["not_reachable"] += 1
                 self.say(f"@{t.handle} not reachable: {mine['not_reachable']}. Flagged; never read again until the flag is removed")
+            elif result.status == "unsure":
+                unsure_in_a_row += 1
+                self.stats["not_reachable"] += 1
+                self.say(f"@{t.handle}: Meta answered code 110 without saying the account is not a business account "
+                         f"({result.detail}); not flagged, tried again next run")
+                if unsure_in_a_row >= UNSURE_TO_STOP:
+                    self.say(f"stopped: {UNSURE_TO_STOP} accounts in a row were refused with code 110; "
+                             "check our user id and token (or a Meta fault). No account was flagged")
+                    break
             elif result.status == "token":
                 if self.reads_business_only:  # our own token: nothing else can work either
                     self.say(f"stopped: our token was refused ({result.detail}). Make a new token and set it in the environment")
@@ -480,6 +505,8 @@ class IgBusinessDiscoveryAdapter(_IgAdapter):
                 self.say(f"account list {p} not found")
         for e in entries:
             d = e if isinstance(e, dict) else {"handle": e}
+            if self._holds_secret(d):
+                continue
             h = _handle(d.get("handle"))
             if not h:
                 self.say(f"ignored an account entry that is not an Instagram handle: {str(d.get('handle'))[:40]!r}")
@@ -532,6 +559,8 @@ class IgConnectedAdapter(_IgAdapter):
                 self.say(f"venue list {p} not found")
         for d in entries:
             d = d if isinstance(d, dict) else {"handle": d}
+            if self._holds_secret(d):
+                continue
             h = _handle(d.get("handle"))
             if not h:
                 self.say(f"ignored a venue entry that is not an Instagram handle: {str(d.get('handle'))[:40]!r}")

@@ -171,4 +171,30 @@ describe("find_things on our own places and events", () => {
   it("refuses a request that carries free text", async () => {
     await expect(env.rt.catalog.findThings({ ...request(), q: "rooftop bar" } as never)).rejects.toThrow();
   });
+
+  // ps39 fix1: the finder orders through the one engine. NOT RUN in the cloud session (no database).
+  it("hides an area on an advisory date, and a place in it does not come back (ps39 fix1)", async () => {
+    const [y, m, d] = seedDay(new Date(), 1);
+    const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const hidden = await seedTagged(env, { area: "Westlands", tag: "pex44-adv", category: "drinks", n: 2 });
+    await env.admin.sql`insert into private.area_advisories (areas, on_date, action, note) values (${["Westlands"]}, ${day}, 'hide', 'Made-up test advisory.')`;
+    try {
+      const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_adv"] }));
+      expect(reply.cards.map((c) => c.id)).not.toContain(hidden[0]);
+      expect(reply.leftOut.advisory).toBeGreaterThan(0);
+    } finally {
+      await env.admin.sql`delete from private.area_advisories where note = 'Made-up test advisory.'`;
+    }
+  });
+
+  it("drops an event that has already started (ps39 fix1)", async () => {
+    const [venue] = await seedTagged(env, { area: "Westlands", tag: "pex44-live", category: "events", n: 1 });
+    const [ev] = await env.admin.sql<{ id: string }[]>`
+      insert into public.events (title, category, subcategories, starts_at, ends_at, city_id, place_id, listing_status, label, status, confidence, last_checked)
+      select 'Made-up started night', 'events', ${["pex44_live"]}, now() - interval '1 hour', now() + interval '2 hours', p.city_id, p.id, 'live', 'verified', 'scheduled', 0.9, now()
+        from public.places p where p.id = ${venue!}
+      returning id`;
+    const reply = await env.rt.catalog.findThings(request({ window: "tonight", kinds: ["event"], categories: ["pex44_live"] }));
+    expect(reply.cards.map((c) => c.id)).not.toContain(ev!.id);
+  });
 });

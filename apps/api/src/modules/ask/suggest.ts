@@ -30,6 +30,17 @@ export async function searchOpenFirst(catalog: DbCatalog, userId: string, req: S
   return [...new Map([...open.results, ...any.results].map((r) => [r.id, r])).values()];
 }
 
+/** The Huddle engine's check of these places for the Plan's whole group and window. */
+export function groupChecks(deps: Deps, byUserId: string, planId: string, ids: string[]) {
+  return deps.db.service(byUserId, async (tx) => {
+    if (!ids.length) return [];
+    const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
+    const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
+    const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
+    return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
+  });
+}
+
 export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): SuggestPorts {
   return {
     async rankCandidates(planId: string): Promise<RankedCandidate[]> {
@@ -47,14 +58,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         openAt,
       );
       /** The engine's score of these places for this group and the Plan's window. */
-      const score = (ids: string[]) =>
-        deps.db.service(byUserId, async (tx) => {
-          if (!ids.length) return [];
-          const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
-          const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
-          const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-          return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
-        });
+      const score = (ids: string[]) => groupChecks(deps, byUserId, planId, ids);
       let scores = await score(rows.map((r) => r.id));
       // Widen when fewer than 5 of the area's places could be open then (closed ones do not count).
       if (row.areaId && scores.filter((s) => !s.failures.some((f) => f.kind === "hours")).length < 5) {
@@ -70,7 +74,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       const now = new Date();
       const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
       const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
-      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories });
+      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories, ...(area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {}) });
     },
 
     async pitchedIds(planId: string): Promise<Set<string>> {

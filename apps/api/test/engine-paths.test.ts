@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { choosePicks } from "../src/modules/ask/agents";
+import { orderThings, thingEventItem, thingPlaceItem } from "../src/modules/ask/engine";
 import { pitchIdeasFrom, rankFeed, tillyCandidates, type GroupCheck, type RankedRowLike } from "../src/modules/places/picks";
 
 // Friday 11 Dec 2026, 19:00 in Nairobi.
@@ -111,6 +112,35 @@ describe("one engine, four paths", () => {
     expect(out).toHaveLength(5);
   });
 
+  it("For You keeps a Saturday gig on a Wednesday, and a Tuesday hide leaves Monday alone (ps39 fix1)", () => {
+    const wed = new Date("2026-12-09T07:00:00Z");
+    const gig = { kind: "event", id: "00000000-0000-4000-8000-0000000000ee", score: 0.5, parts: {}, flags: [], display: { title: "Saturday gig", category: "events", area: "Westlands", starts_at: "2026-12-12T16:00:00Z", status: "scheduled" } };
+    const items = [ROWS[0]!, gig, ...ROWS.slice(1, 4)];
+    expect(rankFeed("for_you", items, { at: wed }).items.map((x) => x.id)).toContain(gig.id);
+    expect(rankFeed("nearby", items, { at: wed }).items).toHaveLength(items.length);
+    // Monday 14 Dec 10:00: a Tuesday hide on the gig's area does not touch Monday's feed.
+    const mon = new Date("2026-12-14T07:00:00Z");
+    const adv = [{ areas: ["CBD"], date: "2026-12-15", action: "hide" as const, note: "x" }];
+    const monRows = [row(3, { open_now: undefined }), row(7, { open_now: undefined })];
+    expect(rankFeed("for_you", monRows, { at: mon }, { advisories: adv }).items).toHaveLength(2);
+  });
+
+  it("Pitch a spot: a place the group check finds closed in the Plan's Saturday window is not an idea (ps39 fix1)", () => {
+    const sat = { start: new Date("2026-12-12T16:00:00Z"), end: new Date("2026-12-12T19:00:00Z") };
+    const at = new Date("2026-12-09T07:00:00Z");
+    const closed = row(1, { open_now: false });
+    const unknown = row(2, { open_now: undefined });
+    const open = row(3);
+    const checks: GroupCheck[] = [
+      { ...ok(closed), failures: [{ kind: "hours", publicText: "closed then" }] },
+      { ...ok(unknown), unknowns: [{ kind: "hours", publicText: "hours not confirmed" }] },
+      ok(open),
+    ];
+    const r = pitchIdeasFrom([closed, unknown, open], { at, window: sat }, [], {}, checks);
+    expect(r.ideas.map((i) => i.id).sort()).toEqual([unknown.id, open.id].sort());
+    expect(r.ideas.find((i) => i.id === unknown.id)!.flags).toContain("hours not confirmed");
+  });
+
   it("other feeds keep the SQL's order and gain nothing", () => {
     const out = rankFeed("friends", ROWS, { at: AT }).items;
     expect(out.map((x) => x.id)).toEqual(ROWS.map((x) => x.id));
@@ -123,5 +153,23 @@ describe("one engine, four paths", () => {
     const closed = checks.map((c) => (c.placeId === best ? { ...c, failures: [{ kind: "hours", publicText: "closed then" }] } : c));
     const cands = tillyCandidates(ROWS, closed, { at: AT, window: WINDOW }, noFlags);
     expect(choosePicks(cands, new Set(), 4, 1).map((p) => p.id)).not.toContain(best);
+  });
+});
+
+describe("Tilly's chat finder orders through the engine (ps39 fix1)", () => {
+  const place = (id: string, area: string) => thingPlaceItem({ id, name: id, category: "drinks", tags: [], area, avgSpendKes: 1000, hours: [{}], rating: 4 }, true);
+  const gig = (id: string, start: string, end: string) => thingEventItem({ id, title: id, category: "events", tags: [], area: "Westlands", start, end, status: "scheduled" });
+
+  it("drops a started event, keeps a coming one, and puts events first tonight", () => {
+    const r = orderThings({ surface: "explore", at: AT, window: { start: AT, end: new Date(AT.getTime() + 6 * 3_600_000) } }, [place("p1", "Westlands"), gig("started", "2026-12-11T15:00:00Z", "2026-12-11T20:00:00Z"), gig("coming", "2026-12-11T17:30:00Z", "2026-12-11T20:00:00Z")], {}, { eventsFirst: true });
+    expect(r.picks.map((p) => p.id)).toEqual(["coming", "p1"]);
+    expect(r.leftOut).toEqual({ started: 1 });
+  });
+
+  it("hides an advised area and shows the note", () => {
+    const adv = [{ areas: ["CBD"], date: "2026-12-11", action: "hide" as const, note: "Protests in the CBD." }];
+    const r = orderThings({ surface: "explore", at: AT, window: { start: AT, end: new Date(AT.getTime() + 2 * 3_600_000) } }, [place("a", "CBD"), place("b", "Westlands")], { advisories: adv });
+    expect(r.picks.map((p) => p.id)).toEqual(["b"]);
+    expect(r.leftOut).toEqual({ advisory: 1 });
   });
 });

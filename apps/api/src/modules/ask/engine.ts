@@ -125,5 +125,48 @@ export function askPicks(
 ): EngineResult & { ask: EngineAsk; parsed: StructuredQuery } {
   const parsed = ruleParse(text);
   const ask = toEngineAsk(parsed, ctx);
-  return { ...suggest(ask, items, options), ask, parsed };
+  return { ...orderThings(ask, items, options), ask, parsed };
+}
+
+/**
+ * Tilly's chat finder (`find_things`) orders its cards here, the same engine as the feeds and the
+ * 50-ask set: started events are dropped (T25), an advisory hides or warns, and the rest are ordered
+ * by score. The finder has already applied the hard limits in its own search; `limitsHit` is not
+ * needed. `openAtAsk` is true for a place whose weekly hours it checked, unknown otherwise.
+ * `askPicks` (the 50-ask set) runs through this function too.
+ */
+export function orderThings(
+  ask: EngineAsk,
+  items: readonly EngineItem[],
+  options: EngineOptions = {},
+  opts: { eventsFirst?: boolean } = {},
+): EngineResult {
+  const r = suggest({ ...ask, surface: ask.surface, limit: Math.max(1, items.length) }, items, options);
+  if (!opts.eventsFirst) return r;
+  // "Tonight": events first, and none is left out for a place (each group keeps the engine's order).
+  const events = r.picks.filter((p) => p.kind === "event");
+  const places = r.picks.filter((p) => p.kind !== "event");
+  return { ...r, picks: [...events, ...places] };
+}
+
+/** A finder place as the engine's item. `hoursChecked`: the finder checked its weekly hours for the window. */
+export function thingPlaceItem(p: { id: string; name: string; category: string; tags: string[]; area: string; avgSpendKes?: number; rating?: number; hours: unknown[]; location?: { lat: number; lng: number }; alcoholFocus?: boolean; ageMin?: number }, hoursChecked: boolean): EngineItem {
+  const item: EngineItem = { id: p.id, kind: "place", name: p.name, category: p.category, tags: p.tags, area: p.area, openAtAsk: hoursChecked && p.hours.length > 0 ? true : null };
+  if (typeof p.avgSpendKes === "number") item.pricePerHead = p.avgSpendKes;
+  if (typeof p.rating === "number") item.rating = p.rating;
+  if (p.location) {
+    item.lat = p.location.lat;
+    item.lng = p.location.lng;
+  }
+  if (typeof p.ageMin === "number") item.ageLimit = p.ageMin;
+  return item;
+}
+
+/** A finder event as the engine's item. */
+export function thingEventItem(e: { id: string; title: string; category: string; tags: string[]; area: string; start: string; end?: string; priceMinKes?: number; status: string; ageMin?: number }): EngineItem {
+  const item: EngineItem = { id: e.id, kind: "event", name: e.title, category: e.category, tags: e.tags, area: e.area, startsAt: e.start, status: e.status === "cancelled" ? "cancelled" : "open" };
+  if (e.end) item.endsAt = e.end;
+  if (typeof e.priceMinKes === "number") item.pricePerHead = e.priceMinKes;
+  if (typeof e.ageMin === "number") item.ageLimit = e.ageMin;
+  return item;
 }

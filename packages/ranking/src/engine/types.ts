@@ -109,6 +109,11 @@ export interface EngineAsk {
   at: Date;
   /** When they want to go. Default: from `at` for the next two hours ("now"). */
   window?: { start: Date; end: Date };
+  /**
+   * Events may start up to here, later than the window's end. Places are still checked against the
+   * window. For feeds whose events run a week ahead (For You, Nearby).
+   */
+  eventsUntil?: Date;
   /** Asked areas, by name. */
   areas?: string[];
   /** Where distance is measured from, and what it is (`device` can say "near you"). */

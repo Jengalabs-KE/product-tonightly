@@ -47,7 +47,7 @@ export const SURFACE_LIMITS: Readonly<Record<Surface, number>> = Object.freeze({
   tilly_pick: 1,
 });
 
-/** Signal weights. Tuned on the 50-ask set after its rubrics were written (eval/picks). */
+/** Signal weights. Set by hand from the signal list in plan/19; not tuned on the 50-ask set. */
 export const ENGINE_WEIGHTS = Object.freeze({
   fit: 0.36,
   distance: 0.16,
@@ -103,16 +103,33 @@ function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-/** Every city date a window touches. */
+/** The city night ends at 05:00: a time before it belongs to the date the night started. */
+const NIGHT_END_MS = 5 * 3_600_000;
+
+/** The date an instant is used on, in city time; 00:00 to 05:00 belongs to the day before. */
+function dateOfUse(t: number, timeZone: string): string {
+  return cityClock(new Date(t - NIGHT_END_MS), timeZone).date;
+}
+
+/** Every date the window is used on (its end is not included, so a window to 05:00 stays on one date). */
 function datesOf(start: Date, end: Date, timeZone: string): Set<string> {
-  const out = new Set<string>();
-  for (let t = start.getTime(); t <= end.getTime(); t += 3 * 3_600_000) out.add(cityClock(new Date(t), timeZone).date);
-  out.add(cityClock(end, timeZone).date);
+  const out = new Set<string>([dateOfUse(start.getTime(), timeZone)]);
+  for (let t = start.getTime(); t < end.getTime(); t += 3_600_000) out.add(dateOfUse(t, timeZone));
   return out;
 }
 
-function advisoryFor(item: EngineItem, advisories: Advisory[], dates: Set<string>): Advisory[] {
+/** The dates an item is used on: an event on the date it starts, a place on the window's dates. */
+function itemDates(item: EngineItem, c: { dates: Set<string>; tz: string }): Set<string> {
+  if (item.kind === "event") {
+    const s = toMs(item.startsAt);
+    if (!Number.isNaN(s)) return new Set([dateOfUse(s, c.tz)]);
+  }
+  return c.dates;
+}
+
+function advisoryFor(item: EngineItem, advisories: Advisory[], c: { dates: Set<string>; tz: string }): Advisory[] {
   const area = lc(item.area);
+  const dates = itemDates(item, c);
   return advisories.filter((a) => dates.has(a.date) && a.areas.some((x) => x === "*" || (area !== "" && lc(x) === area)));
 }
 
@@ -121,6 +138,8 @@ interface Ctx {
   tz: string;
   start: Date;
   end: Date;
+  /** Events may start up to here (the window's end unless the ask gives `eventsUntil`). */
+  eventEnd: Date;
   isNow: boolean;
   origin: { lat: number; lng: number; kind: string } | null;
   asked: Set<string>;
@@ -156,8 +175,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
       const e = toMs(item.endsAt);
       const end = e > s ? e : s + 3 * 3_600_000;
       if (!c.keepLive || end <= a.at.getTime()) return "started";
-      if (end <= c.start.getTime() || s >= c.end.getTime()) return "hours";
-    } else if (s < c.start.getTime() || s >= c.end.getTime()) return "hours";
+      if (end <= c.start.getTime() || s >= c.eventEnd.getTime()) return "hours";
+    } else if (s < c.start.getTime() || s >= c.eventEnd.getTime()) return "hours";
   }
   // Hard limits the database already found.
   const hit = (item.limitsHit ?? []).filter((k) => typeof k === "string" && k !== "");
@@ -178,7 +197,7 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   if (typeof a.groupSize === "number" && typeof item.capacity === "number" && item.capacity < a.groupSize) return "capacity";
   if (a.setting && item.setting && item.setting !== "both" && item.setting !== a.setting) return "setting";
   if (item.kind === "place" && openForWindow(item, c.start, c.end, c.tz) === false) return "hours";
-  if (advisoryFor(item, c.advisories, c.dates).some((x) => x.action === "hide")) return "advisory";
+  if (advisoryFor(item, c.advisories, c).some((x) => x.action === "hide")) return "advisory";
   return undefined;
 }
 
@@ -330,6 +349,7 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
   const advisories = options.advisories ?? [];
   const c: Ctx = {
     ask, tz, start, end,
+    eventEnd: ask.eventsUntil && ask.eventsUntil > end ? ask.eventsUntil : end,
     isNow: start.getTime() <= at.getTime() + 15 * 60_000,
     origin, asked, near,
     tags: [...new Set(ask.tags ?? [])],
@@ -360,7 +380,7 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     const s = signalsOf(item, c);
     const flags = flagsOf(item, s, c);
     const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown").length;
-    const warn = advisoryFor(item, advisories, dates).filter((x) => x.action === "warn");
+    const warn = advisoryFor(item, advisories, c).filter((x) => x.action === "warn");
     if (warn.length > 0) flags.push(...warn.map((x) => `advisory:${lc(x.areas[0] ?? "*")}`));
     const pick: EnginePick = {
       id: item.id,

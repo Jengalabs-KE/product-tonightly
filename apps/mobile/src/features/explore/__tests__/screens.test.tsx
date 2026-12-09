@@ -356,7 +356,6 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
-<<<<<<< HEAD
   it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
     const s = await setup();
     restore = s.restore;
@@ -392,7 +391,8 @@ describe("Explore", () => {
     fireEvent.click(chips().getByRole("button", { name: "Clear filters" }));
     expect(chips().getByRole("button", { name: "Within 2 km" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByLabelText("Filters")).toBeTruthy();
-=======
+  });
+
   it("Everyday is a filter of its own: asked for only when picked", async () => {
     const s = await setup();
     restore = s.restore;
@@ -402,7 +402,6 @@ describe("Explore", () => {
     fireEvent.click(await screen.findByText("Everyday"));
     fireEvent.click(screen.getByTestId("filters-apply"));
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("categories=other"))).toBe(true));
->>>>>>> origin/main
   });
 
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {

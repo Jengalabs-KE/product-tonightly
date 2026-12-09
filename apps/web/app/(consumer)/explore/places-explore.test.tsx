@@ -1,14 +1,8 @@
 // With the Explore setting unset, /explore is the page it was before the new Explore: the place search.
 // The saved markup under __snapshots__ was written from that page as it stood on main (761daea1), before the
-<<<<<<< HEAD
-// setting check went in, with this same faked API. So a pass here means a visitor sees no change.
-// pt26 added one thing on purpose: the quick chip row (open now, distance, price, rating, vibes) under the
-// search box. The saved markup was re-written for it; the diff was that row and nothing else, and the
-// request to GET /places with no chip on is unchanged (checked below). Chip tests: chips.test.tsx.
-=======
-// setting check went in, with this same faked API. It was rewritten once since, for one added chip
-// ("Everyday"). So a pass here means a visitor sees no other change.
->>>>>>> origin/main
+// setting check went in, with this same faked API. The saved markup was rewritten for two changes made on
+// purpose: the added "Everyday" chip, and the quick chip row (open now, distance, price, rating, vibes)
+// under the search box. So a pass here means a visitor sees no other change. Chip tests: chips.test.tsx.
 import { ApiCallError } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
@@ -89,17 +83,22 @@ beforeEach(() => {
 describe("/explore with the setting unset renders what it rendered before", () => {
   it("the list", async () => {
     await expect(await page({})).toMatchFileSnapshot(saved("list"));
-    expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, goingOut: "true", near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
+    expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
   });
 
-  it("asks the server to leave everyday places out when no kind and no name is given, and filters nothing in the page", async () => {
+  it("never sends goingOut to GET /places: the server leaves everyday places out unless category is other", async () => {
     const sent = () => api.calls.filter((c) => c.name === "searchPlaces").at(-1)?.query;
     await page({});
-    expect(sent()).toMatchObject({ goingOut: "true" });
+    expect(sent()).not.toHaveProperty("goingOut");
     await page({ category: "food" });
-    expect(sent()).toMatchObject({ category: "food", goingOut: undefined });
+    expect(sent()).toMatchObject({ category: "food" });
+    expect(sent()).not.toHaveProperty("goingOut");
+    await page({ category: "other" });
+    expect(sent()).toMatchObject({ category: "other" });
+    expect(sent()).not.toHaveProperty("goingOut");
     await page({ q: "test" });
-    expect(sent()).toMatchObject({ q: "test", goingOut: undefined });
+    expect(sent()).toMatchObject({ q: "test" });
+    expect(sent()).not.toHaveProperty("goingOut");
   });
 
   it("is drawn with no v2 root (.p2) anywhere", async () => {

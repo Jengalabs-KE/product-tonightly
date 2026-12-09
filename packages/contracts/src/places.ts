@@ -54,16 +54,11 @@ const Near = z
 export const PlaceSearchQuery = z.strictObject({
   q: z.string().trim().min(2).max(80).optional(),
   category: z.string().regex(/^[a-z_]+$/).optional(),
-<<<<<<< HEAD
-  /** Leave everyday places (category "other") out. Ignored when `category` is set. */
-  goingOut: z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1").optional(),
-=======
   /**
    * Left out, the search is for going-out places: everyday places (shops, offices, clinics) come back
    * only with `category=other`. `all` searches every place (a venue owner finding their own).
    */
   scope: z.enum(["all"]).optional(),
->>>>>>> origin/main
   near: Near.optional(),
   radiusM: z.coerce.number().int().min(100).max(50_000).default(3000),
   cityId: Uuid.optional(),

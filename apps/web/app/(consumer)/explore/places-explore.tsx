@@ -17,15 +17,10 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
 
-<<<<<<< HEAD
-const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business"];
-// The quick chips (pt26) ride along in every link, so a reload or a shared link keeps them.
-type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string } & Partial<ReturnType<typeof chipFields>>;
-=======
 // "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
-type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string };
->>>>>>> origin/main
+// The quick chips (pt26) ride along in every link, so a reload or a shared link keeps them.
+type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string } & Partial<ReturnType<typeof chipFields>>;
 export type RawSP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 function clean(raw: RawSP): SP {
@@ -43,12 +38,8 @@ export function placesMetadata(raw: RawSP): Metadata {
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
     description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
     alternates: { canonical },
-<<<<<<< HEAD
-    robots: sp.q || sp.view || sp.trend || anyChip(parseChips(raw)) ? { index: false, follow: true } : undefined,
-=======
-    // Everyday places are not what this site offers: reachable, not indexed.
-    robots: sp.q || sp.view || sp.trend || category === "other" ? { index: false, follow: true } : undefined,
->>>>>>> origin/main
+    // Everyday places are not what this site offers, and chipped pages are filtered views: reachable, not indexed.
+    robots: sp.q || sp.view || sp.trend || anyChip(parseChips(raw)) || category === "other" ? { index: false, follow: true } : undefined,
   };
 }
 
@@ -78,12 +69,12 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
     )
     : await orUnavailable(
       serverApi(300).call("searchPlaces", {
-        // No kind and no name search: the server leaves everyday places out (a name search can still find one).
-        query: { q: q.length >= 2 ? q : undefined, category, goingOut: !category && q.length < 2 ? "true" : undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
+        // The server returns going-out places unless category is "other" (Everyday).
+        query: { q: q.length >= 2 ? q : undefined, category, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
       }),
       { places: [] },
     );
-  // Everyday places are left out by the server (goingOut), so the page only hides closed-for-good places.
+  // The server leaves everyday places out unless Everyday is picked, so the page only hides closed-for-good places.
   const places = value.places.filter((p) => p.status !== "closed_permanently" || q.length >= 2);
   const noChips = href(sp, chipFields(NO_CHIPS));
   const withArea = places.map((p) => ({ p, area: areaNameAt(p.location) }));

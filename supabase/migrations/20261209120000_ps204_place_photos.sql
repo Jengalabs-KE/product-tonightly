@@ -128,6 +128,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 -- The API's service key only (the 001 coverage test lists what the app roles may call).
 revoke all on function private.can_manage_place_photos(uuid, uuid) from public, anon, authenticated;
+-- The revoke from public also takes the right from the service key, so it is granted by name.
+grant execute on function private.can_manage_place_photos(uuid, uuid) to service_role;
 revoke all on function private.take_photo_consent_off() from public, anon, authenticated;
 revoke all on function private.take_media_consent_off() from public, anon, authenticated;
 revoke all on function private.place_photo_not_google() from public, anon, authenticated;

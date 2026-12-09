@@ -113,5 +113,20 @@ select ok(not exists (select 1 from ranking.feed(pg_temp.uid('bob'), 'friends', 
 select ok(not exists (select 1 from ranking.feed(pg_temp.uid('bob'), 'friends', jsonb_build_object('area_id', pg_temp.tid('11'))) x where x.id = pg_temp.tid('41')),
           'Friends with an area of another city than the one asked for: nothing');
 
+-- 6. Search keeps the going-out rule: an everyday place comes back only when 'other' is asked --------------------
+insert into public.places (id, name, category, subcategory, location, listing_status, status, source_ids, city_id, area_id) values
+  (pg_temp.tid('24'), 'Test Corner Grocer', 'other', 'supermarket', extensions.st_setsrid(extensions.st_makepoint(36.800, -1.260), 4326)::extensions.geography, 'live', 'open', '{}', pg_temp.tid('1'), pg_temp.tid('11'));
+select ok(ranking.refresh_places(array[pg_temp.tid('24')]) >= 1, 'the everyday place document is written');
+select ok(pg_temp.search_has('{"city":"ps25-test","kinds":["place"]}', pg_temp.tid('21')), 'search: a going-out place is shown');
+select ok(not pg_temp.search_has('{"city":"ps25-test","kinds":["place"]}', pg_temp.tid('24')), 'search: an everyday place is not shown');
+select ok(not pg_temp.search_has('{"city":"ps25-test","kinds":["place"],"q":"corner grocer"}', pg_temp.tid('24')),
+          'search by its name: an everyday place is not shown');
+select ok(not pg_temp.search_has('{"city":"ps25-test","kinds":["place"],"filters":{"categories":["food"]}}', pg_temp.tid('24')),
+          'search with a going-out category: an everyday place is not shown');
+select ok(pg_temp.search_has('{"city":"ps25-test","kinds":["place"],"filters":{"categories":["other"]}}', pg_temp.tid('24')),
+          'search for ''other'': the everyday place is shown');
+select ok(pg_temp.search_has('{"city":"ps25-test","kinds":["place"],"q":"corner grocer","filters":{"categories":["other"]}}', pg_temp.tid('24')),
+          'search for ''other'' by its name: the everyday place is shown');
+
 select * from finish();
 rollback;

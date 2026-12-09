@@ -14,6 +14,11 @@
 -- Nothing is deleted, and a Take on its place's own page, in ratings, on the author's profile and in
 -- data export is not touched (those do not read these functions).
 
+-- Load the trigram and vector libraries in this session, so the search function may set their
+-- settings for its own run (as in 20261201120100_b25_02_search.sql).
+select extensions.similarity('a', 'b'),
+       '[1,2]'::extensions.vector operator(extensions.<=>) '[1,2]'::extensions.vector;
+
 -- How old a Take or user photo may be and still be pushed at people (feeds and suggestions).
 -- The API's freshness module holds the same number (TAKE_MAX_AGE_DAYS); a unit test keeps them equal.
 create or replace function ranking.take_max_age() returns interval
@@ -794,11 +799,11 @@ begin
   end case;
 end $$;
 
--- Search: ranking.search from 20261201120100_b25_02_search.sql, copied whole. Only the event time
--- window differs. With no `from` filter, an event shows only if it starts at or after the moment
--- asked about (events drop at start time). With `from`, the caller's range is honoured as before:
--- any event still on at `from`. The window now also applies to meaning-search candidates, which
--- had no time check.
+-- Search: ranking.search from 20261208170000_ps13_going_out.sql, copied whole, so its going-out rule
+-- stays (an everyday place passes only when 'other' is asked). Only the event time window differs.
+-- With no `from` filter, an event shows only if it starts at or after the moment asked about (events
+-- drop at start time). With `from`, the caller's range is honoured as before: any event still on at
+-- `from`. The window now also applies to meaning-search candidates, which had no time check.
 
 create or replace function ranking.search(viewer uuid, req jsonb)
 returns table (kind text, id uuid, score real, relevance real, parts jsonb, flags text[], display jsonb)
@@ -822,6 +827,8 @@ declare
   lim integer := least(greatest(coalesce(ranking.as_num(req ->> 'limit'), 20), 1), 50)::int;
   off integer := least(greatest(coalesce(ranking.as_num(req ->> 'offset'), 0), 0), 500)::int;
   cats text[] := ranking.json_words(f -> 'categories');
+  -- Everyday places only when asked for.
+  everyday boolean := coalesce('other' = any (ranking.json_words(f -> 'categories')), false);
   subs text[] := array(select ranking.norm(x) from unnest(ranking.json_words(f -> 'subcategories')) x);
   tags_all text[] := ranking.json_words(f -> 'tags_all');
   tags_any text[] := ranking.json_words(f -> 'tags_any');
@@ -891,7 +898,7 @@ begin
   if qv is not null then
     select count(*) < 20 into use_vec from (
       select 1 from ranking.place_docs d
-       where d.city_id = c.city_id
+       where d.city_id = c.city_id and (everyday or private.is_going_out(d.category, d.subcategory))
          and ((q_or is not null and d.doc operator(pg_catalog.@@) q_or) or (length(qn) >= 3 and qn operator(extensions.<%) d.name_norm))
        limit 20) x;
   end if;
@@ -902,6 +909,7 @@ begin
       -- Word matches: the 1,000 best by text rank go on to the full score.
       (select d.place_id from ranking.place_docs d
         where d.city_id = c.city_id and q_or is not null and d.doc operator(pg_catalog.@@) q_or
+          and (everyday or private.is_going_out(d.category, d.subcategory))
         order by ts_rank_cd('{0.1, 0.3, 0.5, 1.0}', d.doc, q_or, 32) desc limit 1000)
       union
       select d.place_id from ranking.place_docs d
@@ -913,13 +921,15 @@ begin
       -- 5,000 that match the chips anywhere in the city (an area chip far away, a rare type).
       (select d.place_id from ranking.place_docs d
         where browse and d.city_id = c.city_id
+          and (everyday or private.is_going_out(d.category, d.subcategory))
           and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
         order by d.location operator(extensions.<->) c.origin limit 2000)
       union
       (select d.place_id from ranking.place_docs d
         where browse and has_filters and d.city_id = c.city_id
           and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
-          and (cardinality(cats) = 0 or d.category = any (cats))
+          and case when private.is_going_out(d.category, d.subcategory)
+                   then cardinality(cats) = 0 or d.category = any (cats) else everyday end
           and (cardinality(subs) = 0 or d.features && array(select 't:' || x from unnest(subs) x))
           and (cardinality(tags_all) = 0 or d.features @> array(select 't:' || ranking.norm(x) from unnest(tags_all) x))
           and (cardinality(want_diets) = 0 or d.diet_yes @> want_diets)
@@ -934,6 +944,7 @@ begin
       -- A word that leans to a category ("dinner", "sundowners"): the nearest places of that category.
       (select d.place_id from ranking.place_docs d
         where cardinality(boost_cats) > 0 and d.city_id = c.city_id and d.category = any (boost_cats)
+          and (everyday or private.is_going_out(d.category, d.subcategory))
         order by d.location operator(extensions.<->) c.origin limit 300)
       union
       select d.place_id from ranking.place_docs d
@@ -967,7 +978,8 @@ begin
       where p.listing_status = 'live' and p.status <> 'closed_permanently'
         and not (p.id = any (exclude_ids))
         and not ranking.place_breaks(d.diet_no, d.allergen_unsafe, d.features, p.age_limit, p.price_per_head_minor, p.group_capacity, c)
-        and (cardinality(cats) = 0 or p.category = any (cats))
+        and case when private.is_going_out(p.category, p.subcategory)
+                 then cardinality(cats) = 0 or p.category = any (cats) else everyday end
         and (cardinality(subs) = 0 or ranking.norm(p.subcategory) = any (subs))
         and (cardinality(tags_all) = 0 or d.tag_slugs @> tags_all)
         and (cardinality(area_ids) = 0 or p.area_id = any (area_ids))

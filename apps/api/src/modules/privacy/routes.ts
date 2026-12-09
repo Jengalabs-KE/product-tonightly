@@ -7,6 +7,9 @@
  * removes the account and everything that names it, keeps Takes only as "former user" if the person
  * asked, and leaves no raw identifier behind.
  *
+ * A pending deletion also drops the person's open Square up at once (cancelled, M-Pesa number cleared), so
+ * the Plan does not see the number for the grace week. Keeping the account does not restore it.
+ *
  * Download: `private.export_user_data` (B08) collects every row that is the caller's own; we add a
  * plain-English README and send both as a zip. Nobody else's rows can be in it: the function selects
  * by the caller's ID only, and leaves out rows where the caller is merely named by someone else
@@ -153,6 +156,13 @@ export const privacyHandlers: PrivacyHandlers = {
       const [d] = await tx<{ deleteAt: Date }[]>`
         update public.users set deleted_at = now() + make_interval(days => ${DELETION_GRACE_DAYS}), updated_at = now()
          where id = ${user.userId} returning deleted_at as delete_at`;
+      // A pending deletion drops the person's open Square up now: it is cancelled and the M-Pesa number
+      // cleared, so the Plan sees none and a member can make a new one. Keeping the account does not bring it back.
+      await tx`
+        update public.square_ups
+           set status = case when status = 'open' then 'cancelled' else status end,
+               pay_to_number = null, updated_at = now()
+         where created_by = ${user.userId} and (status = 'open' or pay_to_number is not null)`;
       await tx`
         insert into public.data_requests (user_id, type, status, detail, due_date)
         values (${user.userId}, 'delete', 'received',

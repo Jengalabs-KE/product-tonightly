@@ -193,7 +193,6 @@ Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_D
 
 Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
 
-<<<<<<< HEAD
 ## Instagram trends job (P2, decision 46)
 
 A slow, separate job that counts how much Nairobi posts about going out. It is **the one logged-in exception**: under decision 46 (Nilay, 8 Dec 2026, "I take the terms-of-service risk") it reads Instagram with the Plansy business account's own saved session. Nothing else changes: `fetch.py` still refuses every social host and `sites.py` still marks Instagram "never read"; no other adapter can reach Instagram.
@@ -229,7 +228,7 @@ If the session file is missing, empty or logged out, the job says so in one line
 **Licence:** Instaloader 4.16.1, MIT (read in the installed package, `instaloader-4.16.1.dist-info/licenses/LICENSE`). Not AGPL; it still runs as its own job.
 
 Tests: `uv run pytest tests/test_trends.py tests/test_trends_library.py` (a fake Instagram with made-up people; no network).
-=======
+
 ## Music charts (Apple Music and Spotify, Kenya)
 
 Later suggestions for music nights need to know what kind of music is charting. `charts.py` reads a country's chart where an allowed free route exists and stores dated trend counts. **Both sources are off today**, for the reasons below.
@@ -269,7 +268,6 @@ Exit code 1 when a source was blocked, failed or rejected (the alert is raised t
 `discovery purge-source --source music:apple:ke --reason "..."` removes every chart, entry and feed state row of the source and leaves it stopped (`discovery_sources.opted_out`), so a later run makes no request and cannot bring rows back. The database purge (`private.purge_source` on the `sources` row) does the same through a trigger on `purge_runs`. Both finish in seconds; the promise is 24 hours. Re-enabling needs a person to clear the opt-out on purpose.
 
 Tests: `uv run pytest tests/test_charts.py` (offline); database: `supabase/tests/pdmus_music_charts_test.sql`.
->>>>>>> origin/main
 
 ## Confidence score
 

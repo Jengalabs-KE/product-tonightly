@@ -203,7 +203,8 @@ describe("reporting and taking down a photo (review round 1, finding 4)", () => 
     await n.g.client.call("finishGuestAlbumPhoto", { params: { ...n.gp, photoId: up.photoId } });
     return { id: up.photoId, path };
   }
-  const targets = (id: string) => JSON.stringify([{ table: "plan_album_photos", id }]);
+  // A real JSON value. `${JSON.stringify(x)}::jsonb` would be wrapped in a second layer of JSON by the driver.
+  const targets = (id: string) => env.admin.sql.json([{ table: "plan_album_photos", id }]);
 
   it("a member and a joined guest can report a photo; it lands once in the takedown queue", async () => {
     const n = await night();
@@ -227,7 +228,8 @@ describe("reporting and taking down a photo (review round 1, finding 4)", () => 
     const n = await night();
     const photo = await onePhoto(n);
     const stranger = await signIn(env);
-    await expectApiError(stranger.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} }), 403);
+    // 404, like every other "who may not" case in this file: a stranger learns nothing about the Plan.
+    await expectApiError(stranger.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: photo.id }, body: {} }), 404);
     await expectApiError(caller(env).client.call("reportGuestAlbumPhoto", { params: { ...n.gp, photoId: photo.id }, body: {} }), 401, "guest_token_invalid");
     await expectApiError(n.b.client.call("reportAlbumPhoto", { params: { ...n.m, photoId: "00000000-0000-4000-8000-000000000000" }, body: {} }), 404);
     const rows = await env.admin.sql`select 1 from public.takedown_requests where targets @> ${targets(photo.id)}::jsonb`;
@@ -244,7 +246,7 @@ describe("reporting and taking down a photo (review round 1, finding 4)", () => 
     const act = (action: string, reason?: string) =>
       env.admin.sql`select private.admin_takedown_act(${staff.userId}, ${req!.id}, ${action}, ${reason ?? null})`;
     const album = async () => (await n.b.client.call("getAlbum", { params: n.m })).photos.map((p) => p.photoId);
-    await env.admin.sql`select private.admin_takedown_targets(${staff.userId}, ${req!.id}, ${JSON.stringify([{ table: "plan_album_photos", id: photo.id }])}::jsonb)`;
+    await env.admin.sql`select private.admin_takedown_targets(${staff.userId}, ${req!.id}, ${targets(photo.id)})`;
     await act("hide");
     expect(await album()).toEqual([]);
     await act("reject", "This is a normal party photo.");

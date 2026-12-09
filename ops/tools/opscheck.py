@@ -921,6 +921,28 @@ KNOWN_GAPS: dict[str, str] = {
         "use 'vendor:apify', so the writer would make a second row. Fix: one spelling in the config and its CLI help"),
 }
 
+# Each valued gap above is pinned to the two values it compares, as (what the writer or database makes, what the list
+# says). A change to either value, however small, is a new mismatch and fails the check; the pin has to be changed
+# on purpose. Gaps that carry no values (`db-no-list-row:*`, `spelling:*`) have no pin.
+KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
+    "db-differs:submissions:licence_class": ("public_page", "venue"),
+    "db-differs:submissions:risk_tier": ("2", "1"),
+    "writer-differs:ticketing:ticketsasa:risk_tier": ("2", "3"),
+    "writer-differs:ticketing:mookh:risk_tier": ("2", "3"),
+    "writer-differs:ticketing:quicket:risk_tier": ("2", "3"),
+    "writer-differs:vendor:apify:risk_tier": ("3", "4"),
+    "writer-differs:ig:connected:db_type": ("site", "venue"),
+    "writer-differs:ig:connected:licence_class": ("public_page", "venue"),
+    "writer-differs:fb_page_connected:nairobi:db_type": ("site", "venue"),
+    "writer-differs:fb_page_connected:nairobi:licence_class": ("public_page", "venue"),
+    "writer-differs:tiktok_connected:nairobi:db_type": ("site", "venue"),
+    "writer-differs:tiktok_connected:nairobi:licence_class": ("public_page", "venue"),
+    "writer-differs:ig:business_discovery:db_type": ("site", "social_account"),
+    "writer-differs:poster:inbox:licence_class": ("public_page", "venue"),
+    "writer-differs:poster:whatsapp:licence_class": ("public_page", "venue"),
+    "writer-differs:submissions:form:licence_class": ("public_page", "venue"),
+}
+
 # List rows that are switched on but that no config source and no migration seed stands for, each with the reason.
 # A hand-run row is done by a person in the console; a not-built row waits for a reader. Any other row that is
 # on and that nothing maps to fails the check: it would say "on" while nothing reads it.
@@ -1081,11 +1103,19 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
                            db_map: dict[str, str] | None = None,
                            list_only: dict[str, str] | None = None) -> list[tuple[str, str]]:
     """Every disagreement as (problem id, plain message). The id is what KNOWN_GAPS names."""
+    return [(f[0], f[1]) for f in _source_health_findings(repo, ops, config_map, db_map, list_only)]
+
+
+def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
+                            db_map: dict[str, str] | None = None,
+                            list_only: dict[str, str] | None = None) -> list[tuple[str, str, tuple[str, str] | None]]:
+    """As source_health_problems, plus the two values a problem compares (ours, theirs), or None when it has none.
+    A known gap is pinned to those two values (KNOWN_GAP_VALUES), so a change behind a gap id still fails."""
     config_map = CONFIG_TO_LIST if config_map is None else config_map
     db_map = DB_TO_LIST if db_map is None else db_map
     list_only = LIST_ONLY if list_only is None else list_only
     disc = repo / "services/discovery"
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, str, tuple[str, str] | None]] = []
     listed = {r["key"]: r for r in read_csv(ops / "sources/sources.csv")[1]}
     config = _load_config_sources(disc / "config/cities")
     seeds = parse_db_sources(repo / "supabase/migrations")
@@ -1166,11 +1196,12 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
             if ours_row != theirs:
                 out.append((f"writer-differs:{sid}:{col}",
                             f"the writer will make config source {sid!r} with {col} {ours_row!r}, but the list row "
-                            f"{target!r} has {theirs!r}"))
+                            f"{target!r} has {theirs!r}", (str(ours_row), str(theirs))))
         if row[2] < int(row_ref["risk_tier"]):
             out.append((f"writer-differs:{sid}:risk_tier",
                         f"the writer will make config source {sid!r} (risk {word}) with risk_tier {row[2]}, softer "
-                        f"than risk_tier {row_ref['risk_tier']} on the list row {target!r}"))
+                        f"than risk_tier {row_ref['risk_tier']} on the list row {target!r}",
+                        (str(row[2]), str(row_ref["risk_tier"]))))
 
     # 4. The database's seeds against the list row they stand for.
     for key, row in sorted(seeds.items()):
@@ -1182,7 +1213,8 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
             ours = listed[target][col]
             if theirs != ours:
                 out.append((f"db-differs:{key}:{col}",
-                            f"database source {key!r} has {col} {theirs!r}, the list row {target!r} has {ours!r}"))
+                            f"database source {key!r} has {col} {theirs!r}, the list row {target!r} has {ours!r}",
+                            (str(theirs), str(ours))))
 
     # 5. One source, one spelling: the writer makes a database row for each config id, so a seed that spells the
     #    same source differently (vendor.acme and vendor:acme) leaves two rows.
@@ -1222,16 +1254,31 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
 def source_health(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
                   db_map: dict[str, str] | None = None,
                   known: dict[str, str] | None = None,
-                  list_only: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
-    """(errors, notes). A problem named in `known` is a note with its reason; a name that matches no problem is an error."""
+                  list_only: dict[str, str] | None = None,
+                  pins: dict[str, tuple[str, str]] | None = None) -> tuple[list[str], list[str]]:
+    """(errors, notes). A problem named in `known` is a note with its reason; a name that matches no problem is an error.
+    A gap that compares two values is pinned to them (`pins`, default KNOWN_GAP_VALUES for the real list): if either
+    value has changed, or a valued gap has no pin, it is an error. With a made-up `known`, only the pins given apply."""
+    strict = known is None
     known = KNOWN_GAPS if known is None else known
+    if pins is None:
+        pins = KNOWN_GAP_VALUES if strict else {}
     errors: list[str] = []
     notes: list[str] = []
     seen: set[str] = set()
-    for gid, msg in source_health_problems(repo, ops, config_map, db_map, list_only):
+    for gid, msg, *rest in _source_health_findings(repo, ops, config_map, db_map, list_only):
+        vals = rest[0] if rest else None
         seen.add(gid)
         if gid in known:
-            notes.append(f"known gap {gid}: {msg} ({known[gid]})")
+            if gid in pins and vals != pins[gid]:
+                errors.append(f"{gid}: the gap is pinned to (ours, theirs) = {pins[gid]}, but it now reads {vals}: {msg}. "
+                              "A changed value is a new mismatch: fix it, or re-pin it in KNOWN_GAP_VALUES in "
+                              "ops/tools/opscheck.py with the reason")
+            elif strict and vals is not None and gid not in pins:
+                errors.append(f"{gid}: this gap compares two values {vals} but has no pin: add it to "
+                              "KNOWN_GAP_VALUES in ops/tools/opscheck.py")
+            else:
+                notes.append(f"known gap {gid}: {msg} ({known[gid]})")
         else:
             errors.append(f"{gid}: {msg}")
     for gid in sorted(set(known) - seen):

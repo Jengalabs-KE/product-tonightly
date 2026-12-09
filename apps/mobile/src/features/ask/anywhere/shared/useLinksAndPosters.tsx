@@ -3,11 +3,13 @@
  * The sheet hands its two events here and draws the cards this returns among Tilly's turns. A card is made only
  * by the person's own paste or tap: nothing is read, fetched or sent before that.
  */
+import { ApiCallError, type Client } from "@tonightly/contracts";
 import { Notice } from "@tonightly/ui-native/v2";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { hasRoute } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
+import { isStoreBuild } from "@/src/shell/storeBuild";
 import { openLink } from "../../components/actions";
 import world from "../../fixture/world.json";
 import { uuid } from "../../model/ids";
@@ -67,25 +69,47 @@ export type LinksAndPosters = {
   any: boolean;
 };
 
-/** The poster port the Ask screen uses: B31's routes, unless the fixture is chosen on purpose (tests, flow F-6). */
-function useAppPosters(): PosterPort {
+/**
+ * The poster port the Ask screen uses: B31's routes, unless the fixture is chosen on purpose (tests, flow F-6).
+ * The store build never uses the fixture: with the routes missing it has no port at all (null), so nothing is read
+ * and nothing made up is shown.
+ */
+export function appPosterPort(api: Client, o: { fixtureChosen?: boolean; routeReady?: boolean; store?: boolean } = {}): PosterPort | null {
+  const store = o.store ?? isStoreBuild();
+  const routeReady = o.routeReady ?? hasRoute("createSubmission");
+  if (store) return routeReady ? livePosters(api) : null;
+  const fixtureChosen = o.fixtureChosen ?? process.env.EXPO_PUBLIC_TILLY === "fixture";
+  return fixtureChosen || !routeReady ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api);
+}
+
+/** What the "Send us an event" sheet gets in the store build while the submission routes are missing: every step says so plainly. */
+export const closedPosters: PosterPort = {
+  mode: "live",
+  readPoster: () => Promise.reject(new ApiCallError(404, "not_found", "Sending events isn't switched on in this version yet.")),
+  readText: () => Promise.reject(new ApiCallError(404, "not_found", "Sending events isn't switched on in this version yet.")),
+  confirm: () => Promise.reject(new ApiCallError(404, "not_found", "Sending events isn't switched on in this version yet.")),
+};
+
+function useAppPosters(): PosterPort | null {
   const api = useApi();
-  return useMemo(
-    () => (process.env.EXPO_PUBLIC_TILLY === "fixture" || !hasRoute("createSubmission") ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)),
-    [api],
-  );
+  return useMemo(() => appPosterPort(api), [api]);
 }
 
 /**
  * Until the live reader exists (rows pex47, pex82) only the fixture reads a page; every other page gets the one plain line.
  * The fixture waits a little so "Reading this page…" can be seen; EXPO_PUBLIC_LINK_DELAY_MS lengthens that for a screenshot.
+ * The store build always gets the closed reader, even with `EXPO_PUBLIC_TILLY=fixture`.
  */
+export function appLinkReader(o: { fixtureChosen?: boolean; store?: boolean } = {}): LinkReader {
+  const store = o.store ?? isStoreBuild();
+  const fixtureChosen = o.fixtureChosen ?? process.env.EXPO_PUBLIC_TILLY === "fixture";
+  if (store || !fixtureChosen) return closedLinkReader;
+  const delayMs = process.env.EXPO_PUBLIC_TILLY_FAST === "1" ? 0 : Number(process.env.EXPO_PUBLIC_LINK_DELAY_MS) || 600;
+  return fixtureLinkReader({ delayMs });
+}
+
 function useAppReader(): LinkReader {
-  return useMemo(() => {
-    if (process.env.EXPO_PUBLIC_TILLY !== "fixture") return closedLinkReader;
-    const delayMs = process.env.EXPO_PUBLIC_TILLY_FAST === "1" ? 0 : Number(process.env.EXPO_PUBLIC_LINK_DELAY_MS) || 600;
-    return fixtureLinkReader({ delayMs });
-  }, []);
+  return useMemo(() => appLinkReader(), []);
 }
 
 export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {

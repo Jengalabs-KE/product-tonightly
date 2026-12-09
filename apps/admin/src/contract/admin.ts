@@ -234,6 +234,25 @@ export const adminActions = {
     }),
     sql: { fn: "admin_switch_set", args: ["scope", "key", "on", "reason"] },
   },
+  // ps2011: the 100-place hand check on the Data quality page (X9). A draw adds a new run; it never
+  // changes an earlier one. A place passes only when all four answers are yes.
+  "handCheck.draw": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ cityId: uuid.optional(), size: z.number().int().min(1).max(500).optional() }),
+    sql: { fn: "admin_hand_check_draw", args: ["cityId", "size:integer"] },
+  },
+  "handCheck.record": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({
+      itemId: uuid,
+      isOpen: z.boolean({ required_error: "Answer: is it open?" }),
+      rightSpot: z.boolean({ required_error: "Answer: is it in the right spot?" }),
+      rightCategory: z.boolean({ required_error: "Answer: is the category right?" }),
+      hoursRight: z.boolean({ required_error: "Answer: are the hours right?" }),
+      note: z.string().trim().max(500).optional(),
+    }),
+    sql: { fn: "admin_hand_check_record", args: ["itemId", "isOpen", "rightSpot", "rightCategory", "hoursRight", "note"] },
+  },
   "staff.set": {
     roles: ["founder"],
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),

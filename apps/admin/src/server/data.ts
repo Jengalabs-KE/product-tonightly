@@ -392,6 +392,7 @@ export async function qualityByArea(staff: Staff): Promise<Row[]> {
   return rows(await db(staff).from("admin_quality_by_area").select("area_id, area_name, city_id, live_places, hidden_places, with_hours, with_contact, with_price, checked_90d, stale_60d, status_unverified, categories_covered, reports_30d, possible_duplicates, events_not_rechecked").order("live_places", { ascending: false }), "data quality");
 }
 
+<<<<<<< HEAD
 // Categories (ps203) ------------------------------------------------------------------------------
 
 export interface PlaceKindQueueRow {
@@ -422,6 +423,41 @@ export async function placeKindCounts(staff: Staff): Promise<{ state: string; ki
   const list = rows<{ state: string; kind: string | null; method: string | null; places: number | string }>(
     await db(staff).from("admin_place_kind_counts").select("state, kind, method, places").limit(200), "category counts");
   return list.map((r) => ({ ...r, places: Number(r.places) }));
+=======
+const COVERAGE_COLS =
+  "city_id, area_key, area_name, area_order, area_id, live_places, going_out, everyday, with_hours, with_contact, with_price, with_photos, going_out_categories, checked_90d, stale_60d, status_unverified, drawable, events_next_14d, events_not_rechecked, events_past_start, takes_over_90d, photos_over_90d";
+const HAND_CHECK_RUN_COLS = "id, city_id, target, drawn, founder_picks, shares, drawn_by, drawn_at";
+const HAND_CHECK_ITEM_COLS =
+  "id, run_id, place_id, area_key, area_name, area_order, position, founder_pick, is_open, right_spot, right_category, hours_right, passed, note, checked_by, checked_at";
+
+/** ps2011: the ten area rows per city (nine launch areas and the rest of the box), with categories and sources. */
+export async function qualityOverview(staff: Staff) {
+  const c = db(staff);
+  const [coverage, categories, sources, cities] = await Promise.all([
+    c.from("admin_quality_coverage").select(COVERAGE_COLS).order("city_id").order("area_order").then((r) => rows(r, "coverage by area")),
+    c.from("admin_quality_area_categories").select("city_id, area_key, category, category_name, category_order, everyday, live_places")
+      .order("category_order").then((r) => rows(r, "categories by area")),
+    c.from("admin_quality_area_sources").select("city_id, area_key, source, live_places").order("source").then((r) => rows(r, "sources by area")),
+    c.from("cities").select("id, slug, name").order("name").then((r) => rows(r, "cities")),
+  ]);
+  return { coverage, categories, sources, cities };
+}
+
+/** The latest hand-check runs (newest first), the chosen run's places, and those places' names. */
+export async function handCheck(staff: Staff, runId?: string) {
+  const c = db(staff);
+  const runs = rows(await c.from("hand_check_runs").select(HAND_CHECK_RUN_COLS).order("drawn_at", { ascending: false }).limit(20), "hand-check runs");
+  const run = (runId ? runs.find((r) => r.id === runId) : undefined) ?? runs[0] ?? null;
+  if (!run) return { runs, run: null, items: [] as Row[], places: {} as Record<string, Row> };
+  const items = rows(await c.from("hand_check_items").select(HAND_CHECK_ITEM_COLS).eq("run_id", run.id as string).order("position"), "hand-check places");
+  const ids = items.map((i) => i.place_id as string);
+  const places: Record<string, Row> = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    for (const p of rows(await c.from("places").select(COLUMNS.places_brief).in("id", chunk), "hand-check place names")) places[p.id as string] = p;
+  }
+  return { runs, run, items, places };
+>>>>>>> origin/main
 }
 
 // X10 Cost ----------------------------------------------------------------------------------------

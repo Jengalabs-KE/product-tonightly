@@ -133,7 +133,8 @@ function FindVenue() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.call("searchPlaces", { query: { q: q.trim(), near: NAIROBI, radiusM: 50_000, limit: 10 } as never });
+      // Every place, not only going-out ones: an owner must find their own to claim it.
+      const r = await api.call("searchPlaces", { query: { q: q.trim(), scope: "all", near: NAIROBI, radiusM: 50_000, limit: 10 } as never });
       setResults(r.places);
     } catch (err) {
       setError(errorText(err));

@@ -356,6 +356,17 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("Everyday is a filter of its own: asked for only when picked", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    expect(s.api.hits.some((h) => h.includes("categories=other") || h.includes("category=other"))).toBe(false);
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Everyday"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("categories=other"))).toBe(true));
+  });
+
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {
     const s = await setup();
     restore = s.restore;

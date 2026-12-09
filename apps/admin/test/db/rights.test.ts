@@ -41,6 +41,8 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "optout.add": { pattern: `never-${id}.example.test`, scope: "domain", reason: R },
     "switch.set": { scope: "city:nowhere-test", key: "vendor_sources", on: false, reason: R },
     "staff.set": { userId: id, role: "curator", grant: true },
+    "handCheck.draw": { cityId: id, size: 100 },
+    "handCheck.record": { itemId: id, isOpen: true, rightSpot: true, rightCategory: true, hoursRight: true },
   };
   return inputs[name];
 }

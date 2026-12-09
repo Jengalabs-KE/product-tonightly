@@ -5,7 +5,7 @@ Fixed: 1
 Still open: 0
 Tests: pass
 
-Reviewer tier: sonnet, effort medium. Result is from reading; the pgTAP file needs a Supabase database and this session has none (owed to the server gate).
+Reviewer tier: sonnet, effort medium. Python run: `52 passed, 19 skipped in 0.31s` (the 19 are the database tests, skipped without DATABASE_URL). The pgTAP result is from reading; the pgTAP file needs a Supabase database and this session has none (owed to the server gate).
 
 ## The major: fixed
 

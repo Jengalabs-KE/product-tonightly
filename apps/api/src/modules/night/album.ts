@@ -214,14 +214,16 @@ export async function reportPhoto(deps: Deps, actor: string | null, check: Check
       select id from public.plan_album_photos
        where id = ${photoId} and plan_id = ${c.planId} and removed_at is null for update`;
     if (!r) throw notFound("No such photo in this album.");
-    const target = JSON.stringify([{ table: "plan_album_photos", id: photoId }]);
+    // Sent as a JSON value (tx.json), not as text cast to jsonb: the driver would wrap a string in a
+    // second layer of JSON, and staff would then find a string, not a list, in `targets`.
+    const target = tx.json([{ table: "plan_album_photos", id: photoId }]);
     const [open] = await tx`
       select 1 from public.takedown_requests
-       where targets @> ${target}::jsonb and state in ('received', 'hidden', 'escalated')`;
+       where targets @> ${target} and state in ('received', 'hidden', 'escalated')`;
     if (open) return;
     await tx`
       insert into public.takedown_requests (channel, scope, targets, details)
-      values ('listing_button', 'item', ${target}::jsonb, ${note ?? "Reported from a plan album."})`;
+      values ('listing_button', 'item', ${target}, ${note ?? "Reported from a plan album."})`;
   });
   return { received: true };
 }

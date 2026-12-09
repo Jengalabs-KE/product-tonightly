@@ -439,7 +439,9 @@ begin
                           or (x ->> 'table' = 'events' and exists (select 1 from public.events l
                                 where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))
                           or (x ->> 'table' = 'activities' and exists (select 1 from public.activities l
-                                where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))));
+                                where l.id = (x ->> 'id')::uuid and l.listing_status <> 'removed'))
+                          or (x ->> 'table' = 'plan_album_photos' and exists (select 1 from public.plan_album_photos a
+                                where a.id = (x ->> 'id')::uuid and a.removed_at is null))));
   v_close := coalesce(p_close, not pending);
   if v_close then
     update public.takedown_requests
@@ -540,11 +542,14 @@ begin
 
   for item in select * from jsonb_array_elements(t.targets) loop
     continue when jsonb_typeof(item) <> 'object';
-    if item ->> 'table' not in ('places', 'events', 'activities') then
-      raise exception 'a target must be a place, an event or a thing to do' using errcode = '22023';
+    if item ->> 'table' not in ('places', 'events', 'activities', 'plan_album_photos') then
+      raise exception 'a target must be a place, an event, a thing to do or an album photo' using errcode = '22023';
     end if;
     if p_action = 'hide' then
-      if item ->> 'table' = 'activities' then
+      if item ->> 'table' = 'plan_album_photos' then
+        update public.plan_album_photos set held_at = now()
+         where id = (item ->> 'id')::uuid and removed_at is null and held_at is null returning id into hit;
+      elsif item ->> 'table' = 'activities' then
         update public.activities set listing_status = 'hidden', review_reason = 'takedown'
          where id = (item ->> 'id')::uuid
            and (listing_status = 'live' or (listing_status = 'hidden' and review_reason = 'source_paused')) returning id into hit;
@@ -558,7 +563,9 @@ begin
       end if;
       hit := null;
     elsif p_action = 'remove' then
-      if item ->> 'table' = 'activities' then
+      if item ->> 'table' = 'plan_album_photos' then
+        perform private.album_photo_remove((item ->> 'id')::uuid);
+      elsif item ->> 'table' = 'activities' then
         perform private.admin_remove_activity((item ->> 'id')::uuid, 'takedown');
       else
         perform private.admin_remove_listing(item ->> 'table', (item ->> 'id')::uuid, 'takedown');
@@ -575,11 +582,14 @@ begin
        where a.action in ('admin.takedown.hide', 'admin.takedown.targets') and a.target_table = 'takedown_requests'
          and a.target_id = p_request::text
     loop
-      continue when item ->> 'table' not in ('places', 'events', 'activities');
+      continue when item ->> 'table' not in ('places', 'events', 'activities', 'plan_album_photos');
       continue when private.admin_takedown_hold(item ->> 'table', (item ->> 'id')::uuid) = 'open';
-      continue when item ->> 'table' <> 'activities'
+      continue when item ->> 'table' not in ('activities', 'plan_album_photos')
                     and exists (select 1 from public.merges mg where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null);
-      if item ->> 'table' = 'activities' then
+      if item ->> 'table' = 'plan_album_photos' then
+        update public.plan_album_photos set held_at = null
+         where id = (item ->> 'id')::uuid and removed_at is null and held_at is not null returning id into hit;
+      elsif item ->> 'table' = 'activities' then
         -- Shown only if its title, kind, area and point are still held by a readable source. If a
         -- paused or opted-out source took one, the card stays hidden under that reason (a person, or
         -- the unpause of the source, decides), and it is not counted as shown.

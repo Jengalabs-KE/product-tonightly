@@ -11,7 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { messageFor } from "../api";
 import { APP_NAME, PlansyWordmark } from "../brand";
 import { webUrlFrom, LOCAL_WEB_URL } from "@/src/features/plan/logic/invite";
-import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom } from "../config";
+import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom, termsUrlFrom } from "../config";
 import { pathFromLink, safeSystemPath, SCHEME } from "../links";
 
 const ROOT = process.cwd(); // apps/mobile, where the package tests run
@@ -143,6 +143,14 @@ describe("the API address comes from the build's environment", () => {
   it("a blank privacy address falls back to the local one, not an empty link", () => {
     for (const v of [undefined, "", "   "]) expect(privacyUrlFrom(v)).toBe(LOCAL_PRIVACY_URL);
     expect(privacyUrlFrom(" https://example.invalid/privacy ")).toBe("https://example.invalid/privacy");
+  });
+
+  it("the terms address is the privacy address's site plus /terms, with no new build setting", () => {
+    expect(termsUrlFrom("https://plansy.example.invalid/privacy")).toBe("https://plansy.example.invalid/terms");
+    expect(termsUrlFrom(" https://plansy.example.invalid:8443/some/where/privacy?x=1#y ")).toBe("https://plansy.example.invalid:8443/terms");
+    expect(termsUrlFrom(LOCAL_PRIVACY_URL)).toBe("http://127.0.0.1:5184/terms");
+    expect(termsUrlFrom("not a link")).toBe("http://127.0.0.1:5184/terms");
+    expect(missingReleaseSettings({})).not.toContain("EXPO_PUBLIC_TERMS_URL");
   });
 
   it("the README tells testers to set the web address in the Mac and EAS commands", () => {

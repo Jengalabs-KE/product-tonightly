@@ -44,6 +44,7 @@ from .budget import (
 )
 from .config import CityConfig, SourceConfig
 from .fetch import Fetcher, PoliteFetcher
+from .clearance import venue_gate
 from .freshness import run_rechecks
 from .monitor import (
     Alert,
@@ -334,7 +335,7 @@ class Scheduler:
             budget.max_seconds = max(60.0, min(budget.max_seconds, (end - now).total_seconds() - 60))
         pages = PageStates(self.store)
         rep = toprecheck.run_top_recheck(self.store, BudgetedFetcher(self.fetcher, budget), pages, self.optout, now,
-                                         places)
+                                         places, gate=venue_gate(self.city, self.data_dir))
         rep.views_from = why
         result = {**rep.as_dict(), "pages": _sum_counts(pages.counts)}
         if night is not None:
@@ -537,6 +538,8 @@ class Scheduler:
                 "stopped_reason": budget.spent_reason, "seconds": round(_time.monotonic() - started[src.id], 1),
                 "pages": per.get("pages") or {},
                 "model": (self.extractor.counts.get(src.id) if self.extractor else None) or {},
+                # venue pages skipped because their site or path is not cleared (clearance.py); not errors
+                "not_cleared": [u for sid, u, _ in (report.not_cleared if report else []) if sid == src.id],
             }
             if budget.cost_micro_usd:
                 record_spend(self.db, company, budget.cost_micro_usd)
@@ -594,7 +597,8 @@ class Scheduler:
 
     def recheck(self, now: datetime) -> dict[str, Any]:
         budget = SourceBudget(max_fetches=self.cfg.recheck_pages_per_tick, max_seconds=10 * 60)
-        results = run_rechecks(self.store, BudgetedFetcher(self.fetcher, budget), self.optout, now)
+        results = run_rechecks(self.store, BudgetedFetcher(self.fetcher, budget), self.optout, now,
+                               gate=venue_gate(self.city, self.data_dir))
         out: dict[str, int] = {}
         for r in results:
             key = r.action.split(":")[0]

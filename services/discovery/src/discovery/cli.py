@@ -8,6 +8,7 @@
     discovery queue
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
+    discovery charts --city nairobi             # music charts, daily (both sources off; README "Music charts")
     discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json   # proposals only, enables nothing
 
 With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
@@ -34,6 +35,7 @@ from pathlib import Path
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
 from .extract import provider_from_env
 from .fetch import PoliteFetcher, fixture_transport, urllib_transport
+from .clearance import venue_gate
 from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
@@ -158,6 +160,11 @@ def render(report: RunReport, verbose: bool = False) -> str:
         lines.append(f"DROPPED BY OPT-OUT OR TAKEDOWN ({len(report.dropped)})")
         lines.extend(f"  {w}: {y}" for w, y in report.dropped)
         lines.append("")
+    if report.not_cleared:
+        lines.append(f"VENUE PAGES NOT CLEARED, NOT READ ({len(report.not_cleared)})")
+        lines.extend(textwrap.fill(f"{u}: {w}", width=110, initial_indent="  ", subsequent_indent="    ")
+                     for _, u, w in report.not_cleared)
+        lines.append("")
     if report.errors:
         lines.append(f"SOURCE NOTES ({len(report.errors)})")
         lines.extend(textwrap.fill(e, width=110, initial_indent="  ", subsequent_indent="    ") for e in report.errors)
@@ -165,8 +172,8 @@ def render(report: RunReport, verbose: bool = False) -> str:
 
 
 def cmd_recheck(args) -> int:
-    city, store, fetcher, optout, now, _, _ = _setup(args)
-    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run)
+    city, store, fetcher, optout, now, data_dir, _ = _setup(args)
+    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run, gate=venue_gate(city, data_dir))
     writer = _writer(store, city)
     if writer is not None and not args.dry_run:
         writer.load_controls()
@@ -213,9 +220,60 @@ def cmd_purge(args) -> int:
     city = load_city(args.city)
     store = _store(args)
     res = store.purge_source(args.source, _now(args, city.tz), args.reason)
+    from .charts import ChartStore, load_charts
+
+    if any(s.id == args.source for s in load_charts(args.city, CONFIG_DIR).sources):  # a music chart source (pdmus)
+        charts = ChartStore(store.db).purge(args.source, _now(args, city.tz))
+        store.db.commit()
+        print(f"Purged {charts} stored charts of {args.source}; the source stays stopped.")
     _after(store, city, _now(args, city.tz))
     print(f"Purged {res.target}: {res.sources_hidden} source links removed, {res.items_hidden} items had no other source and are hidden.")
     return 0
+
+
+def cmd_charts(args) -> int:
+    """Music charts (charts.py): the one command the scheduler calls, daily."""
+    from .charts import ChartStore, load_charts, run_charts
+    from .monitor import Alert, AlertBook, Notifier
+
+    fixtures = Path(args.fixtures).resolve() if args.fixtures else None
+    config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if args.config_dir else CONFIG_DIR)
+    cfg = load_charts(args.city, config_dir)
+    now = _now(args, cfg.tz)
+    if fixtures:
+        optout = OptOutList.load(fixtures / "optout.json") if (fixtures / "optout.json").exists() else OptOutList()
+        optout.path = None
+        transport, min_interval, db_path = fixture_transport(fixtures), 0.0, args.db or ":memory:"
+    else:
+        optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+        transport, min_interval, db_path = urllib_transport, max(args.min_interval, 5.0), args.db or str(DEFAULT_DB)
+    if args.dry_run and db_path != ":memory:" and not Path(db_path).exists():
+        db_path = ":memory:"  # a dry run never creates a database
+    url = None if fixtures else database_url(args.database_url)
+    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+    fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
+                            sleep=(lambda s: None) if fixtures else __import__("time").sleep,
+                            cooldowns=store.host_blocks(now), on_block=None if args.dry_run else store.block_host)
+    raised: list[tuple[str, str, str]] = []
+    results = run_charts(cfg, ChartStore(store.db), fetcher, now, dry_run=args.dry_run,
+                         alert=lambda k, s, m: raised.append((k, s, m)), only=args.source)
+    if raised and not args.dry_run:
+        notifier = Notifier(log_path=PACKAGE_ROOT / "var" / "alerts.log" if not fixtures else None)
+        book = AlertBook(store.db, notifier) if store.db.is_pg else None
+        for k, s, m in raised:
+            book.raise_(Alert(k, s, "music_chart", m), now) if book else notifier.notify(Alert(k, s, "music_chart", m), now)
+        store.db.commit()
+    if args.json:
+        print(json.dumps({"dry_run": args.dry_run, "results": [r.__dict__ for r in results],
+                          "alerts": [list(a) for a in raised]}, indent=2))
+    else:
+        print(f"Music charts: {cfg.city} ({'DRY RUN, nothing saved' if args.dry_run else 'saved'})")
+        for r in results:
+            counts = ", ".join(f"{g} {n}" for g, n in r.genre_counts.items())
+            print(f"  {r.source_id:<22} {r.outcome:<15} {r.chart_date or '':<10} {counts or r.detail}")
+        for k, s, m in raised:
+            print(f"  ALERT {s} {k}: {m}", file=sys.stderr)
+    return 1 if any(r.outcome in ("blocked", "failed", "rejected") for r in results) else 0
 
 
 def cmd_queue(args) -> int:
@@ -469,6 +527,13 @@ def build_parser() -> argparse.ArgumentParser:
     pg.add_argument("--reason", required=True)
     common(pg, fixtures=False)
     pg.set_defaults(func=cmd_purge)
+
+    ch = sub.add_parser("charts", help="music charts: dated genre counts per chart (daily; off sources make no request)")
+    ch.add_argument("--source", default="all", help="a chart source id (music:apple:ke), a provider, or all")
+    ch.add_argument("--dry-run", action="store_true", help="fetch and parse, save nothing")
+    ch.add_argument("--json", action="store_true")
+    common(ch)
+    ch.set_defaults(func=cmd_charts)
 
     q = sub.add_parser("queue", help="list items waiting for a person")
     common(q, fixtures=False)

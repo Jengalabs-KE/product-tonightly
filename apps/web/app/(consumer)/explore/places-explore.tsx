@@ -17,9 +17,15 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
 
+<<<<<<< HEAD
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business"];
 // The quick chips (pt26) ride along in every link, so a reload or a shared link keeps them.
 type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string } & Partial<ReturnType<typeof chipFields>>;
+=======
+// "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
+const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
+type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string };
+>>>>>>> origin/main
 export type RawSP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 function clean(raw: RawSP): SP {
@@ -37,7 +43,12 @@ export function placesMetadata(raw: RawSP): Metadata {
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
     description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
     alternates: { canonical },
+<<<<<<< HEAD
     robots: sp.q || sp.view || sp.trend || anyChip(parseChips(raw)) ? { index: false, follow: true } : undefined,
+=======
+    // Everyday places are not what this site offers: reachable, not indexed.
+    robots: sp.q || sp.view || sp.trend || category === "other" ? { index: false, follow: true } : undefined,
+>>>>>>> origin/main
   };
 }
 

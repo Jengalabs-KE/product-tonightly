@@ -9,12 +9,15 @@ import {
   checkLocation,
   checkPatterns,
   criteriaSetFor,
+  AUTO_HOLD_REASONS,
   findEmails,
+  hasAbusiveText,
   hasPhoneNumber,
   isCustomTag,
   normaliseCustomTag,
   takeWeight,
   weightConfigFrom,
+  type AutoHoldReason,
   type NearbyTake,
   type OtherText,
   type VerificationLevel,
@@ -25,6 +28,7 @@ import type { CriterionKey } from "./contract";
 import {
   DAY_MS,
   autoHide,
+  autoHoldsFor,
   conflictError,
   configValue,
   loadTarget,
@@ -126,7 +130,7 @@ async function resolveTags(tx: Tx, userId: string, tags: string[] = [], typed: s
   for (const [i, raw] of typed.entries()) {
     const t = normaliseCustomTag(raw);
     if (!isCustomTag(t)) {
-      const why = { too_short: "too short", too_long: "longer than 30 characters", bad_characters: "letters, numbers, spaces, & ' and - only", contact_details: "no phone numbers, handles or addresses" }[t.problem];
+      const why = { too_short: "too short", too_long: "longer than 30 characters", bad_characters: "letters, numbers, spaces, & ' and - only", contact_details: "no phone numbers, handles or addresses", not_allowed: "not allowed" }[t.problem];
       throw bad("Check the custom tags.", [{ path: `body.customTags.${i}`, message: `That tag is ${why}.` }]);
     }
     await tx`insert into public.tags (slug, label, tag_group, status) values (${t.slug}, ${t.label}, 'other', 'pending')
@@ -152,6 +156,8 @@ function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: strin
       throw bad("Check the photos.", [{ path: `body.photos.${i}.path`, message: "Upload photos to your own folder in the takes bucket first (<your id>/<file>.jpg)." }]);
     if (p.dishTag && (hasPhoneNumber(p.dishTag) || findEmails(p.dishTag).length))
       throw bad("Check the photos.", [{ path: `body.photos.${i}.dishTag`, message: "A dish name can't hold a phone number or an email address." }]);
+    if (p.dishTag && hasAbusiveText(p.dishTag))
+      throw bad("Check the photos.", [{ path: `body.photos.${i}.dishTag`, message: "That dish name is not allowed." }]);
   });
 }
 
@@ -198,12 +204,15 @@ async function runPatterns(tx: Tx, takeId: string): Promise<string[]> {
   return codes;
 }
 
-/** After any write: the automatic checks on the text. */
-async function textChecks(tx: Tx, takeId: string, authorId: string, text: string | null, wasAutoHidden: boolean): Promise<void> {
-  if (hasPhoneNumber(text)) {
-    await autoHide(tx, { table: "takes", id: takeId, authorId });
-  } else if (wasAutoHidden) {
-    await releaseAutoHide(tx, "takes", takeId);
+/**
+ * After any write: the automatic checks on the text. A phone number or listed words hide the Take
+ * until a person checks; taking them out releases that hold (`openHolds`: the holds open before).
+ */
+async function textChecks(tx: Tx, takeId: string, authorId: string, text: string | null, openHolds: AutoHoldReason[]): Promise<void> {
+  const holds = autoHoldsFor(text);
+  for (const reason of holds) await autoHide(tx, { table: "takes", id: takeId, authorId, reason });
+  for (const reason of AUTO_HOLD_REASONS) {
+    if (!holds.includes(reason) && openHolds.includes(reason)) await releaseAutoHide(tx, "takes", takeId, reason);
   }
   if (text && findEmails(text).length) {
     await systemReport(tx, { table: "takes", id: takeId, reason: "email_address", source: "auto", detail: { found: "email_address" } });
@@ -275,7 +284,7 @@ export const takeCoreHandlers: TakeHandlers = {
         // The draft and its voice note go once the Take is posted (docs/product/12).
         await tx`delete from public.take_drafts where id = ${body.draftId} and author_id = ${user.userId}`;
       }
-      await textChecks(tx, id, user.userId, text, false);
+      await textChecks(tx, id, user.userId, text, []);
       if (body.isSafetyReport) {
         await systemReport(tx, { table: "takes", id, reason: "safety_report", source: "auto", detail: { by: "author" } });
       }
@@ -293,8 +302,10 @@ export const takeCoreHandlers: TakeHandlers = {
          where id = ${params.takeId} and deleted_at is null for update`;
       if (!k || k.authorId !== user.userId) throw notFound("No such Take.");
       if (k.status === "removed") throw conflict("conflict", "This Take was removed. You can appeal from your notices.");
-      const [autoHidden] = await tx`select 1 from public.reports where target_table = 'takes' and target_id = ${params.takeId}
-                                     and reason = 'auto_phone_number' and status in ('open', 'reviewing')`;
+      const openHolds = (
+        await tx<{ reason: AutoHoldReason }[]>`select reason from public.reports where target_table = 'takes' and target_id = ${params.takeId}
+                                                and reason = any (${[...AUTO_HOLD_REASONS]}::text[]) and status = 'open' and decided_by is null`
+      ).map((r) => r.reason);
       const target = await loadTarget(tx, { placeId: k.placeId, eventId: k.eventId });
       const set: Record<string, unknown> = {};
       if (body.overall !== undefined) set.overall = body.overall;
@@ -333,7 +344,7 @@ export const takeCoreHandlers: TakeHandlers = {
       const cols = Object.keys(set);
       await tx`update public.takes set ${tx(set as Record<string, never>, cols)} where id = ${params.takeId}`;
       const text = "body" in set ? (set.body as string | null) : k.body;
-      if ("body" in set) await textChecks(tx, params.takeId, user.userId, text, !!autoHidden);
+      if ("body" in set) await textChecks(tx, params.takeId, user.userId, text, openHolds);
       if (body.isSafetyReport && !k.isSafetyReport) {
         await systemReport(tx, { table: "takes", id: params.takeId, reason: "safety_report", source: "auto", detail: { by: "author" } });
       }

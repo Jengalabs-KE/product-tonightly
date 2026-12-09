@@ -315,6 +315,8 @@ export const FREE_NETWORK_FILES: Record<string, string> = {
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
   // Our own Supabase Storage (REST with the service key). They take `fetch` as a default argument.
   'services/agents/src/model/http-cassette.ts': 'Records or replays exchanges for the eval: it wraps the fetch it is given and adds no call of its own',
+  'services/agents/eval/bakeoff/pacing.ts': 'Wraps the fetch it is given to pace the free-host bake-off and wait out 429s: adds no call of its own and never runs in the app',
+  'services/agents/eval/bakeoff/compare.ts': 'Hands the bake-off adapter a paced fetch for each free host (priced at zero, spend cap kept): eval only, never runs in the app',
   'apps/api/src/lib/providers.ts': 'Deletes objects in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/ask/voice.ts': 'Voice-note bucket in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/submissions/posters.ts': 'Poster bucket in our own Supabase Storage: no fee per call',

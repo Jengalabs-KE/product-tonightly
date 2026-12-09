@@ -123,6 +123,18 @@ describe("the live Ask client (proposed routes)", () => {
     expect(tillyMode("fixture")).toBe("fixture");
   });
 
+  it("the store build is live even with EXPO_PUBLIC_TILLY=fixture (pn13)", () => {
+    expect(tillyMode("fixture", true)).toBe("live");
+    expect(tillyMode(undefined, true)).toBe("live");
+    expect(tillyMode("fixture", false)).toBe("fixture");
+    // And through the real variables: the marker wins over the fixture switch.
+    vi.stubEnv("EXPO_PUBLIC_TILLY", "fixture");
+    expect(tillyMode()).toBe("fixture");
+    vi.stubEnv("EXPO_PUBLIC_STORE_BUILD", "1");
+    expect(tillyMode()).toBe("live");
+    vi.unstubAllEnvs();
+  });
+
   it("an API error becomes a plain message", async () => {
     const fetchFn = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: { message: "Too many Asks. Try again in a minute." } }) }) as unknown as Response);
     const t = liveTilly({ baseUrl: "https://api.test", getToken: async () => null, deviceId: "d", fetch: fetchFn as unknown as typeof fetch });

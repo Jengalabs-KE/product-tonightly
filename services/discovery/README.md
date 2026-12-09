@@ -31,7 +31,8 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 | Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
 | Budgets | `budget.py` | Per source per night and per calendar month (from `discovery_runs` cost); company per day from `app_config` (70% alert, 100% pause). All zero by default (zero spend): free work runs, nothing paid does, and a source that spends anything at its cap stops |
 | Top-300 re-check | `toprecheck.py` | Weekly, after the night's sources: the 300 most-viewed places (`mart_place_momentum.views`, `sql/002`) re-checked through the change checks; unchanged pages stop there, a closure goes to a person |
-| Browser pages | `render.py` | A headless browser only for hosts in `[render] browser_allow` (empty: none). No browser is installed |
+| Browser pages | `render.py` | A headless browser (plain Playwright, optional group) only for cleared hosts in `[render] browser_allow` (empty: none). Not installed by default |
+| Venue clearance | `clearance.py` | Venue pages only for sites cleared one by one (`config/seeds/<city>-clearance.toml`) |
 | Monitoring | `monitor.py` | Alerts in `discovery_alerts` (blocked or empty source, budget, breakers, unfinished night, schedule stopped, opt-out violation, queue overdue, writer errors), to a log and an optional webhook |
 | robots.txt | `robots.py` | Read by the standard (RFC 9309, longest match), not Python's first-match parser |
 | Personal-data scan | `pii.py` | `discovery pii-scan` proves nothing personal is stored |
@@ -86,6 +87,7 @@ Other commands:
 | `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
+| `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
 | `discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json` | Seed finder: reads robots.txt and one page of each listed site once; proposes feeds, schema.org events, event sitemaps and social handles (text only). Writes a proposal file only: every row is `switch: off`, nothing is enabled. No key, no database. Social and Google hosts are never asked |
 
 `--source` takes an adapter name (`luma`, `ical`, `rss`, `jsonld`, `vendor`, `poster`, `submissions`), a source id (`luma:nairobi`) or `all`.
@@ -110,7 +112,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | --- | --- | --- |
 | `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). |
 | `ical` / `rss` | Any venue or organiser `.ics`, RSS or Atom feed | Format is detected per feed. Handles time zones, all-day events, simple repeat rules (daily, weekly with days, monthly), exceptions and cancelled events. RSS dates come from the RSS event module (`ev:startdate`). |
-| `jsonld` | schema.org `Event`, `LocalBusiness`, `Restaurant` and similar on pages in a seed list | robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
+| `jsonld` | Our public-page reader: schema.org `Event`, `LocalBusiness`, `Restaurant` and similar, plus menu and booking links, on venue pages in a seed list | **Only sites cleared one by one** (below). robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
@@ -130,6 +132,35 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
+
+## Our public-page reader: venue pages, cleared one by one
+
+The `jsonld` adapter reads a venue's own menu, hours and events pages (plan/19 item 2.5). It is not a new crawler: every rule above still applies, and one more comes first: **a page is read only when its site is cleared.**
+
+**The clearance list** is `config/seeds/<city>-clearance.toml` (`clearance.py` loads it). One `[[site]]` per site: its exact host, the page paths we may read (`allowed_paths`), paths we never read (`blocked_paths`), what robots.txt and the terms say, the date checked, where that was read, and `cleared = "yes"` or `"no"` with the reason.
+
+- A page whose host is not listed, is listed with `cleared = "no"`, or whose path is not under an allowed path is never fetched, rendered or replayed from memory. It is counted and named in the run report ("VENUE PAGES NOT CLEARED, NOT READ"), and it is not an error.
+- Clearance is per exact host. `www.` is a different host; so is any subdomain or look-alike. A redirect is checked again at every hop: a cleared page that moves to an uncleared host or path is not read.
+- A missing or broken list clears nothing: no venue page is read.
+- Clearance never overrides robots.txt, opt-outs, the 5-second gap or a block. A cleared site that answers 401, 403 or 429, shows a bot check or sends us to a login page stops exactly like any other.
+- The run's link check does not open an uncleared page for an item that only venue pages vouch for.
+
+Nairobi today (from `knowledge/research/2026-12-explore-source-facts.md`, table B, 3 Dec 2026): **cleared**: none. Westgate (`westgate.co.ke`, open pages under `/movies/` only, never its booking paths) is held until Nilay says yes to reading cinema film times; its seed line is commented out. **Not cleared**: the other 24 sites, mostly because their terms could not be read ("ask the founder"). KICC's events page stays in the seed list and is not read until KICC is cleared. The re-check jobs (nightly and top 300) follow the same list: a stored item only venue pages vouch for is not re-read when its site is not cleared.
+
+**To clear a site:**
+
+1. Read its robots.txt and its terms, logged out, in a browser or with one plain request each. Never get round a bot check, a certificate error or a login to read them.
+2. Add a `[[site]]` entry with what you read, the date and where. Set `cleared = "yes"` only when robots.txt allows the pages and the terms do not bar reading facts. Anything else is `"no"` with the reason. Nilay decides every "ask the founder" case.
+3. List only the paths you checked in `allowed_paths`, and robots.txt's barred paths in `blocked_paths`.
+4. Add the site's pages to `config/seeds/<city>-jsonld.txt`. The old form, one URL per line, still works. The new form names the kind and the venue: `https://example.co.ke/menu | menu | Example Venue` (kinds: `menu`, `hours`, `events`). A home page is rarely the right page.
+
+**What it reads, by rules (no model):** schema.org opening hours, the business phone in `LocalBusiness` markup (never a number from page text), and the menu link and booking link or method (`hasMenu`, `acceptsReservations`, a `ReserveAction`, or a link whose own words say "menu" or "book a table", or a known booking host). No descriptions, menu text or photos are copied. Phone and e-mail links (`tel:`, `mailto:`, WhatsApp) are never kept.
+
+**Facts with no field yet:** the menu link, the booking link and the booking method stay on the raw record (`menu_url`, `booking_url`, `booking_method`); the place store has no column for them, so they are not saved. Saving them needs a field on `Place` (`models.py`), `normalise.py`, the writer and a migration.
+
+**The browser.** Only for a host on `[render] browser_allow` (empty: none) that is also cleared, and only when the plain page has no markup and next to no text. Playwright is an optional group, imported only when that list is not empty: `uv sync --group browser`, then `uv run playwright install chromium` on the server. If it is not installed, those pages are read as plain HTML and the run says so. The launch is plain: our user agent, the Chromium sandbox on, no extra arguments, a fresh context with no cookies, no service workers, no downloads. Every request the browser makes goes through the polite fetcher and the clearance list; other hosts, images, fonts, style sheets and anything but GET are refused, at most 20 requests a page.
+
+**What the reader never does:** log in, keep cookies, solve or get round a captcha or bot check, use a proxy, rotate addresses or user agents, fake a browser fingerprint, retry round a block, read a social platform's pages, or read a site that is not cleared. No stealth, fingerprint or impersonation package is ever a dependency (`patchright`, `playwright-stealth`, `browserforge`, `impit`, `curl-cffi`, `camoufox`; `tests/test_clearance.py` checks `uv.lock`). No Crawlee or Crawl4AI.
 
 ## Social sources (Instagram, Facebook Pages, TikTok)
 
@@ -161,6 +192,46 @@ The config holds only the **names** of the variables. A name that is not a plain
 Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
 
 Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
+
+## Music charts (Apple Music and Spotify, Kenya)
+
+Later suggestions for music nights need to know what kind of music is charting. `charts.py` reads a country's chart where an allowed free route exists and stores dated trend counts. **Both sources are off today**, for the reasons below.
+
+**What is stored**, per chart and chart date: the source tag, the chart link, a licence or terms note, a credit line, the fetch time, the country, and the track counts by genre (`afro`, `hip_hop`, `rnb_soul`, `pop`, `gospel`, `reggae_dancehall`, `electronic_dance`, `rock`, `latin`, `jazz_blues`, `country`, and `other` for anything unknown). Per entry: rank, the store's public track id, a link built from that id, and the mapped genre. Never artist names, track titles, artwork or anything about listeners. Tables: `discovery_music_charts`, `discovery_music_chart_entries`, `discovery_music_feed_state` (migration `20261209112000_pdmus_music_charts.sql`; SQLite makes the same tables locally).
+
+### Terms verdicts (checked 8 Dec 2026)
+
+| Source | Route | What we read | Verdict |
+| --- | --- | --- | --- |
+| `music:apple:ke` | Apple's keyless feed generator: `https://rss.marketingtools.apple.com/api/v2/ke/music/most-played/100/songs.json` (JSON, no key, no login) | [robots.txt](https://rss.marketingtools.apple.com/robots.txt) holds only a comment: nothing is disallowed. The [feed generator page](https://rss.marketingtools.apple.com/) shows no terms and no terms link. The [Marketing Tools site](https://toolbox.marketingtools.apple.com/) links only to Apple's general [site terms](https://www.apple.com/legal/internet-services/terms/site.html). No terms that name the RSS feeds were found. The [Apple Media Services Terms](https://www.apple.com/legal/internet-services/itunes/), section F, say: "You may use the Services and Content only for personal, noncommercial purposes" and "You may not use any software, device, automated process ... to scrape, copy, or perform measurement, analysis, or monitoring of, any portion of the Content or Services". Whether they cover these feeds is not stated. Not read: section Q (Apple Music) in full, and the [linking policies](https://performance-partners.apple.com/linking-policies). The Apple Music API needs a paid developer token: not used. | **unclear: off.** The reader is built and tested on a made-up fixture only. |
+| `music:spotify:ke` | [charts.spotify.com](https://charts.spotify.com/charts/view/regional-ke-daily/latest) (the old `spotifycharts.com` redirects there), or the Spotify Web API | `charts.spotify.com/robots.txt` answered 404. The chart page is built by script; the logged-out page shows no chart and no download. The [Developer Terms](https://developer.spotify.com/terms) (section IV 2.1) forbid "crawling" or "scraping ... by automated means (including bots, scrapers, and spiders)", and (IV 3.1.1) "you may not create persistent copies of, store, aggregate or create compilations or databases of Spotify Content", where Spotify Content includes metadata. Every Web API call needs a token from a [registered app](https://developer.spotify.com/documentation/web-api/concepts/authorization) (an account). | **forbidden: off.** No reader is built. |
+
+**What Nilay would have to do to switch one on.** Apple: get written confirmation from Apple (or a licence such as the Apple Music Feed through the partner programme) that storing daily genre counts of the public chart is allowed, then set `verdict = "allowed"` with the date and link, and `enabled = true`. Spotify: there is no free route; it would need Spotify's written permission to store chart data, plus a registered developer app (an account, which agents may not create). Until then it stays a written verdict.
+
+### Run it (the scheduler calls this once a day)
+
+```bash
+uv run discovery charts --city nairobi                     # daily; with DISCOVERY_DATABASE_URL set it writes Postgres
+uv run discovery charts --city nairobi --dry-run \
+    --fixtures tests/fixtures/charts --now 2026-12-07T09:00:00+03:00   # offline, made-up feed, saves nothing
+```
+
+Exit code 1 when a source was blocked, failed or rejected (the alert is raised too); 0 otherwise, including "off" and "unchanged".
+
+- **Polite fetching:** through `PoliteFetcher`: robots.txt by RFC 9309, user agent `PlansyDiscoveryBot`, at least 5 s per host, and a robots.txt refusal, 401, 403, 429 or bot check stops the source (the host rests at least 24 hours). Charts change daily, so the job checks at most daily.
+- **Unchanged feed:** the ETag is sent back (`If-None-Match`); a 304 or the same bytes as last time is not parsed again. A chart date already stored is never written again.
+- **Bad feed:** malformed, empty, fewer than `min_entries` entries, or fewer than `min_share` of the last stored chart: nothing is written and an alert (`music_chart:<source>:rejected`) is raised: in `discovery_alerts` on Postgres, plus the log and webhook as the other alerts; locally a line in `var/alerts.log`. A dry run only prints it.
+
+### Switch a source on or off
+
+1. `enabled` in `[[music_charts]]` of `config/cities/nairobi.toml` (default off). The loader refuses `enabled = true` unless `verdict = "allowed"` and the source has a reader. Each source carries `verdict_date` and `verdict_links`.
+2. In the database, staff's switches on the source's `sources` row (key = the source tag): `paused` stops it; `opted_out` stops it for good. `discovery_sources.opted_out` stops it too. All are read before any request, and the database refuses chart rows from a stopped source (error 55000).
+
+### Takedown
+
+`discovery purge-source --source music:apple:ke --reason "..."` removes every chart, entry and feed state row of the source and leaves it stopped (`discovery_sources.opted_out`), so a later run makes no request and cannot bring rows back. The database purge (`private.purge_source` on the `sources` row) does the same through a trigger on `purge_runs`. Both finish in seconds; the promise is 24 hours. Re-enabling needs a person to clear the opt-out on purpose.
+
+Tests: `uv run pytest tests/test_charts.py` (offline); database: `supabase/tests/pdmus_music_charts_test.sql`.
 
 ## Confidence score
 
@@ -223,7 +294,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## Add a source
 
-1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. Done.
+1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. A venue page is read only once its site is cleared in `config/seeds/<city>-clearance.toml` (see "Our public-page reader"). Done.
 2. **New kind of source:**
    - Add `src/discovery/adapters/<name>.py` with a class that subclasses `BaseAdapter`, sets `name`, and implements `fetch() -> list[RawItem]`. Fetch only through `self.ctx.fetcher`. Put facts in `fields` using the field names in `normalise.py`, say where each came from in `evidence`, and put signals in `flags` (for example `personal_mpesa`). Free text you need for detection goes in `fields["_text"]` (scrubbed, never stored).
    - Register it in `adapters/__init__.py` (`REGISTRY`).

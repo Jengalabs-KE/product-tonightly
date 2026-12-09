@@ -25,16 +25,24 @@ from __future__ import annotations
 import json
 import re
 import uuid as uuidlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from .config import CityConfig, SourceConfig
-from .dedupe import KnownVenue, VenueRegistry
+from .dedupe import (
+    ASK,
+    KnownVenue,
+    LiveEvent,
+    LiveMatch,
+    VenueRegistry,
+    match_live_event,
+)
 from .models import (
     BASE_RELIABILITY,
     ChangeType,
+    Decision,
     Event,
     EventStatus,
     Item,
@@ -44,6 +52,7 @@ from .models import (
     item_from_json,
 )
 from .optout import OptOutList
+from .scoring import Verdict
 from .store import Store, _iso
 
 # ------------------------------------------------------------------ mappings
@@ -205,12 +214,34 @@ class SyncReport:
     closed: int = 0
     decisions: int = 0
     spot_checks: int = 0
+    asked: int = 0  # sightings held back because a live listing may be the same event: a person decides
     refused: list[tuple[str, str]] = field(default_factory=list)   # (item id, why)
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {k: (v if not isinstance(v, list) else [list(x) if isinstance(x, tuple) else x for x in v])
                 for k, v in self.__dict__.items()}
+
+
+LIVE_WINDOW = timedelta(days=1)  # live listings read for a sighting: 1 day before to 1 day after its start
+
+
+def find_live_match(item: Event, place_id: str | None, rows: list[Any]) -> tuple[LiveMatch | None, dict[str, str]]:
+    """Match a sighting against the listing rows read for it (any status).
+
+    Returns (match, listing status by listing id). `place_id` is the venue's place UUID, so it compares
+    with `events.place_id`. Pure: the rows come from the caller, so this runs without a database.
+    """
+    live = [
+        LiveEvent(
+            id=str(r["id"]), title=r["title"], start=_dt(r["starts_at"]),
+            place_id=str(r["place_id"]) if r["place_id"] else None, venue_name=r["venue_text"],
+            lat=r["lat"], lng=r["lng"], ticket_url=r["ticket_url"], performers=list(r["performers"] or []),
+        )
+        for r in rows
+    ]
+    status = {str(r["id"]): r["listing_status"] for r in rows}
+    return match_live_event(replace(item, venue_place_id=place_id), live), status
 
 
 class SourceStopped(Exception):
@@ -542,6 +573,46 @@ class LiveWriter:
                 return None
         return row
 
+    def _events_near(self, start: datetime) -> list[Any]:
+        """Event listings that could be this sighting: live, hidden and removed ones, 1 day either side.
+
+        Hidden and removed rows are read on purpose: a removed or taken-down event must not come back
+        under a new ID, and one staff hid must not be listed twice.
+        """
+        return self.db.execute(
+            """select id, title, starts_at, place_id, venue_text, listing_status, ticket_url, performers,
+                      extensions.st_y(venue_location::extensions.geometry) as lat,
+                      extensions.st_x(venue_location::extensions.geometry) as lng
+                 from events
+                where listing_status in ('live', 'hidden', 'removed') and starts_at between ? and ?""",
+            (_iso(start - LIVE_WINDOW), _iso(start + LIVE_WINDOW))).fetchall()
+
+    def _match_live(self, item: Event, place_id: str | None) -> tuple[LiveMatch | None, dict[str, str]]:
+        if item.start is None:
+            return None, {}
+        return find_live_match(item, place_id, self._events_near(item.start))
+
+    def _ask_which_listing(self, r: Any, item: Event, m: LiveMatch, now: datetime, rep: SyncReport) -> None:
+        """The sighting may be a listing we already show, but the facts disagree: not published; a person
+        decides in the console, where the listing is the suggested match (see `_candidate_fields`)."""
+        why = f"same event as a live listing? {m.why}"
+        self.store.history(item.id, now, "same_event_question", {"listings": m.listing_ids, "why": m.why})
+        self.db.execute(
+            "update discovery_items set visibility = 'pending', decision = ?, hidden_reason = ?, updated_at = ? where id = ?",
+            (str(Decision.QUEUE), why, _iso(now), item.id))
+        self.store.enqueue(item, Verdict(Decision.QUEUE, float(r["confidence"]), {}, {}, [why]), now)
+        rep.asked += 1
+
+    def _suggested_live_match(self, item: Event) -> str | None:
+        """A live or hidden listing this sighting may be: the console merges into it, not a second listing."""
+        if item.start is None:
+            return None
+        m, status = self._match_live(item, self._usable_place(self._place_uuid(item)))
+        if m is None:
+            return None
+        ok = [i for i in m.listing_ids if status.get(i) != "removed" and not self._held("events", i)]
+        return ok[0] if ok else None
+
     def _publish_event(self, r: Any, item: Event, now: datetime, rep: SyncReport) -> None:
         if item.start is None:
             return
@@ -549,10 +620,30 @@ class LiveWriter:
         if not (cols["place_id"] or cols["venue_text"] or cols["venue_location"]):
             rep.refused.append((item.id, "no venue to show"))
             return
-        same = self._existing_event_by_ticket(item.ticket_url, item.start)
+        m, status = self._match_live(item, cols["place_id"])
+        same: Any = None
+        if m is not None and m.outcome == ASK:
+            if any(status.get(i) == "removed" or self._held("events", i) for i in m.listing_ids):
+                rep.refused.append((item.id, "it may be a listing that is removed or under a takedown"))
+                return
+            self._ask_which_listing(r, item, m, now, rep)
+            return
+        if m is not None:
+            lid = m.listing_ids[0]
+            same = {"id": lid, "listing_status": status[lid]}
+        else:
+            # Takedown backstop: a removed or held listing holding this ticket link (same time, within 3
+            # hours) is never published again under a new ID, whatever the matcher said about titles.
+            link = self._existing_event_by_ticket(item.ticket_url, item.start)
+            if link is not None:
+                if link["listing_status"] == "removed" or self._held("events", str(link["id"])):
+                    rep.refused.append((item.id, "the listing holding this ticket link is removed or under a takedown"))
+                    return
+                if str(link["id"]) not in status:
+                    same = link  # a live listing the date window did not read
         if same is not None:
             if same["listing_status"] == "removed" or self._held("events", str(same["id"])):
-                rep.refused.append((item.id, "the listing with this ticket link is removed or under a takedown"))
+                rep.refused.append((item.id, "the listing this matches is removed or under a takedown"))
                 return
             self._link(item.id, "events", str(same["id"]), "attached")
             self._event_sources(str(same["id"]), item, float(r["confidence"]), now)
@@ -817,8 +908,11 @@ class LiveWriter:
             # into it rather than publishing a second one (our own listing, or the event holding the ticket link).
             match = listing[1] if listing and listing[0] == "events" else None
             if match is None:
+                match = self._suggested_live_match(item)
+            if match is None:
                 same = self._existing_event_by_ticket(item.ticket_url, item.start)
-                match = str(same["id"]) if same is not None else None
+                if same is not None and same["listing_status"] != "removed" and not self._held("events", str(same["id"])):
+                    match = str(same["id"])  # a removed or held listing is never a suggested merge target
             return "event", {k: v for k, v in f.items() if v not in (None, "", [])}, match
         match = self.registry().match(item.name, item.lat, item.lng)
         mid = match.id if match and _uuid(match.id) else None

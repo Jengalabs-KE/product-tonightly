@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config";
 import { produceFavouritePlaceEvents, rankingIdeas, type ProducerEnv } from "../../src/producers";
+import { produceSavedPlaceAlerts } from "../../src/producers/saved-place";
 import { zoned } from "../../src/time";
 import { area, closeAll, nairobi, owner, person, place, rows, service } from "./world";
 
@@ -105,5 +106,44 @@ describe("the three pushes", () => {
     const got = await service().service(null, (tx) => rankingIdeas.forUser(tx, amani.id, zoned(saturday, "12:00", TZ)));
     expect(got.map((i) => i.title)).not.toContain("Hidden night");
     expect(got.map((i) => i.title)).toContain("Other night");
+  });
+});
+
+describe("saved-place alerts, the notify.alerts path", () => {
+  it("no event push for a hidden area's event, no offer push for a place hidden today or tomorrow, other alerts go", async () => {
+    const hiddenVenue = await place("Test Hidden Bar", { areaSlug: "westlands" });
+    const otherVenue = await place("Test Other Bar", { areaSlug: "kilimani" });
+    const amani = await person("Amani", { marketing: true });
+    const otieno = await person("Otieno", { marketing: true });
+    await owner()`insert into public.saves (user_id, place_id) values (${amani.id}, ${hiddenVenue}), (${otieno.id}, ${otherVenue})`;
+    const now = zoned("2027-03-09", "11:00", TZ);
+    const startsAt = zoned("2027-03-10", "20:00", TZ);
+    for (const venue of [hiddenVenue, otherVenue]) {
+      await owner()`insert into public.events (place_id, title, category, starts_at, listing_status, label, status, city_id, confidence, time_zone, first_seen)
+                    values (${venue}, 'Jazz night', 'events', ${startsAt}, 'live', 'verified', 'scheduled', ${await nairobi()}, 0.95, ${TZ}, ${now})`;
+    }
+    await advisory(await area("westlands"), "hide", "2027-03-10");
+    const env: ProducerEnv = { cfg, now };
+    for (const p of [amani, otieno]) await service().service(null, (tx) => produceSavedPlaceAlerts(tx, { ...env, onlyUserId: p.id }));
+    expect((await rows(amani.id)).map((r) => r.type)).toEqual([]);
+    expect((await rows(otieno.id)).map((r) => r.type)).toEqual(["favourite_place_event"]);
+  });
+
+  it("offer push: not for a place hidden tomorrow, still for another area's", async () => {
+    const hiddenVenue = await place("Test Hidden Deli", { areaSlug: "westlands" });
+    const otherVenue = await place("Test Other Deli", { areaSlug: "kilimani" });
+    const amani = await person("Amani", { marketing: true });
+    const otieno = await person("Otieno", { marketing: true });
+    await owner()`insert into public.saves (user_id, place_id) values (${amani.id}, ${hiddenVenue}), (${otieno.id}, ${otherVenue})`;
+    const now = zoned("2027-03-09", "11:00", TZ);
+    for (const venue of [hiddenVenue, otherVenue]) {
+      await owner()`insert into public.deals (place_id, title, terms, listing_status, valid_to, created_at)
+                    values (${venue}, 'Two for one', 'Made-up terms', 'live', '2027-03-20'::date, ${new Date(now.getTime() - 3_600_000)})`;
+    }
+    await advisory(await area("westlands"), "hide", "2027-03-10");
+    const env: ProducerEnv = { cfg, now };
+    for (const p of [amani, otieno]) await service().service(null, (tx) => produceSavedPlaceAlerts(tx, { ...env, onlyUserId: p.id }));
+    expect((await rows(amani.id)).map((r) => r.type)).toEqual([]);
+    expect((await rows(otieno.id)).map((r) => r.type)).toEqual(["deal_alert"]);
   });
 });

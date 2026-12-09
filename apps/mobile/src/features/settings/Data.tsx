@@ -41,7 +41,7 @@ export function DataPage({ device }: { device?: RightsDevice } = {}) {
       const r = await downloadMyData({ session, deviceId, baseUrl: API_URL, device });
       setNote(r.kind === "error"
         ? { tone: "error", text: r.message }
-        : { tone: "success", text: r.kind === "shared" ? `Your file is ready: ${r.fileName}. It holds only your own data.` : `Saved on this phone as ${r.fileName}. It holds only your own data.` });
+        : { tone: "success", text: `Your file is ready: ${r.fileName}. It holds only your own data.` });
     } finally {
       setBusy(false);
     }

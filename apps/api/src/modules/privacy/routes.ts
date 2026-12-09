@@ -163,6 +163,8 @@ export const privacyHandlers: PrivacyHandlers = {
                 where user_id = ${user.userId} and id <> ${user.sessionId} and revoked_at is null`;
       await tx`update public.api_sessions set expires_at = least(expires_at, now() + make_interval(mins => ${UNDO_MINUTES})), updated_at = now()
                 where id = ${user.sessionId}`;
+      // No push to any phone while deletion is pending; a phone registers its token again after "Keep my account".
+      await tx`delete from public.devices where user_id = ${user.userId}`;
       await tx`select private.log('account_deletion_requested', 'users', ${user.userId}, ${tx.json({ keep_takes: keepTakes })})`;
       return readStatus(tx, user.userId);
     });

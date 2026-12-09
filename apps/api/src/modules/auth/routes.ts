@@ -69,6 +69,9 @@ export const authHandlers: Handlers = {
   signOutEverywhere: handler("signOutEverywhere", async ({ deps, user }) => {
     const ended = await deps.db.service(user.userId, async (tx) => {
       const n = await endSessions(tx, { userId: user.userId }, "sign_out");
+      // No push to a lost phone: notify sends to every device row, so the rows go with the sessions.
+      // A phone that signs in again registers its token again (POST /me/devices).
+      await tx`delete from public.devices where user_id = ${user.userId}`;
       await tx`select private.log('session.signed_out_everywhere', 'users', ${user.userId}, ${tx.json({ ended: n })})`;
       return n;
     });

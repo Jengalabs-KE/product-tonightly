@@ -52,6 +52,37 @@ describe("sign out everywhere", () => {
   it("needs a sign-in", async () => {
     await expectApiError(caller(env).client.call("signOutEverywhere"), 401);
   });
+
+  const deviceCount = async (userId: string) =>
+    (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.devices where user_id = ${userId}`)[0]!.n;
+  const token = () => `ExponentPushToken[${fakePhone().replace(/\D/g, "")}${Date.now()}]`;
+
+  it("removes every push token of the caller (not another account's); a phone that signs in again registers again", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    await a.client.call("registerDevice", { body: { pushToken: token(), platform: "ios" } });
+    await a.client.call("registerDevice", { body: { pushToken: token(), platform: "android" } });
+    await b.client.call("registerDevice", { body: { pushToken: token(), platform: "ios" } });
+    expect(await deviceCount(a.userId)).toBe(2);
+
+    await a.client.call("signOutEverywhere");
+    expect(await deviceCount(a.userId)).toBe(0);
+    expect(await deviceCount(b.userId)).toBe(1);
+
+    const back = await anotherDevice(a.phone!);
+    await back.client.call("registerDevice", { body: { pushToken: token(), platform: "ios" } });
+    expect(await deviceCount(a.userId)).toBe(1);
+  });
+
+  it("asking for account deletion also removes the push tokens", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    await a.client.call("registerDevice", { body: { pushToken: token(), platform: "ios" } });
+    await b.client.call("registerDevice", { body: { pushToken: token(), platform: "ios" } });
+    expect((await a.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);
+    expect(await deviceCount(a.userId)).toBe(0);
+    expect(await deviceCount(b.userId)).toBe(1);
+  });
 });
 
 describe("session expiry", () => {

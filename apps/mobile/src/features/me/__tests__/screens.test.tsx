@@ -8,6 +8,7 @@ import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
 import { SettingsPageView as SettingsScreen } from "../../settings";
 import { DataPage } from "../../settings/Data";
+import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
 import { Composer } from "../../takes/Composer";
 import { TakeBlock } from "../../takes/TakeBlock";
@@ -591,25 +592,77 @@ describe("Settings and privacy", () => {
     expect(screen.getByTestId("deletion-keep")).toBeTruthy();
   });
 
-  it("downloads your data as a zip with your own token and hands it to the share sheet", async () => {
+  /** A phone cache that remembers which files are in it. */
+  function fakeFs(status = 200) {
+    const files = new Set<string>();
+    const downloadAsync = vi.fn(async (_url: string, uri: string, _o?: { headers?: Record<string, string> }) => {
+      files.add(uri);
+      return { status, uri };
+    });
+    const fs = {
+      cacheDirectory: "file:///cache/",
+      downloadAsync,
+      deleteAsync: vi.fn(async (uri: string) => void files.delete(uri)),
+      readDirectoryAsync: vi.fn(async () => [...files].map((f) => f.replace("file:///cache/", ""))),
+    };
+    return { fs, files, downloadAsync };
+  }
+
+  it("downloads your data as a zip with your own token, opens the share sheet, then deletes the cached zip", async () => {
     const h = await b17Harness();
-    const downloadAsync = vi.fn(async (_url: string, uri: string) => ({ status: 200, uri }));
-    const shareAsync = vi.fn(async () => undefined);
-    render(h.wrap(<DataPage device={{ fs: { cacheDirectory: "file:///cache/", downloadAsync }, sharing: { isAvailableAsync: async () => true, shareAsync } }} />));
+    const { fs, files, downloadAsync } = fakeFs();
+    const shareAsync = vi.fn(async () => {
+      expect(files.size).toBe(1);
+    });
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync } }} />));
     press(await screen.findByTestId("export-download"));
     expect(await screen.findByText(/Your file is ready: plansy-data-.*\.zip/)).toBeTruthy();
     const [url, , opts] = downloadAsync.mock.calls[0] as unknown as [string, string, { headers: Record<string, string> }];
     expect(url).toMatch(/\/me\/data-export$/);
     expect(opts.headers.authorization).toMatch(/^Bearer /);
     expect(shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/plansy-data-/), expect.objectContaining({ mimeType: "application/zip" }));
+    expect(files.size).toBe(0);
   });
 
-  it("says plainly when the download is refused", async () => {
+  it("when sharing is missing or unavailable it points to the web, never says saved, and fetches nothing", async () => {
+    for (const sharing of [null, { isAvailableAsync: async () => false, shareAsync: async () => undefined }]) {
+      cleanup();
+      const h = await b17Harness();
+      const { fs, files, downloadAsync } = fakeFs();
+      render(h.wrap(<DataPage device={{ fs, sharing }} />));
+      press(await screen.findByTestId("export-download"));
+      expect(await screen.findByText(/website/)).toBeTruthy();
+      expect(screen.queryByText(/Saved on this phone/)).toBeNull();
+      expect(downloadAsync).not.toHaveBeenCalled();
+      expect(files.size).toBe(0);
+    }
+  });
+
+  it("deletes the cached zip when the share sheet fails, and says to use the web", async () => {
     const h = await b17Harness();
-    const downloadAsync = vi.fn(async (_url: string, uri: string) => ({ status: 429, uri }));
-    render(h.wrap(<DataPage device={{ fs: { cacheDirectory: "file:///cache/", downloadAsync }, sharing: null }} />));
+    const { fs, files } = fakeFs();
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync: async () => { throw new Error("no"); } } }} />));
+    press(await screen.findByTestId("export-download"));
+    expect(await screen.findByText(/website/)).toBeTruthy();
+    expect(files.size).toBe(0);
+  });
+
+  it("removeExportFiles clears every downloaded export and nothing else", async () => {
+    const { fs, files } = fakeFs();
+    files.add("file:///cache/plansy-data-2026-12-01.zip");
+    files.add("file:///cache/plansy-data-2026-12-02.zip");
+    files.add("file:///cache/other.png");
+    await removeExportFiles({ fs, sharing: null });
+    expect([...files]).toEqual(["file:///cache/other.png"]);
+  });
+
+  it("says plainly when the download is refused, and leaves no file", async () => {
+    const h = await b17Harness();
+    const { fs, files } = fakeFs(429);
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync: async () => undefined } }} />));
     press(await screen.findByTestId("export-download"));
     expect(await screen.findByText(/Try again in an hour/)).toBeTruthy();
+    expect(files.size).toBe(0);
   });
 
   it("Sign out everywhere ends every session and signs this phone out", async () => {

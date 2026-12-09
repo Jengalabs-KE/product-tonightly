@@ -45,8 +45,10 @@ class FakeCursor:
 
 
 class FakeDb:
-    def __init__(self, *, source=(SRC, False, False), places=None, venue_menu=False, last_hash=None, last_hours=None):
+    def __init__(self, *, source=(SRC, False, False), places=None, venue_menu=False, last_hash=None, last_hours=None,
+                 rejected_hours=None):
         self.source = source
+        self.rejected_hours = rejected_hours
         self.last_hours = last_hours
         self.places = places if places is not None else [(PLACE, "Jiko Fixture Kitchen", "https://jiko.example/", "live", None)]
         self.venue_menu = venue_menu
@@ -67,6 +69,8 @@ class FakeDb:
             return self.places
         if "source = 'venue_upload' OR confirmed_by_venue_at" in sql:
             return [(1,)] if self.venue_menu else []
+        if "q.state = 'decided' AND q.decision IN ('reject', 'hold')" in sql:
+            return [(1,)] if self.rejected_hours is not None and json.loads(params["new"]) == self.rejected_hours else []
         if sql.startswith("SELECT value FROM public.place_field_values"):
             return [(self.last_hours,)] if self.last_hours else []
         if sql.startswith("SELECT page_hash FROM public.menus"):
@@ -195,6 +199,22 @@ def test_an_hours_page_with_fewer_days_goes_to_a_person_and_changes_nothing():
     fields = json.loads(cand["fields"])
     assert fields["type"] == "venue_site_hours" and len(fields["new_hours"]) == 2 and len(fields["current_hours"]) == 7
     assert any("verification_queue" in s for s in db.writes())
+    # the admin console publishes a venue change by place_id; "place" would be refused
+    assert fields["place_id"] == PLACE and "place" not in fields
+
+
+def test_hours_a_person_rejected_are_not_queued_again_but_changed_hours_are():
+    page = next(p for p in SITE.pages if p.kind == "hours")
+    week = {str(d): ["10:00-23:00"] for d in range(7)}
+    two = {"0": ["10:00-22:00"], "1": ["10:00-22:00"]}
+    db = FakeDb(last_hours=week, rejected_hours=two)
+    assert load.write(db, SITE, page, Facts(hours=two), "h2", NOW).outcome == "hours_held"
+    assert not any(s.startswith("INSERT INTO public.candidates") for s, _ in db.sql)
+    assert not any("verification_queue" in s for s in db.writes())
+    changed = {"0": ["11:00-22:00"], "1": ["11:00-22:00"]}
+    assert load.write(db, SITE, page, Facts(hours=changed), "h3", NOW).outcome == "hours_held"
+    cand = next(p for s, p in db.sql if s.startswith("INSERT INTO public.candidates"))
+    assert json.loads(cand["fields"])["new_hours"] == changed
 
 
 def test_hours_page_with_the_same_or_more_days_replaces_and_first_hours_always_go_in():

@@ -144,6 +144,12 @@ SELECT 1 FROM public.candidates c JOIN public.verification_queue q ON q.candidat
 WHERE c.source_id = %(src)s::uuid AND c.fields ->> 'type' = %(type)s AND c.fields ->> 'url' = %(url)s
   AND q.state <> 'decided' LIMIT 1
 """
+# A person already said no (or "hold") to these same hours for this page: do not ask again until they change.
+DECIDED_NO = """
+SELECT 1 FROM public.candidates c JOIN public.verification_queue q ON q.candidate_id = c.id
+WHERE c.source_id = %(src)s::uuid AND c.fields ->> 'type' = %(type)s AND c.fields ->> 'url' = %(url)s
+  AND c.fields -> 'new_hours' = %(new)s::jsonb AND q.state = 'decided' AND q.decision IN ('reject', 'hold') LIMIT 1
+"""
 INSERT_REVIEW = """
 INSERT INTO public.candidates (kind, fields, evidence, source_id, decision)
 VALUES ('venue_change', %(fields)s::jsonb, %(evidence)s::jsonb, %(src)s::uuid, 'queued') RETURNING id
@@ -158,6 +164,11 @@ def _queue(cur: Any, src: Source, page: Page, fields: dict, kind: str, text: str
     cur.execute(OPEN_REVIEW, {"src": src.id, "url": page.url, "type": fields["type"]})
     if cur.fetchone():
         return
+    if fields["type"] == "venue_site_hours":
+        cur.execute(DECIDED_NO, {"src": src.id, "url": page.url, "type": fields["type"],
+                                 "new": json.dumps(fields["new_hours"])})
+        if cur.fetchone():
+            return
     cur.execute(INSERT_REVIEW, {"fields": json.dumps({**fields, "url": page.url, "venue": page.venue, "kind": page.kind}),
                                 "evidence": json.dumps({"kind": kind, "text": text, "note": text}), "src": src.id})
     cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0]})
@@ -183,7 +194,7 @@ def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict)
         return True
     text = (f"{page.venue}: the hours page now gives {len(new)} days, the stored hours give {len(current)}. "
             "Not changed; a person decides.")
-    _queue(cur, src, page, {"type": "venue_site_hours", "place": place_id, "new_hours": new, "current_hours": current},
+    _queue(cur, src, page, {"type": "venue_site_hours", "place_id": place_id, "new_hours": new, "current_hours": current},
            "fewer_days", text)
     return False
 

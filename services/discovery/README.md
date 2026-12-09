@@ -31,7 +31,8 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 | Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
 | Budgets | `budget.py` | Per source per night and per calendar month (from `discovery_runs` cost); company per day from `app_config` (70% alert, 100% pause). All zero by default (zero spend): free work runs, nothing paid does, and a source that spends anything at its cap stops |
 | Top-300 re-check | `toprecheck.py` | Weekly, after the night's sources: the 300 most-viewed places (`mart_place_momentum.views`, `sql/002`) re-checked through the change checks; unchanged pages stop there, a closure goes to a person |
-| Browser pages | `render.py` | A headless browser only for hosts in `[render] browser_allow` (empty: none). No browser is installed |
+| Browser pages | `render.py` | A headless browser (plain Playwright, optional group) only for cleared hosts in `[render] browser_allow` (empty: none). Not installed by default |
+| Venue clearance | `clearance.py` | Venue pages only for sites cleared one by one (`config/seeds/<city>-clearance.toml`) |
 | Monitoring | `monitor.py` | Alerts in `discovery_alerts` (blocked or empty source, budget, breakers, unfinished night, schedule stopped, opt-out violation, queue overdue, writer errors), to a log and an optional webhook |
 | robots.txt | `robots.py` | Read by the standard (RFC 9309, longest match), not Python's first-match parser |
 | Personal-data scan | `pii.py` | `discovery pii-scan` proves nothing personal is stored |
@@ -110,7 +111,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | --- | --- | --- |
 | `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). |
 | `ical` / `rss` | Any venue or organiser `.ics`, RSS or Atom feed | Format is detected per feed. Handles time zones, all-day events, simple repeat rules (daily, weekly with days, monthly), exceptions and cancelled events. RSS dates come from the RSS event module (`ev:startdate`). |
-| `jsonld` | schema.org `Event`, `LocalBusiness`, `Restaurant` and similar on pages in a seed list | robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
+| `jsonld` | Our public-page reader: schema.org `Event`, `LocalBusiness`, `Restaurant` and similar, plus menu and booking links, on venue pages in a seed list | **Only sites cleared one by one** (below). robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
@@ -130,6 +131,35 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 - A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
+
+## Our public-page reader: venue pages, cleared one by one
+
+The `jsonld` adapter reads a venue's own menu, hours and events pages (plan/19 item 2.5). It is not a new crawler: every rule above still applies, and one more comes first: **a page is read only when its site is cleared.**
+
+**The clearance list** is `config/seeds/<city>-clearance.toml` (`clearance.py` loads it). One `[[site]]` per site: its exact host, the page paths we may read (`allowed_paths`), paths we never read (`blocked_paths`), what robots.txt and the terms say, the date checked, where that was read, and `cleared = "yes"` or `"no"` with the reason.
+
+- A page whose host is not listed, is listed with `cleared = "no"`, or whose path is not under an allowed path is never fetched, rendered or replayed from memory. It is counted and named in the run report ("VENUE PAGES NOT CLEARED, NOT READ"), and it is not an error.
+- Clearance is per exact host. `www.` is a different host; so is any subdomain or look-alike. A redirect is checked again at every hop: a cleared page that moves to an uncleared host or path is not read.
+- A missing or broken list clears nothing: no venue page is read.
+- Clearance never overrides robots.txt, opt-outs, the 5-second gap or a block. A cleared site that answers 401, 403 or 429, shows a bot check or sends us to a login page stops exactly like any other.
+- The run's link check does not open an uncleared page for an item that only venue pages vouch for.
+
+Nairobi today (from `knowledge/research/2026-12-explore-source-facts.md`, table B, 3 Dec 2026): **cleared**: none. Westgate (`westgate.co.ke`, open pages under `/movies/` only, never its booking paths) is held until Nilay says yes to reading cinema film times; its seed line is commented out. **Not cleared**: the other 24 sites, mostly because their terms could not be read ("ask the founder"). KICC's events page stays in the seed list and is not read until KICC is cleared. The re-check jobs (nightly and top 300) follow the same list: a stored item only venue pages vouch for is not re-read when its site is not cleared.
+
+**To clear a site:**
+
+1. Read its robots.txt and its terms, logged out, in a browser or with one plain request each. Never get round a bot check, a certificate error or a login to read them.
+2. Add a `[[site]]` entry with what you read, the date and where. Set `cleared = "yes"` only when robots.txt allows the pages and the terms do not bar reading facts. Anything else is `"no"` with the reason. Nilay decides every "ask the founder" case.
+3. List only the paths you checked in `allowed_paths`, and robots.txt's barred paths in `blocked_paths`.
+4. Add the site's pages to `config/seeds/<city>-jsonld.txt`. The old form, one URL per line, still works. The new form names the kind and the venue: `https://example.co.ke/menu | menu | Example Venue` (kinds: `menu`, `hours`, `events`). A home page is rarely the right page.
+
+**What it reads, by rules (no model):** schema.org opening hours, the business phone in `LocalBusiness` markup (never a number from page text), and the menu link and booking link or method (`hasMenu`, `acceptsReservations`, a `ReserveAction`, or a link whose own words say "menu" or "book a table", or a known booking host). No descriptions, menu text or photos are copied. Phone and e-mail links (`tel:`, `mailto:`, WhatsApp) are never kept.
+
+**Facts with no field yet:** the menu link, the booking link and the booking method stay on the raw record (`menu_url`, `booking_url`, `booking_method`); the place store has no column for them, so they are not saved. Saving them needs a field on `Place` (`models.py`), `normalise.py`, the writer and a migration.
+
+**The browser.** Only for a host on `[render] browser_allow` (empty: none) that is also cleared, and only when the plain page has no markup and next to no text. Playwright is an optional group, imported only when that list is not empty: `uv sync --group browser`, then `uv run playwright install chromium` on the server. If it is not installed, those pages are read as plain HTML and the run says so. The launch is plain: our user agent, the Chromium sandbox on, no extra arguments, a fresh context with no cookies, no service workers, no downloads. Every request the browser makes goes through the polite fetcher and the clearance list; other hosts, images, fonts, style sheets and anything but GET are refused, at most 20 requests a page.
+
+**What the reader never does:** log in, keep cookies, solve or get round a captcha or bot check, use a proxy, rotate addresses or user agents, fake a browser fingerprint, retry round a block, read a social platform's pages, or read a site that is not cleared. No stealth, fingerprint or impersonation package is ever a dependency (`patchright`, `playwright-stealth`, `browserforge`, `impit`, `curl-cffi`, `camoufox`; `tests/test_clearance.py` checks `uv.lock`). No Crawlee or Crawl4AI.
 
 ## Social sources (Instagram, Facebook Pages, TikTok)
 
@@ -223,7 +253,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## Add a source
 
-1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. Done.
+1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. A venue page is read only once its site is cleared in `config/seeds/<city>-clearance.toml` (see "Our public-page reader"). Done.
 2. **New kind of source:**
    - Add `src/discovery/adapters/<name>.py` with a class that subclasses `BaseAdapter`, sets `name`, and implements `fetch() -> list[RawItem]`. Fetch only through `self.ctx.fetcher`. Put facts in `fields` using the field names in `normalise.py`, say where each came from in `evidence`, and put signals in `flags` (for example `personal_mpesa`). Free text you need for detection goes in `fields["_text"]` (scrubbed, never stored).
    - Register it in `adapters/__init__.py` (`REGISTRY`).

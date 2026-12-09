@@ -34,6 +34,7 @@ from pathlib import Path
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
 from .extract import provider_from_env
 from .fetch import PoliteFetcher, fixture_transport, urllib_transport
+from .clearance import venue_gate
 from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
@@ -158,6 +159,11 @@ def render(report: RunReport, verbose: bool = False) -> str:
         lines.append(f"DROPPED BY OPT-OUT OR TAKEDOWN ({len(report.dropped)})")
         lines.extend(f"  {w}: {y}" for w, y in report.dropped)
         lines.append("")
+    if report.not_cleared:
+        lines.append(f"VENUE PAGES NOT CLEARED, NOT READ ({len(report.not_cleared)})")
+        lines.extend(textwrap.fill(f"{u}: {w}", width=110, initial_indent="  ", subsequent_indent="    ")
+                     for _, u, w in report.not_cleared)
+        lines.append("")
     if report.errors:
         lines.append(f"SOURCE NOTES ({len(report.errors)})")
         lines.extend(textwrap.fill(e, width=110, initial_indent="  ", subsequent_indent="    ") for e in report.errors)
@@ -165,8 +171,8 @@ def render(report: RunReport, verbose: bool = False) -> str:
 
 
 def cmd_recheck(args) -> int:
-    city, store, fetcher, optout, now, _, _ = _setup(args)
-    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run)
+    city, store, fetcher, optout, now, data_dir, _ = _setup(args)
+    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run, gate=venue_gate(city, data_dir))
     writer = _writer(store, city)
     if writer is not None and not args.dry_run:
         writer.load_controls()

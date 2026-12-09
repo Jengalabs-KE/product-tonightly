@@ -121,3 +121,36 @@ def test_db_two_places_on_one_site_go_to_review(conn):
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_match'")
         assert cur.fetchone()[0] == 1
+
+
+def test_db_a_recorded_host_opt_out_is_read_back(conn):
+    load.record_optout(conn, "https://www.OptedOut.example/")
+    got = load.read_optouts(conn)
+    assert ("domains", "optedout.example") in got
+
+
+def test_db_the_admin_consoles_url_and_venue_opt_outs_are_read(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT private.admin_add_optout('jiko.example/menu', 'url', NULL)")
+        cur.execute("SELECT private.admin_add_optout('some venue', 'venue', NULL)")
+        cur.execute("SELECT private.admin_add_optout('somehandle', 'handle', NULL)")
+    got = load.read_optouts(conn)
+    assert ("urls", "jiko.example/menu") in got and ("venues", "some venue") in got
+    assert not any("somehandle" in v for _, v in got)
+
+
+def test_db_fewer_days_never_replace_the_stored_week(conn):
+    with conn.cursor() as cur:
+        place(cur)
+        switch(cur)
+    hours_page = next(p for p in SITE.pages if p.kind == "hours")
+    week = Facts(hours={str(d): ["10:00-22:00"] for d in range(7)})
+    assert load.write(conn, SITE, hours_page, week, "h1", NOW).hours
+    two = Facts(hours={"0": ["11:00-22:00"], "1": ["11:00-22:00"]})
+    assert load.write(conn, SITE, PAGE, two, "h2", NOW).outcome == "hours_held"
+    assert load.write(conn, SITE, hours_page, two, "h3", NOW).outcome == "hours_held"
+    with conn.cursor() as cur:
+        cur.execute("SELECT hours FROM places WHERE website = 'https://jiko.example/'")
+        assert len(cur.fetchone()[0]) == 7
+        cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_hours'")
+        assert cur.fetchone()[0] == 1

@@ -21,6 +21,7 @@ from .fetching import PageMemory, fetch_if_changed
 from .sites import SiteList
 from .text import page_text
 
+KEEP_HASH = ("written", "unchanged")  # only these outcomes let the page be skipped next run
 Connect = Callable[[], AbstractContextManager[Any]]
 
 
@@ -82,6 +83,9 @@ def run(sites: SiteList, fetcher: Any, memory: PageMemory, *, connect: Connect |
         if site is None or site.host in stopped:
             res.state, res.note = "stopped_host", "this host stopped earlier in the run"
             continue
+        if getattr(getattr(fetcher, "optout", None), "venue_blocked", lambda _n: False)(page.venue):
+            res.state, res.note = "blocked", "venue opted out"
+            continue
         try:
             got = fetch_if_changed(fetcher, page.url, memory)
         except SourceBlocked as exc:
@@ -115,8 +119,11 @@ def run(sites: SiteList, fetcher: Any, memory: PageMemory, *, connect: Connect |
                 report.state, report.message = "stopped", "Stopped: the database refused the venue_site source (55000)."
                 memory.data.pop(page.url, None)
                 break
+            memory.data.pop(page.url, None)  # a load error: read again next time
             raise
         res.state = written.outcome
+        if written.outcome not in KEEP_HASH:
+            memory.data.pop(page.url, None)  # no_match, review, empty, kept menu...: load it again next run
     if not dry_run:
         memory.save()
     return report

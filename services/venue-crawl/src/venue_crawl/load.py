@@ -6,6 +6,8 @@
 - Hours and the price band go in as `place_field_values` from the `venue_site` source with the
   `public_page` licence class, then the winners are recomputed: a venue's own claim and our checks rank
   above a public page, so this job never replaces them.
+- Hours: once a venue_site value exists, only an `hours` page can replace it, and never with fewer days
+  than the stored value (that case goes to a person's review and nothing changes).
 - A menu is written only when the page gave at least one certain item, and never over a menu the
   venue uploaded or confirmed. An empty or broken read writes nothing, so the last good menu and hours
   stay.
@@ -131,9 +133,15 @@ INSERT INTO public.menu_items (menu_id, name, section, price_minor, currency)
 VALUES (%(menu)s, %(name)s, %(section)s, %(price)s, %(currency)s)
 """
 
+LAST_SITE_HOURS = """
+SELECT value FROM public.place_field_values
+WHERE place_id = %(place)s::uuid AND field = 'hours' AND source_id = %(src)s::uuid
+ORDER BY fetched_at DESC LIMIT 1
+"""
+
 OPEN_REVIEW = """
 SELECT 1 FROM public.candidates c JOIN public.verification_queue q ON q.candidate_id = c.id
-WHERE c.source_id = %(src)s::uuid AND c.fields ->> 'type' = 'venue_site_match' AND c.fields ->> 'url' = %(url)s
+WHERE c.source_id = %(src)s::uuid AND c.fields ->> 'type' = %(type)s AND c.fields ->> 'url' = %(url)s
   AND q.state <> 'decided' LIMIT 1
 """
 INSERT_REVIEW = """
@@ -146,19 +154,38 @@ VALUES (%(cand)s, ARRAY['mid_confidence'], now() + interval '7 days')
 """
 
 
+def _queue(cur: Any, src: Source, page: Page, fields: dict, kind: str, text: str) -> None:
+    cur.execute(OPEN_REVIEW, {"src": src.id, "url": page.url, "type": fields["type"]})
+    if cur.fetchone():
+        return
+    cur.execute(INSERT_REVIEW, {"fields": json.dumps({**fields, "url": page.url, "venue": page.venue, "kind": page.kind}),
+                                "evidence": json.dumps({"kind": kind, "text": text, "note": text}), "src": src.id})
+    cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0]})
+
+
 def _send_to_review(conn: Any, src: Source, page: Page, found: list[Match]) -> None:
     with conn.cursor() as cur:
-        cur.execute(OPEN_REVIEW, {"src": src.id, "url": page.url})
-        if cur.fetchone():
-            return
         text = f"{len(found)} places match {page.venue} on {host_of(page.url)}; a person picks the one this page is about."
-        cur.execute(INSERT_REVIEW, {
-            "fields": json.dumps({"type": "venue_site_match", "url": page.url, "venue": page.venue,
-                                  "kind": page.kind, "places": [m.place_id for m in found]}),
-            "evidence": json.dumps({"kind": "several_matches", "text": text, "note": text}),
-            "src": src.id,
-        })
-        cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0]})
+        _queue(cur, src, page, {"type": "venue_site_match", "places": [m.place_id for m in found]}, "several_matches", text)
+
+
+def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict) -> bool:
+    """True when these hours may be written. Hours are taken from `hours` pages only while a venue_site value
+    exists; and a value that covers fewer days than the current one is never written without a person."""
+    cur.execute(LAST_SITE_HOURS, {"place": place_id, "src": src.id})
+    row = cur.fetchone()
+    if row is None:
+        return True
+    current = row[0] if isinstance(row[0], dict) else json.loads(row[0])
+    if page.kind != "hours":
+        return False  # a menu or prices page never replaces hours that the hours page gave
+    if len(new) >= len(current):
+        return True
+    text = (f"{page.venue}: the hours page now gives {len(new)} days, the stored hours give {len(current)}. "
+            "Not changed; a person decides.")
+    _queue(cur, src, page, {"type": "venue_site_hours", "place": place_id, "new_hours": new, "current_hours": current},
+           "fewer_days", text)
+    return False
 
 
 def write(conn: Any, site: Site, page: Page, facts: Facts, page_hash: str, now: datetime | None = None) -> Written:
@@ -185,7 +212,7 @@ def write(conn: Any, site: Site, page: Page, facts: Facts, page_hash: str, now: 
         cur.execute(UPSERT_SOURCE_ROW, {"place": m.place_id, "url": page.url, "licence": LICENCE_TEXT,
                                         "credit": credit(site, page), "at": at, "version": EXTRACT_VERSION,
                                         "facts": json.dumps(raw)})
-        values = {"hours": facts.hours} if facts.hours else {}
+        values = {"hours": facts.hours} if facts.hours and _hours_decision(cur, src, page, m.place_id, facts.hours) else {}
         if facts.price_band:
             values["price_band"] = facts.price_band
         for field_name, value in values.items():
@@ -210,7 +237,35 @@ def write(conn: Any, site: Site, page: Page, facts: Facts, page_hash: str, now: 
                     written.menu_items = len(facts.items)
         if values:
             cur.execute("SELECT private.recompute_place_fields(%s::uuid)", (m.place_id,))
+        elif written.outcome == "written" and not written.menu_items:
+            written.outcome = "hours_held"  # the hours were kept back (see _hours_decision); nothing else to write
     return written
+
+
+# Opt-outs in the database -------------------------------------------------------------------------------
+
+DISCOVERY_OPTOUTS = "SELECT kind, value FROM public.discovery_optouts WHERE kind IN ('domains', 'urls', 'venues')"
+SOURCE_OPTOUTS = "SELECT scope, pattern FROM public.source_optouts WHERE scope IN ('domain', 'url', 'venue')"
+SCOPE_TO_KIND = {"domain": "domains", "url": "urls", "venue": "venues"}
+KIND_TO_SCOPE = {"domains": "domain", "urls": "url", "venues": "venue"}
+
+
+def read_optouts(conn: Any) -> list[tuple[str, str]]:
+    """(kind, value) for every domain, URL and venue opt-out in the database: the admin console's takedowns
+    (discovery_optouts) and the source-wide list (source_optouts). Raises when it cannot be read."""
+    out: list[tuple[str, str]] = []
+    with conn.cursor() as cur:
+        cur.execute(DISCOVERY_OPTOUTS)
+        out += [(str(k), str(v)) for k, v in cur.fetchall()]
+        cur.execute(SOURCE_OPTOUTS)
+        out += [(SCOPE_TO_KIND[str(s)], str(p)) for s, p in cur.fetchall() if str(s) in SCOPE_TO_KIND]
+    return out
+
+
+def record_optout(conn: Any, host: str) -> None:
+    """Record a host opt-out in the database, the same way the admin console's takedown does."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT private.admin_add_optout(%s, 'domain', NULL)", (host_of(host) or host.strip().lower(),))
 
 
 # Takedown ----------------------------------------------------------------------------------------------

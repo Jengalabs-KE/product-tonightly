@@ -39,6 +39,16 @@ def cmd_run(a: argparse.Namespace) -> int:
     site_list = sites.load(a.sites)
     data = Path(a.data)
     optout = OptOutList.load(data / "optout.json")
+    url = a.database_url or os.environ.get("DATABASE_URL")
+    if url:  # database opt-outs (the admin console's takedowns) are read before any request
+        try:
+            with _connect(url)() as conn:
+                for kind, value in load.read_optouts(conn):
+                    optout.add(kind, value)
+        except Exception as exc:  # noqa: BLE001 (any failure: no request, no write)
+            print(f"Stopped: the opt-outs in the database could not be read ({type(exc).__name__}). "
+                  "No request made, nothing written.", file=sys.stderr)
+            return 3
     if a.fixtures:
         transport = fixture_transport(a.fixtures)
         fetcher = make_fetcher(site_list, transport=transport, optout=optout, sleep=lambda s: None)
@@ -47,7 +57,6 @@ def cmd_run(a: argparse.Namespace) -> int:
         fetcher = make_fetcher(site_list, optout=optout)
         memory = PageMemory(data / "page-memory.json")
     connect = source_on = None
-    url = a.database_url or os.environ.get("DATABASE_URL")
     if url:
         connect = _connect(url)
 
@@ -73,14 +82,18 @@ def cmd_takedown(a: argparse.Namespace) -> int:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
     data = Path(a.data)
+    memory = PageMemory(data / "page-memory.json")
     if a.host:
         optout = OptOutList.load(data / "optout.json")
         optout.add("domains", a.host)
-        optout.save()  # never fetched again, even before the database step
-        memory = PageMemory(data / "page-memory.json")
+        optout.save()  # a local copy; the database record below is the one every checkout reads
         memory.forget_host(a.host.lower())
-        memory.save()
+    else:
+        memory.data = {}  # the source may be turned on again: every page is read again
+    memory.save()
     with _connect(url)() as conn:
+        if a.host:
+            load.record_optout(conn, a.host)
         counts = load.takedown_host(conn, a.host) if a.host else load.takedown_all(conn)
         conn.commit()
     print(f"Takedown done ({'host ' + a.host if a.host else 'the whole venue_site source'}): {counts}")

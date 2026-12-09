@@ -57,12 +57,24 @@ refused the source mid-run.
 - **Whole source:** the `venue_site` row in `public.sources` (migration
   `20261209122000_pdven_venue_site_source.sql`) starts **paused**. Paused or opted out: the run makes no
   request and writes nothing; the database also refuses new rows (55000) and the run stops.
-- **Per site:** `cleared` in the site list, and the opt-out list `data/optout.json`.
-- **Takedown of one site:** `venue-crawl takedown --host <host>` adds the host to the opt-out list first
-  (never fetched again), drops its page memory, then removes its menus, field values and provenance rows
-  and recomputes the places' winning values. **Whole source:** `venue-crawl takedown --all` runs the shared
-  `private.purge_source` (it pauses the source and keeps a purge record) and removes every `venue_site`
-  menu. Both are one command, so a request is met well inside 24 hours.
+- **Per site:** `cleared` in the site list, and the opt-outs. Before every run that has a database
+  (`DATABASE_URL` or `--database-url`), the job reads the domain, URL and venue opt-outs from
+  `public.discovery_optouts` and `public.source_optouts` (what the admin console's takedown writes) into the
+  fetcher's list, on top of the local `data/optout.json`. If they cannot be read, the run stops (exit 3)
+  with no request and no write. A dry run on fixtures with no database uses the local file only.
+- **Takedown of one site:** `venue-crawl takedown --host <host>` records the opt-out in the database
+  (`private.admin_add_optout`, so every checkout and a rebuilt server see it) and in the local file, drops
+  its page memory, then removes its menus, field values and provenance rows and recomputes the places'
+  winning values. **Whole source:** `venue-crawl takedown --all` runs the shared `private.purge_source` (it
+  pauses the source and keeps a purge record), removes every `venue_site` menu and clears the page memory,
+  so a later restart reads every page again. Both are one command, so a request is met well inside 24 hours.
+- **Page memory:** a page's hash is kept only when its load said `written` or `unchanged`. After
+  `no_match`, `review`, `empty`, `venue_menu_kept`, `taken_down`, `hours_held` or an error, the page is
+  loaded again next run (a place whose website is added later, a chain a person resolves).
+- **Hours:** the hours stored from `venue_site` are replaced only by an `hours` page, and never by a page
+  that covers fewer days; that case goes to a person's review (`venue_site_hours`). Hours lines are read
+  day group by day group ("Mon-Thu 10am-10pm, Sun closed"); a line that does not read cleanly is left out.
+  Two-letter days (Mo, Tu) are read only in schema.org `openingHours` strings.
 
 ## Clearing a site
 

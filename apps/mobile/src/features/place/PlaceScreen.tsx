@@ -6,7 +6,7 @@
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -27,7 +27,7 @@ import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText 
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
-import { ReviewsTab } from "./ReviewsTab";
+import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
 import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
@@ -295,17 +295,27 @@ function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings |
     const t = ratings.tonightly;
     tiles.push({ source: "Plansy", value: t.state === "rated" && t.rating !== null ? ratingText(t.rating) : null, sub: t.state === "rated" ? `${t.count} Takes` : brandWords(t.label) });
   } else tiles.push({ source: "Plansy", value: null, sub: state === "missing" ? "Coming soon" : state === "failed" ? "Couldn't load" : "Loading" });
+  // The outside rating has its own tile with its own source; it is never averaged with ours.
+  const outside = outsideOf(ratings);
+  const o = outside ? outsideTile(outside) : null;
+  if (o) tiles.push({ source: o.source, value: o.value, sub: [o.sub, o.detail].filter(Boolean).join(" · ") });
+  const link = ratingsLinkOf(ratings);
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
   return (
-    <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], marginTop: space[1], minHeight: TAP }}>
-      {tiles.map((t) => (
-        <View key={t.source} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
-          <Text variant="footnote" color="text-muted">{t.source}</Text>
-          <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
-          <Text variant="footnote" color="text-muted">{t.sub}</Text>
-        </View>
-      ))}
-    </Pressable>
+    <View style={{ gap: space[2], marginTop: space[1] }}>
+      <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
+        {tiles.map((t) => (
+          <View key={t.source} testID={`rating-tile-${t.source}`} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
+            <Text variant="footnote" color="text-muted">{t.source}</Text>
+            <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
+            <Text variant="footnote" color="text-muted">{t.sub}</Text>
+          </View>
+        ))}
+      </Pressable>
+      {link ? (
+        <Button kind="plain" size="sm" icon="link" testID="ratings-link" onPress={() => void Linking.openURL(link.url)}>{link.text}</Button>
+      ) : null}
+    </View>
   );
 }
 

@@ -86,6 +86,72 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
 
 The run prints `loaded`, `matched`, `new`, `unsure`, plus `refreshed` and `waiting` on reruns.
 
+## Wikidata: landmarks and venues with IDs (switched off today)
+
+`tonightly_ingest/wikidata.py`. Museums, galleries, theatres, cinemas, concert halls, stadiums,
+parks, gardens, malls, hotels, restaurants, bars, clubs, casinos, monuments and attractions in the
+area box, from an allow list of Wikidata classes in the module.
+
+**Status: off.** The `wikidata` source is added **paused** (migration
+`20261209112100_pdwkd_wikidata_source.sql`), because the query service's robots.txt refuses
+automated queries (below). The job is built and tested on saved replies, and loads them with
+`--input`. It sends nothing while the source is paused or `INGEST_CONTACT` is unset.
+
+```bash
+python -m tonightly_ingest.cli wikidata --dry-run --input saved-reply.json       # shape and count
+python -m tonightly_ingest.cli wikidata --input saved-reply.json                  # load (source must be on)
+python -m tonightly_ingest.cli refresh --source wikidata --wikidata-input saved-reply.json --dry-run
+```
+
+### What we read first (8 Dec 2026)
+
+| Page | What it says | What we do |
+|---|---|---|
+| [query.wikidata.org/robots.txt](https://query.wikidata.org/robots.txt) | `User-agent: *` / `Disallow: /sparql` / `Disallow: /bigdata` | **Refuses this job.** The source ships paused; the fetcher reads robots.txt on every run and stops before the query. |
+| [www.wikidata.org/robots.txt](https://www.wikidata.org/robots.txt) | For `*`: `Disallow: /w/` (so the Action API), `Disallow: /wiki/Special:`, but `Allow: /wiki/Special:EntityData/*.` | Entity JSON pages are allowed. Not used: it needs a list of item IDs first. |
+| [Wikidata:Licensing](https://www.wikidata.org/wiki/Wikidata:Licensing) | Structured data (items, properties) is CC0. No attribution required. | Licence `CC0-1.0`; we still credit "Wikidata" and keep the item link. |
+| [WDQS user manual](https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual) | 60 s query limit; 60 s of processing per minute per client; 30 error queries a minute; 429 with Retry-After; a good User-Agent required; 5 parallel queries per IP. (Read from a summary: the limits section was cut off.) | One query, 75 s time-out, Retry-After honoured, back-off 10/20/40 s, 4 tries, a wait over 15 min ends the run. |
+| [Robot policy](https://wikitech.wikimedia.org/wiki/Robot_policy) | Identify the bot in the User-Agent; honour every robots.txt directive; respect Retry-After on 429; one request at a time; pause after 5xx. | As above. |
+| [User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy) | Moved to foundation.wikimedia.org. | **Not checked.** User-Agent follows the usual form `PlansyIngest/0.1 (<INGEST_CONTACT>) python-urllib`. |
+| [Terms of Use](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use) | No blanket ban on automated use; forbids abusive or disruptive automated use and undue load; API users follow the API policies. | Respecting robots.txt keeps us inside them. |
+
+Ways in that robots.txt allows, for Nilay to choose (none built here): the Wikidata JSON dumps
+(dumps.wikimedia.org, very large; cut to the box offline), or Special:EntityData JSON for item IDs we
+already hold (OpenStreetMap's `wikidata=` tags, Overture). Asking Wikimedia about this job is a
+third. Until then, switching the source on does nothing live: robots.txt still refuses.
+
+### Rules the job follows
+
+1. **Kill switch.** `public.sources` row `wikidata` (`dataset`, `open`). `paused` or `opted_out`
+   is read before any request: the run is *skipped*, not failed, and nothing is fetched or
+   written. `refresh` prints the skip and its exit code does not change. The database also refuses
+   new rows from a stopped source (error 55000).
+2. **Contact.** The User-Agent carries `INGEST_CONTACT` (a team web page or email; decision D11,
+   not yet named). Unset: skipped, nothing sent. Never a person's name or personal email.
+3. **Venue facts only.** Item ID, label (English, then Swahili), class, point, official website,
+   street address, closed or dissolved date. The query names only P31, P279, P625, P856, P6375,
+   P576 and P3999, and filters out instances of human. The shaper drops everything else in a reply,
+   any website that is not an http(s) page, and any address holding an email or a phone number.
+4. **Partial replies.** A reply that does not parse, or lacks the result shape, raises: the run
+   ends as `error` and nothing is loaded or marked.
+5. **Match** with `match.py`, as for OpenStreetMap: matched, new or unsure (a `candidates` row and
+   a `verification_queue` item). A closed item never becomes a new place; a closed item matching an
+   open place goes to review, and its "closed" status is not filed.
+6. **Fills gaps only.** `sources.fills_gaps_only` is true for Wikidata, and
+   `private.recompute_place_fields` ranks such a source after every other source of its licence
+   class. So a venue's answer, our checks, Overture and OpenStreetMap always win.
+7. **Provenance.** `place_sources` (source `wikidata`, item ID, licence CC0-1.0, credit
+   "Wikidata", fetch time, release `wikidata-venues/1+<fetch time>`, raw facts with the item URL and
+   extract version), `place_field_values` (source and fetch time per value) and
+   `place_external_ids` (system `wikidata`, item ID).
+8. **Takedowns.** A removed or held place is never updated, re-linked or re-created, also under a
+   new item ID (the matcher's certain twin pins the ID to the removed row; a possible twin goes to a
+   person). To remove Wikidata's values: pause the source (values hide at once,
+   `sources_pause_changed`), then `private.purge_source(<wikidata source id>)` deletes them; a
+   single place goes through the console's Takedowns (`private.admin_takedown_act`).
+9. **Timetable.** `refresh` runs it monthly (late after 35 days) with the 5% drift stop and the
+   "may have closed" mark, like the other sources.
+
 ## Categories
 
 Our 10 categories follow the taxonomy in

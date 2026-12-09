@@ -15,16 +15,103 @@ export type TakeCard = {
   editedAt: string | null;
 };
 
+/** A short outside excerpt. The author is the fixed credit line ("A Google Maps reviewer"), never a name. */
+export type ExcerptCard = { author: string; text: string; rating: number | null; date: string | null };
+
+/** The one outside rating (plan/19 row 2.7). Its own row; never mixed with Takes or Friends. */
+export type OutsideCard = {
+  label: string;
+  via: string | null;
+  rating: number;
+  count: number | null;
+  checkedOn: string | null;
+  moreUrl: string | null;
+  excerpts: ExcerptCard[];
+};
+
+export type LinkCard = { text: string; url: string };
+
 export type RatingsCard = {
   tonightly: { state: "new" | "rated"; label: string; rating: number | null; count: number };
   friends: { rating: number; count: number } | null;
   removedForRules: number | null;
   howRatingsWork: string;
+  /** Null when the API sends none, or an older API leaves it out. */
+  outside: OutsideCard | null;
+  /** "Read reviews on Google Maps"; shown only when there is no outside row. */
+  reviewsLink: LinkCard | null;
 };
 
 const str = (v: unknown): v is string => typeof v === "string";
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const strOrNull = (v: unknown): v is string | null => v === null || str(v);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Links out are https only. */
+export function httpsOnly(v: unknown): string | null {
+  if (!str(v) || !v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "12 Nov" from "2026-11-12"; empty when it cannot be read. */
+export function checkedText(isoDate: string | null | undefined): string {
+  const m = isoDate ? /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate) : null;
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  const day = m ? Number(m[3]) : 0;
+  return month && day >= 1 && day <= 31 ? `${day} ${month}` : "";
+}
+
+function toExcerpt(v: unknown): ExcerptCard | null {
+  const e = v as Record<string, unknown> | null;
+  if (!e || typeof e !== "object" || !str(e.author) || !e.author.trim() || !str(e.text) || !e.text.trim()) return null;
+  return { author: e.author, text: e.text, rating: num(e.rating) && e.rating >= 1 && e.rating <= 5 ? e.rating : null, date: str(e.date) ? e.date : null };
+}
+
+export function toOutside(v: unknown): OutsideCard | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || !str(o.label) || !o.label.trim() || !num(o.rating) || o.rating < 0 || o.rating > 5) return null;
+  return {
+    label: o.label,
+    via: str(o.via) && o.via ? o.via : null,
+    rating: o.rating,
+    count: num(o.count) && o.count >= 0 ? Math.floor(o.count) : null,
+    checkedOn: str(o.checkedOn) ? o.checkedOn : null,
+    moreUrl: httpsOnly(o.moreUrl),
+    excerpts: (Array.isArray(o.excerpts) ? o.excerpts : []).map(toExcerpt).filter((e): e is ExcerptCard => e !== null).slice(0, 5),
+  };
+}
+
+function toLink(v: unknown): LinkCard | null {
+  const l = v as Record<string, unknown> | null;
+  const url = l ? httpsOnly(l.url) : null;
+  return l && url && str(l.text) && l.text.trim() ? { text: l.text, url } : null;
+}
+
+/** "4.4 from 1,210 ratings": the source's own number, one decimal place. */
+export function outsideValue(o: OutsideCard): string {
+  const v = (Math.round(o.rating * 10) / 10).toFixed(1);
+  return o.count === null ? v : `${v} from ${o.count.toLocaleString("en-GB")} ${o.count === 1 ? "rating" : "ratings"}`;
+}
+
+/** "via third-party data, checked 12 Nov" */
+export function outsideDetail(o: OutsideCard): string {
+  const c = checkedText(o.checkedOn);
+  return [o.via ? `via ${o.via}` : "", c ? `checked ${c}` : ""].filter(Boolean).join(", ");
+}
+
+/** "From Google" over the excerpts. */
+export const excerptsTitle = (o: OutsideCard) => `From ${o.label}`;
+
+/** The links under the rows: the outside row's own page, else "Read reviews on Google Maps". */
+export function ratingsLink(r: RatingsCard | null): LinkCard | null {
+  if (r?.outside) return r.outside.moreUrl ? { text: `See on ${r.outside.label}`, url: r.outside.moreUrl } : null;
+  return r?.reviewsLink ?? null;
+}
 
 export function toTake(v: unknown): TakeCard | null {
   const o = v as Record<string, unknown> | null;
@@ -55,6 +142,8 @@ export function toRatings(v: unknown): RatingsCard | null {
     friends: f && num(f.rating) && num(f.count) ? { rating: f.rating, count: f.count } : null,
     removedForRules: num(o.removedForRules) ? o.removedForRules : null,
     howRatingsWork: str(o.howRatingsWork) ? o.howRatingsWork : "",
+    outside: toOutside(o.outside),
+    reviewsLink: toLink(o.reviewsLink),
   };
 }
 

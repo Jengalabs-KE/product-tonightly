@@ -19,6 +19,9 @@ interface OnboardingCtx {
   /** The phone number typed on the sign-in screen (kept in memory only). */
   phone: string | null;
   setPhone(p: string | null): void;
+  /** When the terms box was ticked for the code that was sent (ISO time); null before that. Memory only. */
+  termsTickedAt: string | null;
+  setTermsTickedAt(t: string | null): void;
   /** When the next code may be sent (ms epoch). */
   resendAt: number;
   setResendAt(t: number): void;
@@ -40,6 +43,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const userId = session.status === "signedIn" ? session.user.id : null;
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [phone, setPhone] = useState<string | null>(null);
+  const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [startedAt] = useState(() => Date.now());
   // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
@@ -100,6 +104,8 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       update,
       phone,
       setPhone,
+      termsTickedAt,
+      setTermsTickedAt,
       resendAt,
       setResendAt,
       saveDeps: userId ? { api, analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null,
@@ -108,7 +114,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, phone, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

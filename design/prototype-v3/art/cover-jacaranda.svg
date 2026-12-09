@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="Collection cover: a jacaranda tree in bloom at sundown">
+<rect width="320" height="240" fill="#FFB547"/>
+<rect y="120" width="320" height="120" fill="#F5EAFC"/>
+<circle cx="250" cy="120" r="34" fill="#FF6B70"/>
+<rect y="150" width="320" height="90" fill="#9B3CD9" opacity=".18"/>
+<g fill="#9B3CD9"><circle cx="90" cy="70" r="40"/><circle cx="140" cy="56" r="44"/><circle cx="190" cy="76" r="36"/><circle cx="60" cy="100" r="28"/><circle cx="120" cy="100" r="34"/><circle cx="172" cy="108" r="28"/></g>
+<g fill="#D585F5"><circle cx="110" cy="50" r="14"/><circle cx="164" cy="44" r="12"/><circle cx="76" cy="86" r="10"/><circle cx="194" cy="88" r="11"/><circle cx="136" cy="92" r="12"/></g>
+<path d="M126 220v-70l-24-26M128 160l26-30M128 180l-18-14" stroke="#17181C" stroke-width="8" fill="none" stroke-linecap="round"/>
+<g fill="#9B3CD9" opacity=".8"><circle cx="60" cy="214" r="4"/><circle cx="84" cy="222" r="3"/><circle cx="170" cy="218" r="4"/><circle cx="196" cy="226" r="3"/><circle cx="220" cy="214" r="3"/><circle cx="40" cy="228" r="3"/></g>
+<rect y="226" width="320" height="14" fill="#17181C" opacity=".12"/>
+</svg>

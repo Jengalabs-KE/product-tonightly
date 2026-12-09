@@ -13,6 +13,7 @@ import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 
@@ -330,6 +331,9 @@ export const routes = {
   ...squareUpRoutes,
   ...uploadRoutes,
   ...plannedWithRoutes,
+  // pt41: the shared album on a happened Plan (members, and joined guests by their own token)
+  ...albumRoutes,
+  ...guestAlbumRoutes,
 } as const;
 
 export type Routes = typeof routes;

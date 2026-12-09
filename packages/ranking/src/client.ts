@@ -247,8 +247,11 @@ export function createRanking(opts: RankingOptions) {
       occasion: req.occasion,
       area_id: req.areaId,
     });
+    // Everyday places never show in a feed. The database leaves them out where a feed picks its places;
+    // this also covers a feed that reads places another way (Opening soon).
     const rows = (await db.query<FeedItem>(
-      "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb)",
+      "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb) f"
+        + " where f.kind <> 'place' or exists (select 1 from public.places p where p.id = f.id and private.is_going_out(p.category, p.subcategory))",
       [viewerId, name, JSON.stringify(body)])).rows;
     let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const mix = s.mix ?? {};

@@ -7,7 +7,11 @@ import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel
 export type PlaceCardData = ResponseOf<"searchPlaces">["places"][number];
 export type EventCardData = ResponseOf<"listEvents">["events"][number];
 
-export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceCardData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
+/** Just what a tile draws, so a row from a feed can be shown too. */
+export type PlaceTileData = Pick<PlaceCardData, "id" | "name" | "category" | "subcategory" | "status" | "isClaimed" | "pricePerHeadMinor" | "currency" | "priceBand" | "distanceM">;
+export type EventTileData = Pick<EventCardData, "id" | "title" | "startsAt" | "category" | "priceFromMinor" | "currency" | "status" | "label" | "lastChecked" | "venueText">;
+
+export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceTileData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
   const closed = place.status === "closed_permanently" ? "Closed" : place.status === "closed_temporarily" ? "Closed for now" : null;
   const price = priceLine(place);
   return (
@@ -36,7 +40,7 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
   );
 }
 
-export function EventTile({ event, now, where, width = "auto" }: { event: EventCardData; now: Date; where?: string; width?: number | string }) {
+export function EventTile({ event, now, where, width = "auto" }: { event: EventTileData; now: Date; where?: string; width?: number | string }) {
   const f = freshness(event.lastChecked, "event", now);
   const price = event.priceFromMinor === 0 ? "Free entry" : money(event.priceFromMinor, event.currency) ? `From ${money(event.priceFromMinor, event.currency)}` : "Price not listed";
   const status =

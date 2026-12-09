@@ -11,7 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { messageFor } from "../api";
 import { APP_NAME, PlansyWordmark } from "../brand";
 import { webUrlFrom, LOCAL_WEB_URL } from "@/src/features/plan/logic/invite";
-import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom } from "../config";
+import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom, termsUrlFrom } from "../config";
 import { pathFromLink, safeSystemPath, SCHEME } from "../links";
 
 const ROOT = process.cwd(); // apps/mobile, where the package tests run
@@ -145,6 +145,14 @@ describe("the API address comes from the build's environment", () => {
     expect(privacyUrlFrom(" https://example.invalid/privacy ")).toBe("https://example.invalid/privacy");
   });
 
+  it("the terms address is the privacy address's site plus /terms, with no new build setting", () => {
+    expect(termsUrlFrom("https://plansy.example.invalid/privacy")).toBe("https://plansy.example.invalid/terms");
+    expect(termsUrlFrom(" https://plansy.example.invalid:8443/some/where/privacy?x=1#y ")).toBe("https://plansy.example.invalid:8443/terms");
+    expect(termsUrlFrom(LOCAL_PRIVACY_URL)).toBe("http://127.0.0.1:5184/terms");
+    expect(termsUrlFrom("not a link")).toBe("http://127.0.0.1:5184/terms");
+    expect(missingReleaseSettings({})).not.toContain("EXPO_PUBLIC_TERMS_URL");
+  });
+
   it("the README tells testers to set the web address in the Mac and EAS commands", () => {
     const readme = readFileSync(join(ROOT, "README.md"), "utf8");
     expect(readme).toMatch(/EXPO_PUBLIC_WEB_URL=https:\/\/<site> \\/);
@@ -159,8 +167,8 @@ describe("the Android test build", () => {
     expect(easJson.build["preview-aab"]).toMatchObject({ extends: "preview", android: { buildType: "app-bundle" } });
   });
 
-  it("keeps addresses and keys out of the repo: no env values in eas.json", () => {
-    for (const profile of Object.values(easJson.build)) expect(profile.env ?? {}).toEqual({});
+  it("keeps addresses and keys out of the repo: no env values in eas.json except the store-build marker", () => {
+    for (const [name, profile] of Object.entries(easJson.build)) expect(profile.env ?? {}, name).toEqual(name === "production" ? { EXPO_PUBLIC_STORE_BUILD: "1" } : {});
     expect(JSON.stringify(easJson)).not.toMatch(/https?:\/\/|key|secret|token|password/i);
   });
 
@@ -236,7 +244,10 @@ describe("the store build (EAS production profile and submit)", () => {
   });
 
   it("commits no secret, key path, account id or address: the founder supplies them at build time", () => {
-    expect(production?.env ?? {}).toEqual({});
+    // Exactly one committed variable: the store-build marker, which switches made-up reviews off (pn13).
+    expect(production?.env).toEqual({ EXPO_PUBLIC_STORE_BUILD: "1" });
+    expect(easJson.build.preview?.env).toBeUndefined();
+    expect(easJson.build["preview-aab"]?.env).toBeUndefined();
     expect(JSON.stringify(submit)).not.toMatch(/ascAppId|appleId|appleTeamId|serviceAccount|ascApiKey|keyPath|issuerId|keyId|credentialsSource/i);
     expect(rawEas).not.toMatch(/https?:\/\/|@|\.json"|\.p8|\.p12|\.jks|\.pem|secret|token|password/i);
     expect(appFlat.expo).not.toHaveProperty("owner");

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectionDef } from "../../src/collections/defs.ts";
-import type { VenueFacts } from "../../src/collections/rules.ts";
+import type { EventFacts, VenueFacts } from "../../src/collections/rules.ts";
 import type { StaffRole } from "../../src/contract/admin.ts";
 import { defOf } from "./harness.ts";
 
@@ -22,6 +22,8 @@ const state = {
   venues: [] as VenueFacts[],
   candidates: [] as VenueFacts[],
   published: false,
+  events: [] as EventFacts[],
+  eventCandidates: [] as EventFacts[],
 };
 
 class NotFound extends Error {}
@@ -45,7 +47,29 @@ vi.mock("@/src/collections/data.ts", () => ({
   memberIds: (items: unknown) => (Array.isArray(items) ? items.map((i: { place_id: string }) => i.place_id) : []),
   venuesByIds: async (_s: unknown, ids: string[]) => state.venues.filter((v) => ids.includes(v.id)),
   searchVenues: async () => state.candidates,
+  eventMemberIds: (items: unknown) => (Array.isArray(items) ? items.flatMap((i: { event_id?: string }) => (i.event_id ? [i.event_id] : [])) : []),
+  eventsByIds: async (_s: unknown, ids: string[]) => state.events.filter((e) => ids.includes(e.id)),
+  searchEvents: async () => state.eventCandidates,
 }));
+
+const event = (n: number, over: Partial<EventFacts> = {}): EventFacts => ({
+  id: `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`,
+  title: `Fixture Night ${n}`,
+  venue_text: "Fixture Hall",
+  starts_at: day(-2),
+  ends_at: null,
+  status: "scheduled",
+  listing_status: "live",
+  city_id: CITY,
+  ...over,
+});
+
+function setupEvents(members: number, published = false) {
+  const def = defOf("live-music-week");
+  setup(0, published);
+  state.events = Array.from({ length: members }, (_, i) => event(i + 1));
+  state.rows = [{ ...(state.rows[0] as object), slug: def.slug, title: def.title, items: state.events.map((e) => ({ event_id: e.id })) }];
+}
 
 const venue = (n: number, over: Partial<VenueFacts> = {}): VenueFacts => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
@@ -97,16 +121,21 @@ const detail = (q = "") =>
 beforeEach(() => {
   state.roles = ["curator"];
   state.candidates = [];
+  state.events = [];
+  state.eventCandidates = [];
   setup(0);
 });
 
 describe("collections list", () => {
-  it("shows the rules' collections with their state, and events collections without a Start button", async () => {
+  it("shows the rules' collections with their state, and an events collection can be started too", async () => {
     setup(3);
     const html = await list();
     expect(html).toContain('data-slug="new-this-month"');
     expect(html).toContain("Not published");
-    expect(html).toContain("From the events feed");
+    // live-music-week holds events and has no row yet: it gets the same Start button.
+    expect(html).toContain("Not started");
+    expect(html).toContain(">Start<");
+    expect(html).not.toContain('data-testid="demo-note"');
     expect(html.match(/data-testid="collection-row"/g)).toHaveLength(2);
     // The curator may not load the rules: that button is the founder's.
     expect(html).not.toContain('data-testid="load-rules"');
@@ -131,6 +160,38 @@ describe("collections list", () => {
     state.roles = [role];
     await expect(list()).rejects.toBeInstanceOf(NotFound);
     await expect(detail()).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
+describe("an events collection", () => {
+  it("counts events, keeps Publish off below the minimum and offers upcoming events with every by-hand rule", async () => {
+    setupEvents(2);
+    state.eventCandidates = [event(10, { title: "Fixture Jazz" }), event(11, { title: "Old Show", starts_at: day(5) })];
+    const html = await detail();
+    expect(html).toContain("2 of 6–15 events");
+    expect(html).toContain("2 of at least 6 events");
+    expect(html).toMatch(/<button type="submit" class="primary" disabled="">Publish<\/button>/);
+    expect(html).toMatch(/data-event="[^"]*0010" data-eligible="1"/);
+    expect(html).toContain("Not yet: it is over.");
+    const def = defOf("live-music-week");
+    expect(html.match(/name="confirmed" value="[a-z]+:\d+"/g)).toHaveLength(def.must.length + def.never.length);
+  });
+
+  it("at the minimum Publish is on; an event that has passed switches it off and is named", async () => {
+    setupEvents(6);
+    expect(await detail()).toMatch(/<button type="submit" class="primary">Publish<\/button>/);
+    state.events[1] = event(2, { starts_at: day(3) });
+    const html = await detail();
+    expect(html).toMatch(/<button type="submit" class="primary" disabled="">Publish<\/button>/);
+    expect(html).toContain("Fixture Night 2: it is over");
+  });
+
+  it("says when demo collections are live", async () => {
+    setup(0);
+    state.rows = [{ ...(state.rows[0] as object), id: "demo", slug: "demo-after-work", title: "After-work drinks near the office (demo)", published: true }];
+    const html = await list();
+    expect(html).toContain('data-testid="demo-note"');
+    expect(html).toContain("After-work drinks near the office (demo)");
   });
 });
 

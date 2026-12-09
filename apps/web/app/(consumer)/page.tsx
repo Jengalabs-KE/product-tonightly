@@ -8,6 +8,7 @@ import { Section } from "@/src/consumer/components/Section";
 import { MyPlansStrip } from "@/src/consumer/plan/MyPlansStrip";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { ASK_EXAMPLES } from "@/src/consumer/lib/ask";
+import { homeTiles } from "@/src/consumer/lib/collections";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
@@ -26,20 +27,17 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const COLLECTIONS: Array<{ title: string; href: string; art: Parameters<typeof Illustration>[0]["kind"]; v: number }> = [
-  { title: "Date nights", href: "/ask?q=dinner%20for%202", art: "dinner", v: 0 },
-  { title: "Big groups", href: "/ask?q=dinner%20for%2010", art: "grill", v: 0 },
-  { title: "Sunday brunch", href: "/ask?q=brunch", art: "brunch", v: 0 },
-  { title: "Live music", href: "/ask?q=live%20music%20tonight", art: "music", v: 1 },
-  { title: "Rooftops", href: "/ask?q=rooftop", art: "rooftop", v: 0 },
-  { title: "Business this month", href: "/explore?category=business", art: "expo", v: 0 },
-];
-
 export default async function HomePage() {
   const now = new Date();
   const api = serverApi(300);
+<<<<<<< HEAD
   const [tonight, week, places] = await Promise.all([
     orUnavailable(api.call("listEvents", { query: { ...browseRange("tonight", now), limit: 8 } }), { events: [] }),
+=======
+  const [tiles, tonight, week, places] = await Promise.all([
+    homeTiles(api),
+    orUnavailable(api.call("listEvents", { query: { ...windowRange("tonight", now, { includeStarted: true }), limit: 8 } }), { events: [] }),
+>>>>>>> origin/main
     orUnavailable(api.call("listEvents", { query: { ...weekRange(now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("searchPlaces", { query: { category: "drinks", near: `${DEFAULT_CITY.centre.lat},${DEFAULT_CITY.centre.lng}`, radiusM: 8000, limit: 8 } }), { places: [] }),
   ]);
@@ -86,16 +84,18 @@ export default async function HomePage() {
           )}
         </Section>
 
-        <Section id="collections" title="Collections for every occasion">
-          <div className="c-collections">
-            {COLLECTIONS.map((c) => (
-              <Link key={c.title} href={c.href} className="c-collection" prefetch={false}>
-                <Illustration kind={c.art} variant={c.v} />
-                <span className="c-collection-label">{c.title}</span>
-              </Link>
-            ))}
-          </div>
-        </Section>
+        {tiles.length ? (
+          <Section id="collections" title="Collections for every occasion">
+            <div className="c-collections">
+              {tiles.map((c) => (
+                <Link key={c.key} href={c.href} className="c-collection" prefetch={false}>
+                  <Illustration kind={c.art} variant={c.variant} />
+                  <span className="c-collection-label">{c.title}</span>
+                </Link>
+              ))}
+            </div>
+          </Section>
+        ) : null}
 
         {places.value.places.length ? (
           <Section id="drinks" title="Drinks around town" icon="moon-stars" more={{ href: "/explore?category=drinks", label: "See more" }}>

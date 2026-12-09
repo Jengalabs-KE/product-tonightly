@@ -64,6 +64,47 @@ export function venueProblems(def: Pick<CollectionDef, "recheck_days" | "never">
   return out;
 }
 
+export interface EventFacts {
+  id: string;
+  title: string;
+  venue_text?: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  status: string;
+  listing_status: string;
+  city_id: string | null;
+}
+
+/**
+ * Why an event may not be in a collection. Empty means it may. The database checks the same things
+ * (private.admin_collection_event_problems) and also the takedowns and opt-outs only it can see.
+ */
+export function eventProblems(e: EventFacts, cityId: string | null, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  if (e.listing_status !== "live") out.push(`its listing is ${e.listing_status}`);
+  if (e.status === "cancelled") out.push("it is cancelled");
+  const ends = e.ends_at ? new Date(e.ends_at).getTime() : new Date(e.starts_at).getTime() + 3 * 3_600_000;
+  if (ends <= now.getTime()) out.push("it is over");
+  if (cityId !== null && e.city_id !== cityId) out.push("it is in another city than this collection");
+  return out;
+}
+
+export function eventReadiness(
+  def: Pick<CollectionDef, "min_items" | "max_items">,
+  members: EventFacts[],
+  cityId: string | null,
+  now: Date = new Date(),
+): { failing: { id: string; name: string; problems: string[] }[]; blockers: string[]; canPublish: boolean } {
+  const failing = members
+    .map((m) => ({ id: m.id, name: m.title, problems: eventProblems(m, cityId, now) }))
+    .filter((m) => m.problems.length > 0);
+  const blockers: string[] = [];
+  if (members.length < def.min_items) blockers.push(`${members.length} of at least ${def.min_items} events`);
+  if (members.length > def.max_items) blockers.push(`${members.length} events is over the maximum of ${def.max_items}`);
+  for (const f of failing) blockers.push(`${f.name}: ${f.problems.join(", ")}`);
+  return { failing, blockers, canPublish: blockers.length === 0 };
+}
+
 export interface ManualRule {
   key: string;
   kind: "must" | "never";

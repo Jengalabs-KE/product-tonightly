@@ -1,26 +1,23 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
-import { hasRoute } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
-import world from "./fixture/world.json";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { FeedbackSheet } from "./components/FeedbackSheet";
 import { CHAT_STARTERS, EXAMPLES, INDENT, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
-import type { World } from "./model/fixtureTilly";
 import { FAIL_COPY, failureOf } from "./model/errors";
 import { uuid } from "./model/ids";
 import { BookingSheetHost } from "../plan/booking";
 import { openBookFromOption } from "./components/OptionCard";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
 import { useTilly, useWho } from "./model/useTilly";
-import { fixturePosters, livePosters } from "./poster/posterPort";
+import { appPosterPort, closedPosters } from "./anywhere/shared/useLinksAndPosters";
 import { PosterSheet } from "./poster/PosterSheet";
 import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
 import { useRecorder } from "./voice/recorder";
@@ -47,7 +44,8 @@ export function AskScreen() {
   const tilly = useTilly();
   const recorder = useRecorder();
   // B31's routes are real: posters go there unless the fixture is chosen on purpose (tests, flow F-6).
-  const posters = useMemo(() => (process.env.EXPO_PUBLIC_TILLY === "fixture" || !hasRoute("createSubmission") ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)), [api]);
+  // The store build never uses the fixture: with the routes missing, the sheet says plainly it is not switched on.
+  const posters = useMemo(() => appPosterPort(api) ?? closedPosters, [api]);
 
   const [thread, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
   const conversationId = useRef(uuid());

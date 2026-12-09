@@ -49,6 +49,15 @@ async function stopAllTimers(tx: Tx, planId: string, result: "cancelled" | "repl
               and (target_id = ${planId} or target_id in (select id from public.bookings where plan_id = ${planId}))`;
 }
 
+/**
+ * The plan's open desk requests (a hold, or a change to a table) are dropped: after a cancel or a
+ * re-open nobody should still be asked to act on a table that is gone.
+ */
+async function dropDeskRequests(tx: Tx, planId: string): Promise<void> {
+  await tx`update public.booking_desk_requests set status = 'dropped', updated_at = now()
+            where plan_id = ${planId} and status = 'open'`;
+}
+
 async function announceCancel(tx: Tx, planId: string, by: string): Promise<void> {
   await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${planId}, 'system', 'cancelled', 'The organiser called this Plan off.')`;
   await tx`insert into public.notifications (user_id, type, payload)
@@ -86,6 +95,7 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
   }
   await tx`update public.plans set status = 'cancelled', state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
   await stopAllTimers(tx, row.id, "cancelled");
+  await dropDeskRequests(tx, row.id);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${row.id}, 'cancel', ${userId}, 'The organiser called this Plan off.')`;
   await announceCancel(tx, row.id, userId);
@@ -109,7 +119,9 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
   // A locked Plan can still have a live booking (one waiting for the organiser's OK).
   const live = await liveBookings(tx, row.id);
   if (live.some((b) => !isSelfRoute(b.route))) throw bookingSheet();
-  // Locked with a live booking keeps today's refusal. A booked Plan ends its self-route table first.
+  // Chosen on purpose: a locked Plan whose booking is still a draft (waiting for the organiser's OK)
+  // keeps this refusal and changes nothing; the message says what to do. A booked Plan's confirmed
+  // table is ended for the organiser below, because there the table exists with the venue.
   if (row.status === "locked" && live.length > 0) throw booked();
   if (row.status === "booked") {
     const [arrived] = await tx`select 1 from public.bookings where plan_id = ${row.id} and arrived_at is not null limit 1`;
@@ -132,12 +144,18 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
   const rule = v2.cutoffOf(unset);
   /** Null: the K1 rule's cutoff, which `settleLoop` stores. */
   let cutoff: number | null = null;
-  if (askedDeadline !== undefined) cutoff = Math.min(Date.parse(askedDeadline), table);
-  else if (rule === undefined || rule < now + MIN_RULE_CUTOFF_MS || rule > table) cutoff = Math.min(now + 3600_000, table);
-  if (cutoff !== null && cutoff <= now + 60_000)
+  // K2 (the lock) comes after the cutoff, so the cutoff leaves room for it before the table time.
+  const latest = table - v2.k2LockAt(0);
+  if (askedDeadline !== undefined) cutoff = Math.min(Date.parse(askedDeadline), latest);
+  else if (rule === undefined || rule < now + MIN_RULE_CUTOFF_MS || rule > latest) cutoff = Math.min(now + 3600_000, latest);
+  // Known limit: an asked deadline later than `latest` is moved earlier to `latest`, without a word.
+  if (cutoff !== null && cutoff <= now + 60_000) {
+    if (askedDeadline === undefined || latest <= now + 60_000) throw bad("The table is too soon to open the vote again.");
     throw bad("The new deadline must be at least a minute from now, before the time starts.");
+  }
 
   await stopAllTimers(tx, row.id, "replaced");
+  await dropDeskRequests(tx, row.id);
   if (!KEEP_VOTES_ON_REOPEN) await tx`delete from public.votes where plan_id = ${row.id}`;
   await tx`update public.plans set status = 'voting', decided_pitch_id = null, lock_reason = null, repick_close_at = null,
              extended = false, deadline = ${cutoff === null ? null : new Date(cutoff)},
@@ -160,6 +178,9 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
  * Everyone but the organiser is out: a line on the Plan asks "keep or cancel?" (plan/12 2.7). There
  * is no push, and nothing is cancelled by itself. Asked once; asked again only if someone new joined
  * after the last time and is out too. The caller holds the Plan row lock.
+ *
+ * TODO: this is a chat line every member sees. The type `plan_keep_or_cancel` exists (plg3n1);
+ * send it from here and clear `later` in services/notify/src/catalogue.ts.
  */
 export async function askKeepOrCancel(tx: Tx, row: PlanRow): Promise<void> {
   if (!isLoop(row) || !row.organiserId || END_STATES.includes(row.status)) return;

@@ -1,0 +1,10 @@
+Round: 2
+Findings: 2
+Blockers: 0
+Majors: 2
+1. [major] services/venue-crawl/src/venue_crawl/facts.py:149 A time range with no am/pm and an end hour below the start is read as an overnight stretch whenever it is 18 hours or less. Probed on this branch: "Sat 10-4" -> 10:00-04:00, "Sun 12-6" -> 12:00-06:00, "Mon-Fri 11-4" -> 11:00-04:00, "Sat 10 to 2" -> 10:00-02:00, "Sun 1-6" -> 01:00-06:00, "Lunch Mon-Fri 11am - 3" -> 11:00-03:00. These are common casual ways of writing daytime hours, and the venue is shown open through the night (or only at night). `MAX_OPEN_HOURS` catches "9-5" (20 h) but not these. Fix: when either side has no am/pm and no minutes (a bare hour), read the range only if the end is later than the start on the same day; otherwise leave the line out. Keep overnight only for 24-hour times with minutes ("18:00-02:00") or explicit am/pm ("6pm-2am"). Add these lines to `test_hours_lines`.
+2. [major] services/venue-crawl/src/venue_crawl/load.py:186 The new `venue_site_hours` review can never be applied, so a venue that really cuts a day keeps the old full week. The candidate is `kind = 'venue_change'` with `fields.place` (not `place_id`) and `type = 'venue_site_hours'`. In the admin console, publish calls `private.admin_publish_candidate`, which for a venue change raises 22023 "a venue change needs place_id and type" (b21_01 line 416); edit_publish may only change `type`, `effective_date` and `opens_on`, and `venue_site_hours` is not an allowed `venue_changes.type` either. A person can only reject or hold. Nothing then writes the new hours, the stored venue_site value stays the 7 days, and because `hours_held` drops the page hash, the next run re-reads the page and, once the item is decided, queues a new one every week. Fix: give the reviewer a path that works (for example, a decided "accept" that the job reads on the next run and then writes the new hours; or a `place_id` key and a handler for this type), and do not re-queue a page whose new hours a person already rejected until the page changes again.
+Tests: pass
+Verdict: fix needed
+
+(Draft, review in progress.)

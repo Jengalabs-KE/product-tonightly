@@ -191,9 +191,5 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     return base.fetch(url, init);
   }) as typeof fetch;
 
-<<<<<<< HEAD
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, vibes };
-=======
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, ratingsExtra };
->>>>>>> origin/main
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, vibes, ratingsExtra };
 }

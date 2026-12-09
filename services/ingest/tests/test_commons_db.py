@@ -204,7 +204,8 @@ def test_a_venue_takedown_acts_at_once_while_paused_and_leaves_other_sources_alo
     switch(db_conn, on=True)
     run(db_conn, [near_file()])
     with db_conn.cursor() as cur:
-        cur.execute("SELECT id::text FROM public.sources WHERE key <> %s AND NOT paused LIMIT 1", (SOURCE_KEY,))
+        cur.execute("SELECT id::text, key FROM public.sources WHERE key <> %s AND NOT paused ORDER BY key LIMIT 1",
+                    (SOURCE_KEY,))
         other = cur.fetchone()
         if other is None:
             pytest.skip("no other active source to test against")
@@ -215,7 +216,9 @@ def test_a_venue_takedown_acts_at_once_while_paused_and_leaves_other_sources_alo
     switch(db_conn, on=False)  # paused: the takedown must still work
     rep = commons.takedown_place(PgStore(NoCommit(db_conn)), lounge, None)
     assert rep.counts == {"photos_removed": 1, "provenance_removed": 1}
-    assert rows(db_conn, lounge) == ([], [])
+    # Every Commons photo and its provenance are gone; only the other source's photo is left.
+    kept = [("link_only", "https://example.invalid/other.jpg", "Other", "CC0-1.0", other[1])]
+    assert rows(db_conn, lounge) == (kept, [])
     with db_conn.cursor() as cur:
         cur.execute("SELECT scope FROM public.source_optouts WHERE pattern = %s",
                     (f"{SOURCE_KEY}:{lounge}",))

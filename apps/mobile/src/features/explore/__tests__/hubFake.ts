@@ -42,6 +42,8 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   const friends = { follows: false, trusted: false, followsError: false };
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
+  // Fields added to the ratings answer (`outside`, `reviewsLink`); empty: an older API without them.
+  const ratingsExtra: Record<string, unknown> = {};
   let n = 0;
   // pt26: vibe tags from live Takes, per place. None by default (other screens' saved snapshots stay as
   // they are); a test sets them with `fake.vibes.set(placeId, [...])`.
@@ -158,7 +160,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     }
     if ((m = path.match(/^\/places\/([^/]+)\/ratings$/))) {
       if (!mount.takes) return missing();
-      return json(200, { placeId: m[1], tonightly: { state: "rated", label: "Rated on Tonightly", rating: 4.4, count: 12, verifiedShare: 0.5, byLevel: { v0: 6, v1: 4, v2: 2, v3: 0 }, spread: { "1": 0, "2": 1, "3": 2, "4": 4, "5": 5 }, criteria: [] }, friends: { rating: 4.6, count: 2 }, removedForRules: null, howRatingsWork: "How ratings work on Tonightly." });
+      return json(200, { placeId: m[1], tonightly: { state: "rated", label: "Rated on Tonightly", rating: 4.4, count: 12, verifiedShare: 0.5, byLevel: { v0: 6, v1: 4, v2: 2, v3: 0 }, spread: { "1": 0, "2": 1, "3": 2, "4": 4, "5": 5 }, criteria: [] }, friends: { rating: 4.6, count: 2 }, removedForRules: null, howRatingsWork: "How ratings work on Tonightly.", ...ratingsExtra });
     }
     if ((m = path.match(/^\/(places|events)\/([^/]+)\/takes$/))) {
       if (!mount.takes) return missing();
@@ -189,5 +191,9 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     return base.fetch(url, init);
   }) as typeof fetch;
 
+<<<<<<< HEAD
   return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, vibes };
+=======
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, ratingsExtra };
+>>>>>>> origin/main
 }

@@ -8,6 +8,7 @@ import { phaseOf, type NightCard } from "./card";
 import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import { NightView } from "./NightView";
+import { MemberAlbum } from "./Album";
 import { createTapGuard, type TapKey } from "./tapGuard";
 import "./night.css";
 
@@ -135,6 +136,7 @@ export function NightPage({ planId }: { planId: string }) {
       homeSafeBusy={safeBusy}
       tapError={tapError}
       savedNote={state.savedAt !== null ? savedAgo(state.savedAt, now) : null}
+      album={card.status === "happened" ? <MemberAlbum api={api} planId={planId} /> : undefined}
     />
   );
 }

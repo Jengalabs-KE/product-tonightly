@@ -50,6 +50,10 @@ export interface HubSource {
 
 export type FeedOptions = { page?: number; pageSize?: number; includeWeekend?: boolean; occasion?: string; collectionId?: string; planId?: string };
 
+/** The shapes the route takes (contracts FeedQuery). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OCCASION = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
 /** The query for GET /feeds/:feed (B25's FeedRequest, flattened). The typed client leaves out what is undefined. */
 export function feedQuery(where: Where, o: FeedOptions = {}) {
   return {
@@ -72,6 +76,11 @@ const missingSet = (s: HubSource) => (s.missing ??= new Set());
 export async function loadFeed(s: HubSource, feed: FeedName, where: Where, o: FeedOptions = {}): Promise<FeedPage> {
   const now = s.now?.() ?? new Date();
   if (missingSet(s).has("getFeed")) return { items: [], hasMore: false, mode: "none" };
+  // A mistyped or cut-off link names no collection. The route would refuse it as a bad request, which
+  // the screen would show as an error; it is simply not there.
+  if (feed === "collections" && ((o.collectionId !== undefined && !UUID.test(o.collectionId)) || (o.occasion !== undefined && !OCCASION.test(o.occasion)))) {
+    return { items: [], hasMore: false, mode: "ranked" };
+  }
   try {
     const r = await s.api.call("getFeed", { params: { feed }, query: feedQuery(where, o) });
     const rows = feed === "collections" ? r.items.filter((i) => !(i.kind === "list" && (i.display.published === false || (i.display.places === 0 && !i.display.events)))) : r.items;

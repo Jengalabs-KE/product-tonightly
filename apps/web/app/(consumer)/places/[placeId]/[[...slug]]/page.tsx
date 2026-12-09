@@ -189,7 +189,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             tabs={[
               { key: "overview", label: "Overview", panel: overview },
               { key: "menu", label: "Menu", panel: <EmptyState kind="no-results" title="No menu yet." body="Menus and allergy info appear when the venue adds them or our team checks them. We never guess allergens." /> },
-              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} failed={takes.failed} /> },
+              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} failed={takes.failed} outside={ratings.ratings?.outside} /> },
               {
                 key: "events",
                 label: `Events${ev.events.length ? ` (${ev.events.length})` : ""}`,

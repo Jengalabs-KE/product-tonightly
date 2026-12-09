@@ -28,7 +28,7 @@ before(() => {
   // Same first step as `pnpm build` (prebuild): the share card and icons the layout points at.
   const assets = spawnSync(process.execPath, ['scripts/make-assets.mjs'], { cwd: site, encoding: 'utf8' });
   assert.equal(assets.status, 0, `make-assets failed:\n${assets.stdout}\n${assets.stderr}`);
-  // The contact email is left empty on purpose: this checks the page while a placeholder remains.
+  // The contact email is left empty on purpose: the site must then fall back to the company inbox.
   const build = spawnSync(process.execPath, [join(site, 'node_modules/astro/astro.js'), 'build', '--outDir', out], {
     cwd: site,
     encoding: 'utf8',
@@ -97,7 +97,10 @@ test('every permission the app asks for in app.json is explained, and the camera
 test('deletion, rights, retention, 18+ and the ODPC complaint route are there', () => {
   const t = text(read('privacy/app/index.html'));
   assert.match(t, /How to delete your account/);
-  assert.match(t, /In the app: open your profile, then Settings, then "Delete my account"/);
+  assert.match(t, /In the app: open your profile \(Me\), then Settings, then "Delete my account"/);
+  // Until row T10 connects the in-app screens, the notice must say they are not connected yet.
+  assert.match(t, /"opens soon", it is not connected yet: use the email route below/);
+  assert.match(t, /"Download my data" screen under Settings, but it is not connected yet/);
   assert.match(t, /Without the app: email us/);
   assert.match(t, /within 14 days/);
   for (const right of ['Know what we hold', 'Get a copy of your data', 'Move your data', 'Correct it', 'Delete your account', 'Restrict', 'Take back a consent', 'Object', 'automated decision', 'Complain']) {
@@ -114,21 +117,24 @@ test('deletion, rights, retention, 18+ and the ODPC complaint route are there', 
   assert.match(t, /tell the ODPC within 72 hours/);
 });
 
-test('no invented company details; placeholders are marked and the draft line shows', () => {
+test('the founder\'s company details are filled in; what is still open is marked and the draft line shows', () => {
   const html = read('privacy/app/index.html');
   const t = text(html);
   assert.match(html, /data-draft-notice/);
   assert.match(t, /Draft, waiting for a lawyer to read it/);
-  assert.ok((t.match(/\[to be confirmed/g) ?? []).length >= 10, 'placeholders are missing');
-  // The AI model provider is not named in the code: it must stay a placeholder (Apple 5.1.2(i) blocker).
-  assert.match(t, /AI model provider: \[to be confirmed: provider name\]/);
-  // Nothing that looks like an email address, a phone number, a Ltd name or a registration number.
-  assert.ok(!/[\w.+-]+@[\w-]+\.[\w.-]+/.test(t), 'an email address is written on the page');
+  assert.ok((t.match(/\[to be confirmed/g) ?? []).length >= 5, 'placeholders are missing');
+  // Founder's facts, 8 Dec 2026 (docs/legal/README.md "Filled on 8 Dec 2026").
+  assert.match(t, /Nucleus Cloud Limited, a private limited company registered in Kenya \(company number PVT-AJUX26XK\), trading as Jenga Labs/);
+  assert.match(t, /Registered office: \[to be confirmed: address\]/);
+  // PUBLIC_CONTACT_EMAIL is empty in this build, so the company inbox is used.
+  assert.match(html, /<a href="mailto:support@nucleus\.business"[^>]*>support@nucleus\.business<\/a>/);
+  // AI providers are named (Apple 5.1.2(i)), none receives data yet, and the page does not promise "no training".
+  assert.match(t, /Groq, Inc\., Cerebras Systems Inc\. and Google LLC \(the Gemini API\)/);
+  assert.match(t, /Today no AI provider receives any of your data/);
+  assert.match(t, /never get your phone number, your contacts or your precise location/);
+  assert.ok(!/forbid training/.test(t), 'the page promises the AI providers will not train on the data');
+  // No phone numbers.
   assert.ok(!/\+?254[\s\d-]{8,}/.test(t) && !/\b0[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/.test(t), 'a phone number is written on the page');
-  assert.ok(!/\b(Ltd|Limited|PLC|Inc)\b/.test(t), 'a company name is written on the page');
-  // The mailto link appears only when PUBLIC_CONTACT_EMAIL is set (it is empty in this build).
-  assert.ok(!/mailto:/.test(html));
-  assert.match(t, /\[to be confirmed: privacy email\]/);
 });
 
 test('it claims nothing the app does not do, and the page keeps the site rules', () => {
@@ -145,5 +151,31 @@ test('it claims nothing the app does not do, and the page keeps the site rules',
   for (const host of external) {
     // The canonical and share-card addresses point at the site's own address.
     assert.ok(allowedLinks.has(host) || host === new URL(html.match(/<link rel="canonical" href="([^"]+)"/)![1]!).hostname || host === 'plansy.netlify.app', `unexpected outside address: ${host}`);
+  }
+});
+
+// The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
+const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
+  ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /Not connected yet/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],
+  ['child-safety', /<title>Child safety standards: Plansy<\/title>/, [/18 and over/, /Zero tolerance/, /How to report/, /Directorate of Criminal Investigations/, /Child Helpline on 116/, /NCMEC/, /Children Act 2022/, /Computer Misuse and Cybercrimes Act 2018/, /Child safety contact Nucleus Cloud Limited/, /support@nucleus\.business/]],
+  ['terms', /<title>Plansy terms of use<\/title>/, [/Nucleus Cloud Limited/, /is not connected yet/, /18 or over/, /Draft, waiting for a lawyer to read it/, /14\. Contact/]],
+  ['support', /<title>Plansy support<\/title>/, [/support@nucleus\.business/, /Who makes Plansy/, /Nucleus Cloud Limited/]],
+];
+
+test('the store pages render, are in the footer and the sitemap, and link to each other', () => {
+  const home = footer(read('index.html'));
+  for (const [slug, title, needs] of STORE_PAGES) {
+    const html = read(`${slug}/index.html`);
+    assert.match(html, title, `${slug}: title`);
+    assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${slug}: one h1`);
+    const t = text(html).replace(/ ([.,])/g, '$1');
+    for (const n of needs) assert.match(t, n, `${slug}: missing ${n}`);
+    assert.match(home, new RegExp(`<a href="/${slug}/"`), `${slug}: no footer link`);
+    assert.match(read('sitemap.xml'), new RegExp(`<loc>https?://[^<]+/${slug}/</loc>`), `${slug}: not in the sitemap`);
+    for (const word of ['Claude', 'Anthropic']) assert.ok(!t.includes(word), `${slug} mentions ${word}`);
+  }
+  const support = read('support/index.html');
+  for (const href of ['/privacy/app/', '/terms/', '/delete-account/', '/child-safety/', '/takedown/']) {
+    assert.match(support, new RegExp(`<a href="${href}"`), `support page does not link ${href}`);
   }
 });

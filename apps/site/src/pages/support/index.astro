@@ -1,0 +1,45 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Prose from '../../components/Prose.astro';
+import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
+---
+<Base title="Plansy support" description={`Help with the Plansy app: how to reach us, and where to find privacy, terms and account deletion. Plansy is made by ${COMPANY.name}.`}>
+  <PageIntro
+    overline="Support"
+    title="How can we help?"
+    lead="Plansy helps friends decide what to do tonight: pitch a spot, vote together, and Tilly, our AI helper, sorts the rest. It starts in Nairobi."
+  />
+
+  <Prose>
+    <h2 id="contact">Contact us</h2>
+    <p>
+      Email <a href={`mailto:${email}`}>{email}</a>. Tell us your phone type and what went wrong. Please don't send your
+      sign-in code. We aim to reply within 5 working days.
+    </p>
+
+    <h2 id="common">Common questions</h2>
+    <ul>
+      <li><b>I didn't get my sign-in code.</b> Check the number, wait a minute, then ask for a new code. Still nothing? Email us.</li>
+      <li><b>A listing is wrong, or it's my venue.</b> Use <a href="/takedown/">remove or fix a listing</a>. We act within 24 hours.</li>
+      <li><b>I want my data, or to delete my account.</b> See <a href="/delete-account/">delete your account</a>, or in the app go to Me, then Settings.</li>
+      <li><b>Someone is breaking the rules.</b> Tap Report on the Take, comment or profile, or email us.</li>
+    </ul>
+
+    <h2 id="pages">Useful pages</h2>
+    <ul class="links">
+      <li><a href="/privacy/app/">App privacy notice</a></li>
+      <li><a href="/privacy/">Website privacy notice</a></li>
+      <li><a href="/terms/">Terms of use</a></li>
+      <li><a href="/delete-account/">Delete your account</a></li>
+      <li><a href="/child-safety/">Child safety standards</a></li>
+      <li><a href="/takedown/">Remove or fix a listing</a></li>
+    </ul>
+
+    <h2 id="who">Who makes Plansy</h2>
+    <p>
+      {COMPANY.name}, a private limited company registered in Kenya (company number {COMPANY.number}), trading as
+      {' '}{COMPANY.tradingAs}. Company website: <a href={COMPANY.site} rel="noopener">nucleus.business</a>.
+    </p>
+  </Prose>
+</Base>

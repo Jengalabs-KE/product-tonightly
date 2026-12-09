@@ -229,7 +229,22 @@ class PlantedRowTests(unittest.TestCase):
         luma = next(r for r in rows if r["source_id"] == "src-027")
         self.assertEqual((luma["legal_status"], luma["switch"]), ("Ask Nilay", "on"))
         self.assertEqual(rc.check_rows(self.header, copy.deepcopy(self.rows)), [])
-        self.assertEqual(rc.ON_EXCEPTIONS, {"src-027"})
+        self.assertEqual(rc.ON_EXCEPTIONS, {"src-027": "Ask Nilay"})
+
+    def _luma_with(self, status):
+        def plant(rows):
+            luma = next(r for r in rows if r["source_id"] == "src-027")
+            luma.update(legal_status=status, switch="on")
+        return self.check_with(plant)
+
+    def test_luma_on_fails_unless_status_is_ask_nilay(self):
+        for status in ["No", "Never", "Paused", "Unknown [U]", "Feed terms [U]"]:
+            errs = self._luma_with(status)
+            self.assertTrue(any("src-027" in e and "must not have switch on" in e for e in errs),
+                            (status, errs))
+
+    def test_luma_with_ask_nilay_and_on_passes(self):
+        self.assertEqual(self._luma_with("Ask Nilay"), [])
 
     def test_luma_exception_is_by_id_not_by_status(self):
         # Another Ask Nilay row (Ticketsasa) switched on fails even while Luma is on.

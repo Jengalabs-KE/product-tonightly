@@ -15,7 +15,8 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
 
-const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business"];
+// "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
+const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
 type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string };
 export type RawSP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -34,7 +35,8 @@ export function placesMetadata(raw: RawSP): Metadata {
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
     description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
     alternates: { canonical },
-    robots: sp.q || sp.view || sp.trend ? { index: false, follow: true } : undefined,
+    // Everyday places are not what this site offers: reachable, not indexed.
+    robots: sp.q || sp.view || sp.trend || category === "other" ? { index: false, follow: true } : undefined,
   };
 }
 

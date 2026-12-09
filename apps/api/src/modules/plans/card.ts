@@ -94,13 +94,18 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
     select count(*) filter (where state = 'in')::int as in_count,
            count(*) filter (where state = 'invited')::int as pending
       from public.plan_members where plan_id = ${plan.id} and join_approved`;
-  const guestRows = await tx<{ kind: "light" | "named"; state: string; addedBy: string | null }[]>`
-    select kind, state, added_by from public.plan_guests where plan_id = ${plan.id} and join_approved`;
+  const guestRows = await tx<{ kind: "light" | "named"; state: string; addedBy: string | null; claimed: boolean }[]>`
+    select kind, state, added_by, (token_hash is not null or joined_via = 'name_chip') as claimed
+      from public.plan_guests where plan_id = ${plan.id} and join_approved`;
 
   const members = m?.inCount ?? 0;
   const lightGuests = guestRows.filter((g) => g.kind === "light" && g.state === "in").length;
   const namedIn = guestRows.filter((g) => g.kind === "named" && g.state === "in");
   const namedGuests = namedIn.length;
+  // A claimed name is a person who joined from the link (as a light guest does), not one the
+  // organiser is still holding a place for: the line counts it under "joined here".
+  const namedClaimed = namedIn.filter((g) => g.claimed).length;
+  const namedAdded = namedIn.filter((g) => !g.claimed);
   const pending = (m?.pending ?? 0) + guestRows.filter((g) => g.state === "invited").length;
 
   // The only first names the card can use: the organiser and the people who added a named guest.
@@ -127,12 +132,12 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
 
   // The head count line.
   const total = plan.headCount ?? members + lightGuests + namedGuests;
-  const joinedHere = members + lightGuests;
+  const joinedHere = members + lightGuests + namedClaimed;
   const parts: string[] = [];
-  if (joinedHere > 0 || namedGuests === 0) parts.push(`${joinedHere} joined here`);
-  if (namedGuests > 0) {
+  if (joinedHere > 0 || namedAdded.length === 0) parts.push(`${joinedHere} joined here`);
+  if (namedAdded.length > 0) {
     const byAdder = new Map<string | null, number>();
-    for (const g of namedIn) byAdder.set(g.addedBy, (byAdder.get(g.addedBy) ?? 0) + 1);
+    for (const g of namedAdded) byAdder.set(g.addedBy, (byAdder.get(g.addedBy) ?? 0) + 1);
     const groups = [...byAdder.entries()].map(([id, n]) => ({ n, name: who(id, plural(n, "a friend", "friends")) }));
     // Several adders with the same fallback are merged so "friends" is not repeated.
     const merged = new Map<string, number>();

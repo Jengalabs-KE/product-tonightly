@@ -24,6 +24,7 @@ export const BUCKET_BY_TABLE: Record<string, string> = {
   take_drafts: "voice-notes",
   place_photos: "place-photos",
   event_submissions: "posters",
+  plan_album_photos: "plan-albums", // pt41: the shared album on a happened Plan
 };
 
 const str = (v: unknown): string => {

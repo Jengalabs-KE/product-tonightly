@@ -145,6 +145,76 @@ export const PitchAllowance = z.object({
   left: z.number().int(),
 });
 
+// A plan made from an Ask (pbp62) -----------------------------------------------------------------
+//
+// "Start a plan with these 3": the request the Ask answered (date, window, area, budget a head, head
+// count) and the cards it showed. The plan keeps all of it. The cards become pitches; the server
+// reads each card's trust label and sources from its own data, never from the caller.
+
+/** One card of the Ask's answer, offered as a pitch. Exactly one of placeId or eventId. */
+export const RequestCardInput = z
+  .strictObject({
+    placeId: Uuid.optional(),
+    eventId: Uuid.optional(),
+    // No `reason` here: a line sent by the caller (e.g. "You've been here 3 times") would reach every member of a shared plan.
+  })
+  .refine((c) => [c.placeId, c.eventId].filter(Boolean).length === 1, { message: "send exactly one of placeId or eventId" });
+
+/**
+ * The one input type of a plan made from an Ask (or from Explore's card list). It carries the five
+ * fields the plan keeps and the cards. A body with `request` does not also send `planDate`,
+ * `proposedWindow`, `areaId`, `headCount` or `options`: the request is where they come from.
+ */
+export const PlanRequestInput = z
+  .strictObject({
+    /** The day, in the city's calendar ("tonight" is today's date). */
+    planDate: IsoDate,
+    /** The time window the Ask meant ("tonight" is the evening). */
+    window: TimeRange,
+    areaId: Uuid.optional(),
+    /** What the Ask said a head, in minor units (2,000 shillings is 200000). */
+    budgetPerHeadMinor: z.number().int().nonnegative().max(100_000_000).optional(),
+    /** Needed with a budget. */
+    currency: CurrencyCode.optional(),
+    /** "4 people". */
+    headCount: z.number().int().min(1).max(40).optional(),
+    /** The cards to pitch. 2 or 3 in Simple mode, up to 6 with the open vote. */
+    cards: z.array(RequestCardInput).min(1).max(6),
+  })
+  .refine((r) => r.budgetPerHeadMinor === undefined || r.currency !== undefined, {
+    message: "say the currency of the budget",
+    path: ["currency"],
+  });
+export type PlanRequestInput = z.infer<typeof PlanRequestInput>;
+
+/** A source a card was found in, with its credit line. */
+export const RequestSource = z.object({ label: z.string(), url: z.string(), seenAt: IsoTime });
+export const RequestTrust = z.enum(["verified", "found", "unconfirmed"]);
+/** A card as the plan kept it when the plan was made (the pitch may change later; this does not). */
+export const PlanRequestCard = z.object({
+  placeId: Uuid.nullable(),
+  eventId: Uuid.nullable(),
+  /** The pitch the card became. */
+  pitchId: Uuid.nullable(),
+  name: z.string(),
+  trust: RequestTrust,
+  sources: z.array(RequestSource),
+  /** Always null for now: no caller line reaches a shared plan. */
+  reason: z.string().nullable(),
+  checkedAt: IsoTime,
+});
+/** What a plan made from an Ask keeps. Null on every other plan. */
+export const PlanRequest = z.object({
+  planDate: IsoDate,
+  window: TimeRange,
+  areaId: Uuid.nullable(),
+  budgetPerHeadMinor: z.number().int().nullable(),
+  currency: z.string().nullable(),
+  headCount: z.number().int().nullable(),
+  cards: z.array(PlanRequestCard),
+});
+export type PlanRequest = z.infer<typeof PlanRequest>;
+
 export const Plan = z.object({
   id: Uuid,
   title: z.string().nullable(),
@@ -172,6 +242,8 @@ export const Plan = z.object({
   createdAt: IsoTime,
   /** Present on group-loop Plans (G3) only. */
   loop: PlanLoop.nullable().optional(),
+  /** Present on a Plan made from an Ask (pbp62); null or left out on every other Plan. */
+  request: PlanRequest.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
@@ -214,8 +286,10 @@ const CreatePlanFields = z.strictObject({
   crewId: Uuid.optional(),
   cityId: Uuid.optional(),
   areaId: Uuid.optional(),
-  planDate: IsoDate,
-  proposedWindow: TimeRange,
+  /** Needed unless `request` brings it. */
+  planDate: IsoDate.optional(),
+  /** Needed unless `request` brings it. */
+  proposedWindow: TimeRange.optional(),
   deadline: IsoTime.optional(),
   settings: PlanSettingsInput.optional(),
   /** People to invite now (they must share a Crew with you). */
@@ -240,11 +314,28 @@ const CreatePlanFields = z.strictObject({
    * you may invite). The picks are fresh: no votes, and the last winner is not offered again.
    */
   repeatOfPlanId: Uuid.optional(),
+  /**
+   * pbp62, "Start a plan with these 3": the Ask's request and its cards. The plan keeps the date,
+   * the window, the area, the budget a head and the head count, and offers the cards as pitches.
+   * It replaces `planDate`, `proposedWindow`, `areaId`, `headCount` and `options`: send those inside it.
+   */
+  request: PlanRequestInput.optional(),
 });
 export const CreatePlanBody = CreatePlanFields.refine(
   (b) => b.occasion !== undefined || b.repeatOfPlanId !== undefined || b.preset === "dinner" || b.preset === "drinks",
   { message: "say what the plan is for (occasion), or pick the Dinner or Drinks preset", path: ["occasion"] },
-);
+)
+  .refine((b) => b.request !== undefined || (b.planDate !== undefined && b.proposedWindow !== undefined), {
+    message: "say the day and the time window",
+    path: ["planDate"],
+  })
+  .refine(
+    (b) =>
+      b.request === undefined ||
+      (b.planDate === undefined && b.proposedWindow === undefined && b.areaId === undefined && b.headCount === undefined &&
+        b.options === undefined && b.slots === undefined && b.repeatOfPlanId === undefined),
+    { message: "a plan made from a request takes its day, window, area, head count and places from the request", path: ["request"] },
+  );
 
 /** What "same as last time" fills on the create screen (T15). The picks are suggestions to tap, never votes. */
 export const RepeatDraft = z.object({

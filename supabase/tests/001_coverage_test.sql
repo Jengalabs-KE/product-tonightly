@@ -78,7 +78,9 @@ select set_eq(
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
-        'good_for_evidence', 'good_for_samples'],
+        'good_for_evidence', 'good_for_samples',
+        -- pt41: the shared album on a happened Plan is API-only (the API checks member or guest token).
+        'plan_album_photos'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -97,7 +99,9 @@ select set_eq(
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
         'plan_topic_member',
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
-        'activity_has_source'],
+        'activity_has_source',
+        -- ps13: the places search, run as the caller, asks it whether a place is for going out.
+        'is_going_out'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

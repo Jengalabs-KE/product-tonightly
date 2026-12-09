@@ -14,8 +14,10 @@
 import type { Deps } from "../../deps";
 import { toE164 } from "../../lib/phone";
 import { rankingDb } from "../places/discovery";
+import { loadAdvisories } from "../places/advisories";
+import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
-import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import { GOING_OUT, createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
   NAIROBI,
@@ -508,6 +510,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const wanted = tags.map((t) => words(t).toLowerCase());
     const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
 
+    const engineItems: EngineItem[] = [];
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
       const seen = new Set<string>();
@@ -533,7 +536,10 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         if (f.kids && (p.alcoholFocus || !(p.category === "family" || p.tags.some((t) => KID_TAGS.includes(t))))) continue;
         if (!set(p.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && p.booking.kind === "walk_in")) continue;
         const card = placeCard(p, w.from, w.to, tz);
-        if (inParts(card) && sourced(card)) places.push(card);
+        if (inParts(card) && sourced(card)) {
+          places.push(card);
+          engineItems.push(thingPlaceItem(p, w.checkHours));
+        }
       }
     }
 
@@ -564,16 +570,40 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         if (f.kids && !(e.category === "family" || e.tags.some((t) => KID_TAGS.includes(t)))) continue;
         if (!set(e.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && !e.ticketUrl)) continue;
         const card = eventCard(e, tz);
-        if (inParts(card) && sourced(card)) events.push(card);
+        if (inParts(card) && sourced(card)) {
+          events.push(card);
+          engineItems.push(thingEventItem(e));
+        }
       }
     }
 
-    // Tonight: events first, and none is left out for a place. Otherwise the two take turns.
-    if (w.tonight) return [...events, ...places];
+    // The one engine orders the cards (plan/19 3b.2): an event that has started is dropped (T25), an
+    // area advisory hides or warns on its date, the rest go by score. "Tonight": events first, and
+    // none is left out for a place.
+    const byKey = new Map([...places, ...events].map((c) => [`${c.kind}:${c.id}`, c]));
+    const advisories = await loadAdvisories(this.deps, city, w.from, w.to);
+    const result = orderThings(
+      {
+        surface: "explore",
+        at: this.now(),
+        window: { start: w.from, end: w.to },
+        ...(w.areas?.length ? { areas: w.areas } : {}),
+        // Asked categories outside the going-out set (business, stays) stay allowed.
+        ...(top.some((c) => !GOING_OUT.includes(c)) ? { categories: top } : {}),
+      },
+      engineItems,
+      { advisories, timeZone: tz.timeZone },
+      { eventsFirst: w.tonight },
+    );
+    for (const [why, n] of Object.entries(result.leftOut)) {
+      // Hours and area are the finder's own checks; only what the engine adds is counted here.
+      if (why === "advisory" || why === "started") leftOut[why] = (leftOut[why] ?? 0) + n;
+    }
     const out: ExploreCard[] = [];
-    for (let i = 0; i < Math.max(places.length, events.length); i++) {
-      if (places[i]) out.push(places[i]!);
-      if (events[i]) out.push(events[i]!);
+    for (const p of result.picks) {
+      const card = byKey.get(`${p.kind}:${p.id}`);
+      if (!card) continue;
+      out.push(p.warnings.length ? { ...card, flags: [...card.flags, ...p.warnings].map((f) => f.slice(0, 120)) } : card);
     }
     return out;
   }

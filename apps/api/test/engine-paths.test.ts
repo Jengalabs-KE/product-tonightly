@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { choosePicks } from "../src/modules/ask/agents";
+import { orderThings, thingEventItem, thingPlaceItem } from "../src/modules/ask/engine";
 import { pitchIdeasFrom, rankFeed, tillyCandidates, type GroupCheck, type RankedRowLike } from "../src/modules/places/picks";
 
 // Friday 11 Dec 2026, 19:00 in Nairobi.
@@ -152,5 +153,23 @@ describe("one engine, four paths", () => {
     const closed = checks.map((c) => (c.placeId === best ? { ...c, failures: [{ kind: "hours", publicText: "closed then" }] } : c));
     const cands = tillyCandidates(ROWS, closed, { at: AT, window: WINDOW }, noFlags);
     expect(choosePicks(cands, new Set(), 4, 1).map((p) => p.id)).not.toContain(best);
+  });
+});
+
+describe("Tilly's chat finder orders through the engine (ps39 fix1)", () => {
+  const place = (id: string, area: string) => thingPlaceItem({ id, name: id, category: "drinks", tags: [], area, avgSpendKes: 1000, hours: [{}], rating: 4 }, true);
+  const gig = (id: string, start: string, end: string) => thingEventItem({ id, title: id, category: "events", tags: [], area: "Westlands", start, end, status: "scheduled" });
+
+  it("drops a started event, keeps a coming one, and puts events first tonight", () => {
+    const r = orderThings({ surface: "explore", at: AT, window: { start: AT, end: new Date(AT.getTime() + 6 * 3_600_000) } }, [place("p1", "Westlands"), gig("started", "2026-12-11T15:00:00Z", "2026-12-11T20:00:00Z"), gig("coming", "2026-12-11T17:30:00Z", "2026-12-11T20:00:00Z")], {}, { eventsFirst: true });
+    expect(r.picks.map((p) => p.id)).toEqual(["coming", "p1"]);
+    expect(r.leftOut).toEqual({ started: 1 });
+  });
+
+  it("hides an advised area and shows the note", () => {
+    const adv = [{ areas: ["CBD"], date: "2026-12-11", action: "hide" as const, note: "Protests in the CBD." }];
+    const r = orderThings({ surface: "explore", at: AT, window: { start: AT, end: new Date(AT.getTime() + 2 * 3_600_000) } }, [place("a", "CBD"), place("b", "Westlands")], { advisories: adv });
+    expect(r.picks.map((p) => p.id)).toEqual(["b"]);
+    expect(r.leftOut).toEqual({ advisory: 1 });
   });
 });

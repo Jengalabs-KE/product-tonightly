@@ -38,7 +38,11 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps15 | 28631ef0 | turbo test @tonightly/api | **FAIL** | files 3 failed, 59 passed; tests 14 failed, 712 passed, 11 expected fail, 2 skipped (739) |
 | oracle/ps15 | 28631ef0 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 59 passed; tests 2 failed, 1208 passed, 3 skipped (1213) |
 | oracle/ps15 | 28631ef0 | turbo test contracts, huddle-engine, notify, tests, web | pass | 26; 180; 221; 362 passed + 4 expected fail + 48 todo; 702 |
-| oracle/ps115 | | | | |
+| oracle/ps115 | e06acec0 | test-db.sh (fresh database) | pass | - |
+| oracle/ps115 | e06acec0 | turbo lint, typecheck (api, contracts, mobile, notify, web) | pass | - |
+| oracle/ps115 | e06acec0 | turbo test @tonightly/api | **FAIL** | files 3 failed, 57 passed; tests 14 failed, 689 passed, 11 expected fail, 2 skipped (716) |
+| oracle/ps115 | e06acec0 | turbo test @tonightly/mobile | **FAIL** | files 1 failed, 62 passed; tests 1 failed, 1219 passed, 3 skipped (1223) |
+| oracle/ps115 | e06acec0 | turbo test contracts, notify, web | pass | 37; 221; 720 passed |
 | oracle/ps16 | | | | |
 | oracle/ps114 | | | | |
 | oracle/ps19 | | | | |
@@ -103,6 +107,11 @@ approved). All packages are installed and the later commands run, so it is not c
   in the sheet and Try again sends it. `expected 'You pay Wanjiru' to be 'Waiting for Wanjiru'`. Base run: pending.
 - `@tonightly/tests` typecheck: `apps/mobile/src/shell/optimistic.ts:4:59 - error TS6142: Module './frame' was resolved to
   …/shell/frame.tsx, but '--jsx' is not set.` Base run: pending.
+
+### oracle/ps115 (run 9 Dec 03:40 to 04:17)
+
+- The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
 
 ## Founder said
 nothing

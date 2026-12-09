@@ -144,7 +144,86 @@ Then rebuild the web app for that link, because the browser needs the API's publ
 
 Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step.
 
-**Optional: places on staging.** The Nairobi place import (`services/ingest`) loads into the database named in its own settings. Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging.
+**Optional: places on staging.** The place import (`services/ingest`) loads into the database named in `INGEST_DATABASE_URL`. **Without `INGEST_DATABASE_URL` it writes to the server's LOCAL `postgres` database, not to staging.** Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging. OpenStreetMap is one of its lawful sources.
+
+### OpenStreetMap hours and phones
+
+This joins OpenStreetMap venues to the Overture places already on staging, so a place with no hours or phone can get them. It does two more things: venues with no twin are **added as new places**, and doubtful matches go to the review queue (due in 7 days).
+
+Run on jenga-cloud, from the repo folder, with the Supabase stack up. Use one shell for all the steps.
+
+**A. Name the staging database.** Read the URL the app itself uses from `infra/staging/.env.staging`. Nothing is typed, so no password reaches your shell history, and the password is already in the right form. It is read the same way `deploy.sh` reads it, so quotes in the file are handled. Never write it into a file in git.
+
+```bash
+export INGEST_DATABASE_URL="$(set -a; . infra/staging/.env.staging; printf '%s' "$DATABASE_URL")"
+staging_guard() { local u="${INGEST_DATABASE_URL:-}"; u="${u%%\?*}"; [ "${u##*/}" = tonightly_staging ] || { echo "STOP: not staging"; return 1; }; }
+staging_guard && echo "ok: staging"
+```
+
+If it prints `STOP: not staging`, do not go on. The guard drops any `?query` suffix and checks that the database name is `tonightly_staging`. The host in that URL (`supabase_db_tonightly`) must be reachable from the ingest container, which `bin/run.sh` joins to the stack's network. A new shell loses the variable and the guard, so run A again there. Without the variable, `bin/run.sh` writes to the LOCAL `postgres` database.
+
+**B. Check that staging holds the Overture places** (read only). Expect about 57,837. If it prints 0, stop: every venue would be added as new.
+
+```bash
+docker exec supabase_db_tonightly psql -U postgres -d tonightly_staging -tAc "select count(*) from public.places where source_ids ? 'overture'"
+```
+
+**C. Dry run.** Nothing is written to any database.
+
+```bash
+bash services/ingest/bin/run.sh overture --area nairobi --release 2026-11-18.0 --dry-run    # saves the Overture extract the next line needs
+bash services/ingest/bin/run.sh osm --area nairobi --dry-run
+```
+
+`--release 2026-11-18.0` is the Overture release staging holds. Without it the command pulls the latest release, and the counts below would compare a different place set. If staging was loaded from another release, use that one instead; the release is printed by the run that loaded it.
+
+`osm --dry-run` matches against the saved Overture file in `services/ingest/data/`, not against staging. It takes the newest file by name, so if `services/ingest/data/` holds an `overture-*-nairobi.parquet` from a later release, move it away first. Without a file it stops with "No Overture extract". It pulls OpenStreetMap once and saves it; the real run reads the same file.
+
+Measured on 8 Dec 2026 (Overture 2026-11-18.0): `loaded` 3,630, `matched` 968, `new` 2,266, `unsure` 396. The three after `loaded` add up to it. Later days differ a little. Stop and ask if the counts are far from these.
+
+**D. Back up, then load.** One block: the load runs only if every step before it worked (the guard, the backup, a non-empty file). If a file `tonightly_staging-before-osm.dump` already exists, the block stops and leaves it alone, because it may be the good backup from before an earlier load. If you are sure the earlier load never ran, move that file away by hand first.
+
+```bash
+BK=infra/staging/backups/tonightly_staging-before-osm.dump
+staging_guard && [ ! -e "$BK" ] && mkdir -p infra/staging/backups && rm -f "$BK.partial" \
+  && docker exec supabase_db_tonightly pg_dump -U postgres -Fc -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging > "$BK.partial" \
+  && mv "$BK.partial" "$BK" && [ -s "$BK" ] && ls -lh "$BK" \
+  && bash services/ingest/bin/run.sh osm --area nairobi --review-file data/osm-review-nairobi.jsonl
+```
+
+If it stops before the load, one of those steps failed. The guard prints `STOP: not staging`; the other steps print nothing, so check the file with `ls -l "$BK"`. `deploy.sh` keeps only the 7 newest dumps, so a later deploy can delete this file. Copy it somewhere safe if you need it for longer.
+
+Expect `loaded`, `matched`, `new` and `unsure` close to the dry run, and `refreshed`, `waiting` and `skipped_removed` at 0 (`skipped_removed` counts venues we took down). The load is one transaction: if it fails, nothing is written. Running it again is safe: `matched`, `new` and `unsure` drop to about 0, and the earlier ones show as `refreshed` and `waiting`.
+
+**E. Hours.**
+
+```bash
+staging_guard && bash services/ingest/bin/run.sh hours --area nairobi
+unset INGEST_DATABASE_URL
+```
+
+It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal straight after step D, which already stored the hours it could read. This step catches places that hold a map record and still have no hours.
+
+**To undo step D.** This puts the database back exactly as the step D backup had it. Do not use `deploy.sh rollback` for this: it needs a `:previous` image, restores the newest dump (not this one) and swaps the app images.
+
+```bash
+BK=infra/staging/backups/tonightly_staging-before-osm.dump
+sc() { docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
+if [ -s "$BK" ]; then
+  sc stop api worker
+  docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging < "$BK" || echo "pg_restore reported errors: read them above"
+  sc up -d --no-build api worker
+  sc ps
+else echo "STOP: no backup at $BK"; fi
+```
+
+What to expect:
+
+- It **loses everything done on staging after the backup**, not only the OpenStreetMap load.
+- A few "cannot drop" lines are normal with `--clean`. Read anything else.
+- `--clean` puts back every table that was in the backup. A table created after the backup is not dropped. The OpenStreetMap load only adds and changes rows, so this does not matter here.
+- api and worker are started again even if the restore printed errors, so staging is never left stopped. Check the errors, then check the app.
+- If the backup file has been rotated out (see step D), there is nothing to restore from; the block stops and changes nothing.
 
 ## Staff actions (publishing collections)
 

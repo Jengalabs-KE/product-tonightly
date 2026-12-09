@@ -53,7 +53,10 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps115 | e1fef274 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 61 passed; tests 2 failed, 1227 passed, 3 skipped (1232) |
 | oracle/ps115 | e1fef274 | turbo test @tonightly/notify | **FAIL** | files 1 failed, 10 passed; tests 1 failed, 220 passed (221) |
 | oracle/ps115 | e1fef274 | turbo test contracts, web | pass | 50; 724 passed |
-| oracle/ps16 | | | | |
+| oracle/ps16 | a4963fb5 (moved: only hand-over and review files removed) | test-db.sh (fresh database) | pass | - |
+| oracle/ps16 | a4963fb5 | turbo lint, typecheck (api, web) | pass | - |
+| oracle/ps16 | a4963fb5 | turbo test @tonightly/api | **FAIL** | files 3 failed, 58 passed; tests 14 failed, 703 passed, 11 expected fail, 2 skipped (730) |
+| oracle/ps16 | a4963fb5 | turbo test @tonightly/web | pass | 737 passed |
 | oracle/ps114 | | | | |
 | oracle/ps19 | | | | |
 | oracle/ps17 | | | | |
@@ -130,6 +133,10 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 - `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
 - `apps/mobile src/shell/__tests__/shell-walk.test.tsx` > the shell in light > opens on Today and walks every tab: each old
   screen draws under the new bar, and none crashes. `expected Set{} to deeply equal Set{ 'light' }`. Base run: pending.
+
+### oracle/ps16 (re-run 9 Dec 05:53 to 06:11)
+
+- The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**. Nothing else fails.
 
 ## Founder said
 nothing

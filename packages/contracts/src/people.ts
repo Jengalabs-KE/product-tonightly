@@ -90,6 +90,7 @@ export const ConsentType = z.enum([
   "personalisation",
   "marketing",
   "whatsapp_reminders",
+  "ai_assistant",
 ]);
 export const Consent = z.object({
   type: ConsentType,

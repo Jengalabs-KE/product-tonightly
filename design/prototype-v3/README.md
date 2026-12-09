@@ -26,7 +26,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 
 ## Screens
 
-161 screens, each in light and dark (322 shots). The first table is the original 85; the 28 screens of earlier fix rounds are in `app.js` and on the board; the second table is the 48 added in pr3a fix round 1. Row, id, what it shows, and the F and T points it answers.
+207 screens, each in light and dark (414 shots). The first table is the original 85; the 28 screens of earlier fix rounds are in `app.js` and on the board; the second table is the 48 added in pr3a fix round 1; the third is the 46 added in pr3a fix round 2 (`screens-fix2.js` and the screens listed there). Row, id, what it shows, and the F and T points it answers.
 
 | Row | Screen id | What it shows | F and T |
 | --- | --- | --- | --- |
@@ -172,6 +172,21 @@ Changed screens: `simply-decide` (any of three options can be chosen), `new-plan
 
 **The night.** A friend's Yes, Late and No end on `coming-*` and never reach `resize` or a booking. `resize` is linked only from `plan-tonight` (Plans → "Tonight"). Every table line says "if the table is confirmed", because no screen draws a confirmed booking (row 3.5).
 
+### Added in pr3a fix round 2 (majors 1 to 6 of `.review/pr3a-r2.md`)
+
+**Who is using the phone now travels with every tap.** The hash is `#<id>--<theme>--<mode>`; the mode is Amani (empty), `guest` (no account) or `friend` (invited). A screen can start a mode (`mode:`) or go back to Amani (`exit:`). `go()` in `kit.js` sends a link meant for Amani's screen to the friend's or the guest's own screen (`ROUTE`), so tab bars, back buttons and cards stay with the person. Changed screens: `planHead` (no "…" for a friend or for a plan of 3, 12 or one), `vote-list` (friend version), `decided` (friend version), `add-to-plan`, `me`, `today-guest`, `no-account-plan`, `privacy`.
+
+| Major | Screen ids | What they show |
+| --- | --- | --- |
+| 1 | `friend-plans`, `friend-activity`, `today-friend`, `vote-open-friend`, `vote-list-friend`, `decided-friend` | The friend's own Plans, Activity, Today, vote and "It's on": no "…", no Nudge, no time-up links, no Book with Tilly |
+| 2 | `no-account-share`, `no-account-pitch`, `no-account-plan-2` | A no-account organiser shares their own link, pitches to their own plan and returns to it |
+| 3 | `time-picker-vote`, `time-picker-3`, `time-picker-3-vote`, `add-people-vote`, `add-people-3`, `add-people-3-vote`, `add-people-solo`, `contacts-consent-vote`, `contacts-consent-3`, `contacts-consent-3-vote`, `contacts-consent-solo`, `simply-decide-3`, `simply-sent-3`, `decided-pick-3` | Slots, Time, Who and Done keep the group of 3 (or the plan for one); Simply decide drawn for 3 |
+| 4 | `pick-another`, `pick-another-3`, `decided-own-3` | "Search for another place": a place list, the choice locks the plan in, no pitch, no vote |
+| 5 | `health-consent-me`, `privacy-needs`, `privacy-needs-ticked`, `privacy-health-on`, `privacy-ask-contacts`, `privacy-contacts-off`, `contacts-consent-me`, `privacy-ask-location`, `privacy-location-off`, `location-consent-me` | Health facts back on only through the consent, starting with no need chosen; Contacts and Location each have a turn-off sheet and a yes to turn back on |
+| 6 | `join-late`, `guest-voted-plan`, `guest-tilly-vote`, `guest-tilly-done`, `guest-tilly-late-voting`, `guest-tilly-late-closed`, `guest-tilly-not-drawn-*` | Late app invite with no "Join and pitch"; "See the plan" after voting is a read-only "You voted"; Tilly goes back to where it came from |
+
+**How `check.py` proves it.** `walk()` follows taps over (screen, mode) pairs, re-rendering each screen in the mode it is reached in, and goes THROUGH the friend's and the guest's own tab screens (the account screens welcome, sign-up and sign-in are reached, not walked). Sweeps: friend → Amani's controls; no-account → Amani's screens; group of 3 and plan for one → the group of 6's screens; Simply decide's search → pitching and votes; late guest and late app → Join and pitch. Each sweep names the path it found.
+
 ### Nilay's points, mapped
 
 | Point | Answered on |
@@ -308,9 +323,14 @@ Patterns were taken from products I know; no pages were fetched in this session.
 - **Square up later** opens `square-up-note`, a plain "not drawn yet" note. Where bill split and "who has paid" are designed is still an open question for Nilay. Nothing of T40 is drawn.
 - **Fix round pr3a-fix1 (majors 1 to 12 of `.review/pr3a-r1.md`) is done**; minors and lows 13 to 30 are not part of it (the first fix-round bullets above still list their old state). What it leaves for other owners: **row 3.4** (organiser confirm or override after a vote, "runner-up" as a choice, what a late person may do: the late screens give state facts only), **row 3.5** (Tilly's answers, booking status, change, cancel, declined, waitlist: `tilly-not-drawn`, `book-tilly` and `book-entry-note` say "not drawn yet"). **`getting-home` and `home-safe` (T42) sit under row 3.5 in plan/17; row 3.5 may replace them.** The ride links and "share my trip" are stand-ins that open nothing.
 - **Plans shows one plan at several times.** "Friday choma night" appears as Tonight (`plan-tonight`) and as Pitching (`plan-join`); they are two moments of the same plan, not two plans.
-- **Simply decide for a group of 3 is not redrawn:** `new-plan-3` → "Show me strong options" opens the options for 6. Join and pitch for 3 is drawn end to end.
-- **The late states are drawn in the browser** (`guest-late-*`). A signed-in friend who opens the plan late would see the same facts in the app; no separate app version is drawn.
-- **Guest tabs:** Plans, Activity and Me open guest screens. Today opens `today-guest`; Explore still opens the shared `explore`, and Appearance on `no-account-me` still opens the signed-in `me-theme` (back lands on Amani's Me).
+- **Fix round pr3a-fix2 (majors 1 to 6 of `.review/pr3a-r2.md`) is done.** Still open for other owners: major 7 (organiser confirm or override, row 3.4), major 8 (booking status and Tilly's answers, row 3.5), major 9 (square up, the orchestrator with Nilay's answer). Minors and lows 10 to 15 are not part of it, except the `check.py` gaps the tests needed.
+- **Simply decide for a group of 3 is drawn** (`simply-decide-3`, `simply-sent-3`, `decided-pick-3`) with one place (Moto Choma Garden), not the three-option set the group of 6 has.
+- **The prototype holds no state across screens.** Me → Privacy always shows the default state (all on), even after a switch was turned off on an earlier screen. The turn-off and turn-on screens show the result of each choice.
+- **The sweeps stop at the account boundary** (welcome, sign-up, sign-in): moving between roles is a choice the person makes, not a link inside a plan. The late sweep stops at the tab screens' own time hubs.
+- **The "…" menu is drawn only for the organiser of a plan for 6.** Plans of 3, 12 and one, and every friend or guest screen, have none; call off is drawn for the plan of 6 only.
+- **Voting rows are facts.** On the open vote the place rows do not open the place page (its "Add to plan" would lead back to pitching).
+- **The late states:** `guest-late-*` in the browser and `join-late` in the app give facts only; no "Join and pitch".
+- **Guest tabs:** Today, Plans, Activity, Explore and Me all open guest screens, and Appearance returns to the guest's Me. No-account Today shows only the rows that need no account (no "Your plan", no Visited, no Friends lately).
 - **"Yes" on the vote screens** is drawn on the first card only; the last vote reaches "It’s on" by the link under the list, as on `vote-list`.
 - **Phone only.** No web or Android screens; the guest screens show the phone's browser.
 - **Taps are shallow.** Chips, segments and switches show one state; some taps open the nearest screen, not a new state. Text fields do not type.

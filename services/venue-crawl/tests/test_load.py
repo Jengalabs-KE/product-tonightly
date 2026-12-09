@@ -45,8 +45,9 @@ class FakeCursor:
 
 
 class FakeDb:
-    def __init__(self, *, source=(SRC, False, False), places=None, venue_menu=False, last_hash=None):
+    def __init__(self, *, source=(SRC, False, False), places=None, venue_menu=False, last_hash=None, last_hours=None):
         self.source = source
+        self.last_hours = last_hours
         self.places = places if places is not None else [(PLACE, "Jiko Fixture Kitchen", "https://jiko.example/", "live", None)]
         self.venue_menu = venue_menu
         self.last_hash = last_hash
@@ -66,6 +67,8 @@ class FakeDb:
             return self.places
         if "source = 'venue_upload' OR confirmed_by_venue_at" in sql:
             return [(1,)] if self.venue_menu else []
+        if sql.startswith("SELECT value FROM public.place_field_values"):
+            return [(self.last_hours,)] if self.last_hours else []
         if sql.startswith("SELECT page_hash FROM public.menus"):
             return [(self.last_hash,)] if self.last_hash else []
         if sql.startswith("INSERT INTO public.menus"):
@@ -156,6 +159,52 @@ def test_the_same_menu_page_is_not_written_twice():
     db = FakeDb(last_hash="h")
     w = load.write(db, SITE, MENU_PAGE, Facts(items=FULL.items), "h", NOW)
     assert w.outcome == "unchanged" and not any(s.startswith("INSERT INTO public.menus") for s in db.writes())
+
+
+def _jiko(name, kind):
+    from conftest import FIXTURES
+
+    from venue_crawl.facts import extract
+    from venue_crawl.text import page_text
+
+    page = next(p for p in SITE.pages if p.kind == kind)
+    html = (FIXTURES / "web" / name).read_text()
+    return page, extract(html, page_text(html, page.url).markdown, page.url, kind)
+
+
+def _hours_values(db):
+    return [p for s, p in db.sql if s.startswith("INSERT INTO public.place_field_values") and p["field"] == "hours"]
+
+
+def test_a_menu_page_with_fewer_days_never_replaces_the_full_week():
+    page, facts = _jiko("jiko-menu.html", "menu")
+    assert len(facts.hours) == 2
+    week = {str(d): ["10:00-23:00"] for d in range(7)}
+    db = FakeDb(last_hours=week)
+    w = load.write(db, SITE, page, facts, "menu-changed", NOW)
+    assert _hours_values(db) == [] and not w.hours
+    assert w.menu_items == 2  # the menu itself still loads
+
+
+def test_an_hours_page_with_fewer_days_goes_to_a_person_and_changes_nothing():
+    page = next(p for p in SITE.pages if p.kind == "hours")
+    db = FakeDb(last_hours={str(d): ["10:00-23:00"] for d in range(7)})
+    w = load.write(db, SITE, page, Facts(hours={"0": ["10:00-22:00"], "1": ["10:00-22:00"]}), "h2", NOW)
+    assert _hours_values(db) == [] and w.outcome == "hours_held"
+    cand = next(p for s, p in db.sql if s.startswith("INSERT INTO public.candidates"))
+    fields = json.loads(cand["fields"])
+    assert fields["type"] == "venue_site_hours" and len(fields["new_hours"]) == 2 and len(fields["current_hours"]) == 7
+    assert any("verification_queue" in s for s in db.writes())
+
+
+def test_hours_page_with_the_same_or_more_days_replaces_and_first_hours_always_go_in():
+    page = next(p for p in SITE.pages if p.kind == "hours")
+    full = Facts(hours={str(d): ["10:00-22:00"] for d in range(7)})
+    db = FakeDb(last_hours={str(d): ["10:00-23:00"] for d in range(7)})
+    assert load.write(db, SITE, page, full, "h3", NOW).hours
+    db = FakeDb()  # nothing stored yet: even a menu page's two days go in
+    menu_page, menu_facts = _jiko("jiko-menu.html", "menu")
+    assert load.write(db, SITE, menu_page, menu_facts, "m1", NOW).hours
 
 
 def test_takedown_of_one_host_removes_its_menus_values_and_rows():

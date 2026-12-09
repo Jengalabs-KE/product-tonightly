@@ -188,6 +188,18 @@ describe("F-5: booking by the organiser", () => {
     expect(screen.getByText(/^PLS-/)).toBeTruthy();
   });
 
+  it("a Maybe is not counted: the booking form's default size and the Result screen count Going only (T35)", async () => {
+    const { h, planId } = await lockedPlan();
+    h.api.plans.get(planId)!.members.find((m) => m.userId === OTIENO)!.state = "maybe";
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("request-text")).textContent).toContain("table for 2");
+    expect((await find("request-text")).textContent).not.toContain("table for 3");
+    cleanup();
+    render(h.wrap(<PlanResultScreen />));
+    expect(await screen.findByText(/table for 2/)).toBeTruthy();
+    expect(screen.queryByText(/table for 3/)).toBeNull();
+  });
+
   it("full: re-plan with the runner-up or a 10-minute quick re-vote", async () => {
     const { h, planId, b } = await lockedPlan();
     render(h.wrap(<PlanBookingScreen />));

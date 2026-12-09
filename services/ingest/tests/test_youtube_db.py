@@ -33,8 +33,15 @@ def add_place(cur, name: str, *, category: str = "drinks", listing_status: str =
     return pid
 
 
-def setup(db_conn, *, paused: bool):
+def make_db(db_conn) -> YoutubeDb:
+    """A YoutubeDb whose commit does nothing: a run commits at its end, which would keep rows past the test."""
     ydb = YoutubeDb(db_conn)
+    ydb.commit = lambda: None
+    return ydb
+
+
+def setup(db_conn, *, paused: bool):
+    ydb = make_db(db_conn)
     src = ydb.ensure_source()
     with db_conn.cursor() as cur:
         cur.execute("update public.sources set paused = %s, opted_out = false where key = %s", (paused, yt.SOURCE_KEY))
@@ -78,7 +85,7 @@ def counts(db_conn, pid=None):
 
 
 def test_source_is_created_paused_as_a_feed_and_never_unpaused(db_conn):
-    ydb = YoutubeDb(db_conn)
+    ydb = make_db(db_conn)
     src = ydb.ensure_source()
     assert src.paused
     with db_conn.cursor() as cur:
@@ -278,6 +285,9 @@ def test_delete_blocked_removes_counts_of_removed_held_and_opted_out_items(db_co
         buzz = add_place(cur, "Pdytb Buzz Lounge")
         for pid in (ok, removed, held, buzz):
             put_count(cur, "place", pid, src.id)
+        # The deferred vendor-import check on new live places must fire before any ALTER TABLE on places,
+        # or Postgres refuses it ("pending trigger events"). The transaction still never commits.
+        cur.execute("set constraints all immediate")
         # Simulate rows that were stored before the block: disable the triggers for the setup of the states.
         cur.execute("alter table ranking.buzz_optouts disable trigger user")
         cur.execute("alter table public.takedown_requests disable trigger pdytb_takedown_youtube")

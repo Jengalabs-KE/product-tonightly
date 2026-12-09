@@ -105,7 +105,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
 
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
-  const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
+  const coming = plan.members.filter((m) => m.joinApproved && m.state === "in"); // Going only: a Maybe is not coming (T35)
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;

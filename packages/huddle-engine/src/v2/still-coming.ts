@@ -79,8 +79,9 @@ export type ResizeOffer =
 /**
  * The people the booking now expects: counted from the booked size, not from the app's list (the
  * organiser may book for friends who are not in the app, or set the head count by hand).
- * `drops` are people who left Going after the booking's size was last set and are not Going now.
- * `expected = max(countedIn, min(headCount ?? bookedFor, bookedFor - drops))`.
+ * `drops` are people who were Going when the booking's size was last set and are not Going now;
+ * `joins` are people who are Going now and were not then (they fill a dropped place).
+ * `expected = max(going, min(headCount ?? bookedFor, bookedFor, bookedFor - drops + joins))`.
  */
 export function expectedGoing(input: {
   bookedFor: number;
@@ -88,11 +89,13 @@ export function expectedGoing(input: {
   going: number;
   /** The head count set by hand, or null. Read only. */
   headCount?: number | null;
-  /** People who left Going since the booking's size was last set and are not Going now. */
+  /** People who were Going when the booking's size was last set and are not Going now. */
   drops: number;
+  /** People who are Going now and were not when the booking's size was last set. */
+  joins?: number;
 }): number {
   const base = input.headCount ?? input.bookedFor;
-  return Math.max(input.going, Math.min(base, input.bookedFor - input.drops));
+  return Math.max(input.going, Math.min(base, input.bookedFor, input.bookedFor - input.drops + (input.joins ?? 0)));
 }
 
 /**
@@ -106,10 +109,17 @@ export function resizeOffer(input: {
   going: number;
   headCount?: number | null;
   drops: number;
+  joins?: number;
   viewer: "organiser" | "co_organiser" | "other";
 }): ResizeOffer {
   if (input.viewer === "other" || input.bookedFor === null) return { show: false };
-  const expected = expectedGoing({ bookedFor: input.bookedFor, going: input.going, headCount: input.headCount, drops: input.drops });
+  const expected = expectedGoing({
+    bookedFor: input.bookedFor,
+    going: input.going,
+    headCount: input.headCount,
+    drops: input.drops,
+    joins: input.joins,
+  });
   if (input.bookedFor <= expected) return { show: false };
   return {
     show: true,

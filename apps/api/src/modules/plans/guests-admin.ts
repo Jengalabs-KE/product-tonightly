@@ -11,6 +11,7 @@ import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { requireOrganiser } from "./read";
+import { afterDropOut } from "./still-coming";
 
 async function asOrganiser(tx: Tx, planId: string, userId: string, lock = true): Promise<PlanRow> {
   const row = await lockPlanRow(tx, planId, lock);
@@ -110,6 +111,8 @@ export const guestAdminHandlers: Handlers = {
       // Votes, Can'ts and slot answers go with the row (foreign keys).
       const gone = await tx`delete from public.plan_guests where plan_id = ${row.id} and id = ${params.guestId} returning id`;
       if (gone.length === 0) throw notFound("No such guest on this Plan.");
+      // T35: a Going guest taken off a booking may leave it too big: offer the organiser a resize.
+      await afterDropOut(tx, row);
       return list(tx, row.id);
     })),
 
@@ -141,7 +144,11 @@ export const guestAdminHandlers: Handlers = {
       // and repick asks go with the row by foreign key, on delete cascade): the same friends
       // rejoining are not counted twice, and no dead row fills the plan size or the hourly join
       // limit. On a plan that is over the rows stay as the record of who came.
-      if (!over) await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+      if (!over) {
+        await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+        // T35: light guests who were Going are drop-outs (afterDropOut does nothing unless a booking is live).
+        await afterDropOut(tx, row);
+      }
       return { linkCode: code };
     })),
 };

@@ -107,7 +107,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
   const day = plan.planDate;
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+  const going = plan.members.filter((m) => m.state === "in"); // Going only: a Maybe is not counted (T35)
 
   const act = async (what: "confirm" | "other" | "reopen") => {
     setBusy(what);

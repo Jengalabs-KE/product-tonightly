@@ -13,8 +13,9 @@
  *   happened. A "yes" is K14's "Still on" (the table release by timer is not built here).
  * - After a "no" (from the check, or Can't go on a decided plan) the counted head count drops on its
  *   own (it counts `in`); a head count set by hand is left alone (read, never written). The resize
- *   offer counts from the booked size: people who left Going after the booking's size was set,
- *   not the people in the app (friends without the app are still coming). It is shown to the
+ *   offer counts from the booked size: people who were Going when the booking's size was set and
+ *   are not now, less those who joined since, not the people in the app (friends without the app
+ *   are still coming). Leaving by deleting the row counts too. It is shown to the
  *   organiser and co-organiser, and pushed (`plan_resize_offer`) only when the numbers differ by 2
  *   or more. Nothing here
  *   changes a booking: that is their tap, through `bookings/self` (`resizeSelfBooking`) or the desk.
@@ -166,13 +167,12 @@ interface LiveBooking {
   id: string;
   route: string;
   partySize: number;
-  partySizeSetAt: Date;
 }
 
 /** The plan's live booking (asked for or confirmed), newest first; null when there is none. */
 async function liveBooking(tx: Tx, planId: string): Promise<LiveBooking | null> {
   const [b] = await tx<LiveBooking[]>`
-    select id, route, party_size, party_size_set_at from public.bookings
+    select id, route, party_size from public.bookings
      where plan_id = ${planId} and (state = 'confirmed' or state not in ${tx(FINAL_STATES as unknown as string[])})
      order by created_at desc, id desc limit 1`;
   return b ?? null;
@@ -183,26 +183,33 @@ interface Headcount {
   going: number;
   /** The head count set by hand (`plans.head_count`), or null. Read only, never written here. */
   headCount: number | null;
-  /** Approved people who left `in` after the booking's size was set and are not `in` now. */
+  /** People who were `in` when the booking's size was set and are not `in` now (left, or removed). */
   drops: number;
+  /** People who are `in` now and were not when the booking's size was set. */
+  joins: number;
 }
 
 /**
- * The numbers the resize offer needs (the rule is `v2.resizeOffer`). Drop-outs come from the private
- * `plan_in_exits` rows (a trigger writes them on every path), counted only after the booking's size
- * was last set, so a resize starts the count again.
+ * The numbers the resize offer needs (the rule is `v2.resizeOffer`). The private `booking_going`
+ * rows hold who was Going when this booking's size was set (at the booking and at each change), so a
+ * resize starts the count again. A drop is someone in it with no live Going row now (a deleted row
+ * counts); a join is someone Going now who is not in it. Someone who left and came back is neither.
  */
-async function headcountFor(tx: Tx, planId: string, sizeSetAt: Date): Promise<Headcount> {
-  const [r] = await tx<{ going: number; headCount: number | null; drops: number }[]>`
-    select (select count(*) from public.plan_members where plan_id = ${planId} and join_approved and state = 'in')::int
-         + (select count(*) from public.plan_guests where plan_id = ${planId} and join_approved and state = 'in')::int as going,
+async function headcountFor(tx: Tx, planId: string, bookingId: string): Promise<Headcount> {
+  const [r] = await tx<{ going: number; headCount: number | null; drops: number; joins: number }[]>`
+    with live as (
+      select user_id, null::uuid as guest_id from public.plan_members where plan_id = ${planId} and join_approved and state = 'in'
+      union all
+      select null::uuid, id from public.plan_guests where plan_id = ${planId} and join_approved and state = 'in'
+    )
+    select (select count(*) from live)::int as going,
            (select head_count from public.plans where id = ${planId}) as head_count,
-           (select count(*) from public.plan_in_exits x
-             where x.plan_id = ${planId} and x.left_at > ${sizeSetAt}
-               and ((x.kind = 'member' and exists (select 1 from public.plan_members m
-                      where m.plan_id = x.plan_id and m.user_id = x.person_id and m.join_approved and m.state <> 'in'))
-                 or (x.kind = 'guest' and exists (select 1 from public.plan_guests g
-                      where g.plan_id = x.plan_id and g.id = x.person_id and g.join_approved and g.state <> 'in'))))::int as drops`;
+           (select count(*) from public.booking_going s where s.booking_id = ${bookingId}
+             and not exists (select 1 from live l where (s.user_id is not null and l.user_id = s.user_id)
+                                                     or (s.guest_id is not null and l.guest_id = s.guest_id)))::int as drops,
+           (select count(*) from live l where not exists (select 1 from public.booking_going s where s.booking_id = ${bookingId}
+                                                           and ((l.user_id is not null and s.user_id = l.user_id)
+                                                             or (l.guest_id is not null and s.guest_id = l.guest_id))))::int as joins`;
   return r!;
 }
 
@@ -227,8 +234,8 @@ export async function resizeOfferFor(tx: Tx, row: PlanRow, callerId: string): Pr
   if (viewer === "other") return null;
   const b = await liveBooking(tx, row.id);
   if (!b) return null;
-  const hc = await headcountFor(tx, row.id, b.partySizeSetAt);
-  const offer = v2.resizeOffer({ bookedFor: b.partySize, going: hc.going, headCount: hc.headCount, drops: hc.drops, viewer });
+  const hc = await headcountFor(tx, row.id, b.id);
+  const offer = v2.resizeOffer({ bookedFor: b.partySize, going: hc.going, headCount: hc.headCount, drops: hc.drops, joins: hc.joins, viewer });
   if (!offer.show) return null;
   return { bookingId: b.id, bookedFor: offer.bookedFor, going: offer.going, how: isSelfRoute(b.route) ? "self" : "desk" };
 }
@@ -242,8 +249,8 @@ export async function afterDropOut(tx: Tx, row: PlanRow): Promise<void> {
   if (row.status !== "booking" && row.status !== "booked") return;
   const b = await liveBooking(tx, row.id);
   if (!b) return;
-  const hc = await headcountFor(tx, row.id, b.partySizeSetAt);
-  const offer = v2.resizeOffer({ bookedFor: b.partySize, going: hc.going, headCount: hc.headCount, drops: hc.drops, viewer: "organiser" });
+  const hc = await headcountFor(tx, row.id, b.id);
+  const offer = v2.resizeOffer({ bookedFor: b.partySize, going: hc.going, headCount: hc.headCount, drops: hc.drops, joins: hc.joins, viewer: "organiser" });
   if (!offer.show || !offer.push) return;
   const to = [row.organiserId, row.coOrganiserId].filter((id): id is string => !!id);
   for (const userId of new Set(to)) {

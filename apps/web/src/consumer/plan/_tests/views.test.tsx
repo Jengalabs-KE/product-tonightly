@@ -134,8 +134,13 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, It's on", () => {
     const t = words("plan-itson");
-    for (const w of ["It's on", "Saffron Yard", "3 coming", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru, Otieno", "Directions", "Square up", "Book the table", "Message on WhatsApp", "Call them", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
+    for (const w of ["It's on", "Saffron Yard", "2 coming", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru", "Directions", "Square up", "Book the table", "Message on WhatsApp", "Call them", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
     expect(t).not.toContain("Lock it now");
+    // T35: Otieno said Maybe, so he is not counted as coming, not named under "Who", and not in the venue message.
+    expect(t).not.toContain("3 coming");
+    expect(t).not.toContain("Otieno");
+    expect(t).toContain("a table for 2,");
+    expect(draw("plan-itson")).toContain("book%20a%20table%20for%202%2C");
     const m = words("plan-itson-member");
     expect(m).toContain("It was a tie, so we flipped a coin.");
     expect(m).toContain("Not everyone voted, so the organiser is confirming this choice.");

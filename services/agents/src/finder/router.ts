@@ -652,6 +652,8 @@ export class Finder {
       grounding.addRecord(e.id);
       const venue = e.venueId ? await tools.places.get(e.venueId) : undefined;
       c = this.eventCandidate(e, venue, q, limits, areas, 1, stats);
+      // ps30: the event record read again carries no notices; the caution comes from the advisory check.
+      if (c) c = await this.withEventNotices(c, e, w);
     } else {
       grounding.addRecord(card.id);
       c = this.thingCandidate(card, q, limits, areas, stats);
@@ -879,7 +881,8 @@ export class Finder {
           grounding.addRecord(known.id);
           if (!out.has(known.id) && (await this.advisoryFor({ refId: known.id, origin: 'database', kind: 'event', area: known.area, startsAt: known.start }, w)).allowed) {
             const venue = known.venueId ? await tools.places.get(known.venueId) : undefined;
-            const c = this.eventCandidate(known, venue, q, limits, areas, f.level, stats);
+            let c = this.eventCandidate(known, venue, q, limits, areas, f.level, stats);
+            if (c) c = await this.withEventNotices(c, known, w);
             if (c) out.set(known.id, c);
           }
           continue;
@@ -1112,6 +1115,14 @@ export class Finder {
     } catch {
       return { allowed: true, notices: [] };
     }
+  }
+
+  /** An event's warned-area notices become cautions on its option, once (a venue's own note is not shown twice). */
+  private async withEventNotices(c: Candidate, e: TonightEvent, w: AdvisorySpan): Promise<Candidate | undefined> {
+    const r = await this.advisoryFor({ refId: e.id, origin: 'database', kind: 'event', area: e.area, startsAt: e.start }, w);
+    if (!r.allowed) return undefined;
+    for (const n of r.notices) if (!c.option.cautions.includes(n)) c.option.cautions.push(n);
+    return c;
   }
 
   private async hiddenAreaFor(areas: string[], w: AdvisorySpan): Promise<{ sentence: string; reason: string } | undefined> {

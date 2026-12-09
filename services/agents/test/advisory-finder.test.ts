@@ -10,6 +10,7 @@ import { EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
 import type { FinderAnswer, FinderOption } from '../src/finder/answer.js';
 import { Finder, type AdvisoryTarget } from '../src/finder/router.js';
+import { V1_LIMITS } from '../src/finder/limits.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
 import { createMockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type UserContext } from '../src/types.js';
@@ -298,5 +299,49 @@ describe('only the named area is hidden (neighbours are searched too)', () => {
       if (hide.length) expect(areasOf(a)).not.toContain('parklands');
       else expect(areasOf(a)).toContain('parklands');
     }
+  });
+});
+
+describe('a warned event with no place, when the catalogue\'s get returns no notices', () => {
+  it('find_things: the card shows the caution once', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools } = setup(hooks);
+    // Every event is warned and has no venue; `events.get` never carries notices (the real one does not).
+    const source = tools.events as unknown as { get: (id: string) => Promise<{ id: string; notices?: string[]; venueId?: string } | undefined> };
+    const original = source.get.bind(source);
+    source.get = async (id) => {
+      const e = await original(id);
+      return e ? { ...e, venueId: undefined, notices: undefined } : e;
+    };
+    const base = await finder.ask(user('a'), 'live jazz tomorrow night', { rulesOnly: true });
+    expect(base.kind).toBe('options');
+    const baseEvents = (base as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => o.kind === 'event');
+    expect(baseEvents.length).toBeGreaterThan(0);
+    for (const e of baseEvents) s.warned.add((e.area ?? '').toLowerCase());
+    s.version = 'v1';
+    const warned = await finder.ask(user('b'), 'live jazz tomorrow night', { rulesOnly: true });
+    expect(warned.cached).toBe(false);
+    const events = (warned as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => o.kind === 'event');
+    expect(events.length).toBeGreaterThan(0);
+    for (const o of events) expect(o.cautions.filter((c) => c === WARN)).toHaveLength(1);
+  });
+
+  it('a known event a live find led to (deep search): the caution shows', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools } = setup(hooks, {}, { limits: V1_LIMITS });
+    const source = tools.events as unknown as { findByTitle: (...a: unknown[]) => Promise<unknown>; get: (id: string) => Promise<unknown> };
+    // The catalogue's records carry no notices; this one has no place. A live find (an Instagram post) names it.
+    const stored = (await tools.events.search({ city: 'Nairobi', from: '2026-12-01T00:00:00+03:00', to: '2027-01-31T00:00:00+03:00' })).data[0]!;
+    const known = { ...stored, area: 'Westlands', venueId: undefined, notices: undefined };
+    let looked = 0;
+    source.findByTitle = async () => { looked++; return known; };
+    s.warned.add('westlands');
+    const text = "who's playing at Altitude Lounge on Friday night?";
+    const a = await finder.ask({ ...user('l3'), phoneVerified: true }, text);
+    expect(a.kind).toBe('options');
+    expect(looked).toBeGreaterThan(0);
+    const shown = (a as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => o.refId === known.id);
+    expect(shown.length).toBe(1);
+    expect(shown[0]!.cautions.filter((c) => c === WARN)).toHaveLength(1);
   });
 });

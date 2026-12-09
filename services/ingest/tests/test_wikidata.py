@@ -17,7 +17,7 @@ from tonightly_ingest.wikidata import Response
 
 FIXTURE = Path(__file__).parent / "fixtures" / "wikidata_reply_sample.json"
 MIGRATION = (Path(__file__).resolve().parents[3] / "supabase" / "migrations"
-             / "20261209112000_pdwkd_wikidata_source.sql")
+             / "20261209112100_pdwkd_wikidata_source.sql")
 NAIROBI = AREAS["nairobi"]
 ROBOTS_TODAY = b"# robots.txt for http://query.wikidata.org/\nUser-agent: *\nDisallow: /sparql\nDisallow: /bigdata\n"
 CONTACT = "https://example.org/contact"  # made up; the real one comes from INGEST_CONTACT

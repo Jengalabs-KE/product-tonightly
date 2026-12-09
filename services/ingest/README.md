@@ -93,7 +93,7 @@ parks, gardens, malls, hotels, restaurants, bars, clubs, casinos, monuments and 
 area box, from an allow list of Wikidata classes in the module.
 
 **Status: off.** The `wikidata` source is added **paused** (migration
-`20261209112000_pdwkd_wikidata_source.sql`), because the query service's robots.txt refuses
+`20261209112100_pdwkd_wikidata_source.sql`), because the query service's robots.txt refuses
 automated queries (below). The job is built and tested on saved replies, and loads them with
 `--input`. It sends nothing while the source is paused or `INGEST_CONTACT` is unset.
 

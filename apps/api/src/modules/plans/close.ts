@@ -276,8 +276,7 @@ export async function restorePlan(tx: Tx, planId: string, userId: string): Promi
   await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${row.id}, 'system', 'restored', ${line})`;
   // The same people the cancel told: everyone let in but the organiser.
   await tx`insert into public.notifications (user_id, type, payload)
-           select user_id, ${open ? "plan_reopened" : "plan_locked"},
-                  ${tx.json({ planId: row.id, restored: true, ...(open ? {} : { winningPitchId: row.decidedPitchId }) })}
+           select user_id, 'plan_restored', ${tx.json({ planId: row.id, bookingStaysCancelled })}
              from public.plan_members where plan_id = ${row.id} and join_approved and user_id <> ${userId}`;
   return { from, to, bookingStaysCancelled };
 }

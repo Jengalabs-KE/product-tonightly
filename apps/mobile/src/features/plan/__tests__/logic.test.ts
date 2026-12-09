@@ -3,7 +3,7 @@ import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
 import { shownVote, swipeQueue, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
-import { canBringBack, defaultDeadline, memberLine, organiserAlone, pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
+import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone,pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 
@@ -120,6 +120,12 @@ describe("alone and bring it back (F19, F17)", () => {
     expect(organiserAlone({ organiserId: "o", members: [m("o", "in")] } as never)).toBe(true);
     expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "out"), m("g", "in", false)] } as never)).toBe(true);
     expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "invited")] } as never)).toBe(false);
+  });
+  it("nobody has answered while every other invite is still open", () => {
+    const quiet = { ...m("f", "invited"), answered: false };
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), quiet, m("g", "out")] } as never)).toBe(true);
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), quiet, m("g", "in")] } as never)).toBe(false);
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), { ...quiet, answered: true }] } as never)).toBe(false);
   });
   it("only the organiser, only a called-off plan, only before its time", () => {
     const now = Date.parse(win.start) - 3600_000;

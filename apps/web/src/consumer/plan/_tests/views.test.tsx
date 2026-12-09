@@ -188,6 +188,13 @@ describe("each state says the right thing", () => {
     expect(words("plan-voting")).toContain("You can lock it now once enough people have voted.");
     expect(words("plan-no-pitches")).not.toContain("It's just you so far");
   });
+  it("invites nobody answered: the organiser is told they can lock; once the time is up too", () => {
+    expect(words("plan-unanswered")).toContain("Nobody has answered yet, so you can lock it whenever you're ready.");
+    const none = words("plan-unanswered-no-pitches");
+    expect(none).toContain("Nobody has answered yet Add a place, then lock it.");
+    expect(none).not.toContain("Lock it now");
+    expect(words("plan-time-up")).toContain("The time to vote is over. Lock it when you're ready");
+  });
   it("pitches: the list, the empty list, swipe and the search sheet", () => {
     const html = inner(draw("plan-voting-member"));
     expect(html.match(/<li class="c-pitch">/g)).toHaveLength(3);

@@ -56,6 +56,14 @@ export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" 
 export const organiserAlone = (p: Pick<Plan, "members" | "organiserId">) =>
   !p.members.some((m) => m.joinApproved && m.state !== "out" && m.userId !== p.organiserId);
 
+/** Nobody else has answered yet. The API's rule: the organiser can still decide without quorum. */
+export const nobodyAnswered = (p: Pick<Plan, "members" | "organiserId">) =>
+  p.members.every((m) => m.userId === p.organiserId || !m.joinApproved || m.state === "out" || (m.state === "invited" && !m.answered));
+
+/** The voting time and its 30 more minutes are over and the plan is still open: it was waiting for a place. */
+export const voteTimeUp = (p: Pick<Plan, "extended" | "deadline">, now = Date.now()) =>
+  p.extended && !!p.deadline && Date.parse(p.deadline) < now;
+
 /** The organiser can bring a called-off plan back until a minute before its time (F17). */
 export function canBringBack(p: Pick<Plan, "status" | "myRole" | "agreedWindow" | "proposedWindow">, now = Date.now()): boolean {
   const start = Date.parse((p.agreedWindow ?? p.proposedWindow)?.start ?? "");

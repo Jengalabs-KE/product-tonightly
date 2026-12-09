@@ -146,6 +146,12 @@ const RENDER: Record<string, Renderer> = {
     const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
     return fit("Plan called off", `${cap(occasion(c.plan))}${day} is called off.`, planUrl(c.plan));
   },
+  plan_restored: (c) => {
+    const who = clean(c.plan?.organiserFirstName) || "The organiser";
+    const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
+    const booking = c.payload.bookingStaysCancelled === true ? " The venue booking stays cancelled." : "";
+    return fit("Back on", `${who} brought the plan back. ${cap(occasion(c.plan))}${day} is on again.${booking}`, planUrl(c.plan));
+  },
   // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
   plan_lock_prompt: (c) =>
     fit(

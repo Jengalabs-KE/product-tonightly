@@ -12,7 +12,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
 import { openingMessage } from "../logic/invite";
-import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
+import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
@@ -91,6 +91,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const cancelled = plan.status === "cancelled";
   const comeBack = canBringBack(plan);
   const alone = iOrganise && open && pitchCount === 0 && organiserAlone(plan);
+  const unheard = iOrganise && open && pitchCount === 0 && !alone && nobodyAnswered(plan);
 
   const bottom = open ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
@@ -131,9 +132,9 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
             : <Notice tone="success">It's back on. Everyone in the plan was told.</Notice>}
         </View>
       ) : null}
-      {alone ? (
+      {alone || unheard ? (
         <View style={{ marginTop: 14 }} testID="alone-hint">
-          <Notice tone="plain">It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote.</Notice>
+          <Notice tone="plain">{alone ? "It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote." : "Nobody has answered yet. Pitch a place, then lock it."}</Notice>
         </View>
       ) : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}

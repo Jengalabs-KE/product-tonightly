@@ -33,16 +33,18 @@ export function organiserAlone(plan: Plan): boolean {
 }
 
 /**
- * The organiser may decide now: quorum is met, or the organiser is alone and there is at least one
- * place to decide on. Alone, there is nobody to wait for, so quorum does not apply.
+ * The organiser may decide now: quorum is met, or nobody but the organiser has answered, voted or
+ * pitched (also when nobody else is in) and there is at least one place to decide on.
  */
-export function canDecideNow(t: Pick<Turnout, "quorum" | "alone" | "poolSize">): boolean {
-  return t.quorum || (t.alone && t.poolSize > 0);
+export function canDecideNow(t: Pick<Turnout, "quorum" | "unheard" | "poolSize">): boolean {
+  return t.quorum || (t.unheard && t.poolSize > 0);
 }
 
 export interface Turnout {
   /** Nobody but the organiser is in (see `organiserAlone`). */
   alone: boolean;
+  /** Nobody but the organiser has answered, voted or pitched. True when alone too. */
+  unheard: boolean;
   inCount: number;
   poolSize: number;
   /** In members who voted on enough places to count for quorum. */
@@ -68,7 +70,12 @@ export function turnout(plan: Plan, pool: Pitch[], votes: Vote[], config: Engine
   const quorum = ins.length > 0 && places.length > 0 && voters.length >= minVoters;
   const everyone =
     ins.length > 0 && places.length > 0 && ins.every((id) => (counted.get(id)?.size ?? 0) === places.length);
-  return { alone: organiserAlone(plan), inCount: ins.length, poolSize: places.length, voters, needed, quorum, everyoneVotedOnEverything: everyone };
+  const silent = new Set(plan.unanswered);
+  const pitched = new Set(activePitches(pool, plan).map((p) => p.by));
+  const unheard = ins.every(
+    (id) => id === plan.organiserId || (silent.has(id) && !plan.answers[id] && !counted.has(id) && !pitched.has(id)),
+  );
+  return { alone: organiserAlone(plan), unheard, inCount: ins.length, poolSize: places.length, voters, needed, quorum, everyoneVotedOnEverything: everyone };
 }
 
 export type LockAction =
@@ -79,20 +86,20 @@ export type LockAction =
   /** Deadline passed without quorum: extend once by 30 minutes and nudge everyone. */
   | { action: "extend"; newDeadline: EpochMs }
   /** Extension passed without quorum: lock anyway, the organiser must confirm. */
-  | { action: "lock_needs_confirm"; reason: "no_quorum_after_extension" | "no_pitches" }
+  | { action: "lock_needs_confirm"; reason: "no_quorum_after_extension" }
   /**
-   * The organiser is alone and there is no place yet: nothing to lock on and nobody to wait for.
-   * The plan stays open; the organiser is told to add a place (and can then decide), or invite.
+   * There is no place yet, so there is nothing to lock on: an organiser alone at the deadline, or
+   * anyone after the extension. The plan stays open for a place to be added.
    */
-  | { action: "wait_for_place"; reason: "alone_no_pitches" };
+  | { action: "wait_for_place"; reason: "alone_no_pitches" | "no_pitches" };
 
 /**
  * What should happen to the plan now.
  * Locks when everyone in has voted on every place, or at the deadline with
  * quorum. Without quorum the deadline extends once; after that it locks and
  * asks the organiser to confirm. An organiser who is alone is never made to
- * wait: at the deadline the plan locks on what they have, or, with no place
- * yet, stays open for them to add one.
+ * wait: at the deadline the plan locks on what they have. A plan with no place
+ * never locks: it stays open for one to be added.
  */
 export function lockStatus(
   plan: Plan,
@@ -108,7 +115,8 @@ export function lockStatus(
   if (t.quorum) return { action: "lock", reason: "deadline_quorum" };
   if (t.alone) return t.poolSize > 0 ? { action: "lock", reason: "organiser_alone" } : { action: "wait_for_place", reason: "alone_no_pitches" };
   if (!plan.extended) return { action: "extend", newDeadline: deadline + config.lock.extensionMs };
-  return { action: "lock_needs_confirm", reason: t.poolSize === 0 ? "no_pitches" : "no_quorum_after_extension" };
+  if (t.poolSize === 0) return { action: "wait_for_place", reason: "no_pitches" };
+  return { action: "lock_needs_confirm", reason: "no_quorum_after_extension" };
 }
 
 /** Apply the one-off extension to the plan. */
@@ -118,8 +126,8 @@ export function extendDeadline(plan: Plan): Plan {
 }
 
 /**
- * The organiser locks early. Allowed when quorum is met, or when the organiser is alone and there
- * is a place to lock on (F19). With two or more people in, quorum rules as before.
+ * The organiser locks early. Allowed when quorum is met, or when nobody else has answered, voted or
+ * pitched and there is a place to lock on (F19). Once someone else has, quorum rules as before.
  */
 export function lockEarly(
   plan: Plan,
@@ -131,7 +139,7 @@ export function lockEarly(
   if (by !== plan.organiserId) throw new Error("Only the organiser can lock early");
   const t = turnout(plan, pool, votes, config);
   if (t.quorum) return { action: "lock", reason: "organiser_early" };
-  if (t.alone && t.poolSize === 0) throw new Error("There is no place to decide on yet");
+  if (t.poolSize === 0) throw new Error("There is no place to decide on yet");
   if (!canDecideNow(t)) throw new Error("Quorum is not met yet");
   return { action: "lock", reason: "organiser_alone" };
 }

@@ -10,7 +10,7 @@ import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
-import { isOpen, organiserAlone, windowText } from "./words";
+import { isOpen, nobodyAnswered, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
@@ -22,14 +22,16 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const [error, setError] = useState<string | null>(null);
   if (plan.myRole !== "organiser" || !isOpen(plan.status)) return null;
   const alone = organiserAlone(plan);
+  const unheard = nobodyAnswered(plan);
+  const timeUp = voteTimeUp(plan);
   if (!pitches.length) {
-    // Alone with nothing to decide on yet: say what to do (F19). The pitch list has the button.
-    if (!alone) return null;
+    // Nothing to decide on yet: say what to do (F19). The pitch list has the button.
+    if (!unheard && !timeUp) return null;
     return (
       <section className="plw-card" aria-labelledby="lock-h">
-        <Heading id="lock-h">It&apos;s just you so far</Heading>
+        <Heading id="lock-h">{alone ? "It's just you so far" : unheard ? "Nobody has answered yet" : "No place yet"}</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">
-          Add a place, then lock it. Or invite friends to pitch and vote.
+          {alone ? "Add a place, then lock it. Or invite friends to pitch and vote." : "Add a place, then lock it."}
         </Text>
       </section>
     );
@@ -63,6 +65,10 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
           <Text variant="body" color="2" as="p" className="plw-card-note">
             {alone
               ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
+              : unheard
+              ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
+              : timeUp
+              ? "The time to vote is over. Lock it when you're ready, then check the pick."
               : `${totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
           <div className="plw-row plw-card-body">

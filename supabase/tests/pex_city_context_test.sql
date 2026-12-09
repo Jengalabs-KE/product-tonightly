@@ -1,7 +1,10 @@
 -- pex33: weather and daylight per city and hour. The table, its rights, its checks, the settings
 -- row (off), the hourly schedule row, and that running the migration a second time changes nothing.
 -- Made-up values only; everything is rolled back.
--- WRITTEN, NOT RUN in the cloud part that made it: it needs the database (the later server part runs it).
+-- Run it with host psql from this folder (section 3 reads the migration with \ir, which the
+-- pg_prove container of `supabase test db` cannot reach):
+--   cd supabase/tests && PGOPTIONS="-c search_path=public,extensions" psql -X -q -t -A -v ON_ERROR_STOP=1 "$DB_URL" -f pex_city_context_test.sql
+-- pgTAP must exist in the local database (create extension pgtap with schema extensions).
 begin;
 select * from no_plan();
 \ir _fixtures.psql
@@ -20,6 +23,8 @@ select col_not_null('public', 'city_context', 'fetched_at', 'the fetch time is n
 select ok((select relrowsecurity from pg_class where oid = 'public.city_context'::regclass), 'row-level security is on');
 select is((select value ->> 'enabled' from public.app_config where scope = 'global' and key = 'ranking.context'), 'false',
           'the ranking setting ships OFF');
+select is((select (value ->> 'rain_mm')::numeric from public.app_config where scope = 'global' and key = 'ranking.context'), 0.5,
+          'the default rain amount is 0.5 mm (the same as CONTEXT_DEFAULTS.rainMm in packages/ranking)');
 select is((select enabled from public.job_schedules where name = 'weather_hourly'), true, 'the hourly wake-up exists (the job itself is off until the worker setting is on)');
 select is((select kind from public.job_schedules where name = 'weather_hourly'), 'weather.hourly', '...and it runs weather.hourly');
 

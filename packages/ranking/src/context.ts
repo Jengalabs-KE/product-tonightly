@@ -54,7 +54,11 @@ export interface ContextSettings {
   enabled: boolean;
   /** This much chance of rain or more counts as rain (60). */
   rainChancePct: number;
-  /** This much rain in the hour or more counts as rain (1 mm). */
+  /**
+   * This much rain in the hour or more counts as rain (0.5 mm). The global forecast (Nairobi)
+   * gives no rain chance, only this amount, so it is the rule that works there; the chance
+   * rule above is a bonus where the source gives one.
+   */
   rainMm: number;
   /** The factor for an outdoor item in rain (0.7). */
   rainFactor: number;
@@ -71,7 +75,7 @@ export interface ContextSettings {
 export const CONTEXT_DEFAULTS: ContextSettings = Object.freeze({
   enabled: false,
   rainChancePct: 60,
-  rainMm: 1,
+  rainMm: 0.5,
   rainFactor: 0.7,
   afterDarkFactor: 0.5,
   minFactor: 0.3,

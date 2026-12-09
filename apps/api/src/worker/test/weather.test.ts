@@ -335,6 +335,32 @@ describe("the complete endpoint and the rain chance", () => {
   });
 });
 
+describe("the global forecast: amount only, no rain chance (Nairobi)", () => {
+  it("0.6 mm and no chance lowers an outdoor item; 0.4 mm does not", async () => {
+    const run = async (mm: number) => {
+      // body() is the global shape: precipitation_amount only, no probability_of_precipitation.
+      const t = setup({ answers: () => reply(200, { Expires: new Date(T0 + 30 * MIN).toUTCString() }, body(3, mm)) });
+      await t.run();
+      const stored = t.mem.hours.get("city-nairobi")!;
+      expect(stored[0]!.forecast.rainChancePct).toBeNull();
+      const at = new Date(T0 + 10 * MIN);
+      return applyContext([{ setting: "outdoor" as const, score: 1 }, { setting: "indoor" as const, score: 1 }], {
+        forecasts: stored.map((h) => h.forecast),
+        daylightOn: () => null,
+        timeZone: NAIROBI.timeZone,
+        atOf: () => at,
+        settings: { ...CONTEXT_DEFAULTS, enabled: true },
+        now: new Date(T0 + 30 * MIN),
+      });
+    };
+    const wet = await run(0.6);
+    expect(wet[0]!.score).toBeCloseTo(0.7);
+    expect(wet[1]!.score).toBe(1);
+    const dry = await run(0.4);
+    expect(dry[0]!.score).toBe(1);
+  });
+});
+
 describe("parseForecast", () => {
   const from = new Date(T0 + 20 * MIN);
 

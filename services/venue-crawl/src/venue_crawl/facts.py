@@ -109,10 +109,24 @@ def clean_name(name: Any) -> str | None:
 
 # Hours ------------------------------------------------------------------------------------------
 
-_TIME = r"(\d{1,2})(?::|\.)?(\d{2})?\s*(am|pm)?"
+# A time is never read out of a longer digit run (a phone number, a year, an id).
+_TIME = r"(?<![\d:.])(\d{1,2})(?:[:.])?(\d{2})?\s*(am|pm)?(?![\d])"
 TIME_RANGE = re.compile(rf"{_TIME}\s*(?:-|–|—|to)\s*{_TIME}", re.IGNORECASE)
-DAY_WORD = r"(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|mo|tu|we|th|fr|sa|su)"
-DAY_SPAN = re.compile(rf"\b{DAY_WORD}\b(?:\s*(?:-|–|—|to|through)\s*\b{DAY_WORD}\b)?", re.IGNORECASE)
+_LONG_DAY = r"mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?"
+_SHORT_DAY = r"mo|tu|we|th|fr|sa|su"
+EVERY_DAY = r"every\s*day|daily|7\s*days(?:\s*a\s*week)?"
+CLOSED = re.compile(r"\bclosed\b", re.IGNORECASE)
+DAY_JOIN = re.compile(r"^\s*(?:,|&|/|\+|and)?\s*$", re.IGNORECASE)
+MAX_OPEN_HOURS = 18  # a longer stretch is a misread, not an opening time ("9-5" with no am/pm)
+
+
+def _day_span(schema: bool) -> re.Pattern[str]:
+    word = rf"({_LONG_DAY}|{_SHORT_DAY})" if schema else rf"({_LONG_DAY})"
+    return re.compile(rf"\b{word}\b(?:\s*(?:-|–|—|to|through)\s*\b{word}\b)?|\b({EVERY_DAY})\b", re.IGNORECASE)
+
+
+DAY_SPAN_TEXT = _day_span(False)
+DAY_SPAN_SCHEMA = _day_span(True)
 
 
 def _hhmm(h: str, m: str | None, ampm: str | None) -> str | None:
@@ -128,6 +142,36 @@ def _hhmm(h: str, m: str | None, ampm: str | None) -> str | None:
     return f"{hour:02d}:{minute:02d}"
 
 
+def _mins(hhmm: str) -> int:
+    return int(hhmm[:2]) * 60 + int(hhmm[3:])
+
+
+def _sane(a: str | None, b: str | None) -> str | None:
+    if not a or not b or a == b:
+        return None
+    length = (_mins(b) - _mins(a)) % 1440
+    if a == "00:00" and b in ("24:00", "23:59"):
+        return f"{a}-{b}"
+    if a == "24:00" or length > MAX_OPEN_HOURS * 60:
+        return None
+    return f"{a}-{b}"
+
+
+def _range(t: re.Match[str]) -> str | None:
+    """One time range as 'HH:MM-HH:MM', or None when it cannot be read with certainty."""
+    h1, m1, ap1, h2, m2, ap2 = t.groups()
+    b = _hhmm(h2, m2, ap2)
+    if ap1 or not ap2:
+        return _sane(_hhmm(h1, m1, ap1), b)
+    # "11 - 3pm": the start borrows the end's am/pm; if that is not a sane range, try the other half of the day
+    same, other = ap2.lower(), "am" if ap2.lower() == "pm" else "pm"
+    cands = [_sane(_hhmm(h1, m1, x), b) for x in (same, other)]
+    for c in cands:  # a start before the end on the same day first, then an overnight stretch
+        if c and c.split("-")[0] < c.split("-")[1]:
+            return c
+    return next((c for c in cands if c), None)
+
+
 def _span(a: str, b: str | None) -> list[int]:
     start, end = DAYS[a.lower()], DAYS[(b or a).lower()]
     return [(start + i) % 7 for i in range(((end - start) % 7) + 1)]
@@ -140,20 +184,59 @@ def _add(hours: dict[str, list[str]], days: list[int], rng: str) -> None:
             slot.append(rng)
 
 
-def hours_from_line(line: str) -> dict[str, list[str]]:
-    """'Mon-Fri 10am - 11pm' or 'Mo-Fr 10:00-22:00' -> {"0": ["10:00-23:00"], ...}. Needs days and times."""
+def hours_from_line(line: str, *, schema: bool = False) -> dict[str, list[str]]:
+    """'Mon-Fri 10am - 11pm' -> {"0": ["10:00-23:00"], ...}. Each day group takes the time ranges that follow
+    it; a group followed by "closed" gets none. Two-letter days (Mo, Tu) are read only with schema=True
+    (schema.org openingHours strings). A line that does not read cleanly gives nothing, never a guess."""
+    pattern = DAY_SPAN_SCHEMA if schema else DAY_SPAN_TEXT
+    tokens: list[tuple[int, str, Any]] = []
+    for m in pattern.finditer(line):
+        days = list(range(7)) if m.group(3) else _span(m.group(1), m.group(2))
+        tokens.append((m.start(), "days", (days, m.end())))
+    for t in TIME_RANGE.finditer(line):
+        tokens.append((t.start(), "time", _range(t)))
+    for c in CLOSED.finditer(line):
+        tokens.append((c.start(), "closed", None))
+    tokens.sort(key=lambda x: x[0])
     out: dict[str, list[str]] = {}
-    days_m = list(DAY_SPAN.finditer(line))
-    times = list(TIME_RANGE.finditer(line))
-    if not days_m or not times:
+    groups: list[dict[str, Any]] = []  # {"days", "ranges", "closed"}
+    lead: list[str] = []
+    cur: dict[str, Any] | None = None
+    last_end = -1
+    for pos, kind, val in tokens:
+        if kind == "days":
+            days, end = val
+            if cur is not None and not cur["ranges"] and not cur["closed"] and DAY_JOIN.match(line[last_end:pos]):
+                cur["days"] += [d for d in days if d not in cur["days"]]
+            else:
+                cur = {"days": list(days), "ranges": [], "closed": False}
+                groups.append(cur)
+            last_end = end
+        elif kind == "time":
+            if val is None:
+                return {}  # a time that cannot be read: the line is not read at all
+            if cur is None:
+                lead.append(val)
+            elif cur["closed"]:
+                return {}
+            else:
+                cur["ranges"].append(val)
+        else:  # closed
+            if cur is None or cur["ranges"]:
+                return {}
+            cur["closed"] = True
+    if not groups:
         return out
-    days: list[int] = []
-    for m in days_m:
-        days += [d for d in _span(m.group(1), m.group(2)) if d not in days]
-    for t in times:
-        a, b = _hhmm(t.group(1), t.group(2), t.group(3) or t.group(6)), _hhmm(t.group(4), t.group(5), t.group(6))
-        if a and b and a != b:
-            _add(out, days, f"{a}-{b}")
+    if lead:
+        if len(groups) != 1 or groups[0]["ranges"] or groups[0]["closed"]:
+            return {}
+        groups[0]["ranges"] = lead
+    for g in groups:
+        if not g["ranges"] and not g["closed"]:
+            return {}  # days with no time after them: not a clean line
+    for g in groups:
+        for rng in g["ranges"]:
+            _add(out, g["days"], rng)
     return out
 
 
@@ -251,7 +334,7 @@ def from_jsonld(html: str, url: str) -> Facts:
         found = _hours_spec(node.get("openingHoursSpecification"))
         oh = node.get("openingHours")
         for line in oh if isinstance(oh, list) else ([oh] if isinstance(oh, str) else []):
-            for k, v in hours_from_line(str(line)).items():
+            for k, v in hours_from_line(str(line), schema=True).items():
                 for r in v:
                     _add(found, [int(k)], r)
         for k, v in found.items():

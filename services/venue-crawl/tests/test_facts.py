@@ -49,8 +49,26 @@ def test_price_parsing(text, want):
     assert facts.parse_price(text) == want
 
 
+WEEK = [str(d) for d in range(7)]
+
+
 @pytest.mark.parametrize("line, want", [
-    ("Mo-Fr 10:00-22:00", {str(d): ["10:00-22:00"] for d in range(5)}),
+    ("Mon-Thu 10am-10pm, Fri-Sat 10am-2am, Sun closed",
+     {**{d: ["10:00-22:00"] for d in "0123"}, "4": ["10:00-02:00"], "5": ["10:00-02:00"]}),
+    ("Mo-Fr 09:00-17:00, Sa 10:00-14:00", {}),  # two-letter days are read only in schema.org strings
+    ("Mon-Fri 09:00-17:00, Sat 10:00-14:00",
+     {**{d: ["09:00-17:00"] for d in "01234"}, "5": ["10:00-14:00"]}),
+    ("We're open 8am - 10pm every day", {d: ["08:00-22:00"] for d in WEEK}),
+    ("Lunch 11 - 3pm Mon-Fri", {d: ["11:00-15:00"] for d in "01234"}),
+    ("Open Mon-Sun. Call 0722-123456", {}),
+    ("Mon-Fri 9am-12pm, 2pm-5pm", {d: ["09:00-12:00", "14:00-17:00"] for d in "01234"}),
+    ("Mon, Wed 10am-4pm", {"0": ["10:00-16:00"], "2": ["10:00-16:00"]}),
+    ("Mon closed, Tue-Sun 10am-6pm", {d: ["10:00-18:00"] for d in "123456"}),
+    ("Closed Mon, Tue-Sun 10am-6pm", {}),
+    ("Mon-Fri 9-5", {}),  # no am/pm: 9 to 5 is not a sane stretch, so it is left out
+    ("Mon-Fri 9-5 Sat", {}),
+    ("Mon-Sat 10am-8pm, Sun", {}),
+    ("Mon 10am-5pm, call 0722 123 456", {"0": ["10:00-17:00"]}),
     ("Fri - Sun 6pm-2am", {"4": ["18:00-02:00"], "5": ["18:00-02:00"], "6": ["18:00-02:00"]}),
     ("Sunday 12.30 to 16.00", {"6": ["12:30-16:00"]}),
     ("Open daily", {}),
@@ -59,6 +77,25 @@ def test_price_parsing(text, want):
 ])
 def test_hours_lines(line, want):
     assert facts.hours_from_line(line) == want
+
+
+@pytest.mark.parametrize("line, want", [
+    ("Mo-Fr 10:00-22:00", {str(d): ["10:00-22:00"] for d in range(5)}),
+    ("Mo-Fr 09:00-17:00, Sa 10:00-14:00", {**{d: ["09:00-17:00"] for d in "01234"}, "5": ["10:00-14:00"]}),
+    ("Mo,Tu,We 09:00-17:00", {d: ["09:00-17:00"] for d in "012"}),
+    ("Mo-Th 11:00-22:00; Fr-Su 11:00-23:30; ", {**{d: ["11:00-22:00"] for d in "0123"},
+                                              **{d: ["11:00-23:30"] for d in "456"}}),
+    ("Mo-Su 00:00-24:00", {d: ["00:00-24:00"] for d in WEEK}),
+])
+def test_schema_org_opening_hours_strings_keep_two_letter_days(line, want):
+    assert facts.hours_from_line(line, schema=True) == want
+
+
+def test_schema_org_opening_hours_in_a_page():
+    html = ('<script type="application/ld+json">{"@type":"Restaurant","openingHours":'
+            '["Mo-Fr 09:00-17:00","Sa 10:00-14:00"]}</script>')
+    f = facts.from_jsonld(html, "https://jiko.example/menu")
+    assert f.hours == {**{d: ["09:00-17:00"] for d in "01234"}, "5": ["10:00-14:00"]}
 
 
 def test_nothing_personal_or_descriptive_is_kept():

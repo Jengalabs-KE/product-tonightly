@@ -6,8 +6,9 @@ import { AT, inTx, newPerson, openDb, ranking } from "./setup.js";
 /**
  * pt26 (plan/17 T26): the Explore quick chips on the search SQL. Open now, distance, price, rating and
  * the vibe tags each narrow the results; together they mean all of them; unknown hours, price or
- * rating never pass a chip; Explore's goingOut never lets an everyday place in; a vibe
- * chip only counts tags from live Takes. Made-up places in a made-up city, rolled back after each test.
+ * rating never pass a chip; going-out places are the default (main's rule, ps13), so an everyday place
+ * (category other) shows only when category other is asked, and Explore's goingOut never lets one in;
+ * a vibe chip only counts tags from live Takes. Made-up places in a made-up city, rolled back after each test.
  * Run with the other database tests: `pnpm --filter @tonightly/ranking test:db`.
  */
 
@@ -79,8 +80,8 @@ async function town() {
   return { a, b, c, d };
 }
 
-/** What Explore sends: goingOut, unless the test turns it off (a caller that sends nothing new). */
-async function find(filters: SearchFilters, goingOut: boolean | undefined = true, q?: string): Promise<string[]> {
+/** What Explore sends: goingOut, unless the test turns it off with false (a caller that sends nothing new). */
+async function find(filters: SearchFilters, goingOut = true, q?: string): Promise<string[]> {
   const r = await ranking(db).search(null, {
     city: "pt26-db", lat: CENTRE.lat, lng: CENTRE.lng, at: AT, kinds: ["place"], limit: 49, q,
     filters: { ...filters, ...(goingOut ? { goingOut } : {}) },
@@ -98,12 +99,14 @@ const CHIPS: Record<string, SearchFilters> = {
 };
 
 describe("Explore chips on search", () => {
-  it("with no chip, goingOut leaves out the everyday place, and nothing else changes", () =>
+  it("with no chip, going-out is the default: the everyday place is left out with or without goingOut, and comes back when category other is asked", () =>
     inTx(db, async () => {
       const { a, b, c, d } = await town();
       expect(await find({})).toEqual(sorted(a, b, d));
-      // A caller that sends no goingOut still gets everything, as before.
-      expect(await find({}, undefined)).toEqual(sorted(a, b, c, d));
+      // A caller that sends no goingOut gets the same list (main's rule: going-out places by default).
+      expect(await find({}, false)).toEqual(sorted(a, b, d));
+      // Everyday places come back only when category other is asked (and goingOut is not sent).
+      expect(await find({ categories: ["other"] }, false)).toContain(c);
     }));
 
   it("typed \"nightlife\" with goingOut narrows to nightlife (the word's category is kept)", () =>

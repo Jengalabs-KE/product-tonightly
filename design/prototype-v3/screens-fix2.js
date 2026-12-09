@@ -60,7 +60,7 @@ screen('simply-decide-3', { t: 'Simply decide: group of 3', row: '3.3', f: 'F13,
   <div class="pad mt-4 col" style="gap:12px">${SD3.map(([p, i, why], k) => optCard(p, i, { sel: k === 0, go: 'simply-decide-3', why })).join('')}</div>
   <div class="pad mt-3 fn"><x-a class="pt" data-go="pick-another-3">Search for another place</x-a></div>`, { dock: btn('Send Chai na Chapo', { go: 'simply-sent-3' }) }));
 screen('simply-sent-3', { t: 'Simply decide: sent to 3', row: '3.3', f: 'F13, T34', d: 'The organiser of 3 sent Chai na Chapo. Both friends said yes; nobody said no. The organiser locks it in.' }, () => phone(`
-  ${planHead('Work Friday lunch', 'Fri 12 Dec · 1pm · Simply decide')}
+  ${planHead('Work Friday lunch', 'Fri 12 Dec · 1pm · Simply decide', 'plans', true)}
   <div class="pad mt-4"><x-a class="card row" data-go="place" style="gap:12px">${planThumb('brunch')}<span class="grow"><span class="hl">Chai na Chapo</span><br><span class="fn mu">Your pick · Kilimani</span></span>${tag('2 in', 'ok')}</x-a></div>
   <div class="sec">${grp([li({ t: 'Musa, Lulu', s: 'In', lead: avs(['Musa H', 'Lulu B']), right: `<span class="ok">${ic('check')}</span>` })], 'Answers')}</div>
   <div class="pad mt-4">${callout('pri', 'check', 'Nobody said no. You lock it in when you’re ready.')}</div>`, { dock: btn('Keep Chai na Chapo', { go: 'decided-pick-3' }) + btn('Choose another', { kind: 'plain', go: 'simply-decide-3' }) }));

@@ -185,7 +185,7 @@ export const ReviewsLink = z.object({ text: z.string(), url: z.string(), source:
 export const PlaceRatings = z.object({
   placeId: Uuid,
   tonightly: z.object({
-    /** `new`: fewer than 5 Takes, show "New on Tonightly" and the Takes, no number. */
+    /** `new`: fewer than 5 Takes, show "New on Plansy" and the Takes, no number. */
     state: z.enum(["new", "rated"]),
     label: z.string(),
     rating: z.number().nullable(),
@@ -431,7 +431,7 @@ export const takeRoutes = {
     response: TakeList, status: 200, summary: "Your Takes, hidden and removed ones included." }),
   getPlaceRatings: r({ method: "GET", path: "/places/:placeId/ratings", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: PlaceRatings, status: 200,
-    summary: "The Friends and Tonightly rating rows, with counts by verification level and the spread." }),
+    summary: "The Friends and Plansy rating rows, with counts by verification level and the spread." }),
   getCriteria: r({ method: "GET", path: "/criteria", access: "public", limit: "read", query: TargetQuery,
     response: CriteriaResponse, status: 200, summary: "The four criteria for a place or event, plus the optional ones." }),
   listTags: r({ method: "GET", path: "/tags", access: "public", limit: "read", response: TagGroups, status: 200,

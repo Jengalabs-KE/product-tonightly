@@ -1,5 +1,5 @@
 /**
- * Every notification type Tonightly sends, and the rules each one follows. The policy reads only
+ * Every notification type Plansy sends, and the rules each one follows. The policy reads only
  * this table, so a new type is one row here plus one template.
  *
  * Sources: docs/product/03 (D15 nudges, E2 reminders, E9 review nudge, Q8 Thursday plan, Q10

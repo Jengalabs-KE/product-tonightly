@@ -1,4 +1,4 @@
-// Tonightly's own icons, drawn to the Phosphor grid (brand/BRAND.md, Iconography):
+// Plansy's own icons, drawn to the Phosphor grid (brand/BRAND.md, Iconography):
 // 24px grid, 2px round stroke, round caps and joins. Outline only for now; the
 // "fill" weight draws the same outline (filled versions are a design task, see README).
 // The same file is used by ui-web and ui-native; keep the copies identical.

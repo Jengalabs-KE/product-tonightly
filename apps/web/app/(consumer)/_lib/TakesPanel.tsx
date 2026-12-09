@@ -7,7 +7,7 @@ import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, rating
 const VERIFIED: Record<TakeCard["verification"]["level"], string | null> = {
   v0: null,
   v1: "Checked in",
-  v2: "Booked through Tonightly",
+  v2: "Booked through Plansy",
   v3: "Receipt checked",
 };
 
@@ -94,7 +94,7 @@ export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; 
           <Text variant="label" as="p">{ratings?.friends ? `${stars(ratings.friends.rating)} from ${ratings.friends.count}` : "See friends' ratings in the app"}</Text>
         </div>
         <div className="c-rating">
-          <Text variant="caption" color="muted" as="p">Tonightly</Text>
+          <Text variant="caption" color="muted" as="p">Plansy</Text>
           <Text variant="label" as="p">
             {failed || !t ? "Can't load right now" : t.state === "rated" && t.rating !== null ? `${stars(t.rating)} from ${t.count} takes` : t.count ? t.label : "No takes yet"}
           </Text>

@@ -142,7 +142,7 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
     fields: Object.keys(q.fieldEvidence).length
       ? Object.fromEntries(Object.entries(q.fieldEvidence).map(([k, v]) => [k, { quote: evidenceText(v) }]))
       : undefined,
-    sent_by: "a Tonightly user",
+    sent_by: "a Plansy user",
   });
   const [c] = await tx<{ id: string }[]>`
     insert into public.candidates (kind, fields, evidence, source_id, confidence, decision, match_id, match_score)

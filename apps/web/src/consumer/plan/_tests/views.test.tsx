@@ -170,7 +170,7 @@ describe("each state says the right thing", () => {
     const chat = block(inner(draw("plan-voting")), /<div class="plw-chat"/)!;
     expect(chat).toContain('aria-live="polite"');
     const t = text(chat);
-    for (const w of ["Tonightly · ", "Wanjiru · ", "Saffron Yard has the best nyama choma.", "You · ", "I'm in. 7pm works.", "Tilly · "]) expect(t).toContain(w);
+    for (const w of ["Plansy · ", "Wanjiru · ", "Saffron Yard has the best nyama choma.", "You · ", "I'm in. 7pm works.", "Tilly · "]) expect(t).toContain(w);
     expect(chat.match(/class="plw-msg plw-msg-me"/g)).toHaveLength(1);
     expect(words("plan-voting")).toContain("Send");
     // Called off: you can read the chat, not write in it.
@@ -178,7 +178,7 @@ describe("each state says the right thing", () => {
   });
   it("Square up, before and after Work it out", () => {
     const before = words("square-up");
-    for (const w of ["← Saturday dinner", "Square up", "Everyone pays Amani from their own M-Pesa. Tonightly never touches the money.", "The bill", "Bill total (KSh)", "Tip", "No tip", "10%", "Split evenly", "Some pay a set amount", "Who's paying", "Amani (organiser)", "Wanjiru", "Otieno", "Work it out"]) expect(before).toContain(w);
+    for (const w of ["← Saturday dinner", "Square up", "Everyone pays Amani from their own M-Pesa. Plansy never touches the money.", "The bill", "Bill total (KSh)", "Tip", "No tip", "10%", "Split evenly", "Some pay a set amount", "Who's paying", "Amani (organiser)", "Wanjiru", "Otieno", "Work it out"]) expect(before).toContain(w);
     expect(before).not.toContain("Each person's share");
     const after = words("square-up-shares");
     expect(after).toContain("Each person's share Bill KSh 3,000 + tip KSh 300 = KSh 3,300");

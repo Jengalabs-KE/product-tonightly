@@ -13,7 +13,7 @@ export default function TermsPage() {
       <TermsTopBar />
       <main className="v-narrow v-terms" id="main">
         <Text variant="overline" color="accent" as="p">Version {VENUE_TERMS_VERSION}</Text>
-        <Text variant="display" as="h1">Tonightly venue terms</Text>
+        <Text variant="display" as="h1">Plansy venue terms</Text>
         {FULL_TERMS_INTRO.map((p) => <Text key={p} variant="body" color="text-2" as="p">{p}</Text>)}
         {FULL_TERMS.map((s) => (
           <section key={s.title} className="v-stack-sm">

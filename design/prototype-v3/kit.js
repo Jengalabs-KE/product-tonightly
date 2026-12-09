@@ -111,8 +111,9 @@ const TABS = [
 function statusBar(onArt) {
   return `<div class="sb ${onArt ? 'on-art' : ''}"><span>9:41</span><i>${ic('data', 'sm')}${ic('wifi', 'sm')}<svg viewBox="0 0 28 14" style="width:27px;height:13px"><rect x=".5" y=".5" width="23" height="13" rx="4" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="9" rx="2" fill="currentColor"/><rect x="25" y="4.5" width="2" height="5" rx="1" fill="currentColor" opacity=".4"/></svg></i></div>`;
 }
+const GUEST_TABS = { today: 'today-guest', plans: 'guest-plans', activity: 'guest-activity', me: 'no-account-me' }; // no-account tabs never open Amani's screens
 function tabBar(on) {
-  return `<nav class="tb">${TABS.map(t => `<x-a class="${t.k === on ? 'on' : ''}"${go(t.go)}>${ic(t.i)}${t.l}${t.dot ? '<span class="dot"></span>' : ''}</x-a>`).join('')}</nav>`;
+  return `<nav class="tb">${TABS.map(t => `<x-a class="${t.k === on ? 'on' : ''}"${go(GUEST && GUEST_TABS[t.k] || t.go)}>${ic(t.i)}${t.l}${t.dot ? '<span class="dot"></span>' : ''}</x-a>`).join('')}</nav>`;
 }
 /* phone(body, {tab, dock, onArt, notop, white, over, scroll}) */
 function phone(body, o = {}) {

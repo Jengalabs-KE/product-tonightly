@@ -96,8 +96,8 @@ screen('account-ask', { t: 'Asked for an account', row: '3.6', f: 'F4', d: 'A gu
   <div class="fn mu mt-2 center">Without an account you can still share a link; friends join in their browser.</div></div>`, { back: 'place-guest' })
 }));
 
-screen('no-account-me', { t: 'Me without an account', row: '3.6', f: 'F4, F5', d: 'No-account mode: plans and saves kept on this phone, clearly labelled, with Create account and Sign in. Appearance works too.' }, () => phone(`
+screen('no-account-me', { t: 'Me without an account', row: '3.6', f: 'F4, F5', d: 'No-account mode: plans and saves kept on this phone, clearly labelled, with Create account and Sign in. Appearance works too. The tab bar opens the no-account Plans and Activity, never Amani’s.' }, asGuest(() => phone(`
   ${largeTitle('Me')}
   <div class="pad"><div class="card"><div class="hl">On this phone only</div><div class="fn mu mt-1">If you delete the app, these go too. Make an account to keep them and plan with friends.</div><div class="mt-3">${btn('Create account', { go: 'signup-phone' })}</div><div class="center mt-1">${btn('Sign in', { kind: 'plain', go: 'signin' })}</div></div></div>
-  <div class="sec">${grp([li({ t: 'Friday choma night', s: 'Plan · share a link to invite', lead: tile('primary-fill', 'users'), chev: true, go: 'guest-join' }), li({ t: 'Want to go', val: '2', lead: tile('switch-on', 'save'), chev: true, go: 'today-guest' })], 'Kept on this phone')}</div>
-  <div class="sec">${grp([li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }), li({ t: 'Low data', sw: false, lead: tile('text-muted', 'data') })], 'Settings')}</div>`, { tab: 'me' }));
+  <div class="sec">${grp([li({ t: 'Plan with Mlima Rooftop', s: 'Plan · you run it · share a link to invite', lead: tile('primary-fill', 'users'), chev: true, go: 'no-account-plan' }), li({ t: 'Want to go', val: '2', lead: tile('switch-on', 'save'), chev: true, go: 'today-guest' })], 'Kept on this phone')}</div>
+  <div class="sec">${grp([li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }), li({ t: 'Low data', sw: false, lead: tile('text-muted', 'data') })], 'Settings')}</div>`, { tab: 'me' })));

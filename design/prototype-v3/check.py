@@ -135,8 +135,9 @@ has("pitch-search", "1 left"); has("new-plan-vote", "2 for 6 people", "1 for 9 o
 has("add-to-plan", "Already pitched by Zawadi"); lacks("add-to-plan", "of 3 pitches")
 has("guest-pitch", "2 left"); has("guest-vote", "Kona Late", "Pitched by you", "1 of 2")
 tap("pitch-search", "plan-join-2")
+GROUP_OF_3 = {"plan-3", "plan-3-after", "vote-preview-3", "pitch-search-3", "new-plan-3-vote"}  # 3 each is right for 3 people
 for sid in text_of:
-    if re.search(r"of 3 pitches|pitches left.*of 3", text_of[sid]):
+    if sid not in GROUP_OF_3 and re.search(r"of 3 pitches|pitches left.*of 3", text_of[sid]):
         problems.append(f"[check] {sid}: a pitch limit of 3 for a group of 6")
 # finding 5: shared screens give counts and no names, and no personal or sensitive fact as a reason
 SHARED = ["why-won", "decided", "decided-pick", "decided-second", "decided-solo", "decided-tie", "simply-decide", "second-best", "vote-ended"]
@@ -230,6 +231,125 @@ has("pitch-search-12", "1 left", "1 of 1", "12 people"); has("plan-12-after", "L
 tap("plan-12", "pitch-search-12"); tap("pitch-search-12", "plan-12-after"); tap("plan-12-after", "plan-12")
 has("plan-12", "1 of 1 pitch left")
 
+# ---- pr3a fix round 1: the 12 majors of review pr3a-r1 ----
+HUBS = {s for s, d in dom_of.items() if '<nav class="tb">' in d}  # tab-bar screens: reached, not walked through (they are time, not a tap)
+
+
+def reach(starts):
+    seen, todo = set(starts), list(starts)
+    while todo:
+        cur = todo.pop()
+        if cur in HUBS and cur not in starts:
+            continue
+        for nxt in links_of.get(cur, ()):
+            if nxt not in seen:
+                seen.add(nxt)
+                todo.append(nxt)
+    return seen
+
+
+def never(label, starts, bad):
+    for s in starts:
+        if s not in links_of:
+            problems.append(f"[check] screen '{s}' does not exist")
+            continue
+        hit = (reach([s]) - {s}) & set(bad)
+        if hit:
+            problems.append(f"[check] {label}: {s} reaches {sorted(hit)}")
+
+
+# 1: during Join and pitch nothing reaches a live vote; the preview is read-only; "voting is open" is its own screen
+LIVE = {"vote-list", "vote-swipe", "match", "guest-vote", "vote-3", "vote-12", "vote-offline", "vote-none", "vote-ended", "vote-open", "vote-open-3", "vote-open-12", "guest-late-voting"}
+PITCHING = ["plan-join", "plan-join-2", "plan-join-friend", "plan-12", "plan-12-after", "plan-3", "plan-3-after", "join", "join-ticked", "pitch-search", "pitch-search-friend",
+            "pitch-search-12", "pitch-search-3", "guest-join", "guest-pitch", "guest-pitched", "vote-preview", "vote-preview-friend", "vote-preview-3", "vote-preview-12",
+            "plan-nobody", "plan-calloff-ask", "plan-called-off", "new-plan-vote", "new-plan-3-vote", "no-account-plan"]
+if not {"plan-join-2", "vote-preview", "plans"} <= reach(["plan-join"]) or "vote-list" in reach(["plan-join"]):  # the sweep itself works
+    problems.append("[check] the link sweep from plan-join is not walking the screens")
+never("a pitching screen reaches a live vote", PITCHING, LIVE)
+for sid in ("vote-preview", "vote-preview-friend", "vote-preview-3", "vote-preview-12"):
+    has(sid, "Voting opens at", "Nobody can vote yet"); lacks(sid, "Maybe", "Yes", "Vote now")
+has("vote-open", "Voting is open", "Vote now"); has("vote-open-3", "Voting is open"); has("vote-open-12", "Voting is open")
+has("guest-pitched", "We’ll send you the vote at 6pm"); lacks("guest-pitched", "Vote now", "Send my votes")
+tap("plan-join", "vote-preview"); tap("plan-join-2", "vote-preview"); tap("plan-join-friend", "vote-preview-friend"); tap("plan-12-after", "vote-preview-12")
+tap("guest-pitch", "guest-pitched"); tap("activity", "vote-open"); tap("vote-open", "vote-list")
+if "vote-list" in links_of.get("guest-pitch", ()) or "guest-vote" in links_of.get("guest-pitch", ()):
+    problems.append("[check] guest-pitch: still links straight to a vote")
+# 8: a friend's Yes, Late and No end on the friend's own state; resize is the organiser's, from the night
+never("a friend's answer reaches the organiser's sheet or a booking", ["coming-yes", "coming-late", "coming-no", "still-coming"], {"resize", "book-tilly", "book-entry-note", "plan-tonight"})
+for a in ("coming-yes", "coming-late", "coming-no"):
+    has(a, "Amani is told"); tap("still-coming", a)
+for s, l in links_of.items():
+    if "resize" in l and s != "plan-tonight":
+        problems.append(f"[check] {s}: links to resize, the organiser's sheet, and is not the organiser's night")
+has("still-coming", "if the table is confirmed"); has("resize", "if the table is confirmed"); has("plan-tonight", "if the table is confirmed")
+tap("plans", "plan-tonight"); tap("plan-tonight", "resize"); tap("plan-tonight", "getting-home"); tap("activity", "still-coming")
+# 11: Me > Privacy lists the three consents, each with its switch state and a delete note
+tap("me", "privacy"); has("privacy", "Contacts", "Location", "Health facts", "delete"); has("privacy", "Off.", "On, while you use the app")
+tap("privacy", "privacy-ask"); tap("privacy-ask", "privacy-health-off"); has("privacy-health-off", "Health facts deleted")
+if "contacts-consent" in links_of.get("me", ()):
+    problems.append("[check] me: Privacy still opens only the contacts consent")
+# 3: Pick myself locks the plan in; any of the three options can be sent, and the main button names it
+tap("second-best", "pick-myself"); has("pick-myself", "no vote", "locks the plan in"); lacks("pick-myself", "Then everyone votes")
+for g in ("decided-own-sauti", "decided-own-stage", "decided-own-kona"):
+    tap("pick-myself", g); has(g, "It’s on", "No vote ran"); lacks(g, "won with", "All 6 voted")
+for a, b, c, nm in (("simply-decide", "simply-sent", "decided-pick", "Moto Choma Garden"), ("simply-decide-mlima", "simply-sent-mlima", "decided-pick-mlima", "Mlima Rooftop"), ("simply-decide-stage", "simply-sent-stage", "decided-pick-stage", "Stage Nine Bar")):
+    has(a, "Send " + nm); tap(a, b); tap(b, c); has(c, "It’s on", nm, "organiser picked")
+for a in ("simply-decide", "simply-decide-mlima", "simply-decide-stage"):
+    for b in ("simply-decide", "simply-decide-mlima", "simply-decide-stage"):
+        tap(a, b)
+# 4: a no-account person runs a kept plan; guest tabs open guest screens
+tap("no-account-me", "no-account-plan"); has("no-account-plan", "Mlima Rooftop", "Share the link", "joined", "Pitched by you"); lacks("no-account-plan", "Amani invited you")
+SIGNED = {"plans", "activity", "me", "plans-empty", "groups", "join", "today", "today-back", "plan-join"}
+for sid in ("today-guest", "no-account-me", "guest-plans", "guest-activity", "no-account-plan"):
+    tabs = re.findall(r'data-go="([^"]+)"', (re.search(r'<nav class="tb">(.*?)</nav>', dom_of.get(sid, ""), re.S) or [None, ""])[1])
+    if sid != "no-account-plan" and not tabs:
+        problems.append(f"[check] {sid}: no tab bar")
+    for t in tabs:
+        if t in SIGNED:
+            problems.append(f"[check] {sid}: a guest tab opens a signed-in screen ({t})")
+for sid in ("guest-plans", "guest-activity", "no-account-me", "no-account-plan", "guest-join", "guest-pitch", "guest-pitched", "guest-done", "guest-vote"):
+    for t in links_of.get(sid, ()) & SIGNED:
+        problems.append(f"[check] {sid}: a guest screen links to a signed-in screen ({t})")
+tap("guest-plans", "no-account-plan"); tap("guest-activity", "guest-late-voting")
+# 12: late states, each its own screen, none with a Join and pitch button
+for sid, need in (("guest-late-voting", "Voting is open"), ("guest-late-closed", "Voting closed at 7pm"), ("guest-late-decided", "It’s on"), ("guest-late-off", "Called off")):
+    has(sid, need); lacks(sid, "Join and pitch", "Pitching closes"); tap("guest-activity", sid)
+has("guest-late-voting", "Pitching closed at 6pm"); lacks("guest-late-decided", "Vote now", "Send my votes")
+tap("guest-late-voting", "guest-vote")
+# 2: groups of 3 and 12 each walk to their own "It's on"; a tapped group opens its own plan; every vote screen names its plan
+tap("plans", "new-plan-3"); tap("groups", "new-plan-3"); has("new-plan-3", "Work Fridays · 3"); has("new-plan-3-vote", "3 for 3 people"); lacks("new-plan-3", "Uni crew")
+tap("new-plan-3-vote", "plan-3"); tap("plan-3", "pitch-search-3"); tap("pitch-search-3", "plan-3-after"); tap("plan-3-after", "vote-preview-3")
+has("plan-3", "2 of 3 pitches left"); has("plan-3-after", "1 of 3 pitches left", "Pitched by you")
+tap("vote-open-3", "vote-3"); tap("vote-3", "decided-3"); has("decided-3", "It’s on", "All 3 voted")
+tap("vote-open-12", "vote-12"); tap("vote-12", "decided-12"); has("decided-12", "It’s on", "All 12 voted")
+for sid, nm in (("vote-list", "Friday choma night"), ("vote-3", "Work Friday lunch"), ("vote-12", "Choma Sundays"), ("vote-swipe", "closes 7pm")):
+    has(sid, nm)
+# 7: a guest can ask Tilly (entry only); 6: Tilly's entry says what is not drawn
+for sid in ("guest-join", "guest-pitch", "guest-vote", "guest-done", "guest-pitched", "guest-late-voting", "guest-late-closed"):
+    tap(sid, "guest-tilly")
+has("guest-tilly", "No account needed", "not drawn yet")
+has("tilly-entry", "not drawn yet", "Ask (entry point only)"); has("tilly-not-drawn", "not drawn yet")
+if "search" in links_of.get("tilly-entry", ()):
+    problems.append("[check] tilly-entry: Ask still opens the place search as Tilly's answer")
+tap("tilly-entry", "tilly-not-drawn"); tap("guest-tilly", "guest-tilly-not-drawn")
+# 10: Square up later opens an honest note, not the night screen. 9: Getting home has the five T42 items
+DECIDED = [s for s in dom_of if s.startswith("decided")]
+for sid in DECIDED:
+    tap(sid, "square-up-note")
+    if "still-coming" in links_of.get(sid, ()):
+        problems.append(f"[check] {sid}: Square up later still opens the night screen")
+has("square-up-note", "not drawn yet", "never holds money"); lacks("square-up-note", "Split the bill")
+has("getting-home", "Bolt", "Uber", "Little", "Share my trip", "Home safe", "Stand-in"); tap("getting-home", "home-safe")
+# 5: booking is an entry only; no booking path lands on a place that did not win
+has("book-tilly", "not drawn yet"); has("book-entry-note", "not drawn yet", "Entry point only")
+for sid in DECIDED:
+    tap(sid, "book-entry-note")
+    if "book-tilly" in links_of.get(sid, ()):
+        problems.append(f"[check] {sid}: Book with Tilly opens the place page's sheet (Mlima Rooftop), not the winner")
+if {s for s in links_of["book-entry-note"] if s.startswith("place") or s.startswith("decided")}:
+    problems.append("[check] book-entry-note: lands on a place or an It's on")
+tap("resize", "book-entry-note")
+
 # the fixed list of journeys that must exist, each ending on the right screen with the right words
 # (strict: the journey must END on that screen; the older ones only have to pass through it, pv3-r2 finding 10 left open)
 STRICT = {"Sign-up with a food need", "Sign-up, food needs declined", "Friend joins with a food need", "Friend joins, food needs declined", "Group of 12: pitch"}
@@ -238,7 +358,12 @@ REQUIRED = [("Sign-up with a food need", "move-done", "You’re set"), ("Sign-up
             ("Group of 12: pitch", "plan-12-after", "0 of 1 pitch"),("Sign-in", "today-back", "Welcome back"), ("Simply decide, keep", "decided-pick", "Moto Choma Garden"),
             ("second best", "decided-second", "Mlima Rooftop"), ("Group of 1", "decided-solo", "Sauti Lounge"),
             ("tie", "decided-tie", "Moto Choma Garden"), ("Leave a Take", "take-posted", "Moto Choma Garden"),
-            ("Full vote: a friend", "decided", "Moto Choma Garden won"), ("rejected too", "second-best-no", "No again")]
+            ("Full vote: a friend", "decided", "Moto Choma Garden won"), ("rejected too", "second-best-no", "No again"),
+            ("Pick myself", "decided-own-sauti", "No vote ran"), ("the second option", "decided-pick-mlima", "Mlima Rooftop"), ("the third option", "decided-pick-stage", "Stage Nine Bar"),
+            ("Group of 3: voting", "decided-3", "All 3 voted"), ("Group of 12: voting", "decided-12", "All 12 voted"), ("Group of 3: Join and pitch", "vote-preview-3", "Voting opens at"),
+            ("Me: Privacy", "privacy-health-off", "Health facts deleted"), ("Square up later", "plans", "Friday choma night"), ("No account: run a kept plan", "guest-activity", "Friday choma night"),
+            ("Late link", "guest-done", "You’re in")]
+STRICT |= {"Pick myself", "the second option", "the third option", "Group of 3: voting", "Group of 12: voting", "Group of 3: Join and pitch", "Me: Privacy", "Late link"}
 journey_list = [(n, re.findall(r"'([\w-]+)'", s)) for n, s in re.findall(r"\['([^']+)', \[([^\]]+)\]\]", journeys.group(1) if journeys else "")]
 for frag, last, needle in REQUIRED:
     found = [seq for n, seq in journey_list if frag.lower() in n.lower()]

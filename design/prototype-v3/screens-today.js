@@ -116,6 +116,6 @@ screen('paste-link', { t: 'Paste a link', row: '3.1', f: 'T27', d: 'Paste a link
 screen('tilly-entry', { t: 'Ask Tilly (entry)', row: '3.1', f: 'F9 entry only', d: 'Entry point only. Tilly as a booking assistant is row 3.5, drawn in another session.' }, () => phone(todayBody(), {
   tab: 'today', over: sheet(`<div class="pad"><div class="row">${tag('Tilly', 'tilly', 'sparkle')}</div><div class="t2 mt-2">What are we doing tonight?</div><div class="field mt-4 focus"><span class="grow">cheap rooftop for 6 tonight<span class="caret"></span></span></div>
   <div class="mt-3">${chips([chip('Book a table'), chip('Ideas for Friday'), chip('Late eats')], true)}</div>
-  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Tilly’s answers and booking are designed in row 3.5 (another session). This sheet is the entry point only.</span></div>
-  <div class="mt-4">${btn('Ask', { go: 'search' })}</div></div>`, { back: 'today' })
+  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. Tilly’s answers are not drawn yet: recommending and booking are row 3.5 (another session).</span></div>
+  <div class="mt-4">${btn('Ask (entry point only)', { go: 'tilly-not-drawn' })}</div></div>`, { back: 'today' })
 }));

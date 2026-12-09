@@ -113,7 +113,7 @@ screen('add-to-plan', { t: 'Add to plan', row: '3.2', f: 'F10, F12', d: 'From a 
 screen('book-tilly', { t: 'Book with Tilly (entry)', row: '3.2', f: 'F9 entry only', d: 'Entry point only. The booking flow, its status screen and Tilly’s messages are row 3.5, another session.' }, () => phone(placeBody(), {
   notop: true, over: sheet(`<div class="pad"><div class="row">${tag('Tilly', 'tilly', 'sparkle')}</div><div class="t2 mt-2">Book Mlima Rooftop</div>
   <div class="mt-4">${grp([li({ t: 'People', val: '6', chev: true }), li({ t: 'When', val: 'Fri, 8pm', chev: true })])}</div>
-  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. What Tilly sends, the venue’s answer and the booking status are designed in row 3.5.</span></div>
+  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. The booking status is not drawn yet: what Tilly sends and the venue’s answer are row 3.5, and who confirms the winner is row 3.4. Nothing is booked from here.</span></div>
   <div class="mt-4">${btn('Continue', { go: 'place' })}</div></div>`, { back: 'place' })
 }));
 

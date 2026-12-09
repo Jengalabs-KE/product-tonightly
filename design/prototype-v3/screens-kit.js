@@ -45,7 +45,7 @@ screen('me', { t: 'Me', row: '3.7', f: 'F5, F4', d: 'Me, with Appearance (follow
     li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }),
     li({ t: 'Low data', s: 'No photos until you tap; art stays', sw: false, lead: tile('text-muted', 'data'), go: 'me-theme' }),
     li({ t: 'Taste and food needs', chev: true, lead: tile('text-muted', 'leaf'), go: 'taste' }),
-    li({ t: 'Privacy and consents', chev: true, lead: tile('text-muted', 'lock'), go: 'contacts-consent' }),
+    li({ t: 'Privacy and consents', chev: true, lead: tile('text-muted', 'lock'), go: 'privacy' }),
   ], 'Settings')}</div>
   <div class="sec">${grp([li({ t: 'Kit', chev: true, go: 'kit' }), li({ t: 'Nairobi art set', chev: true, go: 'art' })], 'Design (prototype only)')}</div>
 `, { tab: 'me' }));

@@ -9,7 +9,10 @@ screen('activity', { t: 'Activity', row: '3.8', f: 'F22, T34', d: 'Needs you fir
   ${largeTitle('Activity')}
   ${grp([
     li({ t: 'Amani invited you: Friday choma night', s: 'Join and pitch by 6pm', lead: tile('primary-fill', 'users'), chev: true, go: 'join' }),
-    li({ t: 'Voting closes at 7pm', s: 'Moto Choma Garden is ahead', lead: tile('accent', 'timer'), chev: true, go: 'vote-list' }),
+    li({ t: 'Voting closes at 7pm', s: 'Friday choma night · Moto Choma Garden is ahead', lead: tile('accent', 'timer'), chev: true, go: 'vote-open' }),
+    li({ t: 'Voting closes at noon', s: 'Work Friday lunch · 3 people', lead: tile('accent', 'timer'), chev: true, go: 'vote-open-3' }),
+    li({ t: 'Voting closes Sat 9pm', s: 'Choma Sundays · 12 people', lead: tile('accent', 'timer'), chev: true, go: 'vote-open-12' }),
+    li({ t: 'Still coming tonight?', s: 'Friday choma night · tonight 8pm', lead: tile('switch-on', 'clock'), chev: true, go: 'still-coming' }),
     li({ t: 'How was Moto Choma Garden?', s: 'Leave a Take: 20 seconds', lead: tile('warning', 'star'), chev: true, go: 'take-new' })], 'Needs you')}
   <div class="sec">${grp([
     li({ t: 'Zawadi reacted “Useful” to your Take', s: 'Sauti Lounge · yesterday', lead: av('Zawadi N'), go: 'takes' }),

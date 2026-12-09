@@ -314,6 +314,25 @@ describe("Square up", () => {
     expect(r.status).toBe("open");
     expect(r.n).toBe(NUMBER);
   });
+
+  it("collector asks to delete their account: the Square up is cancelled at once and a new one can start", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    expect((await b.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);
+    const r = await rowOf();
+    expect(r.status).toBe("cancelled");
+    expect(r.n).toBeNull();
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+    const again = await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, c.userId]) });
+    expect(again.squareUp!.status).toBe("open");
+  });
+
+  it("payer asks to delete their account: the Square up stays open with its number", async () => {
+    await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId, c.userId]) });
+    expect((await c.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);
+    const r = await rowOf();
+    expect(r.status).toBe("open");
+    expect(r.n).toBe(NUMBER);
+  });
 });
 
 // Upload links and the private buckets ---------------------------------------------------------------

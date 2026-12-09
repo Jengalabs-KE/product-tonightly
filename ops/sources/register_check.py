@@ -5,7 +5,8 @@ Every source named in plan section 2 has one row. The check fails when:
 - a row has no owner, or its owner cannot be resolved;
 - a row has no legal status, or a status outside the list below;
 - a row says terms were not read but its terms cell is not "[U]";
-- a row has switch "on" unless its status is Clear or its id is in ON_EXCEPTIONS (Luma, src-027);
+- a row has switch "on" unless its status is Clear, or its id is in ON_EXCEPTIONS and its status
+  still equals the status named there (Luma, src-027, only while "Ask Nilay"); No and Never never pass;
 - freshness is not a whole number of hours, or is 0 for a source that is still fetched;
 - health check or decision is empty.
 
@@ -26,8 +27,10 @@ CURATOR_OWNER = "Nilay"
 
 LEGAL_STATUSES = {"Clear", "Feed terms [U]", "Ask Nilay", "Unknown [U]", "No", "Never", "Paused"}
 # Plan 2a: only a Clear row may be "on". The one named exception is Luma Nairobi (src-027):
-# it is on today while decision 2 is open (plan 1a and 8a). Add to this set only on Nilay's word.
-ON_EXCEPTIONS = {"src-027"}
+# it may be on only while its legal status is still "Ask Nilay" (decision 2 open, plan 1a and 8a).
+# Any other status (No, Never, Paused, Unknown [U], Feed terms [U]) turns it off like every row.
+# No and Never rows can never be on. Add to this dict only on Nilay's word.
+ON_EXCEPTIONS = {"src-027": "Ask Nilay"}
 SWITCHES = {"on", "off"}
 PLAN_REFS = {"2b", "2c", "2d", "2e", "2f", "2g", "2h"}
 REQUIRED_COLUMNS = [
@@ -91,7 +94,8 @@ def check_rows(header: list[str], rows: list[dict[str, str]]) -> list[str]:
         if r["switch"] not in SWITCHES:
             errs.append(f"{where}: switch must be on or off")
         if (r["switch"] == "on" and r["legal_status"] in LEGAL_STATUSES
-                and r["legal_status"] != "Clear" and sid not in ON_EXCEPTIONS):
+                and r["legal_status"] != "Clear"
+                and ON_EXCEPTIONS.get(sid) != r["legal_status"]):
             errs.append(f"{where}: legal_status {r['legal_status']} must not have switch on "
                         "(only Clear rows may be on)")
         fresh = r["freshness_hours"]

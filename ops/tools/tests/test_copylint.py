@@ -452,6 +452,11 @@ class FixRoundOne(unittest.TestCase):
             "Zimesalia tiketi 3 tu",
             "Dakika 10 zimebaki",
             "Saa 2 zimebaki",
+            "Zimesalia dakika 10",
+            "Imebaki saa 1",
+            "Imesalia sekunde 30",
+            "Zimebaki tiketi chache",
+            "Zimebaki dakika 10",
             "Haraka! Tiketi zinaisha",
         ]
         for s in bad:
@@ -463,8 +468,10 @@ class FixRoundOne(unittest.TestCase):
             self.assertEqual(cl.lint_text(s, WORDS), [], s)
 
     def test_one_phrase_is_reported_once(self):
-        hits = cl.lint_text("Nafasi chache zimebaki", WORDS)
-        self.assertEqual(len([h for h in hits if h.word.level == "ban"]), 1, hits)
+        for s in ["Nafasi chache zimebaki", "Zimesalia dakika 10", "Imebaki saa 1",
+                  "Imesalia sekunde 30", "Zimebaki tiketi chache", "Zimebaki dakika 10"]:
+            hits = cl.lint_text(s, WORDS)
+            self.assertEqual(len([h for h in hits if h.word.level == "ban"]), 1, (s, hits))
 
 
 class RealRepo(unittest.TestCase):

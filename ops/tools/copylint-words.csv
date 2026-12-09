@@ -52,6 +52,7 @@ utajuta,sw,urgency,ban,word,You will regret,Utajuta usipokuja
 "\blimited[- ](?:time|spots?|places|availability|seats?|tickets?)\b",en,scarcity,ban,regex,Fake scarcity unless the seller said so (waive with the source),Limited time offer
 "\b(?:spots?|tickets?|tables?|seats?|places?)\s+(?:are\s+)?(?:running\s+out|disappearing)\b",en,scarcity,ban,regex,Fake scarcity,Tickets are running out
 "\b(?:zimebaki|zimebakia|imebaki|zilizobaki)\s+(?:chache|kidogo)\b",sw,scarcity,ban,regex,Few left,Zimebaki chache
+"\b(?:zimebaki|zimesalia|imebaki|imesalia)\s+\w+\s+(?:chache|kidogo)\b",sw,scarcity,ban,regex,Left then a noun then few,Zimebaki tiketi chache
 "\bni\s+chache\s+(?:zimebaki|zilizobaki)\b",sw,scarcity,ban,regex,Only a few are left,Ni chache zimebaki
 "\b(?:inauzwa|zinauzwa|zinaisha|inaisha|inaondoka|zinaondoka)\s+haraka\b",sw,scarcity,ban,regex,Selling fast,Inauzwa haraka
 "\bkaribu\s+(?:kuisha|kujaa)\b",sw,scarcity,ban,regex,Almost finished or full,Tiketi karibu kuisha
@@ -71,7 +72,7 @@ kwa muda mfupi tu,sw,scarcity,ban,word,For a short time only,Ofa kwa muda mfupi 
 "\b(?:dakika|saa|sekunde)\s+\d+(?:\s+tu)?\s+(?:zimebaki|zimesalia|imebaki|imesalia)\b",sw,countdown,ban,regex,Time left (the number after the unit),Dakika 10 zimebaki
 "\b(?:tiketi|nafasi)\s+(?:zinaisha|zinakwisha)\b",sw,scarcity,ban,regex,Tickets or places are running out,Haraka! Tiketi zinaisha
 countdown,en,countdown,held,word,Held for decision (habit loop 4): the word on a screen,Countdown to the drop
-"\bzimebaki\s+(?:saa|dakika|sekunde)\b",sw,countdown,ban,regex,Time left,Zimebaki saa 2
+"\b(?:zimebaki|zimesalia|imebaki|imesalia)\s+(?:saa|dakika|sekunde)\b",sw,countdown,ban,regex,Time left,Zimebaki saa 2
 inaisha baada ya,sw,countdown,ban,word,Ends after,Ofa inaisha baada ya saa 1
 "\bmuda\s+(?:unakwisha|unaisha|unakimbia)\b",sw,countdown,ban,regex,Time is running out,Muda unakwisha
 "\b(?:inafunguliwa|inaanza|itaanza|inafunga|itafunguliwa|inafungwa)\s+baada\s+ya\s+\w+",sw,countdown,held,regex,Held for decision (habit loop 4): a count to a real moment,Inaanza baada ya saa 1

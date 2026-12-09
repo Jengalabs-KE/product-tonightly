@@ -1,6 +1,6 @@
 # 05. Takedown and correction policy
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Sources: `docs/product/08` (takedown in 24 hours), `docs/product/16` (takedown and opt-out), `plan/02` (`takedown_requests`, `source_optouts`, purge by source).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 8 Dec 2026 (contact email filled in). Sources: `docs/product/08` (takedown in 24 hours), `docs/product/16` (takedown and opt-out), `plan/02` (`takedown_requests`, `source_optouts`, purge by source).
 
 ---
 
@@ -21,7 +21,7 @@ Plansy lists places and events from many sources and shows where each fact came 
 ### How to send a notice
 
 - On any listing: tap **Remove or correct this**.
-- Email: **takedown@[domain]**.
+- Email: **support@nucleus.business** (write "Takedown" in the subject).
 - WhatsApp: **[number]** (say "Takedown").
 - Post: [address].
 

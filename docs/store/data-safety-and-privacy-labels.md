@@ -1,6 +1,8 @@
 # Plansy: draft App Privacy labels and Data safety answers
 
-Draft of 4 December 2026. Nothing has been submitted or sent. It describes the code on `main` at commit `85061070`. Nilay decides every answer marked **ask Nilay**.
+Draft of 4 December 2026, updated 8 December 2026 (seller, contact, AI providers, public pages). Nothing has been submitted or sent. It describes the code on `main` at commit `85061070`, plus the founder's facts of 8 Dec 2026. Nilay decides every answer marked **ask Nilay**.
+
+**Seller and developer:** Nucleus Cloud Limited (company number PVT-AJUX26XK), trading as Jenga Labs. **Contact for both stores:** support@nucleus.business. **Public pages** (built in `apps/site/`, domain still open): privacy `<site>/privacy/app/`, account deletion `<site>/delete-account/`, support `<site>/support/`, child safety `<site>/child-safety/`, terms `<site>/terms/`.
 
 ## 1. In short
 
@@ -19,20 +21,20 @@ Draft of 4 December 2026. Nothing has been submitted or sent. It describes the c
 
 - The app was not run and its network traffic was not watched. This is a reading of the code.
 - The libraries were not installed, so their own code was not read. Library facts come from the makers' web pages (section 11).
-- No release build exists. The hosting, SMS and AI providers are not chosen, so their logs and terms are unknown.
+- No release build exists. The hosting and SMS providers are not chosen, so their logs and terms are unknown. The AI providers are chosen (Groq, Cerebras, Google Gemini API; section 6) but none receives data yet.
 
 ## 2. Fix these before submitting
 
 | # | Problem | Why it matters | Size | Proof |
 |---|---|---|---|---|
 | 1 | **Account deletion and data download in the app do not work.** The app calls `POST /me/delete`, `GET /me/data-requests` and `POST /me/data-requests/export`, all marked "pending". The API serves different routes: `/me/account-deletion` and `/me/data-export`. | Apple and Google both require deletion from inside the app. | Blocker | `m:features/me/data/routes.ts`, `m:features/settings/Data.tsx`, `a:modules/privacy/`, `a:app.ts` |
-| 2 | **No public web address for deleting an account.** A web screen exists (`/me/privacy`), but it needs web sign-in and has no public address. The marketing site has no delete-account page. | Google's form asks for the link. | Blocker | `apps/web/app/(consumer)/me/privacy/`, `apps/site/` |
+| 2 | **Deletion page needs its domain.** Built 8 Dec 2026: `<site>/delete-account/` gives the in-app steps and an email route (support@nucleus.business) that works without the app. It goes live when the domain is set. | Google's form asks for the link. | Blocker until published | `apps/site/src/pages/delete-account/index.astro` |
 | 3 | **Blocking a person does not work.** The app's block button calls a route marked "pending". | Apple 1.2 requires blocking. | Blocker | `m:features/me/People.tsx`, `m:features/me/data/routes.ts` |
-| 4 | **No notice that Ask words may go to an outside AI, and no consent before the first Ask.** Ask works signed out, and the only privacy link found is on the phone number screen. | Apple 5.1.2(i). | Blocker once an AI provider is switched on | `m:features/ask/`, `m:features/onboarding/screens/Phone.tsx` |
+| 4 | **AI consent before the first Ask.** Providers are now named in the privacy notice. The consent screen (wording `c-ai-1`) is being added; check it is in the build you submit. | Apple 5.1.2(i). | Blocker until in the build | `m:features/ask/`, `docs/legal/01-privacy-notice.md` s.4 |
 | 5 | **No report button on plan chat messages.** Takes, comments, replies, people, places and events can be reported. | Apple 1.2 and Google's user content rules. | Major | `m:features/takes/Report.tsx`, `m:features/place/sheets.tsx`, `m:features/plan/` |
-| 6 | **No published contact found in the app** (searched the settings and sign-in screens). | Apple 1.2. | Major | `m:features/settings/index.tsx` |
-| 7 | **No privacy notice address.** The default points to a local test address. The notice itself is a draft with blanks. | Both stores need a public privacy policy link. | Blocker | `m:shell/config.ts` |
-| 8 | **Reviewers cannot sign in.** The SMS sender is a mock, with no fixed reviewer number and code. | Both stores review the signed-in app. | Blocker | `a:config.ts`, `a:lib/providers.ts` |
+| 6 | **Published contact:** support@nucleus.business is on `<site>/support/`, `<site>/child-safety/` and the privacy notice. None was found inside the app (settings and sign-in screens). | Apple 1.2. | Major (in-app link still needed) | `m:features/settings/index.tsx` |
+| 7 | **Privacy notice address.** The page is `<site>/privacy/app/`; company, email and AI providers are filled in. The app's default still points to a local test address, and the domain is open. Still open in the notice: address, DPO, ODPC number, hosting, SMS, backups. | Both stores need a public privacy policy link. | Blocker until the domain is set | `m:shell/config.ts`, `apps/site/src/pages/privacy/app.astro` |
+| 8 | **Reviewer sign-in.** A fixed reviewer number and code that gets no SMS is in the API settings; the values are set on the server and typed into the store consoles, never written in git. | Both stores review the signed-in app. | Check on the live server | `a:config.ts`, `a:modules/auth/otp.ts` |
 | 9 | **Poster photos may keep their hidden details, such as where they were taken.** Review photos are re-drawn on the phone. Poster photos are not. `exif: false` only stops the details being handed to the app; it may not remove them from the file. Not tested. | The code comment promises no location reaches us. | Major if confirmed | `m:features/ask/poster/pick.ts`, `m:features/takes/media.ts` |
 
 Also: if Google sign-in is switched on for iPhone, Apple 4.8 asks for an equal option such as Sign in with Apple. Neither button is live today (`m:features/onboarding/screens/Welcome.tsx`).
@@ -79,7 +81,9 @@ Purposes use Apple's names. "App" = App Functionality. "Personal" = Product Pers
 | Surroundings; Body | No | - | - | - | - | None. `cfg` |
 | Other Data Types | **Yes, ask Nilay** | Yes | App | No | Rate limits 2 days; review checks 90 days; consent records 7 years | Internet address (kept only as a fingerprint, for abuse and fake-review checks) and consent answers. `a:lib/limits.ts`, `m:shell/consent.ts`, `db:20261202150000_b30_01_takes_trust.sql` |
 
-Privacy Policy URL (required by Apple): **missing, ask Nilay** (`m:shell/config.ts`). Privacy Choices URL (optional): none yet.
+**AI providers and Apple's labels.** When live answers are on, Ask words and plan details (area, time, budget, group size) go to Groq, Cerebras or Google (Gemini API). Apple counts data sent to partners inside "collect", so the rows above (Search History, Other User Content, Other Financial Info for the budget, Coarse Location for the area) already cover it; no extra row is needed. Apple 5.1.2(i) asks for the in-app consent (`c-ai-1`) and naming the providers, which the privacy notice now does. Not used for tracking.
+
+Privacy Policy URL (required by Apple): `<site>/privacy/app/` (domain open). Privacy Choices URL (optional): `<site>/delete-account/`.
 
 ## 4. Google Play Data safety form
 
@@ -89,12 +93,14 @@ Privacy Policy URL (required by Apple): **missing, ask Nilay** (`m:shell/config.
 |---|---|---|
 | Does the app collect or share user data? | Yes, collects. | `m:shell/api.ts` and the table below. |
 | Is all collected data encrypted in transit? | **Yes, ask Nilay**, only after the release build is checked to use `https` addresses. The app does not refuse a missing or plain address; it only logs missing settings. | `m:shell/config.ts` |
-| Can people ask for their data to be deleted? | **Not truthfully yet.** See section 2, items 1 and 2. | `m:features/me/data/routes.ts` |
+| Can people ask for their data to be deleted? | **Yes, once section 2 item 1 is fixed** (in-app deletion). By email it works today (support@nucleus.business, see `<site>/delete-account/`). | `m:features/me/data/routes.ts`, `apps/site/src/pages/delete-account/index.astro` |
 | Account creation method | Phone number with SMS code. | `m:shell/session.ts` |
-| Delete-account web link | **Missing, ask Nilay.** | Google's account deletion page (section 11). |
+| Delete-account web link | `<site>/delete-account/` (domain open). | Google's account deletion page (section 11). |
 | Independent security review | No, ask Nilay. | None known. The question is on Google's form page (section 11). |
 
-**"Shared"** is **No** for every row, **ask Nilay**. Google does not count a transfer to a service provider working on our instructions, or one the person starts and expects (opening Maps, Uber, WhatsApp, the share sheet). This holds only if each provider in section 6 is bound as a service provider. Photos on cards load from whatever address the listing holds, so an outside photo host would see the phone's internet address (`packages/ui-native/src/v2/base.tsx`, `packages/ui-native/src/v2/exploreCard.tsx`).
+**AI providers: declare "Shared" as Yes (ask Nilay).** Once live answers are on, the free tiers of Groq, Cerebras and Google's Gemini API may keep prompts, and Google's free tier may use them to improve its products. A provider that uses the data for its own purposes is not acting only as our service provider, so mark **Shared: Yes, purpose App functionality** on: App activity: In-app search history; App activity: Other user-generated content; Financial: Other financial info (budget); Location: Approximate (area). Change back to No only after a paid tier or a no-training contract binds every provider. While no model key is set nothing is sent, but declare it before the build that switches answers on.
+
+**"Shared"** is otherwise **No** for every row, **ask Nilay**. Google does not count a transfer to a service provider working on our instructions, or one the person starts and expects (opening Maps, Uber, WhatsApp, the share sheet). This holds only if each provider in section 6 is bound as a service provider. Photos on cards load from whatever address the listing holds, so an outside photo host would see the phone's internet address (`packages/ui-native/src/v2/base.tsx`, `packages/ui-native/src/v2/exploreCard.tsx`).
 
 Google's form has no "linked to the person" question. The column below is for our own record.
 
@@ -195,8 +201,8 @@ None of the outside services below is set up today. Each one switches on by sett
 |---|---|---|
 | Database and file store (Supabase) | Everything we keep. | `supabase/` |
 | SMS provider (not chosen) | Phone number and code. Today a mock. | `a:lib/providers.ts` |
-| AI model provider (not chosen) | Ask words and submitted text, with phone numbers and emails masked in the paths read. The review draft helper sends the spoken words **without** masking; the app cannot reach it today. Allergies and faith rules are not sent. Poster images are not read yet. | `services/agents/src/live/config.ts`, `a:modules/ask/reader.ts`, `services/agents/src/review/helper.ts`, `a:modules/ask/runtime.ts` |
-| Speech to text (not chosen) | Voice audio, once voice works. | `services/agents/src/live/stt.ts` |
+| AI model providers: Groq, Inc. (USA), Cerebras Systems Inc. (USA), Google LLC Gemini API (USA), tried in that order. None receives data today: no model key is set. | Ask words and plan details (area, time, budget, group size); never phone number, contacts or precise location (Plan 19 row 1.14). Free tiers may keep prompts; Google's free tier may use them. Also: submitted text, with phone numbers and emails masked in the paths read. The review draft helper sends the spoken words **without** masking; the app cannot reach it today. Allergies and faith rules are not sent. Poster images are not read yet. | `services/agents/src/live/config.ts`, `a:modules/ask/reader.ts`, `services/agents/src/review/helper.ts`, `a:modules/ask/runtime.ts` |
+| Speech to text (not chosen) | Voice audio, once voice works. Voice Ask is off in this version, so no provider receives audio. | `services/agents/src/live/stt.ts` |
 | Web search (Brave) | Search words only. | `services/agents/src/live/web-search.ts` |
 | Search embeddings host | Not used: the free local method is in place. | `a:modules/places/discovery.ts` |
 | Expo push | Push token and the notification's title and text. | `services/notify/src/channels/expo.ts` |
@@ -242,15 +248,15 @@ Links the person taps leave the app with only what is in the link: Google or App
 
 ## 10. Ask Nilay
 
-1. Which AI, speech, SMS and hosting providers, and in which countries? Will each be bound as a service provider?
+1. Which speech, SMS and hosting providers, and in which countries? (AI providers decided 8 Dec 2026: Groq, Cerebras, Google Gemini API, USA.) Paid tier or a no-training contract for the AI providers, so "Shared" can be No?
 2. Declare only what works today (this draft), or also what is coming soon: contact matching, voice, social sign-in, booking? **Suggestion:** only what works in the build submitted, and update the form in the same release that adds a feature.
 3. Is the organiser's M-Pesa number "payment info"? **Suggestion:** yes, declare it.
 4. Are the budget cap and bill shares "financial info"? **Suggestion:** yes.
 5. Do follows and crews count as "contacts"? **Suggestion:** yes.
 6. Should nearby search send 2 decimals instead of 3 (about 1 km)? It would then be coarse for Apple. The visit check would still be precise.
 7. Will news and offers be sent? The app can record that consent. If yes, add the marketing purpose to phone number and device ID.
-8. What are the public addresses for the privacy notice and for deleting an account?
-9. What is the minimum age, and is there an age gate? The app asks none today.
+8. The domain for the public pages (paths are fixed: `/privacy/app/`, `/delete-account/`).
+9. Minimum age is 18 (terms; store rating 18+). Is an age gate needed beyond the sign-up notice? The app asks no date of birth today.
 10. Final app name and app IDs.
 
 ## 11. Sources

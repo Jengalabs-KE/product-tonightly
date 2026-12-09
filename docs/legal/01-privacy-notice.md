@@ -1,6 +1,6 @@
 # 01. Privacy notice
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (WhatsApp chats with Tilly and Plansy Plan groups added for decision 36; new text marked **DRAFT for the advocate**). Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 8 Dec 2026 (operator, contact email and AI model providers filled in; earlier: version 0.3, 30 Nov 2026, WhatsApp chats with Tilly and Plansy Plan groups added for decision 36, new text marked **DRAFT for the advocate**). Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
 
 ---
 
@@ -18,13 +18,13 @@ Plansy helps you and your friends decide what to do tonight. To do that we need 
 - Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.
 - Tilly, our AI helper, never books or pays without your tap.
 - **DRAFT for the advocate:** We never read your WhatsApp groups. The only exception is a **Plansy Plan group** you choose to join. There, Tilly reads only messages meant for it, drops the rest without keeping them, and the group is deleted 48 hours after the night (section 2a).
-- You can download, correct or delete your data at any time in **Settings → Privacy**, or ask for deletion on the web at [domain]/delete-account.
+- You can download, correct or delete your data at any time in **Settings → Privacy**, or ask for deletion on the web on the **Delete your account** page of the Plansy website (`/delete-account`).
 
 ### 1. Who we are
 
-Plansy is run by **[Company name]**, a company registered in Kenya (number [number]), [address] ("we", "us"). We are the **data controller** for your data. We are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller, certificate number [number].
+Plansy is run by **Nucleus Cloud Limited**, a private limited company registered in Kenya (company number PVT-AJUX26XK), trading as Jenga Labs, [address] ("we", "us"). Company website: https://www.nucleus.business. We are the **data controller** for your data. We are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller, certificate number [number].
 
-Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
+Our data protection officer: **[name or firm]**, support@nucleus.business, [phone].
 
 ### 2. What we collect and why
 
@@ -88,7 +88,7 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 ### 3. Data about people who are not users
 
 - **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send. If you do not want friends to find you this way, turn off **Let people find me by phone number** in Settings.
-- **People in public listings.** Plansy lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at takedown@[domain] and we will remove it within 24 hours.
+- **People in public listings.** Plansy lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at support@nucleus.business and we will remove it within 24 hours.
 - **Guests you add to a booking or party.** Only the names or numbers you choose to share, used only for that booking or party.
 - **People mentioned in a plan chat or Plan group** [DRAFT for the advocate]. If someone writes "Brian is coming", we keep it only as a head count for that plan. We do not build a profile of Brian, and we never message him unless he writes to us himself.
 
@@ -97,9 +97,13 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 - Tilly suggests places and drafts messages. These are suggestions, not decisions about you.
 - **Tilly never sends a booking, changes one, or starts a payment without your tap.**
 - When you Ask something we cannot answer from our own database, Tilly searches the public web. We send the search words only, not your name or number.
-- Your Asks, reviews and voice notes are processed by an AI model provider ([provider]) under a contract that forbids using them to train its models.
+- **AI model providers.** Tilly is built to send a question to an outside AI model. Today none does: no AI provider receives any data, and Tilly answers from answers we prepared in advance. When we switch live answers on (first on our test system), we will use these providers, tried in this order: **Groq, Inc.** (USA), **Cerebras Systems Inc.** (USA) and **Google LLC** (Gemini API, USA).
+- **What they receive:** your question and the plan details Tilly needs, such as the area, the time, the budget and the group size. **Never** your phone number, your contacts or your precise location. All three are outside Kenya (section 7).
+- **Their own terms apply.** Each provider handles what it receives under its own terms. On the free tiers we plan to start with, that may include keeping it for a time and, for Google's free Gemini API tier, using it to improve Google's services. That is why we never send your name, phone number or contacts, and why we ask you not to type personal details into a question. [Open: a paid tier or a provider contract with no training, for the founder and the advocate.]
+- **We ask first.** Before your first question goes to Tilly, the app shows a consent screen (wording `c-ai-1`) that says what is sent and to whom. You can say no and still browse.
+- **Voice.** Spoken Asks are switched off in this version of the app, so no speech-to-text provider receives any audio. When voice comes back we will name the provider here first ([speech-to-text provider]).
 - [DRAFT for the advocate] In WhatsApp, Tilly always says it is an AI. In a Plan group, only the messages Tilly keeps go to the AI model, without phone numbers (section 2a).
-- You can switch off personalisation in Settings. You can ask a person to review any automated decision that affects you (privacy@[domain]).
+- You can switch off personalisation in Settings. You can ask a person to review any automated decision that affects you (support@nucleus.business).
 
 ### 5. Who we share data with
 
@@ -111,7 +115,7 @@ We share only what each party needs:
 | **Your friends in a plan** | Your name, photo, votes and pitches, plan chat | To plan together. Everyone in the plan sees live vote totals for each place. Totals do not show names, but **a small plan is not anonymous**: in a plan of two or three, the totals can show how each person voted. Your budget, "not tonight" items and allergies are **not** shown. |
 | **Venues you book with** | The name on the booking, party size, time, any note you add | To hold your table. Venues must delete this after 90 days unless you join their list yourself. |
 | **People who see your Takes** | Your review, your display name, photos you posted | You choose public, friends only or private |
-| **Service providers (processors)** | Only what each one needs | Hosting and database ([provider, region]); AI model ([provider]); web search and page reading ([providers]); SMS sign-in codes ([provider]); WhatsApp messaging (Meta Platforms); maps and travel time ([provider]); payment partner in V1 ([provider]); email and support ([provider]) |
+| **Service providers (processors)** | Only what each one needs | Hosting and database ([provider, region]); AI model (Groq, Cerebras, Google Gemini API; none receives data yet, see section 4); web search (Brave Search, search words only, when live search is on); page reading ([provider]); SMS sign-in codes ([provider]); WhatsApp messaging (Meta Platforms); maps and travel time ([provider]); payment partner in V1 ([provider]); email and support ([provider]) |
 | **Authorities** | Only what the law requires | When a court order or the law requires it. We tell you unless the law forbids it. |
 | **A buyer of our business** | Your data on the same terms as this notice | If the business is sold or merged. We tell you first. |
 
@@ -123,24 +127,24 @@ Places and events come from: venues and promoters themselves; open data (Overtur
 
 ### 7. Where your data is stored
 
-Our servers are in [region, country]. Some providers are in other countries, including [countries]. Moving data out of Kenya is a cross-border transfer under the Act. We only use providers that sign data protection terms with safeguards the ODPC accepts (including the ODPC's standard contractual clauses where they fit), and we keep a record of each transfer. Ask us for a copy of the safeguards at privacy@[domain].
+Our servers are in [region, country]. Some providers are in other countries, including the United States (the AI model providers in section 4) and [other countries]. Moving data out of Kenya is a cross-border transfer under the Act. We only use providers that sign data protection terms with safeguards the ODPC accepts (including the ODPC's standard contractual clauses where they fit), and we keep a record of each transfer. Ask us for a copy of the safeguards at support@nucleus.business.
 
 ### 8. Your rights and how to use them
 
 | Your right | How | How fast |
 | --- | --- | --- |
 | **Know** what we hold and why | This notice; Settings → Privacy | Now |
-| **Download** your data (access) | Settings → Privacy → Download my data | Within 7 days; usually minutes |
-| **Move** your data to another service (portability) | privacy@[domain] | Within 30 days; free |
+| **Download** your data (access) | support@nucleus.business (the app screen Settings → Privacy → Download my data is not connected yet, row T10) | Within 7 days; usually minutes |
+| **Move** your data to another service (portability) | support@nucleus.business | Within 30 days; free |
 | **Correct** it | Edit your profile, or Settings → Privacy → Correct | Within 14 days for requests by email |
-| **Delete** your account | Settings → Privacy → Delete my account; or on the web at [domain]/delete-account (no app needed); or privacy@[domain] | Within 14 days (see below) |
-| **Restrict** our use while a complaint or correction is checked | privacy@[domain] | We pause that use while we check |
+| **Delete** your account | support@nucleus.business; or on the web at the Plansy website's `/delete-account` page (no app needed). The app screen Settings → Privacy → Delete my account is not connected yet (row T10) | Within 14 days (see below) |
+| **Restrict** our use while a complaint or correction is checked | support@nucleus.business | We pause that use while we check |
 | **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. On WhatsApp: send STOP, or leave a Plan group [DRAFT for the advocate] | At once |
 | **Object** to personalisation or marketing | Settings → Privacy → Personalisation; "STOP" in any marketing message | At once |
-| **Not be subject to purely automated decisions** with legal or similar effects | privacy@[domain] | We have a person review it |
-| **Complain** | To us first at privacy@[domain]; or to the ODPC at any time ([odpc.go.ke](https://www.odpc.go.ke), [ODPC phone and address]) | — |
+| **Not be subject to purely automated decisions** with legal or similar effects | support@nucleus.business | We have a person review it |
+| **Complain** | To us first at support@nucleus.business; or to the ODPC at any time ([odpc.go.ke](https://www.odpc.go.ke), [ODPC phone and address]) | — |
 
-**When you delete your account:** you are signed out at once and your profile is hidden. Within 14 days we delete your account, profile, contacts matches, plans you organised (members are told), saves, private answers and your rows in our statistics store, and revoke any Apple or Google sign-in link. Your reviews are deleted, unless you choose to keep them public as "Former user" with no name or photo. We keep a few records the law or our safety requires: bookings and payments audit rows (7 years, see section 9), proof of your consents (7 years), and reports or bans for abuse (3 years). Backups clear within [35] days. Counts that cannot identify you stay in our statistics.
+**When you delete your account:** you are signed out at once and your profile is hidden. You have 7 days to change your mind; then our nightly clean-up deletes the account for good. Within 14 days in all we delete your account, profile, contacts matches, plans you organised (members are told), saves, private answers and your rows in our statistics store, and revoke any Apple or Google sign-in link. Your reviews are deleted, unless you choose to keep them public as "Former user" with no name or photo. We keep a few records the law or our safety requires: bookings and payments audit rows (7 years, see section 9), proof of your consents (7 years), and reports or bans for abuse (3 years). Backups clear within [35] days. Counts that cannot identify you stay in our statistics.
 
 We may ask you to confirm who you are before we act on a request. We do not charge for requests.
 
@@ -171,7 +175,7 @@ We may ask you to confirm who you are before we act on a request. We do not char
 
 ### 10. Age
 
-Plansy is for people aged **18 and over**. We ask for your date of birth at sign-up. If we learn that a user is under 18, we close the account and delete its data. Parents or guardians can contact privacy@[domain].
+Plansy is for people aged **18 and over**. We ask for your date of birth at sign-up. If we learn that a user is under 18, we close the account and delete its data. Parents or guardians can contact support@nucleus.business.
 
 ### 11. Security
 
@@ -187,7 +191,7 @@ If we change this notice in a way that matters, we tell you in the app before th
 
 ### 14. Contact
 
-privacy@[domain] · WhatsApp [number] · [postal address]
+Nucleus Cloud Limited (trading as Jenga Labs) · support@nucleus.business · WhatsApp [number] · [postal address]
 
 ---
 
@@ -202,4 +206,5 @@ privacy@[domain] · WhatsApp [number] · [postal address]
 - Section 8 restriction (Act s.34) and portability (reg. 11, 30 days) were added on 30 Nov 2026.
 - Section 10 assumes 18+ only (README A3).
 - Swahili version to follow (V1).
+- **AI model providers (8 Dec 2026):** Groq, Cerebras and the Google Gemini API are the planned first providers (Plan 19 rows 1.10 to 1.11, free tiers, staging first). The notice does **not** promise that they will not train on what we send: free tiers may keep prompts, and Google's free Gemini API tier may use them to improve Google's products. Open for the founder and the advocate: move to a paid tier or sign a provider contract with no training before real users' questions are sent. Our own rule (Plan 19 row 1.14) is that no personal data goes into any prompt. The consent screen wording `c-ai-1` is being added to the app; it should be added to `07` once final.
 - **Section 2a and the WhatsApp lines (DRAFT for the advocate, 30 Nov 2026, decision 36):** the advocate questions are in `README.md` (questions 14 to 23). The Plan group parts publish only when Plan groups ship (V1, after the hand-run test, Meta's badge and the advocate's yes). The rule filter, the 30-minute window and the 48-hour deletion must match the build (WG5); the consent words are C-WAC, C-WAG and C-WAG-T in `07`. This also fixes README minor 6 (WhatsApp basis now names consent as well as contract).

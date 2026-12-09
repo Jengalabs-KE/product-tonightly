@@ -51,9 +51,12 @@ update public.places set category = 'business', last_seen = now() where id = pg_
 select is(pg_temp.cat(pg_temp.k('1')), 'other', '...nor does the reload after that');
 
 -- A source that changes its own category word makes the place pending again.
--- A loader reloads in a later run, so its new value is newer than the one it gave before. This test
--- is one transaction, where now() never moves: without the next line the old and new values tie on
--- fetched_at and the old one stays the winner. So the earlier load is dated a day back.
+-- This whole test is one transaction, so now() never moves: without the next line the old and new
+-- values tie on fetched_at, and on a tie either row may win (the recompute has no tie-break). So the
+-- earlier load is dated a day back to make the new value newer.
+-- Known gap, not covered here: the recompute ranks by licence, then confidence, then fetched_at. A
+-- reload at a LOWER confidence can still lose to the older value. These places have no confidence, so
+-- this test cannot show it. It needs its own migration and tests.
 update public.place_field_values set fetched_at = now() - interval '1 day' where place_id = pg_temp.k('1');
 update public.places set subcategory = 'event_venue' where id = pg_temp.k('1');
 select ok(pg_temp.pending(pg_temp.k('1')), 'a place whose source category changed is sorted again');

@@ -47,11 +47,12 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps15 | 28631ef0 | turbo test @tonightly/api | **FAIL** | files 3 failed, 59 passed; tests 14 failed, 712 passed, 11 expected fail, 2 skipped (739) |
 | oracle/ps15 | 28631ef0 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 59 passed; tests 2 failed, 1208 passed, 3 skipped (1213) |
 | oracle/ps15 | 28631ef0 | turbo test contracts, huddle-engine, notify, tests, web | pass | 26; 180; 221; 362 passed + 4 expected fail + 48 todo; 702 |
-| oracle/ps115 | e06acec0 | test-db.sh (fresh database) | pass | - |
-| oracle/ps115 | e06acec0 | turbo lint, typecheck (api, contracts, mobile, notify, web) | pass | - |
-| oracle/ps115 | e06acec0 | turbo test @tonightly/api | **FAIL** | files 3 failed, 57 passed; tests 14 failed, 689 passed, 11 expected fail, 2 skipped (716) |
-| oracle/ps115 | e06acec0 | turbo test @tonightly/mobile | **FAIL** | files 1 failed, 62 passed; tests 1 failed, 1219 passed, 3 skipped (1223) |
-| oracle/ps115 | e06acec0 | turbo test contracts, notify, web | pass | 37; 221; 720 passed |
+| oracle/ps115 | e1fef274 (moved) | test-db.sh (fresh database) | pass | - |
+| oracle/ps115 | e1fef274 | turbo lint, typecheck (api, contracts, mobile, notify, web) | pass | - |
+| oracle/ps115 | e1fef274 | turbo test @tonightly/api | **FAIL** | files 4 failed, 56 passed; tests 15 failed, 688 passed, 11 expected fail, 2 skipped (716) |
+| oracle/ps115 | e1fef274 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 61 passed; tests 2 failed, 1227 passed, 3 skipped (1232) |
+| oracle/ps115 | e1fef274 | turbo test @tonightly/notify | **FAIL** | files 1 failed, 10 passed; tests 1 failed, 220 passed (221) |
+| oracle/ps115 | e1fef274 | turbo test contracts, web | pass | 50; 724 passed |
 | oracle/ps16 | | | | |
 | oracle/ps114 | | | | |
 | oracle/ps19 | | | | |
@@ -117,10 +118,18 @@ approved). All packages are installed and the later commands run, so it is not c
 - `@tonightly/tests` typecheck: `apps/mobile/src/shell/optimistic.ts:4:59 - error TS6142: Module './frame' was resolved to
   …/shell/frame.tsx, but '--jsx' is not set.` Base run: pending.
 
-### oracle/ps115 (run 9 Dec 03:40 to 04:17)
+### oracle/ps115 at e1fef274 (run 9 Dec 05:14 to 05:51)
+
+The first run used the old tip e06acec0, although the branch had moved to e1fef274 by then. This is the re-run.
 
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
+- `apps/api test/cost-map.test.ts` > lists every paid call in this package in the cost map. Inner failure: still reads real
+  node:net use as an outbound call, `TestTimeoutError: Test timed out in 5000ms`. Base run: pending.
+- `services/notify test/cost-map.test.ts` > lists every paid call in this package in the cost map. Inner failure: reads the
+  outbound calls the old pattern missed, `TestTimeoutError: Test timed out in 5000ms`. Base run: pending.
 - `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/shell/__tests__/shell-walk.test.tsx` > the shell in light > opens on Today and walks every tab: each old
+  screen draws under the new bar, and none crashes. `expected Set{} to deeply equal Set{ 'light' }`. Base run: pending.
 
 ## Founder said
 nothing

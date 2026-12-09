@@ -51,7 +51,8 @@ Round 1 was earned. It rests on these lines of `.handover/pdven-mbuild.md`:
 1. Does what the goal says and nothing extra: yes, nothing extra; the only file outside the service is the
    migration.
 2. Bugs: findings 1, 2, 4, 5 and 9 to 14.
-3. Tests: see the hand-over for the run on this branch. They run offline and test the change, but no test covers
+3. Tests: on this branch `uv run pytest` gave `108 passed, 6 skipped` (the 6 `test_db.py` tests need a database,
+   owed to the server gate); `ruff check .` passed; the fixture dry run worked. They run offline and test the change, but no test covers
    multi-range hour lines, "closed" days, two pages giving hours for one place, or a page re-read after no_match.
 4. Rules: no secrets, no personal data (fixtures are made up, `.example` hosts), no hard-coded paths, no `main`
    change, no AI vendor name in commits, code or documents: no issue.

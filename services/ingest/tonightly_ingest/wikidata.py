@@ -419,7 +419,7 @@ def plan(todo: Iterable[WikidataPlace], targets: Iterable[Venue], *, all_items: 
 # Loading -------------------------------------------------------------------------------------------
 # Runs inside the caller's transaction. Every value is the `wikidata` source's, in place_field_values,
 # with the reply's fetch time. The `wikidata` source fills gaps only: private.recompute_place_fields
-# ranks it after every other open source (migration 20261209112000_pdwkd_wikidata_source.sql), so it
+# ranks it after every other open source (migration 20261209112100_pdwkd_wikidata_source.sql), so it
 # never replaces a venue's, our checks', Overture's or OpenStreetMap's value.
 
 SOURCE_ROW = "SELECT id, licence_class, paused, opted_out FROM public.sources WHERE key = 'wikidata'"

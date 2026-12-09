@@ -184,6 +184,7 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
   'services/discovery/src/discovery/monitor.py': 'Posts an alert to a webhook ops chooses; no fee',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
+  'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
 };
 
 // ---------- paid tools ----------

@@ -51,6 +51,17 @@ function setup(hooks: Record<string, unknown>, extra: Record<string, { reply: Re
   return { finder, tools, clock, model };
 }
 
+/** Make the mock tools drop a hidden area's records, as the real catalogue does. */
+function dropHidden(tools: ReturnType<typeof createMockTools>, hiddenSet: Set<string>) {
+  const hidden = (area?: string) => hiddenSet.has((area ?? '').toLowerCase());
+  const ps = tools.places.search.bind(tools.places);
+  tools.places.search = async (q) => { const r = await ps(q); return { ...r, data: r.data.filter((p) => !hidden(p.area)) }; };
+  const es = tools.events.search.bind(tools.events);
+  tools.events.search = async (q) => { const r = await es(q); return { ...r, data: r.data.filter((e) => !hidden(e.area)) }; };
+  const ft = tools.things.findThings.bind(tools.things);
+  tools.things.findThings = async (req, o) => { const r = await ft(req, o); return { ...r, cards: r.cards.filter((c) => !hidden(c.area)) }; };
+}
+
 const titles = (a: FinderAnswer) => (a.kind === 'options' ? a.options.map((o) => o.title) : []);
 const areasOf = (a: FinderAnswer): string[] => (a.kind === 'options' ? a.options.map((o) => (o.area ?? '').toLowerCase()) : []);
 
@@ -84,7 +95,8 @@ describe('the answer cache and advisories', () => {
 
   it('a saved "leaving it out" answer is not served after a lift (model-read)', async () => {
     const { s, hooks } = staff();
-    const { finder } = setup(hooks);
+    const { finder, tools } = setup(hooks);
+    dropHidden(tools, s.hidden);
     for (const a of WEST) s.hidden.add(a);
     const out = await finder.ask(user('a'), 'rooftop bar in Westlands');
     expect(out.kind).toBe('no_results');
@@ -97,7 +109,8 @@ describe('the answer cache and advisories', () => {
 
   it('the same holds for an Ask read by the rules (a chip that refines the last Ask)', async () => {
     const { s, hooks } = staff();
-    const { finder } = setup(hooks);
+    const { finder, tools } = setup(hooks);
+    dropHidden(tools, s.hidden);
     for (const a of WEST) s.hidden.add(a);
     const first = await finder.ask(user('a'), 'rooftop bar in Westlands');
     const prev = { ...first.meta!.query!, budgetMaxKes: 100000 };
@@ -136,6 +149,7 @@ describe('live web and advisories', () => {
   it('asking for a hidden area fetches nothing and offers nothing from the web', async () => {
     const { s, hooks } = staff();
     const { finder, tools } = setup(hooks);
+    dropHidden(tools, s.hidden);
     for (const a of WEST) s.hidden.add(a);
     const a = await finder.ask(user(), 'sushi in Westlands');
     expect(a.kind).toBe('no_results');
@@ -163,7 +177,8 @@ describe('live web and advisories', () => {
 describe('what Tilly says for a hidden area', () => {
   it('the older path: the reason and other areas come first, and it is the answer\'s message', async () => {
     const { s, hooks } = staff();
-    const { finder } = setup(hooks);
+    const { finder, tools } = setup(hooks);
+    dropHidden(tools, s.hidden);
     for (const a of WEST) s.hidden.add(a);
     const a = await finder.ask(user(), 'rooftop bar in Westlands');
     expect(a.kind).toBe('no_results');
@@ -224,5 +239,64 @@ describe('a warned event shows the caution', () => {
     expect(events.length).toBeGreaterThan(0);
     for (const o of events) expect(o.cautions).toContain(WARN);
     expect(titles(warned).length).toBeGreaterThan(0);
+  });
+});
+
+describe('only the named area is hidden (neighbours are searched too)', () => {
+  /** Staff state where only Westlands is hidden; the tools drop that area's records, as the real catalogue does. */
+  function onlyWestlands(hide: string[] = ['westlands']) {
+    const { s, hooks } = staff();
+    for (const h of hide) s.hidden.add(h);
+    const asked: string[][] = [];
+    const hiddenArea = async (areas: string[]) => {
+      asked.push(areas);
+      return areas.length && areas.every((a) => s.hidden.has(a.toLowerCase()))
+        ? { sentence: `I'm leaving ${areas[0]} out that day. ${MSG} Try Kilimani or Karen instead.`, reason: `${areas[0]}: ${MSG}` }
+        : undefined;
+    };
+    const t = setup({ ...hooks, hiddenArea, liveWeb: true });
+    dropHidden(t.tools, s.hidden);
+    return { ...t, asked };
+  }
+
+  const external = (t: { tools: { web: { calls: unknown[] }; pages: { calls: unknown[] }; social: { calls: unknown[] } } }) =>
+    t.tools.web.calls.length + t.tools.pages.calls.length + t.tools.social.calls.length;
+
+  it('the message starts with the reason, nothing is from that area, nothing is fetched from the web', async () => {
+    const t = onlyWestlands();
+    const a = await t.finder.ask(user(), 'rooftop bar in Westlands', { rulesOnly: false });
+    // The check is made on the area the person named, not on its neighbours.
+    expect(t.asked[0]).toEqual(['Westlands']);
+    expect(a.kind).toBe('options');
+    if (a.kind !== 'options') return;
+    expect(a.intro.startsWith("I'm leaving Westlands out that day.")).toBe(true);
+    expect(a.intro).toContain(MSG);
+    expect(a.options.length).toBeGreaterThan(0);
+    expect(areasOf(a)).not.toContain('westlands');
+    expect(external(t)).toBe(0);
+  });
+
+  it('find_things: the same, with the reason first and no live search', async () => {
+    const t = onlyWestlands();
+    const a = await t.finder.ask(user(), 'drinks in Westlands tomorrow night');
+    expect(t.asked[0]).toEqual(['Westlands']);
+    expect(a.kind).toBe('options');
+    if (a.kind !== 'options') return;
+    expect(a.intro.startsWith("I'm leaving Westlands out that day.")).toBe(true);
+    expect(areasOf(a)).not.toContain('westlands');
+    expect(external(t)).toBe(0);
+  });
+
+  it('nothing hidden, or only a neighbour hidden: the answer for the named area is as before, with no reason sentence', async () => {
+    for (const hide of [[], ['parklands']]) {
+      const t = onlyWestlands(hide);
+      const a = await t.finder.ask(user(`u_${hide.length}`), 'rooftop bar in Westlands');
+      expect(a.kind).toBe('options');
+      if (a.kind !== 'options') continue;
+      expect(a.intro).not.toMatch(/leaving/i);
+      expect(a.intro).not.toContain(MSG);
+      if (hide.length) expect(areasOf(a)).not.toContain('parklands');
+      else expect(areasOf(a)).toContain('parklands');
+    }
   });
 });

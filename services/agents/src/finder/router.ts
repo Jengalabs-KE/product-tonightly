@@ -340,8 +340,13 @@ export class Finder {
     // 3. Level 1: our database.
     emit({ type: 'searching', step: 'ours' });
     // ps30: the older path (no find_things) asks the same question: is every area named left out that day?
-    const areaHidden = !explore && areas.length ? await this.hiddenAreaFor(areas, window) : undefined;
-    if (!areaHidden) await this.level1(query, limits, window, areas, user, candidates, grounding, stats, explore, requestId);
+    // ps30: the area the person named is judged alone, not its neighbours: it is hidden when staff hid it.
+    const areaHidden = query.area ? await this.hiddenAreaFor([query.area], window) : undefined;
+    // The other areas are searched: the named one is taken out of a "near" list. Nothing left on the older path: no search.
+    const named = (query.area ?? '').toLowerCase();
+    const others = areaHidden && query.near ? areas.filter((a) => a.toLowerCase() !== named) : areas;
+    const searchAreas = areaHidden && explore && !others.length ? areas : others;
+    if (!areaHidden || searchAreas.length) await this.level1(query, limits, window, searchAreas, user, candidates, grounding, stats, explore, requestId);
     // An area staff left out is not searched on the web or Instagram either: nothing is fetched or offered from it.
     const advisoryStop = Boolean(areaHidden) || explore?.reply?.empty?.reason === 'area_advisory';
     let levelReached: 1 | 2 | 3 = 1;
@@ -451,7 +456,8 @@ export class Finder {
       ...base(levelReached),
       kind: 'options',
       intent: query.intent,
-      intro: introLine(query, window, picked.length, limits),
+      // ps30: a hidden area's reason comes first, then the options from the other areas.
+      intro: areaHidden ? `${areaHidden.sentence} ${introLine(query, window, picked.length, limits)}` : introLine(query, window, picked.length, limits),
       options: picked,
       notes: notes.list(),
       feedback: COPY.feedback,

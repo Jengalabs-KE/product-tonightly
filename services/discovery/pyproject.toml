@@ -16,6 +16,10 @@ discovery = "discovery.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8.0"]
+# Optional: the headless browser for hosts on [render] browser_allow (empty). Not installed by `uv sync`;
+# on the server: `uv sync --group browser` then `uv run playwright install chromium`. Plain Playwright only:
+# no stealth, fingerprint or impersonation package (tests/test_clearance.py checks uv.lock).
+browser = ["playwright>=1.65,<1.66"]
 
 [build-system]
 requires = ["uv_build>=0.8.0,<0.14"]

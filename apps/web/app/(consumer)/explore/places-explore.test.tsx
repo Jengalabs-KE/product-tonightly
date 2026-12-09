@@ -1,6 +1,7 @@
 // With the Explore setting unset, /explore is the page it was before the new Explore: the place search.
 // The saved markup under __snapshots__ was written from that page as it stood on main (761daea1), before the
-// setting check went in, with this same faked API. So a pass here means a visitor sees no change.
+// setting check went in, with this same faked API. It was rewritten once since, for one added chip
+// ("Everyday"). So a pass here means a visitor sees no other change.
 import { ApiCallError } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
@@ -132,6 +133,26 @@ describe("/explore with the setting unset renders what it rendered before", () =
       expect(html).not.toContain("Trending now");
       expect(api.calls.map((c) => c.name)).toEqual(["searchPlaces"]);
     }
+  });
+});
+
+describe("/explore, the Everyday filter", () => {
+  const chip = (html: string) => html.match(/<a[^>]*href="\/explore\?category=other"[^>]*>.*?<\/a>/)?.[0] ?? "";
+
+  it("is offered and off by default: the search asks for no category", async () => {
+    const html = await page({});
+    expect(chip(html)).toContain("Everyday");
+    expect(chip(html)).not.toMatch(/aria-current|data-selected/);
+    expect(api.calls.find((c) => c.name === "searchPlaces")?.query.category).toBeUndefined();
+  });
+
+  it("picked, it asks for everyday places and is not indexed", async () => {
+    await page({ category: "other" });
+    expect(api.calls[0]?.query).toMatchObject({ category: "other" });
+    expect(await generateMetadata({ searchParams: Promise.resolve({ category: "other" }) })).toMatchObject({
+      title: "Everyday, Nairobi",
+      robots: { index: false, follow: true },
+    });
   });
 });
 

@@ -26,6 +26,7 @@ import { formatKes, normalise } from '../util/text.js';
 import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
+import { isEveryday } from './everyday.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
 import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
@@ -564,7 +565,12 @@ export class Finder {
     }
     if (wantsEvents && q.venueName) {
       // "What's on at X this weekend": events at that venue only.
-      const venue = (await tools.places.search({ city: user.city, nameContains: q.venueName })).data[0];
+      const named = (await tools.places.search({ city: user.city, nameContains: q.venueName })).data;
+      // The venue may be a mall or an office block, which the search leaves out: the exact name wins.
+      const venue =
+        named.find((p) => normalise(p.name) === normalise(q.venueName!)) ??
+        (await tools.places.findByName(user.city, q.venueName)) ??
+        named[0];
       if (venue) {
         const res = await tools.events.search({ city: user.city, from: w.from.toISOString(), to: w.to.toISOString(), venueId: venue.id });
         for (const e of res.data) {
@@ -916,6 +922,8 @@ export class Finder {
   // ---------- candidates ----------
 
   private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3, stats?: ReqStats): Candidate | undefined {
+    // Not counted as "left out for your needs": it was never an option.
+    if (isEveryday(p)) return undefined;
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;

@@ -2,7 +2,7 @@ Round: 2
 Findings: 0
 Blockers: 0
 Majors: 0
-Tests: pending (report written before the test run, as the brief asks; updated below once they finish)
+Tests: pass
 Verdict: clean
 
 Reviewer: fresh session, opus, high. Branch `oracle/ps25lf` at 2ee6f7d9 (the resolve merge). Base for the diff: 6e48b8bc.
@@ -44,4 +44,23 @@ Main wanted Tonight to keep events already on (3 hours look-back); ps25 drops th
 If Nilay wants both, that is his call and a change to `windows.ts`.
 
 ## Tests that ran
-Pending.
+On `oracle/ps25lf` at 2ee6f7d9, as it is (my branch adds only the report and hand-over). Set-up, not tracked and not
+committed: `pnpm install --frozen-lockfile --filter "@tonightly/web..." --filter "@tonightly/api..." --ignore-scripts`,
+then `pnpm --filter @tonightly/geo --filter @tonightly/fixtures --filter @tonightly/payments --filter @tonightly/ui-web
+run build` (all four "Done"). `git status --porcelain` is empty afterwards.
+
+1. From `apps/web`: `timeout 900 pnpm exec vitest run src/consumer/test/lib.test.ts src/consumer/test/windows.test.ts "app/(consumer)/events/events.test.tsx" test/collections.test.ts`
+   ```
+    Test Files  4 passed (4)
+         Tests  64 passed (64)
+   ```
+2. From `apps/web`: `timeout 900 pnpm run typecheck`
+   ```
+   $ tsc --noEmit
+   ```
+   Exit 0, no errors. (A first run failed with "Cannot find module 'zod'" in `../api/src/...` because my first install
+   was filtered to the web app only; `apps/web` type-checks some `apps/api` contract files. After installing the api
+   package's dependencies too, it is clean. Not a code problem.)
+
+No test renders `page.tsx` directly (`git grep` for `HomePage` or the home page path in web tests finds only
+`test/collections.test.ts`, which covers `homeTiles` and is in the run above). Typecheck covers the page itself.

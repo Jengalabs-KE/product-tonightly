@@ -33,6 +33,7 @@ import { areaWithNeighbours } from '../fixtures/areas.js';
 import type { ApprovalScope, TapAction, TapVerifier } from '../guardrails/approval.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { checkPlace } from '../guardrails/hard-limits.js';
+import type { ModelCallCap } from '../model/call-cap.js';
 import type { ModelProvider } from '../model/provider.js';
 import type { ToolFailure, Tools, WhatsAppMessage } from '../tools/interfaces.js';
 import type { HardLimits, Place } from '../types.js';
@@ -186,6 +187,8 @@ export interface BookingDeps {
    * 'sandbox': the STK push path, for the Daraja sandbox build (B23) only.
    */
   payments?: 'off' | 'sandbox';
+  /** A daily limit on model reads of venue replies per organiser. Over it, a reply the rules cannot read is "unclear". */
+  cap?: ModelCallCap;
 }
 
 export class BookingAgent {
@@ -449,7 +452,11 @@ export class BookingAgent {
     }
     let read: Awaited<ReturnType<typeof readReply>>;
     try {
-      read = await readReply(this.d.model, text, this.requestText(b));
+      read = await readReply(this.d.model, text, this.modelSummary(b), {
+        // The guest's name is held by the code: it is in no prompt, not even when the venue repeats it.
+        names: [b.request.guestFirstName],
+        mayCallModel: () => !this.d.cap || this.d.cap.take(b.request.organiserId, 'booking.read_reply'),
+      });
     } catch (e) {
       // The read failed (for example the model host was down): un-mark it, so the gateway's retry is read.
       if (seenKey) this.seenInbound.delete(seenKey);
@@ -710,6 +717,11 @@ export class BookingAgent {
   /** The words the venue sees. Always says it is an AI assistant. */
   requestText(b: Booking): string {
     return `Hello, this is Tonightly's booking assistant (AI) for a guest. Table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)} (${this.windowText(b)} works). Name: ${b.request.guestFirstName}. Reply YES, NO, or another time.`;
+  }
+
+  /** What a model is told about the request when it reads a reply: the table and the time, never the guest's name. */
+  private modelSummary(b: Booking): string {
+    return `Table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)} (${this.windowText(b)} works).`;
   }
 
   private userWrittenText(b: Booking): string {

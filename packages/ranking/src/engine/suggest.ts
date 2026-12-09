@@ -107,14 +107,14 @@ function round3(n: number): number {
 const NIGHT_END_MS = 5 * 3_600_000;
 
 /** The date an instant is used on, in city time; 00:00 to 05:00 belongs to the day before. */
-function useDate(t: number, timeZone: string): string {
+function dateOfUse(t: number, timeZone: string): string {
   return cityClock(new Date(t - NIGHT_END_MS), timeZone).date;
 }
 
 /** Every date the window is used on (its end is not included, so a window to 05:00 stays on one date). */
 function datesOf(start: Date, end: Date, timeZone: string): Set<string> {
-  const out = new Set<string>([useDate(start.getTime(), timeZone)]);
-  for (let t = start.getTime(); t < end.getTime(); t += 3_600_000) out.add(useDate(t, timeZone));
+  const out = new Set<string>([dateOfUse(start.getTime(), timeZone)]);
+  for (let t = start.getTime(); t < end.getTime(); t += 3_600_000) out.add(dateOfUse(t, timeZone));
   return out;
 }
 
@@ -122,7 +122,7 @@ function datesOf(start: Date, end: Date, timeZone: string): Set<string> {
 function itemDates(item: EngineItem, c: { dates: Set<string>; tz: string }): Set<string> {
   if (item.kind === "event") {
     const s = toMs(item.startsAt);
-    if (!Number.isNaN(s)) return new Set([useDate(s, c.tz)]);
+    if (!Number.isNaN(s)) return new Set([dateOfUse(s, c.tz)]);
   }
   return c.dates;
 }

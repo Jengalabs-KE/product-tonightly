@@ -74,7 +74,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       const now = new Date();
       const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
       const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
-      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories });
+      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories, ...(area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {}) });
     },
 
     async pitchedIds(planId: string): Promise<Set<string>> {

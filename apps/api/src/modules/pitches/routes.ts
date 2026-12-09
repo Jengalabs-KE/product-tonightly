@@ -269,7 +269,7 @@ export const pitchHandlers: Handlers = {
     // The Huddle check gives each place's hours for the Plan's window: a place it finds closed is
     // never an idea; one it cannot tell stays flagged "hours not confirmed".
     const checks = await groupChecks(deps, user.userId, params.planId, rows.map((r) => r.id));
-    return pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, { advisories }, checks);
+    return pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, { advisories, ...(plan.areaName ? { neighbours: { [plan.areaName]: await rt.catalog.nearAreas(plan.areaName, city) } } : {}) }, checks);
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

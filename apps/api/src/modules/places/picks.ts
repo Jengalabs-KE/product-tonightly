@@ -109,10 +109,13 @@ export function matchOf(p: EnginePick): EngineMatch {
 /** The Today and Explore feeds the engine orders. The rest (Friends, Trending, Deals, ...) keep their own order. */
 export const ENGINE_FEEDS = new Set(["for_you", "nearby", "right_now", "events_tonight", "this_weekend"]);
 
+/** How far ahead the For You and Nearby SQL takes events (`event_pool(c, c.at, c.at + 7 days)`). */
+export const FEED_EVENT_DAYS = 7;
+
 const NAIROBI = { timeZone: "Africa/Nairobi", holidays: [] as string[] };
 
 /** The time a feed is for, in city time: the window the engine checks hours and events against. */
-export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: boolean; timeZone?: string } = {}): { start: Date; end: Date; isNow: boolean } {
+export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: boolean; timeZone?: string } = {}): { start: Date; end: Date; isNow: boolean; eventsUntil?: Date } {
   const city = { ...NAIROBI, timeZone: opts.timeZone ?? NAIROBI.timeZone };
   if (feed === "right_now") return { start: at, end: new Date(at.getTime() + 2 * 3_600_000), isNow: true };
   if (feed === "events_tonight") {
@@ -124,9 +127,10 @@ export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: bool
     const w = resolveExploreWindow({ window: "weekend" }, at, city);
     return { start: w.start, end: w.end, isNow: false };
   }
-  // For You and Nearby: the rest of the city day (to 05:00), so a bar is not dropped at noon.
+  // For You and Nearby: places are checked for the rest of the city day (to 05:00), so a bar is not
+  // dropped at noon. Their SQL takes events for the next 7 days, so events may start that far out.
   const t = resolveExploreWindow({ window: "tonight" }, at, city);
-  return { start: at, end: t.end, isNow: false };
+  return { start: at, end: t.end, isNow: false, eventsUntil: new Date(at.getTime() + FEED_EVENT_DAYS * 86_400_000) };
 }
 
 /**
@@ -143,7 +147,7 @@ export function rankFeed<T extends RankedRowLike>(
 ): { items: (T & { match?: EngineMatch })[]; advisories: string[] } {
   if (!ENGINE_FEEDS.has(feed)) return { items: [...items], advisories: [] };
   const w = feedWindow(feed, ask.at, { includeWeekend: extra.includeWeekend, timeZone: options.timeZone });
-  const engineAsk: EngineAsk = { ...ask, surface: feed === "for_you" || feed === "right_now" ? "today" : "explore", window: { start: w.start, end: w.end }, limit: items.length || 1 };
+  const engineAsk: EngineAsk = { ...ask, surface: feed === "for_you" || feed === "right_now" ? "today" : "explore", window: { start: w.start, end: w.end }, ...(w.eventsUntil ? { eventsUntil: w.eventsUntil } : {}), limit: items.length || 1 };
   const byId = new Map<string, T>();
   const engineItems: EngineItem[] = [];
   for (const it of items) {

@@ -135,7 +135,7 @@ export const discoveryHandlers: Handlers = {
     if (!ENGINE_FEEDS.has(params.feed)) return r;
     const at = q.at ? new Date(q.at) : new Date();
     const w = feedWindow(params.feed, at, { includeWeekend: q.includeWeekend });
-    const advisories = await loadAdvisories(deps, q.city, w.start, w.end);
+    const advisories = await loadAdvisories(deps, q.city, w.start, w.eventsUntil ?? w.end);
     const origin = typeof pos.lat === "number" && typeof pos.lng === "number" ? { lat: pos.lat, lng: pos.lng, kind: "device" as const } : undefined;
     const ranked = rankFeed(params.feed, r.items, { at, ...(origin ? { origin } : {}) }, { advisories }, { includeWeekend: q.includeWeekend });
     return { ...r, items: ranked.items, ...(ranked.advisories.length ? { advisories: ranked.advisories } : {}) };

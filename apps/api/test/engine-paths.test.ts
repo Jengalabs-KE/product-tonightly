@@ -111,6 +111,19 @@ describe("one engine, four paths", () => {
     expect(out).toHaveLength(5);
   });
 
+  it("For You keeps a Saturday gig on a Wednesday, and a Tuesday hide leaves Monday alone (ps39 fix1)", () => {
+    const wed = new Date("2026-12-09T07:00:00Z");
+    const gig = { kind: "event", id: "00000000-0000-4000-8000-0000000000ee", score: 0.5, parts: {}, flags: [], display: { title: "Saturday gig", category: "events", area: "Westlands", starts_at: "2026-12-12T16:00:00Z", status: "scheduled" } };
+    const items = [ROWS[0]!, gig, ...ROWS.slice(1, 4)];
+    expect(rankFeed("for_you", items, { at: wed }).items.map((x) => x.id)).toContain(gig.id);
+    expect(rankFeed("nearby", items, { at: wed }).items).toHaveLength(items.length);
+    // Monday 14 Dec 10:00: a Tuesday hide on the gig's area does not touch Monday's feed.
+    const mon = new Date("2026-12-14T07:00:00Z");
+    const adv = [{ areas: ["CBD"], date: "2026-12-15", action: "hide" as const, note: "x" }];
+    const monRows = [row(3, { open_now: undefined }), row(7, { open_now: undefined })];
+    expect(rankFeed("for_you", monRows, { at: mon }, { advisories: adv }).items).toHaveLength(2);
+  });
+
   it("other feeds keep the SQL's order and gain nothing", () => {
     const out = rankFeed("friends", ROWS, { at: AT }).items;
     expect(out.map((x) => x.id)).toEqual(ROWS.map((x) => x.id));

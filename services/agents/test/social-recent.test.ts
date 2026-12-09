@@ -11,7 +11,8 @@ import {
   type StoredSocialPost,
 } from '../src/live/social-recent.js';
 import type { QueueItem, VerificationQueue } from '../src/tools/interfaces.js';
-import type { BudgetPort, SpendLine } from '../src/finder/limits.js';
+import { MVP_LIMITS, UserQuota, type BudgetPort, type SpendLine, type UsagePort } from '../src/finder/limits.js';
+import { ManualClock, NAIROBI } from '../src/util/clock.js';
 
 // Everything below is made up: handles, venues, links and prices belong to nobody.
 
@@ -94,28 +95,64 @@ function budget(opts: { refuse?: boolean; throws?: boolean } = {}) {
   return { b, calls, reserved, settled, recorded };
 }
 
+const CAP = MVP_LIMITS.monthlySpendUsd; // $0.50 a month
+
+/** The real in-memory `UserQuota`, with every call to it written down. */
+function usagePort(o: { reserveThrows?: boolean; settleThrows?: boolean; refuse?: boolean } = {}) {
+  const quota = new UserQuota(new ManualClock('2026-12-05T14:00:00Z'), NAIROBI, MVP_LIMITS);
+  const calls: string[] = [];
+  const reserved: number[] = [];
+  const settled: number[] = [];
+  const u: UsagePort = Object.create(quota) as UsagePort;
+  u.reserveSpend = async (userId, meter, usd, cap) => {
+    calls.push('reserveSpend');
+    if (o.reserveThrows) throw new Error('usage store down');
+    if (o.refuse) return null;
+    const hold = await quota.reserveSpend(userId, meter, usd, cap);
+    if (hold) reserved.push(usd);
+    return hold;
+  };
+  u.settleSpend = async (hold, usd) => {
+    calls.push('settleSpend');
+    settled.push(usd);
+    if (o.settleThrows) throw new Error('usage settle failed');
+    await quota.settleSpend(hold, usd);
+  };
+  return { u, quota, calls, reserved, settled };
+}
+
 const CURATED = new Set(['sundown_rooftop_ke', 'banda_supper_club', 'kilimani_comedy', 'mtaa_nights', 'extra_account']);
 
 function build(
   rows: StoredSocialPost[],
-  o: { settings?: unknown; ref?: ReturnType<typeof refresher>; q?: ReturnType<typeof queue>; optedOut?: string[]; bud?: ReturnType<typeof budget> } = {},
+  o: {
+    settings?: unknown;
+    ref?: ReturnType<typeof refresher>;
+    q?: ReturnType<typeof queue>;
+    optedOut?: string[];
+    bud?: ReturnType<typeof budget>;
+    usage?: ReturnType<typeof usagePort>;
+  } = {},
 ) {
   const st = store(rows);
   const bud = o.bud ?? budget();
+  const usage = o.usage ?? usagePort();
   const tool = new SocialRecent({
     store: st.s,
     settings: () => (o.settings === undefined ? ON : o.settings),
     isCurated: (h) => CURATED.has(h),
     isOptedOut: (h) => (o.optedOut ?? []).includes(h),
     budget: bud.b,
+    usage: usage.u,
+    monthlyCapUsd: CAP,
     refresher: o.ref?.r,
     queue: o.q?.q,
     now: () => NOW,
   });
-  return { tool, st, bud };
+  return { tool, st, bud, usage };
 }
 
-const ask = (over: Record<string, unknown> = {}) => ({ accounts: ['@Sundown_Rooftop_KE'], window: TONIGHT, requestId: 'req_1', ...over });
+const ask = (over: Record<string, unknown> = {}) => ({ accounts: ['@Sundown_Rooftop_KE'], window: TONIGHT, requestId: 'req_1', userId: 'user_a', ...over });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -214,7 +251,7 @@ describe('social_recent: the switch', () => {
   it('is read on every call, so turning it on or off needs no release', async () => {
     let on = false;
     const st = store([post()]);
-    const tool = new SocialRecent({ store: st.s, settings: () => ({ ...SOCIAL_RECENT_DEFAULTS, enabled: on }), isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, now: () => NOW });
+    const tool = new SocialRecent({ store: st.s, settings: () => ({ ...SOCIAL_RECENT_DEFAULTS, enabled: on }), isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, usage: usagePort().u, monthlyCapUsd: CAP, now: () => NOW });
     expect((await tool.run(ask())).status).toBe('skipped');
     on = true;
     expect((await tool.run(ask())).status).toBe('ok');
@@ -263,7 +300,7 @@ describe('social_recent: never', () => {
   });
 
   it('treats an opt-out check that throws, or that was never given, as opted out', async () => {
-    const base = { store: store([post()]).s, settings: () => ON, isCurated: (h: string) => CURATED.has(h), budget: budget().b, now: () => NOW };
+    const base = { store: store([post()]).s, settings: () => ON, isCurated: (h: string) => CURATED.has(h), budget: budget().b, usage: usagePort().u, monthlyCapUsd: CAP, now: () => NOW };
     const st1 = store([post()]);
     const throwing = new SocialRecent({
       ...base,
@@ -425,7 +462,7 @@ describe('social_recent: refresh through the official API', () => {
       },
     };
     const b = build([post()], {});
-    const tool = new SocialRecent({ store: store([post()]).s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: b.bud.b, refresher: r, now: () => NOW });
+    const tool = new SocialRecent({ store: store([post()]).s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: b.bud.b, usage: b.usage.u, monthlyCapUsd: CAP, refresher: r, now: () => NOW });
     await tool.run(ask());
     expect(b.bud.settled).toEqual([[{ service: 'social', usd: 0.01 }]]);
   });
@@ -437,6 +474,158 @@ describe('social_recent: refresh through the official API', () => {
     await b.tool.run(ask({ refresh: false }));
     expect(a.bud.calls).toEqual([]);
     expect(b.bud.calls).toEqual([]);
+  });
+});
+
+const THREE = ['sundown_rooftop_ke', 'banda_supper_club', 'kilimani_comedy'];
+const RESERVED = SOCIAL_REFRESH_USD_PER_ACCOUNT; // one account
+
+describe("social_recent: a refresh is booked on the person's month too", () => {
+  it('a person at their monthly cap gets "skipped: budget": no company reserve, no refresh', async () => {
+    const usage = usagePort();
+    usage.quota.setMonthSpent('user_a', CAP);
+    const ref = refresher();
+    const { tool, bud, st } = build([post()], { ref, usage });
+    expect(await tool.run(ask())).toEqual({ status: 'skipped', reason: 'budget' });
+    expect(usage.calls).toEqual(['reserveSpend']);
+    expect(bud.calls).toEqual([]);
+    expect(ref.calls).toHaveLength(0);
+    expect(st.calls).toHaveLength(0);
+  });
+
+  it('one person asking again and again never spends over the cap (real UserQuota)', async () => {
+    const usage = usagePort();
+    const ref = refresher({ cost: 3 * SOCIAL_REFRESH_USD_PER_ACCOUNT });
+    const { tool } = build([post()], { ref, usage });
+    let skipped = 0;
+    for (let i = 0; i < 20; i++) {
+      const out = await tool.run(ask({ accounts: THREE, requestId: `req_${i}` }));
+      if (out.status === 'skipped') skipped++;
+    }
+    expect(usage.quota.monthSpent('user_a')).toBeLessThanOrEqual(CAP + 1e-9);
+    expect(ref.calls).toHaveLength(4); // 4 x $0.12 = $0.48; the fifth would pass $0.50
+    expect(skipped).toBe(16);
+    // Another person's month is their own.
+    expect((await tool.run(ask({ userId: 'user_b' }))).status).toBe('ok');
+    expect(ref.calls).toHaveLength(5);
+  });
+
+  it('a person reserve that throws gives "skipped: budget" and no refresh', async () => {
+    const usage = usagePort({ reserveThrows: true });
+    const ref = refresher();
+    const { tool, bud } = build([post()], { ref, usage });
+    expect(await tool.run(ask())).toEqual({ status: 'skipped', reason: 'budget' });
+    expect(bud.calls).toEqual([]);
+    expect(ref.calls).toHaveLength(0);
+  });
+
+  it('reserves the person first, then the company', async () => {
+    const order: string[] = [];
+    const usage = usagePort();
+    const bud = budget();
+    const ur = usage.u.reserveSpend.bind(usage.u);
+    usage.u.reserveSpend = async (...a) => (order.push('person'), ur(...a));
+    const br = bud.b.reserve.bind(bud.b);
+    bud.b.reserve = async (l) => (order.push('company'), br(l));
+    await build([post()], { ref: refresher(), usage, bud }).tool.run(ask());
+    expect(order).toEqual(['person', 'company']);
+    expect(usage.reserved).toEqual([RESERVED]);
+  });
+
+  it('a company refusal releases the person hold, and no refresh runs', async () => {
+    const usage = usagePort();
+    const ref = refresher();
+    const { tool } = build([post()], { ref, usage, bud: budget({ refuse: true }) });
+    expect(await tool.run(ask())).toEqual({ status: 'skipped', reason: 'budget' });
+    expect(usage.settled).toEqual([0]);
+    expect(usage.quota.monthSpent('user_a')).toBe(0);
+    expect(ref.calls).toHaveLength(0);
+  });
+
+  it('a company reserve that throws releases the person hold, and no refresh runs', async () => {
+    const usage = usagePort();
+    const ref = refresher();
+    const { tool } = build([post()], { ref, usage, bud: budget({ throws: true }) });
+    expect(await tool.run(ask())).toEqual({ status: 'skipped', reason: 'budget' });
+    expect(usage.settled).toEqual([0]);
+    expect(usage.quota.monthSpent('user_a')).toBe(0);
+    expect(ref.calls).toHaveLength(0);
+  });
+
+  it('on success both books are settled with the same amount', async () => {
+    const usage = usagePort();
+    const { tool, bud } = build([post()], { ref: refresher({ cost: 0.03 }), usage });
+    const out = await tool.run(ask());
+    expect(out).toMatchObject({ status: 'ok', costUsd: 0.03 });
+    expect(bud.settled).toEqual([[{ service: 'social', usd: 0.03 }]]);
+    expect(usage.settled).toEqual([0.03]);
+    expect(usage.quota.monthSpent('user_a')).toBeCloseTo(0.03);
+  });
+
+  it('on a failed refresh both books are settled with the same amount, with and without a cost on the error', async () => {
+    const a = build([post()], { ref: refresher({ fail: true }) });
+    await a.tool.run(ask());
+    expect(a.bud.settled).toEqual([[{ service: 'social', usd: RESERVED }]]);
+    expect(a.usage.settled).toEqual([RESERVED]);
+
+    const r: SocialRefresher = {
+      async refresh() {
+        throw Object.assign(new Error('Meta said no'), { costUsd: 0.01 });
+      },
+    };
+    const b = build([post()], {});
+    const tool = new SocialRecent({ store: store([post()]).s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: b.bud.b, usage: b.usage.u, monthlyCapUsd: CAP, refresher: r, now: () => NOW });
+    await tool.run(ask());
+    expect(b.bud.settled).toEqual([[{ service: 'social', usd: 0.01 }]]);
+    expect(b.usage.settled).toEqual([0.01]);
+  });
+
+  it.each([['NaN', Number.NaN], ['undefined', undefined], ['a negative number', -1]])('a success cost of %s books the reserved amount in both', async (_n, cost) => {
+    const ref = refresher();
+    ref.r.refresh = async () => ({ data: { newPosts: 1 }, costUsd: cost as number });
+    const { tool, bud, usage } = build([post()], { ref, usage: usagePort() });
+    const out = await tool.run(ask());
+    expect(bud.settled).toEqual([[{ service: 'social', usd: RESERVED }]]);
+    expect(usage.settled).toEqual([RESERVED]);
+    expect(usage.quota.monthSpent('user_a')).toBeCloseTo(RESERVED);
+    expect(out).toMatchObject({ status: 'ok', costUsd: RESERVED });
+  });
+
+  it('a person settle that throws keeps the answer, and the company is still settled', async () => {
+    const usage = usagePort({ settleThrows: true });
+    const { tool, bud } = build([post()], { ref: refresher(), usage });
+    const out = await tool.run(ask());
+    expect(out.status === 'ok' && out.posts).toHaveLength(1);
+    expect(bud.settled).toHaveLength(1);
+  });
+
+  it('a company settle that throws keeps the answer, and the person is still settled', async () => {
+    const usage = usagePort();
+    const bud = budget();
+    bud.b.settle = async () => {
+      throw new Error('ledger down');
+    };
+    const { tool } = build([post()], { ref: refresher(), usage, bud });
+    const out = await tool.run(ask());
+    expect(out.status === 'ok' && out.posts).toHaveLength(1);
+    expect(usage.settled).toHaveLength(1);
+  });
+
+  it('never touches the person usage with the switch off, refresh: false, or no refresher', async () => {
+    const off = build([post()], { ref: refresher(), settings: { ...ON, enabled: false } });
+    await off.tool.run(ask());
+    const noRefresh = build([post()], { ref: refresher() });
+    await noRefresh.tool.run(ask({ refresh: false }));
+    const noRefresher = build([post()]);
+    await noRefresher.tool.run(ask());
+    expect(off.usage.calls).toEqual([]);
+    expect(noRefresh.usage.calls).toEqual([]);
+    expect(noRefresher.usage.calls).toEqual([]);
+  });
+
+  it('refuses a request with no userId', async () => {
+    const { tool } = build([post()], { ref: refresher() });
+    expect((await tool.run(ask({ userId: undefined }))).status).toBe('refused');
   });
 });
 
@@ -463,7 +652,7 @@ describe('social_recent: facts to the queue', () => {
       },
     };
     const st = store([post()]);
-    const tool = new SocialRecent({ store: st.s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, queue: q, now: () => NOW });
+    const tool = new SocialRecent({ store: st.s, settings: () => ON, isCurated: (h) => CURATED.has(h), isOptedOut: () => false, budget: budget().b, usage: usagePort().u, monthlyCapUsd: CAP, queue: q, now: () => NOW });
     const out = await tool.run(ask());
     expect(out.status === 'ok' && out.posts).toHaveLength(1);
   });

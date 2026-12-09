@@ -56,7 +56,7 @@ Majors: 9
 13. [minor] `vote-12` → `decided-12`: the vote says "9 of 12 voted" and Moto Choma Garden "6 yes". One Yes ends on "All 12 voted. Moto Choma Garden won with 8 yes". Fix: show the vote at 11 of 12 before the last Yes, or word the result to match. Owner: pv3.
 14. [minor] `plans`: "Friday choma night" shows twice: "Tonight · 8pm · Moto Choma Garden" and "Fri 12 Dec · 8pm · Join and pitch · Pitching". "Date night" still opens Friday choma night. A first-time person cannot tell these are the same plan at two times. Fix: label the stand-ins ("Same plan, later") or rename one. Owner: pv3.
 15. [low] `vote-list`, `vote-3`, `vote-12`: the last vote reaches "It's on" by a text link under the list, or by Yes on the first card only. Yes on the other cards stays put. Fix: let the voter's last answer on any card lead on. Owner: pv3.
-Tests: pending
+Tests: pass
 Verdict: fix needed
 
 ## Rules (look-for 4)
@@ -71,4 +71,21 @@ Verdict: fix needed
 
 ## Tests
 
-Pending: run next, on the `git archive` copy only.
+Both run on the `git archive` copy in my scratch folder only (never in the checkout), each under `timeout 900`. Both pass, but `check.py` passing does not prove the journeys (finding 10).
+
+`timeout 900 python3 <copy>/design/prototype-v3/shoot.py`: exit 0.
+```
+…
+tilly-entry-dark.png
+322 shots for 161 screens
+```
+
+`timeout 900 python3 <copy>/design/prototype-v3/check.py`: exit 0.
+```
+…
+journey ok to tap: Health facts have their own yes (3 screens)
+161 screens, 322 shots expected, 13 art files used
+PASS
+```
+
+My own checks (scripts in my scratch folder, not committed): a Playwright dump of every link on all 161 screens, with whether it is on top; a path search over that dump; 47 major walks and 24 regression walks in light and dark, and 11 attack walks in light. Every regression walk (sign-up, sign-in, first open, Today, Explore, place page, Simply decide, second best, group of 1, full vote organiser and friend, friend food need, guest join, group of 12 pitching, tie, no votes, call off and undo, Leave a Take, location first) ended where it should, in both themes.

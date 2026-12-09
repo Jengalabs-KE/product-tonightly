@@ -68,7 +68,10 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps17 | 046fde66 (moved) | test-db.sh (fresh database) | pass | - |
 | oracle/ps17 | 046fde66 | turbo lint, typecheck, test | nothing to run | the branch changes no package (0 tasks) |
 | oracle/ps17 | 046fde66 | infra/staging/test-staging.sh (static, no --build) | pass | 80 checks ok, 0 failed |
-| oracle/ps18 | | | | |
+| oracle/ps18 | 30d96fa0 (moved: only a hand-over file removed) | test-db.sh (fresh database) | pass | - |
+| oracle/ps18 | 30d96fa0 | turbo lint, typecheck (mobile, web) | pass | - |
+| oracle/ps18 | 30d96fa0 | turbo test @tonightly/mobile | **FAIL** | files 1 failed, 61 passed; tests 1 failed, 1211 passed, 3 skipped (1215) |
+| oracle/ps18 | 30d96fa0 | turbo test @tonightly/web | pass | 708 passed |
 
 ## Failures
 
@@ -170,6 +173,10 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 
 - No failures. Note: at this tip `test-staging.sh` also calls `deploy.sh ... --apply`, with a fake `docker` first on the PATH.
   I read deploy.sh first: its only outside command is `docker`. Nothing real ran; the staging containers were not restarted.
+
+### oracle/ps18 (run 9 Dec 06:33 to 06:46)
+
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
 
 ## Founder said
 nothing

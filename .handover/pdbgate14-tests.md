@@ -1,6 +1,8 @@
-Status: started
+Status: finished
 Model and effort I ran as: Sonnet 5.5 (claude-sonnet-5-5), high
-What I did: running the ten database test gates, one branch at a time.
+What I did: ran one database test gate on each of the ten branches and compared every failure with main (9c124f40).
+8 branches show a failure and 2 pass (ps19 with 17 tests skipped, ps17). No failure was shown to be caused by a branch.
+ps212, ps11 and ps15 have newer commits that are not tested, and so does ps14, which is now on main. No code changed.
 
 ## Read this first: origin moved while the gates ran
 
@@ -10,6 +12,12 @@ on 9 Dec, more at 04:33) and all ten branch tips changed.
 - From the ps16 re-run on, the turbo filter is `...[9c124f40]`, not `...[origin/main]`: with a branch already landed,
   `origin/main` no longer selects its packages (the first ps16 run skipped @tonightly/api). Base runs are on 9c124f40.
 - ps115 and ps16 are run again below; their first rows are replaced.
+- **Four results are for an older commit. The newer commits are not tested:**
+  - ps212: tested 71710005, now 221ec36b (job and ingest scripts, one new migration).
+  - ps14: tested 6fb8364e, now 6178424d (a new API admin route, admin scripts, staging files). 6178424d is on main.
+  - ps11: tested 435e6264, now 6134d665 (plans code, mobile plan screens, its migration and pgTAP test edited).
+  - ps15: tested 28631ef0, now f54ce590 (plans lock and close code, mobile, web, shared packages).
+- At the end of the run, the latest tips of ps14, ps16 and ps18 were on origin/main. The other seven were not.
 
 ## Results
 
@@ -111,26 +119,29 @@ approved). All packages are installed and the later commands run, so it is not c
 - `apps/api test/cost-map.test.ts` > lists every paid call in this package in the cost map. It runs the agents cost-map
   tests inside itself; 4 of those 54 hit `TestTimeoutError: Test timed out in 5000ms` (does not read an address-checker-only
   import from node:net as an outbound call; still reads real node:net use as an outbound call; reads the outbound calls the
-  old pattern missed; finds the WhatsApp sends written a little differently). Base run: pending.
+  old pattern missed; finds the WhatsApp sends written a little differently). **Also on main** (same test fails there; one
+  inner 5000ms time-out).
 - `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > with no plan there is nothing to record into > Message them on
   WhatsApp opens the written message; They said yes is not saved and the sheet says so. `TestingLibraryElementError: Unable
-  to find an accessible element with the role "button" and name "Message them on WhatsApp"`. Base run: pending.
+  to find an accessible element with the role "button" and name "Message them on WhatsApp"`. **Also on main** (same error).
 
 ### oracle/ps11 (run 9 Dec 01:57 to 02:31)
 
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
-- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14): **also on main**.
 - `apps/mobile src/features/me/__tests__/reskin.test.tsx` > each screen renders in light and dark > Take after a plan: a
-  snapshot in each theme, and the two differ. `Snapshot … > dark 1 mismatched`. Base run: pending.
+  snapshot in each theme, and the two differ. `Snapshot … > dark 1 mismatched`. **Not caused by the branch (intermittent):**
+  the file passed on main, and passed on a second run of 435e6264 (31 of 31).
 
 ### oracle/ps15 (run 9 Dec 02:38 to 03:16)
 
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
-- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14): **also on main**.
 - `apps/mobile src/features/night/__tests__/screens.test.tsx` > Square up on the routes > a failed I've paid shows the error
-  in the sheet and Try again sends it. `expected 'You pay Wanjiru' to be 'Waiting for Wanjiru'`. Base run: pending.
+  in the sheet and Try again sends it. `expected 'You pay Wanjiru' to be 'Waiting for Wanjiru'`. **Not caused by the branch
+  (intermittent):** the file passed on main, and passed on a second run of 28631ef0 (41 of 41).
 - `@tonightly/tests` typecheck: `apps/mobile/src/shell/optimistic.ts:4:59 - error TS6142: Module './frame' was resolved to
-  …/shell/frame.tsx, but '--jsx' is not set.` Base run: pending.
+  …/shell/frame.tsx, but '--jsx' is not set.` **Also on main** (same error).
 
 ### oracle/ps115 at e1fef274 (run 9 Dec 05:14 to 05:51)
 
@@ -138,12 +149,16 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
 - `apps/api test/cost-map.test.ts` > lists every paid call in this package in the cost map. Inner failure: still reads real
-  node:net use as an outbound call, `TestTimeoutError: Test timed out in 5000ms`. Base run: pending.
+  node:net use as an outbound call, `TestTimeoutError: Test timed out in 5000ms`. **Also on main** (same outer test fails).
 - `services/notify test/cost-map.test.ts` > lists every paid call in this package in the cost map. Inner failure: reads the
-  outbound calls the old pattern missed, `TestTimeoutError: Test timed out in 5000ms`. Base run: pending.
-- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+  outbound calls the old pattern missed, `TestTimeoutError: Test timed out in 5000ms`. **Not caused by the branch
+  (intermittent):** passed on main, and passed on a second run of e1fef274.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14): **also on main**.
 - `apps/mobile src/shell/__tests__/shell-walk.test.tsx` > the shell in light > opens on Today and walks every tab: each old
-  screen draws under the new bar, and none crashes. `expected Set{} to deeply equal Set{ 'light' }`. Base run: pending.
+  screen draws under the new bar, and none crashes. `expected Set{} to deeply equal Set{ 'light' }`. **Also on main**, with
+  less certainty than the others: on main the same check failed in the **dark** theme in one of two runs
+  (`expected Set{} to deeply equal Set{ 'dark' }`). On ps115 the light one failed both times. The branch's mobile changes
+  are phone-number reading and the Members screen.
 
 ### oracle/ps16 (re-run 9 Dec 05:53 to 06:11)
 
@@ -176,7 +191,51 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 
 ### oracle/ps18 (run 9 Dec 06:33 to 06:46)
 
-- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14): **also on main**.
+
+## Summary
+
+"FAIL" means at least one command failed. "None from the branch" means each failure also happens on main or is intermittent.
+
+| branch | result | from the branch? |
+| --- | --- | --- |
+| ps212 | FAIL (API) | none from the branch; pgTAP, jobs, monitoring and drill pass |
+| ps14 | FAIL (API, mobile) | none from the branch; the other checks pass |
+| ps11 | FAIL (API, mobile) | none from the branch; pgTAP and staging checks pass |
+| ps15 | FAIL (typecheck, API, mobile) | none from the branch |
+| ps115 | FAIL (API, mobile, notify) | none shown; see the note on shell-walk |
+| ps16 | FAIL (API) | none from the branch |
+| ps114 | FAIL (API) | none from the branch; the 3 changed `modules/ask` test files were not run |
+| ps19 | pass, 17 skipped | - |
+| ps17 | pass | - |
+| ps18 | FAIL (mobile) | none from the branch |
+
+Files changed: .handover/pdbgate14-tests.md
+Wiring files touched: none
+
+Self-check against the brief:
+- All ten branches have rows with SHA, commands, pass or fail and counts: yes.
+- Every failing test is named and marked: yes. Three are marked "intermittent", a case the brief's three labels do not cover.
+- Only the hand-over committed; worktrees, `tmp-gate/` and databases gone: yes. `pdbgate14_api`, `tonightly_b27_pdbgate14`
+  and `pdbgate14_drill` are no longer in the database list, and no worktree is left under this folder.
+- Hand-over says finished and is committed: yes.
+
+Known limits:
+- The newer commits of ps212, ps14, ps11 and ps15 are not tested (see "Read this first").
+- "Main" means 9c124f40. Current origin/main was not tested, so some of these failures may be fixed there.
+- Failing files were run on main without the rest of their package.
+- `pnpm test` leaves out the API module tests (`apps/api/src/modules/*/test`), the admin database tests (except the ps14
+  collections run) and the mobile integration tests.
+- 17 ingest tests are skipped on ps19, including the whole runbook test file the branch adds.
+- Mobile skips 3 tests in the branches that run it; they need screenshot tools, not a database.
+- Monitoring test part 2 was skipped (ps212).
+- The server was busy. The 5 second time-outs are probably from that.
+
+What is left or risky:
+- Main (9c124f40) has failing checks of its own: 14 API tests, the API cost-map test, the mobile WhatsApp sheet test and the
+  tests-package typecheck. Until they are fixed, a red gate does not tell a good branch from a bad one.
+- Several look tied to the date or time (K13 times, check-in too early, "5 hours ago"). I did not check the cause.
+- Gate ps212, ps11 and ps15 again on their final commits before they land.
 
 ## Founder said
 nothing

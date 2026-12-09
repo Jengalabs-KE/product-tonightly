@@ -17,7 +17,7 @@
  */
 import { z } from 'zod';
 import type { ExploreSource } from '../finder/explore.js';
-import type { BudgetHold, BudgetPort, SpendLine } from '../finder/limits.js';
+import type { BudgetHold, BudgetPort, Meter, SpendHold, SpendLine, UsagePort } from '../finder/limits.js';
 import type { Costed, QueueItem, VerificationQueue } from '../tools/interfaces.js';
 
 /** The `app_config` key that holds the switch and its limits. */
@@ -29,6 +29,14 @@ export const SOCIAL_RECENT_SETTING_KEY = 'tilly.social_recent';
  * `stepEstimates`. Replace it with the refresher's own estimate when the real one is built.
  */
 export const SOCIAL_REFRESH_USD_PER_ACCOUNT = 0.04;
+
+/** The person's meter a refresh is booked on (it is a live step; `limits.ts` is not changed). */
+const SOCIAL_METER: Meter = 'live_asks';
+
+/** A cost we can book: a finite number, 0 or more. Anything else is undefined. */
+function validCost(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
 
 export interface SocialRecentSettings {
   /** True only after Meta approval. The one switch. */
@@ -99,6 +107,10 @@ export interface SocialRecentDeps {
   isOptedOut: (handle: string) => boolean | Promise<boolean>;
   /** The company breaker. The refresh books its `social` cost here before it runs. */
   budget: BudgetPort;
+  /** Each person's month. The refresh books its cost here first, then on `budget`. */
+  usage: UsagePort;
+  /** The monthly cap per person in USD; the caller passes `limits.monthlySpendUsd`. */
+  monthlyCapUsd: number;
   refresher?: SocialRefresher;
   queue?: VerificationQueue;
   now?: () => number;
@@ -115,6 +127,8 @@ const RequestSchema = z
     /** The window the Ask is about ("tonight"), in absolute time. */
     window: z.object({ start: iso, end: iso }).strict(),
     requestId: z.string().min(1).max(80),
+    /** Whose month a refresh is booked against. */
+    userId: z.string().min(1).max(120),
     /** Set false to read the stored copy only. */
     refresh: z.boolean().optional(),
   })
@@ -233,6 +247,15 @@ export class SocialRecent {
     }
   }
 
+  /** Swaps the person's hold for the real cost. A failure here must not lose the answer; the hold then stands. */
+  private async settlePerson(hold: SpendHold, usd: number): Promise<void> {
+    try {
+      await this.d.usage.settleSpend(hold, usd);
+    } catch {
+      // The booked estimate stands.
+    }
+  }
+
   async run(input: unknown): Promise<SocialRecentResult> {
     // The switch comes first: with it off nothing is read, refreshed or written.
     let settings = SOCIAL_RECENT_DEFAULTS;
@@ -266,29 +289,42 @@ export class SocialRecent {
     let refreshFailed: true | undefined;
     if (this.d.refresher && req.refresh !== false) {
       const toRefresh = accounts.slice(0, settings.refreshAccounts);
-      // A paid step books its cost first. No booking, no refresh.
-      const lines: SpendLine[] = [{ service: 'social', usd: toRefresh.length * SOCIAL_REFRESH_USD_PER_ACCOUNT }];
+      // A paid step books its cost first, for the person's month and then for the company. All or nothing.
+      const reservedUsd = toRefresh.length * SOCIAL_REFRESH_USD_PER_ACCOUNT;
+      const lines: SpendLine[] = [{ service: 'social', usd: reservedUsd }];
+      let personHold: SpendHold | null = null;
+      try {
+        personHold = await this.d.usage.reserveSpend(req.userId, SOCIAL_METER, reservedUsd, this.d.monthlyCapUsd);
+      } catch {
+        personHold = null; // a month we cannot check is a month we cannot trust
+      }
+      if (!personHold) return { status: 'skipped', reason: 'budget' };
       let hold: BudgetHold | null = null;
       try {
         hold = await this.d.budget.reserve(lines);
       } catch {
         hold = null; // a budget we cannot reach is a budget we cannot trust
       }
-      if (!hold) return { status: 'skipped', reason: 'budget' };
+      if (!hold) {
+        await this.settlePerson(personHold, 0); // nothing was spent: give the month back
+        return { status: 'skipped', reason: 'budget' };
+      }
+      let usd = reservedUsd;
       try {
         const r = await this.d.refresher.refresh(toRefresh);
         refreshed = toRefresh.length;
-        costUsd = r.costUsd;
-        await this.settle(hold, [{ service: 'social', usd: r.costUsd }]);
+        usd = validCost(r?.costUsd) ?? reservedUsd; // NaN, undefined or a negative cost books what we reserved
+        costUsd = usd;
       } catch (e) {
         refreshFailed = true; // answer from what we already hold
         refreshed = 0;
         costUsd = 0;
         // The spend must not vanish: book what the error says it cost, else what we reserved.
-        const carried = (e as { costUsd?: unknown } | null)?.costUsd;
-        const usd = typeof carried === 'number' && Number.isFinite(carried) && carried >= 0 ? carried : lines[0]!.usd;
-        await this.settle(hold, [{ service: 'social', usd }]);
+        usd = validCost((e as { costUsd?: unknown } | null)?.costUsd) ?? reservedUsd;
       }
+      // Both books get the same amount; one failing must not stop the other.
+      await this.settle(hold, [{ service: 'social', usd }]);
+      await this.settlePerson(personHold, usd);
     }
 
     const now = this.now();

@@ -68,4 +68,12 @@ By running: not run (see Tests).
 
 ## Tests
 
-(Results added below as each run finishes.)
+Each run wrapped in `timeout 900` (the db run in `timeout 300`). No GitHub Actions.
+
+- `pnpm install --frozen-lockfile`: packages linked (1192 added); pnpm then exits 1 with `ERR_PNPM_IGNORED_BUILDS` (esbuild, sharp), the same as the builder saw. It did not affect the runs below.
+- `pnpm --filter @tonightly/fixtures run build`: pass (`$ tsc -p tsconfig.build.json`, no errors).
+- `pnpm --filter @tonightly/admin run typecheck`: **pass** (`$ tsc --noEmit`, no errors). Because `dummy()` is typed `Record<AdminActionName, ...>`, this proves each of the four keys is present once and none is extra.
+- `pnpm --filter @tonightly/admin exec eslint test/db/rights.test.ts`: **pass** (no output).
+- `pnpm --filter @tonightly/admin exec vitest run --project db test/db/rights.test.ts`: **db test not run: no database.** `Error: connect ECONNREFUSED 127.0.0.1:54422`; `Test Files 1 failed (1) / Tests 35 skipped (35)`. This container has no Docker daemon (`/var/run/docker.sock` missing), so `scripts/db-start.sh` cannot start the Supabase stack, and a bare Postgres lacks the Supabase roles, `auth` schema and PostGIS the migrations need. No accounts, keys or spend were used.
+
+`Tests: fail` is only for the missing database, so that the db test is run on the server before the merge: `pnpm --filter @tonightly/admin exec vitest run --project db test/db/rights.test.ts`, on a stack that has the ps30 advisory migration loaded (see finding 1). A missing database is not a code finding.

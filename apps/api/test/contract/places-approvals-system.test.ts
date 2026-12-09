@@ -42,16 +42,22 @@ describe("places and events", () => {
     const [p1, p2] = await seedPlaces(env, 2);
     const gmaps = (id: string) => env.admin.sql`insert into public.place_sources (place_id, source, source_id, licence, attribution)
                          values (${id}, 'google_maps_web', ${"test-" + id}, 'Google Maps public page (terms not cleared)', 'Google Maps')`;
-    await gmaps(p1!);
-    await env.admin.sql`insert into public.place_sources (place_id, source, source_id, licence, attribution)
-                         values (${p1!}, 'overture', ${"test-" + p1}, 'CDLA-Permissive-2.0', 'Overture Maps Foundation')`;
-    await gmaps(p2!);
-    const overtureOnly = [{ source: "overture", licence: "CDLA-Permissive-2.0", attribution: "Overture Maps Foundation" }];
-    const signedIn = await signIn(env);
-    expect((await signedIn.client.call("getPlace", { params: { placeId: p1! } })).place.credits).toEqual(overtureOnly);
-    expect((await caller(env).client.call("getPlace", { params: { placeId: p1! } })).place.credits).toEqual(overtureOnly);
-    expect((await caller(env).client.call("getPlace", { params: { placeId: p2! } })).place.credits).toEqual([]);
-    expect((await signedIn.client.call("getPlace", { params: { placeId: p2! } })).place.credits).toEqual([]);
+    // The source starts paused and refuses new rows; the database is shared, so pause it again after.
+    await env.admin.sql`update public.sources set paused = false where key = 'google_maps_web'`;
+    try {
+      await gmaps(p1!);
+      await env.admin.sql`insert into public.place_sources (place_id, source, source_id, licence, attribution)
+                           values (${p1!}, 'overture', ${"test-" + p1}, 'CDLA-Permissive-2.0', 'Overture Maps Foundation')`;
+      await gmaps(p2!);
+      const overtureOnly = [{ source: "overture", licence: "CDLA-Permissive-2.0", attribution: "Overture Maps Foundation" }];
+      const signedIn = await signIn(env);
+      expect((await signedIn.client.call("getPlace", { params: { placeId: p1! } })).place.credits).toEqual(overtureOnly);
+      expect((await caller(env).client.call("getPlace", { params: { placeId: p1! } })).place.credits).toEqual(overtureOnly);
+      expect((await caller(env).client.call("getPlace", { params: { placeId: p2! } })).place.credits).toEqual([]);
+      expect((await signedIn.client.call("getPlace", { params: { placeId: p2! } })).place.credits).toEqual([]);
+    } finally {
+      await env.admin.sql`update public.sources set paused = true where key = 'google_maps_web'`;
+    }
   });
 
   it("events in a range, and one event", async () => {

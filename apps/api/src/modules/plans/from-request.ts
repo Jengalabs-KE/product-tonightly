@@ -24,7 +24,7 @@ type Trust = "verified" | "found" | "unconfirmed";
 type Source = { label: string; url: string; seenAt: string };
 
 /** An event with no end time runs this long (the Ask's catalog uses the same 3 hours). */
-const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
+export const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
 /** A place checked within this long ago is labelled Verified (the catalog's rule). */
 const VERIFIED_FOR_MS = 180 * 86_400_000;
 

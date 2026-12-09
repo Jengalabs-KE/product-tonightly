@@ -79,10 +79,6 @@ export const placeHandlers: Handlers = {
                ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
           from public.places p
          where true
-<<<<<<< HEAD
-           ${query.category ? tx`and p.category = ${query.category}` : tx``}
-           ${query.goingOut ? tx`and p.category <> 'other'` : tx``}
-=======
            ${
              // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own.
              query.scope === "all"
@@ -91,7 +87,6 @@ export const placeHandlers: Handlers = {
                  ? tx`and not private.is_going_out(p.category, p.subcategory)`
                  : tx`and private.is_going_out(p.category, p.subcategory) ${query.category ? tx`and p.category = ${query.category}` : tx``}`
            }
->>>>>>> origin/main
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
            ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}
            ${near ? tx`and extensions.st_dwithin(p.location, ${near}, ${query.radiusM})` : tx``}

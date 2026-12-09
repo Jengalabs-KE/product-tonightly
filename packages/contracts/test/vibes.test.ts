@@ -18,18 +18,19 @@ describe("pt26 vibe tags and Explore chips in the contract", () => {
     expect(q.vibes).toBeUndefined();
   });
 
-  it("goingOut reads like openNow in the query string, and is off when not sent", () => {
-    for (const v of ["true", "1"]) {
-      expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(true);
-      expect(PlaceSearchQuery.parse({ goingOut: v }).goingOut).toBe(true);
-    }
-    for (const v of ["false", "0"]) {
-      expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(false);
-      expect(PlaceSearchQuery.parse({ goingOut: v }).goingOut).toBe(false);
-    }
+  it("goingOut reads like openNow in the search query string, and is off when not sent", () => {
+    for (const v of ["true", "1"]) expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(true);
+    for (const v of ["false", "0"]) expect(SearchQuery.parse({ goingOut: v }).goingOut).toBe(false);
     expect(SearchQuery.parse({}).goingOut).toBeUndefined();
-    expect(PlaceSearchQuery.parse({}).goingOut).toBeUndefined();
     expect(SearchQuery.safeParse({ goingOut: "maybe" }).success).toBe(false);
+  });
+
+  it("GET /places has no goingOut: going-out is its default, and scope=all is the way out", () => {
+    // The schema is strict, so a caller that still sends goingOut is refused, not ignored.
+    expect(PlaceSearchQuery.safeParse({ goingOut: "true" }).success).toBe(false);
+    expect(PlaceSearchQuery.parse({ scope: "all" }).scope).toBe("all");
+    expect(PlaceSearchQuery.parse({ category: "other" }).category).toBe("other");
+    expect(PlaceSearchQuery.parse({}).scope).toBeUndefined();
   });
 
   it("a place reply may carry vibes; an older reply without them still parses", () => {

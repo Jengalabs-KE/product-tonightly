@@ -27,6 +27,13 @@
 -- up a branch limit. Events are not touched. On its own it is not a filter: place_only and has_filters
 -- do not change. A caller that does not send it gets the same results as before.
 --
+-- Merge with ps13 (going-out rule, 20261208170000_ps13_going_out.sql): this copy carries it too. The
+-- `everyday` declaration, the `(everyday or private.is_going_out(...))` condition in the use_vec count and
+-- in each of the three place candidate branches that ps13 changed (word match, nearest browse, category
+-- boost), and the two `case when private.is_going_out(...) then ... else everyday end` conditions (the
+-- chip branch and the final filter). So search shows going-out places unless category 'other' is asked
+-- for, and going_out above still works on top.
+--
 -- Merge with ps25: ranking.search is replaced here in full and this file sorts after ps25's
 -- 20261209092500_ps25_freshness.sql, so this copy carries ps25's event start-time rule too (ev_explicit,
 -- ev_from, the three event candidate clauses and the window check in the event rows step).
@@ -68,6 +75,8 @@ declare
   lim integer := least(greatest(coalesce(ranking.as_num(req ->> 'limit'), 20), 1), 50)::int;
   off integer := least(greatest(coalesce(ranking.as_num(req ->> 'offset'), 0), 0), 500)::int;
   cats text[] := ranking.json_words(f -> 'categories');
+  -- ps13: everyday places only when asked for.
+  everyday boolean := coalesce('other' = any (ranking.json_words(f -> 'categories')), false);
   subs text[] := array(select ranking.norm(x) from unnest(ranking.json_words(f -> 'subcategories')) x);
   tags_all text[] := ranking.json_words(f -> 'tags_all');
   tags_any text[] := ranking.json_words(f -> 'tags_any');
@@ -144,7 +153,7 @@ begin
   if qv is not null then
     select count(*) < 20 into use_vec from (
       select 1 from ranking.place_docs d
-       where d.city_id = c.city_id
+       where d.city_id = c.city_id and (everyday or private.is_going_out(d.category, d.subcategory))
          and ((q_or is not null and d.doc operator(pg_catalog.@@) q_or) or (length(qn) >= 3 and qn operator(extensions.<%) d.name_norm))
        limit 20) x;
   end if;
@@ -156,6 +165,7 @@ begin
       (select d.place_id from ranking.place_docs d
         where d.city_id = c.city_id and q_or is not null and d.doc operator(pg_catalog.@@) q_or
           and (not going_out or d.category <> 'other')
+          and (everyday or private.is_going_out(d.category, d.subcategory))
         order by ts_rank_cd('{0.1, 0.3, 0.5, 1.0}', d.doc, q_or, 32) desc limit 1000)
       union
       select d.place_id from ranking.place_docs d
@@ -170,6 +180,7 @@ begin
       (select d.place_id from ranking.place_docs d
         where browse and d.city_id = c.city_id
           and (not going_out or d.category <> 'other')
+          and (everyday or private.is_going_out(d.category, d.subcategory))
           and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
         order by d.location operator(extensions.<->) c.origin limit 2000)
       union
@@ -177,7 +188,8 @@ begin
         where browse and has_filters and d.city_id = c.city_id
           and (not going_out or d.category <> 'other')
           and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
-          and (cardinality(cats) = 0 or d.category = any (cats))
+          and case when private.is_going_out(d.category, d.subcategory)
+                   then cardinality(cats) = 0 or d.category = any (cats) else everyday end
           and (cardinality(subs) = 0 or d.features && array(select 't:' || x from unnest(subs) x))
           and (cardinality(tags_all) = 0 or d.features @> array(select 't:' || ranking.norm(x) from unnest(tags_all) x))
           -- A wide net for vibes (any origin); the exact live-Takes rule is in rows below.
@@ -205,6 +217,7 @@ begin
       (select d.place_id from ranking.place_docs d
         where cardinality(boost_cats) > 0 and d.city_id = c.city_id and d.category = any (boost_cats)
           and (not going_out or d.category <> 'other')
+          and (everyday or private.is_going_out(d.category, d.subcategory))
         order by d.location operator(extensions.<->) c.origin limit 300)
       union
       select d.place_id from ranking.place_docs d
@@ -240,7 +253,8 @@ begin
         and not (p.id = any (exclude_ids))
         and not ranking.place_breaks(d.diet_no, d.allergen_unsafe, d.features, p.age_limit, p.price_per_head_minor, p.group_capacity, c)
         and (not going_out or p.category <> 'other')
-        and (cardinality(cats) = 0 or p.category = any (cats))
+        and case when private.is_going_out(p.category, p.subcategory)
+                 then cardinality(cats) = 0 or p.category = any (cats) else everyday end
         and (cardinality(subs) = 0 or ranking.norm(p.subcategory) = any (subs))
         and (cardinality(tags_all) = 0 or d.tag_slugs @> tags_all)
         -- pt26: every vibe asked for is carried by this place's live Takes right now.

@@ -30,3 +30,9 @@ No secrets, personal data, hard-coded paths, workflow or `main` changes in the d
 ## Tests run
 Database: local Postgres 16 on port 54422 (outside the repo), PostGIS from apt, pgvector 0.8.0 built from source, stand-ins for auth, realtime, storage and vault, all migrations applied, TEST_DB_REUSE=1. Each run inside `timeout 900`.
 - plans-handover.test.ts + plans-fork.test.ts: 2 files, 35 tests: 34 passed, 1 failed (the standing-approvals test, finding 1).
+- plans.test.ts + plans-lifecycle.test.ts: 2 files, 32 tests, all passed.
+- `pnpm --filter @tonightly/api typecheck`: pass, no output. `lint`: pass, no output.
+- Not run: the full suite (not asked for).
+
+Tests: fail
+Verdict: minors only

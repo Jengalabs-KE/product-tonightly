@@ -299,8 +299,10 @@ export const FREE_TOOLS: Record<string, string> = {
  */
 export const PASS_THROUGH_FILES: readonly string[] = [
   'services/agents/src/model/fixture-provider.ts',
+  'services/agents/src/model/redact.ts',
   'services/agents/src/live/spend-cap.ts',
   'services/agents/eval/run.ts',
+  'services/agents/eval/suites/rules-first.ts',
   'services/agents/eval/bakeoff/metered.ts',
 ];
 

@@ -33,6 +33,8 @@ import http.client
 import ipaddress
 import json
 import re
+import socket
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -186,14 +188,15 @@ PAID_MODEL_HOSTS = (
     "openai.com", "azure.com", "anthropic.com", "googleapis.com", "amazonaws.com", "mistral.ai", "cohere.com",
     "cohere.ai", "groq.com", "together.ai", "together.xyz", "fireworks.ai", "openrouter.ai", "deepseek.com",
     "perplexity.ai", "x.ai", "replicate.com", "huggingface.co", "deepinfra.com", "cerebras.ai", "nvidia.com",
-    "cloudflare.com",
+    "cloudflare.com", "ollama.com", "runpod.io", "modal.run", "ai21.com", "sambanova.ai", "novita.ai",
 )
 LOCAL_HEADERS = {"Content-Type": "application/json", "Accept": "application/json",
                  "User-Agent": "PlansyDiscoveryReader/1"}  # no key, no cookie, nothing secret: there is none to send
 LOCAL_MAX_ANSWER_BYTES = 1_000_000
 LOCAL_MAX_TOKENS = 2_000  # ten events in the fixed shape fit well inside this; it also bounds the server's work per page
 LOCAL_QUEUE_MIN = 50      # pages that may wait for the reader: this many, or a week of nights if that is more
-LOCAL_NO_ANSWERS_IN_A_ROW = 3  # this many and the reader stops for the tick: the server is down, loading or too slow
+LOCAL_PAGE_NO_ANSWERS = 5  # one page with this many no-answers (one per tick) fails instead of being put back again
+LOCAL_NO_ANSWERS_IN_A_ROW = 3 # this many and the reader stops for the tick: the server is down, loading or too slow
 
 
 def _is_this_machine(host: str) -> bool:
@@ -223,6 +226,10 @@ def check_local_endpoint(endpoint: str, own_hosts: Iterable[str] = ()) -> tuple[
         return False, "the endpoint names no host (it must start with http:// or https:// and a host)"
     if has_login:
         return False, "the endpoint must not hold a name or a password"
+    if u.query or u.fragment:
+        return False, "the endpoint must not hold a query string or a fragment (a key could ride in it)"
+    if not host.isascii():
+        return False, "the host must be plain ASCII (other letters and dots are changed on the way to the socket)"
     if any(host == d or host.endswith("." + d) for d in PAID_MODEL_HOSTS):
         return False, f"{host} is a known paid model host: it is never used, even when it is listed in own_hosts"
     if _is_this_machine(host):
@@ -252,6 +259,23 @@ def local_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -
         if conn.sock is not None:
             conn.sock.settimeout(left)
 
+    def cut_off() -> None:
+        # Reading the status line and the headers is bounded only per read by the socket time-out, so a server
+        # that trickles them a byte at a time would hold the tick. At the deadline the socket is shut down.
+        s = conn.sock
+        if s is not None:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    timer = threading.Timer(timeout + 0.25, cut_off)  # a little after the socket time-out, so a plain time-out is still named as one
+    timer.daemon = True
+    timer.start()
     try:
         conn.request("POST", (u.path or "/") + (f"?{u.query}" if u.query else ""), body=body, headers=headers)
         keep_to_time()
@@ -269,6 +293,7 @@ def local_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -
                         content_type=resp.getheader("Content-Type") or "", final_url=url,
                         location=resp.getheader("Location") or "")
     finally:
+        timer.cancel()
         conn.close()
 
 
@@ -340,7 +365,8 @@ class LocalModelProvider:
             return failed(f"no answer ({type(e).__name__})", no_answer=True)
         if resp.status != 200:
             # A redirect lands here too: it is not followed.
-            return failed(f"HTTP {resp.status}", no_answer=500 <= resp.status < 600)
+            # 408, 429 and 5xx mean "try again later": the server gave no usable answer, the page waits.
+            return failed(f"HTTP {resp.status}", no_answer=500 <= resp.status < 600 or resp.status in (408, 429))
         try:
             answer = json.loads(resp.text)
             text = answer["choices"][0]["message"]["content"]
@@ -622,20 +648,17 @@ class Extractor:
         first (oldest first), then pages put back (longest waiting first). `LOCAL_NO_ANSWERS_IN_A_ROW`
         of these in a row end the reader's work for the tick."""
         mark = LOCAL_BATCH_PREFIX + "%"
-        # A page marked as sent whose answer was never kept (the tick stopped mid-page): failed, not sent
-        # again now. `updated_at` is left alone, so it still counts against the night it was sent in.
-        self.db.execute(
-            """update discovery_extractions set status = 'failed', error = 'the tick stopped before an answer was kept',
-                      input = null where status = 'submitted' and batch_id like ?""", (mark,))
+        # A page marked as sent whose answer was never kept (the tick stopped mid-page): put back to pending,
+        # its text kept. `updated_at` is left alone, so it still counts against the night it was sent in.
+        # The page keeps its "no answer in N ticks" count, so a killed tick cannot reset it.
+        for k in self.db.execute("select key, error from discovery_extractions where status = 'submitted' and batch_id like ?",
+                                 (mark,)).fetchall():
+            kept = re.search(r"no answer in (\d+) ticks", str(k["error"] or ""))
+            text = "the tick stopped before an answer was kept" + (f" (no answer in {kept.group(1)} ticks)" if kept else "")
+            self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?", (text, k["key"]))
         pending = self.db.execute(
-            """select key, source_id, url, input, batch_id, updated_at from discovery_extractions
+            """select key, source_id, url, input, batch_id, updated_at, error from discovery_extractions
                 where status = 'pending' order by created_at""").fetchall()
-
-        def put_back(r) -> bool:
-            return str(r["batch_id"] or "").startswith(LOCAL_BATCH_PREFIX)
-
-        # A stable sort: pages never tried keep their order by age.
-        pending = sorted(pending, key=lambda r: (1, r["updated_at"]) if put_back(r) else (0,))
         budget = self.local_budget
         # The pages that already hold a place under tonight's cap (the rows `local_pages_sent` counts).
         counted: set[str] = set()
@@ -644,7 +667,11 @@ class Extractor:
             counted = {row["key"] for row in self.db.execute(
                 "select key from discovery_extractions where batch_id like ? and updated_at >= ?",
                 (mark, since.isoformat())).fetchall()}
+        # Pages put back tonight go last (longest waiting first). Everything else, new pages and pages put
+        # back on an earlier night, goes by age, so an old put-back page is not starved by new ones. A stable sort.
+        pending = sorted(pending, key=lambda r: (1, r["updated_at"]) if r["key"] in counted else (0,))
         out["no_answer"] = out["answered"] = in_a_row = 0
+        no_answer_pages: dict[str, tuple[int, str]] = {}
         why = None
         for r in pending:
             again = r["key"] in counted
@@ -664,7 +691,7 @@ class Extractor:
                 break
             req = ExtractionRequest(r["key"], "S", r["source_id"], r["url"], r["input"] or "")
             self.db.execute(
-                """update discovery_extractions set status = 'submitted', batch_id = ?, error = null, updated_at = ?
+                """update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ?
                     where key = ?""", (LOCAL_BATCH_PREFIX + req.key[:16], now.isoformat(), req.key))
             self.db.commit()
             if not again:
@@ -678,19 +705,39 @@ class Extractor:
                 ExtractionResult(req.key, False, error="local reader: no answer", zero_cost=True)]
             if mine[0].no_answer:
                 # The text and the mark stay on the row: it is asked again, and it still counts for tonight.
+                # The page's own count goes up by one only in a tick where the server answered another page
+                # (settled after the loop); a server that is down fails no page. The count is kept in the text.
+                n_prev = re.search(r"no answer in (\d+) ticks", str(r["error"] or ""))
+                n = int(n_prev.group(1)) if n_prev else 0
+                no_answer_pages[req.key] = (n, str(mine[0].error))
                 self.db.execute("update discovery_extractions set status = 'pending', error = ? where key = ?",
-                                (mine[0].error, req.key))
+                                (f"{mine[0].error} (no answer in {n} ticks)"[:300] if n else str(mine[0].error), req.key))
                 self.db.commit()
                 out["no_answer"] += 1
                 in_a_row += 1
                 if in_a_row >= LOCAL_NO_ANSWERS_IN_A_ROW:
-                    why = (f"the model server gave no answer {in_a_row} times in a row: "
+                    # The alert (monitor.local_reader_alert) reads "no answer" in this text as "the reader had to
+                    # stop". When the server answered other pages in the tick it is up, so the words differ.
+                    why = (f"the model server gave no answer {in_a_row} times in a row: the rest wait for the next tick"
+                           if not out["answered"] else
+                           f"{in_a_row} pages in a row were not finished (the server answered {out['answered']} others): "
                            "the rest wait for the next tick")
                     break
                 continue
             in_a_row = 0
             out["answered"] += 1
             self._take_one(mine[0], now, tz, out, {})
+            self.db.commit()
+        if out["answered"]:  # the server is up: each page it gave no answer for this tick has one more
+            for key, (n, err) in no_answer_pages.items():
+                n += 1
+                note = f"{err} (no answer in {n} ticks)"[:300]
+                if n >= LOCAL_PAGE_NO_ANSWERS:
+                    self.db.execute("update discovery_extractions set status = 'failed', error = ?, input = null where key = ?",
+                                    (note + ": given up", key))
+                    out["no_reading"] = out.get("no_reading", 0) + 1
+                else:
+                    self.db.execute("update discovery_extractions set error = ? where key = ?", (note, key))
             self.db.commit()
         left = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
         if left and why:

@@ -12,6 +12,7 @@ for a in "$@"; do
   case "$a" in --dry-run|--refresh) osm_args+=("$a") ;; esac
 done
 
+<<<<<<< HEAD
 # Same container and database as bin/run.sh (it has just built the image); only the module differs.
 DB_CONTAINER=supabase_db_tonightly
 net_args=()
@@ -26,3 +27,6 @@ exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" -w /app 
   -e DATABASE_URL "${net_args[@]}" --entrypoint python tonightly-ingest:dev \
   -m tonightly_ingest.cli osm --area nairobi --review-file data/osm-review-nairobi.jsonl \
   "${osm_args[@]}"
+=======
+exec bash bin/run.sh osm --area nairobi --review-file data/osm-review-nairobi.jsonl "${osm_args[@]}"
+>>>>>>> origin/main

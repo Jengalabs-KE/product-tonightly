@@ -88,7 +88,7 @@ function SourceTable({ rows, isFounder, testId }: { rows: SourceQualityRow[]; is
             <th>Last data received</th>
             <th>Last run recorded</th>
             <th>Freshness</th>
-            <th className="num">Rows stored</th>
+            <th className="num">Rows stored (all tables)</th>
             <th>Switch</th>
           </tr>
         </thead>

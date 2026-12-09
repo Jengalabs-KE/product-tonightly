@@ -242,6 +242,32 @@ def write(conn: Any, site: Site, page: Page, facts: Facts, page_hash: str, now: 
     return written
 
 
+# Opt-outs in the database -------------------------------------------------------------------------------
+
+DISCOVERY_OPTOUTS = "SELECT kind, value FROM public.discovery_optouts WHERE kind IN ('domains', 'urls', 'venues')"
+SOURCE_OPTOUTS = "SELECT scope, pattern FROM public.source_optouts WHERE scope IN ('domain', 'url', 'venue')"
+SCOPE_TO_KIND = {"domain": "domains", "url": "urls", "venue": "venues"}
+KIND_TO_SCOPE = {"domains": "domain", "urls": "url", "venues": "venue"}
+
+
+def read_optouts(conn: Any) -> list[tuple[str, str]]:
+    """(kind, value) for every domain, URL and venue opt-out in the database: the admin console's takedowns
+    (discovery_optouts) and the source-wide list (source_optouts). Raises when it cannot be read."""
+    out: list[tuple[str, str]] = []
+    with conn.cursor() as cur:
+        cur.execute(DISCOVERY_OPTOUTS)
+        out += [(str(k), str(v)) for k, v in cur.fetchall()]
+        cur.execute(SOURCE_OPTOUTS)
+        out += [(SCOPE_TO_KIND[str(s)], str(p)) for s, p in cur.fetchall() if str(s) in SCOPE_TO_KIND]
+    return out
+
+
+def record_optout(conn: Any, host: str) -> None:
+    """Record a host opt-out in the database, the same way the admin console's takedown does."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT private.admin_add_optout(%s, 'domain', NULL)", (host_of(host) or host.strip().lower(),))
+
+
 # Takedown ----------------------------------------------------------------------------------------------
 
 PLACES_OF_HOST = """

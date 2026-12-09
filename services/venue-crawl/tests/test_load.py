@@ -207,6 +207,48 @@ def test_hours_page_with_the_same_or_more_days_replaces_and_first_hours_always_g
     assert load.write(db, SITE, menu_page, menu_facts, "m1", NOW).hours
 
 
+@pytest.mark.parametrize("outcome, kept", [
+    ("written", True), ("unchanged", True),
+    ("no_match", False), ("review", False), ("empty", False), ("venue_menu_kept", False),
+    ("taken_down", False), ("hours_held", False),
+])
+def test_a_page_is_skipped_next_run_only_after_written_or_unchanged(monkeypatch, tmp_path, outcome, kept):
+    from venue_crawl import job
+
+    monkeypatch.setattr(job.load, "write", lambda *a, **k: load.Written(outcome))
+    url = "https://jiko.example/menu"
+    s = sites.load(SITES)
+    web = FakeWeb({url: "<p>Mon 10:00-22:00</p>"}, strict=False)
+    memory = PageMemory(tmp_path / "m.json")
+
+    @contextmanager
+    def connect():
+        yield FakeDb()
+
+    run(s, make_fetcher(s, transport=web, sleep=lambda x: None), memory, connect=connect, data_dir=tmp_path)
+    assert (url in PageMemory(tmp_path / "m.json").data) is kept
+
+
+def test_a_load_error_keeps_no_page_hash(monkeypatch, tmp_path):
+    from venue_crawl import job
+
+    def boom(*a, **k):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(job.load, "write", boom)
+    s = sites.load(SITES)
+    web = FakeWeb({"https://jiko.example/menu": "<p>x</p>"}, strict=False)
+    memory = PageMemory(tmp_path / "m.json")
+
+    @contextmanager
+    def connect():
+        yield FakeDb()
+
+    with pytest.raises(RuntimeError):
+        run(s, make_fetcher(s, transport=web, sleep=lambda x: None), memory, connect=connect, data_dir=tmp_path)
+    assert "https://jiko.example/menu" not in memory.data
+
+
 def test_takedown_of_one_host_removes_its_menus_values_and_rows():
     class TDb(FakeDb):
         def answer(self, sql, params):

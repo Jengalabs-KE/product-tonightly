@@ -10,7 +10,7 @@ Fix read: `git diff 251c948f 3969f7c0` (merge of part fix2), `.handover/pdytb-fi
 Check: 2
 Fixed: 2
 Still open: 0
-Tests: pending (report written before the test run)
+Tests: pass
 
 1. [major] supabase/migrations/20261209114000_pdytb_youtube_counts.sql:118 New, not brought by the fix and not one of round 2's two named cases: an event does not follow its place's own opt-outs by id. `ranking.youtube_optouts` ('place', id), which `takedown --place <id>` writes (youtube_db.py:182, YOUTUBE.md:199 "so no later run reads it"), and `ranking.buzz_optouts` ('place', id) are checked only for the place itself. After the fix an event is searched only when its title is its venue's name plus event words, so every searched event's query is the venue's name: "Jazz Night at Kiza Lounge" at an opted-out Kiza Lounge is still searched and its counts kept. A takedown with `--request` is covered by the hold; one without, and every buzz opt-out, is not. Fix: in the event branch add `or exists (select 1 from ranking.youtube_optouts o where o.kind = 'place' and o.id = e.place_id) or exists (select 1 from ranking.buzz_optouts o where o.kind = 'place' and o.id = e.place_id)`, and in `ranking.on_optout_youtube` also delete the counts of events at that place when `new.kind = 'place'` (as `on_removed_youtube` now does). One test each.
 2. [minor] services/ingest/tonightly_ingest/youtube.py:330 A name in a non-Latin script vanishes in `normalise` (it keeps ASCII only), but `build_query` (:463) sends the raw title. "Kiza Lounge Live አበበ", "Kiza Lounge Live عمر", "Kiza Lounge Live Αλέξης" and "Kiza Lounge Live 周杰倫" (venue Kiza Lounge) all give `why_not` = None and the name goes to YouTube in the query. Rare in Nairobi listings, so minor. Fix: build an event's query from the venue's name (the words already matched), not the raw title; or skip an event whose title has letters `normalise` drops (compare `len(re.findall(r"\w", title))` before and after).
@@ -69,4 +69,10 @@ listing_status)` (b08_04), `public.places(listing_status, name)`, `private.admin
 ## Checks
 
 - Ran: a probe of `why_not` and `build_query` on 34 titles (above). No request made.
-- Pending: the pytest and ruff runs below.
+- Ran, in `services/ingest`: `python3 -m pip install -r requirements-dev.txt`: ok.
+- Ran: `timeout 900 python3 -m pytest -q -p no:cacheprovider tests/test_youtube.py tests/test_youtube_db.py`:
+  `86 passed, 14 skipped in 0.26s`. The 14 skipped are all of `test_youtube_db.py` (no `DATABASE_URL` here).
+- Ran: `ruff check tonightly_ingest tests`: `All checks passed!`.
+- Owed to the server gate (no database here): the 14 database pytest cases, including the 4 new ones for
+  major 2, and pgTAP `supabase/tests/pdytb_youtube_counts_test.sql`. Read against the schema only, not run, so
+  the SQL of major 2 is fixed by reading, not yet proven.

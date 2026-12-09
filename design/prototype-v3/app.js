@@ -21,7 +21,10 @@ const JOURNEYS = [
   ['Simply decide, the second best rejected too', ['simply-sent', 'second-best', 'second-best-asked', 'second-best-no', 'simply-decide']],
   ['Group of 1: Simply decide alone', ['plans', 'plans-empty', 'plan-solo', 'decided-solo']],
   ['Full vote: organiser sets up Join and pitch', ['plans', 'new-plan', 'time-picker', 'new-plan', 'new-plan-vote', 'plan-join', 'pitch-search', 'plan-join-2', 'vote-list']],
-  ['Full vote: a friend joins, pitches and votes', ['activity', 'join', 'pitch-search', 'plan-join-2', 'vote-list', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
+  ['Full vote: a friend joins, pitches and votes', ['activity', 'join', 'pitch-search-friend', 'plan-join-friend', 'vote-list', 'vote-swipe', 'match', 'vote-list', 'decided', 'still-coming']],
+  ['Friend joins with a food need (health facts asked first)', ['activity', 'join', 'join-needs', 'health-consent-join', 'join-needs-ticked', 'join-ticked', 'pitch-search-friend', 'plan-join-friend']],
+  ['Friend joins, food needs declined (nothing saved, joining goes on)', ['activity', 'join', 'join-needs', 'health-consent-join', 'join-needs-declined', 'join', 'pitch-search-friend', 'plan-join-friend']],
+  ['Group of 12: pitch your one spot (1 each, merged)', ['plans', 'plan-12', 'pitch-search-12', 'plan-12-after']],
   ['Time up with a tie: the organiser picks', ['plan-join', 'vote-list', 'vote-ended', 'decided-tie']],
   ['Time up with no votes', ['plan-join', 'vote-list', 'vote-none']],
   ['Nobody has joined yet', ['plan-join', 'plan-nobody']],
@@ -29,6 +32,8 @@ const JOURNEYS = [
   ['Guest join (no app, no account)', ['guest-join', 'guest-pitch', 'guest-vote', 'guest-done']],
   ['Leave a Take', ['activity', 'take-new', 'take-dish', 'take-new', 'take-posted', 'takes']],
   ['Location asked first: Near me and Right now', ['today', 'area-switch', 'location-consent', 'area-switch', 'today', 'location-consent-now', 'today-late']],
+  ['Sign-up with a food need (health facts asked first)', ['welcome', 'signup-phone', 'signup-code', 'signup-name', 'taste', 'taste-needs', 'health-consent', 'taste-needs-ticked', 'move-done']],
+  ['Sign-up, food needs declined (nothing saved, sign-up goes on)', ['welcome', 'signup-phone', 'signup-code', 'signup-name', 'taste', 'taste-needs', 'health-consent', 'taste-needs-declined', 'move-done']],
   ['Health facts have their own yes', ['taste-needs', 'health-consent', 'taste-needs']],
 ];
 

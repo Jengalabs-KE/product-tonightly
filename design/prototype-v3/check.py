@@ -188,12 +188,16 @@ def ticked(sid):
     return re.findall(r'class="chip on[^"]*"[^>]*>(' + FOODS + r")<", dom_of.get(sid, ""))
 
 
+def food_set(sid):  # the invite's "Food needs" row shows a value (a row, not the chip heading)
+    return sid.startswith("join") and bool(re.search(r"Food needs</b></span><span class=\"val\">(" + FOODS + ")<", dom_of.get(sid, "")))
+
+
 for sid in ("taste-needs", "join", "join-needs", "taste-needs-declined", "join-needs-declined"):
     if sid not in dom_of:
         problems.append(f"[check] screen '{sid}' does not exist")
-    elif ticked(sid) or re.search(r"Food needs (" + FOODS + ")", text_of[sid]):
+    elif ticked(sid) or food_set(sid):
         problems.append(f"[check] {sid}: a food need is ticked or set before the person ticks it")
-saved = [s for s in dom_of if ticked(s) or re.search(r"Food needs (" + FOODS + ")", text_of[s])]
+saved = [s for s in dom_of if ticked(s) or food_set(s)]
 if not saved:
     problems.append("[check] no screen draws a food need ticked")
 CONSENTS = {"health-consent", "health-consent-join"}

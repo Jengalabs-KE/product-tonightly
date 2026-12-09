@@ -149,14 +149,25 @@ screen('plan-join-2', { t: 'Plan: a spot pitched', row: '3.3', f: 'F13, F20', d:
   planJoinBody(PIT.concat([PIT_YOU]), 'You have 0 of 2 pitches left. You’ve used both. Going-out places only.'),
   { scroll: 400, title: 'Friday choma night', dock: btn('Preview the vote', { go: 'vote-list' }) + `<div class="note">Voting opens at 6pm. Everyone can still pitch until then.</div>` }));
 
-screen('join', { t: 'Invite: join and answer', row: '3.3', f: 'F20, T35, T38', d: 'An invitee: Going, Maybe or Can’t go; then three quick taps (food needs, most I’ll spend, can’t travel to), then pitch.' }, () => phone(`
+/* The invitee's screens. Nothing food-related is set at first; a food need asks for the health-facts yes before it is kept (F20, T38). */
+const joinBody = food => phone(`
   ${navBar('', { back: 'activity', close: true })}
   <div class="pad"><div class="art" style="height:150px">${artImg('nyama-choma')}<div class="scrim"></div><div class="ov"><div class="fn">Amani invited you</div><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">Fri 12 Dec · 8pm · 6 people</div></div></div></div>
-  <div class="pad mt-4">${seg([['Going', 'join'], ['Maybe', 'join'], ['Can’t go', 'join-cant']], 0)}</div>
+  <div class="pad mt-4">${seg([['Going', food ? 'join-ticked' : 'join'], ['Maybe', food ? 'join-ticked' : 'join'], ['Can’t go', 'join-cant']], 0)}</div>
   ${orgNote()}
   <div class="pad mt-6"><div class="fn-em">Three quick taps (only Plansy uses these, to filter)</div></div>
-  <div class="mt-2">${grp([li({ t: 'Food needs', val: 'Halal', chev: true, go: 'taste-needs' }), li({ t: 'Most I’ll spend', val: 'KES 2,000', chev: true, go: 'taste-needs' }), li({ t: 'Can’t travel to', val: 'Karen', chev: true, go: 'taste-needs' })], '', 'Others see the filters, not who set them.')}</div>`,
-  { dock: btn('Join and pitch a spot', { go: 'pitch-search' }) }));
+  <div class="mt-2">${grp([li({ t: 'Food needs', val: food ? 'Halal' : 'Not set', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' }), li({ t: 'Most I’ll spend', val: 'KES 2,000', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' }), li({ t: 'Can’t travel to', val: 'Karen', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' })], '', 'Others see the filters, not who set them.')}</div>`,
+  { dock: btn('Join and pitch a spot', { go: 'pitch-search-friend' }) });
+screen('plan-join-friend', { t: 'Plan: a friend has pitched', row: '3.3', f: 'F13, F20', d: 'After the friend pitches Stage Nine Bar: it shows as pitched by you, and 1 of 2 pitches is left.' }, () => phone(
+  planJoinBody(PIT.concat([PIT_YOU]), 'You have 1 of 2 pitches left. Going-out places only.'),
+  { scroll: 400, title: 'Friday choma night', dock: btn('Preview the vote', { go: 'vote-list' }) + `<div class="note">Voting opens at 6pm. You can pitch one more until then.</div>` }));
+
+screen('join', { t: 'Invite: join and answer', row: '3.3', f: 'F20, T35, T38', d: 'An invitee: Going, Maybe or Can’t go; then three quick taps (food needs not set, most I’ll spend, can’t travel to), then pitch. 2 pitches each for 6 people.' }, () => joinBody(false));
+screen('join-ticked', { t: 'Invite: a food need set', row: '3.3', f: 'F20, T38, Kenya DPA', d: 'After the health-facts yes at join: Halal shows as set. Reached only through the consent screen.' }, () => joinBody(true));
+const joinNeeds = o => needsBody(Object.assign({ back: 'join', done: 'join', consent: 'health-consent-join' }, o));
+screen('join-needs', { t: 'Join: three quick taps', row: '3.3', f: 'T38', d: 'The same three taps while joining. No food need is ticked; ticking one asks for the health-facts yes first.' }, () => joinNeeds({ chipGo: 'health-consent-join' }));
+screen('join-needs-ticked', { t: 'Join: food need saved', row: '3.3', f: 'T38, Kenya DPA', d: 'After the health-facts yes at join: Halal is ticked and kept. Done goes back to the invite with Halal set.' }, () => joinNeeds({ chipGo: 'join-needs-ticked', on: 'Halal', note: savedNote, done: 'join-ticked', back: 'join-ticked' }));
+screen('join-needs-declined', { t: 'Join: food needs not saved', row: '3.3', f: 'T38, Kenya DPA', d: 'After Not now: food needs cleared and off, nothing saved. Done goes back to the invite, and joining goes on.' }, () => joinNeeds({ chipGo: 'health-consent-join', note: declinedNote }));
 
 screen('join-cant', { t: 'Can’t go: Not tonight', row: '3.3', f: 'F12, T35', d: '“Not tonight” is free text, seen only by the organiser. Can’t go is always one tap away.' }, () => phone(`
   ${navBar('', { back: 'join', close: true })}
@@ -165,12 +176,17 @@ screen('join-cant', { t: 'Can’t go: Not tonight', row: '3.3', f: 'F12, T35', d
   <div class="pad mt-6"><label class="flabel">Not tonight (optional)</label><div class="field multi focus"><span>Work dinner on Friday. Next week works!<span class="caret"></span></span></div><div class="fn mu mt-2">${ic('lock', 'sm')} Only Amani sees this.</div></div>
   <div class="pad mt-4">${grp([li({ t: 'Ask me next time this group plans', sw: true })])}</div>`, { white: true, dock: btn('Send to Amani', { go: 'plans' }) }));
 
-screen('pitch-search', { t: 'Pitch a spot', row: '3.3', f: 'F12, F13, T23', d: 'Search with cards to pitch from; suggestions that fit this group first; going-out places only; how many pitches you have left.' }, () => phone(`
-  ${navBar('Pitch a spot', { back: 'plan-join', right: `<span class="fn-em mu" style="padding-right:8px">1 left</span>` })}
+/* One pitch rule (F13): 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. Three roles draw it:
+   the organiser of 6 (1 of 2 left), a friend in the same group (2 of 2 left), and a member of the group of 12 (1 of 1 left). */
+const pitchSearchBody = o => phone(`
+  ${navBar('Pitch a spot', { back: o.back, right: `<span class="fn-em mu" style="padding-right:8px">${o.left} left</span>` })}
   <div class="pad"><div class="search">${ic('search', 'sm')}Search going-out places</div></div>
   <div class="mt-3">${chips([chip('Fits the group', { on: true }), chip('Saved by you'), chip('Near Westlands'), chip('Under KES 2,000')])}</div>
-  <div class="pad mt-2 fn t-2">2 pitches each for 6 people. You have 1 of 2 left.</div>
-  <div class="pad mt-3 col" style="gap:12px">${[[P.mlima, 'Zawadi'], [P.sauti, 'Kip'], [P.stage, '']].map(([p, by]) => `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:12px;gap:12px;align-items:flex-start">${`<span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg(p.art)}</span>`}<span class="grow"><span class="hl">${p.n}</span><br><span class="fn mu">${p.k} · ${p.a} · ${p.price}</span><div class="reason">${p.why}</div></span><span class="match flat">${p.m}%</span></div><div class="row" style="padding:0 12px 12px">${by ? tag('Already pitched by ' + by, '') : btn('Pitch', { kind: 'tint', size: 'sm', icon: 'plus', go: 'plan-join-2' })}<span class="grow"></span><x-a class="fn pt" data-go="place">Details</x-a></div></div>`).join('')}</div>`, { tab: false }));
+  <div class="pad mt-2 fn t-2">${o.rule} You have ${o.left} of ${o.total} left.</div>
+  <div class="pad mt-3 col" style="gap:12px">${o.cards.map(([p, by]) => `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:12px;gap:12px;align-items:flex-start">${`<span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg(p.art)}</span>`}<span class="grow"><span class="hl">${p.n}</span><br><span class="fn mu">${p.k} · ${p.a} · ${p.price}</span><div class="reason">${p.why}</div></span><span class="match flat">${p.m}%</span></div><div class="row" style="padding:0 12px 12px">${by ? tag('Already pitched by ' + by, '') : btn('Pitch', { kind: 'tint', size: 'sm', icon: 'plus', go: o.after })}<span class="grow"></span><x-a class="fn pt" data-go="place">Details</x-a></div></div>`).join('')}</div>`, { tab: false });
+screen('pitch-search', { t: 'Pitch a spot', row: '3.3', f: 'F12, F13, T23', d: 'The organiser of 6: search with cards to pitch from; suggestions that fit this group first; going-out places only; 1 of 2 pitches left (Amani already pitched one).' }, () => pitchSearchBody({ back: 'plan-join', left: 1, total: 2, rule: '2 pitches each for 6 people.', after: 'plan-join-2', cards: [[P.mlima, 'Zawadi'], [P.sauti, 'Kip'], [P.stage, '']] }));
+screen('pitch-search-friend', { t: 'Pitch a spot: a friend', row: '3.3', f: 'F13, F20', d: 'A friend in the group of 6, before pitching anything: 2 of 2 pitches left. Pitch goes to the plan with 1 of 2 left.' }, () => pitchSearchBody({ back: 'join', left: 2, total: 2, rule: '2 pitches each for 6 people.', after: 'plan-join-friend', cards: [[P.mlima, 'Zawadi'], [P.sauti, 'Kip'], [P.stage, '']] }));
+screen('pitch-search-12', { t: 'Pitch a spot: group of 12', row: '3.3', f: 'F13, F18', d: 'Choma Sundays, 12 people: 1 pitch each, 1 left. Leaf Garden was pitched by 2 already; pitching it adds you and merges the places.' }, () => pitchSearchBody({ back: 'plan-12', left: 1, total: 1, rule: '1 pitch each for 12 people. Same places are merged.', after: 'plan-12-after', cards: [[P.moto, '3 people'], [P.mlima, 'Zawadi'], [P.leaf, '']] }));
 
 const swipeCard = (p, back) => `<div class="swc ${back ? 'back' : ''}"><div class="art">${artImg(p.art)}<span class="tl">${tag('Pitched by Amani', 'glass')}</span><span class="tr"><span class="match">${p.m}%</span></span></div>
   <div style="padding:14px 16px"><div class="t3">${p.n}</div><div class="fn mu">${p.k} · ${p.a} · ${p.price}${dist(p)}</div><div class="reason">${p.why}</div>
@@ -286,12 +302,14 @@ screen('plan-solo', { t: 'Group of 1', row: '3.3', f: 'F12, F13', d: 'Just the o
   <div class="pad mt-4 col" style="gap:12px">${optCard(P.sauti, 0, { sel: true, go: 'plan-solo', why: '<b>Opens 6pm</b> · Westlands · you like live music' })}${optCard(P.stage, 1, { go: 'plan-solo' })}</div>`,
   { dock: btn('Go to Sauti Lounge', { go: 'decided-solo' }) + btn('Invite people', { kind: 'plain', go: 'add-people' }) }));
 
-screen('plan-12', { t: 'Group of 12', row: '3.3', f: 'F13, F18, F20, T34', d: 'Twelve people: 1 pitch each, pitches grouped, a progress bar for joining, Nudge 4.' }, () => phone(`
-  ${planHead('Choma Sundays', 'Sun 14 Dec · 2pm · 12 people')}
-  <div class="pad mt-4"><div class="card"><div class="row"><span class="hl grow">Join and pitch until Sat 8pm</span><span class="fn mu">8 of 12</span></div><div class="bar mt-2"><i style="width:66%"></i></div><div class="row mt-3">${avs(PEOPLE.slice(0, 6), 2)}<span class="grow"></span>${btn('Nudge 4', { kind: 'tint', size: 'sm', go: 'plan-12' })}</div></div></div>
+const plan12Body = after => phone(`
+  ${planHead('Choma Sundays', 'Sun 14 Dec · 2pm · 12 people', after ? 'plan-12' : 'plans')}
+  <div class="pad mt-4"><div class="card"><div class="row"><span class="hl grow">Join and pitch until Sat 8pm</span><span class="fn mu">8 of 12</span></div><div class="bar mt-2"><i style="width:66%"></i></div><div class="row mt-3">${avs(PEOPLE.slice(0, 6), 2)}<span class="grow"></span>${btn('Nudge 4', { kind: 'tint', size: 'sm', go: after ? 'plan-12-after' : 'plan-12' })}</div></div></div>
   <div class="pad mt-3 fn t-2">With 12 people, each person pitches 1 place. Same places are merged.</div>
-  <div class="sec">${grp([li({ t: 'Moto Choma Garden', s: 'Pitched by 3 · Amani, Tom, Faith', lead: planThumb('nyama-choma'), right: `<span class="match flat">88%</span>` }), li({ t: 'Leaf Garden', s: 'Pitched by 2', lead: planThumb('garden'), right: `<span class="match flat">81%</span>` }), li({ t: 'Mlima Rooftop', s: 'Pitched by Zawadi', lead: planThumb('rooftop'), right: `<span class="match flat">90%</span>` }), li({ t: '+ 2 more places', chev: true, go: 'vote-list' })], 'Places in play · 5')}</div>`,
-  { dock: btn('Pitch your one spot', { go: 'pitch-search' }) }));
+  <div class="sec">${grp([li({ t: 'Moto Choma Garden', s: 'Pitched by 3 · Amani, Tom, Faith', lead: planThumb('nyama-choma'), right: `<span class="match flat">88%</span>` }), li({ t: 'Leaf Garden', s: after ? 'Pitched by 3 · you and 2 others' : 'Pitched by 2', lead: planThumb('garden'), right: `<span class="match flat">81%</span>` }), li({ t: 'Mlima Rooftop', s: 'Pitched by Zawadi', lead: planThumb('rooftop'), right: `<span class="match flat">90%</span>` }), li({ t: '+ 2 more places', chev: true, go: 'vote-list' })], 'Places in play · 5', after ? 'You have 0 of 1 pitch left. You’ve used it. Going-out places only.' : 'You have 1 of 1 pitch left. Going-out places only.')}</div>`,
+  { dock: after ? btn('Preview the vote', { go: 'vote-list' }) + `<div class="note">Voting opens after pitching closes, Sat 8pm.</div>` : btn('Pitch your one spot', { go: 'pitch-search-12' }) });
+screen('plan-12', { t: 'Group of 12', row: '3.3', f: 'F13, F18, F20, T34', d: 'Twelve people: 1 pitch each, pitches grouped, a progress bar for joining, Nudge 4. 1 of 1 pitch left.' }, () => plan12Body(false));
+screen('plan-12-after', { t: 'Group of 12: after pitching', row: '3.3', f: 'F13, F18', d: 'After pitching Leaf Garden: it was pitched by 2, so it merges into one place, now pitched by 3. 0 of 1 pitch left.' }, () => plan12Body(true));
 
 screen('vote-offline', { t: 'Vote while offline', row: '3.3', f: 'F18', d: 'Offline: the vote is not sent and says so. Nothing is sent later without you.' }, () => phone(`
   ${navBar('Vote', { back: 'plan-join' })}

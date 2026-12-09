@@ -706,15 +706,11 @@ requires-dist = [
 provides-extras = ["trends"]
 
 [package.metadata.requires-dev]
-<<<<<<< HEAD
+browser = [{ name = "playwright", specifier = ">=1.65,<1.66" }]
 dev = [
     { name = "instaloader", specifier = "==4.16.1" },
     { name = "pytest", specifier = ">=8.0" },
 ]
-=======
-browser = [{ name = "playwright", specifier = ">=1.65,<1.66" }]
-dev = [{ name = "pytest", specifier = ">=8.0" }]
->>>>>>> origin/main
 
 [[package]]
 name = "trafilatura"

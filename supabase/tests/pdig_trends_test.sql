@@ -93,8 +93,14 @@ select is((select mentions from ranking.buzz_observations o join public.sources 
 -- These rows cannot make a place trend or earn a label on their own.
 update public.places set listing_status = 'live' where id = pg_temp.id('P1');
 select ranking.refresh_buzz('2026-12-09 06:00+03');
-select is((select coalesce(max(mentions), 0) from ranking.buzz where kind = 'place' and id = pg_temp.id('P1')), 0,
+-- The place's own total also holds Plansy's own signals (the fixture take counts as 1 once the clock passes
+-- as_of), so the rule is checked on the instagram family itself: it must be there, and it must hold 0 mentions.
+select is((select (by_family -> 'instagram' ->> 'mentions')::int from ranking.buzz where kind = 'place' and id = pg_temp.id('P1')), 0,
           'trends rows are not counted as mentions');
+select is((select count(*)::int from ranking.buzz where kind = 'place' and id = pg_temp.id('P1')), 1,
+          'the place has a buzz row, so the check above is not passing on an empty result');
+select ok((select by_family -> 'instagram' from ranking.buzz where kind = 'place' and id = pg_temp.id('P1')) is not null,
+          'and the instagram family is there, so the trends rows were read');
 select is((select label from ranking.buzz where kind = 'place' and id = pg_temp.id('P1')), null, 'and give no label');
 
 -- 4. Takedown removes the buzz rows at once -----------------------------------------------------------------

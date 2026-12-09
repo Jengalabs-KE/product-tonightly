@@ -23,9 +23,10 @@ afterAll(async () => env.close());
 async function eventAt(placeId: string | null, startsInMinutes: number): Promise<string> {
   const [city] = await env.admin.sql<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
   const [e] = await env.admin.sql<{ id: string }[]>`
-    insert into public.events (title, category, starts_at, ends_at, city_id, listing_status, label, place_id)
+    insert into public.events (title, category, starts_at, ends_at, city_id, listing_status, label, place_id, venue_text)
     values (${`Test Night ${randomUUID().slice(0, 6)}`}, 'events', now() + make_interval(mins => ${startsInMinutes}),
-            now() + make_interval(mins => ${startsInMinutes + 180}), ${city!.id}, 'live', 'verified', ${placeId})
+            now() + make_interval(mins => ${startsInMinutes + 180}), ${city!.id}, 'live', 'verified', ${placeId},
+            ${placeId ? null : "Test Open Ground"})
     returning id`;
   return e!.id;
 }

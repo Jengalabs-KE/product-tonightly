@@ -182,7 +182,7 @@ describe("a guest's pitch", () => {
     await expectApiError(g.client.call("pitchGuestPlan", { params: p.params, body: { placeId: await spot() } }), 401, "guest_token_invalid");
   });
 
-  it("follows the member's rules on who may add: Simple mode, out guests, RSVP, Tilly's picks off, old plans", async () => {
+  it("follows the member's rules on who may add: Simple mode, out guests, RSVP, old plans", async () => {
     const simple = await plan({ settings: { suggest_another: false } });
     const g1 = await join(simple.code);
     await expectApiError(g1.client.call("pitchGuestPlan", { params: simple.params, body: { placeId: await spot() } }), 403, "forbidden");
@@ -198,10 +198,6 @@ describe("a guest's pitch", () => {
     const g2 = await join(rsvp.code);
     await env.admin.sql`update public.plans set shape = 'rsvp', deadline = null where id = ${rsvp.id}`;
     await expectApiError(g2.client.call("pitchGuestPlan", { params: rsvp.params, body: { placeId: await spot() } }), 409, "conflict");
-
-    const noTilly = await plan({ settings: { tilly_picks: false } });
-    const g3 = await join(noTilly.code);
-    await expectApiError(g3.client.call("pitchGuestPlan", { params: noTilly.params, body: { placeId: await spot() } }), 403, "forbidden");
 
     const old = await plan();
     const g4 = await join(old.code);

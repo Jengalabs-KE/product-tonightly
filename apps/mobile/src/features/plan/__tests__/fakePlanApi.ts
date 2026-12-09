@@ -46,6 +46,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null }>;
     messages: Array<{ id: string; authorId: string | null; authorKind: "user" | "tilly" | "system"; kind: string; body: string | null; createdAt: string }>;
     result: Record<string, unknown> | null; version: number; createdAt: string;
+    /** A group-loop plan (the API's `loop` block), when it was made with a mode. */
+    mode?: "simple" | "open";
   }
   const plans = new Map<string, PlanRow>();
 
@@ -55,8 +57,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   });
   const limitFor = (p: PlanRow) => (p.settings.pitchLimit as number | null) ?? (p.members.length <= 4 ? 3 : p.members.length <= 8 ? 2 : 1);
   const allowance = (p: PlanRow, me: string) => {
-    const limit = limitFor(p);
-    const used = p.pitches.filter((x) => x.by === me && x.status === "active" && !x.byTilly).length;
+    // The group loop: the organiser fills the list of 6, everyone else suggests one.
+    const host = !!p.mode && p.members[0]!.userId === me;
+    const limit = p.mode ? (host ? 6 : 1) : limitFor(p);
+    const used = p.pitches.filter((x) => (host || x.by === me) && x.status === "active" && !x.byTilly).length;
     return { limit, used, left: Math.max(0, limit - used) };
   };
   const planOut = (p: PlanRow, me: string) => {
@@ -67,6 +71,13 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       settings: { anonymousPitches: true, openVoting: false, showPitchedBy: true, tillyPicks: true, pitchLimit: null, anyoneWithLink: true, approvalNeeded: false, ...p.settings },
       linkCode: p.linkCode, keycode: p.keycode, organiserId: p.members[0]!.userId, myRole: mine.role, myState: mine.state,
       members: p.members.map((m) => memberOut(m, p)), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
+      loop: p.mode
+        ? {
+            thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
+            lockReason: p.result ? "organiser_pick" : null, decidedPitchId: (p.result?.winningPitchId as string | null) ?? null,
+            slots: [], limitHiding: null,
+          }
+        : null,
     };
   };
   const placeById = (id: string) => PLACES.find((x) => x.id === id) ?? null;
@@ -104,6 +115,13 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       scores: t.map((x, i) => ({ pitchId: x.pitchId, rank: i + 1, eligible: true, vetoed: false, canWin: true, parts: { quality: 0.8, freshness: 0.9, bookability: 0.85 }, votes: { love: x.love, in: x.in, maybe: x.maybe, pass: x.pass, none: 0 }, flags: [] })),
       engineVersion: "test", lockedAt: iso(),
     };
+    // A group-loop result: the lock reason, counts per place and no scores.
+    if (p.mode) {
+      Object.assign(p.result, {
+        lockedHow: how === "organiser" ? "organiser_pick" : how, scores: [],
+        counts: t.map((x) => ({ pitchId: x.pitchId, in: x.in, maybe: x.maybe, pass: x.pass, picks: 0 })),
+      });
+    }
   };
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -148,6 +166,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
         settings: (b.settings as Record<string, unknown>) ?? {}, linkCode: `lnk${id.slice(-6)}`, keycode: "KPTRWZ",
         members: ids.map((u, i) => ({ userId: u, firstName: names[u] ?? null, role: i ? "member" : "organiser", state: i ? "invited" : "in", joinApproved: true, joinedVia: "app", joinedAt: iso() })),
         pitches: [], votes: new Map(), availability: new Map(), needs: new Map(), messages: [], result: null, version: 1, createdAt: iso(),
+        ...(b.mode ? { mode: b.mode as "simple" | "open" } : {}),
       };
       plans.set(id, p);
       return json(201, { plan: planOut(p, me) });

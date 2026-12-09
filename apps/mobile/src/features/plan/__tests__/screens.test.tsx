@@ -61,12 +61,13 @@ describe("F-4: group plan with three members", () => {
     env.params = { crewId: CREW_ID };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
     await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
-    expect(id("pitch-limit").textContent).toBe("3");
+    expect(id("pitch-rule").textContent).toContain("Everyone can suggest one");
     fireEvent.click(id("occasion-drinks"));
     fireEvent.click(id("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
-    expect(body).toMatchObject({ occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
+    // The same keys apps/api/test/guests/phone-plan.test.ts sends to the real API.
+    expect(body).toMatchObject({ mode: "open", occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
     expect(body.memberIds).toEqual([WANJIRU, OTIENO]);
     const planId = [...h.api.plans.keys()][0]!;
     expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/members?new=1`);
@@ -146,6 +147,50 @@ describe("F-4: group plan with three members", () => {
     expect(id("reasons").textContent).toContain("Most liked, nobody said no");
     expect(id("book-tilly")).toBeTruthy();
     expect(id("cant-make-it")).toBeTruthy();
+  });
+
+  it("works with a group-loop plan, the kind the phone makes: home, pitch, vote, result, booking", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+    const planId = r.plan.id;
+    expect(r.plan.loop?.mode).toBe("open");
+    env.params = { planId };
+
+    render(h.wrap(<PlanScreen />));
+    expect(await find("time-works")).toBeTruthy();
+    expect(id("go-pitch")).toBeTruthy();
+    cleanup();
+
+    render(h.wrap(<PlanPitchScreen />));
+    expect((await find("pitch-left")).textContent).toContain("6 pitches leftThe list takes 6 spots.");
+    fireEvent.change(id("pitch-search"), { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    fireEvent.click(await screen.findByRole("button", { name: `Pitch ${PLACES[1]!.name}` }));
+    await waitFor(() => expect(id("pitch-left").textContent).toContain("5 pitches left"));
+    cleanup();
+
+    const mine = h.api.plans.get(planId)!.pitches[0]!.id;
+    h.api.as(WANJIRU).join(planId);
+    h.api.as(WANJIRU).vote(planId, mine, "in");
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${mine}`);
+    fireEvent.click(screen.getByRole("radio", { name: "In" }));
+    await waitFor(() => expect(id("voters").textContent).toBe("2 voted"));
+    fireEvent.click(id("lock-now"));
+    expect(screen.getByText(/^2 have voted\./)).toBeTruthy();
+    fireEvent.click(await find("lock-confirm"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/result?deciding=1`));
+    cleanup();
+
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("winner")).textContent).toBe(PLACES[1]!.name);
+    expect(screen.getByText("Locked by the organiser")).toBeTruthy();
+    expect(id("win-tally").textContent).toBe("2 In · 0 Maybe · 0 Pass");
+    expect(id("book-tilly")).toBeTruthy();
+    cleanup();
+
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("plan-booking")).textContent).toContain(PLACES[1]!.name);
   });
 
   it("joins with a code from the Plan tab", async () => {

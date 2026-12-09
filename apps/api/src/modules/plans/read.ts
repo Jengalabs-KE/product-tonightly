@@ -1,10 +1,10 @@
 import type { z } from "zod";
 import type { Plan, PlanMember, PlanSettings } from "@tonightly/contracts";
-import { effectiveDeadline, pitchesLeft } from "@tonightly/huddle-engine";
+import { effectiveDeadline, pitchesLeft, v2 } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
-import { isLoop, isOpen, loadPlanState, type PlanRow } from "./engine";
+import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
 import { loopView } from "./loop";
 
 type PlanT = z.infer<typeof Plan>;
@@ -66,6 +66,22 @@ export function requireOpen(row: PlanRow) {
 }
 
 /**
+ * What is left to add on a group-loop Plan, by the rules of `addLoopPitch`: the organiser and
+ * co-organiser fill the list, anyone else suggests one place (none where only the organiser adds).
+ */
+function loopAllowance(state: PlanState, userId: string) {
+  const r = state.row;
+  const oneShape = r.shape === "rsvp" || r.shape === "pick_time";
+  const host = userId === r.organiserId || userId === r.coOrganiserId;
+  const limit = host
+    ? oneShape ? 1 : r.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax
+    : oneShape || (r.mode === "simple" && r.settings.suggest_another !== true) ? 0 : 1;
+  const on = host ? state.poolRows : state.poolRows.filter((p) => p.pitchedBy === userId);
+  const used = Math.min(limit, on.length);
+  return { limit, used, left: limit - used };
+}
+
+/**
  * The Plan as one member sees it. Plan, members and names are read as that member, under
  * row-level security. The pitch allowance comes from the engine (no private data in it).
  */
@@ -85,7 +101,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
     const r = state.row;
     const me = seen.find((m) => m.userId === userId);
     if (!me) throw notFound("No such Plan.");
-    const allowance = pitchesLeft(state.pool, state.plan, userId);
+    const allowance = isLoop(r) ? loopAllowance(state, userId) : pitchesLeft(state.pool, state.plan, userId);
     const deadline = isOpen(r.status) ? new Date(effectiveDeadline(state.plan)) : r.deadline;
     return {
       plan: {

@@ -76,13 +76,11 @@ update public.plans set settings = settings || '{"anonymous_pitches":false,"show
 select is(pg_temp.rows('alice', format($$select 1 from public.plan_pitches where plan_id = %L and guest_first_name is not null$$,
   pg_temp.p('plan'))), 0::bigint, 'a plan that does not show who pitched names no guest');
 
--- Tilly's picks off: nobody's limits would be checked on a guest's place, so it comes off.
+-- Tilly's picks off changes nothing about a guest's place.
 select lives_ok(format($$update public.plans set settings = settings || '{"tilly_picks":false}' where id = %L$$, pg_temp.p('plan')),
   'the organiser turns Tilly''s picks off');
-select is((select count(*) from public.pitches where plan_id = pg_temp.p('plan') and guest_id is not null and status = 'active')::int, 0,
-  'the guests'' places are withdrawn');
-update public.plans set settings = settings || '{"tilly_picks":true}' where id = pg_temp.p('plan');
-update public.pitches set status = 'active' where id in (pg_temp.p('g1'), pg_temp.p('g2'), pg_temp.p('g3'));
+select is((select count(*) from public.pitches where plan_id = pg_temp.p('plan') and guest_id is not null and status = 'active')::int, 3,
+  'the guests'' places stay');
 
 -- 3. The guest goes, the pitch goes ---------------------------------------------------------------
 select is(pg_temp.try('service', format($$delete from public.plan_guests where id = %L$$, pg_temp.p('lina'))), 'ok', 'a guest is removed');
@@ -105,9 +103,6 @@ select lives_ok(format($$delete from public.plans where id = %L$$, pg_temp.p('ot
 select is((select count(*) from public.pitches where plan_id = pg_temp.p('other'))::int, 0, '...with its pitches');
 
 select ok(not has_function_privilege(r, 'private.ps11_withdraw_guest_pitches()', 'execute'), r || ' cannot call the trigger function')
-  from unnest(array['anon', 'authenticated', 'service_role']) as r;
-
-select ok(not has_function_privilege(r, 'private.ps11_tilly_picks_off()', 'execute'), r || ' cannot call the settings trigger function')
   from unnest(array['anon', 'authenticated', 'service_role']) as r;
 
 select * from finish();

@@ -49,12 +49,6 @@ export function sliderFor(o: Occasion): { min: number; max: number; suggest: [nu
   }
 }
 
-/** Pitches each: 3 for up to 4 people, 2 for 5 to 8, 1 for 9 or more; the organiser may set 1 to 5. */
-export function pitchLimitFor(people: number, raised: number | null): number {
-  if (raised !== null) return Math.min(5, Math.max(1, raised));
-  return people <= 4 ? 3 : people <= 8 ? 2 : 1;
-}
-
 /** Default deadline: the earlier of 2 hours before the window starts and 3 hours after creation. */
 export function defaultDeadline(windowStart: string, createdAt: Date): Date {
   const a = new Date(windowStart).getTime() - 2 * 3600_000;

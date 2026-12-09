@@ -142,6 +142,11 @@ export interface Pitch {
   at: EpochMs;
   /** Concierge picks carry a one-line reason. */
   reason?: string;
+  /**
+   * A person's pitch with no member behind it: a guest on the plan link. It counts like anyone's
+   * pitch, Tilly's picks on or off, so its hard limits are always checked.
+   */
+  guest?: boolean;
 }
 
 /** Vote values from the product spec. */

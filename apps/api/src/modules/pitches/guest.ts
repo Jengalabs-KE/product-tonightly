@@ -1,10 +1,6 @@
 /**
  * A guest's pitch (plan/19 1.1): the member's rules of `addLoopPitch`, for a `plan_guests` row. The
  * caller (guests routes) has checked the link and the token and holds the plan and guest rows.
- *
- * One difference from a member: while the organiser has Tilly's picks off, guests cannot pitch. The
- * Huddle engine reads a pitch with no user as Tilly's and leaves it out of scoring then, so its
- * limits would not be checked.
  */
 import { checkPlace, inMemberIds, v2 } from "@tonightly/huddle-engine";
 import type { GuestSuggest } from "@tonightly/contracts";
@@ -27,8 +23,7 @@ const maxPlaces = (row: PlanRow) =>
   oneShape(row) ? 1 : row.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
 /** Only the open vote swaps a place out when its list is full (plan/12 1.5). */
 const swaps = (row: PlanRow) => row.mode === "open" && maxPlaces(row) === v2.LIMITS.openListMax;
-const organiserOnly = (row: PlanRow) =>
-  oneShape(row) || (row.mode === "simple" && row.settings.suggest_another !== true) || row.settings.tilly_picks === false;
+const organiserOnly = (row: PlanRow) => oneShape(row) || (row.mode === "simple" && row.settings.suggest_another !== true);
 const suggestionsClosed = (row: PlanRow, now: number) => {
   const at = suggestionsCloseAt(row);
   return at !== undefined && now >= at;
@@ -70,7 +65,6 @@ export async function addGuestPitch(
   if (oneShape(row)) throw conflict("conflict", "This plan's place is set by the organiser.");
   if (row.mode === "simple" && row.settings.suggest_another !== true)
     throw forbidden("In Simple mode the organiser offers the places. Pick one of them.");
-  if (row.settings.tilly_picks === false) throw forbidden("On this plan the organiser adds the places. Tell them your idea.");
   if (suggestionsClosed(row, state.now))
     throw new ApiError(409, "plan_closed", "Suggestions are closed. The organiser can still add a place.");
   const [mine] = await tx<{ n: number }[]>`

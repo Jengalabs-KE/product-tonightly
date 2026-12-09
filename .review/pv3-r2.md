@@ -3,8 +3,6 @@
 Reviewer: a fresh session that did not build, fix or review round 1. Model opus, effort high. 9 Dec 2026.
 Reviewed: the fix diff `1f007b2e..6c7ad077` on `oracle/pv3` (`design/prototype-v3/` and `.handover/pv3-fix1.md`), against round 1 (`.review/pv3-r1.md`).
 
-Draft: written before the shot run. Updated below as checks finish.
-
 ## In short
 
 The three blockers are fixed. Each decide path now ends on its own true "It's on". Leave a Take ends on Moto Choma Garden with your Take first. Sign-in goes code to Today and never through sign-up.
@@ -50,4 +48,18 @@ Verdict: fix needed
 
 - `cp -r design/prototype-v3` into `mktemp -d` (`/tmp/tmp.faoPMMcEEc`), then `timeout 900 python3 <copy>/prototype-v3/check.py`: PASS (18 "journey ok to tap" lines, "102 screens, 204 shots expected, 13 art files used", PASS), 37 s.
 - My own headless Chromium checks on the copy (Playwright): the visible text and every link of all 102 screens, with whether each link is on top or under a sheet; and 18 click-throughs.
-- Shots: pending.
+- `timeout 900 python3 <copy>/prototype-v3/shoot.py today explore place`: "6 shots for 3 screens". `today` and `explore` (light and dark) and `place-light` are byte-identical to the committed shots. `place-dark` first came out with a half-painted Popular here row; a second run of `shoot.py place` matched the committed shot byte for byte, so that was a paint-timing slip in my run, not a fault. I looked at all six: no cut text, dark-theme contrast fine.
+- I also looked at the committed shots of `location-consent-dark`, `health-consent-dark`, `second-best-asked-dark`, `decided-second-dark`, `vote-none-dark` and `plan-join-2-light`: readable, no cut text, one filled button each.
+- `git diff --name-only 1f007b2e 6c7ad077`: only `design/prototype-v3/**` (9 code and doc files, 120 PNGs) and `.handover/pv3-fix1.md`.
+- Scan of the added lines for the old product name, the AI vendor's name, keys, emails and phone numbers: none, except the made-up `0712 345 678` that round 1 already accepted.
+
+## Other checks (Look for 2, 4, 5)
+
+- **Did the fix break anything?** All 18 journeys still tap through, and my click-throughs agree. No new screen is a dead end. The only button that taps back to its own screen is "Send the nudge to all 5" (minor 8). The counts that disagree are minors 4 to 6.
+- **Round 1 minors and lows left on purpose:** none got worse, except 9, which the fix hand-over calls closed (minor 4).
+- **Rules:** only `design/prototype-v3/**` and the hand-over changed; people are made up; no secrets; no AI vendor name or old product name in anything a user sees (check.py and my scan).
+
+## Severity notes
+
+- Majors 1 and 2 are rated major, not blocker: no main path fails, but a promised consent rule can be got round in normal use (decision 144: major).
+- Major 3 is rated major: a real case (a friend, or a group of 12) gets the wrong pitch limit. The fix hand-over lists the group of 12 as a known limit, but round 1 asked for one limit everywhere, and this is the last round.

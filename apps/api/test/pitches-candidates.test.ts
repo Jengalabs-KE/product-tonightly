@@ -105,6 +105,9 @@ describe("Tilly's picks from the Plan's Explore request", () => {
     const dear = await seedTagged(env, { area: area.name, tag: "pbp64-route-dear", category: "food", n: 2, priceKes: 4500 });
     const [closed] = await seedTagged(env, { area: area.name, tag: "pbp64-route-closed", category: "food", n: 1, priceKes: 1500 });
     await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${closed!}`;
+    // The route uses the shared runtime, built in beforeAll. Its catalog keeps the area list for 10 minutes,
+    // so it does not know the area made above. A new runtime reads the list again.
+    await env.rebuild({ liveWeb: false, noModelKey: true });
 
     const res = await call(env, { token: amani.token }, "POST", `/plans/${planId}/tilly-picks`, { trigger: "picks" });
     expect(res.status).toBe(200);

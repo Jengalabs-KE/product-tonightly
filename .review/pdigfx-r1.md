@@ -9,8 +9,18 @@ Blockers: 0
 Majors: 0
 1. [minor] supabase/tests/pdig_trends_test.sql:96 The new comment gets the clock backwards. It says the fixture take counts "once the clock passes as_of". `ranking.refresh_buzz` counts a take only when `created_at <= as_of` (`20261203130100_b46_03_buzz_first_seen.sql:101`), and the take is made at `now()`, so it counts while the clock is still BEFORE `as_of` (2026-12-09 03:00 UTC) and stops counting after. The builder's own repro (`as_of = now() + 1 hour`) shows the same. The hand-over repeats the slip. Suggested fix: "counts as 1 while the clock is before as_of".
 2. [minor] services/agents/test/cost-map.test.ts:802 Pre-existing gap, not made by this build: the network-file check's pattern does not know `instaloader`, so `services/discovery/src/discovery/trends/client.py` (which imports `instaloader` at :157, :193, :205, :213 and makes the real Instagram calls) is neither caught nor listed. The trends job's traffic is covered today only because `guard.py` patches `requests.Session.send` and is now listed. Suggested fix: add `instaloader` to `PY_NETWORK` and list `trends/client.py` in `PYTHON_NETWORK_FILES`.
-Tests: pending
+Tests: pass
 Verdict: minors only
+
+## Tests run on the branch as it is (`f60439f`)
+
+- `timeout 900 pnpm --filter @tonightly/agents exec vitest run test/cost-map.test.ts`: pass, `Test Files 1 passed (1)`,
+  `Tests 54 passed (54)`.
+- `timeout 900 pnpm --filter @tonightly/agents typecheck`: pass (`tsc --noEmit`, no errors).
+- `supabase/tests/pdig_trends_test.sql`: NOT run. This cloud machine has the `docker` and `psql` clients but no
+  Docker daemon and no Postgres server. Judged by reading it against `ranking.refresh_buzz` (below).
+- `pnpm install --frozen-lockfile` exits 1 on ERR_PNPM_IGNORED_BUILDS (esbuild, sharp) but installs every package;
+  builds not approved. No CI or workflow run.
 
 ## Round 1 earned (decision 144 (6))
 

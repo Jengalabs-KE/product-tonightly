@@ -1,0 +1,19 @@
+# Made-up venue whose page paths have capital letters. The host is not real.
+[[site]]
+name = "Jiko Fixture Kitchen"
+host = "jiko.example"
+allowed_paths = ["/Menu-Page", "/Redirect-Me", "/Old-Menu.pdf"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-09"
+where = "tests"
+cleared = "yes"
+reason = "made-up fixture"
+
+[[site.page]]
+url = "https://jiko.example/Menu-Page"
+kind = "menu"
+
+[[site.page]]
+url = "https://jiko.example/Redirect-Me"
+kind = "menu"

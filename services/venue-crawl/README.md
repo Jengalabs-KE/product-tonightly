@@ -61,7 +61,9 @@ refused the source mid-run.
   (`DATABASE_URL` or `--database-url`), the job reads the domain, URL and venue opt-outs from
   `public.discovery_optouts` and `public.source_optouts` (what the admin console's takedown writes) into the
   fetcher's list, on top of the local `data/optout.json`. If they cannot be read, the run stops (exit 3)
-  with no request and no write. A dry run on fixtures with no database uses the local file only.
+  with no request and no write. A dry run on fixtures with no database uses the local file only. URL
+  opt-outs match without regard to capital letters (the console stores them in lower case), for the page
+  and for every redirect hop.
 - **Takedown of one site:** `venue-crawl takedown --host <host>` records the opt-out in the database
   (`private.admin_add_optout`, so every checkout and a rebuilt server see it) and in the local file, drops
   its page memory, then removes its menus, field values and provenance rows and recomputes the places'
@@ -74,7 +76,13 @@ refused the source mid-run.
 - **Hours:** the hours stored from `venue_site` are replaced only by an `hours` page, and never by a page
   that covers fewer days; that case goes to a person's review (`venue_site_hours`). Hours lines are read
   day group by day group ("Mon-Thu 10am-10pm, Sun closed"); a line that does not read cleanly is left out.
-  Two-letter days (Mo, Tu) are read only in schema.org `openingHours` strings.
+  Two-letter days (Mo, Tu) are read only in schema.org `openingHours` strings. A range of bare hours
+  ("Sat 10-4", "Sun 1-6") is left out: it is read only when the end is later than the start on the same day and
+  the line is 24-hour style ("9-17"); an overnight stretch is read only for "18:00-02:00" or "6pm-2am".
+- **Hours review:** the item carries `place_id`. Publishing it in the admin console
+  (`20261209122100_pdven_hours_publish.sql`) writes the new hours as the `venue_site` value and recomputes
+  the place; a removed or taken-down place is refused. Rejecting it keeps the old hours, and the same hours
+  from the same page are not queued again; different hours are.
 
 ## Clearing a site
 

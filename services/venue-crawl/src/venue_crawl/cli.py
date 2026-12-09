@@ -16,7 +16,7 @@ from discovery.fetch import fixture_transport
 from discovery.optout import OptOutList
 
 from . import job, load, sites
-from .fetching import PageMemory, make_fetcher
+from .fetching import CaseBlindOptOutList, PageMemory, make_fetcher
 from .text import CREDIT
 
 HERE = Path(__file__).resolve().parents[2]
@@ -38,7 +38,7 @@ def _connect(url: str):
 def cmd_run(a: argparse.Namespace) -> int:
     site_list = sites.load(a.sites)
     data = Path(a.data)
-    optout = OptOutList.load(data / "optout.json")
+    optout = CaseBlindOptOutList.load(data / "optout.json")
     url = a.database_url or os.environ.get("DATABASE_URL")
     if url:  # database opt-outs (the admin console's takedowns) are read before any request
         try:

@@ -18,9 +18,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from discovery.fetch import USER_AGENT, Blocked, PoliteFetcher, Response, Transport, urllib_transport
-from discovery.optout import OptOutList
+from discovery.optout import OptOutList, norm_url
 
 from .sites import SiteList
+
+
+class CaseBlindOptOutList(OptOutList):
+    """The admin console stores a URL opt-out in lower case; a page's path may have capitals. The fetcher asks
+    `url_blocked` before every request and every redirect hop, so comparing the lower-cased URL here covers
+    both. (The same gap is in `discovery.optout`; that is a follow-up, this job does not edit discovery.)"""
+
+    def url_blocked(self, url: str | None) -> bool:
+        if super().url_blocked(url):
+            return True
+        nu = norm_url(url).lower() if url else ""
+        return bool(nu) and any(nu == u.lower() or nu.startswith(u.lower() + "/") for u in self.urls)
 
 
 class NotCleared(Blocked):

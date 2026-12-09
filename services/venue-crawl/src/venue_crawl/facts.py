@@ -161,15 +161,32 @@ def _range(t: re.Match[str]) -> str | None:
     """One time range as 'HH:MM-HH:MM', or None when it cannot be read with certainty."""
     h1, m1, ap1, h2, m2, ap2 = t.groups()
     b = _hhmm(h2, m2, ap2)
+
+    def strong(h: str, m: str | None, ap: str | None) -> bool:
+        # a side that is clearly a clock time: am/pm, or a two-digit hour with minutes ("18:00")
+        return bool(ap) or bool(m and len(h) == 2)
+
+    def same_day(c: str | None) -> bool:
+        return bool(c) and c.split("-")[0] < c.split("-")[1]
+
     if ap1 or not ap2:
-        return _sane(_hhmm(h1, m1, ap1), b)
-    # "11 - 3pm": the start borrows the end's am/pm; if that is not a sane range, try the other half of the day
-    same, other = ap2.lower(), "am" if ap2.lower() == "pm" else "pm"
-    cands = [_sane(_hhmm(h1, m1, x), b) for x in (same, other)]
-    for c in cands:  # a start before the end on the same day first, then an overnight stretch
-        if c and c.split("-")[0] < c.split("-")[1]:
+        c = _sane(_hhmm(h1, m1, ap1), b)
+        if not c or c.endswith("-24:00") or c == "00:00-23:59":
             return c
-    return next((c for c in cands if c), None)
+        if strong(h1, m1, ap1) and strong(h2, m2, ap2):
+            return c  # an overnight stretch is kept only when both sides are plainly clock times
+        if not same_day(c):
+            return None  # "Sat 10-4": a bare hour never reads as an overnight stretch
+        if not (ap1 or ap2 or m1 or m2) and int(h2) < 13:
+            return None  # "Sun 1-6": no am/pm and no minutes, so only 24-hour style ("9-17") is certain
+        return c
+    # "11 - 3pm": the start borrows the end's am/pm; only a start before the end on the same day is read
+    same, other = ap2.lower(), "am" if ap2.lower() == "pm" else "pm"
+    for x in (same, other):
+        c = _sane(_hhmm(h1, m1, x), b)
+        if same_day(c):
+            return c
+    return None
 
 
 def _span(a: str, b: str | None) -> list[int]:

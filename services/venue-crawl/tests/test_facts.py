@@ -74,6 +74,21 @@ WEEK = [str(d) for d in range(7)]
     ("Open daily", {}),
     ("Since 2010-2020", {}),
     ("Mon 25:00-26:00", {}),
+    # bare hours (no am/pm, no minutes) are never read as an overnight stretch
+    ("Sat 10-4", {}),
+    ("Sun 12-6", {}),
+    ("Mon-Fri 11-4", {}),
+    ("Sat 10 to 2", {}),
+    ("Sat 9 - 1", {}),
+    ("Sun 1-6", {}),
+    ("Lunch Mon-Fri 11am - 3", {}),
+    ("Sat 10 - 2am", {}),
+    # what still reads right
+    ("Mon-Fri 9-17", {d: ["09:00-17:00"] for d in "01234"}),
+    ("Sat 18:00-02:00", {"5": ["18:00-02:00"]}),
+    ("Sat 6pm-2am", {"5": ["18:00-02:00"]}),
+    ("Sat 10am-2am", {"5": ["10:00-02:00"]}),
+    ("Sat 00:00-24:00", {"5": ["00:00-24:00"]}),
 ])
 def test_hours_lines(line, want):
     assert facts.hours_from_line(line) == want

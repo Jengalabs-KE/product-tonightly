@@ -118,11 +118,11 @@ def test_takedown_all_clears_the_page_memory(tmp_path, monkeypatch):
     assert not any("admin_add_optout" in s for s, _ in conn.sql)
 
 
-def _live_run(tmp_path, monkeypatch, conn, web):
+def _live_run(tmp_path, monkeypatch, conn, web, sites=SITES):
     monkeypatch.setattr(cli, "_connect", lambda url: (lambda: conn))
     monkeypatch.setattr(cli, "make_fetcher", lambda s, **kw: __import__("venue_crawl.fetching", fromlist=["x"]).make_fetcher(
         s, transport=web, sleep=lambda x: None, optout=kw.get("optout")))
-    return cli.main(["--data", str(tmp_path / "empty-data"), "run", "--sites", str(SITES),
+    return cli.main(["--data", str(tmp_path / "empty-data"), "run", "--sites", str(sites),
                      "--database-url", "postgresql://fixture.invalid/none", "--dry-run"])
 
 
@@ -134,6 +134,27 @@ def test_a_host_opted_out_only_in_the_database_is_not_fetched(tmp_path, monkeypa
     assert "https://jiko.example/menu: blocked" in out and "opted out" in out
     assert "https://rooftop.example/drinks: blocked" in out
     assert not [u for u in web.asked if "jiko.example" in u or "rooftop.example/drinks" in u]
+
+
+def test_a_url_opt_out_stored_in_lower_case_blocks_a_page_with_capitals_and_a_redirect_to_one(
+        tmp_path, monkeypatch, capsys):
+    from conftest import FIXTURES
+    from discovery.fetch import Response
+
+    mixed = FIXTURES / "sites_mixedcase.toml"
+    web = FakeWeb({
+        "https://jiko.example/Menu-Page": "<p>x</p>",
+        "https://jiko.example/Redirect-Me": Response(url="https://jiko.example/Redirect-Me", status=301, text="",
+                                                     location="https://jiko.example/Old-Menu.pdf"),
+        "https://jiko.example/Old-Menu.pdf": "<p>x</p>",
+    }, strict=False)
+    # The admin console stores `lower(btrim(pattern))`, so these are what the database holds.
+    conn = Conn(discovery=[("urls", "jiko.example/menu-page"), ("urls", "jiko.example/old-menu.pdf")])
+    assert _live_run(tmp_path, monkeypatch, conn, web, sites=mixed) == 0
+    assert "https://jiko.example/Menu-Page" not in web.asked  # the page itself: no request at all
+    assert "https://jiko.example/Redirect-Me" in web.asked  # the redirecting page is fetched, the hop is not followed
+    assert "https://jiko.example/Old-Menu.pdf" not in web.asked  # the redirect target: no request
+    assert "https://jiko.example/Menu-Page: blocked" in capsys.readouterr().out
 
 
 def test_source_optouts_scope_names_map_to_kinds(tmp_path, monkeypatch, capsys):

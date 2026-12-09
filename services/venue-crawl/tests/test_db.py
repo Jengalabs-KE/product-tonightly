@@ -15,6 +15,7 @@ from venue_crawl.facts import Facts, MenuItem
 
 pytestmark = pytest.mark.postgres
 MIGRATION = Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "20261209122000_pdven_venue_site_source.sql"
+PUBLISH_MIGRATION = MIGRATION.with_name("20261209122100_pdven_hours_publish.sql")
 NOW = datetime(2026, 12, 9, 6, 0, tzinfo=UTC)
 SITE = sites.load(SITES).sites[0]
 PAGE = SITE.pages[0]
@@ -33,6 +34,7 @@ def conn():
             cur.execute("SELECT 1 FROM sources WHERE key = 'venue_site'")
             if cur.fetchone() is None:
                 cur.execute(MIGRATION.read_text())
+            cur.execute(PUBLISH_MIGRATION.read_text())  # create or replace: safe to run again
         yield c
     finally:
         c.rollback()
@@ -154,3 +156,89 @@ def test_db_fewer_days_never_replace_the_stored_week(conn):
         assert len(cur.fetchone()[0]) == 7
         cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_hours'")
         assert cur.fetchone()[0] == 1
+
+
+# A venue_site_hours review item: publish writes the hours, reject keeps the old week and is not asked again.
+
+def _held_item(conn, hours_page, two):
+    """The stored week, then fewer days from the hours page; returns (place id, candidate id, queue id)."""
+    with conn.cursor() as cur:
+        pid = place(cur)
+        switch(cur)
+    week = Facts(hours={str(d): ["10:00-22:00"] for d in range(7)})
+    assert load.write(conn, SITE, hours_page, week, "h1", NOW).hours
+    assert load.write(conn, SITE, hours_page, two, "h2", NOW).outcome == "hours_held"
+    with conn.cursor() as cur:
+        cur.execute("SELECT c.id::text, q.id::text FROM candidates c JOIN verification_queue q ON q.candidate_id = c.id "
+                    "WHERE c.fields ->> 'type' = 'venue_site_hours'")
+        cand, queue = cur.fetchone()
+    return pid, cand, queue
+
+
+def _publish(cur, cand, edits=None):
+    cur.execute("SELECT private.admin_publish_candidate(c, %s::jsonb, NULL) FROM candidates c WHERE c.id = %s::uuid",
+                (edits, cand))
+    return cur.fetchone()[0]
+
+
+def test_db_publishing_a_hours_review_writes_the_hours_and_the_next_run_queues_nothing(conn):
+    hours_page = next(p for p in SITE.pages if p.kind == "hours")
+    two = Facts(hours={"0": ["11:00-22:00"], "1": ["11:00-22:00"]})
+    pid, cand, queue = _held_item(conn, hours_page, two)
+    with conn.cursor() as cur:
+        cur.execute("SELECT fields ->> 'place_id' FROM candidates WHERE id = %s::uuid", (cand,))
+        assert cur.fetchone()[0] == pid
+        assert _publish(cur, cand) == {"table": "places", "id": pid}
+        cur.execute("UPDATE verification_queue SET state = 'decided', decision = 'publish' WHERE id = %s::uuid", (queue,))
+        cur.execute("SELECT hours FROM places WHERE id = %s::uuid", (pid,))
+        assert set(cur.fetchone()[0]) == {"0", "1"}
+        cur.execute("SELECT s.key, v.is_current FROM place_field_values v JOIN sources s ON s.id = v.source_id "
+                    "WHERE v.place_id = %s::uuid AND v.field = 'hours' AND v.value = %s::jsonb",
+                    (pid, '{"0": ["11:00-22:00"], "1": ["11:00-22:00"]}'))
+        assert cur.fetchone() == ("venue_site", True)  # the page's own value, not a staff value
+    assert load.write(conn, SITE, hours_page, two, "h3", NOW).hours  # same days as stored: written, not queued
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_hours'")
+        assert cur.fetchone()[0] == 1
+
+
+def test_db_publishing_a_hours_review_for_a_removed_or_taken_down_place_is_refused(conn):
+    psycopg = pytest.importorskip("psycopg")
+    hours_page = next(p for p in SITE.pages if p.kind == "hours")
+    two = Facts(hours={"0": ["11:00-22:00"], "1": ["11:00-22:00"]})
+    pid, cand, _ = _held_item(conn, hours_page, two)
+    with conn.cursor() as cur:
+        cur.execute("SELECT set_config('tonightly.source', 'staff', true)")
+        cur.execute("UPDATE places SET listing_status = 'removed' WHERE id = %s::uuid", (pid,))
+        with pytest.raises(psycopg.errors.ObjectNotInPrerequisiteState):
+            _publish(cur, cand)
+
+
+def test_db_a_rejected_hours_review_is_not_queued_again_until_the_hours_change(conn):
+    hours_page = next(p for p in SITE.pages if p.kind == "hours")
+    two = Facts(hours={"0": ["11:00-22:00"], "1": ["11:00-22:00"]})
+    _, cand, queue = _held_item(conn, hours_page, two)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE candidates SET decision = 'rejected' WHERE id = %s::uuid", (cand,))
+        cur.execute("UPDATE verification_queue SET state = 'decided', decision = 'reject' WHERE id = %s::uuid", (queue,))
+    assert load.write(conn, SITE, hours_page, two, "h3", NOW).outcome == "hours_held"
+    changed = Facts(hours={"0": ["12:00-22:00"], "1": ["12:00-22:00"]})
+    assert load.write(conn, SITE, hours_page, changed, "h4", NOW).outcome == "hours_held"
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_hours'")
+        assert cur.fetchone()[0] == 2  # the first one, and one for the changed hours only
+
+
+def test_db_other_venue_changes_still_publish_as_before(conn):
+    with conn.cursor() as cur:
+        pid = place(cur)
+        switch(cur)
+        src = load.source(conn)
+        cur.execute("INSERT INTO candidates (kind, fields, evidence, source_id, decision) VALUES "
+                    "('venue_change', jsonb_build_object('place_id', %s::text, 'type', 'closure_temporary'), '{}'::jsonb,"
+                    " %s::uuid, 'queued') RETURNING id::text", (pid, src.id))
+        cand = cur.fetchone()[0]
+        out = _publish(cur, cand)
+        assert out["table"] == "venue_changes"
+        cur.execute("SELECT status FROM places WHERE id = %s::uuid", (pid,))
+        assert cur.fetchone()[0] == "closed_temporarily"

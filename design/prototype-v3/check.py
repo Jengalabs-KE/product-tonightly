@@ -50,6 +50,8 @@ def dump(sid):
 used_art = set()
 links_of = {}
 text_of = {}
+dom_of = {}
+top_of = {}
 with cf.ThreadPoolExecutor(6) as ex:
     for sid, dom in ex.map(dump, ids):
         if 'class="ph' not in dom:
@@ -57,8 +59,12 @@ with cf.ThreadPoolExecutor(6) as ex:
             continue
         links = set(re.findall(r'data-go="([^"]+)"', dom))
         links_of[sid] = links
+        dom_of[sid] = dom
         plain = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", dom, flags=re.S)
         text_of[sid] = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", plain)))
+        # top layer: when a sheet or dialog is drawn, only the text after its dim layer counts for has()
+        layer = plain.split('<div class="dim"', 1)
+        top_of[sid] = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", layer[1]))) if len(layer) > 1 else text_of[sid]
         if not links:
             problems.append(f"{sid}: no link out (dead end)")
         for g in sorted(links - known):
@@ -79,7 +85,7 @@ for name, steps in re.findall(r"\['([^']+)', \[([^\]]+)\]\]", journeys.group(1) 
 
 # 6. the review's seven findings (pv3-r1): text and links on the rendered screens, and a fixed list of journeys
 def has(sid, *needles):
-    t = text_of.get(sid)
+    t = top_of.get(sid)  # text on top only: the page under a sheet does not count (pv3-r2 finding 10)
     if t is None:
         problems.append(f"[check] screen '{sid}' does not exist")
         return
@@ -157,8 +163,75 @@ has("plan-called-off", "Called off", "Undo")
 tap("vote-list", "vote-none"); tap("second-best-asked", "second-best-no"); tap("plan-join", "plan-nobody")
 tap("plan-calloff-ask", "plan-called-off"); tap("plan-called-off", "plan-join")
 
+# pv3-r2 finding 1: no screen links to a screen with distances, unless it is already located or is a consent sheet's "Allow"
+LOCATED = {s for s, t in text_of.items() if re.search(r"· \d+(\.\d)? km", t)}  # a distance on a card, not a filter chip like "Under 2 km"
+if "today-late" not in LOCATED:
+    problems.append("[check] today-late no longer shows distances")
+for s, dom in dom_of.items():
+    if s in LOCATED:
+        continue
+    under, _, over = dom.partition('<div class="dim"')
+    pat = r'data-go="(?:' + "|".join(sorted(LOCATED)) + r')"'
+    if re.search(pat, under):
+        problems.append(f"[check] {s}: links to a screen with distances before location is allowed")
+    n_over = len(re.findall(pat, over))
+    if n_over and s not in ("location-consent", "location-consent-now"):
+        problems.append(f"[check] {s}: a sheet links to a screen with distances, and it is not a location consent")
+    if n_over > 1:
+        problems.append(f"[check] {s}: more than one way into a located screen")
+
+# pv3-r2 finding 2: health facts. Nothing ticked first; every path that saves a food need passes a health consent
+FOODS = "Halal|Vegetarian|No pork|Nut allergy|Gluten-free"
+
+
+def ticked(sid):
+    return re.findall(r'class="chip on[^"]*"[^>]*>(' + FOODS + r")<", dom_of.get(sid, ""))
+
+
+for sid in ("taste-needs", "join", "join-needs", "taste-needs-declined", "join-needs-declined"):
+    if sid not in dom_of:
+        problems.append(f"[check] screen '{sid}' does not exist")
+    elif ticked(sid) or re.search(r"Food needs (" + FOODS + ")", text_of[sid]):
+        problems.append(f"[check] {sid}: a food need is ticked or set before the person ticks it")
+saved = [s for s in dom_of if ticked(s) or re.search(r"Food needs (" + FOODS + ")", text_of[s])]
+if not saved:
+    problems.append("[check] no screen draws a food need ticked")
+CONSENTS = {"health-consent", "health-consent-join"}
+for start in ("welcome", "activity"):
+    seen, todo = {start}, [start]
+    while todo:
+        cur = todo.pop()
+        for nxt in links_of.get(cur, ()):
+            if nxt in seen or nxt in CONSENTS or nxt not in links_of:
+                continue
+            seen.add(nxt)
+            todo.append(nxt)
+    for s in sorted(seen & set(saved)):
+        problems.append(f"[check] {s}: reachable from {start} without passing a health consent, with a food need set")
+tap("taste-needs", "health-consent"); tap("health-consent", "taste-needs-ticked"); tap("health-consent", "taste-needs-declined")
+tap("taste-needs-ticked", "move-done"); tap("taste-needs-declined", "move-done")
+tap("join", "join-needs"); tap("join-needs", "health-consent-join"); tap("health-consent-join", "join-needs-ticked")
+tap("health-consent-join", "join-needs-declined"); tap("join-needs-ticked", "join-ticked"); tap("join-needs-declined", "join")
+tap("join", "pitch-search-friend"); tap("join-ticked", "pitch-search-friend")
+has("health-consent-join", "Not now", "health"); has("taste-needs-declined", "not saved"); has("join-needs-declined", "not saved")
+if "taste-needs" in links_of.get("health-consent-join", set()) or "taste-needs-ticked" in links_of.get("health-consent-join", set()):
+    problems.append("[check] health-consent-join: goes into the sign-up screens")
+# pv3-r2 finding 3: pitch counts for the friend and for the group of 12
+has("pitch-search-friend", "2 left", "2 of 2"); has("plan-join-friend", "1 of 2 pitches left", "Stage Nine Bar", "Pitched by you")
+tap("pitch-search-friend", "plan-join-friend")
+for sid, bad in (("join", "pitch-search"), ("join-ticked", "pitch-search"), ("plan-12", "pitch-search"), ("pitch-search-friend", "plan-join-2")):
+    if bad in links_of.get(sid, ()):
+        problems.append(f"[check] {sid}: still links to {bad}, the organiser's screen")
+has("pitch-search-12", "1 left", "1 of 1", "12 people"); has("plan-12-after", "Leaf Garden", "Pitched by 3", "0 of 1 pitch")
+tap("plan-12", "pitch-search-12"); tap("pitch-search-12", "plan-12-after"); tap("plan-12-after", "plan-12")
+has("plan-12", "1 of 1 pitch left")
+
 # the fixed list of journeys that must exist, each ending on the right screen with the right words
-REQUIRED = [("Sign-in", "today-back", "Welcome back"), ("Simply decide, keep", "decided-pick", "Moto Choma Garden"),
+# (strict: the journey must END on that screen; the older ones only have to pass through it, pv3-r2 finding 10 left open)
+STRICT = {"Sign-up with a food need", "Sign-up, food needs declined", "Friend joins with a food need", "Friend joins, food needs declined", "Group of 12: pitch"}
+REQUIRED = [("Sign-up with a food need", "move-done", "You’re set"), ("Sign-up, food needs declined", "move-done", "You’re set"),
+            ("Friend joins with a food need", "plan-join-friend", "1 of 2 pitches left"), ("Friend joins, food needs declined", "plan-join-friend", "1 of 2 pitches left"),
+            ("Group of 12: pitch", "plan-12-after", "0 of 1 pitch"),("Sign-in", "today-back", "Welcome back"), ("Simply decide, keep", "decided-pick", "Moto Choma Garden"),
             ("second best", "decided-second", "Mlima Rooftop"), ("Group of 1", "decided-solo", "Sauti Lounge"),
             ("tie", "decided-tie", "Moto Choma Garden"), ("Leave a Take", "take-posted", "Moto Choma Garden"),
             ("Full vote: a friend", "decided", "Moto Choma Garden won"), ("rejected too", "second-best-no", "No again")]
@@ -167,7 +240,7 @@ for frag, last, needle in REQUIRED:
     found = [seq for n, seq in journey_list if frag.lower() in n.lower()]
     if not found:
         problems.append(f"[check] no journey named like '{frag}'")
-    elif not any(seq[-1] == last or last in seq for seq in found):
+    elif not any(seq[-1] == last or (frag not in STRICT and last in seq) for seq in found):
         problems.append(f"[check] journey '{frag}' does not reach {last}")
     elif needle not in text_of.get(last, ""):
         problems.append(f"[check] journey '{frag}': {last} lacks '{needle}'")

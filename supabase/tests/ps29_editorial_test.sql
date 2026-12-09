@@ -1,7 +1,7 @@
 -- ps29: the editorial lane. What the database keeps true whichever path writes (the API, the admin
 -- console or a service-key script): who may run the five actions and that each is logged, the reason,
 -- duplicates, the area and the venue checks, 10 to 20 picks to publish, the month in Nairobi time,
--- a removal that keeps a live month showing, and a taken-down or purged place losing its picks.
+-- a removal that keeps a live month showing, and a removed place losing its picks while a hidden one keeps them.
 -- Made-up places and areas only ("Test ..."); rolled back at the end.
 begin;
 select * from no_plan();
@@ -204,7 +204,7 @@ select is((select count(*)::int from public.audit_log where action = 'admin.edit
 create temp table ed_pos as
   select position from public.editorial_picks where place_id = pg_temp.pl(6) and month = pg_temp.month();
 update public.places set listing_status = 'hidden' where id = pg_temp.pl(6);
-select is((select count(*)::int from public.editorial_picks where place_id = pg_temp.pl(6)), 1, 'a hidden place keeps its pick');
+select is((select count(*)::int from public.editorial_picks where place_id = pg_temp.pl(6)), 2, 'a hidden place keeps its picks in both months');
 select is(pg_temp.rows('anon', format('select 1 from public.editorial_picks where month = %L', pg_temp.month())), 8::bigint,
           '...but anon does not see it while hidden');
 select is((select count(*)::int from public.audit_log where action = 'editorial.auto_remove' and detail ->> 'place_id' = pg_temp.pl(6)::text), 0,

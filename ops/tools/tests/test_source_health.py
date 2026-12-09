@@ -423,6 +423,95 @@ class KnownGaps(unittest.TestCase):
         self.assertIn("remove it", errs[0])
 
 
+def copy_of_main(test: unittest.TestCase) -> Tree:
+    """A Tree holding the real source list, city config, migrations and writer (main, copied), so a test can change
+    one value and run the real check on it."""
+    t = Tree(test)
+    root = oc.OPS.parent
+    for rel in ("ops/sources/sources.csv", "ops/sources/event-feeds.csv", oc.WRITER_PATH):
+        t.put(rel, (root / rel).read_text(encoding="utf-8"))
+    (t.repo / "services/discovery/config/cities/madeup.toml").unlink()
+    for p in (root / "services/discovery/config/cities").glob("*.toml"):
+        t.put(f"services/discovery/config/cities/{p.name}", p.read_text(encoding="utf-8"))
+    for p in (root / "services/discovery/config/seeds").glob("*.txt"):
+        t.put(f"services/discovery/config/seeds/{p.name}", p.read_text(encoding="utf-8"))
+    for p in (root / "supabase/migrations").glob("*.sql"):
+        t.put(f"supabase/migrations/{p.name}", p.read_text(encoding="utf-8"))
+    (t.repo / "supabase/migrations/20261201000000_seed.sql").unlink()
+    return t
+
+
+class PinnedGaps(unittest.TestCase):
+    """A known gap covers only its exact values (round 2, finding 1): change a value behind a gap id and it fails."""
+
+    NAIROBI = "services/discovery/config/cities/nairobi.toml"
+
+    def failing(self, t, gid, *shown):
+        errs = oc.source_health(t.repo, t.ops)[0]
+        hit = [e for e in errs if e.startswith(gid + ":")]
+        self.assertTrue(hit, errs)
+        for s in shown:
+            self.assertIn(s, hit[0])
+
+    def test_the_copy_of_main_is_clean(self):
+        self.assertEqual(oc.source_health(copy_of_main(self).repo, oc.OPS)[0], [])
+
+    def test_ticketsasa_risk_tier_medium_to_low_fails(self):
+        t = copy_of_main(self)
+        text = (t.repo / self.NAIROBI).read_text(encoding="utf-8")
+        i = text.index('id = "ticketing:ticketsasa"')
+        j = text.index('risk_tier = "medium"', i)
+        t.put(self.NAIROBI, text[:j] + 'risk_tier = "low"' + text[j + len('risk_tier = "medium"'):])
+        self.failing(t, "writer-differs:ticketing:ticketsasa:risk_tier", "('2', '3')", "('1', '3')")
+
+    def test_vendor_apify_high_to_low_fails(self):
+        t = copy_of_main(self)
+        text = (t.repo / self.NAIROBI).read_text(encoding="utf-8")
+        i = text.index('id = "vendor:apify"')
+        j = text.index('risk_tier = "high', i)
+        k = text.index("\n", j)
+        t.put(self.NAIROBI, text[:j] + 'risk_tier = "low"' + text[k:])
+        self.failing(t, "writer-differs:vendor:apify:risk_tier", "('3', '4')", "('1', '4')")
+
+    def test_writer_risk_medium_changed_to_1_fails(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, '"medium": 2', '"medium": 1')
+        self.failing(t, "writer-differs:ticketing:ticketsasa:risk_tier", "('1', '3')")
+
+    def test_a_poster_licence_open_fails(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, '"poster": ("form", "public_page")', '"poster": ("form", "open")')
+        self.failing(t, "writer-differs:poster:inbox:licence_class", "('open', 'venue')")
+
+    def test_ig_connected_filed_as_feed_open_fails(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, '"submissions": ("form", "public_page"),',
+               '"submissions": ("form", "public_page"),\n    "ig_connected": ("feed", "open"),')
+        self.failing(t, "writer-differs:ig:connected:db_type", "('feed', 'venue')")
+        self.failing(t, "writer-differs:ig:connected:licence_class", "('open', 'venue')")
+
+    def test_a_changed_db_value_behind_a_db_differs_gap_fails(self):
+        t = copy_of_main(self)
+        p = next(t.repo.glob("supabase/migrations/*b31_02*.sql"))
+        text = p.read_text(encoding="utf-8")
+        old = "'Sent in by Tonightly users', 'submissions', 'public_page', 2,"
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, old.replace("'public_page', 2,", "'open', 2,"), 1), encoding="utf-8")
+        self.failing(t, "db-differs:submissions:licence_class", "('public_page', 'venue')", "('open', 'venue')")
+
+    def test_a_valued_gap_with_no_pin_fails(self):
+        t = copy_of_main(self)
+        pins = {g: v for g, v in oc.KNOWN_GAP_VALUES.items() if g != "db-differs:submissions:risk_tier"}
+        errs = oc.source_health(t.repo, t.ops, pins=pins)[0]
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("db-differs:submissions:risk_tier", errs[0])
+        self.assertIn("no pin", errs[0])
+
+    def test_every_pin_names_a_known_gap(self):
+        for gid in oc.KNOWN_GAP_VALUES:
+            self.assertIn(gid, oc.KNOWN_GAPS)
+
+
 class RealTree(unittest.TestCase):
     def test_passes_on_main(self):
         buf = io.StringIO()

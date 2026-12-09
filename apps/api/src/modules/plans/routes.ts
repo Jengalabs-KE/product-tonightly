@@ -10,7 +10,7 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
-import { askKeepOrCancel, closePlan } from "./close";
+import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
@@ -25,6 +25,8 @@ import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots 
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
 const MAX_WINDOW_HOURS = 18;
+/** A decided Plan that is still going: invites are still taken. */
+const DECIDED_LIVE = ["locked", "booking", "booked"];
 const OCCASION_WORDS: Record<string, string> = {
   breakfast: "Breakfast", brunch: "Brunch", lunch: "Lunch", dinner: "Dinner", munchies: "Munchies", drinks: "Drinks",
   coffee: "Coffee", night_out: "A night out", event: "An event", party: "A party", date: "A date", birthday: "A birthday",
@@ -280,6 +282,11 @@ export const planHandlers: Handlers = {
     return toSend ? { ...view, toSend } : view;
   }),
 
+  restorePlan: handler("restorePlan", async ({ deps, user, params }) => {
+    const restored = await deps.db.service(user.userId, (tx) => restorePlan(tx, params.planId, user.userId));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), restored: restored as never };
+  }),
+
   // Share link ------------------------------------------------------------------------------------
 
   planPreview: handler("planPreview", async ({ deps, params }) => {
@@ -355,7 +362,9 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      requireOpen(row);
+      // Invite later (F19): also once it is decided and until the night, like a late joiner by the link.
+      if (!isOpen(row.status) && !DECIDED_LIVE.includes(row.status))
+        throw new ApiError(409, "plan_closed", "This Plan is closed. Start a new one to invite people.");
       await insertInvites(tx, row, user.userId, [...new Set(body.userIds)]);
     });
     return readPlanView(deps, params.planId, user.userId);

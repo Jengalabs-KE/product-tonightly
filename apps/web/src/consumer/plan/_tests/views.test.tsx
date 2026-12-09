@@ -66,6 +66,9 @@ describe("one filled button per view", () => {
     ["plan-itson-member", "Square up"],
     ["plan-itson-confirm", "Square up"],
     ["plan-no-winner", "Open voting again"],
+    ["plan-cancelled", "Bring it back"],
+    ["plan-alone-no-pitches", "Pitch a spot"],
+    ["plan-alone", "Lock it now"],
     ["square-up", "Work it out"],
   ])("%s: the filled one is %s", (name, label) => {
     const { page } = parts(inner(draw(name)));
@@ -156,6 +159,41 @@ describe("each state says the right thing", () => {
     expect(words("plan-missing")).toContain("We can't find that plan It may have ended, or you're not in it. Ask the organiser for the link. Your plans");
     expect(draw("plan-error")).toContain('role="alert"');
     expect(draw("plan-loading")).toContain('aria-label="Loading the plan"');
+  });
+  it("called off: Undo first, then Bring it back, for the organiser only and before its time (F17)", () => {
+    const off = words("plan-cancelled");
+    expect(off).toContain("Called it off by mistake?");
+    expect(off).toContain("A cancelled booking stays cancelled.");
+    const undo = words("plan-cancelled-undo");
+    expect(undo).toContain("You called the plan off. Everyone in it was told. Undo");
+    expect(undo).not.toContain("Bring it back");
+    for (const v of ["plan-cancelled-member", "plan-cancelled-past"]) {
+      expect(words(v)).toContain("This plan was called off.");
+      expect(words(v)).not.toContain("Bring it back");
+      expect(words(v)).not.toContain("Undo");
+    }
+    const back = words("plan-restored-booked");
+    expect(back).toContain("It's back on, decided but not booked. The venue booking stays cancelled: book again if you still want the table.");
+    expect(back).toContain("It's on");
+    expect(words("plan-call-off")).toContain("You can undo it for a few seconds, or bring it back later, before it starts.");
+  });
+  it("the organiser alone: told what to do, and can lock without quorum (F19)", () => {
+    const none = words("plan-alone-no-pitches");
+    expect(none).toContain("It's just you so far Add a place, then lock it. Or invite friends to pitch and vote.");
+    expect(none).not.toContain("Lock it now");
+    const some = words("plan-alone");
+    expect(some).toContain("It's just you so far, so you can lock it whenever you're ready.");
+    expect(some).toContain("Lock it now");
+    // With friends in, the usual line.
+    expect(words("plan-voting")).toContain("You can lock it now once enough people have voted.");
+    expect(words("plan-no-pitches")).not.toContain("It's just you so far");
+  });
+  it("invites nobody answered: the organiser is told they can lock; once the time is up too", () => {
+    expect(words("plan-unanswered")).toContain("Nobody has answered yet, so you can lock it whenever you're ready.");
+    const none = words("plan-unanswered-no-pitches");
+    expect(none).toContain("Nobody has answered yet Add a place, then lock it.");
+    expect(none).not.toContain("Lock it now");
+    expect(words("plan-time-up")).toContain("The time to vote is over. Lock it when you're ready");
   });
   it("pitches: the list, the empty list, swipe and the search sheet", () => {
     const html = inner(draw("plan-voting-member"));

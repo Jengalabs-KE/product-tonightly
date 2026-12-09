@@ -8,6 +8,7 @@
  */
 import {
   autoConfirmWindow,
+  canDecideNow,
   decide,
   effectiveDeadline,
   lockStatus,
@@ -21,6 +22,12 @@ import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VE
 import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
+
+/** What an organiser alone with no place is told (F19). */
+export const ALONE_NO_PLACE = "It's just you so far. Add a place, then lock it. Or invite friends to pitch and vote.";
+
+/** What a group is told when its time is up and there is no place. */
+export const NO_PLACE = "There's no place yet, so the plan stays open. Add one, then lock it.";
 
 /** Replaces the Plan's open deadline and nudge timers with ones for its current version. */
 export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
@@ -142,19 +149,44 @@ export async function evaluatePlan(
 
   if (opts.trigger === "organiser") {
     if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");
-    if (!turnout(state.plan, state.pool, state.votes).quorum)
-      throw new ApiError(409, "quorum_not_met", "Not enough people have voted yet. Half the group needs to vote on 3 places.");
-    return doLock(tx, planId, "organiser", false);
+    const t = turnout(state.plan, state.pool, state.votes);
+    // No Plan locks with no place. With nobody else heard from, the organiser decides whenever they like (F19).
+    if (t.poolSize === 0) throw new ApiError(409, "conflict", t.alone ? ALONE_NO_PLACE : NO_PLACE);
+    if (canDecideNow(t)) return doLock(tx, planId, "organiser", false);
+    // The time and its extension are up (the Plan was waiting for a place): the late lock, pick to be checked.
+    if (lockStatus(state.plan, state.pool, state.votes, state.now).action === "lock_needs_confirm")
+      return doLock(tx, planId, "extension", true);
+    throw new ApiError(409, "quorum_not_met", "Not enough people have voted yet. Half the group needs to vote on 3 places.");
   }
 
   const s = lockStatus(state.plan, state.pool, state.votes, state.now);
   switch (s.action) {
     case "open":
       return { locked: false, action: "open" };
+    case "wait_for_place": {
+      // Time is up with no place: nothing to lock on. Say once what to do.
+      if (opts.trigger === "deadline") {
+        const alone = s.reason === "alone_no_pitches";
+        const kind = alone ? "alone_no_place" : "no_place";
+        await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+                 select ${planId}, 'system', ${kind}, ${alone ? ALONE_NO_PLACE : NO_PLACE}
+                  where not exists (select 1 from public.plan_messages where plan_id = ${planId} and kind = ${kind})`;
+      }
+      return { locked: false, action: "open" };
+    }
     case "lock":
+      // Alone past the deadline: a new place or vote does not lock by itself; the timer or the
+      // organiser's tap does, so the organiser can add more than one place and then choose.
+      if (s.reason === "organiser_alone" && opts.trigger === "vote") return { locked: false, action: "open" };
       return doLock(tx, planId, s.reason === "all_voted" ? "all_voted" : "deadline", false);
-    case "lock_needs_confirm":
+    case "lock_needs_confirm": {
+      // A Plan that waited for a place does not lock the moment one gets a vote; the organiser's tap does.
+      if (opts.trigger === "vote") {
+        const [waited] = await tx`select 1 from public.plan_messages where plan_id = ${planId} and kind = 'no_place'`;
+        if (waited) return { locked: false, action: "open" };
+      }
       return doLock(tx, planId, "extension", true);
+    }
     case "extend": {
       await tx`update public.plans set extended = true, updated_at = now() where id = ${planId}`;
       await bumpVersion(tx, planId);

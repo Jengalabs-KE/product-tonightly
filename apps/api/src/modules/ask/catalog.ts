@@ -56,6 +56,7 @@ import {
   type ExploreReply,
   type ExploreRequest,
 } from "../../../../../services/agents/src/finder/explore";
+import type { CatalogPlace } from "../../../../../services/agents/src/finder/everyday";
 import { SOFT_TAGS } from "../../../../../services/agents/src/finder/rules";
 import { cityTime } from "../../../../../services/agents/src/util/clock";
 
@@ -104,6 +105,7 @@ interface PlaceRow {
   website: string | null;
   whatsapp: string | null;
   status: string;
+  goingOut: boolean;
   sources: string[];
   tags: string[];
   dietTags: string[];
@@ -267,7 +269,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       select p.id from public.places p join public.cities c on c.id = p.city_id
        where c.slug = ${citySlug(city)} and p.listing_status = 'live' and p.status not in ('closed_permanently', 'closed_temporarily')
          and lower(p.name) = lower(${name.slice(0, 120)})
-       order by p.last_verified desc nulls last limit 1`);
+       -- Two places with one name: the one for going out. An everyday match is still returned, marked,
+       -- so a web find of it is not taken for a new place (the finder does not offer it).
+       order by private.is_going_out(p.category, p.subcategory) desc, p.last_verified desc nulls last limit 1`);
     return row ? this.get(row.id) : undefined;
   }
 
@@ -276,6 +280,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
              p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
+             private.is_going_out(p.category, p.subcategory) as going_out,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
              coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources,
              coalesce((select array_agg(t.slug order by pt.weight desc) from public.place_tags pt join public.tags t on t.id = pt.tag_id
@@ -291,7 +296,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map((r) => this.toPlace(r, flags.get(r.id) ?? []));
   }
 
-  private toPlace(r: PlaceRow, flags: string[]): Place {
+  private toPlace(r: PlaceRow, flags: string[]): CatalogPlace {
     const unconfirmed = new Set(flags.filter((f) => f.startsWith("unconfirmed:diet:")).map((f) => f.slice("unconfirmed:diet:".length)));
     const confirmedDiets = r.dietTags.map(dietKey).filter((d): d is Diet => !!d && !unconfirmed.has(d));
     const checkedAt = new Date(r.checkedAt).toISOString();
@@ -306,6 +311,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       area: r.area ?? "",
       category,
       subcategory: r.subcategory ?? undefined,
+      ...(r.goingOut ? {} : { everyday: true }),
       tags: r.tags.map(fromSlug),
       diet: [...new Set(confirmedDiets)],
       allergenNotes: [],

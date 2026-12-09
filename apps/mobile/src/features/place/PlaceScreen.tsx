@@ -27,12 +27,8 @@ import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText 
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
-<<<<<<< HEAD
-import { ReviewsTab } from "./ReviewsTab";
-import { PlaceVibes } from "./Vibes";
-=======
 import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab";
->>>>>>> origin/main
+import { PlaceVibes } from "./Vibes";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
 import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";

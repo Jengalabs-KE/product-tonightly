@@ -34,6 +34,21 @@ describe("pt26 ranking.search carries ps25's start-time rule and its own changes
     expect(body).toContain("grant execute on function ranking.search(uuid, jsonb) to service_role;");
   });
 
+  it("has ps13's going-out rule: everyday places come back only with category other", () => {
+    expect(body).toContain("everyday boolean := coalesce('other' = any (ranking.json_words(f -> 'categories')), false);");
+    // The four `(everyday or ...)` conditions: the meaning-search count and three place candidate branches.
+    expect(body.split("(everyday or private.is_going_out(d.category, d.subcategory))").length - 1).toBe(4);
+    // The two `case when is_going_out ... else everyday end` conditions: the chip branch and the final filter.
+    expect(body).toContain("and case when private.is_going_out(d.category, d.subcategory)\n                   then cardinality(cats) = 0 or d.category = any (cats) else everyday end");
+    expect(body).toContain("and case when private.is_going_out(p.category, p.subcategory)\n                 then cardinality(cats) = 0 or p.category = any (cats) else everyday end");
+    expect(body.split("else everyday end").length - 1).toBe(2);
+    // The old unconditional category tests are gone from those two places.
+    expect(body).not.toContain("and (cardinality(cats) = 0 or d.category = any (cats))");
+    expect(body).not.toContain("and (cardinality(cats) = 0 or p.category = any (cats))");
+    // In all: the rule calls is_going_out six times and nothing else in the function does.
+    expect(body.split("private.is_going_out(").length - 1).toBe(6);
+  });
+
   it("going_out leaves everyday places out and is not a filter on its own", () => {
     expect(body).toContain("going_out boolean := coalesce(f ->> 'going_out' = 'true', false);");
     expect(body).toContain("and (not going_out or p.category <> 'other')");

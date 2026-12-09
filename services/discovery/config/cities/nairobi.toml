@@ -329,6 +329,7 @@ onboarded = false
 enabled = false
 dir = "var/inbox/submissions"
 
+<<<<<<< HEAD
 # Partner feeds (plan/18: none signed). A partner's own iCal or RSS feed, read only after a written
 # agreement. Filed as the `partner` source and credited by `name`. Loading refuses an enabled one
 # without `name` and `agreement` (a short reference and the date of the written yes; never a
@@ -345,3 +346,36 @@ dir = "var/inbox/submissions"
 # name = "Example Venue Ltd"            # the business, shown as the credit
 # agreement = { ref = "PF-2027-001", signed = 2027-01-15 }
 # url = "https://example-venue.example/events.ics"
+=======
+# Music charts (pdmus, charts.py): dated genre counts for music-night suggestions. `discovery charts`, daily.
+# A source may be enabled only when its verdict is "allowed" (the loader refuses anything else). Verdicts,
+# with what was read and links: README "Music charts".
+
+[[music_charts]]
+id = "music:apple:ke"
+provider = "apple_music"
+reader = "apple_music_rss"
+country = "ke"
+chart_url = "https://rss.marketingtools.apple.com/api/v2/ke/music/most-played/100/songs.json"
+enabled = false
+verdict = "unclear"   # robots.txt allows; no feed terms found; Apple Media Services Terms section F forbids automated analysis
+verdict_date = "2026-12-08"
+verdict_links = ["https://rss.marketingtools.apple.com/robots.txt", "https://www.apple.com/legal/internet-services/itunes/"]
+licence = "Apple RSS feed generator, no feed-specific terms found; Apple Media Services Terms may apply (checked 2026-12-08)"
+credit = "Chart data: Apple Music, Kenya Top Songs"
+min_entries = 50
+min_share = 0.5
+
+[[music_charts]]
+id = "music:spotify:ke"
+provider = "spotify"
+reader = ""           # no allowed route: the charts site is built by script and the Web API needs a registered app
+country = "ke"
+chart_url = "https://charts.spotify.com/charts/view/regional-ke-daily/latest"
+enabled = false
+verdict = "forbidden" # Spotify Developer Terms IV 2.1 and 3.1.1: no crawling or scraping; no storing or aggregating Spotify Content
+verdict_date = "2026-12-08"
+verdict_links = ["https://developer.spotify.com/terms", "https://developer.spotify.com/documentation/web-api/concepts/authorization"]
+licence = "Spotify Developer Terms: storing and aggregating Spotify Content not allowed"
+credit = "Chart data: Spotify Charts"
+>>>>>>> origin/main

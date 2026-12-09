@@ -97,7 +97,9 @@ select set_eq(
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
         'plan_topic_member',
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
-        'activity_has_source'],
+        'activity_has_source',
+        -- ps13: the places search, run as the caller, asks it whether a place is for going out.
+        'is_going_out'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

@@ -1,0 +1,12 @@
+# Clearance list for the ticketing fixtures' venue pages: a made-up host, cleared for tests.
+
+[[site]]
+name = "Kilele (fixture)"
+host = "kilele.example"
+allowed_paths = ["/"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests"

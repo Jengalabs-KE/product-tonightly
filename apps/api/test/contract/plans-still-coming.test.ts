@@ -358,3 +358,128 @@ describe("the resize offer counts from the booked size", () => {
     expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 6, going: 5 });
   });
 });
+
+describe("joins since the booking's size was set (fix2, major 2)", () => {
+  const offerOf = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan.loop!.resizeOffer ?? null;
+  const setHand = (planId: string, n: number) => env.admin.sql`update public.plans set head_count = ${n} where id = ${planId}`;
+
+  /** Booked 8 (hand-set 8), 5 in the app: the organiser and 4 friends. */
+  async function booked8() {
+    const p = await asked(4);
+    await setHand(p.plan.id, 8);
+    const bookingId = await book(p.plan.id, p.org.userId, 8);
+    return { ...p, bookingId };
+  }
+
+  /** A friend who joins after the booking (member, Going). */
+  async function lateJoiner(planId: string, linkCode: string) {
+    const j = await signIn(env);
+    await j.client.call("joinPlan", { body: { linkCode } });
+    await j.client.call("setMyState", { params: { planId }, body: { state: "in" } });
+    return j;
+  }
+
+  it("a 6th who joins after the booking and then leaves is not a drop: no offer, no push", async () => {
+    const { org, plan } = await booked8();
+    const j = await lateJoiner(plan.id, plan.linkCode!);
+    expect(await offerOf(org, plan.id)).toBeNull();
+    await j.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    expect(await offerOf(org, plan.id)).toBeNull();
+    const k = await lateJoiner(plan.id, plan.linkCode!); // a second one, so a drop would reach 2
+    await k.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    expect(await offerOf(org, plan.id)).toBeNull();
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+  });
+
+  it("one drops and one joins: no offer", async () => {
+    const { org, friends, plan } = await booked8();
+    await answer(friends[0]!, plan.id, "no");
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 7 });
+    await lateJoiner(plan.id, plan.linkCode!);
+    expect(await offerOf(org, plan.id)).toBeNull();
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+  });
+
+  it("someone who was Going, leaves and comes back, then another drops: offer 8 and 7", async () => {
+    const { org, friends, plan } = await booked8();
+    await answer(friends[0]!, plan.id, "no");
+    await answer(friends[0]!, plan.id, "yes"); // back: neither a drop nor a join
+    expect(await offerOf(org, plan.id)).toBeNull();
+    await answer(friends[1]!, plan.id, "no");
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 7 });
+  });
+
+  it("two who were Going drop and nobody joins: offer 8 and 6, pushed", async () => {
+    const { org, friends, plan } = await booked8();
+    await answer(friends[0]!, plan.id, "no");
+    await answer(friends[1]!, plan.id, "no");
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 8, going: 6 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(1);
+  });
+
+  it("a resize takes the snapshot again: someone who left before it is not a drop afterwards", async () => {
+    const { org, friends, plan, bookingId } = await booked8();
+    await answer(friends[0]!, plan.id, "no");
+    await env.admin.sql`update public.bookings set party_size = 7 where id = ${bookingId}`;
+    expect(await offerOf(org, plan.id)).toBeNull(); // 4 in the app; booked 7, hand-set 8: nobody left since
+    await answer(friends[1]!, plan.id, "no");
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 7, going: 6 });
+  });
+});
+
+describe("leaving by deleting the row is a drop (fix2, major 3)", () => {
+  const offerOf = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan.loop!.resizeOffer ?? null;
+
+  it("booked 4, all in the app, two members leave by removeMember: offer 4 and 2, pushed", async () => {
+    const { org, friends, plan } = await asked(3);
+    const bookingId = await book(plan.id, org.userId, 4);
+    await friends[0]!.client.call("removeMember", { params: { planId: plan.id, userId: friends[0]!.userId } }); // Leave plan
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookingId, bookedFor: 4, going: 3 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(0);
+    await org.client.call("removeMember", { params: { planId: plan.id, userId: friends[1]!.userId } }); // the organiser removes
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 2 });
+    expect((await notes(plan.id, "plan_resize_offer")).map((n) => n.userId)).toEqual([org.userId]);
+  });
+
+  it("the organiser removing a Going guest is a drop", async () => {
+    const { org, plan } = await asked(2);
+    await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: "Test Guest" } });
+    await env.admin.sql`update public.plan_guests set state = 'in', join_approved = true where plan_id = ${plan.id}`;
+    const [g] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${plan.id}`;
+    await book(plan.id, org.userId, 4); // organiser, 2 friends, 1 guest
+    expect(await offerOf(org, plan.id)).toBeNull();
+    await org.client.call("removeGuest", { params: { planId: plan.id, guestId: g!.id } });
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 3 });
+  });
+
+  it("a link reset that deletes Going light guests counts them as drops, and pushes", async () => {
+    const { org, plan } = await asked(1);
+    for (const name of ["Test Guest A", "Test Guest B"]) {
+      await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: name } });
+    }
+    await env.admin.sql`update public.plan_guests set state = 'in', join_approved = true where plan_id = ${plan.id}`;
+    await book(plan.id, org.userId, 4); // organiser, 1 friend, 2 guests
+    await org.client.call("resetPlanLink", { params: { planId: plan.id }, query: { confirm: "true" } });
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 2 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(1);
+  });
+
+  it("\"Leave the first plan?\" counts as a drop in the first plan", async () => {
+    const { org, friends, plan } = await asked(3);
+    await book(plan.id, org.userId, 4);
+    const { plan: fork } = await friends[0]!.client.call("forkPlan", { params: { planId: plan.id } });
+    await friends[1]!.client.call("joinPlan", { body: { linkCode: fork.linkCode!, leaveFirst: true } });
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 3 });
+    await friends[2]!.client.call("joinPlan", { body: { linkCode: fork.linkCode!, leaveFirst: true } });
+    expect(await offerOf(org, plan.id)).toMatchObject({ bookedFor: 4, going: 2 });
+    expect(await notes(plan.id, "plan_resize_offer")).toHaveLength(1);
+  });
+
+  it("deleting a plan with Going people and a booking succeeds", async () => {
+    const { org, plan } = await asked(2);
+    const bookingId = await book(plan.id, org.userId, 3);
+    await env.admin.sql`delete from public.plans where id = ${plan.id}`;
+    const [b] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.booking_going where booking_id = ${bookingId}`;
+    expect(b!.n).toBe(3); // the booking stays (plan_id set null); its snapshot is kept
+  });
+});

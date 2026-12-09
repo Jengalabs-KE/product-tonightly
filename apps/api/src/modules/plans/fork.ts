@@ -20,6 +20,7 @@ import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
 import { bumpVersion } from "./lock";
 import { settleLoop } from "./loop";
 import { membership, readPlanView, requireMember } from "./read";
+import { afterDropOut } from "./still-coming";
 
 type Question = z.infer<typeof LeaveFirstQuestion>;
 
@@ -131,6 +132,9 @@ export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string):
     }
   }
   if (isOpen(row.status)) await enqueue(tx, "plan.check_lock", { planId: row.id }, { dedupeKey: `plan.check_lock:${row.id}`, priority: 1 });
+  // T35: leaving by deleting the row is a drop-out too (the booking may now be too big). The organiser
+  // may just have changed, so read the plan again; a plan that is not booking or booked does nothing.
+  if (row.status === "booking" || row.status === "booked") await afterDropOut(tx, await lockPlanRow(tx, row.id, false));
 }
 
 /**

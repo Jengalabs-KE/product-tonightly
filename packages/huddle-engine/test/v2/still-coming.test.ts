@@ -142,6 +142,34 @@ describe("T35: the resize offer", () => {
     expect(o(8, 7, 0, 8)).toEqual({ show: false }); // drop-out came back: no drops
   });
 
+  describe("joins since the booking's size was set", () => {
+    const j = (bookedFor: number, going: number, drops: number, joins: number, headCount: number | null = null) =>
+      resizeOffer({ bookedFor, going, drops, joins, headCount, viewer: "organiser" });
+
+    it("booked 8, 5 in the app, a 6th joins and leaves: no drop, no offer, no push", () => {
+      // They were never in the booked size, so the snapshot does not hold them: drops 0, joins 0.
+      expect(j(8, 5, 0, 0)).toEqual({ show: false });
+    });
+
+    it("booked 8, 5 in the app, one drops and one joins: no offer", () => {
+      expect(j(8, 5, 1, 1)).toEqual({ show: false });
+      expect(expectedGoing({ bookedFor: 8, going: 5, drops: 1, joins: 1 })).toBe(8);
+    });
+
+    it("booked 8, 5 in the app, two drop and nobody joins: offer 8 and 6, pushed", () => {
+      expect(j(8, 3, 2, 0)).toEqual({ show: true, bookedFor: 8, going: 6, push: true });
+    });
+
+    it("more joins than drops never raises the expected number above the booked size", () => {
+      expect(expectedGoing({ bookedFor: 8, going: 5, drops: 0, joins: 3 })).toBe(8);
+      expect(j(8, 5, 0, 3)).toEqual({ show: false });
+    });
+
+    it("one drop and two joins with a hand-set count of 6: the hand-set count still caps it", () => {
+      expect(expectedGoing({ bookedFor: 8, going: 5, drops: 1, joins: 2, headCount: 6 })).toBe(6);
+    });
+  });
+
   it("a Maybe does not count: only the people Going are passed in", () => {
     expect(expectedGoing({ bookedFor: 6, going: 4, drops: 0 })).toBe(6);
     expect(expectedGoing({ bookedFor: 6, going: 4, drops: 3 })).toBe(4);

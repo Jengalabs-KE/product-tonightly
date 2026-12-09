@@ -43,58 +43,55 @@ comment on column public.plan_guests.still_coming is
 comment on column public.plans.still_coming_for is
   'T35: the table time the "Still coming?" check was last asked for. Null: not asked.';
 
--- 4. When someone left Going, and when a booking's size was set (the resize offer) ----------------------
--- The organiser's "resize the booking?" offer counts people who dropped out AFTER the booking's size
--- was last set (booking made, or its latest party-size change). It never compares the booked size
--- with the people in the app: friends without the app, or a head count set by hand, are fine.
---
--- `plan_in_exits` holds one row per person who is out of Going now: `person_id` is the member's
--- user id or the guest's id. A trigger writes it on every path (routes, the check, the organiser
--- taking a name off), and removes it when the person is Going again. It is private: row-level
--- security is on, with no policy and no grant, so no member can read when anyone changed their
--- answer. Only the API's service key reads it.
-create table public.plan_in_exits (
-  plan_id    uuid not null references public.plans (id) on delete cascade,
-  person_id  uuid not null,
-  kind       text not null check (kind in ('member', 'guest')),
-  left_at    timestamptz not null default now(),
-  primary key (plan_id, person_id)
+-- 4. Who was Going when a booking's size was set (the resize offer) ---------------------------------------
+-- The organiser's "resize the booking?" offer counts from the booked size. For each booking this table
+-- keeps who was Going (approved and `in`) when its size was set: at the booking, and at each
+-- party-size change (the rows are taken again). Then, at any time:
+--   drops = people in this table with no live approved Going row now (left Going, or were deleted:
+--           "Leave plan", the organiser removing someone, a link reset, "Leave the first plan?");
+--   joins = people Going now who are not in this table (they joined after the size was set).
+-- Someone who was Going, left and came back is neither. Someone who joined after and left is neither.
+-- It never compares the booked size with the app's list alone: friends without the app and a head
+-- count set by hand are fine. Private: row-level security on, no policy, no grant; only the API's
+-- service key reads it. `user_id` is set to null when an account is deleted, so the id does not stay;
+-- the row stays, as one person who was Going and is not now. `guest_id` has no foreign key on purpose:
+-- a deleted guest must still count as a drop.
+create table public.booking_going (
+  booking_id uuid not null references public.bookings (id) on delete cascade,
+  user_id    uuid references public.users (id) on delete set null,
+  guest_id   uuid,
+  check (user_id is null or guest_id is null)
 );
-alter table public.plan_in_exits enable row level security;
-revoke all on public.plan_in_exits from anon, authenticated;
-comment on table public.plan_in_exits is
-  'T35: people who left Going and are not Going now, with when. Private (no policy, no grant). Read by the API for the resize offer.';
+create unique index booking_going_user on public.booking_going (booking_id, user_id) where user_id is not null;
+create unique index booking_going_guest on public.booking_going (booking_id, guest_id) where guest_id is not null;
+alter table public.booking_going enable row level security;
+revoke all on public.booking_going from anon, authenticated;
+comment on table public.booking_going is
+  'T35: who was Going when the booking size was set. Private (no policy, no grant). Read by the API for the resize offer.';
 
-create or replace function private.note_in_exit() returns trigger
+create or replace function private.snapshot_booking_going(b uuid, p uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare pid uuid;
 begin
-  if tg_table_name = 'plan_members' then pid := new.user_id; else pid := new.id; end if;
-  if new.state = 'in' then
-    delete from public.plan_in_exits where plan_id = new.plan_id and person_id = pid;
-  elsif tg_op = 'UPDATE' and old.state = 'in' then
-    insert into public.plan_in_exits (plan_id, person_id, kind, left_at)
-    values (new.plan_id, pid, case when tg_table_name = 'plan_members' then 'member' else 'guest' end, now())
-    on conflict (plan_id, person_id) do update set left_at = excluded.left_at;
+  delete from public.booking_going where booking_id = b;
+  if p is null then return; end if;
+  insert into public.booking_going (booking_id, user_id)
+    select b, user_id from public.plan_members where plan_id = p and join_approved and state = 'in';
+  insert into public.booking_going (booking_id, guest_id)
+    select b, id from public.plan_guests where plan_id = p and join_approved and state = 'in';
+end $$;
+revoke all on function private.snapshot_booking_going(uuid, uuid) from public, anon, authenticated;
+
+create or replace function private.note_booking_size() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' or new.party_size is distinct from old.party_size then
+    perform private.snapshot_booking_going(new.id, new.plan_id);
   end if;
-  return new;
+  return null;
 end $$;
-revoke all on function private.note_in_exit() from public, anon, authenticated;
+revoke all on function private.note_booking_size() from public, anon, authenticated;
+create trigger bookings_note_size after insert or update of party_size on public.bookings
+  for each row execute function private.note_booking_size();
 
-create trigger plan_members_note_in_exit after insert or update of state on public.plan_members
-  for each row execute function private.note_in_exit();
-create trigger plan_guests_note_in_exit after insert or update of state on public.plan_guests
-  for each row execute function private.note_in_exit();
-
--- The booking's size was set at this time: when it was made, and at each party-size change.
-alter table public.bookings add column party_size_set_at timestamptz not null default now();
-create or replace function private.note_party_size() returns trigger
-language plpgsql set search_path = '' as $$
-begin
-  if new.party_size is distinct from old.party_size then new.party_size_set_at := now(); end if;
-  return new;
-end $$;
-create trigger bookings_note_party_size before update of party_size on public.bookings
-  for each row execute function private.note_party_size();
-comment on column public.bookings.party_size_set_at is
-  'T35: when party_size was last set (made, or its latest change). The resize offer counts drop-outs after it.';
+-- Bookings that already exist: the people Going now.
+select private.snapshot_booking_going(id, plan_id) from public.bookings where plan_id is not null;

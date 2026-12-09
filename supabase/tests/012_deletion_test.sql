@@ -36,6 +36,9 @@ insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values
 insert into public.good_for_evidence (kind, item_id, tag_key, family, voice_fp, take_id, observed_at)
 values ('place', pg_temp.id('P1'), 'date_night', 1, ranking.goodfor_voice('person', pg_temp.uid('bob')::text), '00000000-0000-4000-8000-000000000f11', now());
 
+-- T35: Bob was Going when a booking's size was set (private snapshot for the resize offer).
+insert into public.booking_going (booking_id, user_id) select id, pg_temp.uid('bob') from public.bookings where code = 'TNL-BOB1';
+
 -- Dave cannot be deleted tonight: a later workstream's table points at him without a delete rule.
 create table public.zz_later_workstream (user_id uuid references public.users (id));
 insert into public.zz_later_workstream values (pg_temp.uid('dave'));
@@ -56,6 +59,9 @@ select is((select count(*)::int from private.overdue_promises() where kind = 'ac
 update public.users set deleted_at = now() - interval '3 days' where id = pg_temp.uid('dave');
 select is((select count(*)::int from private.overdue_promises() where kind = 'account_deletion' and ref = pg_temp.uid('dave')::text), 1,
           'an account still there days after its deletion date is reported as late');
+
+select is((select count(*)::int from public.booking_going where user_id = pg_temp.uid('bob')), 0,
+          'T35: no booking_going row keeps the deleted account''s id, whatever order the cascades fire in');
 
 -- Files ---------------------------------------------------------------------------------------------
 select is(pg_temp.queued(pg_temp.uid('bob') || '/avatar.jpg'), 1, 'the profile photo is queued for deletion from Storage');

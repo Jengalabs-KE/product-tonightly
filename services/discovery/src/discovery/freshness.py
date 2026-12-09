@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
+from .clearance import NotCleared
 from .fetch import Fetcher, FetchError, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
@@ -157,7 +158,11 @@ def _url_held(fetcher, url: str) -> bool:
     return bool(is_held and is_held(urlsplit(url).hostname or ""))
 
 
-def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: datetime, dry_run: bool = False) -> list[RecheckResult]:
+def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: datetime, dry_run: bool = False,
+                 gate=None) -> list[RecheckResult]:
+    """`gate` (clearance.VenueGate): a page only venue-page sources vouch for is read only when its site
+    and path are cleared, redirect hops included. Not cleared: no request, named in the result, and the
+    item is looked at again tomorrow."""
     due = {i.id: i for i in store.due_for_recheck(now)}
     for it in store.items(["live", "pending"]):
         if it.id not in due and weekend_prewarm_due(it, now):
@@ -184,9 +189,23 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             if not dry_run:
                 store.update_item(item, now, next_check_at=now + timedelta(days=1))
             continue
+        if gate is not None:
+            why = gate.why_not(item, url)
+            if why:
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                             f"skipped: not cleared ({why})"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                continue
         try:
-            resp = fetcher.get(url)
+            resp = (gate.fetcher_for(item, fetcher) if gate is not None else fetcher).get(url)
             status_code, html = resp.status, resp.text
+        except NotCleared as e:  # a redirect hop left the cleared pages
+            results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                         f"skipped: not cleared ({e.why})"))
+            if not dry_run:
+                store.update_item(item, now, next_check_at=now + timedelta(days=1))
+            continue
         except SourceBlocked as e:
             results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
             continue

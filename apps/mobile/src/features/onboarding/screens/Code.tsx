@@ -3,16 +3,19 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
+import { recordTerms } from "../terms";
 
 /** The 6-digit code. Checks itself as soon as six digits are in (B09: POST /auth/otp/verify). */
 export function CodeScreen() {
   const router = useRouter();
   const { session } = useShell();
-  const { phone, resendAt, setResendAt } = useOnboarding();
+  const { phone, termsTickedAt, resendAt, setResendAt } = useOnboarding();
+  const { kv } = useShell();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,17 +28,20 @@ export function CodeScreen() {
   }, []);
 
   useEffect(() => {
-    if (!phone) router.replace("/phone");
-  }, [phone, router]);
+    // No number, or the terms box was unticked again: back to the phone screen.
+    if (!phone || !termsTickedAt) router.replace("/phone");
+  }, [phone, termsTickedAt, router]);
 
   const verify = async (value: string) => {
-    if (!phone || busy || sent.current === value) return;
+    if (!phone || !termsTickedAt || busy || sent.current === value) return;
     sent.current = value;
     setBusy(true);
     setError(null);
     try {
       // The shell marks a new account's onboarding as pending before this returns.
       const s = await session.verifyPhone(phone, value);
+      // The code was right: keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
+      await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
       // Sign-in screens leave the history, so Back on step 1 never returns to them.
       if (s.isNewAccount) {
         if (router.canDismiss()) router.dismissAll();

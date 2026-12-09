@@ -1,4 +1,4 @@
-import { isPlaceCategory, type Category, type PlaceCategory } from "./categories";
+import { isGoingOut, isPlaceCategory, type Category, type PlaceCategory } from "./categories";
 import type { PlacePin } from "./types";
 
 /**
@@ -84,7 +84,7 @@ export function createApi(config: ApiConfig) {
   }
 
   return {
-    /** Compact rows for every place inside a box (what a server passes on to a browser). */
+    /** Compact rows for every going-out place inside a box (what a server passes on to a browser). */
     async placePinRows(bbox: BBox, categories?: Category[]): Promise<PinRow[]> {
       const rows = await rpc<PinRow[] | null>("places_pins", {
         min_lng: bbox.minLng,
@@ -93,10 +93,10 @@ export function createApi(config: ApiConfig) {
         max_lat: bbox.maxLat,
         cats: categories && categories.length ? categories : null,
       });
-      return rows ?? [];
+      return (rows ?? []).filter((r) => isGoingOut(r.c, r.s));
     },
 
-    /** Every place pin inside a box, optionally for some categories only. */
+    /** Every going-out place pin inside a box, optionally for some categories only. */
     async placePins(bbox: BBox, categories?: Category[]): Promise<PlacePin[]> {
       return pinsFromRows(await this.placePinRows(bbox, categories));
     },

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { OG_SIZE, renderCard, siteCard } from "@/app/(guest)/_og/card";
-import { CARD_FOOTER, SITE_CARD, clampTitle, inviteLine, inviteOverline, placeOverline, readableWhen } from "@/app/(guest)/_og/text";
+import { CARD_FOOTER, SITE_CARD, clampTitle, inviteLine, inviteOverline, inviteTitle, placeOverline, readableWhen } from "@/app/(guest)/_og/text";
 
 // Vitest compiles JSX the classic way (React.createElement); Next compiles it the automatic way.
 (globalThis as { React?: typeof React }).React = React;
@@ -154,10 +154,11 @@ describe("card words", () => {
     expect(inviteLine("Fri 4 Dec · 7:30 – 10pm", 12)).toBe("Fri 4 Dec · 7:30 to 10pm · 12 people");
     expect(inviteLine("Date to be agreed", null)).toBe("Date to be agreed");
   });
-  it("the over-line keeps the organiser's first name, or says a friend", () => {
-    expect(inviteOverline("Amina")).toBe("Amina invited you to");
-    expect(inviteOverline(null)).toBe("A friend invited you to");
-    expect(inviteOverline("  ")).toBe("A friend invited you to");
+  it("the over-line always says a friend: the public link preview never names the organiser", () => {
+    expect(inviteOverline()).toBe("A friend invited you to");
+    // A caller that still passes a first name gets no name in the picture.
+    expect((inviteOverline as (name?: string) => string)("Amina")).toBe("A friend invited you to");
+    expect(inviteTitle("Friday dinner")).toBe("A friend invited you: Friday dinner");
   });
   it("the place over-line is the area only, in sentence case", () => {
     expect(placeOverline("Milimani")).toBe("Milimani");
@@ -173,6 +174,14 @@ describe("card words", () => {
     const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");
     expect(plan).toContain("inviteLine(formatWhen(p.planDate, p.proposedWindow), p.memberCount)");
     expect(plan).toContain('r.reason === "expired" ? "This link has expired" : "Open the plan"');
+  });
+  it("neither invite picture route reads the organiser's or host's first name", () => {
+    const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");
+    const party = read("app", "(guest)", "party", "[code]", "opengraph-image.tsx");
+    expect(plan).toContain("inviteOverline()");
+    expect(party).toContain("inviteOverline()");
+    expect(plan).not.toMatch(/organiserFirstName/);
+    expect(party).not.toMatch(/hostFirstName/);
   });
 });
 
@@ -197,14 +206,14 @@ describe("the share card is drawn at 1200 × 630", () => {
     const title = "The Very Long Name of a Restaurant That Never Seems to End.."; // 60 characters
     expect(title).toHaveLength(60);
     expect(await draw("place-long", await renderCard({ overline: "Milimani", title, line: "Restaurant · KSh 1,500 to 2,500" }))).toEqual(OG_SIZE);
-    expect(await draw("invite-long", await renderCard({ overline: "Amina invited you to", title, line: "Fri 4 Dec · 7:30 to 10pm · 5 people", pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("invite-long", await renderCard({ overline: "A friend invited you to", title, line: "Fri 4 Dec · 7:30 to 10pm · 5 people", pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
   });
   it("a card with a photo", async () => {
     const photo = `data:image/png;base64,${readFileSync(join(MOBILE, "assets", "icon.png")).toString("base64")}`;
     expect(await draw("event-photo", await renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge", photo }))).toEqual(OG_SIZE);
   });
   it("the plan invite and party invite", async () => {
-    expect(await draw("invite", await renderCard({ overline: inviteOverline("Amina"), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 2), pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
-    expect(await draw("party", await renderCard({ overline: inviteOverline(null), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("invite", await renderCard({ overline: inviteOverline(), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 2), pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("party", await renderCard({ overline: inviteOverline(), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." }))).toEqual(OG_SIZE);
   });
 });

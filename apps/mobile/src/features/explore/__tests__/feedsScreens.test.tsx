@@ -322,6 +322,15 @@ describe("collections", () => {
     expect(screen.queryByTestId("feed-item-0")).toBeNull();
   });
 
+  it("a cut-off or mistyped collection link says the same, not an error, and asks nothing", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "collections", collectionId: "5c0ffee0-0000", title: "Gone" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("This collection isn't available right now.");
+    expect(s.api.hits.some((h) => h.startsWith("GET /feeds/collections"))).toBe(false);
+  });
+
   it("no collections at all says so", async () => {
     const s = await setup();
     restore = s.restore;

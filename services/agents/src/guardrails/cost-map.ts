@@ -324,6 +324,8 @@ export const FREE_NETWORK_FILES: Record<string, string> = {
   'apps/api/src/modules/system/uploads.ts': 'One-time upload links in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/whatsapp/adapters.ts': 'Media in our own Supabase Storage: no fee per call (the WhatsApp send itself is the paid tool above)',
   'apps/api/src/modules/system/notify.ts': 'Hands `fetch` to the Expo push channel (expo.ts above): free, no fee per push',
+  'apps/api/src/modules/admin/auth.ts': 'Asks our own Supabase auth server whether a staff token is good (one GET to `/auth/v1/user`): no fee per call, and closed while the settings are empty',
+  'apps/api/src/modules/admin/index.ts': 'Makes no call of its own: it takes an optional `fetch` and hands it to the staff-token check (auth.ts above)',
 };
 
 /**

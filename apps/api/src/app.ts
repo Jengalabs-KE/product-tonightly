@@ -14,6 +14,7 @@ import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { nightHandlers } from "./modules/night/routes";
+import { albumHandlers } from "./modules/night/album";
 import { guestHandlers } from "./modules/guests/routes";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { partyHandlers } from "./modules/parties/routes";
@@ -61,6 +62,7 @@ export const allHandlers: Handlers = {
   ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
+  ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
 };
 
 /**

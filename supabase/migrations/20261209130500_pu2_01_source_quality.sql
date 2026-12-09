@@ -24,7 +24,8 @@
 -- Tables that other branches add (the TikTok trend counts of pdttc, the Instagram trend counts of pdig)
 -- may not exist yet where this runs, and a view cannot name a table that is missing. This reads them
 -- only when they are there. The table names are a fixed list, never input.
-create or replace function private.admin_source_extra_newest(p_source uuid)
+drop function if exists private.admin_source_extra_newest(uuid);
+create or replace function private.source_quality_extra(p_source uuid)
 returns table (extra_rows bigint, extra_newest timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -34,6 +35,12 @@ declare
 begin
   extra_rows := 0;
   extra_newest := null;
+  -- The view below calls this as the reader (a function's execute right is the caller's, not the view
+  -- owner's), so it is granted to signed-in users and answers zero to anyone who is not staff.
+  if not private.is_staff(array['curator', 'ops', 'founder']) then
+    return next;
+    return;
+  end if;
   -- Tables with source_id uuid.
   for t in select * from (values ('ranking.tiktok_trend_counts', 'fetched_at')) as x(tbl, col) loop
     if to_regclass(t.tbl) is not null then
@@ -56,30 +63,33 @@ begin
   return next;
 end $$;
 
-revoke execute on function private.admin_source_extra_newest(uuid) from public, anon, authenticated, service_role;
+revoke execute on function private.source_quality_extra(uuid) from public, anon, service_role;
+grant execute on function private.source_quality_extra(uuid) to authenticated;
 
 -- One row per source: its switches, rows stored, newest stored time and last recorded run ---------------
 create or replace view public.admin_source_quality with (security_barrier = true) as
+  -- Freshness takes only times a fetch wrote (pu2 fix1): a merge or hand edit that touches a row must not
+  -- make a stopped scraper look fresh. The other tables count towards rows stored only (newest is null).
   with t as (
     select source_id, count(*) as n, max(fetched_at) as newest from public.place_field_values group by source_id
     union all
     select s.id, count(*), max(p.fetched_at) from public.place_sources p join public.sources s on s.key = p.source group by s.id
     union all
-    select s.id, count(*), max(x.updated_at) from public.place_external_ids x join public.sources s on s.key = x.system group by s.id
+    select s.id, count(*), null::timestamptz from public.place_external_ids x join public.sources s on s.key = x.system group by s.id
     union all
-    select source_id, count(*), max(updated_at) from public.place_ratings_external group by source_id
+    select source_id, count(*), null::timestamptz from public.place_ratings_external group by source_id
     union all
-    select source_id, count(*), max(created_at) from public.place_review_excerpts group by source_id
+    select source_id, count(*), null::timestamptz from public.place_review_excerpts group by source_id
     union all
-    select source_id, count(*), max(created_at) from public.place_photos where source_id is not null group by source_id
+    select source_id, count(*), null::timestamptz from public.place_photos where source_id is not null group by source_id
     union all
-    select source_id, count(*), max(greatest(last_checked, created_at)) from public.event_sources group by source_id
+    select source_id, count(*), max(last_checked) from public.event_sources group by source_id
     union all
     select source_id, count(*), max(observed_at) from ranking.buzz_observations group by source_id
     union all
-    select source_id, count(*), max(created_at) from public.venue_changes where source_id is not null group by source_id
+    select source_id, count(*), null::timestamptz from public.venue_changes where source_id is not null group by source_id
     union all
-    select source_id, count(*), max(fetched_at) from public.candidates group by source_id
+    select source_id, count(*), null::timestamptz from public.candidates group by source_id
   ), tot as (
     select source_id, sum(n)::bigint as stored_rows, max(newest) as newest_stored_at from t group by source_id
   ), run as (
@@ -95,7 +105,7 @@ create or replace view public.admin_source_quality with (security_barrier = true
     from public.sources s
     left join tot on tot.source_id = s.id
     left join run on run.source_id = s.id
-    left join lateral private.admin_source_extra_newest(s.id) x on true
+    left join lateral private.source_quality_extra(s.id) x on true
    where private.is_staff(array['curator', 'ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */;
 
 -- Coverage by area, beside ps2011's live places per area and source (admin_quality_area_sources) ----------
@@ -138,16 +148,119 @@ comment on view public.admin_source_quality is
 comment on view public.admin_source_quality_areas is
   'pu2: live events and recent buzz items per source and area row (beside admin_quality_area_sources, which has places). Staff only.';
 
+-- Index the optional trend tables by source where they exist, so the per-source counts above stay cheap on
+-- the full load (pu2 fix1, review finding 6). A table another branch adds later gets no index from here.
+do $$
+declare t text;
+begin
+  foreach t in array array['ranking.tiktok_trend_counts', 'public.discovery_trend_tag_days', 'public.discovery_trend_venue_days',
+                           'public.discovery_trend_area_days', 'public.discovery_trend_own_posts'] loop
+    if to_regclass(t) is not null then
+      execute format('create index if not exists %I on %s (source_id)', replace(t, '.', '_') || '_pu2_source_idx', t);
+    end if;
+  end loop;
+end $$;
+
+-- The kill switch for events (pu2 fix1, review finding 1) ----------------------------------------------
+-- An event is shown only while at least one source that found it is neither paused nor opted out. An event
+-- with no source row (a venue's own or a member's submission) is not tied to a source and is unchanged.
+create or replace function private.event_source_live(e uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (select 1 from public.event_sources es where es.event_id = e)
+      or exists (select 1 from public.event_sources es join public.sources s on s.id = es.source_id
+                  where es.event_id = e and not s.paused and not s.opted_out)
+$$;
+revoke execute on function private.event_source_live(uuid) from public;
+grant execute on function private.event_source_live(uuid) to anon, authenticated;
+
+create or replace function private.event_is_live(e uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.events where id = e and listing_status = 'live') and private.event_source_live(e)
+$$;
+
+drop policy if exists events_read on public.events;
+create policy events_read on public.events for select to anon, authenticated
+  using ((listing_status = 'live' and private.event_source_live(id)) or private.is_staff());
+
+-- The kill switch for places (pu2 fix1, review finding 2) ----------------------------------------------
+-- A place whose name only paused or opted-out sources gave is hidden when the switch goes off, and shown
+-- again when a switch comes back on and a live source names it. Vendor sources keep B27's own rule
+-- (private.b27_source_switched); this covers every other source, Google Maps public pages included.
+create table if not exists private.source_switched_off_places (
+  place_id  uuid primary key references public.places (id) on delete cascade,
+  source_id uuid references public.sources (id) on delete set null,
+  hidden_at timestamptz not null default now()
+);
+create index if not exists source_switched_off_places_source_idx on private.source_switched_off_places (source_id);
+
+create or replace function private.place_source_off(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                  where v.place_id = p and v.field = 'name' and (s.paused or s.opted_out))
+     and not exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                      where v.place_id = p and v.field = 'name' and not s.paused and not s.opted_out)
+$$;
+revoke execute on function private.place_source_off(uuid) from public, anon, authenticated;
+
+-- Shows again every place this switch hid that now has a live source, unless a takedown holds it or staff
+-- merged it away (B27's guard still keeps a vendor-only place hidden). Rows go once the place is not hidden.
+create or replace function private.pu2_show_again() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  with back as (
+    update public.places p set listing_status = 'live'
+      from private.source_switched_off_places h
+     where h.place_id = p.id and p.listing_status = 'hidden'
+       and private.admin_takedown_hold('places', p.id) is null
+       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
+       and not private.place_source_off(p.id)
+    returning p.id)
+  select count(*) into n from back;
+  delete from private.source_switched_off_places h
+   using public.places p
+   where p.id = h.place_id
+     and (p.listing_status <> 'hidden'
+          or exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null));
+  return n;
+end $$;
+revoke execute on function private.pu2_show_again() from public, anon, authenticated;
+
+create or replace function private.pu2_source_switched() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.type = 'vendor' then
+    return null;  -- B27's trigger handles vendor sources
+  end if;
+  if (new.paused or new.opted_out) and not (old.paused or old.opted_out) then
+    with hid as (
+      update public.places p set listing_status = 'hidden'
+       where p.id in (select v.place_id from public.place_field_values v where v.source_id = new.id and v.field = 'name')
+         and p.listing_status = 'live' and private.place_source_off(p.id)
+      returning p.id)
+    insert into private.source_switched_off_places (place_id, source_id) select id, new.id from hid
+    on conflict (place_id) do nothing;
+  elsif not (new.paused or new.opted_out) and (old.paused or old.opted_out) then
+    perform private.pu2_show_again();
+  end if;
+  return null;
+end $$;
+revoke execute on function private.pu2_source_switched() from public, anon, authenticated;
+drop trigger if exists sources_pu2_switched on public.sources;
+create trigger sources_pu2_switched after update of paused, opted_out on public.sources
+  for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
+  execute function private.pu2_source_switched();
+
 -- Read paths and the kill switch (public.sources.paused; opted_out is read the same way) -----------------
--- Checked while building this page (apps/admin/test/db/sourcequality.test.ts has one test for each):
+-- apps/admin/test/db/sourcequality.test.ts has one test for each:
 --   * Field values of places: private.recompute_place_fields takes winners only from sources that are not
 --     paused or opted out, and pausing runs it at once. A field only the paused source gave is cleared.
---     GAP: name, category and location are required and stay as they were, so a place only a paused
---     source gave stays live with its name and point (a vendor source is the exception: b27 hides those).
+--   * Places: a place only paused or opted-out sources named is hidden at once and shown again when a
+--     source that names it is back on (above; B27 does the same for vendor sources). Known limit: like
+--     B27's, a hidden place also drops out of plans that chose it, since places_read shows live places only.
 --   * Ratings, review excerpts and photos: their read policies call private.source_readable. Honoured.
 --     (A photo with no source is the venue's or a user's own and is not tied to a source.)
---   * Events: the events_read policy checks listing_status only. GAP: pausing a source does not hide the
---     events it found; only a purge does. A policy change is outside what this migration changes.
+--   * Events: events_read and private.event_is_live (event sessions) need a live source, or no source row.
 --   * Trend counts: ranking.record_buzz skips rows from a paused source, and the hourly ranking.refresh_buzz
 --     and the trending reads join sources that are not paused. Honoured; a label already computed
 --     disappears at the next hourly refresh, not at once.

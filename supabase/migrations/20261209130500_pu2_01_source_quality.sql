@@ -251,13 +251,38 @@ create trigger sources_pu2_switched after update of paused, opted_out on public.
   for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
   execute function private.pu2_source_switched();
 
+-- Plans keep the places they chose (pu2 fix1a, review finding 2) ------------------------------------------
+-- A place this switch hid stays readable to the approved members of a plan that already chose it: the plan
+-- has an active pitch for it, or a booking for it. Nobody else new can read it. A place staff hid, a
+-- takedown holds, or a merge removed is not covered: it must still be in the switched-off list and hidden.
+create or replace function private.plan_kept_place(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.source_switched_off_places h
+                  join public.places pl on pl.id = h.place_id
+                 where h.place_id = p and pl.listing_status = 'hidden'
+                   and private.admin_takedown_hold('places', p) is null
+                   and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null))
+     and (exists (select 1 from public.pitches pi
+                   where pi.place_id = p and pi.status = 'active' and private.is_plan_member(pi.plan_id))
+          or exists (select 1 from public.bookings b
+                      where b.place_id = p and b.plan_id is not null and private.is_plan_member(b.plan_id)))
+$$;
+revoke execute on function private.plan_kept_place(uuid) from public;
+grant execute on function private.plan_kept_place(uuid) to anon, authenticated;
+
+drop policy if exists places_read on public.places;
+create policy places_read on public.places for select to anon, authenticated
+  using (listing_status = 'live' or private.is_staff() or private.plan_kept_place(id));
+
 -- Read paths and the kill switch (public.sources.paused; opted_out is read the same way) -----------------
 -- apps/admin/test/db/sourcequality.test.ts has one test for each:
 --   * Field values of places: private.recompute_place_fields takes winners only from sources that are not
 --     paused or opted out, and pausing runs it at once. A field only the paused source gave is cleared.
 --   * Places: a place only paused or opted-out sources named is hidden at once and shown again when a
---     source that names it is back on (above; B27 does the same for vendor sources). Known limit: like
---     B27's, a hidden place also drops out of plans that chose it, since places_read shows live places only.
+--     source that names it is back on (above; B27 does the same for vendor sources). A plan that already
+--     chose the place (active pitch or booking) keeps it: private.plan_kept_place lets that plan's approved
+--     members read it through places_read, and nobody else. Other read paths that use private.place_is_live
+--     (ratings, external ids and similar) still treat the place as hidden.
 --   * Ratings, review excerpts and photos: their read policies call private.source_readable. Honoured.
 --     (A photo with no source is the venue's or a user's own and is not tied to a source.)
 --   * Events: events_read and private.event_is_live (event sessions) need a live source, or no source row.

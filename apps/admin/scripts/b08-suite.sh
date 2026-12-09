@@ -20,6 +20,25 @@ docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrati
 docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
 drop view if exists public.admin_source_quality, public.admin_source_quality_areas;
+-- pu2: its trigger, functions, table and indexes go; B08's own places_read, events_read and event_is_live come back.
+-- (Same list as db-unapply.sh. Places it hid need no un-hiding here: the whole run is rolled back.)
+drop trigger if exists sources_pu2_switched on public.sources;
+drop policy if exists places_read on public.places;
+create policy places_read on public.places for select to anon, authenticated
+  using (listing_status = 'live' or private.is_staff());
+drop policy if exists events_read on public.events;
+create policy events_read on public.events for select to anon, authenticated
+  using (listing_status = 'live' or private.is_staff());
+create or replace function private.event_is_live(e uuid) returns boolean
+language sql stable security definer set search_path = '' as $f$
+  select exists (select 1 from public.events where id = e and listing_status = 'live')
+$f$;
+drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
+  private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
+drop table if exists private.source_switched_off_places;
+drop index if exists ranking.ranking_tiktok_trend_counts_pu2_source_idx, public.public_discovery_trend_tag_days_pu2_source_idx,
+  public.public_discovery_trend_venue_days_pu2_source_idx, public.public_discovery_trend_area_days_pu2_source_idx,
+  public.public_discovery_trend_own_posts_pu2_source_idx;
 drop view if exists public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources;
 drop view if exists private.quality_event_area, private.quality_drawable, private.quality_place_area, private.quality_area_rows;
 drop table if exists public.hand_check_items, public.hand_check_runs;

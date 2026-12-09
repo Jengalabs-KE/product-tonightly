@@ -219,6 +219,80 @@ describe("a paused source's data stops showing", () => {
     expect((await db.one<{ listing_status: string }>(`select listing_status from public.places where id = $1`, [place])).listing_status).toBe("hidden");
   });
 
+  describe("plans keep the places they chose (fix1a)", () => {
+    const seen = async (who: "member" | "suspended", place: string) =>
+      Number((await db.asUser<{ n: string }>(who, `select count(*) as n from public.places where id = $1`, [place]))[0]!.n);
+    /** Reads as a signed-out visitor (role anon, no user). */
+    async function seenAnon(place: string): Promise<number> {
+      await db.client.query("savepoint as_anon");
+      try {
+        await db.client.query(`select set_config('request.jwt.claims', '{"role":"anon"}', true), set_config('request.jwt.claim.sub', '', true)`);
+        await db.client.query("set local role anon");
+        return Number((await db.client.query(`select count(*) as n from public.places where id = $1`, [place])).rows[0].n);
+      } finally {
+        await db.client.query("rollback to savepoint as_anon");
+        await db.client.query("reset role");
+      }
+    }
+    async function planFor(organiser: "member" | "suspended"): Promise<string> {
+      return (await db.one<{ id: string }>(
+        `insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'booking') returning id`,
+        [db.world.users[organiser], db.world.nairobi, `fx${randomUUID().slice(0, 8)}`],
+      )).id;
+    }
+    const pitch = (plan: string, place: string, who: "member" | "suspended", status = "active") =>
+      db.q(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, $4)`, [plan, place, db.world.users[who], status]);
+
+    it("a member of a plan that chose the place reads it while its source is paused; a stranger, a signed-out reader and a member of another plan do not", async () => {
+      const place = await placeWithPhone();
+      const planA = await planFor("member");
+      await pitch(planA, place, "member");
+      await pause(db.world.page);
+      expect((await db.one<{ listing_status: string }>(`select listing_status from public.places where id = $1`, [place])).listing_status).toBe("hidden");
+      expect(await seen("member", place)).toBe(1);
+      expect(await seen("suspended", place)).toBe(0); // not in any plan
+      expect(await seenAnon(place)).toBe(0);
+      const planB = await planFor("suspended"); // a member of another plan, which did not choose it
+      expect(planB).not.toBe(planA);
+      expect(await seen("suspended", place)).toBe(0);
+    });
+
+    it("a place a plan only withdrew or replaced is not kept; a booking keeps it", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member", "withdrawn");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(0);
+      await db.q(
+        `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+         values ($1, $2, $3, 1, 'whatsapp', 'sent', now() + interval '6 hours', 4, $4)`,
+        [plan, place, db.world.users.member, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`],
+      );
+      expect(await seen("member", place)).toBe(1);
+    });
+
+    it("a place staff hid, or a takedown holds, stays hidden for the plan member too", async () => {
+      const staffHid = await placeWithPhone();
+      const planA = await planFor("member");
+      await pitch(planA, staffHid, "member");
+      await db.q(`update public.places set listing_status = 'hidden' where id = $1`, [staffHid]);
+      await pause(db.world.page);
+      expect(await seen("member", staffHid)).toBe(0);
+      await resume(db.world.page);
+
+      const taken = await placeWithPhone();
+      await pitch(planA, taken, "member");
+      await pause(db.world.page);
+      expect(await seen("member", taken)).toBe(1);
+      await db.q(
+        `insert into public.takedown_requests (channel, scope, legal_notice, due_at, targets, state)
+         values ('email', 'item', false, now(), $1::jsonb, 'hidden')`,
+        [JSON.stringify([{ table: "places", id: taken }])],
+      );
+      expect(await seen("member", taken)).toBe(0);
+    });
+  });
+
   it("a paused vendor source's places are hidden (B27's rule for vendor sources)", async () => {
     await pause(db.world.vendor);
     expect((await db.one<{ listing_status: string }>(`select listing_status from public.places where id = $1`, [db.world.place])).listing_status).toBe("hidden");

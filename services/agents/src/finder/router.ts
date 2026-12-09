@@ -340,8 +340,13 @@ export class Finder {
     // 3. Level 1: our database.
     emit({ type: 'searching', step: 'ours' });
     // ps30: the older path (no find_things) asks the same question: is every area named left out that day?
-    const areaHidden = !explore && areas.length ? await this.hiddenAreaFor(areas, window) : undefined;
-    if (!areaHidden) await this.level1(query, limits, window, areas, user, candidates, grounding, stats, explore, requestId);
+    // ps30: the area the person named is judged alone, not its neighbours: it is hidden when staff hid it.
+    const areaHidden = query.area ? await this.hiddenAreaFor([query.area], window) : undefined;
+    // The other areas are searched: the named one is taken out of a "near" list. Nothing left on the older path: no search.
+    const named = (query.area ?? '').toLowerCase();
+    const others = areaHidden && query.near ? areas.filter((a) => a.toLowerCase() !== named) : areas;
+    const searchAreas = areaHidden && explore && !others.length ? areas : others;
+    if (!areaHidden || searchAreas.length) await this.level1(query, limits, window, searchAreas, user, candidates, grounding, stats, explore, requestId);
     // An area staff left out is not searched on the web or Instagram either: nothing is fetched or offered from it.
     const advisoryStop = Boolean(areaHidden) || explore?.reply?.empty?.reason === 'area_advisory';
     let levelReached: 1 | 2 | 3 = 1;
@@ -451,7 +456,8 @@ export class Finder {
       ...base(levelReached),
       kind: 'options',
       intent: query.intent,
-      intro: introLine(query, window, picked.length, limits),
+      // ps30: a hidden area's reason comes first, then the options from the other areas.
+      intro: areaHidden ? `${areaHidden.sentence} ${introLine(query, window, picked.length, limits)}` : introLine(query, window, picked.length, limits),
       options: picked,
       notes: notes.list(),
       feedback: COPY.feedback,
@@ -646,6 +652,8 @@ export class Finder {
       grounding.addRecord(e.id);
       const venue = e.venueId ? await tools.places.get(e.venueId) : undefined;
       c = this.eventCandidate(e, venue, q, limits, areas, 1, stats);
+      // ps30: the event record read again carries no notices; the caution comes from the advisory check.
+      if (c) c = await this.withEventNotices(c, e, w);
     } else {
       grounding.addRecord(card.id);
       c = this.thingCandidate(card, q, limits, areas, stats);
@@ -873,7 +881,8 @@ export class Finder {
           grounding.addRecord(known.id);
           if (!out.has(known.id) && (await this.advisoryFor({ refId: known.id, origin: 'database', kind: 'event', area: known.area, startsAt: known.start }, w)).allowed) {
             const venue = known.venueId ? await tools.places.get(known.venueId) : undefined;
-            const c = this.eventCandidate(known, venue, q, limits, areas, f.level, stats);
+            let c = this.eventCandidate(known, venue, q, limits, areas, f.level, stats);
+            if (c) c = await this.withEventNotices(c, known, w);
             if (c) out.set(known.id, c);
           }
           continue;
@@ -1106,6 +1115,14 @@ export class Finder {
     } catch {
       return { allowed: true, notices: [] };
     }
+  }
+
+  /** An event's warned-area notices become cautions on its option, once (a venue's own note is not shown twice). */
+  private async withEventNotices(c: Candidate, e: TonightEvent, w: AdvisorySpan): Promise<Candidate | undefined> {
+    const r = await this.advisoryFor({ refId: e.id, origin: 'database', kind: 'event', area: e.area, startsAt: e.start }, w);
+    if (!r.allowed) return undefined;
+    for (const n of r.notices) if (!c.option.cautions.includes(n)) c.option.cautions.push(n);
+    return c;
   }
 
   private async hiddenAreaFor(areas: string[], w: AdvisorySpan): Promise<{ sentence: string; reason: string } | undefined> {

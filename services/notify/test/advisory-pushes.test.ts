@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "../src/config";
 import type { Tx } from "../src/db";
 import { produceFavouritePlaceEvents, produceNewNearYou, rankingIdeas } from "../src/producers";
+import { produceSavedPlaceAlerts } from "../src/producers/saved-place";
 
 /**
  * Area advisories in the notify pushes (ps30 fix 1), without a database: the three pushes that choose
@@ -55,6 +56,32 @@ describe("event at your favourite place", () => {
     const { tx, calls } = fakeTx(() => []);
     await produceFavouritePlaceEvents(tx, { cfg: DEFAULT_CONFIG, now: NOW });
     expect(calls[0]!.text).toMatch(/not private\.area_hidden_at\(private\.event_area\(e\.id\), e\.starts_at\)/);
+  });
+});
+
+// The notify.alerts job runs produceSavedPlaceAlerts (src/jobs.ts), so the real path is this one.
+describe("saved-place alerts (the notify.alerts path)", () => {
+  it("asks the area rule for the event at its own start", async () => {
+    const { tx, calls } = fakeTx(() => []);
+    await produceSavedPlaceAlerts(tx, { cfg: DEFAULT_CONFIG, now: NOW });
+    const events = calls.find((c) => /from public\.events e/.test(c.text) || /join public\.events e/.test(c.text))!;
+    expect(events.text).toMatch(/not private\.area_hidden_at\(private\.event_area\(e\.id\), e\.starts_at\)/);
+  });
+
+  it("asks the area rule for the offer's place today and tomorrow", async () => {
+    const { tx, calls } = fakeTx(() => []);
+    await produceSavedPlaceAlerts(tx, { cfg: DEFAULT_CONFIG, now: NOW });
+    const offers = calls.find((c) => /join public\.deals d/.test(c.text))!;
+    expect(offers.text.match(/private\.area_hidden_at\(private\.place_area\(d\.place_id\)/g)).toHaveLength(2);
+    expect(offers.text).toMatch(/\$2::timestamptz\)/);
+    expect(offers.text).toMatch(/\$2::timestamptz \+ interval '24 hours'\)/);
+    expect(offers.values).toContain(NOW.toISOString());
+  });
+
+  it("is wired into the notify.alerts job", async () => {
+    const { readFileSync } = await import("node:fs");
+    const jobs = readFileSync(new URL("../src/jobs.ts", import.meta.url), "utf8");
+    expect(jobs).toMatch(/produceSavedPlaceAlerts/);
   });
 });
 

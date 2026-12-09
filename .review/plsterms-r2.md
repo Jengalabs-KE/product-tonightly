@@ -20,7 +20,7 @@ Round 1's major (rules sheet and "Before you share" swapping on a first share): 
 - The old three tests of the block were replaced by five (first tap, Not now, I agree, already yes, account switch). Every old behaviour is covered, plus the sheet-gone and `sendAfterAgree: false` tests in gate.test.tsx. The one hole is finding 2.
 - Rules (CLAUDE.md): no secrets, personal data, hard-coded paths or `main` changes in the fix diff. No AI vendor mention.
 
-Tests: pending (see hand-over)
+Tests run: vitest (rules-gate, night screens, didYouGo, me screens) 8 files, 150 tests passed; typecheck pass; lint pass. No real iPhone check was possible here: a known limit, not a finding.
 
 Round: 2
 Findings: 2
@@ -28,5 +28,5 @@ Blockers: 0
 Majors: 0
 1. [minor] apps/mobile/src/features/night/screens/SquareUp.tsx:148 Account change with "Before you share" open still swaps the confirm sheet for the rules sheet in one render; ask first on a tick or send the person back to "Share the split".
 2. [low] apps/mobile/src/features/rules-gate/__tests__/squareUp.test.tsx account-switch test does not check that the confirm sheet closed or that "I agree" posts once; add both.
-Tests: pending
+Tests: pass
 Verdict: minors only

@@ -57,7 +57,11 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps16 | a4963fb5 | turbo lint, typecheck (api, web) | pass | - |
 | oracle/ps16 | a4963fb5 | turbo test @tonightly/api | **FAIL** | files 3 failed, 58 passed; tests 14 failed, 703 passed, 11 expected fail, 2 skipped (730) |
 | oracle/ps16 | a4963fb5 | turbo test @tonightly/web | pass | 737 passed |
-| oracle/ps114 | | | | |
+| oracle/ps114 | 4b0f1ade (moved) | test-db.sh (fresh database) | pass | - |
+| oracle/ps114 | 4b0f1ade | turbo lint, typecheck (agents, api) | pass | - |
+| oracle/ps114 | 4b0f1ade | turbo test @tonightly/api | **FAIL** | files 3 failed, 57 passed; tests 14 failed, 689 passed, 11 expected fail, 2 skipped (716) |
+| oracle/ps114 | 4b0f1ade | turbo test @tonightly/agents | pass | 35 files, 1964 passed |
+| oracle/ps114 | 4b0f1ade | apps/api/src/modules/ask/test (3 files the branch changes) | **not run** | turbo does not include them; the brief names no extra command |
 | oracle/ps19 | | | | |
 | oracle/ps17 | | | | |
 | oracle/ps18 | | | | |
@@ -137,6 +141,12 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 ### oracle/ps16 (re-run 9 Dec 05:53 to 06:11)
 
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**. Nothing else fails.
+
+### oracle/ps114 (run 9 Dec 06:14 to 06:27)
+
+- The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**. Nothing else fails.
+- Not covered: `apps/api/src/modules/ask/test/ask.test.ts`, `level1-route.test.ts`, `level1.test.ts`. The branch changes
+  them, but `pnpm test` in apps/api only runs `test/**`. They need `-c src/modules/ask/vitest.config.ts`.
 
 ## Founder said
 nothing

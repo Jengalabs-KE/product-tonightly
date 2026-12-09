@@ -91,7 +91,7 @@ discovery takedown --domain meetup.com --reason "why" --requested-by legal
 ```
 
 - `--url` matches a link equal to the target or under it, on a path-segment boundary: `/group-a` hides `/group-a/events/1` but not `/group-ab/events/1`.
-- `--organiser` stops new events of that organiser at once. The job stores no organiser name, so it cannot find a stored event by it: the stored event is hidden when the job next reads that page (not on a dry run). To hide it sooner, take down the group URL or the event URL.
+- `--organiser` stops new events of that organiser at once. The job stores no organiser name, so it cannot find a stored event by it: the stored event is hidden when the job next reads that page (not on a dry run; the link is matched in Python, so it works on SQLite and Postgres, and a trailing slash or letter case does not matter). To hide it sooner, take down the group URL or the event URL.
 - The job never stores, logs or prints an organiser's name. Only the opt-out list and the takedown record hold the target, by design.
 - A takedown that covers a page listed in `[crawl] pages` stops the whole run (the gate refuses) until the page is removed from the config.
 - Quicker still: set `enabled = false`. On the real database, pausing the `scrape:meetup` row in `public.sources` also stops it.

@@ -39,8 +39,8 @@ screen('me', { t: 'Me', row: '3.7', f: 'F5, F4', d: 'Me, with Appearance (follow
     li({ t: 'Want to go', val: '9', chev: true, lead: tile('primary-fill', 'save'), go: 'today-2' }),
     li({ t: 'Visited', val: '12', chev: true, lead: tile('switch-on', 'check'), go: 'today-2' }),
     li({ t: 'Your Takes', val: '4', chev: true, lead: tile('warning', 'star'), go: 'takes' }),
-    li({ t: 'Groups', val: '3', chev: true, lead: tile('accent', 'users'), go: 'groups' }),
-  ])}</div>
+    MODE === 'friend' ? '' : li({ t: 'Groups', val: '3', chev: true, lead: tile('accent', 'users'), go: 'groups' }),
+  ].filter(Boolean))}</div>
   <div class="sec">${grp([
     li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }),
     li({ t: 'Low data', s: 'No photos until you tap; art stays', sw: false, lead: tile('text-muted', 'data'), go: 'me-theme' }),
@@ -53,7 +53,7 @@ screen('me', { t: 'Me', row: '3.7', f: 'F5, F4', d: 'Me, with Appearance (follow
 screen('me-theme', { t: 'Appearance', row: '3.7', f: 'F5, T50', d: 'System, Light or Dark. System follows the phone. Low data turns photos off and keeps the art (under 4 KB each).' }, () => phone(`
   ${navBar('Appearance', { back: 'me' })}
   <div class="pad mt-2"><div class="tiles c3">
-    ${['System', 'Light', 'Dark'].map((n, i) => `<x-a class="tile center ${i === 0 ? 'on' : ''}" data-go="me" style="padding:10px">${i === 0 ? `<span class="badge">${ic('check')}</span>` : ''}<div style="height:96px;border-radius:10px;overflow:hidden;display:flex">${i !== 2 ? `<div style="flex:1;background:var(--color-neutral-paper);padding:8px"><div style="height:8px;width:60%;border-radius:4px;background:var(--color-neutral-line)"></div><div style="height:34px;border-radius:6px;margin-top:6px;background:var(--color-brand-cobalt-100)"></div></div>` : ''}${i !== 1 ? `<div style="flex:1;background:var(--color-neutral-grey-950);padding:8px"><div style="height:8px;width:60%;border-radius:4px;background:var(--color-neutral-grey-700)"></div><div style="height:34px;border-radius:6px;margin-top:6px;background:var(--color-neutral-grey-800)"></div></div>` : ''}</div><div class="lb mt-2">${n}</div></x-a>`).join('')}
+    ${['System', 'Light', 'Dark'].map((n, i) => `<x-a class="tile center ${i === 0 ? 'on' : ''}"${go('me')} style="padding:10px">${i === 0 ? `<span class="badge">${ic('check')}</span>` : ''}<div style="height:96px;border-radius:10px;overflow:hidden;display:flex">${i !== 2 ? `<div style="flex:1;background:var(--color-neutral-paper);padding:8px"><div style="height:8px;width:60%;border-radius:4px;background:var(--color-neutral-line)"></div><div style="height:34px;border-radius:6px;margin-top:6px;background:var(--color-brand-cobalt-100)"></div></div>` : ''}${i !== 1 ? `<div style="flex:1;background:var(--color-neutral-grey-950);padding:8px"><div style="height:8px;width:60%;border-radius:4px;background:var(--color-neutral-grey-700)"></div><div style="height:34px;border-radius:6px;margin-top:6px;background:var(--color-neutral-grey-800)"></div></div>` : ''}</div><div class="lb mt-2">${n}</div></x-a>`).join('')}
   </div></div>
   <div class="gf" style="padding-left:16px">System follows the phone's own light or dark setting. Dark is grey, never black.</div>
   <div class="sec">${grp([li({ t: 'Low data', s: 'Photos load only when you tap them. Art and lists stay. First screen stays under 300 KB.', sw: true }), li({ t: 'Lists kept for offline', val: 'Last 24 h', chev: true })], 'Data')}</div>

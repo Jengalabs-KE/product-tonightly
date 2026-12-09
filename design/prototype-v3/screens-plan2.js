@@ -13,20 +13,20 @@ const votePreview = o => phone(`
   <div class="pad mt-3 fn mu">${o.count}</div>`, { dock: btn('Back to the plan', { go: o.back }) });
 const PIT_ALL = PIT.concat([PIT_YOU]);
 screen('vote-preview', { t: 'Vote preview (read-only)', row: '3.3', f: 'F20', d: 'During Join and pitch: the places so far, no vote buttons. The vote opens when pitching closes (F20).' }, () => votePreview({ back: 'plan-join-2', plan: 'Friday choma night', when: 'Fri 12 Dec · 8pm · Uni crew · 6 people', opens: 'Voting opens at 6pm', list: PIT_ALL, count: '4 places so far. 5 of 6 have joined.' }));
-screen('vote-preview-friend', { t: 'Vote preview, friend (read-only)', row: '3.3', f: 'F20', d: 'The same read-only preview, for a friend who has pitched. No vote buttons until 6pm.' }, () => votePreview({ back: 'plan-join-friend', plan: 'Friday choma night', when: 'Fri 12 Dec · 8pm · Uni crew · 6 people', opens: 'Voting opens at 6pm', list: PIT_ALL, count: '4 places so far. You pitched one and have 1 of 2 left.' }));
+screen('vote-preview-friend', { mode: 'friend', t:'Vote preview, friend (read-only)', row: '3.3', f: 'F20', d: 'The same read-only preview, for a friend who has pitched. No vote buttons until 6pm.' }, () => votePreview({ back: 'plan-join-friend', plan: 'Friday choma night', when: 'Fri 12 Dec · 8pm · Uni crew · 6 people', opens: 'Voting opens at 6pm', list: PIT_ALL, count: '4 places so far. You pitched one and have 1 of 2 left.' }));
 
 /* ---------- 2. Voting is open: its own screen, after pitching closed ---------- */
 const voteOpenBody = o => phone(`
-  ${planHead(o.name, o.sub)}
+  ${planHead(o.name, o.sub, 'plans', o.noMenu)}
   <div class="pad mt-4"><div class="card row" style="gap:14px"><span class="ring" style="--p:40%"><span>${o.left}</span></span><span class="grow"><span class="hl">Voting is open</span><br><span class="fn mu">${o.line}</span></span></div></div>
-  <div class="sec">${grp([pitchRows(o.list)], `Places in play · ${o.list.length}`)}</div>`, { dock: btn('Vote now', { go: o.go }) + `<div class="note">${o.voted}</div>` });
+  <div class="sec">${grp([pitchRows(o.list, true)], `Places in play · ${o.list.length}`)}</div>`, { dock: btn('Vote now', { go: o.go }) + `<div class="note">${o.voted}</div>` });
 screen('vote-open', { t: 'Voting is open', row: '3.3', f: 'F20', d: 'Pitching has closed. The vote is open until 7pm. It decides when all have voted or time is up. Reached from Activity, never from a pitching screen.' }, () => voteOpenBody({ name: 'Friday choma night', sub: 'Fri 12 Dec · 8pm · Uni crew', left: '36m', line: 'Pitching closed at 6pm. Vote until 7pm. It decides when all have voted or time is up.', list: PIT_ALL, go: 'vote-list', voted: '5 of 6 have voted.' }));
 
 /* ---------- 3. Group of 3: Join and pitch (3 pitches each) to its result ---------- */
 const PIT3 = [{ p: P.chapo, by: 'Musa' }, { p: P.moto, by: 'Lulu' }];
 const PIT3_YOU = { p: P.mlima, by: 'you' };
 const plan3Body = after => phone(`
-  ${planHead('Work Friday lunch', 'Fri 12 Dec · 1pm · Work Fridays · 3 people')}
+  ${planHead('Work Friday lunch', 'Fri 12 Dec · 1pm · Work Fridays · 3 people', 'plans', true)}
   <div class="pad mt-4"><div class="card row" style="gap:14px"><span class="ring" style="--p:50%"><span>1h 10</span></span><span class="grow"><span class="hl">Join and pitch</span><br><span class="fn mu">Until 11am. Then the 3 of you vote until noon. It decides when all have voted or time is up.</span></span></div></div>
   <div class="sec">${grp([
     li({ t: '3 going', s: 'Amani, Musa, Lulu', lead: avs(['Amani K', 'Musa H', 'Lulu B']) })], 'People · 3')}</div>
@@ -40,7 +40,7 @@ screen('vote-preview-3', { t: 'Vote preview, group of 3 (read-only)', row: '3.3'
 const voteCards = (list, selfId, yesGo) => list.map((x, i) => `<div class="card"><div class="row" style="gap:12px">${planThumb(x.p.art)}<span class="grow"><span class="hl">${x.p.n}</span><br><span class="fn mu">by ${x.by} · ${x.p.m}% match</span></span></div>
   <div class="mt-3">${voteBar(x.y, x.m, x.n)}</div><div class="row mt-2"><span class="fn mu grow">${x.y} yes · ${x.m} maybe · ${x.n} no</span>${seg([['No', selfId], ['Maybe', selfId], ['Yes', i === 0 ? yesGo : selfId]], i === 0 ? 2 : -1).replace('class="seg"', 'class="seg" style="width:180px"')}</div></div>`).join('');
 const V3 = [{ p: P.chapo, by: 'Musa', y: 2, m: 0, n: 0 }, { p: P.moto, by: 'Lulu', y: 1, m: 1, n: 0 }, { p: P.mlima, by: 'you', y: 1, m: 0, n: 1 }];
-screen('vote-open-3', { t: 'Voting is open: group of 3', row: '3.3', f: 'F20', d: 'Group of 3: pitching closed at 11am, the vote is open until noon.' }, () => voteOpenBody({ name: 'Work Friday lunch', sub: 'Fri 12 Dec · 1pm · Work Fridays · 3 people', left: '41m', line: 'Pitching closed at 11am. Vote until noon. It decides when all 3 have voted or time is up.', list: PIT3.concat([PIT3_YOU]), go: 'vote-3', voted: '2 of 3 have voted.' }));
+screen('vote-open-3', { t: 'Voting is open: group of 3', row: '3.3', f: 'F20', d: 'Group of 3: pitching closed at 11am, the vote is open until noon.' }, () => voteOpenBody({ name: 'Work Friday lunch', sub: 'Fri 12 Dec · 1pm · Work Fridays · 3 people', left: '41m', line: 'Pitching closed at 11am. Vote until noon. It decides when all 3 have voted or time is up.', list: PIT3.concat([PIT3_YOU]), go: 'vote-3', voted: '2 of 3 have voted.', noMenu: true }));
 screen('vote-3', { t: 'Vote: group of 3', row: '3.3', f: 'F18, F20', d: 'The vote for 3 people. The last vote opens “It’s on”.' }, () => phone(`
   ${navBar('Vote', { back: 'vote-open-3' })}
   <div class="pad"><div class="hl">Work Friday lunch</div><div class="fn mu">Fri 12 Dec · 1pm · Work Fridays · 3 people</div></div>
@@ -48,14 +48,14 @@ screen('vote-3', { t: 'Vote: group of 3', row: '3.3', f: 'F18, F20', d: 'The vot
   <div class="pad mt-4 col" style="gap:12px">${voteCards(V3, 'vote-3', 'decided-3')}</div>
   <div class="pad mt-4 fn mu">When the last vote is in, the plan moves to <x-a class="pt" data-go="decided-3">It’s on</x-a>.</div>`));
 screen('decided-3', { t: 'It’s on: group of 3', row: '3.3', f: 'F13, F20', d: 'Group of 3: all 3 voted and Chai na Chapo won.' }, () => decidedScreen({
-  line: 'All 3 voted. Chai na Chapo won with 3 yes.', art: 'brunch', n: 'Chai na Chapo', when: 'Fri 12 Dec · 1pm · 3 people · Kilimani',
+  noWhy: true, line: 'All 3 voted. Chai na Chapo won with 3 yes.', art: 'brunch', n: 'Chai na Chapo', when: 'Fri 12 Dec · 1pm · 3 people · Kilimani',
   why: ['Why it won', 'Counts only, no names'], next: ['Runner-up: Moto Choma Garden', 'Comes up if this one can’t take you'] }));
 
 /* ---------- 4. Group of 12: vote to its own "It’s on" ---------- */
 const PIT12 = [{ p: P.moto, by: '3 people' }, { p: P.leaf, by: '3 people' }, { p: P.mlima, by: 'Zawadi' }];
 const V12 = [{ p: P.moto, by: '3 people', y: 6, m: 2, n: 1 }, { p: P.leaf, by: '3 people', y: 5, m: 2, n: 2 }, { p: P.mlima, by: 'Zawadi', y: 4, m: 3, n: 2 }];
 screen('vote-preview-12', { t: 'Vote preview, group of 12 (read-only)', row: '3.3', f: 'F20', d: 'Read-only: no vote buttons until pitching closes, Sat 8pm.' }, () => votePreview({ back: 'plan-12-after', plan: 'Choma Sundays', when: 'Sun 14 Dec · 2pm · 12 people', opens: 'Voting opens at Sat 8pm', list: PIT12, count: '5 places in play so far. Each person pitches 1; the same place is merged.' }));
-screen('vote-open-12', { t: 'Voting is open: group of 12', row: '3.3', f: 'F20', d: 'Group of 12: pitching closed Sat 8pm, the vote is open until Sat 9pm.' }, () => voteOpenBody({ name: 'Choma Sundays', sub: 'Sun 14 Dec · 2pm · 12 people', left: '48m', line: 'Pitching closed at Sat 8pm. Vote until Sat 9pm. It decides when all 12 have voted or time is up.', list: PIT12, go: 'vote-12', voted: '9 of 12 have voted.' }));
+screen('vote-open-12', { t: 'Voting is open: group of 12', row: '3.3', f: 'F20', d: 'Group of 12: pitching closed Sat 8pm, the vote is open until Sat 9pm.' }, () => voteOpenBody({ name: 'Choma Sundays', sub: 'Sun 14 Dec · 2pm · 12 people', left: '48m', line: 'Pitching closed at Sat 8pm. Vote until Sat 9pm. It decides when all 12 have voted or time is up.', list: PIT12, go: 'vote-12', voted: '9 of 12 have voted.', noMenu: true }));
 screen('vote-12', { t: 'Vote: group of 12', row: '3.3', f: 'F18, F20', d: 'The vote for 12 people. The last vote opens “It’s on”.' }, () => phone(`
   ${navBar('Vote', { back: 'vote-open-12' })}
   <div class="pad"><div class="hl">Choma Sundays</div><div class="fn mu">Sun 14 Dec · 2pm · 12 people</div></div>
@@ -98,29 +98,29 @@ screen('decided-pick-stage', { t: 'It’s on: Simply decide pick (Stage Nine Bar
 /* ---------- 6. Late states for the link (finding 12). State facts only; who may do what late is row 3.4's rule. ---------- */
 const lateHead = (state, note) => `<div class="pad mt-3"><div class="art" style="height:130px">${artImg('nyama-choma')}<div class="scrim"></div><div class="ov"><div class="fn">Amani’s plan</div><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">Fri 12 Dec · 8pm · 6 people</div></div></div></div>
   <div class="pad mt-4">${callout(note, 'timer', state)}</div>`;
-screen('guest-late-voting', { t: 'Late link: pitching closed, voting is open', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after pitching closed: the vote is open. Facts only. There is no Join and pitch here.' }, () => phone(browser(`
+screen('guest-late-voting', { mode: 'guest', t:'Late link: pitching closed, voting is open', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after pitching closed: the vote is open. Facts only. There is no Join and pitch here.' }, () => phone(browser(`
   ${lateHead('<b>Pitching closed at 6pm.</b> Voting is open until 7pm.', 'pri')}
   <div class="pad mt-4"><label class="flabel">Your name (so friends know it’s you)</label><div class="field"><span class="ph-t">First name</span></div></div>
-  <div class="pad mt-3 fn mu">4 places are in play. 5 of 6 have voted.</div>${guestTilly()}`), { white: true, dock: btn('Vote now', { go: 'guest-vote' }) }));
-screen('guest-late-closed', { t: 'Late link: vote closed, waiting for the organiser', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after the vote closed and before the organiser decided. Facts only.' }, () => phone(browser(`
+  <div class="pad mt-3 fn mu">4 places are in play. 5 of 6 have voted.</div>${guestTilly('late-voting')}`), { white: true, dock: btn('Vote now', { go: 'guest-vote' }) }));
+screen('guest-late-closed', { mode: 'guest', t:'Late link: vote closed, waiting for the organiser', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after the vote closed and before the organiser decided. Facts only.' }, () => phone(browser(`
   ${lateHead('<b>Voting closed at 7pm.</b> 5 of 6 voted. Nothing is decided yet. Amani is asked.', 'wn')}
-  <div class="pad mt-4 fn mu">Plansy does not pick for the group. The plan stays open until Amani acts.</div>${guestTilly()}`), { white: true, dock: btn('Back', { kind: 'tint', go: 'guest-activity' }) }));
-screen('guest-late-decided', { t: 'Late link: decided (read-only)', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after the plan was decided. They see the result and no buttons to join, pitch or vote.' }, () => phone(browser(`
+  <div class="pad mt-4 fn mu">Plansy does not pick for the group. The plan stays open until Amani acts.</div>${guestTilly('late-closed')}`), { white: true, dock: btn('Back', { kind: 'tint', go: 'guest-activity' }) }));
+screen('guest-late-decided', { mode: 'guest', t:'Late link: decided (read-only)', row: '3.3', f: 'F11, F20', d: 'Someone opens the link after the plan was decided. They see the result and no buttons to join, pitch or vote.' }, () => phone(browser(`
   <div class="pad center mt-6"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-3">It’s on.</h1><p class="sbd t-2">All 6 voted. Moto Choma Garden won with 5 yes.</p></div>
   <div class="pad mt-3"><div class="art" style="height:150px">${artImg('nyama-choma')}<div class="scrim"></div><div class="ov"><div class="t3" style="color:#FFFFFF">Moto Choma Garden</div><div class="fn">Fri 12 Dec · 8pm · 6 people · Kilimani</div></div></div></div>
   <div class="pad mt-3 fn mu">Pitching and voting are over. This is the result.</div>`), { white: true, dock: btn('Get Plansy', { kind: 'tint', go: 'welcome' }) + btn('Back', { kind: 'plain', go: 'guest-activity' }) }));
-screen('guest-late-off', { t: 'Late link: called off', row: '3.3', f: 'F11, F17', d: 'Someone opens the link after the plan was called off. They see that it was called off.' }, () => phone(browser(`
+screen('guest-late-off', { mode: 'guest', t:'Late link: called off', row: '3.3', f: 'F11, F17', d: 'Someone opens the link after the plan was called off. They see that it was called off.' }, () => phone(browser(`
   ${lateHead('<b>Called off.</b> Amani called off Friday choma night. Nothing was booked.', 'wn')}
   <div class="pad mt-4 fn mu">Pitching and voting are closed.</div>`), { white: true, dock: btn('Back', { kind: 'tint', go: 'guest-activity' }) }));
 
 /* ---------- 7. No-account Plans, Activity and the organiser view (finding 4) ---------- */
-screen('guest-plans', { t: 'Plans without an account', row: '3.6', f: 'F4', d: 'The Plans tab with no account: the plan you keep on this phone and plans you opened from a link.' }, asGuest(() => phone(`
+screen('guest-plans', { t: 'Plans without an account', row: '3.6', f: 'F4', mode: 'guest', d: 'The Plans tab with no account: the plan you keep on this phone and plans you opened from a link.' }, () => phone(`
   ${largeTitle('Plans')}
   <div class="pad"><div class="card"><div class="fn-em">On this phone only</div><div class="fn mu mt-1">Make an account to keep these and plan with friends.</div></div></div>
   <div class="sec">${grp([
     li({ t: 'Plan with Mlima Rooftop', s: 'You run it · share a link to invite', lead: planThumb('rooftop'), chev: true, go: 'no-account-plan' }),
-    li({ t: 'Friday choma night', s: 'Invited by Amani · opened from a link', lead: planThumb('nyama-choma'), chev: true, go: 'guest-join' })], 'Plans')}</div>`, { tab: 'plans' })));
-screen('guest-activity', { t: 'Activity without an account', row: '3.6', f: 'F4, F11, F20', d: 'The Activity tab with no account: what the plan links you opened are doing now. Each row is a time the link shows a different state.' }, asGuest(() => phone(`
+    li({ t: 'Friday choma night', s: 'Invited by Amani · opened from a link', lead: planThumb('nyama-choma'), chev: true, go: 'guest-join' })], 'Plans')}</div>`, { tab: 'plans' }));
+screen('guest-activity', { t: 'Activity without an account', row: '3.6', f: 'F4, F11, F20', mode: 'guest', d: 'The Activity tab with no account: what the plan links you opened are doing now. Each row is a time the link shows a different state.' }, () => phone(`
   ${largeTitle('Activity')}
   <div class="pad fn mu">Plans you opened from a link. This phone only.</div>
   <div class="sec">${grp([
@@ -128,18 +128,30 @@ screen('guest-activity', { t: 'Activity without an account', row: '3.6', f: 'F4,
     li({ t: 'Friday choma night: voting is open', s: 'Vote until 7pm', lead: tile('accent', 'timer'), chev: true, go: 'guest-late-voting' }),
     li({ t: 'Friday choma night: vote closed', s: 'Waiting for Amani', lead: tile('warning', 'clock'), chev: true, go: 'guest-late-closed' }),
     li({ t: 'Friday choma night: it’s on', s: 'Moto Choma Garden', lead: tile('switch-on', 'check'), chev: true, go: 'guest-late-decided' }),
-    li({ t: 'Friday choma night: called off', s: 'Nothing was booked', lead: tile('text-muted', 'x'), chev: true, go: 'guest-late-off' })], 'The same link at different times')}</div>`, { tab: 'activity' })));
-screen('no-account-plan', { t: 'Your plan, no account (organiser)', row: '3.6', f: 'F4, F12, F20', d: 'A person with no account who kept a plan runs it here: the place they added, the link to share, who joined, pitches and when the vote opens. Inviting from contacts needs an account.' }, asGuest(() => phone(`
-  ${navBar('', { back: 'no-account-me', right: gb('share') })}
+    li({ t: 'Friday choma night: called off', s: 'Nothing was booked', lead: tile('text-muted', 'x'), chev: true, go: 'guest-late-off' })], 'The same link at different times')}</div>`, { tab: 'activity' }));
+screen('no-account-plan', { t: 'Your plan, no account (organiser)', row: '3.6', f: 'F4, F12, F20', mode: 'guest', d: 'A person with no account who kept a plan runs it here: the place they added, the link to share, who joined, pitches and when the vote opens. Inviting from contacts needs an account.' }, () => naPlan(false));
+screen('no-account-plan-2', { t: 'Your plan, no account: a spot pitched', row: '3.6', f: 'F4, F13, F20', mode: 'guest', d: 'After the no-account organiser pitched Kona Late for their own plan: it shows in the list as pitched by you and 0 of 2 pitches are left.' }, () => naPlan(true));
+screen('no-account-share', { t: 'Share your plan link, no account', row: '3.6', f: 'F4, F20', mode: 'guest', d: 'The share note for the no-account organiser’s own link (plansy.app/p/mlima-fri). It opens the phone’s share list, and goes back to their plan. It never shows Amani’s plan.' }, () => phone(`
+  ${navBar('Share your plan', { back: 'no-account-plan' })}
+  <div class="pad"><div class="card"><div class="fn-em">Your link</div><div class="field mt-2">${ic('link', 'sm')}<span class="grow ell">plansy.app/p/mlima-fri</span></div><div class="fn mu mt-2">Friends open it in their browser. No app or account needed.</div></div></div>
+  <div class="pad mt-4">${callout('pri', 'info', '<b>Stand-in.</b> In the app this opens WhatsApp with your link. Nothing is sent from this prototype, and a message is only sent when you tap Send there.')}</div>`, { dock: btn('Back to my plan', { kind: 'tint', go: 'no-account-plan' }) }));
+screen('no-account-pitch', { t: 'Pitch a spot for your own plan, no account', row: '3.6', f: 'F4, F13, F20', mode: 'guest', d: 'The no-account organiser pitches a place for their own plan. Pitching goes back to their plan, never to Amani’s.' }, () => phone(`
+  ${navBar('Pitch a spot', { back: 'no-account-plan', right: '<span class="fn-em mu" style="padding-right:8px">1 left</span>' })}
+  <div class="pad"><div class="search">${ic('search', 'sm')}Search going-out places</div></div>
+  <div class="pad mt-2 fn t-2">2 pitches each for 6 people. You have 1 of 2 left.</div>
+  <div class="pad mt-3 col" style="gap:12px">${[[P.sauti, 'Zawadi'], [P.stage, ''], [P.kona, '']].map(([p, by]) => `<div class="card" style="padding:0;overflow:hidden"><div class="row" style="padding:12px;gap:12px;align-items:flex-start"><span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="grow"><span class="hl">${p.n}</span><br><span class="fn mu">${p.k} · ${p.a} · ${p.price}</span><div class="reason">${p.why}</div></span><span class="match flat">${p.m}%</span></div><div class="row" style="padding:0 12px 12px">${by ? tag('Already pitched by ' + by, '') : btn('Pitch', { kind: 'tint', size: 'sm', icon: 'plus', go: 'no-account-plan-2' })}<span class="grow"></span><x-a class="fn pt"${go('place')}>Details</x-a></div></div>`).join('')}</div>`, { tab: false }));
+const naPlan = after => phone(`
+  ${navBar('', { back: 'no-account-me', right: gb('share', { go: 'no-account-share' }) })}
   <div class="pad"><h1 class="t1">Plan with Mlima Rooftop</h1><div class="sbd t-2 mt-1">Fri 12 Dec · 8pm · you run this plan</div></div>
   <div class="pad mt-4"><x-a class="card row" data-go="place-guest" style="gap:12px">${planThumb('rooftop')}<span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Added by you · Westlands</span></span>${ic('chevR', 'sm')}</x-a></div>
-  <div class="pad mt-4"><div class="card"><div class="fn-em">Share the link</div><div class="field mt-2">${ic('link', 'sm')}<span class="grow ell">plansy.app/p/mlima-fri</span></div><div class="mt-3">${btn('Share on WhatsApp', { kind: 'tint', icon: 'share', go: 'guest-join' })}</div></div></div>
+  <div class="pad mt-4"><div class="card"><div class="fn-em">Share the link</div><div class="field mt-2">${ic('link', 'sm')}<span class="grow ell">plansy.app/p/mlima-fri</span></div><div class="mt-3">${btn('Share on WhatsApp', { kind: 'tint', icon: 'share', go: 'no-account-share' })}</div></div></div>
   <div class="sec">${grp([
     li({ t: '2 joined', s: 'Zawadi going · Kip maybe', lead: avs(['Zawadi N', 'Kip R']) }),
     li({ t: 'Mlima Rooftop', s: 'Pitched by you', lead: planThumb('rooftop'), right: '<span class="match flat">92%</span>' }),
-    li({ t: 'Sauti Lounge', s: 'Pitched by Zawadi', lead: planThumb('live-music'), right: '<span class="match flat">85%</span>' })], 'Joined and pitched')}</div>
-  <div class="pad mt-3 fn t-2">You have 1 of 2 pitches left. Voting opens at 6pm and you see it here.</div>
-  <div class="pad mt-3">${callout('pri', 'phone', '<b>Want to invite from your contacts?</b> That needs an account. Your plan comes with you.')}</div>`, { dock: btn('Pitch a spot', { icon: 'plus', go: 'guest-pitch' }) + btn('Create account', { kind: 'plain', go: 'signup-phone' }), tab: 'me' })));
+    li({ t: 'Sauti Lounge', s: 'Pitched by Zawadi', lead: planThumb('live-music'), right: '<span class="match flat">85%</span>' }),
+    after ? li({ t: 'Kona Late', s: 'Pitched by you', lead: planThumb('dj-night'), right: '<span class="match flat">74%</span>' }) : ''].filter(Boolean), 'Joined and pitched')}</div>
+  <div class="pad mt-3 fn t-2">${after ? 'You have 0 of 2 pitches left. You’ve used both.' : 'You have 1 of 2 pitches left.'} Voting opens at 6pm and you see it here.</div>
+  <div class="pad mt-3">${callout('pri', 'phone', '<b>Want to invite from your contacts?</b> That needs an account. Your plan comes with you.')}</div>`, { dock: (after ? '' : btn('Pitch a spot', { icon: 'plus', go: 'no-account-pitch' })) + btn('Create account', { kind: after ? 'fill' : 'plain', go: 'signup-phone' }), tab: 'me' });
 
 /* ---------- 8. Tilly: entry points only (findings 6 and 7) ---------- */
 const tillyNote = back => phone(`
@@ -147,29 +159,52 @@ const tillyNote = back => phone(`
   <div class="pad center mt-8"><div class="icon-tile" style="background:var(--primary-fill);width:64px;height:64px;border-radius:16px;margin:0 auto">${ic('sparkle', 'lg')}</div><h1 class="t1 mt-4">Tilly’s answer is not drawn yet</h1><p class="sbd t-2 mt-2">This is the entry point only. What Tilly suggests, books, changes or cancels, a declined booking and a waitlist are designed in row 3.5, by another session.</p></div>
   <div class="pad mt-6 fn mu center">Nothing is booked or sent from here.</div>`, { dock: btn('Back', { kind: 'tint', go: back }) });
 screen('tilly-not-drawn', { t: 'Tilly: not drawn yet', row: '3.1', f: 'F9 entry only', d: 'Where “Ask” on the Tilly sheet lands: a plain note that Tilly’s answers are row 3.5, not drawn here.' }, () => tillyNote('today'));
-screen('guest-tilly-not-drawn', { t: 'Tilly: not drawn yet (no account)', row: '3.3', f: 'F9, F11 entry only', d: 'The same note, back to the guest screens.' }, () => tillyNote('guest-join'));
-screen('guest-tilly', { t: 'Ask Tilly, no account (entry)', row: '3.3', f: 'F9, F11 entry only', d: 'A guest asks Tilly without an account. Entry point only; Tilly’s answers are row 3.5.' }, () => phone(browser(`
+screen('guest-tilly-not-drawn', { mode: 'guest', t:'Tilly: not drawn yet (no account)', row: '3.3', f: 'F9, F11 entry only', d: 'The same note, back to the guest screens.' }, () => tillyNote('guest-join'));
+screen('guest-tilly', { mode: 'guest', t:'Ask Tilly, no account (entry)', row: '3.3', f: 'F9, F11 entry only', d: 'A guest asks Tilly without an account. Entry point only; Tilly’s answers are row 3.5.' }, () => phone(browser(`
   <div class="pad mt-3"><h1 class="t2">Friday choma night</h1><div class="fn mu">Fri 12 Dec · 8pm · 6 people</div></div>`), {
   white: true, over: sheet(`<div class="pad"><div class="row">${tag('Tilly', 'tilly', 'sparkle')}</div><div class="t2 mt-2">Ask Tilly</div><div class="field mt-4 focus"><span class="grow">cheap rooftop for 6 tonight<span class="caret"></span></span></div>
   <div class="callout tilly mt-4">${ic('info', 'sm')}<span>No account needed to ask. Entry point only: Tilly’s answers are not drawn yet (row 3.5).</span></div>
   <div class="mt-4">${btn('Ask (entry point only)', { go: 'guest-tilly-not-drawn' })}</div>${btn('Not now', { kind: 'plain', go: 'guest-join' })}</div>`, { back: 'guest-join' }) }));
-screen('guest-pitched', { t: 'Guest: pitched, vote comes at 6pm', row: '3.3', f: 'F11, F20', d: 'After a guest pitches (or skips) during Join and pitch: the vote is sent at 6pm. No vote buttons here.' }, () => phone(browser(`
+screen('guest-pitched', { mode: 'guest', t:'Guest: pitched, vote comes at 6pm', row: '3.3', f: 'F11, F20', d: 'After a guest pitches (or skips) during Join and pitch: the vote is sent at 6pm. No vote buttons here.' }, () => phone(browser(`
   <div class="pad center mt-8"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-4">You’re in.</h1><p class="sbd t-2">We’ll send you the vote at 6pm. You pitched 1 of 2: Kona Late is in the list.</p></div>
   <div class="pad mt-6"><div class="card row" style="gap:12px">${ic('phone', 'lg')}<span class="grow sbd">Get the app to see plans, save places and get reminders. Optional.</span></div></div>${guestTilly()}`), { white: true, dock: btn('Get Plansy', { kind: 'tint', go: 'welcome' }) + btn('See the plan', { kind: 'plain', go: 'guest-join' }) }));
 
 /* ---------- 9. Me > Privacy: contacts, location, health facts (finding 11, Kenya DPA 2019) ---------- */
-const privacyBody = (healthOn, over) => phone(`
+/* Each consent can be turned off (a sheet asks first, then it deletes) and turned on again (the consent screen asks again).
+   Health facts come back with no food need chosen: the deleted one never returns unless the person chooses it again (pr3a-r2 finding 5).
+   st: c = contacts, l = location, h = 'halal' (a need kept), 'none' (on, nothing chosen) or 'off'. Each state is drawn alone; the other two show their first state. */
+const privacyBody = (st, over) => { const s = Object.assign({ c: true, l: true, h: 'halal' }, st); return phone(`
   ${navBar('Privacy and consents', { back: 'me' })}
   <div class="pad fn t-2">Each one is yours to turn on or off. Turning one off deletes what we kept for it.</div>
   <div class="sec">${grp([
-    li({ t: 'Contacts', s: 'Off. We match numbers only after you say yes. Turn off and we delete the matches.', sw: false, lead: tile('primary-fill', 'users') }),
-    li({ t: 'Location', s: 'On, while you use the app. Turn off and we delete your last places and stop distances.', sw: true, lead: tile('switch-on', 'pin') }),
-    li({ t: 'Health facts', s: healthOn ? 'On. Halal is kept to filter places. Turn off and we delete it.' : 'Off. Your food needs were deleted. Plansy no longer filters by them.', sw: healthOn, lead: tile('warning', 'leaf'), go: healthOn ? 'privacy-ask' : 'privacy' })], 'Consents')}</div>
-  <div class="pad mt-3 fn mu">Kenya Data Protection Act 2019: your consent, your choice. Other people see counts, never who set what.</div>`, { over: over || '' });
-screen('privacy', { t: 'Privacy and consents', row: '3.7', f: 'T38, Kenya DPA', d: 'Contacts, location and health facts, each with its switch and what happens when it is turned off.' }, () => privacyBody(true));
-screen('privacy-ask', { t: 'Turn off health facts?', row: '3.7', f: 'T38, Kenya DPA', d: 'Turning health facts off asks first, then deletes them.' }, () => privacyBody(true, sheet(`<div class="pad"><div class="t2">Turn off health facts?</div><p class="sbd t-2 mt-2">We delete your food needs and allergies from your account. Your plans still work.</p>
+    li({ t: 'Contacts', s: s.c ? 'On. We matched 5 friends’ numbers. Turn off and we delete the matches.' : 'Off. The matches were deleted. We match numbers only after you say yes.', sw: s.c, lead: tile('primary-fill', 'users'), go: s.c ? 'privacy-ask-contacts' : 'contacts-consent-me' }),
+    li({ t: 'Location', s: s.l ? 'On, while you use the app. Turn off and we delete your last places and stop distances.' : 'Off. Your last places were deleted. You see areas only, no distances.', sw: s.l, lead: tile('switch-on', 'pin'), go: s.l ? 'privacy-ask-location' : 'location-consent-me' }),
+    li({ t: 'Health facts', s: s.h === 'halal' ? 'On. Halal is kept to filter places. Turn off and we delete it.' : s.h === 'none' ? 'On. No food need chosen yet. Choose one to filter places by it.' : 'Off. Your food needs were deleted. Plansy no longer filters by them.', sw: s.h !== 'off', lead: tile('warning', 'leaf'), go: s.h === 'halal' ? 'privacy-ask' : s.h === 'none' ? 'privacy-needs' : 'health-consent-me' })], 'Consents')}</div>
+  <div class="pad mt-3 fn mu">Kenya Data Protection Act 2019: your consent, your choice. Other people see counts, never who set what.</div>`, { over: over || '' }); };
+screen('privacy', { t: 'Privacy and consents', row: '3.7', f: 'T38, Kenya DPA', d: 'Contacts, location and health facts, each with its switch and what happens when it is turned off.' }, () => privacyBody({}));
+const offSheet = (title, text, offGo, keepGo) => sheet(`<div class="pad"><div class="t2">${title}</div><p class="sbd t-2 mt-2">${text}</p>
+  <div class="mt-4">${btn('Turn off and delete', { go: offGo })}</div>${btn('Keep it on', { kind: 'plain', go: keepGo })}</div>`, { back: keepGo });
+/* No Undo: a deletion is a deletion. Anything turned back on goes through its consent again. */
+const doneToast = (b, line) => `<div class="toast">${ic('check', 'sm')}<span class="grow"><b>${b}</b> ${line}</span></div>`;
+screen('privacy-ask', { t: 'Turn off health facts?', row: '3.7', f: 'T38, Kenya DPA', d: 'Turning health facts off asks first, then deletes them.' }, () => privacyBody({}, sheet(`<div class="pad"><div class="t2">Turn off health facts?</div><p class="sbd t-2 mt-2">We delete your food needs and allergies from your account. Your plans still work.</p>
   <div class="mt-4">${btn('Turn off and delete', { go: 'privacy-health-off' })}</div>${btn('Keep them', { kind: 'plain', go: 'privacy' })}</div>`, { back: 'privacy' })));
-screen('privacy-health-off', { t: 'Health facts deleted', row: '3.7', f: 'T38, Kenya DPA', d: 'After turning health facts off: switch off, food needs deleted.' }, () => privacyBody(false, `<div class="toast">${ic('check', 'sm')}<span class="grow"><b>Health facts deleted.</b> Switched off.</span><x-a class="pt fn-em" data-go="privacy">Undo</x-a></div>`));
+screen('privacy-health-off', { t: 'Health facts deleted', row: '3.7', f: 'T38, Kenya DPA', d: 'After turning health facts off: switch off, food needs deleted. The Off row asks for the health-facts yes again; it never turns them back on by itself.' }, () => privacyBody({ h: 'off' }, doneToast('Health facts deleted.', 'Switched off.')));
+screen('privacy-ask-contacts', { t: 'Turn off contacts?', row: '3.7', f: 'F16, Kenya DPA', d: 'Turning contacts off asks first, then deletes the matched numbers.' }, () => privacyBody({}, offSheet('Turn off contacts?', 'We delete the matches we made from your phone’s numbers. Friends you already planned with stay on your plans.', 'privacy-contacts-off', 'privacy')));
+screen('privacy-contacts-off', { t: 'Contacts turned off', row: '3.7', f: 'F16, Kenya DPA', d: 'After turning contacts off: the switch is off and the matches are deleted. The Off row asks for the contacts yes again.' }, () => privacyBody({ c: false }, doneToast('Contacts matches deleted.', 'Switched off.')));
+screen('privacy-ask-location', { t: 'Turn off location?', row: '3.1', f: 'T25, Kenya DPA', d: 'Turning location off asks first, then deletes the last places and stops distances.' }, () => privacyBody({}, offSheet('Turn off location?', 'We delete your last places and stop showing distances. You see areas only, like Westlands.', 'privacy-location-off', 'privacy')));
+screen('privacy-location-off', { t: 'Location turned off', row: '3.1', f: 'T25, Kenya DPA', d: 'After turning location off: the switch is off, distances stop. The Off row asks for the location yes again.' }, () => privacyBody({ l: false }, doneToast('Location history deleted.', 'Switched off.')));
+const meConsent = (back, icon, h, lines, allow, allowGo, notNowGo) => phone(`
+  ${navBar('', { back, close: true })}
+  <div class="pad center"><div class="icon-tile" style="background:var(--primary-fill);width:64px;height:64px;border-radius:16px;margin:16px auto 0">${ic(icon, 'lg')}</div><h1 class="t1 mt-4">${h}</h1></div>
+  <div class="pad mt-6 col" style="gap:14px">${lines.map(([i, t]) => `<div class="row sbd" style="gap:12px;align-items:flex-start">${ic(i)}<span>${t}</span></div>`).join('')}</div>`,
+  { white: true, dock: btn(allow, { go: allowGo }) + btn('Not now', { kind: 'plain', go: notNowGo }) + '<div class="note">Kenya Data Protection Act 2019: your consent, your choice.</div>' });
+screen('health-consent-me', { t: 'Health facts consent: from Privacy', row: '3.7', f: 'T38, Kenya DPA', d: 'Turning health facts on again from Me asks for the yes again. Allow opens the food needs with nothing chosen; Not now leaves them off.' }, () => meConsent('privacy-health-off', 'leaf', 'Keep your food needs?', [['leaf', 'Allergies and food needs are health facts. We keep them only to filter places for you.'], ['lock', 'Other people see a count, never who set what.'], ['ban', 'Your earlier food needs were deleted. You choose again; nothing comes back by itself.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete them.']], 'Allow health facts', 'privacy-needs', 'privacy-health-off'));
+screen('contacts-consent-me', { t: 'Contacts consent: from Privacy', row: '3.7', f: 'F16, Kenya DPA', d: 'Turning contacts on again from Me asks for the yes again. Allow goes back to Privacy with contacts on; Not now leaves them off.' }, () => meConsent('privacy-contacts-off', 'users', 'Find friends on Plansy?', [['phone', 'We check which numbers in your phone are on Plansy.'], ['lock', 'Names and other details never leave your phone.'], ['ban', 'We never message your contacts.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete the matches.']], 'Allow contacts', 'privacy', 'privacy-contacts-off'));
+screen('location-consent-me', { t: 'Location consent: from Privacy', row: '3.7', f: 'T25, Kenya DPA', d: 'Turning location on again from Me asks for the yes again. Allow goes back to Privacy with location on; Not now leaves it off.' }, () => meConsent('privacy-location-off', 'locate', 'Use your location?', [['lock', 'Only while the app is open.'], ['ban', 'Never shared with friends or venues.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete your last places.']], 'Allow while using Plansy', 'privacy', 'privacy-location-off'));
+/* After the health-facts yes: the food needs start empty. Choosing one keeps it (the yes was just given); Done with none chosen leaves health facts on and empty. */
+screen('privacy-needs', { t: 'Food needs: none chosen', row: '3.7', f: 'T38, Kenya DPA', d: 'After the health-facts yes from Privacy: no food need is chosen. Tick one to keep it; Done with none leaves health facts on and empty.' }, () => needsBody({ back: 'privacy-health-off', done: 'privacy-health-on', consent: 'health-consent-me', chipGo: 'privacy-needs-ticked' }));
+screen('privacy-needs-ticked', { t: 'Food needs: Halal chosen again', row: '3.7', f: 'T38, Kenya DPA', d: 'The person chose Halal again after the yes. Done goes back to Privacy with Halal kept.' }, () => needsBody({ back: 'privacy-needs', done: 'privacy', consent: 'health-consent-me', chipGo: 'privacy-needs-ticked', on: 'Halal', note: savedNote }));
+screen('privacy-health-on', { t: 'Health facts on, none chosen', row: '3.7', f: 'T38, Kenya DPA', d: 'Health facts are on again and no food need is chosen. The row opens the food needs to choose one.' }, () => privacyBody({ h: 'none' }));
 
 /* ---------- 10. The night: square up and getting home (findings 9 and 10) ---------- */
 screen('square-up-note', { t: 'Square up: not drawn yet', row: '3.3', f: 'T40 entry only', d: 'Bill split and “who has paid” are not drawn yet. Where they live in the app is an open question for Nilay. Plansy never holds money.' }, () => phone(`

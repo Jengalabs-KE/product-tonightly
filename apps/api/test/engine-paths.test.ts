@@ -124,6 +124,22 @@ describe("one engine, four paths", () => {
     expect(rankFeed("for_you", monRows, { at: mon }, { advisories: adv }).items).toHaveLength(2);
   });
 
+  it("Pitch a spot: a place the group check finds closed in the Plan's Saturday window is not an idea (ps39 fix1)", () => {
+    const sat = { start: new Date("2026-12-12T16:00:00Z"), end: new Date("2026-12-12T19:00:00Z") };
+    const at = new Date("2026-12-09T07:00:00Z");
+    const closed = row(1, { open_now: false });
+    const unknown = row(2, { open_now: undefined });
+    const open = row(3);
+    const checks: GroupCheck[] = [
+      { ...ok(closed), failures: [{ kind: "hours", publicText: "closed then" }] },
+      { ...ok(unknown), unknowns: [{ kind: "hours", publicText: "hours not confirmed" }] },
+      ok(open),
+    ];
+    const r = pitchIdeasFrom([closed, unknown, open], { at, window: sat }, [], {}, checks);
+    expect(r.ideas.map((i) => i.id).sort()).toEqual([unknown.id, open.id].sort());
+    expect(r.ideas.find((i) => i.id === unknown.id)!.flags).toContain("hours not confirmed");
+  });
+
   it("other feeds keep the SQL's order and gain nothing", () => {
     const out = rankFeed("friends", ROWS, { at: AT }).items;
     expect(out.map((x) => x.id)).toEqual(ROWS.map((x) => x.id));

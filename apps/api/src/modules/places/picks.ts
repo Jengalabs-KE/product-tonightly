@@ -186,8 +186,22 @@ export interface PitchIdea {
 }
 
 /** Ideas to pitch into a Plan: the engine's order, without what is already pitched. */
-export function pitchIdeasFrom(rows: readonly RankedRowLike[], ask: Omit<EngineAsk, "surface">, pitched: Iterable<string>, options: EngineOptions = {}): { ideas: PitchIdea[]; advisories: string[] } {
-  const items = rows.map((r) => itemFromRanked(r)).filter((x): x is EngineItem => x !== null);
+export function pitchIdeasFrom(
+  rows: readonly RankedRowLike[],
+  ask: Omit<EngineAsk, "surface">,
+  pitched: Iterable<string>,
+  options: EngineOptions = {},
+  /** The Huddle check of the rows for the Plan's window: its hours answer is the engine's `openAtAsk`. */
+  checks: readonly GroupCheck[] = [],
+): { ideas: PitchIdea[]; advisories: string[] } {
+  const hoursOf = new Map(checks.map((s) => [s.placeId, s.failures.some((f) => f.kind === "hours") ? false : s.unknowns.some((u) => u.kind === "hours") ? null : true] as const));
+  const items = rows
+    .map((r) => {
+      const item = itemFromRanked(r);
+      if (item && hoursOf.has(r.id)) item.openAtAsk = hoursOf.get(r.id)!;
+      return item;
+    })
+    .filter((x): x is EngineItem => x !== null);
   const r = suggest({ ...ask, surface: "pitch", exclude: [...pitched] }, items, options);
   return {
     ideas: r.picks.map((p) => ({

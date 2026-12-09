@@ -4,7 +4,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { askRuntime } from "../ask/runtime";
-import { searchOpenFirst } from "../ask/suggest";
+import { groupChecks, searchOpenFirst } from "../ask/suggest";
 import { loadAdvisories } from "../places/advisories";
 import { pitchIdeasFrom } from "../places/picks";
 import { askLimitChecks, makeRoom } from "../plans/list";
@@ -266,7 +266,10 @@ export const pitchHandlers: Handlers = {
     const now = new Date();
     const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
     const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
-    return pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, { advisories });
+    // The Huddle check gives each place's hours for the Plan's window: a place it finds closed is
+    // never an idea; one it cannot tell stays flagged "hours not confirmed".
+    const checks = await groupChecks(deps, user.userId, params.planId, rows.map((r) => r.id));
+    return pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, { advisories }, checks);
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

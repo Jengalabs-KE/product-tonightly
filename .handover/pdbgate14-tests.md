@@ -32,7 +32,12 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps11 | 435e6264 | turbo test contracts, notify, web | pass | contracts 27; notify 221; web 731 passed |
 | oracle/ps11 | 435e6264 | pgTAP | pass | 32 files, 3979 ok, 0 not ok, 0 errors |
 | oracle/ps11 | 435e6264 | infra/staging/test-staging.sh | pass | 19 checks ok |
-| oracle/ps15 | | | | |
+| oracle/ps15 | 28631ef0 | test-db.sh (fresh database) | pass | - |
+| oracle/ps15 | 28631ef0 | turbo lint (api, contracts, huddle-engine, mobile, notify, tests, web) | pass | - |
+| oracle/ps15 | 28631ef0 | turbo typecheck (same) | **FAIL** | @tonightly/tests only: 1 error; the other packages pass |
+| oracle/ps15 | 28631ef0 | turbo test @tonightly/api | **FAIL** | files 3 failed, 59 passed; tests 14 failed, 712 passed, 11 expected fail, 2 skipped (739) |
+| oracle/ps15 | 28631ef0 | turbo test @tonightly/mobile | **FAIL** | files 2 failed, 59 passed; tests 2 failed, 1208 passed, 3 skipped (1213) |
+| oracle/ps15 | 28631ef0 | turbo test contracts, huddle-engine, notify, tests, web | pass | 26; 180; 221; 362 passed + 4 expected fail + 48 todo; 702 |
 | oracle/ps115 | | | | |
 | oracle/ps16 | | | | |
 | oracle/ps114 | | | | |
@@ -89,6 +94,15 @@ approved). All packages are installed and the later commands run, so it is not c
 - `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
 - `apps/mobile src/features/me/__tests__/reskin.test.tsx` > each screen renders in light and dark > Take after a plan: a
   snapshot in each theme, and the two differ. `Snapshot … > dark 1 mismatched`. Base run: pending.
+
+### oracle/ps15 (run 9 Dec 02:38 to 03:16)
+
+- The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**.
+- `apps/mobile src/features/plan/__tests__/sheet.test.tsx` > … Message them on WhatsApp … (as ps14). Base run: pending.
+- `apps/mobile src/features/night/__tests__/screens.test.tsx` > Square up on the routes > a failed I've paid shows the error
+  in the sheet and Try again sends it. `expected 'You pay Wanjiru' to be 'Waiting for Wanjiru'`. Base run: pending.
+- `@tonightly/tests` typecheck: `apps/mobile/src/shell/optimistic.ts:4:59 - error TS6142: Module './frame' was resolved to
+  …/shell/frame.tsx, but '--jsx' is not set.` Base run: pending.
 
 ## Founder said
 nothing

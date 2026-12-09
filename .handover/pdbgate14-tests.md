@@ -2,6 +2,15 @@ Status: started
 Model and effort I ran as: Sonnet 5.5 (claude-sonnet-5-5), high
 What I did: running the ten database test gates, one branch at a time.
 
+## Read this first: origin moved while the gates ran
+
+Other sessions pushed from this shared repository during the run. origin/main left 9c124f40 (ps16 and ps18 landed at 00:43
+on 9 Dec, more at 04:33) and all ten branch tips changed.
+
+- From the ps16 re-run on, the turbo filter is `...[9c124f40]`, not `...[origin/main]`: with a branch already landed,
+  `origin/main` no longer selects its packages (the first ps16 run skipped @tonightly/api). Base runs are on 9c124f40.
+- ps115 and ps16 are run again below; their first rows are replaced.
+
 ## Results
 
 In every branch `pnpm install --frozen-lockfile` exits 1 with ERR_PNPM_IGNORED_BUILDS (esbuild, sharp build scripts not

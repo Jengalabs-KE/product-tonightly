@@ -62,7 +62,9 @@ approved). All packages are installed and the later commands run, so it is not c
 | oracle/ps114 | 4b0f1ade | turbo test @tonightly/api | **FAIL** | files 3 failed, 57 passed; tests 14 failed, 689 passed, 11 expected fail, 2 skipped (716) |
 | oracle/ps114 | 4b0f1ade | turbo test @tonightly/agents | pass | 35 files, 1964 passed |
 | oracle/ps114 | 4b0f1ade | apps/api/src/modules/ask/test (3 files the branch changes) | **not run** | turbo does not include them; the brief names no extra command |
-| oracle/ps19 | | | | |
+| oracle/ps19 | f66e1e16 (moved) | test-db.sh (fresh database) | pass | - |
+| oracle/ps19 | f66e1e16 | turbo lint (ingest; it has no typecheck) | pass | ruff: all checks passed |
+| oracle/ps19 | f66e1e16 | turbo test @tonightly/ingest (pytest, turbo selected it) | pass, **17 skipped** | 222 passed, 17 skipped |
 | oracle/ps17 | | | | |
 | oracle/ps18 | | | | |
 
@@ -147,6 +149,20 @@ The first run used the old tip e06acec0, although the branch had moved to e1fef2
 - The same 14 API tests (buzz, plans-cancel, shapes-bc) and 2 skips: **also on main**. Nothing else fails.
 - Not covered: `apps/api/src/modules/ask/test/ask.test.ts`, `level1-route.test.ts`, `level1.test.ts`. The branch changes
   them, but `pnpm test` in apps/api only runs `test/**`. They need `-c src/modules/ask/vitest.config.ts`.
+
+### oracle/ps19 (run 9 Dec 06:29 to 06:30)
+
+- No failures. No database test was skipped.
+- Skipped (not passed), because the ingest test container mounts only `services/ingest`:
+  - `tests/test_city.py` (2): test_migration_refuses_overlap_and_orders_the_place_choice, test_migration_shape
+    ("the migrations are outside services/ingest").
+  - `tests/test_staging_runbook.py` (all 15, "docs/ops/STAGING.md not mounted"): test_every_shell_block_parses,
+    test_undo_restores_the_named_file_not_deploy_rollback, test_guard_is_real_and_no_password_is_typed,
+    test_backup_gates_the_load, test_overture_dry_run_names_the_release, test_stub_backup_then_load,
+    test_stub_failed_dump_stops_the_load, test_stub_old_backup_is_kept_and_load_is_refused,
+    test_stub_guard_blocks_when_not_staging (3 cases), test_stub_guard_accepts_a_query_suffix,
+    test_stub_undo_restarts_even_when_restore_fails, test_stub_undo_without_a_file_changes_nothing, test_bash_is_available.
+    The branch added this file, and the normal test command never runs it.
 
 ## Founder said
 nothing

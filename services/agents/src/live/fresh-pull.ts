@@ -154,6 +154,12 @@ export interface StoredItem {
   title?: string;
   /** ISO start of an event, to see whether the page moved it. */
   start?: string;
+  /**
+   * The city's IANA time zone ("Africa/Nairobi"; the reply's `window.timeZone`). A start with no offset on
+   * the page is read in it. The catalog's stored start is UTC, so without it a no-offset start cannot be
+   * placed and is never reported as moved unless no zone could explain it.
+   */
+  timeZone?: string;
   /** Lowest ticket price in KES, to see whether the page changed it. */
   priceMinKes?: number;
   links: string[];
@@ -189,23 +195,31 @@ export interface FreshResult extends FreshRef {
 
 // ---------- reading a page by rules ----------
 
+/** One spelling for comparing: lower case, no accents, `&` as "and", `@` as "at", words only. */
 function norm(s: string): string {
   return s
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/@/g, ' at ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
 
-/** The stored title is on the page: whole, or at least 60% of its words (longer than 2 letters). */
-function titleOnPage(title: string, pageNorm: string): boolean {
+/** The stored title is in this text: whole, or at least 60% of its words (longer than 2 letters). Text is normalised. */
+function titleIn(title: string, textNorm: string): boolean {
   const t = norm(title);
   if (!t) return true;
-  if (pageNorm.includes(t)) return true;
+  if (` ${textNorm} `.includes(` ${t} `)) return true;
   const words = t.split(' ').filter((w) => w.length > 2);
   if (!words.length) return false;
-  return words.filter((w) => pageNorm.includes(w)).length / words.length >= 0.6;
+  return words.filter((w) => textNorm.includes(w)).length / words.length >= 0.6;
+}
+
+/** The stored title is on the page (the gate). */
+function titleOnPage(title: string, pageNorm: string): boolean {
+  return titleIn(title, pageNorm);
 }
 
 interface LdEvent {
@@ -231,31 +245,50 @@ function ldEvents(markdown: string): LdEvent[] {
 }
 
 /** Words that make a statement conditional or a policy. Only the part of a clause before the cancel word is checked. */
-const HEDGE = /\b(if|in case|should|unless|whether|when|will be|may be|might|policy|policies|terms|refunds?|free cancell?ation|cancell?ation (fee|policy|terms)|selling fast|almost|nearly|will sell|sell out)\b/i;
+const HEDGE = /\b(if|in case|should|unless|whether|when|will be|may be|can be|could be|might|policy|policies|terms|refunds?|free cancell?ation|cancell?ation (fee|policy|terms)|selling fast|almost|nearly|will sell|sell out)\b/i;
 /** Words about another time: they make the whole sentence not about tonight. */
 const OTHER_TIME = /\b(last (year|week|month|night|weekend|season|time|edition|show)|previous|past editions?)\b/i;
 /** A clause that opens a condition ("If it rains, ..."): it also covers the clauses after it. */
-const CONDITION_OPENER = /^\W*(if|in case|should|unless|whether)\b/i;
+const CONDITION_OPENER = /^\W*(if|in case|should|unless|whether|when)\b/i;
 const NEGATED = /\b(not|never|no longer|isn'?t|wasn'?t|hasn'?t|haven'?t|aren'?t|n'?t)\b[^.]{0,25}\b(cancell?ed|called off|sold[\s-]?out|postponed|ended)\b/i;
 const PARTIAL = /\b(early[\s-]?bird|tier|category|vip|general admission|phase|batch|release|table|tables|section|row|seats?)\b/i;
 /** A sentence that points back at "the event" without naming it. */
 const ANAPHORIC = /\b(this|the|that) (event|show|party|night|gig|concert|festival)\b|^\W*it\b/i;
 
+/** Who a cancel word is about. Only this event counts: its title, "this/the event", "it", or a bare status line. */
+const EVENT_WORD = /\b(this|the|that) (event|show|party|night|gig|concert|festival)\b/i;
+const IT_SUBJECT = /^\W*(?:(?:sadly|unfortunately|sorry|update|note|notice|please note)\W+)*it\b/i;
+const GENERAL_SUBJECT = /\b(tickets?|events|shows|nights|bookings?|orders?|reservations?|purchases?|passes|bookers)\b/i;
+/** "Cancelled", "Status: cancelled", "This event is cancelled": a status line with nothing else in it. */
+const BARE_STATUS = /^\W*(?:status\W*)?(?:(?:this )?(?:event|show)\W+)?(?:(?:is|has been|was)\W+)?(?:cancell?ed|called off|postponed|sold[\s-]?out)\W*$/i;
+
 function sentences(text: string): string[] {
   return text.split(/[.!?\n]+/).map((s) => s.trim()).filter(Boolean);
+}
+
+/** Is this cancel (or postpone) clause about the stored event, not about events or tickets in general? */
+function aboutThisEvent(clause: string, matchAt: number, title: string | undefined): boolean {
+  if (BARE_STATUS.test(clause)) return true;
+  const before = clause.slice(0, matchAt);
+  const subject = /\w/.test(before) ? before : clause;
+  if (title && titleIn(title, norm(subject))) return true;
+  if (GENERAL_SUBJECT.test(subject)) return false;
+  return EVENT_WORD.test(subject) || IT_SUBJECT.test(subject);
 }
 
 /**
  * A sentence that says it plainly, not one that talks about "if it is cancelled", a refund policy or last
  * year's sell-out. The hedge looks only at the clause before the cancel word, so "has been cancelled and
- * all tickets will be refunded" counts. Clauses split on `;`, `,` and " and ".
+ * all tickets will be refunded" counts. Clauses split on `;`, `,` and " and ". With `about`, the cancel
+ * word must also be about this event (`about.title` may be empty): "cancelled events are refunded" is a
+ * terms line, not a cancellation.
  */
-function states(sentence: string, re: RegExp): boolean {
+function states(sentence: string, re: RegExp, about?: { title?: string }): boolean {
   if (OTHER_TIME.test(sentence)) return false;
   let conditional = false;
   for (const clause of sentence.split(/\s*[;,]\s*|\s+and\s+/i)) {
     const m = re.exec(clause);
-    if (m && !conditional && !HEDGE.test(clause.slice(0, m.index)) && !NEGATED.test(clause)) return true;
+    if (m && !conditional && !HEDGE.test(clause.slice(0, m.index)) && !NEGATED.test(clause) && (!about || aboutThisEvent(clause, m.index, about.title))) return true;
     if (!m && CONDITION_OPENER.test(clause)) conditional = true;
   }
   return false;
@@ -267,36 +300,93 @@ const SOLD_OUT = /\bsold[\s-]?out\b/i;
 /** "Sales ended" and "registration closed" are not here: sales can stop while the event goes ahead. */
 const OVER = /\b(this event|the event|this show)\s+(has\s+)?(ended|finished|is over)\b|\bthis event has (passed|already (happened|taken place|ended))\b|\bpast event\b/i;
 
-/** Whole words of `title` inside `text` (both normalised). */
-function names(text: string, titleNorm: string): boolean {
-  return !!titleNorm && ` ${norm(text)} `.includes(` ${titleNorm} `);
+// ---------- the shape of a page: its own page or a listing ----------
+
+const DAY = '(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
+const DATE_LIKE = new RegExp(`\\b\\d{1,2}[:.]\\d{2}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b${DAY}\\b|\\b${MONTH}\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}`, 'i');
+const LIST_ITEM = /^[-*•]\s/;
+
+const BADGE = /^\W*(?:status\W*)?(?:(?:is|has been|was)\W+)?(?:cancell?ed|called off|postponed|sold[\s-]?out)\W*$/i;
+
+/** A line that is only a status word ("Cancelled", "Sold out"): a badge. "This event has been cancelled" names its subject, so it is not one. */
+function isBadge(line: string): boolean {
+  return BADGE.test(line);
 }
 
 /**
- * The sentences that are about this item. When the page is this event's own page (its title names the
- * item and no other event is in its structured data), the whole page counts. Otherwise (a listing, a
- * news round-up, a page that names other events) only these count: a sentence that names the stored
- * title; the sentence right after it when that one points back ("This event has been cancelled");
- * and the line after a line that is only the title (its own block). The page head and the neighbouring
- * listings are ignored.
+ * A line that looks like the name of an event: two or more words in title case, no digits, no closing
+ * punctuation, not a date and not a badge. A list item is always an entry of its own.
  */
-function scopeOf(page: ExtractedPage, stored: StoredItem, whole: boolean, multiEvent: boolean): string[] {
+function titleLike(line: string): boolean {
+  if (LIST_ITEM.test(line)) return true;
+  const words = line.split(/\s+/);
+  if (words.length < 2 || words.length > 8) return false;
+  if (/[.!?:;,]$/.test(line) || /\d/.test(line) || isBadge(line) || DATE_LIKE.test(line)) return false;
+  return words.filter((w) => w.length > 3).every((w) => /^[A-Z(]/.test(w));
+}
+
+/** The line is the stored title and little else (a heading or a card title), not a list item. */
+function isTitleLine(line: string, title: string): boolean {
+  if (LIST_ITEM.test(line)) return false;
+  const n = norm(line);
+  const t = norm(title);
+  return !!n && (n === t || (titleIn(title, n) && n.split(' ').length <= t.split(' ').length + 1));
+}
+
+function pageLines(page: ExtractedPage): string[] {
   const lines = page.markdown
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !/^type=/.test(l) && l !== 'Structured data on the page:');
+  // The reader's text can start with the page's <title> run into the first line of the body.
+  const t = page.title.trim();
+  if (t && lines[0]?.startsWith(t)) {
+    const rest = lines[0].slice(t.length).trim();
+    if (rest) lines[0] = rest;
+    else lines.shift();
+  }
+  return lines;
+}
+
+/** The first heading of the page is this event (a badge may sit just above it). */
+function headingIsTitle(lines: string[], title: string): boolean {
+  const [a, b] = lines;
+  if (a === undefined) return false;
+  return isTitleLine(a, title) || (isBadge(a) && b !== undefined && isTitleLine(b, title));
+}
+
+/**
+ * The sentences that are about this item. When the page is this event's own page (its title or first
+ * heading names the item, or its structured data does) the whole page counts. Otherwise (a listing, a
+ * news round-up, a page that names other events) only its own block counts:
+ *  - a sentence that names the stored title, and the sentence right after it when that one points back
+ *    ("This event has been cancelled");
+ *  - for a line that is only the title: the lines under it up to the next title-like line, and a badge
+ *    line just above it. A badge between two titles goes to neither (it could be either's), a list item is
+ *    never taken, and a line that is followed by a title-like line is that card's, not this one's.
+ * The page head and the neighbouring listings are ignored.
+ */
+function scopeOf(page: ExtractedPage, stored: StoredItem, whole: boolean, multiEvent: boolean): string[] {
+  const lines = pageLines(page);
   if (!stored.title) return multiEvent ? sentences(page.title) : [page.title, ...lines].flatMap(sentences);
   if (whole) return [page.title, ...lines].flatMap(sentences);
-  const t = norm(stored.title);
   const out: string[] = [];
   lines.forEach((line, i) => {
     let prevNamed = false;
     for (const s of sentences(line)) {
-      const named = names(s, t);
+      const named = titleIn(stored.title!, norm(s));
       if (named || (prevNamed && ANAPHORIC.test(s))) out.push(s);
       prevNamed = named;
     }
-    if (norm(line) === t && lines[i + 1]) out.push(...sentences(lines[i + 1]!));
+    if (!isTitleLine(line, stored.title!)) return;
+    const above = lines[i - 1];
+    if (above !== undefined && isBadge(above) && (i < 2 || !titleLike(lines[i - 2]!))) out.push(above);
+    const block: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && block.length < 6 && !titleLike(lines[j]!)) block.push(lines[j++]!);
+    if (j < lines.length && block.length && isBadge(block[block.length - 1]!)) block.pop();
+    for (const b of block) out.push(...sentences(b));
   });
   return out;
 }
@@ -306,35 +396,80 @@ function scopeOf(page: ExtractedPage, stored: StoredItem, whole: boolean, multiE
 interface Start {
   /** The date as written, YYYY-MM-DD. */
   date: string;
-  /** The instant, or undefined for a date with no time. */
-  ms?: number;
+  /** The time of day as written (no zone applied), as milliseconds since midnight; undefined for a date only. */
+  clock?: number;
   /** The offset as written ("Z", "+03:00"), if any. */
   offset?: string;
 }
 
-function parseStart(raw: string, assumeOffset: string | undefined): Start | undefined {
+const HOUR = 3_600_000;
+/** Every zone on earth lies between UTC-12 and UTC+14. */
+const MIN_OFFSET = -12 * HOUR;
+const MAX_OFFSET = 14 * HOUR;
+
+function parseStart(raw: string): Start | undefined {
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(raw.trim());
-  if (!m) return undefined;
+  if (!m || !Number.isFinite(Date.parse(`${m[1]}T00:00:00Z`))) return undefined;
   const date = m[1]!;
   if (m[2] === undefined) return { date };
   const offset = m[5] ? (m[5].toUpperCase() === 'Z' ? 'Z' : m[5].length === 5 ? `${m[5].slice(0, 3)}:${m[5].slice(3)}` : m[5]) : undefined;
-  const use = offset ?? assumeOffset ?? 'Z';
-  const ms = Date.parse(`${date}T${m[2]}:${m[3]}:${m[4] ?? '00'}${use}`);
-  return Number.isFinite(ms) ? { date, ms, offset } : undefined;
+  return { date, clock: (Number(m[2]) * 60 + Number(m[3])) * 60_000 + Number(m[4] ?? 0) * 1000, offset };
 }
 
+/** "+03:00" as milliseconds. "Z" is UTC. */
+function offsetOf(o: string): number {
+  if (o === 'Z') return 0;
+  const sign = o.startsWith('-') ? -1 : 1;
+  return sign * (Number(o.slice(1, 3)) * 60 + Number(o.slice(4, 6))) * 60_000;
+}
+
+/** The zone's offset from UTC at an instant, or undefined when the zone is not known. */
+function zoneOffsetAt(tz: string | undefined, ms: number): number | undefined {
+  if (!tz) return undefined;
+  try {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const p: Record<string, number> = {};
+    for (const part of f.formatToParts(new Date(ms))) if (part.type !== 'literal') p[part.type] = Number(part.value);
+    return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - Math.floor(ms / 1000) * 1000;
+  } catch {
+    return undefined;
+  }
+}
+
+const dayMs = (date: string): number => Date.parse(`${date}T00:00:00Z`);
+const dateOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
 /**
- * Has the start moved? A start with no offset is read in the offset of the stored start (the code has no
- * city zone of its own; the stored start carries the city's offset). A date with no time is compared by
- * date only, and a less precise value that agrees with the stored one is never a change.
+ * Has the start moved? The stored start may be UTC ("...Z", as the catalog gives it), so a page start
+ * with no offset is read in the city's time zone (`tz`), else in the stored start's own offset when that
+ * is not UTC. With neither, the zone is unknown: the page value counts as moved only when no zone on earth
+ * (UTC-12 to UTC+14) could explain the difference. A date with no time is compared by date, in the same
+ * way, and a less precise value that agrees with the stored one is never a change.
  */
-function startMoved(pageStart: string, storedStart: string): boolean {
-  const stored = parseStart(storedStart, undefined);
-  if (!stored) return false;
-  const page = parseStart(pageStart, stored.offset);
-  if (!page) return false;
-  if (page.ms === undefined || stored.ms === undefined) return page.date !== stored.date;
-  return page.ms !== stored.ms;
+function startMoved(pageStart: string, storedStart: string, tz?: string): boolean {
+  const stored = parseStart(storedStart);
+  const page = parseStart(pageStart);
+  if (!stored || !page) return false;
+  // A stored start with no time: compare the dates as written.
+  if (stored.clock === undefined) return page.date !== stored.date;
+
+  const storedMs = dayMs(stored.date) + stored.clock - (stored.offset ? offsetOf(stored.offset) : (zoneOffsetAt(tz, dayMs(stored.date) + stored.clock) ?? 0));
+  // The zone the page's no-offset values are written in: the city's, else the stored start's own offset when it is not UTC.
+  const known = zoneOffsetAt(tz, storedMs) ?? (stored.offset && stored.offset !== 'Z' ? offsetOf(stored.offset) : undefined);
+
+  if (page.clock === undefined) {
+    if (known !== undefined) return page.date !== dateOf(storedMs + known);
+    return page.date < dateOf(storedMs + MIN_OFFSET) || page.date > dateOf(storedMs + MAX_OFFSET);
+  }
+  const wall = dayMs(page.date) + page.clock;
+  if (page.offset) return wall - offsetOf(page.offset) !== storedMs;
+  if (known !== undefined) {
+    // Settle the offset at the page's own instant (it can differ from the stored one across a clock change).
+    const at = zoneOffsetAt(tz, wall - known) ?? known;
+    return wall - at !== storedMs;
+  }
+  const implied = wall - storedMs;
+  return implied < MIN_OFFSET || implied > MAX_OFFSET;
 }
 
 export type Judgement =
@@ -367,19 +502,24 @@ export function judgePage(page: ExtractedPage, stored: StoredItem, kind: Explore
     if (ld === 'EventCancelled') return { status: 'ended', why: 'cancelled' };
     if (ld === 'EventPostponed') return { status: 'ended', why: 'postponed' };
 
-    const titleNorm = stored.title ? norm(stored.title) : '';
     const otherLd = events.filter((e) => e !== mine).length;
-    const whole = !!titleNorm && otherLd === 0 && names(page.title, titleNorm);
+    // This event's own page: its title (wording may differ a little) or first heading names it, or its
+    // structured data is the only event on the page. Otherwise a listing: only its own block is read.
+    const whole =
+      !!stored.title &&
+      !multi &&
+      (titleIn(stored.title, norm(page.title)) || headingIsTitle(pageLines(page), stored.title) || (!!mine && otherLd === 0));
     const lines = scopeOf(page, stored, whole, multi);
-    if (lines.some((s) => states(s, CANCELLED))) return { status: 'ended', why: 'cancelled' };
-    if (lines.some((s) => states(s, POSTPONED))) return { status: 'ended', why: 'postponed' };
+    const about = { title: stored.title };
+    if (lines.some((s) => states(s, CANCELLED, about))) return { status: 'ended', why: 'cancelled' };
+    if (lines.some((s) => states(s, POSTPONED, about))) return { status: 'ended', why: 'postponed' };
     if (lines.some((s) => states(s, OVER))) return { status: 'ended', why: 'over' };
     if (lines.some((s) => states(s, SOLD_OUT) && !PARTIAL.test(s))) return { status: 'sold_out' };
   }
 
   const changed: FreshChange[] = [];
   if (mine) {
-    if (mine.startDate && stored.start && startMoved(mine.startDate, stored.start)) {
+    if (mine.startDate && stored.start && startMoved(mine.startDate, stored.start, stored.timeZone)) {
       changed.push({ field: 'start', was: stored.start, now: mine.startDate });
     }
     const price = /^(\d+(?:\.\d+)?)\s*(\w{3})?$/.exec(mine.price ?? '');
@@ -399,6 +539,8 @@ export interface FreshPullDeps extends HostChecks {
   /** The stored links (and title, start, price) behind a result. Nothing else is ever read. */
   stored: (ref: FreshRef) => Promise<StoredItem | undefined> | StoredItem | undefined;
   now?: () => number;
+  /** The city's time zone, for a stored item that does not carry its own. */
+  timeZone?: string;
 }
 
 export class FreshPull {
@@ -462,7 +604,7 @@ export class FreshPull {
     }
 
     const checkedAt = new Date(cached ? hit!.at : this.now()).toISOString();
-    const j = judgePage(page, stored, ref.kind);
+    const j = judgePage(page, stored.timeZone || !this.d.timeZone ? stored : { ...stored, timeZone: this.d.timeZone }, ref.kind);
     if (j.status === 'could_not_read') return { ...base, cached, link, status: 'could_not_read', skipped: j.skipped };
     return { ...base, cached, link, checkedAt, ...j };
   }

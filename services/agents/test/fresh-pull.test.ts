@@ -14,6 +14,7 @@ import {
   type FreshRef,
   type StoredItem,
 } from '../src/live/fresh-pull.js';
+import { htmlToText } from '../src/live/page-reader.js';
 import type { ExtractedPage, PageExtract } from '../src/tools/interfaces.js';
 
 // ---------- a fake web and a spy ----------
@@ -471,7 +472,8 @@ describe('judgePage: round 1 fixes', () => {
     for (const kind of ['place', 'activity'] as const) {
       expect(judgePage(p(md, 'Blue Door Bar'), place, kind).status).toBe('still_on');
     }
-    expect(judgePage(p(md, 'Blue Door Bar'), place, 'event').status).toBe('ended');
+    expect(judgePage(p('Blue Door Bar\nThis event has been cancelled.', 'Blue Door Bar'), place, 'event').status).toBe('ended');
+    expect(judgePage(p('Blue Door Bar\nThis event has been cancelled.', 'Blue Door Bar'), place, 'place').status).toBe('still_on');
   });
   it('applyFresh keeps a place even if a result says ended', () => {
     const placeCard = card({ kind: 'place', id: 'pl_1', title: 'Blue Door Bar' });
@@ -518,5 +520,87 @@ describe('judgePage: round 1 fixes', () => {
       const j = judgePage(p(`${ld}\nJazz at Dusk`), jazz);
       expect(j, startDate).toMatchObject({ status: 'changed', changed: [{ field: 'start', now: startDate }] });
     }
+  });
+});
+
+describe('judgePage: round 2 fixes', () => {
+  const p = (markdown: string, title = 'Jazz at Dusk'): ExtractedPage => ({ url: TICKETS, title, markdown, fetchedAt: '2026-12-05T09:00:00Z', sourceType: 'ticketing' });
+  const blankets: StoredItem = { title: 'Blankets & Wine', links: [TICKETS] };
+  const fromHtml = (h: string, stored: StoredItem = jazz, kind: 'event' | 'place' = 'event') => {
+    const t = htmlToText(h, 12_000);
+    return judgePage(p(t.text, t.title), stored, kind);
+  };
+
+  // major 1: the own page is read when the wording differs
+  it('1a: "Blankets and Wine" on the page, "Blankets & Wine" stored: cancelled is seen', () => {
+    expect(judgePage(p('Blankets and Wine\nSat 5 Dec\nThis event has been cancelled.', 'Blankets and Wine'), blankets)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+  it('1b: a generic page title, the event heading and a notice further down', () => {
+    const h = '<html><head><title>Event details | Ticketsasa</title></head><body><h1>Jazz at Dusk</h1><p>Sat 5 Dec, Kasarani</p><p>Doors 6pm</p><p>This event has been cancelled.</p></body></html>';
+    expect(fromHtml(h)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+  it('1c: JSON-LD for one related event on the own page', () => {
+    const h = `<html><head><title>Event details | Ticketsasa</title>${EVENT_LD('Gospel Brunch')}</head><body><h1>Jazz at Dusk</h1><p>Sat 5 Dec</p><p>Doors 6pm</p><p>This event has been cancelled.</p></body></html>`;
+    expect(fromHtml(h)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+  it('1d: a "Cancelled" badge above the title', () => {
+    const h = '<html><head><title>Event details | Ticketsasa</title></head><body><p>Cancelled</p><h1>Jazz at Dusk</h1><p>Sat 5 Dec, Kasarani</p></body></html>';
+    expect(fromHtml(h)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+  it('1e: a bare "Cancelled" status line on the own page', () => {
+    expect(judgePage(p('Jazz at Dusk\nSat 5 Dec\nCancelled'), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+
+  // major 2: terms text is not a cancellation
+  it.each([
+    'Tickets for cancelled events will be refunded within 14 days.',
+    'When it rains, the show is called off.',
+    'Cancelled or postponed events are refunded in full.',
+    'Tickets can be cancelled up to 48 hours before the event.',
+  ])('2: terms line on the own page stays still_on: %s', (line) => {
+    expect(judgePage(p(`Jazz at Dusk\nSat 5 Dec\n${line}`), jazz).status).toBe('still_on');
+  });
+  it('2: a "Refund policy" heading then a general line stays still_on', () => {
+    expect(judgePage(p('Jazz at Dusk\nSat 5 Dec\nRefund policy\nCancelled events are refunded in full.'), jazz).status).toBe('still_on');
+  });
+  it('2: "this event has been cancelled" and a bare status line still count', () => {
+    expect(judgePage(p('Jazz at Dusk\nThis event has been cancelled.'), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+    expect(judgePage(p('Jazz at Dusk\nCancelled'), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+
+  // major 3: a neighbour's "Cancelled" is not this event's
+  it('3: a bulleted list with a cancelled neighbour', () => {
+    expect(judgePage(p('- Jazz at Dusk\n- Gospel Brunch (cancelled)\n- Rooftop Beats', "What's on"), jazz).status).toBe('still_on');
+    expect(judgePage(p('Jazz at Dusk\n- Gospel Brunch (cancelled)\n- Rooftop Beats', "What's on"), jazz).status).toBe('still_on');
+  });
+  it('3: cards with the date above the title, through htmlToText', () => {
+    const h =
+      "<html><head><title>What's on in Nairobi</title></head><body><div><p>Sat 5 Dec, 18:00</p><h3>Jazz at Dusk</h3></div><div><p>Cancelled</p><h3>Gospel Brunch</h3><p>Sun 6 Dec, 11:00</p></div></body></html>";
+    expect(fromHtml(h).status).toBe('still_on');
+  });
+  it('3: on a listing, this event\'s own block that says cancelled still counts', () => {
+    expect(judgePage(p('Rooftop Beats\nSun 6 Dec\nJazz at Dusk\nSat 5 Dec\nThis event has been cancelled.\nGospel Brunch\nSun 6 Dec', "What's on"), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+    expect(judgePage(p('Sat 5 Dec, 18:00\nCancelled\nJazz at Dusk\nGospel Brunch\nSun 6 Dec', "What's on"), jazz)).toMatchObject({ status: 'ended', why: 'cancelled' });
+  });
+
+  // major 4: the start compare with a UTC stored start (as the catalog gives it)
+  const utc: StoredItem = { title: 'Jazz at Dusk', start: '2026-12-05T15:00:00.000Z', links: [TICKETS], timeZone: 'Africa/Nairobi' };
+  const late: StoredItem = { title: 'Jazz at Dusk', start: '2026-12-05T22:30:00.000Z', links: [TICKETS], timeZone: 'Africa/Nairobi' };
+  const ldStart = (startDate: string, stored: StoredItem) => judgePage(p(`type=MusicEvent; name=Jazz at Dusk; startDate=${startDate}\nJazz at Dusk`), stored);
+  it('4: a UTC stored start and the Nairobi zone: the same time is no change', () => {
+    for (const s of ['2026-12-05T18:00', '2026-12-05T18:00:00', '2026-12-05T18:00:00+03:00', '2026-12-05T15:00:00Z', '2026-12-05']) expect(ldStart(s, utc).status, s).toBe('still_on');
+    for (const s of ['2026-12-06', '2026-12-06T01:30', '2026-12-06T01:30:00+03:00']) expect(ldStart(s, late).status, s).toBe('still_on');
+  });
+  it('4: with the zone, a real move is still a change', () => {
+    for (const s of ['2026-12-05T20:00', '2026-12-05T20:00:00', '2026-12-06', '2026-12-05T21:00:00+03:00']) {
+      expect(ldStart(s, utc), s).toMatchObject({ status: 'changed', changed: [{ field: 'start', now: s }] });
+    }
+    expect(ldStart('2026-12-05', late).status).toBe('changed');
+  });
+  it('4: a UTC stored start and no zone: no false change', () => {
+    const noZone = (s: StoredItem): StoredItem => ({ ...s, timeZone: undefined });
+    for (const s of ['2026-12-05T18:00', '2026-12-05T18:00:00', '2026-12-05']) expect(ldStart(s, noZone(utc)).status, s).toBe('still_on');
+    expect(ldStart('2026-12-06', noZone(late)).status).toBe('still_on');
+    expect(ldStart('2026-12-12T18:00', noZone(utc)).status).toBe('changed');
   });
 });

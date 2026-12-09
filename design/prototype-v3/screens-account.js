@@ -58,20 +58,33 @@ screen('taste', { t: 'Taste pick', row: '3.6', f: 'T7', d: 'Short and skippable:
   <div class="pad mt-6"><div class="fn-em">Your areas</div></div><div class="mt-2">${chips(['Westlands', 'Kilimani', 'Karen', 'CBD', 'Lavington'].map((a, i) => chip(a, { on: i < 2, sm: true })), true)}</div>`,
   { white: true, dock: btn('Next', { go: 'taste-needs' }) }));
 
-screen('taste-needs', { t: 'Three quick taps', row: '3.6', f: 'T38', d: 'Food needs and allergies, most I’ll spend, can’t travel to. Used as hard filters; the same three as at join. Health facts have their own consent.' }, () => phone(`
-  ${navBar('', { back: 'taste', right: btn('Skip', { kind: 'plain', size: 'sm', go: 'move-done' }) })}
+/* Three quick taps, drawn as states. Food needs are health facts: nothing is ticked at first, and the first food need
+   ticked asks for the health-facts yes (health-consent) before anything is saved. "Not now" clears them and saves nothing.
+   The same body is used at sign-up (taste-needs*) and when joining a plan (join-needs*). */
+const FOOD_NEEDS = ['Halal', 'Vegetarian', 'No pork', 'Nut allergy', 'Gluten-free'];
+const needsBody = o => phone(`
+  ${navBar('', { back: o.back, right: o.on ? '' : btn('Skip', { kind: 'plain', size: 'sm', go: o.done }) })}
   <div class="pad"><h1 class="t1">Three quick taps</h1><p class="sbd t-2 mt-1">So we never suggest a place that won’t work for you.</p></div>
-  <div class="pad mt-4"><div class="fn-em">Food needs</div></div><div class="mt-2">${chips(['Halal', 'Vegetarian', 'No pork', 'Nut allergy', 'Gluten-free'].map((a, i) => chip(a, { on: i === 0, sm: true })), true)}</div>
-  <div class="pad mt-2 fn mu">${ic('lock', 'sm')} Allergies are health facts: kept private, used only to filter. <x-a class="pt" data-go="health-consent">How we keep it</x-a></div>
+  ${o.note ? `<div class="pad mt-4">${o.note}</div>` : ''}
+  <div class="pad mt-4"><div class="fn-em">Food needs</div></div><div class="mt-2">${chips(FOOD_NEEDS.map(a => chip(a, { on: o.on === a, sm: true, go: o.chipGo })), true)}</div>
+  <div class="pad mt-2 fn mu">${ic('lock', 'sm')} Allergies are health facts: kept private, used only to filter. <x-a class="pt" data-go="${o.consent}">How we keep it</x-a></div>
   <div class="pad mt-6"><div class="fn-em">Most I’ll spend each</div><div class="mt-2">${seg(['1,000', '2,000', '4,000', 'No limit'], 1)}</div></div>
   <div class="pad mt-6"><div class="fn-em">Can’t travel to</div></div><div class="mt-2">${chips(['Karen', 'CBD at night', 'Ruaka', 'Anywhere is fine'].map((a, i) => chip(a, { on: i === 0, sm: true })), true)}</div>`,
-  { white: true, dock: btn('Done', { go: 'move-done' }) }));
+  { white: true, dock: btn('Done', { go: o.done }) });
+const savedNote = callout('pri', 'check', '<b>Saved, with your yes.</b> Only used to filter. Turn it off any time in Me, Privacy.');
+const declinedNote = callout('', 'lock', '<b>Food needs not saved.</b> You said not now, so nothing was kept. You can add them later in Me.');
+screen('taste-needs', { t: 'Three quick taps', row: '3.6', f: 'T38', d: 'Food needs and allergies, most I’ll spend, can’t travel to. Nothing food-related is ticked at first. Ticking a food need asks for the health-facts yes first.' }, () => needsBody({ back: 'taste', done: 'move-done', chipGo: 'health-consent', consent: 'health-consent' }));
+screen('taste-needs-ticked', { t: 'Three quick taps: food need saved', row: '3.6', f: 'T38, Kenya DPA', d: 'After the health-facts yes: Halal is ticked and kept. Reached only through the consent screen.' }, () => needsBody({ back: 'taste', done: 'move-done', chipGo: 'taste-needs-ticked', consent: 'health-consent', on: 'Halal', note: savedNote }));
+screen('taste-needs-declined', { t: 'Three quick taps: food needs not saved', row: '3.6', f: 'T38, Kenya DPA', d: 'After Not now: the food needs are cleared and off, nothing is saved, and sign-up goes on.' }, () => needsBody({ back: 'taste', done: 'move-done', chipGo: 'health-consent', consent: 'health-consent', note: declinedNote }));
 
-screen('health-consent', { t: 'Health facts consent', row: '3.6', f: 'T38, Kenya DPA', d: 'Allergies and food needs are health facts. They have their own yes, apart from contacts and location. Saying no still lets you use Plansy.' }, () => phone(`
-  ${navBar('', { back: 'taste-needs', close: true })}
+/* The health-facts yes. Sign-up and joining a plan each have their own, so each goes back to its own flow. */
+const healthConsent = o => phone(`
+  ${navBar('', { back: o.back, close: true })}
   <div class="pad center"><div class="icon-tile" style="background:var(--primary-fill);width:64px;height:64px;border-radius:16px;margin:16px auto 0">${ic('leaf', 'lg')}</div><h1 class="t1 mt-4">Keep your food needs?</h1></div>
   <div class="pad mt-6 col" style="gap:14px">${[['leaf', 'Allergies and food needs are health facts. We keep them only to filter places for you.'], ['lock', 'Other people see a count, never who set what.'], ['ban', 'We never sell them or use them for ads.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete them.']].map(([i, t]) => `<div class="row sbd" style="gap:12px;align-items:flex-start">${ic(i)}<span>${t}</span></div>`).join('')}</div>`,
-  { white: true, dock: btn('Allow health facts', { go: 'taste-needs' }) + btn('Not now', { kind: 'plain', go: 'taste-needs' }) + '<div class="note">Kenya Data Protection Act 2019: your consent, your choice. Not now means we don’t save them.</div>' }));
+  { white: true, dock: btn('Allow health facts', { go: o.allow }) + btn('Not now', { kind: 'plain', go: o.notNow }) + '<div class="note">Kenya Data Protection Act 2019: your consent, your choice. Not now means we don’t save them.</div>' });
+screen('health-consent', { t: 'Health facts consent', row: '3.6', f: 'T38, Kenya DPA', d: 'Shown the first time a food need or allergy is ticked at sign-up. Allow keeps it; Not now saves nothing and sign-up goes on.' }, () => healthConsent({ back: 'taste-needs', allow: 'taste-needs-ticked', notNow: 'taste-needs-declined' }));
+screen('health-consent-join', { t: 'Health facts consent: joining a plan', row: '3.3', f: 'T38, Kenya DPA', d: 'The same yes, when a food need is ticked while joining a plan. Not now saves nothing and joining goes on.' }, () => healthConsent({ back: 'join-needs', allow: 'join-needs-ticked', notNow: 'join-needs-declined' }));
 
 screen('move-done', { t: 'Moved to your account', row: '3.6', f: 'F4', d: 'What was kept on the phone is now in the account, listed plainly.' }, () => phone(`
   <div class="pad center mt-8"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-4">You’re set, Amani.</h1><p class="sbd t-2">We moved what you had on this phone into your account.</p></div>

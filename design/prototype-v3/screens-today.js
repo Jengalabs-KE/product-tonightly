@@ -1,6 +1,6 @@
 /* Row 3.1: Today. Immersive rows that follow the time and the day (F7, T22 to T25, T27 to T30). */
 const timeChips = on => chips(['Right now', 'Tonight', 'Tomorrow', 'This weekend', 'Late night'].map((l, i) =>
-  chip(l, { on: i === on, icon: i === 0 ? 'bolt' : '', go: [on === 0 ? 'today-late' : 'location-consent-now', 'today', 'today', 'today-weekend', 'today-late'][i] })));
+  chip(l, { on: i === on, icon: i === 0 ? 'bolt' : '', go: [LOC ? 'today-late' : 'location-consent-now', 'today', 'today', 'today-weekend', LOC ? 'today-late' : 'location-consent-now'][i] })));
 const todayTop = (o = {}) => `
   <div class="lt" style="padding-bottom:0"><div><h1>Today</h1><x-a class="row fn t-2" data-go="area-switch" style="gap:4px;margin-top:2px">${o.when || 'Thursday evening'} · <b class="pt" style="font-weight:600">${o.area || 'Westlands'}</b>${ic('chevD', 'sm')}</x-a></div><div class="row">${gb('link', { go: 'paste-link' })}${gb('bell', { go: 'activity', dot: true })}</div></div>
   <div class="pad mt-3"><x-a class="search" data-go="tilly-entry">${ic('sparkle', 'sm')}<span>Ask Tilly: “cheap rooftop for 6 tonight”</span></x-a></div>

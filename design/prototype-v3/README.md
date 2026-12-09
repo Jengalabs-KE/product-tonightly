@@ -95,7 +95,18 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 | 3.1 | `location-consent-now` | Location consent: Right now | T24, Kenya DPA |
 | 3.6 | `signin-code` | Sign in: code | F4 |
 | 3.6 | `signin-code-error` | Sign in code: wrong | F4 |
-| 3.6 | `health-consent` | Health facts consent | T38, Kenya DPA |
+| 3.6 | `health-consent` | Health facts consent (sign-up) | T38, Kenya DPA |
+| 3.6 | `taste-needs-ticked` | Three quick taps: food need saved | T38, Kenya DPA |
+| 3.6 | `taste-needs-declined` | Three quick taps: food needs not saved | T38, Kenya DPA |
+| 3.3 | `health-consent-join` | Health facts consent (joining a plan) | T38, Kenya DPA |
+| 3.3 | `join-needs` | Join: three quick taps | T38 |
+| 3.3 | `join-needs-ticked` | Join: food need saved | T38, Kenya DPA |
+| 3.3 | `join-needs-declined` | Join: food needs not saved | T38, Kenya DPA |
+| 3.3 | `join-ticked` | Invite: a food need set | F20, T38, Kenya DPA |
+| 3.3 | `pitch-search-friend` | Pitch a spot: a friend | F13, F20 |
+| 3.3 | `plan-join-friend` | Plan: a friend has pitched | F13, F20 |
+| 3.3 | `pitch-search-12` | Pitch a spot: group of 12 | F13, F18 |
+| 3.3 | `plan-12-after` | Group of 12: after pitching | F13, F18 |
 | 3.3 | `join` | Invite: join and answer | F20, T35, T38 |
 | 3.3 | `join-cant` | Can’t go: Not tonight | F12, T35 |
 | 3.3 | `pitch-search` | Pitch a spot | F12, F13, T23 |
@@ -161,7 +172,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 6. **Simply decide, a no, the second best:** `simply-sent` → "See the second best" → `second-best` → "Offer Mlima Rooftop" → `second-best-asked` (the group answers: "The 4 who said yes are asked again") → "Lock in Mlima Rooftop" → `decided-second`. If someone says no again: "If someone says no again" → `second-best-no` (Plansy stops; the organiser picks or calls it off).
 7. **Group of 1:** `plans` → "What a new person sees" → `plans-empty` → "Pick a place for yourself" → `plan-solo` → "Go to Sauti Lounge" → `decided-solo` ("Just you, so there was no vote").
 8. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` (1 of 2 pitches left) → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` (Stage Nine Bar listed, 0 of 2 left) → "Preview the vote" → `vote-list`.
-9. **Full vote, a friend:** `activity` → the invite → `join` (Going; three quick taps) → "Join and pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` ("All 6 voted. Moto Choma Garden won with 5 yes.") → "Square up later" → `still-coming`.
+9. **Full vote, a friend:** `activity` → the invite → `join` (Going; food needs not set) → "Join and pitch a spot" → `pitch-search-friend` (2 of 2 left) → "Pitch" → `plan-join-friend` (Stage Nine Bar listed, 1 of 2 left) → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` ("All 6 voted. Moto Choma Garden won with 5 yes.") → "Square up later" → `still-coming`.
 10. **Time up with a tie:** `plan-join` → "Preview the vote" → `vote-list` → "a tie at 7pm" → `vote-ended` → "Pick Moto Choma Garden" → `decided-tie`.
 11. **Time up with no votes:** `vote-list` → "no votes at all" → `vote-none` (add an hour, pick, or call off).
 12. **Nobody has joined yet:** `plan-join` → "If nobody joins" → `plan-nobody`.
@@ -170,8 +181,15 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 15. **Leave a Take:** `activity` → "How was Moto Choma Garden?" → `take-new` → "Tag a dish" → `take-dish` → "Done" → "Post Take" → `take-posted` (Moto Choma Garden's page, your Take first, Mbuzi choma 22 Takes) → "All 25" → `takes`. 5 taps.
 16. **Location asked first:** `today` → area → `area-switch` → "Near me" → `location-consent` (Allow, or Not now back to `area-switch`); "Right now" → `location-consent-now` → "Allow" → `today-late` (distances show only here).
 17. **Health facts have their own yes:** `taste-needs` → "How we keep it" → `health-consent` → back to `taste-needs`.
+18. **Sign-up with a food need:** `taste-needs` (nothing ticked) → tap "Halal" → `health-consent` → "Allow health facts" → `taste-needs-ticked` (Halal kept) → "Done" → `move-done`. "Not now" → `taste-needs-declined` (cleared, off, "not saved") → "Done" → `move-done`: sign-up goes on.
+19. **A friend joins with a food need:** `join` (Food needs: Not set) → "Food needs" → `join-needs` → tap "Halal" → `health-consent-join` → "Allow" → `join-needs-ticked` → "Done" → `join-ticked` (Halal set) → "Join and pitch a spot" → `pitch-search-friend`. "Not now" → `join-needs-declined` → "Done" → `join` (Not set) → "Join and pitch a spot": joining goes on.
+20. **Group of 12:** `plans` → "Choma Sundays" → `plan-12` (1 of 1 pitch left) → "Pitch your one spot" → `pitch-search-12` (1 each, 1 left) → "Pitch" on Leaf Garden → `plan-12-after` (Leaf Garden merged: pitched by 3; 0 of 1 left).
 
-**Pitch limit, one rule on every screen:** 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. The group of 6 gets 2: `new-plan-vote`, `plan-join` (1 of 2 left), `pitch-search`, `plan-join-2` (0 of 2), `add-to-plan`, `guest-pitch`, `guest-vote`. `plan-12` gets 1.
+**Health facts:** nothing food-related is ticked or set on a first screen (Halal included). The first food need ticked opens the health-facts consent, at sign-up and when joining a plan; no drawn path saves one without it. After "Not now" the food needs show cleared and off, and nothing is saved.
+
+**Location:** no Today screen links to a screen with distances except the consent sheet's "Allow". "Right now" and "Late night" both open `location-consent-now` first (from `today-late`, already allowed, they stay put).
+
+**Pitch limit, one rule on every screen:** 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. The group of 6 gets 2: `new-plan-vote`, `plan-join` (organiser: 1 of 2 left), `pitch-search`, `plan-join-2` (0 of 2), `add-to-plan`, `guest-pitch`, `guest-vote`. A friend in the group of 6: `pitch-search-friend` (2 of 2 left) → `plan-join-friend` (1 of 2 left). `plan-12` gets 1: `pitch-search-12` (1 left) → `plan-12-after` (0 of 1 left).
 
 Groups of 1, 3 and 12: `plan-solo` (just the organiser), the 6-person journeys, and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line). **A group of 3 is not drawn** (safe default: 3 pitches each, same screens as the group of 6 with the limit set to 3).
 
@@ -245,7 +263,9 @@ Patterns were taken from products I know; no pages were fetched in this session.
 - **Fix round 1 (review pv3-r1, findings 1 to 7) is done; findings 8 to 27 are not fixed**, except where a changed line sat on them: 9 (vote counts now add up: 5 of 6 voted, 5 votes in each place; the match card shows Moto Choma Garden) and 13 (the live-slot line names its source). Still open: 8 (no group of 3), 10 (guest mode leaks through the tab bar), 11, 12, 14 to 27.
 - **Plan states drawn after the review (finding 7):** time up with no votes (`vote-none`), second best rejected too (`second-best-no`), nobody has joined yet (`plan-nobody`), call off and undo (`plan-calloff-ask`, `plan-called-off`). Still not drawn: half voted as its own screen (`vote-list` is that state), organiser alone (`plan-solo`). Safe default for anything else: the plan stays open and asks the organiser; nothing is decided or sent without a tap.
 - **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason.
-- **Distances show only after location is allowed** (`today-late`). Everywhere else cards show the area. The pitch search (`pitch-search`) draws the group of 6 only; `plan-12`’s “Pitch your one spot” also opens it.
+- **Fix round 2 (review pv3-r2, majors 1 to 3) is done.** Minors 4 to 9 and low 11 stay open; 10 is tightened only for these three: the new journeys must end on their end screen, `has()` reads the top layer only, and a link sweep covers distances and health facts. The older required journeys still accept their end screen anywhere in the list (tightening them turns three unrelated journeys red).
+- **Distances show only after location is allowed** (`today-late`). Everywhere else cards show the area.
+- **Food-need states are drawn, not live.** Chips do not toggle; one ticked state (Halal) and one declined state are linked. In the join screens the spend and travel rows open the same three taps.
 - **The friend’s journey still uses Amani as the user**, so `plan-join` shows Amani’s own pitch as the friend’s first (finding 11, not fixed).
 - **Square up later** still opens `still-coming` (finding 17, a scope question for Nilay: where is bill split designed?).
 - **Phone only.** No web or Android screens; the guest screens show the phone's browser.

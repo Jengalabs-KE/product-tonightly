@@ -4,17 +4,15 @@ Round: 1
 Findings: 0
 Blockers: 0
 Majors: 0
-Tests: not yet run
+Tests: running
 Verdict: in progress
 
-## Checked so far (by reading)
-- `ranking.search` in ps25 against main's ps13 copy: the only differences are `ev_explicit`, the default `ev_from`
-  (now `c.at`), the start-time condition in the three event candidate lists and the added window in the final
-  event filter (meaning-search candidates). Every ps13 `everyday` / `private.is_going_out` condition is there.
-  Attributes (`set search_path`, trigram threshold, `hnsw.*`) unchanged.
-- Main's migrations newer than cee1baed: only ps13 redefines a function ps25 redefines (`ranking.search`).
-  ps25 copies from it. `ranking.feed` in ps25 is pex31's plus ps25's area and age rules; it still reads places
-  through ps13's `place_pool` / `nearest_places`, so the going-out rule holds there.
-- Library load at the top of the migration, same psql session as the `create function` (test-db.sh applies one
-  file per session).
-- page.tsx conflict: the hand-over's resolution is right; no other caller of `includeStarted` on main.
+## Database checks run (throwaway local Postgres 16.16, pgvector 0.8.7, PostGIS 3.4, pgTAP; migrations applied as `postgres`, not a superuser)
+- Scratch merge of origin/main (81b66480) into origin/oracle/ps25lf, local only: "Built tonightly_b25_ps25lf from 73 migrations."
+- proconfig of ranking.search: {"search_path=\"\"",pg_trgm.word_similarity_threshold=0.45,hnsw.ef_search=100,hnsw.iterative_scan=relaxed_order}
+- Control: main's 72 migrations, then the unfixed ps25 file (f8a6489c) as `postgres`:
+  `ERROR:  permission denied to set parameter "pg_trgm.word_similarity_threshold"`. The fix loads both libraries, so it covers this too.
+- ranking SQL tests on the merge: total 255 checks, 2 failed (b25_001 checks 5 and 14); ps25_001 39 pass.
+  b25_001 5 and 14 fail the same way on main alone; the function lists they compare are identical on main and the merge.
+- Section 6 against the unfixed (b25-based) search: 37 ok, 2 not ok (35 and 36). The section does catch the regression.
+- ACL, security definer, volatility and proconfig of ranking.search, feed, trending_feed, event_pool: identical on main and the merge.

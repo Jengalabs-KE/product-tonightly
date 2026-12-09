@@ -20,6 +20,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "queue.decide": { itemId: id, decision: "publish" },
     "queue.spotCheck": { checkId: id, correct: true },
     "place.edit": { placeId: id, changes: { website: "https://x.example.test" } },
+    "placeKind.set": { placeId: id, kind: "everyday" },
     "listing.status": { table: "places", id, status: "hidden", reason: R },
     "merge.create": { kind: "place", keptId: id, mergedId: randomUUID(), reason: R },
     "merge.undo": { mergeId: id, reason: R },

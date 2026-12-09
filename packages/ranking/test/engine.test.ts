@@ -204,6 +204,49 @@ describe("advisories (T30)", () => {
   });
 });
 
+describe("advisory dates across midnight (ps39 fix1)", () => {
+  const items = [place("cbd", { area: "CBD" }), place("west", { area: "Westlands" })];
+  // Tuesday 15 Dec 2026 is the advisory date.
+  const tue = [{ areas: ["CBD"], date: "2026-12-15", action: "hide" as const, note: "Protests in the CBD." }];
+  const feed = (at: string, end: string) => ask({ surface: "today", at: new Date(at), window: { start: new Date(at), end: new Date(end) } });
+  it("Monday 10:00 to 05:00 Tuesday: a Tuesday hide changes nothing", () => {
+    const r = suggest(feed("2026-12-14T07:00:00Z", "2026-12-15T02:00:00Z"), items, { advisories: tue });
+    expect(r.picks).toHaveLength(2);
+    expect(r.advisories).toEqual([]);
+  });
+  it("Tuesday 10:00 to 05:00 Wednesday: hidden", () => {
+    const r = suggest(feed("2026-12-15T07:00:00Z", "2026-12-16T02:00:00Z"), items, { advisories: tue });
+    expect(r.picks.map((p) => p.id)).toEqual(["west"]);
+  });
+  it("Tuesday's night past midnight (Wednesday 01:00) is still Tuesday", () => {
+    const r = suggest(feed("2026-12-15T21:30:00Z", "2026-12-16T00:30:00Z"), items, { advisories: tue });
+    expect(r.picks.map((p) => p.id)).toEqual(["west"]);
+  });
+  it("Monday's night past midnight (Tuesday 01:00) is still Monday", () => {
+    const r = suggest(feed("2026-12-14T22:00:00Z", "2026-12-15T00:00:00Z"), items, { advisories: tue });
+    expect(r.picks).toHaveLength(2);
+  });
+  it("an event is matched on the date it starts, not the window's", () => {
+    const gig = { id: "gig", kind: "event" as const, name: "Gig", category: "events", area: "CBD", startsAt: "2026-12-15T16:00:00Z" };
+    const w = feed("2026-12-14T07:00:00Z", "2026-12-15T02:00:00Z");
+    const r = suggest({ ...w, eventsUntil: new Date("2026-12-21T07:00:00Z") }, [gig], { advisories: tue });
+    expect(r.picks).toEqual([]);
+    expect(r.leftOut).toEqual({ advisory: 1 });
+  });
+});
+
+describe("events later in the week (ps39 fix1)", () => {
+  it("a Saturday gig is kept on a Wednesday feed with eventsUntil, and dropped without it", () => {
+    const wed = new Date("2026-12-09T07:00:00Z");
+    const w = { start: wed, end: new Date("2026-12-09T22:00:00Z") };
+    const gig = { id: "gig", kind: "event" as const, name: "Gig", category: "events", area: "Westlands", startsAt: "2026-12-12T16:00:00Z" };
+    const base = ask({ surface: "today", at: wed, window: w });
+    expect(suggest(base, [gig]).leftOut).toEqual({ hours: 1 });
+    const r = suggest({ ...base, eventsUntil: new Date("2026-12-16T07:00:00Z") }, [gig, place("bar")]);
+    expect(r.picks.map((p) => p.id).sort()).toEqual(["bar", "gig"]);
+  });
+});
+
 describe("order", () => {
   const items = Array.from({ length: 12 }, (_, i) => place(`p${String(i).padStart(2, "0")}`, {
     area: ["Westlands", "Kilimani", "Karen"][i % 3], friendsSaved: i % 4, pricePerHead: 500 + i * 300, rating: 3 + (i % 3) * 0.6, ratingCount: 10 + i,

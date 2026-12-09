@@ -182,6 +182,8 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
   'services/discovery/src/discovery/extract.py': 'The two readers above: our own server, and the hosted batch',
   'services/discovery/src/discovery/fetch.py': 'Reads public pages with our own fetcher (robots.txt first, no login); no fee',
   'services/discovery/src/discovery/monitor.py': 'Posts an alert to a webhook ops chooses; no fee',
+  'services/discovery/src/discovery/trends/guard.py':
+    'The gate every Instagram request of the trends job passes; our own saved session, no fee; ships switched off',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
 };

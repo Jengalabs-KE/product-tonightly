@@ -104,6 +104,8 @@ select is(private.can_manage_place_photos(pg_temp.id('P1'), null), false, 'nobod
 select is(pg_temp.try('carol', format('select private.can_manage_place_photos(%L, %L)', pg_temp.id('P1'), pg_temp.uid('carol'))), '42501',
   'the app roles cannot call the check');
 reset role;
+select ok(has_function_privilege('service_role', 'private.can_manage_place_photos(uuid, uuid)', 'execute'),
+  'the API''s service key may call the check');
 select is(pg_temp.try('anon', format($$ insert into public.place_photos (place_id, storage_path, origin) values (%L, 'a/b.jpg', 'venue') $$, pg_temp.id('P1'))),
   '42501', 'the apps cannot write place photos');
 reset role;

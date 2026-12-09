@@ -8,13 +8,13 @@ import { accountKeys, forgetAccount, makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
 
-function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => number; kv?: ReturnType<typeof memoryKv>; api?: ReturnType<typeof fakeApi> } = {}) {
+function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => number; kv?: ReturnType<typeof memoryKv>; api?: ReturnType<typeof fakeApi>; removeExports?: () => Promise<void> } = {}) {
   const api = o.api ?? fakeApi(o);
   const kv = o.kv ?? memoryKv();
   const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const signedOut: string[] = [];
   const store = new SessionStore({
-    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now,
+    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
     onSignedOut: async (id) => {
       signedOut.push(id);
       await forgetAccount(kv, id);
@@ -121,6 +121,23 @@ describe("phone sign-in and the session", () => {
     expect(api.callsTo("/auth/sign-out")).toHaveLength(1);
     expect(store.getState().status).toBe("signedOut");
     expect(kv.data["tonightly.session"]).toBeUndefined();
+  });
+
+  it("every way the session ends deletes the downloaded data export", async () => {
+    let removed = 0;
+    const { api, store } = setup({ removeExports: async () => void removed++ });
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    await store.signOut();
+    expect(removed).toBe(1);
+    // The same cleanup runs when the API ends the session (Sign out everywhere, deletion), not only on a tap.
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    api.endAll();
+    await store.refresh();
+    expect(store.getState().status).toBe("signedOut");
+    expect(removed).toBe(2);
   });
 
   it("a sign-out while a refresh is on its way stays signed out, and the API hears about it", async () => {

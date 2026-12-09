@@ -39,7 +39,11 @@ describe("contextFactor", () => {
     { name: "an indoor item is unchanged in the same rain", item: cafe, forecast: hourAt("15:00", { rainChancePct: 80 }), at: "15:20", lower: false },
     { name: "an item with no setting is unchanged", item: {}, forecast: hourAt("15:00", { rainChancePct: 80 }), at: "15:20", lower: false },
     { name: "1 mm in the hour counts as rain", item: park, forecast: hourAt("15:00", { rainMm: 1 }), at: "15:00", lower: true },
-    { name: "0.9 mm and 59% do not", item: park, forecast: hourAt("15:00", { rainMm: 0.9, rainChancePct: 59 }), at: "15:00", lower: false },
+    { name: "0.6 mm with no rain chance (the global forecast) lowers an outdoor item", item: park, forecast: hourAt("15:00", { rainMm: 0.6, rainChancePct: null }), at: "15:00", lower: true },
+    { name: "0.5 mm with no rain chance counts as rain", item: park, forecast: hourAt("15:00", { rainMm: 0.5 }), at: "15:00", lower: true },
+    { name: "0.4 mm with no rain chance changes nothing", item: park, forecast: hourAt("15:00", { rainMm: 0.4, rainChancePct: null }), at: "15:00", lower: false },
+    { name: "0.4 mm and 59% do not", item: park, forecast: hourAt("15:00", { rainMm: 0.4, rainChancePct: 59 }), at: "15:00", lower: false },
+    { name: "0.4 mm with 60% still lowers", item: park, forecast: hourAt("15:00", { rainMm: 0.4, rainChancePct: 60 }), at: "15:00", lower: true },
     { name: "60% counts as rain", item: park, forecast: hourAt("15:00", { rainChancePct: 60 }), at: "15:59", lower: true },
     { name: "no forecast: unchanged", item: park, forecast: null, at: "15:20", lower: false },
     { name: "a forecast for another hour: unchanged", item: park, forecast: hourAt("14:00", { rainChancePct: 100 }), at: "15:20", lower: false },
@@ -57,6 +61,7 @@ describe("contextFactor", () => {
 
   it("the switch is off by default: rain changes nothing", () => {
     expect(CONTEXT_DEFAULTS.enabled).toBe(false);
+    expect(CONTEXT_DEFAULTS.rainMm).toBe(0.5);
     expect(contextFactor(park, hourAt("15:00", { rainChancePct: 100 }), DAYLIGHT, nairobi("15:00"), undefined, NOW)).toBe(1);
     expect(contextFactor({ ...park, daytimeOnly: true }, null, DAYLIGHT, nairobi("21:00"))).toBe(1);
   });
@@ -228,7 +233,7 @@ describe("settings and helpers", () => {
     expect(parseContextSettings({ enabled: "true" }).enabled).toBe(false);
     expect(parseContextSettings({ enabled: 1 }).enabled).toBe(false);
     const s = parseContextSettings({ enabled: true, rain_chance_pct: 70, rain_mm: -3, rain_factor: 2, after_dark_factor: 0.4 });
-    expect(s).toMatchObject({ enabled: true, rainChancePct: 70, rainMm: 1, rainFactor: 0.7, afterDarkFactor: 0.4 });
+    expect(s).toMatchObject({ enabled: true, rainChancePct: 70, rainMm: 0.5, rainFactor: 0.7, afterDarkFactor: 0.4 });
   });
 
   it("scaleScore", () => {

@@ -48,7 +48,7 @@ create policy city_context_read on public.city_context for select to anon, authe
 -- The settings the ranking reads (packages/ranking/src/context.ts, parseContextSettings). OFF.
 insert into public.app_config (scope, key, value, is_public, note) values
   ('global', 'ranking.context',
-   '{"enabled":false,"rain_chance_pct":60,"rain_mm":1,"rain_factor":0.7,"after_dark_factor":0.5,"min_factor":0.3,"max_age_hours":6,
+   '{"enabled":false,"rain_chance_pct":60,"rain_mm":0.5,"rain_factor":0.7,"after_dark_factor":0.5,"min_factor":0.3,"max_age_hours":6,
      "daytime_only_kinds":["park","garden","viewpoint","nature_reserve"]}', false,
    'pex33. Weather and daylight change Explore ranking. OFF until the founder has read and accepted the MET Norway terms and chosen the User-Agent contact.')
 on conflict (scope, key) do nothing;

@@ -5,6 +5,7 @@ import type { Deps } from "./deps";
 import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
 import { adminActionRoutes, mountAdmin } from "./modules/admin";
+import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
 import { buzzHandlers } from "./modules/buzz/routes";
@@ -67,6 +68,7 @@ export const allHandlers: Handlers = {
   ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
+  ...advisoryHandlers, // ps30 area advisories: GET /advisories
 
   ...editorialHandlers, // ps29 editorial lane: GET /editorial
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests

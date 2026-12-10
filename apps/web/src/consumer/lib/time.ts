@@ -16,12 +16,12 @@ export function cityTime(now: Date, dayOffset: number, hh: number, mm = 0, tz = 
   return new Date(wall - offsetMinutes(now, tz) * 60000);
 }
 
-/** Rounded down to 5 minutes, so the same range is asked for (and cached) for 5 minutes. */
-const floor5 = (ms: number) => new Date(Math.floor(ms / 300_000) * 300_000).toISOString();
-
-/** The next seven days of listings, with three hours back for things already on. Not a time window: those are in windows.ts. */
-export function weekRange(now: Date): { from: string; to: string } {
-  return { from: floor5(now.getTime() - 3 * 3600_000), to: cityTime(now, 8, 5).toISOString() };
+/**
+ * The next seven days of listings: no `from`, so the API starts at now and an event leaves the list when it
+ * starts (ps25). Not a time window: those are in windows.ts.
+ */
+export function weekRange(now: Date): { to: string } {
+  return { to: cityTime(now, 8, 5).toISOString() };
 }
 
 /** "2026-12-05" in the city's calendar. */

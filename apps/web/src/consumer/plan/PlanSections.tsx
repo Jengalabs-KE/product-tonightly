@@ -18,6 +18,17 @@ export { OldCard as Card } from "./kit";
 
 // ---------- invite ----------
 
+/** Free WhatsApp share: opens WhatsApp with the words ready and no number, so the person picks the chat. */
+export const waShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+/** Votes can still come in: people are answering the time or voting on spots. Not a draft, not decided. */
+export const voteIsOpen = (status: Plan["status"]): boolean => status === "gathering" || status === "voting";
+
+/** A nudge for friends who have not voted. Names no one and holds no number; nothing is sent by the app. */
+export function voteReminderMessage(title: string, url: string): string {
+  return `Quick reminder: we still need your vote for ${title}. It takes a minute: ${url}`;
+}
+
 export function Invite({ plan }: { plan: Plan }) {
   const [copied, setCopied] = useState(false);
   if (!plan.linkCode || !plan.settings.anyoneWithLink) {
@@ -41,7 +52,8 @@ export function Invite({ plan }: { plan: Plan }) {
   return (
     <Card id="invite" title="Invite your crew" note="They vote from the link. No app needed.">
       <div className="plw-stack">
-        <LinkButton href={`https://wa.me/?text=${encodeURIComponent(message)}`} kind="tinted" icon="export" full external>Share on WhatsApp</LinkButton>
+        <LinkButton href={waShareUrl(message)} kind="tinted" icon="export" full external>Share on WhatsApp</LinkButton>
+        {voteIsOpen(plan.status) ? <LinkButton href={waShareUrl(voteReminderMessage(planTitle(plan), url))} kind="tinted" icon="export" full external>Remind them to vote</LinkButton> : null}
         <div className="plw-share">
           <code aria-label="Plan link">{url}</code>
           <Button kind="tinted" size="sm" onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</Button>

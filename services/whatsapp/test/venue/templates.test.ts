@@ -73,7 +73,7 @@ describe('the four venue templates', () => {
 
   it('the reminder reads as a reminder', () => {
     expect(renderVenueTemplate('venue_booking_reminder', ['6', 'Fri 4 Dec', '8pm', 'Wanjiru', 'TNL-48K2'])).toBe(
-      "Hello, this is Tilly, Tonightly's booking assistant (AI). A reminder of the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. Is it still fine?\nReply STOP to stop booking requests.",
+      "Hello, this is Tilly, Plansy's booking assistant (AI). A reminder of the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. Is it still fine?\nReply STOP to stop booking requests.",
     );
   });
   it('the change shows the new booking and the current one', () => {
@@ -135,7 +135,7 @@ describe('on the simulator', () => {
     });
     expect(r.route).toBe('whatsapp');
     const sent = describeSent(d.graph.last(VENUES.saffron.phone)!.body);
-    expect(sent).toContain('Tilly, Tonightly\'s booking assistant (AI)');
+    expect(sent).toContain('Tilly, Plansy\'s booking assistant (AI)');
     expect(sent).toContain('table for 6 on Fri 4 Dec at 8pm');
     expect(sent).toContain('[Yes] [No] [Suggest another time]');
   });

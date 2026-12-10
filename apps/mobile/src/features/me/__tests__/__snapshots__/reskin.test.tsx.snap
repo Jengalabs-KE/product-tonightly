@@ -467,9 +467,10 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
       ink=rgb(243,244,246) "Correct my details"
       ink=rgb(158,162,170) "Your name and profile"
       id=phosphor-react-native-caret-right-regular
-    role=button name="Signed-in phones"
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(243,244,246) "Signed-in phones"
+      ink=rgb(158,162,170) "Sign out one, or everywhere"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-delete name="Delete my account"
       id=phosphor-react-native-warning-circle-regular
@@ -544,9 +545,10 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
       ink=rgb(23,24,28) "Correct my details"
       ink=rgb(103,106,114) "Your name and profile"
       id=phosphor-react-native-caret-right-regular
-    role=button name="Signed-in phones"
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(23,24,28) "Signed-in phones"
+      ink=rgb(103,106,114) "Sign out one, or everywhere"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-delete name="Delete my account"
       id=phosphor-react-native-warning-circle-regular
@@ -643,9 +645,9 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
   role=button name="Back" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Download my data"
-  ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. We prepare it within 7 days and tell you in Activity when it's ready."
-  role=button id=export-ask name="Ask for a copy" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Ask for a copy""
+  ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  role=button id=export-download name="Download my data" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Download my data""
 `;
 
 exports[`each screen renders in light and dark > Settings: download my data: a snapshot in each theme, and the two differ > light 1`] = `
@@ -653,9 +655,9 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
   role=button name="Back" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Download my data"
-  ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your profile, plans, votes, Takes, saves and consents. We prepare it within 7 days and tell you in Activity when it's ready."
-  role=button id=export-ask name="Ask for a copy" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Ask for a copy""
+  ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  role=button id=export-download name="Download my data" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Download my data""
 `;
 
 exports[`each screen renders in light and dark > Settings: notifications: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -766,6 +768,11 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
       ink=rgb(158,162,170) "Only for voice notes."
       role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(42,44,50)
         ink=rgb(243,244,246) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(243,244,246) "Tilly, the AI helper"
+      ink=rgb(158,162,170) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
     id=perm-personalisation
       ink=rgb(243,244,246) "Personalised picks"
       ink=rgb(158,162,170) "Learns what you like from what you open, save, vote for and book."
@@ -807,6 +814,11 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
       ink=rgb(23,24,28) "Microphone"
       ink=rgb(103,106,114) "Only for voice notes."
       role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(23,24,28) "Tilly, the AI helper"
+      ink=rgb(103,106,114) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(236,237,241)
         ink=rgb(23,24,28) "Turn on"
     id=perm-personalisation
       ink=rgb(23,24,28) "Personalised picks"
@@ -1338,10 +1350,10 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
   role=group name="Tags"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Delicious"
+        ink=rgb(243,244,246) "Chill"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Chill"
+        ink=rgb(243,244,246) "Delicious"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
         ink=rgb(243,244,246) "Live music"
@@ -1415,10 +1427,10 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
   role=group name="Tags"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Delicious"
+        ink=rgb(23,24,28) "Chill"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Chill"
+        ink=rgb(23,24,28) "Delicious"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
         ink=rgb(23,24,28) "Live music"
@@ -1492,10 +1504,10 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
   role=group name="Tags"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Delicious"
+        ink=rgb(243,244,246) "Chill"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Chill"
+        ink=rgb(243,244,246) "Delicious"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
         ink=rgb(243,244,246) "Live music"
@@ -1569,10 +1581,10 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
   role=group name="Tags"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Delicious"
+        ink=rgb(23,24,28) "Chill"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Chill"
+        ink=rgb(23,24,28) "Delicious"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
         ink=rgb(23,24,28) "Live music"

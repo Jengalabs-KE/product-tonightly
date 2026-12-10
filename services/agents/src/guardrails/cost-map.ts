@@ -182,8 +182,25 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
   'services/discovery/src/discovery/extract.py': 'The two readers above: our own server, and the hosted batch',
   'services/discovery/src/discovery/fetch.py': 'Reads public pages with our own fetcher (robots.txt first, no login); no fee',
   'services/discovery/src/discovery/monitor.py': 'Posts an alert to a webhook ops chooses; no fee',
+  'services/discovery/src/discovery/trends/guard.py':
+    'The gate every Instagram request of the trends job passes; our own saved session, no fee; ships switched off',
+  'services/ingest/tonightly_ingest/categorise.py':
+    'Asks the model host set in TILLY_MODEL_* (a free host or a small open model on our own server) about unclear place kinds; no host set, no call; answers cached; at most CATEGORISE_DAILY_CALLS (default 500) calls per answer-cache file. The code does not check that the host is free: a paid host would need its own line here',
+  'services/ingest/tonightly_ingest/commons_fetch.py':
+    'Wikimedia Commons public API, anonymous, robots.txt first, at most 400 requests a run; no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/geofabrik.py':
+    'Geofabrik OpenStreetMap extract, public, robots.txt first; no fee; the automatic download ships switched off',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
+  'services/ingest/tonightly_ingest/polite.py':
+    'The polite fetcher for open-data downloads (named User-Agent, robots.txt first, back-off); no fee',
+  'services/ingest/tonightly_ingest/tiktok_trends_client.py':
+    'TikTok Creative Center public trend pages, logged out, robots.txt first; no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/wikiviews_client.py':
+    'Wikimedia pageviews API and robots.txt, anonymous, capped at 400 requests a run; no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/youtube.py':
+    'YouTube Data API v3 inside its free quota (a daily budget below it); no fee; the terms verdict in the code is forbidden, so it makes no request, and the source ships paused',
 };
 
 // ---------- paid tools ----------
@@ -298,8 +315,10 @@ export const FREE_TOOLS: Record<string, string> = {
  */
 export const PASS_THROUGH_FILES: readonly string[] = [
   'services/agents/src/model/fixture-provider.ts',
+  'services/agents/src/model/redact.ts',
   'services/agents/src/live/spend-cap.ts',
   'services/agents/eval/run.ts',
+  'services/agents/eval/suites/rules-first.ts',
   'services/agents/eval/bakeoff/metered.ts',
 ];
 
@@ -315,12 +334,16 @@ export const FREE_NETWORK_FILES: Record<string, string> = {
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
   // Our own Supabase Storage (REST with the service key). They take `fetch` as a default argument.
   'services/agents/src/model/http-cassette.ts': 'Records or replays exchanges for the eval: it wraps the fetch it is given and adds no call of its own',
+  'services/agents/eval/bakeoff/pacing.ts': 'Wraps the fetch it is given to pace the free-host bake-off and wait out 429s: adds no call of its own and never runs in the app',
+  'services/agents/eval/bakeoff/compare.ts': 'Hands the bake-off adapter a paced fetch for each free host (priced at zero, spend cap kept): eval only, never runs in the app',
   'apps/api/src/lib/providers.ts': 'Deletes objects in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/ask/voice.ts': 'Voice-note bucket in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/submissions/posters.ts': 'Poster bucket in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/system/uploads.ts': 'One-time upload links in our own Supabase Storage: no fee per call',
   'apps/api/src/modules/whatsapp/adapters.ts': 'Media in our own Supabase Storage: no fee per call (the WhatsApp send itself is the paid tool above)',
   'apps/api/src/modules/system/notify.ts': 'Hands `fetch` to the Expo push channel (expo.ts above): free, no fee per push',
+  'apps/api/src/modules/admin/auth.ts': 'Asks our own Supabase auth server whether a staff token is good (one GET to `/auth/v1/user`): no fee per call, and closed while the settings are empty',
+  'apps/api/src/modules/admin/index.ts': 'Makes no call of its own: it takes an optional `fetch` and hands it to the staff-token check (auth.ts above)',
 };
 
 /**

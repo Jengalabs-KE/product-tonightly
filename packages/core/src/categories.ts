@@ -48,3 +48,19 @@ export function isCategory(value: unknown): value is Category {
 export function isPlaceCategory(value: unknown): value is PlaceCategory {
   return value === OTHER_CATEGORY || isCategory(value);
 }
+
+/**
+ * Offices filed under a going-out category. Importers spell them in different ways
+ * ("coworking_space", "coworking space", "coworking").
+ */
+const OFFICE_SUBCATEGORIES = new Set(["coworking", "coworking_space", "business_center", "business_centre"]);
+
+/**
+ * Whether a place belongs in going-out lists: one of the 10 categories, never "other", and never an
+ * office. Everything else is "Everyday" and shows only when a person asks for it. The database holds
+ * the same rule (private.is_going_out); apps/api/test/contract/going-out.test.ts keeps them in step.
+ */
+export function isGoingOut(category: string, subcategory?: string | null): boolean {
+  const sub = (subcategory ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return isCategory(category) && !OFFICE_SUBCATEGORIES.has(sub);
+}

@@ -3,6 +3,7 @@ import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
+import { askStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
 import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
@@ -10,6 +11,9 @@ import type { Job } from "./queue";
 import { enqueue } from "./queue";
 
 export type JobHandler = (deps: Deps, job: Job) => Promise<Record<string, unknown>>;
+
+/** The job kind that rebuilds queued search documents; the public.job_schedules row names the same kind. */
+export const REFRESH_DIRTY_JOB = "ranking.refresh_dirty";
 
 /**
  * Which bucket a queued file lives in, by the table that named it. Buckets are created with the
@@ -21,6 +25,7 @@ export const BUCKET_BY_TABLE: Record<string, string> = {
   take_drafts: "voice-notes",
   place_photos: "place-photos",
   event_submissions: "posters",
+  plan_album_photos: "plan-albums", // pt41: the shared album on a happened Plan
 };
 
 const str = (v: unknown): string => {
@@ -50,7 +55,10 @@ export const jobHandlers: Record<string, JobHandler> = {
   /** K17: a re-pick ask nobody answered lapses (30 minutes, or K16 if sooner); the decision stays. */
   "plan.repick_ask_lapse": (deps, job) => deps.db.service(null, (tx) => lapseAsks(tx, str(job.payload.planId))),
 
-  /** 50% and 85% of the way to the deadline. */
+  /** ps34 T35: "Still coming?" about 2.5 hours before the table, to the people Going, once. */
+  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => askStillComing(tx, str(job.payload.planId))),
+
+  /** 50% and 85% of the way to the deadline (a group-loop Plan: half-time and 1 hour before, ps34 T34). */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
 
   /** After a vote or a "can't make it": lock if everyone in has voted on every pitch. */
@@ -125,6 +133,16 @@ export const jobHandlers: Record<string, JobHandler> = {
       const beats = await tx`delete from public.worker_heartbeats where seen_at < now() - interval '7 days' returning worker_id`;
       return { jobs: done.length, heartbeats: beats.length };
     }),
+  /**
+   * Every minute (schedule row `ranking_refresh_dirty`): search documents queued in ranking.dirty are rebuilt
+   * from the listing tables. Bulk writes and the removal of a takedown queue them there, so without this run
+   * a removed venue's outside facts (hours, organiser) would stay in its search document.
+   */
+  [REFRESH_DIRTY_JOB]: async (deps) =>
+    deps.db.service(null, async (tx) => {
+      const [r] = await tx<{ n: number }[]>`select ranking.refresh_dirty() as n`;
+      return { refreshed: r!.n };
+    }),
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
   ...submissionJobHandlers,
@@ -146,4 +164,6 @@ export const TIMER_JOBS: Record<string, string> = {
   weekly_prompt: "crew.weekly_prompt",
   // One per re-pick ask, on the plan (not in LOOP_TIMER_KINDS: a reschedule of the loop must keep it).
   repick_ask_lapse: "plan.repick_ask_lapse",
+  // ps34 T35: "Still coming?" on a decided plan (the night timers).
+  reminder: "plan.still_coming",
 };

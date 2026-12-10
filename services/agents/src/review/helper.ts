@@ -10,8 +10,9 @@
 import { z } from 'zod';
 import type { AuditLog } from '../audit/log.js';
 import type { TapVerifier } from '../guardrails/approval.js';
-import { containsPII } from '../guardrails/pii.js';
+import { containsPII, redactPII } from '../guardrails/pii.js';
 import { sanitiseUntrusted } from '../guardrails/untrusted.js';
+import type { ModelCallCap } from '../model/call-cap.js';
 import { ModelError, parseJsonReply, type ModelProvider } from '../model/provider.js';
 import { DAY, type Clock } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
@@ -81,7 +82,12 @@ export interface ReviewDeps {
   sink: TakeSink;
   /** Deletes the stored voice note. */
   deleteVoiceNote: (draftId: string) => Promise<void>;
+  /** A daily limit on drafts per person. Over it, the draft is the person's own words with the filler taken out. */
+  cap?: ModelCallCap;
 }
+
+/** What the redaction puts in place of personal data. A draft that carries one is not used: it would show a hole in the person's words. */
+const REDACTION_MARK = /\[(?:phone|email|mpesa-code|name)\]/i;
 
 export const REVIEW_SYSTEM = [
   'You help someone turn their voice note about a venue into a short written Take for Plansy.',
@@ -144,13 +150,16 @@ export class ReviewHelper {
     let tags: string[] = [];
     let costUsd = 0;
 
-    try {
+    const allowed = this.d.cap ? this.d.cap.take(q.authorId, 'review.draft') : true;
+    if (!allowed) checks.push('Draft help is used up for today; this is your note with filler words removed.');
+    if (allowed) try {
       const res = await this.d.model.complete({
         task: 'review.draft',
         tier: 'small',
         system: REVIEW_SYSTEM,
         // The transcript is the author's own words, but it can still carry text meant to steer the model.
-        prompt: sanitiseUntrusted(transcript, 4000).text,
+        // Phone numbers, emails and M-Pesa codes never go to the model; the privacy warnings below read the original.
+        prompt: sanitiseUntrusted(redactPII(transcript), 4000).text,
         json: true,
         maxOutputTokens: 700,
         recordKey: `review.draft:${normalise(transcript)}`,
@@ -158,7 +167,8 @@ export class ReviewHelper {
       costUsd = res.costUsd;
       const parsed = DraftReplySchema.parse(parseJsonReply(res.text));
       const issues = meaningIssues(transcript, parsed.text);
-      if (issues.length) checks.push(`Kept closer to your words: ${issues.join('; ')}.`);
+      if (REDACTION_MARK.test(parsed.text)) checks.push('Kept closer to your words: the draft left out something you said.');
+      else if (issues.length) checks.push(`Kept closer to your words: ${issues.join('; ')}.`);
       else text = parsed.text;
       const hay = normalise(transcript);
       for (const s of parsed.scores) {

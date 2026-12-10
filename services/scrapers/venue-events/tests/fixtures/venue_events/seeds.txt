@@ -1,0 +1,5 @@
+# Fictional venues for the venue_events tests. Only the "allowed" line may be fetched.
+https://kibanda-hall.example/events | Kibanda Hall | checked 2026-12-01 | allowed
+https://nyota-yard.example/events | Nyota Yard | checked 2026-12-01 | refused
+https://pembe-deck.example/events | Pembe Deck | checked 2026-12-01 | ask-founder
+https://jua-terrace.example/events | Jua Terrace | | allowed

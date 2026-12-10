@@ -18,6 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
+import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -35,6 +36,10 @@ export interface Loop {
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
   repickCloseAt: number | null;
+  /** Simply decide: "Not this one" taps by people who are in (ps34, F13). */
+  rejects: v2.Reject[];
+  /** Open vote: the organiser's "join and pitch until" time (ps34, F20), or null. */
+  pitchUntil: number | null;
 }
 
 /** States of a decided plan that is still going. */
@@ -186,6 +191,11 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   if (row.decidedPitchId) plan.lockedPlaceId = row.decidedPitchId;
   if (DECIDED_LIVE.includes(row.status) && lockInfo?.lockedAt) plan.lockedAt = lockInfo.lockedAt.getTime();
 
+  const rejectRows = await tx<{ personId: string; pitchId: string; createdAt: Date }[]>`
+    select coalesce(user_id, guest_id) as person_id, pitch_id, created_at from public.plan_rejects where plan_id = ${planId}`;
+  const rejects: v2.Reject[] = rejectRows.map((r) => ({ personId: r.personId, placeId: r.pitchId, at: r.createdAt.getTime() }));
+  const pitchUntil = pitchUntilOf(row);
+
   const input: v2.PlanInput = {
     plan,
     people,
@@ -197,7 +207,15 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null };
+  return { state, row, plan, input, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil };
+}
+
+/** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
+export function pitchUntilOf(row: Pick<PlanRow, "mode" | "settings">): number | null {
+  const v = row.settings.pitch_until;
+  if (row.mode !== "open" || typeof v !== "string") return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : null;
 }
 
 /** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
@@ -244,14 +262,80 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   if (isOpen(row.status)) {
     await add("plan_deadline", t.cutoff);
     await add("plan_lock_confirm", t.lockAt);
+    // T34 (ps34): reminders to people who have not answered, half-time and 1 hour before the cutoff.
+    for (const at of reminderDueTimes(loop)) await add("plan_nudge", at);
   }
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
   // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
   await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
 }
 
+/**
+ * The Plan's decision now. Simple mode with "Not this one" taps runs Simply decide (ps34, F13): the
+ * turned-down options are left out, so the next best comes up with its own line. Nothing left is
+ * "nothing passes": Plansy offers new options, or the organiser opens the vote or just picks.
+ */
 export function decideLoop(loop: Loop): v2.PlanDecision {
-  return v2.decidePlan(loop.input);
+  const d = v2.decidePlan(loop.input);
+  const { plan } = loop.input;
+  if (plan.mode !== "simple" || plan.shape !== "pick_place" || loop.rejects.length === 0) return d;
+  const s = v2.simplyDecide({ planId: plan.id, organiserId: plan.organiserId, people: loop.input.people, options: loop.input.options, votes: loop.input.votes, rejects: loop.rejects });
+  if (s.rejected.length === 0) return d;
+  const removed = s.rejected.map((placeId) => ({ placeId, reason: "cant" as const }));
+  if (s.status === "no_second_best" || !s.proposal) {
+    return {
+      place: {
+        status: "nothing_passes",
+        why: { code: "no_picks_default", line: "Every option was turned down. Plansy will offer 2 new options, or the organiser can open the vote or just pick." },
+        ranking: [],
+        removed,
+        organiserNotes: [],
+      },
+    };
+  }
+  return {
+    place: {
+      status: s.status === "needs_organiser" ? "needs_organiser" : "decided",
+      placeId: s.proposal.placeId,
+      why: s.proposal.why,
+      ranking: s.ranking,
+      removed,
+      organiserNotes: [],
+    },
+  };
+}
+
+/** The vote's result for the Plan view: ready or not, winner, reason, runner-up, next action (ps34). */
+export function resultOf(loop: Loop) {
+  const r = v2.voteResult(loop.input, loop.pitchUntil !== null ? { pitchUntil: loop.pitchUntil } : {});
+  const decision = decideLoop(loop).place;
+  const ready = r.ready;
+  const decidedNow = r.phase === "decided";
+  const next = decidedNow ? r.next : r.phase === "join_pitch" ? r.next : v2.nextActionOf(decision, { ready, mode: loop.input.plan.mode });
+  const placeOf = (t: v2.PlaceTally | undefined) =>
+    t ? { pitchId: t.placeId, name: t.name, in: t.in, maybe: t.maybe, pass: t.pass, picks: t.picks } : null;
+  const winnerT = decision.placeId !== undefined ? decision.why.winner ?? decision.ranking.find((t) => t.placeId === decision.placeId) : undefined;
+  const runnerT = decision.placeId !== undefined ? decision.why.runnerUp ?? decision.ranking.find((t) => t.placeId !== decision.placeId) : undefined;
+  const show = ready || decidedNow;
+  const cutoff = v2.cutoffOf(loop.input.plan);
+  return {
+    ready,
+    because: r.because,
+    phase: r.phase,
+    winner: show ? placeOf(winnerT) : null,
+    reason: show ? decision.why.line : null,
+    runnerUp: show ? placeOf(runnerT) : null,
+    turnedDown: decision.removed.filter((x) => loop.rejects.some((j) => j.placeId === x.placeId)).map((x) => x.placeId),
+    next: {
+      kind: next.kind,
+      who: next.who,
+      pitchId: "placeId" in next ? next.placeId : null,
+      until:
+        next.kind === "wait_for_pitches" ? new Date(next.until).toISOString()
+        : next.kind === "wait_for_votes" && cutoff !== undefined ? new Date(cutoff).toISOString() : null,
+      also: next.kind === "offer_new_options" ? next.also : [],
+    },
+  };
 }
 
 /** Counts per place for the group. Never who. */
@@ -316,6 +400,13 @@ export async function lockLoop(
            select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
              from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in'
               and user_id is distinct from ${pick.by}`;
+  // T37 (ps34): a place change also reaches the people who said Maybe (the people in heard above).
+  if (changed) {
+    await tx`insert into public.notifications (user_id, type, payload)
+             select user_id, 'plan_changed', ${tx.json({ planId: row.id, change: "place", winningPitchId: pick.pitchId })}
+               from public.plan_members where plan_id = ${row.id} and join_approved and state = 'maybe'
+                and user_id is distinct from ${pick.by}`;
+  }
 }
 
 const nothingPasses = () =>
@@ -494,5 +585,9 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
     limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
+    pitchUntil: loop.pitchUntil !== null ? new Date(loop.pitchUntil).toISOString() : null,
+    result: resultOf(loop),
+    pinnedNote: await pinnedNoteOf(tx, planId),
+    nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
   };
 }

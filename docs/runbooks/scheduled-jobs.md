@@ -6,7 +6,7 @@ and stays gone after the next refresh.
 
 | Job | When (server time) | What it runs | Red after |
 | --- | --- | --- | --- |
-| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force` (Overture and Wikidata; OpenStreetMap is reported `SKIPPED` while its automatic download is off in `services/ingest/config/open-data.json`, see `services/ingest/README.md`; writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare: slot ready in `infra/jobs/job-places.sh`, not added yet (plan/19 item 2.1) | 8 days without a good run |
+| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass` (Overture, loaded only when its release has changed; OpenStreetMap by one Overpass request, until the founder picks a route; Wikidata. See `services/ingest/README.md`. Writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare: slot ready in `infra/jobs/job-places.sh`, not added yet (plan/19 item 2.1) | 8 days without a good run |
 | `events` | every 15 minutes | one discovery tick (`services/discovery/deploy/tick.sh`). The tick reads sources only in its night window (00:00-06:00), once a night, under its robots and opt-out rules | 2 hours without a good run, or no night report for 30 hours |
 | `trends` | 20 past every hour | a read-only watch. The API worker computes trends itself (`trending_hourly` schedule row); this job fails if that row is off, the newest hour is over 130 minutes old, or the last run failed | 130 minutes without a new hour |
 
@@ -80,6 +80,10 @@ the API worker; only the watch stops.
      it: the next weekly run pulls again. If the change is real, a person loads it by hand, one source at a time:
      `bash services/ingest/bin/run.sh refresh --area nairobi --source osm --force --accept-drift`. The job never passes
      `--accept-drift` itself.
+     After a database rebuild, or after a source was purged and unpaused, the weekly run does not load an Overture
+     release it has already loaded (`release ... unchanged`). A person loads it again by hand:
+     `bash services/ingest/bin/run.sh refresh --area nairobi --source overture --reload`. The job never passes
+     `--reload` itself.
    - **events**: see the discovery tick log in `services/discovery/var/log/tick-nairobi-<date>.log` and
      `discovery status --city nairobi` (services/discovery/README.md). A missing settings file fails at once.
    - **trends**: the worker is down (health check line `worker`), the `trending_hourly` row was switched off, or the

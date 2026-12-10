@@ -14,7 +14,7 @@ Rules, in the order the loader applies them inside the caller's transaction:
 4. New twins: an Overture ID we have never seen is matched (match.py, the OSM step's rules) against the
    removed and held places in the box. A certain twin is not added; its new ID is pinned on the removed
    place so later runs skip it by ID. An unsure one is not added either; it goes to a person's review
-   list once.
+   list once, and its ID stays out of every later release, whatever its name or pin says by then.
 5. Provenance: place_sources keeps source tag, source ID, licence, credit line, release and fetch time.
 """
 
@@ -144,11 +144,12 @@ class OvertureReport:
     skipped_removed: int = 0  # rows for a removed or held place: not touched
     twins_pinned: int = 0  # new IDs that are certainly a removed or held place: not added, ID pinned
     held_for_review: int = 0  # new IDs that may be a removed or held place: not added, sent to a person
+    waiting: int = 0  # IDs sent to a person on an earlier run: still not added
     categories: Counter = field(default_factory=Counter)
 
     def note(self) -> str:
         parts = [f"{self.upserted:,} places upserted"]
-        for key in ("skipped_removed", "twins_pinned", "held_for_review"):
+        for key in ("skipped_removed", "twins_pinned", "held_for_review", "waiting"):
             if getattr(self, key):
                 parts.append(f"{key.replace('_', ' ')} {getattr(self, key):,}")
         return ", ".join(parts)
@@ -167,14 +168,24 @@ def _hold_back_twins(cur, src_id, rows_by_id: dict[str, PlaceRow], release: str,
     unseen = [Venue(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in cur.fetchall()]
     if not unseen:
         return
+    # An ID already on the review list stays out until a person acts, even if a new release has
+    # renamed it or moved its pin away from the taken-down place (as osm.load_osm does).
+    cur.execute(WAITING, (src_id, [v.key for v in unseen]))
+    waiting = {r[0] for r in cur.fetchall()}
+    report.waiting = len(waiting)
+    if waiting:
+        cur.execute("DELETE FROM stage_overture WHERE overture_id = ANY(%s)", (sorted(waiting),))
+    todo = [v for v in unseen if v.key not in waiting]
+    if not todo:
+        return
     pad = 0.01  # about 1 km: the matcher never joins places further apart than this
-    box = (min(v.lng for v in unseen) - pad, min(v.lat for v in unseen) - pad,
-           max(v.lng for v in unseen) + pad, max(v.lat for v in unseen) + pad)
+    box = (min(v.lng for v in todo) - pad, min(v.lat for v in todo) - pad,
+           max(v.lng for v in todo) + pad, max(v.lat for v in todo) + pad)
     cur.execute(BLOCKED_NEAR, box)
     blocked = [Venue(*r, blocked=True) for r in cur.fetchall()]
     if not blocked:
         return
-    result = match(unseen, blocked)
+    result = match(todo, blocked, all_osm=unseen)  # a phone or site is unique only across all of them
     drop: list[str] = []
     for pair in result.skipped:  # certain twin of a removed or held place
         cur.execute(PIN_ID, {"place_id": pair.other.key, "id": pair.osm.key})
@@ -182,12 +193,8 @@ def _hold_back_twins(cur, src_id, rows_by_id: dict[str, PlaceRow], release: str,
     report.twins_pinned = len(result.skipped)
     unsure = [p for p in result.unsure if p.other is not None and p.other.blocked]
     if unsure:
-        cur.execute(WAITING, (src_id, [p.osm.key for p in unsure]))
-        waiting = {r[0] for r in cur.fetchall()}
         for pair in unsure:
             drop.append(pair.osm.key)
-            if pair.osm.key in waiting:
-                continue
             row = rows_by_id[pair.osm.key]
             evidence = {
                 "overture_id": row.overture_id, "release": release, "licence": row.licence,

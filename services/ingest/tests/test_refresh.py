@@ -609,3 +609,36 @@ def test_command_without_a_database_url_stops_on_a_live_run(capsys, tmp_path, mo
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert cli.main(["refresh", "--osm-input", str(OSM_OLD)]) == 2
     assert "DATABASE_URL is not set" in capsys.readouterr().err
+
+
+# Only a new release is loaded, also in the forced weekly job ---------------------------------------------
+
+
+def test_a_forced_run_loads_only_a_new_release_unless_reload_is_asked(tmp_path):
+    rec, release, pulls = Recorder(), ["r1"], []
+
+    def puller(area, release=None):
+        pulls.append(release)
+        return Pulled(release or "r1", {"a": "1"}, lambda conn: "loaded")
+
+    def run(**kwargs):
+        return refresh.run_due(
+            area="nairobi", data_dir=tmp_path, sources=["overture"], marker=rec.marker,
+            pullers={"overture": puller}, probes={"overture": lambda area: release[0]},
+            connect=lambda: nullcontext(rec.conn), **kwargs,
+        )[0]
+
+    assert run(force=True).state == "ok" and len(pulls) == 1  # first run: nothing to compare with
+    assert run(force=True).state == "unchanged" and len(pulls) == 1 and rec.conn.commits == 1
+    assert run(reload=True).state == "ok" and len(pulls) == 2 and rec.conn.commits == 2
+    release[0] = "r2"
+    assert run(force=True).state == "ok" and pulls[-1] == "r2"
+
+
+@pytest.mark.parametrize("flags, expected", [(["--force"], (True, False)), (["--reload"], (False, True))])
+def test_the_command_passes_force_and_reload_apart(monkeypatch, tmp_path, flags, expected):
+    seen = {}
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(refresh, "run_due", lambda **kw: seen.update(kw) or [])
+    assert cli.main(["refresh", "--dry-run", *flags]) == 0
+    assert (seen["force"], seen["reload"]) == expected

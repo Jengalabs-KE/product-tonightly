@@ -106,7 +106,10 @@ CLOSED_PREFIXES = ("disused", "abandoned", "was", "closed", "demolished", "remov
 PERSONAL_TAG_RE = re.compile(
     r"^(note|fixme|FIXME|description:note|created_by|source:.*person.*|check_date:.*by)(:.*)?$"
     r"|(^|:)(person|contact_person|owner|operator:person|contact:name|contact:person|email:person)(:|$)"
-    r"|(^|:)(user|uid|changeset)$",
+    r"|(^|:)(user|uid|changeset)$"
+    # Free text and ways to reach whoever runs the place, who is often one person. Nothing reads them.
+    # The venue's own phone and website are kept; operator:type and the like are venue facts.
+    r"|^(email|contact:email|contact:mobile|operator|description(:.*)?)$",
     re.IGNORECASE,
 )
 

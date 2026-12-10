@@ -203,6 +203,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             contact=os.environ.get("INGEST_CONTACT"), wikidata_check=wikidata_switch(args.db_url)),
         sources=args.source,
         force=args.force,
+        reload=args.reload,
         dry_run=args.dry_run,
         accept_drift=args.accept_drift,
         connect=connect,
@@ -306,7 +307,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--area", choices=sorted(AREAS), default="nairobi")
     r.add_argument("--source", action="append", choices=sorted(refresh.SCHEDULE),
                    help="Only this source (repeat for more). Default: every source that is due")
-    r.add_argument("--force", action="store_true", help="Run the chosen sources even if they are not due")
+    r.add_argument("--force", action="store_true",
+                   help="Run the chosen sources even if not due (an unchanged Overture release is not reloaded)")
+    r.add_argument("--reload", action="store_true",
+                   help="Load again even if not due and the release is unchanged (after a database rebuild or purge)")
     r.add_argument("--accept-drift", action="store_true",
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
     r.add_argument("--osm-input",

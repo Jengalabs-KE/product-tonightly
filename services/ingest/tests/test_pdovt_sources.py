@@ -662,7 +662,7 @@ def test_personal_and_mapper_tags_are_dropped(key):
     assert key not in osm.venue_tags({key: "x", "name": "Fixture Bar", "amenity": "bar"})
 
 
-@pytest.mark.parametrize("key", ["name", "amenity", "opening_hours", "contact:phone", "website", "operator",
+@pytest.mark.parametrize("key", ["name", "amenity", "opening_hours", "contact:phone", "website", "operator:type",
                                  "addr:street", "brand", "contact:instagram"])
 def test_venue_tags_are_kept(key):
     assert key in osm.venue_tags({key: "x"})

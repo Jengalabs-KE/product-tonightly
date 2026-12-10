@@ -90,6 +90,31 @@ def test_a_removed_place_under_a_new_overture_id_is_not_added_again(src_con, db_
     assert (again.upserted, again.skipped_removed) == (0, 1)
 
 
+@pytest.mark.parametrize("change", [
+    {"name": "Completely Different Pharmacy"},
+    {"lat": -1.2000, "lng": 36.9000},  # far from the taken-down place
+])
+def test_an_id_held_for_review_stays_out_when_a_later_release_changes_it(src_con, db_conn, change):
+    rows = transform(src_con, NAIROBI, "r1")
+    load_overture(db_conn, rows, "r1")
+    with db_conn.cursor() as cur:
+        pid = place_id(cur, "fixture-01")
+    remove(db_conn, pid)
+    old = next(r for r in rows if r.overture_id == "fixture-01")
+    # Same name, about 300 m off, no shared phone or site: maybe the same place, maybe not.
+    maybe = replace(old, overture_id="fixture-maybe", lat=old.lat + 0.0027, phone=None, website=None)
+    first = load_overture(db_conn, [maybe], "r2")
+    assert (first.upserted, first.twins_pinned, first.held_for_review) == (0, 0, 1)
+    later = load_overture(db_conn, [replace(maybe, **change)], "r3")
+    assert (later.upserted, later.held_for_review, later.waiting) == (0, 0, 1)
+    with db_conn.cursor() as cur:
+        assert place_id(cur, "fixture-maybe") is None
+        cur.execute("SELECT count(*) FROM place_sources WHERE source_id = 'fixture-maybe'")
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM candidates WHERE evidence ->> 'overture_id' = 'fixture-maybe'")
+        assert cur.fetchone()[0] == 1  # on the list once
+
+
 def test_a_paused_overture_source_writes_nothing(src_con, db_conn):
     rows = transform(src_con, NAIROBI, "r1")
     with db_conn.cursor() as cur:
@@ -141,3 +166,9 @@ def test_osm_load_keeps_fetch_time_and_no_personal_tags(db_conn):
                     "WHERE source = 'osm' AND source_id = 'node/1001'")
         on_time, tags = cur.fetchone()
         assert on_time and "note" not in tags and "contact:person" not in tags
+
+
+def test_osm_tags_that_name_or_reach_a_person_are_dropped():
+    dropped = ("email", "contact:email", "contact:mobile", "operator", "description", "description:sw")
+    kept = ("name", "phone", "contact:phone", "website", "operator:type", "opening_hours")
+    assert set(osm.venue_tags(dict.fromkeys(dropped + kept, "x"))) == set(kept)

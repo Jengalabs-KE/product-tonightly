@@ -6,7 +6,9 @@ The timetable (plan row pbp23, freshness table in the build plan):
 
     OpenStreetMap   run weekly (7 days),   late after 8 days
     Overture Maps   checked weekly (7 days), late after 8 days; it downloads and loads only when
-                    a new monthly release is out, and an unchanged release is a good run
+                    a new monthly release is out, and an unchanged release is a good run, also
+                    under --force; --reload loads it again (after a database rebuild, or a purge and
+                    unpause)
     Wikidata        run monthly (30 days), late after 35 days; skipped (not an error) while its source
                     is switched off or INGEST_CONTACT is unset (wikidata.py)
 
@@ -484,6 +486,7 @@ def run_due(
     clock: Callable[[], datetime] = utc_now,
     sources: Sequence[str] | None = None,
     force: bool = False,
+    reload: bool = False,
     dry_run: bool = False,
     accept_drift: bool = False,
     connect: Connect | None = None,
@@ -493,7 +496,9 @@ def run_due(
 ) -> list[Outcome]:
     """Run each source that is due, in order. A dry run pulls and counts but writes nothing.
     `gate` is asked before any request to a source; a reason back means the source is skipped.
-    `probes` give a source's current version cheaply; an unchanged version is a good run, not a pull."""
+    `probes` give a source's current version cheaply; an unchanged version is a good run, not a pull.
+    `force` runs a source that is not due but still probes it. `reload` runs it and loads it even if
+    its version is unchanged."""
     if connect is None and not dry_run:
         raise ValueError("a database connection is needed unless this is a dry run")
     if accept_drift and len(set(sources or ())) != 1:
@@ -506,7 +511,7 @@ def run_due(
         now = clock()
         last = log.last_good(source, area)
         state = freshness(source, parse_time(last.finished_at) if last else None, now)
-        if state == "fresh" and not force:
+        if state == "fresh" and not (force or reload):
             outcomes.append(Outcome(source, "not_due", state, message=_next_due(source, last)))
             continue
         if not SCHEDULE[source].has_importer or source not in pullers:
@@ -523,7 +528,7 @@ def run_due(
         outcomes.append(_run_one(
             source, area, state, last, log, pullers[source], clock, now,
             dry_run=dry_run, accept_drift=accept_drift, connect=connect, marker=marker,
-            probe=(probes or {}).get(source), force=force,
+            probe=(probes or {}).get(source), reload=reload,
         ))
     return outcomes
 
@@ -558,7 +563,7 @@ def _next_due(source: str, last: RunRecord | None) -> str:
 def _run_one(
     source: str, area: str, state: Freshness, last: RunRecord | None, log: RunLog, pull: Puller,
     clock: Callable[[], datetime], started: datetime, *, dry_run: bool, accept_drift: bool,
-    connect: Connect | None, marker: Marker, probe: Probe | None = None, force: bool = False,
+    connect: Connect | None, marker: Marker, probe: Probe | None = None, reload: bool = False,
 ) -> Outcome:
     run_id = uuid.uuid4().hex
     record = RunRecord(run_id, source, area, started.isoformat(), started.isoformat(), "error")
@@ -571,7 +576,7 @@ def _run_one(
         return record
 
     try:
-        if probe is not None and last is not None and not force:
+        if probe is not None and last is not None and not reload:
             current = probe(area)
             if current == last.version:
                 # Same release as the last good run: nothing to download, load, diff or mark.

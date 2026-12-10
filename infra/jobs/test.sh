@@ -81,7 +81,7 @@ check "places prunes services/ingest/data after 21 days" 'grep -q "services/inge
 echo "jobs"
 env -u INGEST_DATABASE_URL bash "$HERE/job-places.sh" >"$T/p1" 2>&1; rc=$?
 check "places refuses to run without INGEST_DATABASE_URL (never the shared database)" '[ $rc = 3 ] && grep -q "refusing" "$T/p1"' "$(cat "$T/p1")"
-check "places runs the refresh command (forced, never --accept-drift) and keeps a Foursquare slot" 'grep -q "bin/run.sh refresh --area nairobi --force" "$T/dp" && ! grep -q -e "--accept-drift" "$T/dp" && grep -q "^foursquare_step()" "$HERE/job-places.sh"' "$(cat "$T/dp")"
+check "places runs the refresh command (forced, never --accept-drift) and keeps a Foursquare slot" 'grep -q "bin/run.sh refresh --area nairobi --force --osm-fetch overpass" "$T/dp" && ! grep -q -e "--reload" "$T/dp" && ! grep -q -e "--accept-drift" "$T/dp" && grep -q "^foursquare_step()" "$HERE/job-places.sh"' "$(cat "$T/dp")"
 
 echo "places job and runner with a fake docker (no Docker needed)"
 # A fake docker: records every argv and DATABASE_URL, can exit with FAKE_DOCKER_RC, or (FAKE_DOCKER_MODE=hang) start a
@@ -148,7 +148,7 @@ sleep 6   # let the fake container end by itself
 # major 2: the places job runs the refresh command and its exit code reaches the runner
 fdreset
 PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" bash "$HERE/job-places.sh" >"$T/pj" 2>&1; rc=$?
-check "places job: one run of 'tonightly_ingest.cli refresh --area nairobi --force', no --accept-drift" '[ $rc = 0 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 1 ] && grep -q "tonightly_ingest.cli refresh --area nairobi --force" "$FAKE_DOCKER_DIR/run.argv" && ! grep -q -e "--accept-drift" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$T/pj" "$FAKE_DOCKER_DIR/run.argv")"
+check "places job: one run of 'tonightly_ingest.cli refresh --area nairobi --force --osm-fetch overpass', no --accept-drift" '[ $rc = 0 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 1 ] && grep -q "tonightly_ingest.cli refresh --area nairobi --force --osm-fetch overpass" "$FAKE_DOCKER_DIR/run.argv" && ! grep -q -e "--accept-drift" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$T/pj" "$FAKE_DOCKER_DIR/run.argv")"
 for code in 1 3; do
   fdreset
   PATH="$T/bin:$PATH" FAKE_DOCKER_RC=$code INGEST_DATABASE_URL="$SECRET_URL" bash "$HERE/job-places.sh" >"$T/pj$code" 2>&1; rc=$?
@@ -245,7 +245,7 @@ while IFS= read -r cmd; do
   esac
   if (cd "$ROOT" && PATH="$T/bin:$PATH" eval "$try") >"$T/rb" 2>&1; then pass "runbook: $try"; else fail "runbook: $try" "$(cat "$T/rb")"; fi
 done < <(grep -oE '^    ([A-Z_]+=[^ ]+ )*bash infra/jobs/[^#]*[^ #]' "$RB" | sed 's/^    //' | grep -v 'infra/jobs/test.sh' | sort -u)
-check "the runbook says what places runs now, and what to do on a drift stop" 'grep -q "bin/run.sh refresh --area nairobi --force" "$RB" && grep -q "drift stop" "$RB" && grep -q "never passes" "$RB" && ! grep -q "run-nairobi.sh --refresh" "$RB"'
+check "the runbook says what places runs now, and what to do on a drift stop" 'grep -q "bin/run.sh refresh --area nairobi --force --osm-fetch overpass" "$RB" && grep -q "drift stop" "$RB" && grep -q "never passes" "$RB" && ! grep -q "run-nairobi.sh --refresh" "$RB"'
 check "the runbook names switch on, switch off and the drill" 'grep -q "^    bash infra/jobs/install-cron.sh$" "$RB" && grep -q "^    bash infra/jobs/install-cron.sh --remove$" "$RB" && grep -q "takedown-drill.sh" "$RB"'
 
 echo

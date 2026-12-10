@@ -110,7 +110,8 @@ and is not a failure.
 - **Overture** is checked every 7 days (late after 8). The check reads the newest release name in the
   public bucket listing. If it is the release we already loaded, nothing is downloaded or loaded and
   the check counts as a good run (no drift check, no "may have closed"). A new monthly release is
-  downloaded once and loaded.
+  downloaded once and loaded. `--force` still makes this check; only `--reload` loads a release again
+  (after a database rebuild, or a purge and unpause): `refresh --source overture --reload`.
 - **OpenStreetMap** is due every 7 days (late after 8). It comes from the Geofabrik Kenya extract, cut
   to the area's box and shaped by the same rules as the Overpass reader (nodes, and ways at the centre
   of their bounding box). The download reads robots.txt first, sends a clear User-Agent with no
@@ -118,9 +119,9 @@ and is not a failure.
   `If-Modified-Since` otherwise), verifies the MD5 after download (a mismatch loads nothing) and backs
   off on 429 and 5xx. **It is switched off today** (`config/open-data.json`, `automatic_download:
   false`): Geofabrik's robots.txt disallows `*.osm.pbf` and `*.md5` (see "Source rules" below). Until
-  Nilay decides otherwise, OSM refreshes only from a file a person saved:
-  `refresh --source osm --osm-input kenya-latest.osm.pbf`. Overpass is an explicit option only:
-  `--osm-fetch overpass`.
+  Nilay picks a route, the weekly job (`infra/jobs/job-places.sh`) passes `--osm-fetch overpass`. The
+  command's default is still Geofabrik, so without that flag OSM is `SKIPPED`. A file a person saved
+  also works: `refresh --source osm --osm-input kenya-latest.osm.pbf`.
 - Try it without a database or network, on saved files:
   `python -m tonightly_ingest.cli refresh --area nairobi --dry-run --osm-input tests/fixtures/geofabrik_sample.osm --overture-input tests/fixtures/overture_places_sample.ndjson`
 
@@ -190,7 +191,7 @@ changeset IDs are never read.
 - https://overturemaps-us-west-2.s3.amazonaws.com/robots.txt and
   https://docs.overturemaps.org/robots.txt: 404, no robots.txt (so nothing is disallowed).
 - Overpass (overpass-api.de) robots.txt and usage policy: not checked in this round. Overpass is used
-  only when asked for (`--osm-fetch overpass`).
+  only when asked for (`--osm-fetch overpass`), which the weekly job does.
 - Library: pyosmium (`osmium` on PyPI, 4.0.2) reads `.osm.pbf` and `.osm` files; BSD-2-Clause. It
   pulls in `requests` (Apache-2.0).
 

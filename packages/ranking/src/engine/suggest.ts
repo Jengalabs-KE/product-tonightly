@@ -35,8 +35,11 @@ import type {
   Surface,
 } from "./types.js";
 
-/** Going-out categories (F2). Others (business, stays, other) only when the ask names them. */
-export const GOING_OUT = Object.freeze(["food", "drinks", "nightlife", "events", "family", "culture", "wellness", "getaways"]);
+/**
+ * Going-out categories: the 10 in core's CATEGORIES (the API's going-out contract test keeps the two in step). `other` comes only
+ * when the ask names it. Offices filed under one of the 10 are dropped by subcategory in SQL.
+ */
+export const GOING_OUT = Object.freeze(["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"]);
 
 export const SURFACE_LIMITS: Readonly<Record<Surface, number>> = Object.freeze({
   today: 20,

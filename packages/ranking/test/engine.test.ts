@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SURFACES, suggest, trendingOf, trendRow, type EngineAsk, type EngineItem, type WeeklyHours } from "../src/index.js";
+import { GOING_OUT, SURFACES, suggest, trendingOf, trendRow, type EngineAsk, type EngineItem, type WeeklyHours } from "../src/index.js";
 
 // Friday 11 Dec 2026, 19:00 in Nairobi (16:00 UTC).
 const AT = new Date("2026-12-11T16:00:00Z");
@@ -44,10 +44,17 @@ describe("hard rules: never picked, one case each", () => {
   });
 
   it("drops what is not a going-out place unless asked for by category", () => {
-    const items = [place("bank", { category: "business" }), place("hotel", { category: "hospitality" }), place("cafe")];
+    const items = [place("bank", { category: "other" }), place("cafe")];
     expect(suggest(ask(), items).picks.map((p) => p.id)).toEqual(["cafe"]);
-    expect(suggest(ask(), items).leftOut).toEqual({ not_going_out: 2 });
-    expect(suggest(ask({ categories: ["hospitality"] }), items).picks.map((p) => p.id)).toEqual(["hotel"]);
+    expect(suggest(ask(), items).leftOut).toEqual({ not_going_out: 1 });
+    expect(suggest(ask({ categories: ["other"] }), items).picks.map((p) => p.id)).toEqual(["bank"]);
+  });
+
+  it("counts all 10 categories as going out, stays and business included", () => {
+    expect(GOING_OUT).toHaveLength(10);
+    const r = suggest(ask(), GOING_OUT.map((c) => place(c, { category: c })));
+    expect(r.picks.map((p) => p.id).sort()).toEqual([...GOING_OUT].sort());
+    expect(r.leftOut).toEqual({});
   });
 
   it("drops an event that has already started (T25), and one outside the window", () => {

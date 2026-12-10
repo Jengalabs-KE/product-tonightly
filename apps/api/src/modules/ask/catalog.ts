@@ -19,7 +19,7 @@ import type { When } from "../advisory/rules";
 import { isEventCurrent, suggestFrom } from "../freshness/rules";
 import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
-import { GOING_OUT, createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import { createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
   NAIROBI,
@@ -631,8 +631,6 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         at: this.now(),
         window: { start: w.from, end: w.to },
         ...(w.areas?.length ? { areas: w.areas } : {}),
-        // Asked categories outside the going-out set (business, stays) stay allowed.
-        ...(top.some((c) => !GOING_OUT.includes(c)) ? { categories: top } : {}),
       },
       engineItems,
       { timeZone: tz.timeZone },

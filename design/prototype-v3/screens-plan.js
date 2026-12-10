@@ -133,14 +133,14 @@ screen('why-won', { t: 'Why these (entry to 3.4)', row: '3.3', f: 'F21 entry onl
 
 /* Join and pitch, then vote */
 const pitchRows = list => list.map(x => li({ t: x.p.n, s: `Pitched by ${x.by} · ${x.p.a} · ${x.p.price}`, lead: planThumb(x.p.art), right: `<span class="match flat">${x.p.m}%</span>`, go: 'place' })).join('');
-const planJoinBody = (list, foot) => `
+// Shared screen (KIT.md privacy rule): only In is named, the rest are counts. A friend gets no Nudge.
+const planJoinBody = (list, foot, friend) => `
   ${planHead('Friday choma night', 'Fri 12 Dec · 8pm · Uni crew')}
   <div class="pad mt-4"><div class="card row" style="gap:14px"><span class="ring" style="--p:62%"><span>1h 20</span></span><span class="grow"><span class="hl">Join and pitch</span><br><span class="fn mu">Until 6:00pm. Then everyone votes until 7pm. It decides when all have voted or time is up.</span></span></div></div>
   ${orgNote()}
   <div class="sec">${grp([
-    li({ t: '4 going · 1 maybe', s: 'Amani, Zawadi, Kip, Otieno · Njeri maybe', lead: avs(['Amani K', 'Zawadi N', 'Kip R']) }),
-    li({ t: '1 can’t go', s: 'Achieng left a note for Amani', lead: av('Achieng A') }),
-    li({ t: 'Baraka hasn’t joined', lead: av('Baraka T'), right: btn('Nudge 1', { kind: 'tint', size: 'sm', go: 'plan-join' }) })], 'People · 6')}</div>
+    li({ t: '4 going', s: 'Amani, Zawadi, Kip, Otieno', lead: avs(['Amani K', 'Zawadi N', 'Kip R']) }),
+    li({ t: '1 maybe · 1 can’t go', s: friend ? '1 not joined yet' : '1 not joined yet · 1 note for you', lead: tile('text-muted', 'users'), right: friend ? '' : btn('Nudge 1', { kind: 'tint', size: 'sm', go: 'plan-join' }) })], 'People · 6', 'Only people who are going show by name.')}</div>
   <div class="sec">${grp([pitchRows(list)], `Places pitched · ${list.length}`, foot)}</div>`;
 screen('plan-join', { t: 'Plan: Join and pitch', row: '3.3', f: 'F20, F13, T34, T37', d: 'The Join and pitch step: a clock to the organiser’s time, the pinned note, who has joined, Nudge, places pitched so far, Pitch a spot. 2 pitches each for 6 people; 1 is left. The vote opens at 6pm.' }, () => phone(
   planJoinBody(PIT, 'You have 1 of 2 pitches left. Going-out places only.'),
@@ -159,7 +159,7 @@ const joinBody = food => phone(`
   <div class="mt-2">${grp([li({ t: 'Food needs', val: food ? 'Halal' : 'Not set', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' }), li({ t: 'Most I’ll spend', val: 'KES 2,000', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' }), li({ t: 'Can’t travel to', val: 'Karen', chev: true, go: food ? 'join-needs-ticked' : 'join-needs' })], '', 'Others see the filters, not who set them.')}</div>`,
   { dock: btn('Join and pitch a spot', { go: 'pitch-search-friend' }) });
 screen('plan-join-friend', { t: 'Plan: a friend has pitched', row: '3.3', f: 'F13, F20', d: 'After the friend pitches Stage Nine Bar: it shows as pitched by you, and 1 of 2 pitches is left.' }, () => phone(
-  planJoinBody(PIT.concat([PIT_YOU]), 'You have 1 of 2 pitches left. Going-out places only.'),
+  planJoinBody(PIT.concat([PIT_YOU]), 'You have 1 of 2 pitches left. Going-out places only.', true),
   { scroll: 400, title: 'Friday choma night', dock: btn('Preview the vote', { go: 'vote-list' }) + `<div class="note">Voting opens at 6pm. You can pitch one more until then.</div>` }));
 
 screen('join', { t: 'Invite: join and answer', row: '3.3', f: 'F20, T35, T38', d: 'An invitee: Going, Maybe or Can’t go; then three quick taps (food needs not set, most I’ll spend, can’t travel to), then pitch. 2 pitches each for 6 people.' }, () => joinBody(false));

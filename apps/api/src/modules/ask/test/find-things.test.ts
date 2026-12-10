@@ -172,18 +172,20 @@ describe("find_things on our own places and events", () => {
     await expect(env.rt.catalog.findThings({ ...request(), q: "rooftop bar" } as never)).rejects.toThrow();
   });
 
-  // ps39 fix1: the finder orders through the one engine. NOT RUN in the cloud session (no database).
-  it("hides an area on an advisory date, and a place in it does not come back (ps39 fix1)", async () => {
+  // ps39: ordering through the engine must not bring back what an area advisory (ps30) hides.
+  it("hides an area on an advisory date, and a place in it does not come back (ps39)", async () => {
     const [y, m, d] = seedDay(new Date(), 1);
     const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const hidden = await seedTagged(env, { area: "Westlands", tag: "pex44-adv", category: "drinks", n: 2 });
-    await env.admin.sql`insert into private.area_advisories (areas, on_date, action, note) values (${["Westlands"]}, ${day}, 'hide', 'Made-up test advisory.')`;
+    const [advisory] = await env.admin.sql<{ id: string }[]>`
+      insert into public.area_advisories (area_id, first_day, last_day, level, message)
+      select p.area_id, ${day}::date, ${day}::date, 'hide', 'Made-up test advisory for this area.' from public.places p where p.id = ${hidden[0]!}
+      returning id`;
     try {
       const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_adv"] }));
-      expect(reply.cards.map((c) => c.id)).not.toContain(hidden[0]);
-      expect(reply.leftOut.advisory).toBeGreaterThan(0);
+      expect(reply.cards).toEqual([]);
     } finally {
-      await env.admin.sql`delete from private.area_advisories where note = 'Made-up test advisory.'`;
+      await env.admin.sql`delete from public.area_advisories where id = ${advisory!.id}`;
     }
   });
 

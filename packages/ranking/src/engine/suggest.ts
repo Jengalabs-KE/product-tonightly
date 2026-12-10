@@ -18,8 +18,7 @@
  * - `tilly_suggest` and `tilly_pick` never pick a paid placement (G6);
  * - `tilly_suggest` keeps at most 2 picks from one area, so the group sees a real choice;
  * - how many picks: today 20, explore 20, pitch 10, tilly_suggest 3, tilly_pick 1 (or `ask.limit`);
- * - today and explore lists may keep an event that is on now until it ends (`keepLiveEvents`);
- *   every other surface drops an event at its start time (T25).
+ * - every surface drops an event at its start time (T25, ps25).
  *
  * Pure and deterministic: no clock, no database, no network. The same ask and items in any order
  * give the same picks.
@@ -149,7 +148,6 @@ interface Ctx {
   floor: number;
   advisories: Advisory[];
   dates: Set<string>;
-  keepLive: boolean;
 }
 
 /** The first hard rule a row breaks, or undefined. Order matters only for the count. */
@@ -170,13 +168,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   if (item.kind === "event") {
     const s = toMs(item.startsAt);
     if (Number.isNaN(s)) return "hours";
-    if (s <= a.at.getTime()) {
-      // A list may keep an event that is on now, until it ends (3 hours when no end is known).
-      const e = toMs(item.endsAt);
-      const end = e > s ? e : s + 3 * 3_600_000;
-      if (!c.keepLive || end <= a.at.getTime()) return "started";
-      if (end <= c.start.getTime() || s >= c.eventEnd.getTime()) return "hours";
-    } else if (s < c.start.getTime() || s >= c.eventEnd.getTime()) return "hours";
+    if (s <= a.at.getTime()) return "started";
+    if (s < c.start.getTime() || s >= c.eventEnd.getTime()) return "hours";
   }
   // Hard limits the database already found.
   const hit = (item.limitsHit ?? []).filter((k) => typeof k === "string" && k !== "");
@@ -356,7 +349,6 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     cats: new Set((ask.categories ?? []).map(lc)),
     floor: options.trendingFloor ?? TRENDING_DEFAULTS.floor,
     advisories, dates,
-    keepLive: options.keepLiveEvents === true && (ask.surface === "today" || ask.surface === "explore"),
   };
 
   // One row per id (the first copy wins after a stable sort by id), so input order never matters.

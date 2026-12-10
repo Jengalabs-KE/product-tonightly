@@ -12,7 +12,7 @@ import { notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
-import { loadAdvisories } from "../places/advisories";
+import { advisePlanPlaces } from "../advisory/apply";
 import { tillyCandidates } from "../places/picks";
 
 export class PlanNotOpen extends Error {}
@@ -42,6 +42,8 @@ export function groupChecks(deps: Deps, byUserId: string, planId: string, ids: s
 }
 
 export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): SuggestPorts {
+  /** ps30: warned places' staff messages, by place, from this run's ranking, for the saved pitch's flags. */
+  let warned = new Map<string, string>();
   return {
     async rankCandidates(planId: string): Promise<RankedCandidate[]> {
       const row = await deps.db.service(byUserId, (tx) => lockPlanRow(tx, planId, false));
@@ -59,12 +61,19 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       );
       /** The engine's score of these places for this group and the Plan's window. */
       const score = (ids: string[]) => groupChecks(deps, byUserId, planId, ids);
+      // ps30: area advisories at the plan's outing (agreed time, else suggested, else now).
+      const outing = row.aStart ?? row.wStart ?? new Date();
+      const advised = await advisePlanPlaces(deps, "suggest", rows, outing);
+      rows = advised.rows;
+      warned = advised.warn;
       let scores = await score(rows.map((r) => r.id));
       // Widen when fewer than 5 of the area's places could be open then (closed ones do not count).
       if (row.areaId && scores.filter((s) => !s.failures.some((f) => f.kind === "hours")).length < 5) {
         const wider = await searchOpenFirst(catalog, byUserId, { city, planId, kinds: ["place"], limit: 30 }, openAt);
         const inArea = new Set(rows.map((r) => r.id));
-        rows = [...rows, ...wider.filter((r) => !inArea.has(r.id))];
+        const more = await advisePlanPlaces(deps, "suggest", wider.filter((r) => !inArea.has(r.id)), outing);
+        rows = [...rows, ...more.rows];
+        warned = new Map([...warned, ...more.warn]);
         scores = await score(rows.map((r) => r.id));
       }
       // The one engine orders what the group check let through, and gives the reason (plan/19 3b.2).
@@ -73,8 +82,8 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
       const now = new Date();
       const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
-      const advisories = await loadAdvisories(deps, city, window?.start ?? now, window?.end ?? now);
-      return tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, { advisories, ...(area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {}) });
+      const candidates = tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {});
+      return candidates.map((c) => (warned.has(c.id) ? { ...c, publicFlags: [...c.publicFlags, warned.get(c.id)!] } : c));
     },
 
     async pitchedIds(planId: string): Promise<Set<string>> {
@@ -127,7 +136,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
           if (!r.ok || r.replaced) continue;
           pool = r.pool;
           const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
-          const flags = flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []);
+          const flags = [...flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []), ...(warned.has(p.id) ? [warned.get(p.id)!] : [])];
           const [row] = await tx<{ id: string }[]>`
             insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)
             values (${planId}, ${p.id}, null, null, true, 'tilly', ${p.reason}, ${tx.json({ flags })})

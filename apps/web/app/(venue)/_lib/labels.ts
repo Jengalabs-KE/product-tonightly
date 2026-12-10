@@ -76,7 +76,7 @@ export const REQUEST_KINDS: Array<{ kind: RequestKind; label: string; hint: stri
   { kind: "not_this_venue", label: "This page mixes you up with another place", hint: "Two venues on one page, or someone else's details on yours." },
   { kind: "stop_reading", label: "Stop reading our website or Instagram", hint: "We stop fetching it. What you type here stays." },
   { kind: "closed_for_good", label: "We have closed for good", hint: "The page stays as a record, marked closed." },
-  { kind: "remove_listing", label: "Remove the whole listing", hint: "We take it off Tonightly. Reviews by guests stay on record but are not shown." },
+  { kind: "remove_listing", label: "Remove the whole listing", hint: "We take it off Plansy. Reviews by guests stay on record but are not shown." },
 ];
 export const requestLabel = (k: RequestKind) => REQUEST_KINDS.find((r) => r.kind === k)?.label ?? k;
 

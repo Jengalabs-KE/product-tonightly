@@ -111,6 +111,8 @@ export const ENGINE_FEEDS = new Set(["for_you", "nearby", "right_now", "events_t
 
 /** How far ahead the For You and Nearby SQL takes events (`event_pool(c, c.at, c.at + 7 days)`). */
 export const FEED_EVENT_DAYS = 7;
+/** More than the furthest start the two event feeds' SQL can return (a weekend with holidays). */
+const EVENT_FEED_DAYS = 14;
 
 const NAIROBI = { timeZone: "Africa/Nairobi", holidays: [] as string[] };
 
@@ -118,14 +120,11 @@ const NAIROBI = { timeZone: "Africa/Nairobi", holidays: [] as string[] };
 export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: boolean; timeZone?: string } = {}): { start: Date; end: Date; isNow: boolean; eventsUntil?: Date } {
   const city = { ...NAIROBI, timeZone: opts.timeZone ?? NAIROBI.timeZone };
   if (feed === "right_now") return { start: at, end: new Date(at.getTime() + 2 * 3_600_000), isNow: true };
-  if (feed === "events_tonight") {
-    const w = resolveExploreWindow({ window: opts.includeWeekend ? "weekend" : "tonight" }, at, city);
-    const t = resolveExploreWindow({ window: "tonight" }, at, city);
-    return { start: t.start, end: w.end > t.end ? w.end : t.end, isNow: false };
-  }
-  if (feed === "this_weekend") {
-    const w = resolveExploreWindow({ window: "weekend" }, at, city);
-    return { start: w.start, end: w.end, isNow: false };
+  // The two event feeds: their SQL picks which events belong (from now, ps25); the engine only
+  // orders them, so it takes any start from now on.
+  if (feed === "events_tonight" || feed === "this_weekend") {
+    const w = resolveExploreWindow({ window: feed === "this_weekend" || opts.includeWeekend ? "weekend" : "tonight" }, at, city);
+    return { start: at, end: w.end > at ? w.end : at, isNow: false, eventsUntil: new Date(at.getTime() + EVENT_FEED_DAYS * 86_400_000) };
   }
   // For You and Nearby: places are checked for the rest of the city day (to 05:00), so a bar is not
   // dropped at noon. Their SQL takes events for the next 7 days, so events may start that far out.
@@ -156,8 +155,8 @@ export function rankFeed<T extends RankedRowLike>(
     byId.set(`${it.kind}:${it.id}`, it);
     engineItems.push(item);
   }
-  // A list keeps an event that is on now until it ends; picks never do (T25).
-  const r = suggest(engineAsk, engineItems, { ...options, keepLiveEvents: true });
+  // An event leaves the feed at its start time, as in the feed's SQL (ps25, T25).
+  const r = suggest(engineAsk, engineItems, options);
   const ordered = r.picks.map((p) => ({ ...byId.get(`${p.kind}:${p.id}`)!, match: matchOf(p) }));
   const out: (T & { match?: EngineMatch })[] = [];
   let next = 0;

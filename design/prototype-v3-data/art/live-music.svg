@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="A live music stage with lights, a guitar and a crowd">
+<rect width="320" height="240" fill="#17181C"/>
+<path d="M60 0L20 170h80z" fill="#9B3CD9" opacity=".45"/>
+<path d="M160 0L118 170h84z" fill="#2457F5" opacity=".45"/>
+<path d="M260 0L220 170h80z" fill="#FFB547" opacity=".35"/>
+<g fill="#383B42"><rect x="40" y="0" width="240" height="8"/><circle cx="60" cy="10" r="7"/><circle cx="160" cy="10" r="7"/><circle cx="260" cy="10" r="7"/></g>
+<rect y="150" width="320" height="22" fill="#2A2C32"/>
+<rect x="18" y="104" width="40" height="48" rx="4" fill="#383B42"/><circle cx="38" cy="122" r="11" fill="#17181C"/><circle cx="38" cy="122" r="5" fill="#2A2C32"/><circle cx="38" cy="142" r="5" fill="#17181C"/>
+<rect x="262" y="104" width="40" height="48" rx="4" fill="#383B42"/><circle cx="282" cy="122" r="11" fill="#17181C"/><circle cx="282" cy="122" r="5" fill="#2A2C32"/><circle cx="282" cy="142" r="5" fill="#17181C"/>
+<path d="M120 68v82M112 150h16" stroke="#9EA2AA" stroke-width="3"/><circle cx="120" cy="62" r="7" fill="#D3D6DC"/>
+<g transform="rotate(-28 196 112)"><rect x="190" y="40" width="10" height="68" rx="3" fill="#6B3600"/><rect x="186" y="34" width="18" height="12" rx="3" fill="#17181C"/><path d="M195 100c-22 0-26 18-18 28 6 8 2 14 18 14s12-6 18-14c8-10 4-28-18-28z" fill="#FFB547"/><circle cx="195" cy="116" r="6" fill="#17181C"/><rect x="187" y="128" width="16" height="4" rx="2" fill="#17181C"/></g>
+<g fill="#202227"><circle cx="30" cy="200" r="18"/><circle cx="78" cy="196" r="20"/><circle cx="128" cy="204" r="17"/><circle cx="176" cy="198" r="19"/><circle cx="226" cy="202" r="18"/><circle cx="276" cy="198" r="20"/></g>
+<g fill="#202227"><rect x="6" y="214" width="48" height="30" rx="20"/><rect x="54" y="212" width="50" height="30" rx="20"/><rect x="104" y="218" width="48" height="30" rx="20"/><rect x="152" y="214" width="50" height="30" rx="20"/><rect x="202" y="216" width="48" height="30" rx="20"/><rect x="250" y="214" width="56" height="30" rx="20"/></g>
+<g fill="#F3F4F6" opacity=".9"><path d="M100 186l6-22 4 1-6 22z"/><path d="M250 182l-4-22 4-1 4 22z"/></g>
+<g fill="#D585F5"><circle cx="238" cy="56" r="3"/><path d="M240 56V38l10-3v16" fill="none" stroke="#D585F5" stroke-width="2"/><circle cx="248" cy="52" r="3"/></g>
+</svg>

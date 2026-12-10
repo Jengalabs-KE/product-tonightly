@@ -578,6 +578,26 @@ describe("no port given: the made-up picks never reach a release build (finding 
     expect(screen.getAllByTestId("xc")).toHaveLength(3);
   });
 
+  it("the store build never draws the fixture: the marker beats the dev build and the fixture flag (pn13)", async () => {
+    expect(picksFixtureAllowed(true, true)).toBe(false);
+    expect(picksFixtureAllowed(false, true)).toBe(false);
+    expect(picksFixtureAllowed(true, false)).toBe(true);
+    process.env[FLAG] = "1";
+    vi.stubEnv("EXPO_PUBLIC_STORE_BUILD", "1");
+    try {
+      expect(picksFixtureAllowed(true)).toBe(false);
+      expect(picksFixtureAllowed(false)).toBe(false);
+      const s = await shell({ personalisation: true });
+      const { container } = render(s.wrap(<TillyPicks />));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+      expect(screen.queryByTestId("tilly-picks")).toBeNull();
+      expect(screen.queryByTestId("xc")).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/Verified|Rated|ratings|friends are going|Lantern|Three for tonight/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("with a port given, the shelf draws in release mode", async () => {
     delete process.env[FLAG];
     const s = await shell({ personalisation: true });

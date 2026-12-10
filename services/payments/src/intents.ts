@@ -97,7 +97,7 @@ function purposeText(purpose: Purpose): string {
     case "chip_in":
       return "Party chip-in";
     case "venue_subscription":
-      return "Tonightly subscription";
+      return "Plansy subscription";
   }
 }
 
@@ -193,16 +193,16 @@ export class PaymentService {
   private checkPayee(purpose: Purpose, payee: Payee): void {
     if (CUSTOMER_MONEY.has(purpose)) {
       if (payee.type === "tonightly_own_till") {
-        throw new PaymentRuleError("D1", "customer money can never be paid to a Tonightly account");
+        throw new PaymentRuleError("D1", "customer money can never be paid to a Plansy account");
       }
       if (payee.type === "venue_own_till" && this.rules.tonightlyShortcodes.includes(payee.shortcode)) {
-        throw new PaymentRuleError("D1", "this till belongs to Tonightly; customer money cannot go there");
+        throw new PaymentRuleError("D1", "this till belongs to Plansy; customer money cannot go there");
       }
       if (payee.type === "partner_sub_merchant" && this.rules.tonightlyShortcodes.includes(payee.merchantRef)) {
-        throw new PaymentRuleError("D1", "this merchant reference belongs to Tonightly");
+        throw new PaymentRuleError("D1", "this merchant reference belongs to Plansy");
       }
     } else if (payee.type !== "tonightly_own_till") {
-      throw new PaymentRuleError("D1", "a venue subscription is paid to Tonightly's own till only");
+      throw new PaymentRuleError("D1", "a venue subscription is paid to Plansy's own till only");
     }
     if (!payee.registeredName.trim()) throw new PaymentRuleError("D2", "the payee's registered name is needed");
     const ref = payee.type === "partner_sub_merchant" ? payee.merchantRef : payee.shortcode;
@@ -327,7 +327,7 @@ export class PaymentService {
       amount: intent.amount,
       payerMsisdn: msisdn,
       payee: { reference: payeeReference(intent.payee) },
-      description: intent.purpose === "deposit" ? "Deposit" : "Tonightly",
+      description: intent.purpose === "deposit" ? "Deposit" : "Plansy",
     };
     let response;
     try {
@@ -803,7 +803,7 @@ export function buildSheet(intent: PaymentIntent, msisdn: string): PaySheet {
     intent.payerFeeShillings > 0
       ? `Fee: ${formatKsh(intent.payerFeeShillings)}, shown here before you pay.`
       : intent.venueFeeShillings > 0
-        ? "No fee for you. The venue pays Tonightly's fee."
+        ? "No fee for you. The venue pays Plansy's fee."
         : "No fee.";
   return {
     amountShillings: intent.amount,

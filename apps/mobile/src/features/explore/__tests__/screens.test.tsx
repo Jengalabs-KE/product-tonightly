@@ -356,6 +356,17 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("Everyday is a filter of its own: asked for only when picked", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    expect(s.api.hits.some((h) => h.includes("categories=other") || h.includes("category=other"))).toBe(false);
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Everyday"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("categories=other"))).toBe(true));
+  });
+
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {
     const s = await setup();
     restore = s.restore;
@@ -413,7 +424,7 @@ describe("Place page", () => {
     params.value = { placeId: p.id, from: "feed" };
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
-    expect(screen.getByText(/^Details checked 3 days ago/)).toBeTruthy();
+    expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
     expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
     await screen.findByText("4.6 ★");
     expect(screen.getByText("4.4 ★")).toBeTruthy();
@@ -426,6 +437,79 @@ describe("Place page", () => {
     fireEvent.click(screen.getByText("See safe dishes"));
     await screen.findByText("Pilau");
     expect(screen.queryByText("Groundnut stew")).toBeNull();
+  });
+
+  // plan/19 row 2.7: the outside rating has its own tile and credit; never mixed with ours.
+  const OUTSIDE = {
+    source: "fixture-vendor", label: "Google", via: "third-party data", rating: 4.1, count: 1210, checkedOn: "2026-11-12",
+    moreUrl: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJabcdefghijklmnop",
+    excerpts: [{ author: "A Google Maps reviewer", text: "Lovely terrace, slow bar.", rating: 4, date: "2026-11-07" }],
+  };
+  const LINK = { text: "Read reviews on Google Maps", url: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJzyxwvutsrqponmlk", source: "Google Maps" };
+
+  it("an older ratings answer without the outside fields still renders: no outside tile, no link", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
+  });
+
+  it("shows the outside tile with its source, count, via and date, its link, and credited excerpts on Reviews", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: OUTSIDE, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const tile = await screen.findByTestId("rating-tile-Google");
+    expect(within(tile).getByText("4.1 ★")).toBeTruthy();
+    expect(within(tile).getByText("1,210 ratings · via third-party data, checked 12 Nov")).toBeTruthy();
+    // Each source keeps its own number: ours and Friends are unchanged.
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.getByText("4.6 ★")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByText("See on Google"));
+    });
+    expect(opened).toHaveBeenCalledWith(OUTSIDE.moreUrl);
+    expect(screen.queryByText("Read reviews on Google Maps")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Ratings by source/ }));
+    });
+    const box = await screen.findByTestId("outside-excerpts");
+    expect(within(box).getByText("From Google")).toBeTruthy();
+    expect(within(box).getByText("A Google Maps reviewer · 4 ★ · 7 Nov")).toBeTruthy();
+    expect(within(box).getByText("Lovely terrace, slow bar.")).toBeTruthy();
+    opened.mockRestore();
+  });
+
+  it("with the switches off it shows Read reviews on Google Maps and no outside number", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Read reviews on Google Maps"));
+    });
+    expect(opened).toHaveBeenCalledWith(LINK.url);
+    opened.mockRestore();
+  });
+
+  it("drops a link that is not https", async () => {
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: { ...LINK, url: "javascript:alert(1)" } });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
   });
 
   it("says so when the person's allergies can't be loaded, instead of dropping the check", async () => {

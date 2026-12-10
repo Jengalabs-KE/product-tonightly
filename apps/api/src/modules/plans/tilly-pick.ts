@@ -27,10 +27,10 @@ import { hmac, safeEqual } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, forbidden } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { advisePlanPlaces, hiddenAreas, placeHiddenAt } from "../advisory/apply";
 import { choosePicks, type RankedCandidate } from "../ask/agents";
 import { askRuntime } from "../ask/runtime";
 import { searchOpenFirst } from "../ask/suggest";
-import { loadAdvisories } from "../places/advisories";
 import { tillyCandidates } from "../places/picks";
 import { flagsOf, loadPlanState } from "./engine";
 import { readPlanView } from "./read";
@@ -136,12 +136,18 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
   // Searched with and without `openAt` (the window's start): known-open places however far down
   // they rank, and places with unknown hours. The engine checks the whole window below, failing
   // closed places and flagging unknown ones.
-  const found = await searchOpenFirst(
+  const outing = new Date(req.proposedWindow.start);
+  // ps30: the chosen area hidden on the plan's day: say why and offer other areas.
+  const hidden = req.areaId ? await hiddenAreas(deps, "tilly_pick", [req.areaId], outing) : undefined;
+  if (hidden) return { kind: "nothing", message: hidden.sentence };
+  const searched = await searchOpenFirst(
     rt.catalog,
     userId,
     { city, kinds: ["place"], filters: { areaIds: req.areaId ? [req.areaId] : undefined }, limit: 30 },
     new Date(req.proposedWindow.start),
   );
+  // ps30: other hidden areas' places go; a warned place's message goes with Tilly's words.
+  const { rows: found, warn } = await advisePlanPlaces(deps, "tilly_pick", searched, outing);
   const ids = found.map((r) => r.id);
   if (!ids.length) return { kind: "nothing", message: NOTHING };
 
@@ -170,13 +176,11 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
       const now = new Date();
       const win = { start: new Date(req.proposedWindow.start), end: new Date(req.proposedWindow.end) };
       const [area] = req.areaId ? await tx<{ name: string }[]>`select name from public.areas where id = ${req.areaId}` : [];
-      const advisories = await loadAdvisories(deps, city, win.start, win.end);
       const candidates: RankedCandidate[] = tillyCandidates(
         found,
         scored.scores,
         { at: now, ...(win.end > now ? { window: { start: win.start > now ? win.start : now, end: win.end } } : {}), ...(area ? { areas: [area.name] } : {}) },
         flagsOf,
-        { advisories },
       );
       const [pick] = choosePicks(candidates, new Set(), Math.max(1, (state.profiles ?? []).length), 1);
       const chosen = pick ? candidates.find((c) => c.id === pick.id) : undefined;
@@ -202,7 +206,7 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
       pricePerHeadKes: picked.priceFromKes ?? null,
     },
     time: req.proposedWindow,
-    why: picked.reason,
+    why: warn.has(picked.id) ? `${picked.reason} · ${warn.get(picked.id)}` : picked.reason,
     matchScore: picked.score,
     token,
     expiresAt: new Date(expires).toISOString(),
@@ -252,6 +256,8 @@ export function tillyPickHandlers(createPlan: CreateLoopPlan): Handlers {
       if (claims.u !== user.userId) throw forbidden("That pick was made for someone else.");
       const fresh = () => proposeTillyPick(deps, user.userId, claims.b, createPlan);
       if (claims.exp <= Date.now()) return fresh();
+      // ps30: an advisory raised since the proposal counts at once: a hidden area's place is not confirmed.
+      if (await placeHiddenAt(deps, "tilly_pick:confirm", claims.p, new Date(claims.b.proposedWindow.start))) return fresh();
       const [used] = await deps.db.service(user.userId, (tx) => tx<{ id: string }[]>`select id from public.plans where id = ${claims.id}`);
       if (used) return fresh();
       try {

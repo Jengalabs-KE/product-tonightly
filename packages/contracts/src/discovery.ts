@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AreaAdvisory } from "./advisory";
 import { IsoTime, Uuid } from "./common";
 
 /**
@@ -105,6 +106,8 @@ export const FeedQuery = z
     includeWeekend: QBool.optional(),
     collectionId: Uuid.optional(),
     occasion: Slug.optional(),
+    /** One area of the city (ps25). An area of another city gives an empty feed. Missing: every area. */
+    areaId: Uuid.optional(),
   })
   .refine(bothOrNeither, LAT_LNG);
 
@@ -162,6 +165,8 @@ export const SearchResponse = z.object({
   understood: ParsedQuery,
   hasMore: z.boolean(),
   tookMs: z.number(),
+  /** Area advisories on at the search's time (`at`, else now); a hidden area's results are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
 });
 
 /** Facts the mix rules used (B25 MixFacts). */
@@ -185,8 +190,8 @@ export const FeedResponse = z.object({
   coldStart: z.enum(["new_user", "no_follows"]).optional(),
   prompt: z.string().optional(),
   tookMs: z.number(),
-  /** Area and date advisories to show above the feed (T30). */
-  advisories: z.array(z.string()).optional(),
+  /** Area advisories on at the feed's time (`at`, else now); a hidden area's cards are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
 });
 
 /** "Pitch a spot" ideas for a Plan, from the one engine (plan/19 3b.2). Group-level facts only. */

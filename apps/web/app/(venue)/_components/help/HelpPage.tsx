@@ -86,7 +86,7 @@ export function HelpPage() {
                 <TextArea label="What should we do?" rows={3} max={1000} value={detail} onChange={(e) => setDetail(e.target.value)}
                   placeholder={kind === "correct_details" ? "The pin is on the wrong side of Waiyaki Way. We're at the Woodvale Grove end." : "Tell us which one and why."} />
                 <TextField label="Link (optional)" type="url" inputMode="url" placeholder="https://" value={link} outline onChange={(e) => setLink(e.target.value)} hint="The event, photo or page this is about." />
-                {kind === "remove_listing" ? <Notice tone="warning">Removing the listing takes your page off Tonightly. Guests&apos; Takes stay on record but are not shown. You can ask to bring it back.</Notice> : null}
+                {kind === "remove_listing" ? <Notice tone="warning">Removing the listing takes your page off Plansy. Guests&apos; Takes stay on record but are not shown. You can ask to bring it back.</Notice> : null}
                 <div className="v-actions"><Button loading={busy} onClick={() => void send()}>Send request</Button></div>
               </div>
             ) : null}

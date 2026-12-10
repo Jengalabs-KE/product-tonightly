@@ -23,6 +23,22 @@ export function b21Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** ps2011 (Data quality by area, the hand check): its views, tables and two actions. Applied after B21. */
+export function ps2011Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_ps2011_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
+/** ps30 (area advisories): its table and two actions. Applied after ps2011. */
+export function ps30Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_ps30_advisory\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 /**
  * The things-to-do migration (pex20) redefines three of B21's and B08's functions so they take an
  * activities target. Re-applying B21 above puts the old definitions back, so the same three are
@@ -69,6 +85,8 @@ export class Db {
     if ((await this.client.query(`select to_regclass('public.activities') as t`)).rows[0].t) {
       for (const sql of pexRedefinitions()) await this.client.query(sql);
     }
+    for (const sql of ps2011Migrations()) await this.client.query(sql);
+    for (const sql of ps30Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

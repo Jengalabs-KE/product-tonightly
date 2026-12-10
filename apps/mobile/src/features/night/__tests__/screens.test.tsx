@@ -865,3 +865,41 @@ describe("Square up on the routes", () => {
     expect(id("split-problem").textContent).toBe("Type the bill total.");
   });
 });
+
+describe("pt41: the shared album on the night screen", () => {
+  /** The plan client answers getAlbum as the API does with no Storage set up. */
+  function withAlbum(h: Harness) {
+    const base = h.client;
+    const asked: string[] = [];
+    (h as { client: typeof base }).client = {
+      call: (async (name: string, req: unknown) => {
+        if (name === "getAlbum") {
+          asked.push(name);
+          return { planId: "p", switchedOn: false, canAdd: false, photos: [], limits: { perPerson: 20, perPlan: 200, maxBytes: 5242880 } };
+        }
+        return base.call(name as never, req as never);
+      }) as typeof base.call,
+    } as typeof base;
+    return asked;
+  }
+
+  it("a plan that has happened shows the album (here: photos not switched on, no crash)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    h.api.plans.get(planId)!.status = "happened";
+    const asked = withAlbum(h);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 14 * H })(<PlanDirectionsScreen />));
+    expect((await find("album-off")).textContent).toContain("Photos are not switched on here yet.");
+    expect(asked).toEqual(["getAlbum"]);
+  });
+
+  it("a plan that has not happened has no album, and the album is never asked for", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const asked = withAlbum(h);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<PlanDirectionsScreen />));
+    expect(await find("go-square-up")).toBeTruthy();
+    expect(screen.queryByTestId("album")).toBeNull();
+    expect(asked).toEqual([]);
+  });
+});

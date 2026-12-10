@@ -51,6 +51,7 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   plan_keep_or_cancel: { cap: "none", inApp: true, states: [...OPEN, ...DECIDED] },
   plan_cancelled: { cap: "none", inApp: false, states: ["cancelled"] },
   plan_reopened: { cap: "none", inApp: true, states: ["voting"] },
+  plan_restored: { cap: "outside", inApp: false, states: [...OPEN, ...DECIDED] },
   plan_table_lost: { cap: "outside", inApp: false, states: ["locked"] },
   plan_limit_check: { cap: "none", inApp: true, states: OPEN },
   plan_helper_request: { cap: "outside", inApp: false, states: [...OPEN, "locked"] },

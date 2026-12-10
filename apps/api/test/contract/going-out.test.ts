@@ -5,7 +5,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isGoingOut, PLACE_CATEGORIES } from "../../../../packages/core/src/categories";
+import { CATEGORIES, isGoingOut, PLACE_CATEGORIES } from "../../../../packages/core/src/categories";
+import { GOING_OUT } from "../../../../packages/ranking/src/engine/index";
 import { caller, signIn, testEnv, type TestEnv } from "../helpers";
 
 const WORD = `zq${randomUUID().replace(/[^a-f]/g, "").slice(0, 8)}x`;
@@ -84,6 +85,10 @@ describe("searchPlaces: going-out places by default", () => {
 });
 
 describe("one rule in two places", () => {
+  it("the suggestion engine's going-out list is core's CATEGORIES", () => {
+    expect([...GOING_OUT]).toEqual([...CATEGORIES]);
+  });
+
   it("packages/core and private.is_going_out agree for every category and the office types", async () => {
     const subs = [null, "", "cafe", "bar", "conference-centre", "coworking_space", "business_center", "coworking space",
       "Business Center", "coworking", "business centre", "supermarket"];

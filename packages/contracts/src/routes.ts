@@ -233,6 +233,8 @@ export const routes = {
     summary: "Pitch a place or event, inside your limit. A private warning if it breaks someone's limit." }),
   listPitches: r({ method: "GET", path: "/plans/:planId/pitches", access: "user", limit: "read", params: PlanParams,
     response: Pn.PitchList, status: 200, summary: "The Plan's pitches." }),
+  pitchIdeas: r({ method: "GET", path: "/plans/:planId/pitch-ideas", access: "user", limit: "read", params: PlanParams,
+    response: D.PitchIdeas, status: 200, summary: "Pitch a spot: ideas for this Plan from the one suggestion engine, best first." }),
   withdrawPitch: r({ method: "DELETE", path: "/plans/:planId/pitches/:pitchId", access: "user", limit: "write",
     params: PitchParams, response: Ok, status: 200, summary: "Take your own pitch back." }),
 

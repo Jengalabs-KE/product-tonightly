@@ -17,6 +17,7 @@ import { failureOf } from "../model/errors";
 import { uuid } from "../model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "../model/thread";
 import { useTilly } from "../model/useTilly";
+import { useAiGate } from "../useAiGate";
 import { askFor, promptsFor, visibleContext, type TillyContext } from "./context";
 import { useLinksAndPosters } from "./shared/useLinksAndPosters";
 import { useRecorder } from "../voice/recorder";
@@ -102,8 +103,10 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
   const signedIn = session.status === "signedIn";
+  // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
+  const { run: aiRun, card: aiCard } = useAiGate("tilly_sheet");
 
-  const ask = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
+  const runAsk = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
     // Offline: nothing is sent.
     if (offlineRef.current || !prompt.trim()) return;
     if (inflight.current) {
@@ -150,6 +153,11 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
   }, [tilly, analytics]);
+
+  const ask = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
+    if (offlineRef.current || !prompt.trim()) return;
+    aiRun(() => void runAsk(prompt, opts));
+  }, [aiRun, runAsk]);
 
   const leave = (href: string) => {
     inflight.current?.ctrl.abort();
@@ -217,8 +225,9 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
           if (shared.onPasteLink(url)) setText((t) => shared.fieldAfterPaste(t, url));
         }}
       >
-        {offline || notice || turns.length || shared.any ? (
+        {offline || notice || aiCard || turns.length || shared.any ? (
           <View style={{ gap: 12 }} testID="tilly-answers">
+            {aiCard}
             {offline ? <Notice tone="warning" icon="wifi-slash">{WORDS.offline}</Notice> : null}
             {notice ? <Notice tone="warning">{notice}</Notice> : null}
             {shared.interleave(turns.map((t, i) => ({

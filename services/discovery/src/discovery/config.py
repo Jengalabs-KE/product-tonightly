@@ -165,10 +165,14 @@ class CityConfig:
         s, w, n, e = self.bbox
         return s <= lat <= n and w <= lng <= e
 
-    def held_hosts(self) -> set[str]:
+    def held_hosts(self, data_dir: Path | None = None, today: date | None = None) -> set[str]:
         """Hosts of ticket sites that are switched off (listing and sitemap hosts of every disabled
-        `ticketing` source). Nothing may fetch them, whatever link leads there, until the source is on."""
+        `ticketing` source), and hosts of venue seed lines that are not cleared (refused, ask-founder,
+        stale, undated: `venue_events`, read from `data_dir`). Nothing may fetch them, whatever link leads
+        there: not a link check of a ticket link, not a re-check of a stored event, not a redirect."""
         from urllib.parse import urlsplit
+
+        from .adapters.venue_events import denied_seed_hosts
 
         def hosts(src) -> set[str]:
             urls = list(src.options.get("listing_urls") or []) + [src.options.get("sitemap_url") or ""]
@@ -178,7 +182,11 @@ class CityConfig:
         for s in self.sources:
             if s.adapter == "ticketing":
                 (on if s.enabled else off).update(hosts(s))
-        return off - on
+        denied: set[str] = set()
+        for s in self.sources:
+            if s.adapter == "venue_events":  # enabled or not: stored events of the source are re-checked
+                denied |= denied_seed_hosts(s.options, data_dir or PACKAGE_ROOT, today or date.today())
+        return (off - on) | denied
 
     def source(self, source_id: str) -> SourceConfig | None:
         return next((s for s in self.sources if s.id == source_id), None)

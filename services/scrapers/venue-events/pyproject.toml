@@ -1,0 +1,26 @@
+[project]
+name = "scrape-venue-events"
+version = "0.1.0"
+description = "Plansy scraper job: venues' own public event pages. Ships switched off."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# The adapter is discovery's (discovery.adapters.venue_events). Crawlee is only its queue and run loop, and
+# every request goes through discovery's PoliteFetcher. Crawlee pulls in impit, so it is installed here with
+# its own lock file, apart from discovery's.
+dependencies = [
+    "tonightly-discovery",
+    "crawlee==1.11.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+tonightly-discovery = { path = "../../discovery", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

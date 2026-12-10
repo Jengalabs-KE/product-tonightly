@@ -11,6 +11,7 @@ from .social_ig import IgBusinessDiscoveryAdapter, IgConnectedAdapter
 from .submissions import SubmissionsAdapter
 from .ticketing import TicketingAdapter
 from .vendor import VendorAdapter
+from .venue_events import VenueEventsAdapter  # pdvev: venues' own event pages
 
 REGISTRY: dict[str, type[BaseAdapter]] = {
     "luma": LumaAdapter,
@@ -26,6 +27,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "ig_connected": IgConnectedAdapter,  # a claimed venue's own Instagram posts, off until a venue connects
     "fb_page_connected": FbPageConnectedAdapter,  # a claimed venue's own Facebook Page: events and posts (off by default)
     "tiktok_connected": TikTokConnectedAdapter,  # a claimed venue's own TikTok videos (off by default)
+    "venue_events": VenueEventsAdapter,  # pdvev: venues' own event pages, Crawlee queue, our fetcher (off by default)
 }
 
 # pdgtr: hourly search-trend counts have their own job; registered so a configured adapter is never missing.

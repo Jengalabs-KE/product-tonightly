@@ -162,7 +162,7 @@ class Scheduler:
         self.db = store.db
         self.fetcher = fetcher
         if isinstance(fetcher, PoliteFetcher):
-            fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
+            fetcher.held_hosts |= city.held_hosts(data_dir)  # switched-off ticket sites are never fetched, by any path
         self.optout = optout
         self.data_dir = data_dir
         self.var_dir = var_dir

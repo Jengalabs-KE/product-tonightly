@@ -84,7 +84,7 @@ def _setup(args):
         seed_history(store, checks, now)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
                             sleep=(lambda s: None) if fixtures else __import__("time").sleep,
-                            held_hosts=city.held_hosts())
+                            held_hosts=city.held_hosts(data_dir))
     return city, store, fetcher, optout, now, data_dir, venues
 
 
@@ -347,7 +347,7 @@ def _scheduler(args, clock=None):
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     store = Store(conn=connect_postgres(url))
     fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
-                           held_hosts=city.held_hosts())
+                           held_hosts=city.held_hosts(PACKAGE_ROOT))
     var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
     # The reader for pages with no markup: none unless the city file's [reader.local] names an endpoint on
     # our own server. A setting that is there but refused is said on stderr, so it is not a silent "off".

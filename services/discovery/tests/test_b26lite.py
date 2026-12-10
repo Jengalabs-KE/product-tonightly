@@ -148,9 +148,9 @@ def test_default_config_has_every_ticket_site_off_and_zero_spend():
     assert city.browser_allow == []
     assert city.schedule["top_recheck"]["limit"] <= TOP_LIMIT
     # Meta sources wait for App Review: the only Instagram and Facebook adapters are the official-API ones
-    # (ig_business_discovery, ig_connected, fb_*), and every source that uses one is off by default.
+    # (ig_business_discovery, ig_connected, ig_hashtag, fb_*), and every source that uses one is off by default.
     meta_adapters = {k for k in REGISTRY if k.startswith(("ig_", "fb_", "tiktok_", "instagram", "facebook", "tiktok"))}
-    assert all(k in {"ig_business_discovery", "ig_connected"} or k.startswith(("fb_", "tiktok_")) for k in meta_adapters)
+    assert all(k in {"ig_business_discovery", "ig_connected", "ig_hashtag"} or k.startswith(("fb_", "tiktok_")) for k in meta_adapters)
     assert {"fb_page_connected", "tiktok_connected"} <= meta_adapters  # both are registered
     meta_sources = [s for s in city.sources if s.adapter in meta_adapters]
     assert all(not s.enabled for s in meta_sources)

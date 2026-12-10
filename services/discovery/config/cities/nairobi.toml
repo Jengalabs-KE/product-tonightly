@@ -145,6 +145,27 @@ max_calls_per_run = 400          # plan/10 section 4: about 2,600 calls a day fo
 stop_at_percent = 90             # stop the run when X-App-Usage or X-Business-Use-Case-Usage reaches this
 
 [[sources]]
+id = "ig:hashtag"
+adapter = "ig_hashtag"
+source_type = "curated_social"
+licence = "instagram-hashtag-search-counts"
+risk_tier = "medium"
+onboarded = false
+cadence = "daily"
+# Counts only: posts per day carrying a venue's or event's own hashtag (README, "Instagram hashtag counts").
+# Runs by its own daily command, `discovery ig-hashtags --city nairobi`, never by the tick.
+# OFF twice: both switches must be true before anything is called.
+enabled = false
+app_verified = false             # Nilay sets this after Meta business verification and App Review approval
+token_env = "PLANSY_IG_DISCOVERY_TOKEN"
+user_id_env = "PLANSY_IG_DISCOVERY_USER_ID"
+hashtags_file = "config/seeds/nairobi-ig-hashtags.txt"
+unique_hashtags_per_7_days = 30  # Meta's limit; never above 30
+max_pages_per_tag = 5            # 50 posts a page
+max_calls_per_run = 120
+stop_at_percent = 90
+
+[[sources]]
 id = "ig:connected"
 adapter = "ig_connected"
 source_type = "claimed_venue"

@@ -38,6 +38,8 @@ select set_eq(
         'refresh_activities',
         -- pdttc: TikTok trend counts, the takedown door and the venue opt-out check (service key only).
         'tiktok_trend_takedown', 'tiktok_venue_opted_out',
+        -- pdmeta: hashtag buzz door, targets check, per-item delete and retention (service key and discovery writer).
+        'hashtag_buzz_targets', 'record_hashtag_buzz', 'delete_hashtag_buzz', 'prune_hashtag_buzz',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

@@ -1,6 +1,6 @@
 # Plansy: store readiness, app side
 
-Checked 8 Dec 2026 against the store rules in agency-plan `research/notes/agency-ops/2026-12-04-app-store-accounts-fast-approval.md` (sections 3 and 5). Branch `mac/tonightly-store-readiness`. Updated 10 Dec 2026 to match `main`. Publisher: Nucleus Cloud Limited (PVT-AJUX26XK, Kenya), trading as Jenga Labs.
+Checked 8 Dec 2026 against the store rules in agency-plan `research/notes/agency-ops/2026-12-04-app-store-accounts-fast-approval.md` (sections 3 and 5). Updated 10 Dec 2026 to match `main`. Publisher: Nucleus Cloud Limited (PVT-AJUX26XK, Kenya), trading as Jenga Labs.
 
 **Status words.** *Done*: in the code or docs now. *Row*: a Plan 19 row (`plan/19-sprint-plan-2026-12-08.md`) is building it; this branch did not touch that code. *Nilay*: only Nilay can do it (accounts, keys, legal facts, money).
 

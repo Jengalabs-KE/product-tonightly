@@ -16,6 +16,8 @@
  */
 import { z } from "zod";
 import { advisoryActions } from "../advisory/contract.ts";
+// ps29 editorial lane: its five actions are added to `adminActions` below.
+import { editorialActions } from "../editorial/contract.ts";
 
 export const STAFF_ROLES = ["curator", "moderator", "ops", "founder"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -260,6 +262,9 @@ export const adminActions = {
     sql: { fn: "admin_staff_set", args: ["userId", "role", "grant"] },
   },
   ...advisoryActions, // ps30 area advisories (ops and founder)
+
+  // ps29 editorial lane: add, edit, remove, publish, unpublish (curator and founder).
+  ...editorialActions,
 } as const satisfies Record<string, { roles: readonly StaffRole[]; input: z.ZodTypeAny; sql: { fn: string; args: readonly string[] } }>;
 
 export type AdminActionName = keyof typeof adminActions;

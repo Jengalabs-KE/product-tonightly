@@ -33,6 +33,8 @@ import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { mountVenue, venueListingRoutes } from "./modules/venue";
 import { voteHandlers } from "./modules/votes/routes";
+// ps29 editorial lane
+import { editorialHandlers } from "./modules/editorial/routes";
 
 /**
  * The route table. One line per module. Modules owned by other workstreams (whatsapp B22,
@@ -67,6 +69,8 @@ export const allHandlers: Handlers = {
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
   ...advisoryHandlers, // ps30 area advisories: GET /advisories
+
+  ...editorialHandlers, // ps29 editorial lane: GET /editorial
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
 };
 

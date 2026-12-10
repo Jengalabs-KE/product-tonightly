@@ -44,6 +44,12 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     // ps30 area advisories: an area and an advisory that do not exist.
     "advisory.raise": { areaId: id, firstDay: "2099-01-01", lastDay: "2099-01-02", level: "hide", message: "A made-up closure for the test" },
     "advisory.lift": { advisoryId: id, reason: R },
+    // ps29 editorial lane
+    "editorial.add": { areaId: id, month: "2099-01-01", placeId: randomUUID(), reason: "A reason for the test pick" },
+    "editorial.edit": { pickId: id, reason: "A reason for the test pick" },
+    "editorial.remove": { pickId: id, why: R },
+    "editorial.publish": { areaId: id, month: "2099-01-01" },
+    "editorial.unpublish": { areaId: id, month: "2099-01-01", why: R },
     "handCheck.draw": { cityId: id, size: 100 },
     "handCheck.record": { itemId: id, isOpen: true, rightSpot: true, rightCategory: true, hoursRight: true },
   };

@@ -354,6 +354,8 @@ describe("a paused source's data stops showing", () => {
 
   it("events: the service-key readers lose it too (hidden), and a takedown keeps it hidden when the switch comes back", async () => {
     await eventFromPage();
+    // The listing trigger runs at the commit; this transaction never commits, so run it at each switch.
+    await db.q(`set constraints public.sources_pu2_events_switched immediate`);
     const status = async () => (await db.one<{ s: string }>(`select listing_status as s from public.events where id = $1`, [db.world.event])).s;
     await pause(db.world.page);
     expect(await status()).toBe("hidden");

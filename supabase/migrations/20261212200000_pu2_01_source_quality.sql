@@ -328,7 +328,10 @@ begin
 end $$;
 revoke execute on function private.pu2_events_switched() from public, anon, authenticated;
 drop trigger if exists sources_pu2_events_switched on public.sources;
-create trigger sources_pu2_events_switched after update of paused, opted_out on public.sources
+-- Deferred to the commit: private.purge_source pauses the source first, then hides and counts its listings
+-- itself, so this must not get there before it.
+create constraint trigger sources_pu2_events_switched after update of paused, opted_out on public.sources
+  deferrable initially deferred
   for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
   execute function private.pu2_events_switched();
 

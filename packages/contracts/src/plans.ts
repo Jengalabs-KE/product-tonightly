@@ -432,6 +432,8 @@ export const TillyPickProposal = z.object({
   time: TimeRange,
   /** Why Tilly picked it, in words that name nobody's needs. */
   why: z.string(),
+  /** The one engine's score (0 to 1) for this place, for this ask. */
+  matchScore: z.number().optional(),
   /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
   token: z.string(),
   expiresAt: IsoTime,

@@ -7,7 +7,8 @@ import { CBD, E_CBD, E_WEST, P_CBD, P_KILI, P_WEST, WESTLANDS, adv, fakeDeps, ra
  */
 
 const rankingRows = vi.hoisted(() => ({ search: [] as unknown[], feed: [] as unknown[] }));
-vi.mock("../../../../../../packages/ranking/src/index", () => ({
+vi.mock("../../../../../../packages/ranking/src/index", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   HashingEmbedder: class {},
   createRanking: () => ({
     search: async () => ({ results: rankingRows.search, understood: { text: "", areaIds: [], areas: [], categories: [], boostCategories: [], subcategories: [], tags: [], diets: [], corrections: [] }, hasMore: true, tookMs: 1 }),

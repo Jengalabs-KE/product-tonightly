@@ -54,6 +54,11 @@ export interface RankedCandidate {
   /** Longest travel time in minutes for the members who are in. */
   longestTravelMin?: number;
   promoted?: boolean;
+  /**
+   * The one engine's line for it (packages/ranking engine, plan/19 3b.2), from facts we hold
+   * ("in Westlands · open at 20:00 · about KSh 1,500 a head"). Group-level only for a Plan.
+   */
+  reason?: string;
 }
 
 export interface Pick {
@@ -187,6 +192,8 @@ export const SUGGEST_COPY = {
 export function pickReason(c: RankedCandidate, groupSize: number): string {
   const bits: string[] = [];
   bits.push(c.publicFlags.length === 0 ? (groupSize > 1 ? "Fits everyone's needs" : 'Fits your needs') : 'Worth a look');
+  // The engine's line, when there is one: the same reason Today and Explore show.
+  if (c.reason) return [...bits, c.reason].join(' · ').slice(0, 140);
   if (c.area) bits.push(c.area);
   if (c.priceFromKes !== undefined) bits.push(c.kind === 'event' ? (c.priceFromKes === 0 ? 'free entry' : `from ${formatKes(c.priceFromKes)}`) : `about ${formatKes(c.priceFromKes)} a head`);
   if (c.fitsEveryBudget && groupSize > 1) bits.push("fits everyone's budget");

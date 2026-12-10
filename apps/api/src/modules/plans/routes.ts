@@ -19,6 +19,7 @@ import { guestAdminHandlers } from "./guests-admin";
 import { nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -111,6 +112,7 @@ export const planHandlers: Handlers = {
   ...guestAdminHandlers,
   ...flowHandlers,
   ...nightFlowHandlers,
+  ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 

@@ -204,6 +204,11 @@ def live_from(ev: Event, lid: str) -> LiveEvent:
                      lat=ev.lat, lng=ev.lng, ticket_url=ev.ticket_url, online=ev.online, performers=ev.performers)
 
 
+def known_sources(store, events: list[Event], now: datetime) -> None:
+    """A run registers its sources before it saves what they said; Postgres holds the store to that."""
+    store.seed_source_checks({s.source: 0 for e in events for s in e.sources}, now)
+
+
 def _pair(pid: str, now: datetime) -> tuple[Event, Event]:
     p = next(x for x in PAIRS if x["id"] == pid)
     return sighting(pid, "a", p["a"], now), sighting(pid, "b", p["b"], now)
@@ -265,6 +270,7 @@ def test_a_person_saying_same_merges_a_pair_the_sources_disagree_on(now):
 def test_undo_of_an_event_merge_in_the_store_splits_and_stays_split(make_store, now):
     store = make_store()
     a, b = _pair("s01", now)
+    known_sources(store, [a, b], now)
     res = dedupe([a, b], now)
     (cl,) = res.clusters
     assert cl.merge is not None and sorted(cl.merge.member_ids) == ["s01-a", "s01-b"]
@@ -300,6 +306,7 @@ def test_a_live_event_stays_live_when_a_later_post_misses_a_fact(g, make_store, 
 
     store = make_store()
     items = _group(g, now)
+    known_sources(store, items, now)
     by_key = dict(zip(g["members"], items))
     first = [by_key[k] for k in g["first_two"]]
     (cl,) = dedupe(first, now).clusters

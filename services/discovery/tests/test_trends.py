@@ -829,8 +829,8 @@ def test_trends_postgres_roundtrip(make_store, tmp_path):
         pytest.skip("Postgres only")
     db = store.db
     city = db.execute("select id from cities where slug = 'nairobi'").fetchone()[0]
-    db.execute("""insert into places (id, name, city_id, location, listing_status)
-                  values (?, 'Test Venue A', ?, 'SRID=4326;POINT(36.80 -1.26)', 'live') on conflict do nothing""",
+    db.execute("""insert into places (id, name, category, city_id, location, listing_status)
+                  values (?, 'Test Venue A', 'nightlife', ?, 'SRID=4326;POINT(36.80 -1.26)', 'live') on conflict do nothing""",
                (PLACE_A, city))
     fake = fake_ig()
     job = make_job(tmp_path, cfg_text=config_text(venues=VENUES), client_factory=library_factory(fake), store=store)

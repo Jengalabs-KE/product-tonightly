@@ -399,7 +399,7 @@ def run(conn, bbox: BBox, *, dry_run: bool = False, limit: int | None = None) ->
         for m in merges:
             try:
                 with conn.transaction():
-                    cur.execute("SELECT private.auto_merge_places(%s, %s, %s)", (m.kept, m.merged, m.score))
+                    cur.execute("SELECT private.auto_merge_places(%s, %s, %s::real)", (m.kept, m.merged, m.score))
                 report.merged += 1
             except Exception as exc:  # noqa: BLE001 - one bad pair is reported, the run goes on
                 report.failed.append(f"merge {m.merged} into {m.kept}: {str(exc).splitlines()[0]}")

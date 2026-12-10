@@ -9,7 +9,7 @@ import json
 from tonightly_ingest import dedupe
 from tonightly_ingest.areas import BBox
 
-BOX = BBox(min_lng=36.6600, min_lat=-1.4400, max_lng=36.6700, max_lat=-1.4300)
+BOX = BBox(min_lng=36.6600, min_lat=-1.4400, max_lng=36.6700, max_lat=-1.4150)  # holds the seed, up to 1.8 km north
 LNG, LAT = 36.6650, -1.4350
 M = 1 / 111_000
 

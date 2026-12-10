@@ -19,7 +19,9 @@
 --
 -- Round 2 fix: the split deletes only what its merge brought (copied rows, plus rows of a moved
 -- source written after the merge), keeps what other merges into the same place copied, and gives
--- the kept place an Overture key again from a place still merged into it.
+-- the kept place an Overture key again from a place still merged into it. That later key move is
+-- logged against the merge of the place it came from (admin.merge.key_move), so splitting that
+-- place takes its key, credit and reloaded values back.
 --
 -- Idempotent (create or replace).
 
@@ -260,6 +262,8 @@ declare
   back_ids jsonb := '[]'::jsonb;
   lost text[] := '{}';
   oid text;
+  other record;
+  moved_key jsonb;
   was text := current_setting('tonightly.recompute', true);
 begin
   select * into mg from public.merges where id = p_merge for update;
@@ -276,6 +280,12 @@ begin
   select detail into d from public.audit_log
    where action = 'admin.merge.create' and target_table = 'merges' and target_id = p_merge::text
    order by seq desc limit 1;
+  -- A key this place gave to the kept place after the merge (an earlier split) counts as moved too.
+  d := coalesce(d, '{}'::jsonb) || jsonb_build_object('moved_source_ids',
+         coalesce(d -> 'moved_source_ids', '{}'::jsonb)
+         || coalesce((select detail -> 'moved_source_ids' from public.audit_log
+                       where action = 'admin.merge.key_move' and target_table = 'merges' and target_id = p_merge::text
+                       order by seq desc limit 1), '{}'::jsonb));
   back := coalesce(d ->> 'merged_was', 'live');
   if back not in ('live', 'hidden', 'candidate') then
     back := 'hidden';
@@ -332,10 +342,16 @@ begin
     -- The kept place holds no Overture key now: a place still merged into it that has one gives it
     -- up (the same rule as on a merge), so that place's Overture reloads reach the kept place.
     if not exists (select 1 from public.places where id = mg.kept_id and source_ids ? 'overture') then
-      for oid in select om.merged_id::text from public.merges om
-                  where om.kind = 'place' and om.kept_id = mg.kept_id and om.undone_at is null and om.id <> p_merge
-                  order by om.created_at, om.id loop
-        exit when private.place_move_overture_key(mg.kept_id, oid::uuid) <> '{}'::jsonb;
+      for other in select om.id, om.merged_id from public.merges om
+                    where om.kind = 'place' and om.kept_id = mg.kept_id and om.undone_at is null and om.id <> p_merge
+                    order by om.created_at, om.id loop
+        moved_key := private.place_move_overture_key(mg.kept_id, other.merged_id);
+        if moved_key <> '{}'::jsonb then
+          perform private.admin_log('merge.key_move', 'merges', other.id::text, v_role,
+            jsonb_build_object('kept_id', mg.kept_id, 'merged_id', other.merged_id,
+                               'moved_source_ids', moved_key, 'after_split_of', p_merge));
+          exit;
+        end if;
       end loop;
     end if;
     -- The fields whose values went: a field left with no value is cleared, not left as the other venue's.

@@ -91,7 +91,7 @@ select is((select place_id from public.place_external_ids where system = 'osm' a
 select is((select count(*)::int from public.place_field_values v where v.place_id = pg_temp.p('ov')
             and v.id in (select x::uuid from public.audit_log a, jsonb_array_elements_text(a.detail -> 'copied_value_ids') x
                           where a.action = 'admin.merge.create'
-                            and a.target_id = (select id::text from public.merges where merged_id = pg_temp.p('osm'))))),
+                            and a.target_id = (select id::text from public.merges where merged_id = pg_temp.p('osm')))),
           0, 'the copied values are gone from the kept place');
 select is((select detail ->> 'automatic_merge' from public.audit_log where action = 'admin.merge.undo'
             and target_id = (select id::text from public.merges where merged_id = pg_temp.p('osm'))), 'true',
@@ -123,9 +123,11 @@ select set_config('tonightly.source', 'overture', true);
 update public.places set status = 'closed_permanently' where source_ids ->> 'overture' = 'ps202-ov-20';
 select set_config('tonightly.source', '', true);
 -- The reload's value is newer and surer than the copies (one transaction: now() is the same for all rows).
-update public.place_field_values v set confidence = 0.9, created_at = now() + interval '1 hour'
+update public.place_field_values v set confidence = 0.9, created_at = now() + interval '1 hour',
+       fetched_at = now() + interval '1 hour'
   from public.sources s
- where s.id = v.source_id and s.key = 'overture' and v.place_id = pg_temp.p('kosm') and v.field = 'status';
+ where s.id = v.source_id and s.key = 'overture' and v.place_id = pg_temp.p('kosm') and v.field = 'status'
+   and v.value = '"closed_permanently"'::jsonb;
 select private.recompute_place_fields(pg_temp.p('kosm'), '{}', false);
 select is((select status from public.places where id = pg_temp.p('kosm')), 'closed_permanently',
           'a reload updates the place people see');
@@ -215,23 +217,26 @@ select is((select decision from public.candidates where match_id = pg_temp.p('qa
 -- 8. Two merges onto one keeper: splitting the first leaves what the second brought ------------------
 -- OSM case: A (Overture) keeps B (its OSM ID moves to A) and then C (its ID stays: A holds one).
 insert into t values
-  ('ma', pg_temp.place('Test Two Merge Bar', '{"overture":"ps202-ov-30"}')),
-  ('mb', pg_temp.place('Test Two Merge Bar', '{"osm":"node/ps202-30"}')),
-  ('mc', pg_temp.place('Test Two Merge Bar', '{"osm":"node/ps202-31"}'));
+  ('ma', pg_temp.place('Test Two Merge Bar', '{"overture":"ps202-ov-50"}')),
+  ('mb', pg_temp.place('Test Two Merge Bar', '{"osm":"node/ps202-50"}')),
+  ('mc', pg_temp.place('Test Two Merge Bar', '{"osm":"node/ps202-51"}'));
 insert into public.place_sources (place_id, source, source_id, licence, attribution) values
-  (pg_temp.p('ma'), 'overture', 'ps202-ov-30', 'CDLA-Permissive-2.0', 'Overture Maps Foundation'),
-  (pg_temp.p('mb'), 'osm', 'node/ps202-30', 'ODbL-1.0', '© OpenStreetMap contributors (ODbL 1.0)'),
-  (pg_temp.p('mc'), 'osm', 'node/ps202-31', 'ODbL-1.0', '© OpenStreetMap contributors (ODbL 1.0)');
+  (pg_temp.p('ma'), 'overture', 'ps202-ov-50', 'CDLA-Permissive-2.0', 'Overture Maps Foundation'),
+  (pg_temp.p('mb'), 'osm', 'node/ps202-50', 'ODbL-1.0', '© OpenStreetMap contributors (ODbL 1.0)'),
+  (pg_temp.p('mc'), 'osm', 'node/ps202-51', 'ODbL-1.0', '© OpenStreetMap contributors (ODbL 1.0)');
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current, created_at)
+select pg_temp.p('ma'), 'website', '"https://own.example.test"'::jsonb, id, 'open', true, now() - interval '2 hours'
+  from public.sources where key = 'osm';
 insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
-select pg_temp.p('ma'), 'website', '"https://own.example.test"'::jsonb, id, 'open', false from public.sources where key = 'osm';
+select pg_temp.p('mb'), 'phone', '"0700000030"'::jsonb, id, 'open', true from public.sources where key = 'osm';
 insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
-select pg_temp.p('mb'), 'phone', '"0700000030"'::jsonb, id, 'open', false from public.sources where key = 'osm';
-insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
-select pg_temp.p('mc'), 'instagram', '"test_two_merge_c"'::jsonb, id, 'open', false from public.sources where key = 'osm';
+select pg_temp.p('mc'), 'instagram', '"test_two_merge_c"'::jsonb, id, 'open', true from public.sources where key = 'osm';
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('ma'), pg_temp.p('mb'))),
           'ok', 'B is merged into A');
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('ma'), pg_temp.p('mc'))),
           'ok', 'C is merged into A as well');
+-- One transaction gives every row the same time: the first merge is made older than the second's copies.
+update public.merges set created_at = now() - interval '1 hour' where merged_id = pg_temp.p('mb');
 select ok((private.admin_merge_undo(pg_temp.uid('sam'), (select id from public.merges where merged_id = pg_temp.p('mb')),
            'two venues after all') ->> 'undone')::boolean, 'staff split the first merge');
 select is((select count(*)::int from public.place_field_values v join public.sources s on s.id = v.source_id
@@ -243,7 +248,7 @@ select is((select count(*)::int from public.place_field_values v join public.sou
 select is((select count(*)::int from public.place_field_values v join public.sources s on s.id = v.source_id
             where v.place_id = pg_temp.p('ma') and s.key = 'osm' and v.field = 'website'), 1,
           'the kept place''s own OSM value, which came without an outside ID, survives the split');
-select is((select place_id from public.place_external_ids where system = 'osm' and external_id = 'node/ps202-30'),
+select is((select place_id from public.place_external_ids where system = 'osm' and external_id = 'node/ps202-50'),
           pg_temp.p('mb'), 'the first merge''s OSM ID went back');
 select is((select listing_status from public.places where id = pg_temp.p('mc')), 'hidden', 'C stays merged and hidden');
 
@@ -257,15 +262,16 @@ insert into public.place_sources (place_id, source, source_id, licence, attribut
   (pg_temp.p('oc'), 'overture', 'ps202-ov-42', 'CDLA-Permissive-2.0', 'Overture Maps Foundation');
 insert into public.saves (user_id, place_id) values (pg_temp.uid('alice'), pg_temp.p('oa'));
 insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
-select pg_temp.p('ob'), 'phone', '"0700000041"'::jsonb, id, 'open', false from public.sources where key = 'overture';
+select pg_temp.p('ob'), 'phone', '"0700000041"'::jsonb, id, 'open', true from public.sources where key = 'overture';
 insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
-select pg_temp.p('oc'), 'instagram', '"test_two_key_c"'::jsonb, id, 'open', false from public.sources where key = 'overture';
+select pg_temp.p('oc'), 'instagram', '"test_two_key_c"'::jsonb, id, 'open', true from public.sources where key = 'overture';
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('oa'), pg_temp.p('ob'))),
           'ok', 'B is merged into the used place A');
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('oa'), pg_temp.p('oc'))),
           'ok', 'C is merged into A as well');
 select is((select source_ids ->> 'overture' from public.places where id = pg_temp.p('oa')), 'ps202-ov-41',
           'A holds the first Overture key');
+update public.merges set created_at = now() - interval '1 hour' where merged_id = pg_temp.p('ob');
 select ok((private.admin_merge_undo(pg_temp.uid('sam'), (select id from public.merges where merged_id = pg_temp.p('ob')),
            'two venues after all') ->> 'undone')::boolean, 'staff split the first merge');
 select is((select count(*)::int from public.place_field_values v join public.sources s on s.id = v.source_id
@@ -280,6 +286,23 @@ select is((select source_ids ->> 'overture' from public.places where id = pg_tem
 select is((select source_ids ? 'overture' from public.places where id = pg_temp.p('oc')), false, 'C no longer holds it');
 select is((select place_id from public.place_sources where source = 'overture' and source_id = 'ps202-ov-42'),
           pg_temp.p('oa'), 'the Overture credit row for Y follows');
+-- An Overture reload of Y writes on A; splitting C then takes the key, the credit and the values back.
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current, created_at)
+select pg_temp.p('oa'), 'website', '"https://c.example.test"'::jsonb, id, 'open', true, now() + interval '1 hour'
+  from public.sources where key = 'overture';
+select ok((private.admin_merge_undo(pg_temp.uid('sam'), (select id from public.merges where merged_id = pg_temp.p('oc')),
+           'two venues after all') ->> 'undone')::boolean, 'staff split the second merge too');
+select is((select source_ids ->> 'overture' from public.places where id = pg_temp.p('oc')), 'ps202-ov-42', 'key Y went back to C');
+select is((select source_ids ? 'overture' from public.places where id = pg_temp.p('oa')), false, 'A holds no Overture key');
+select is((select place_id from public.place_external_ids where system = 'overture' and external_id = 'ps202-ov-42'),
+          pg_temp.p('oc'), 'the outside ID row for Y is back on C');
+select is((select place_id from public.place_sources where source = 'overture' and source_id = 'ps202-ov-42'),
+          pg_temp.p('oc'), 'the Overture credit row for Y is back on C');
+select is((select count(*)::int from public.place_field_values v join public.sources s on s.id = v.source_id
+            where v.place_id = pg_temp.p('oa') and s.key = 'overture' and v.field in ('instagram', 'website')), 0,
+          'no value of C, copied or reloaded, stays on A');
+select is((select website from public.places where id = pg_temp.p('oa')), null, 'A no longer shows C''s website');
+select is(private.place_credit_ids(pg_temp.p('oa')), array[pg_temp.p('oa')], 'A no longer carries C''s credit');
 
 select * from finish();
 rollback;

@@ -48,7 +48,7 @@ screen('explore-map', { t: 'Map', row: '3.2', f: 'F10', d: 'A full-screen drawn 
 
 screen('explore-map-pin', { t: 'Map, pin tapped', row: '3.2', f: 'F10, T23, T44', d: 'The tapped pin grows and the place card rises: score, reason, booking status. Tap the card for the full page.' }, () => phone(`
   <div class="map">${mapSvg()}</div>${mapPins(true)}${mapChrome()}
-  <div style="position:absolute;left:12px;right:12px;bottom:95px;z-index:15"><x-a class="card row" data-go="place" style="box-shadow:var(--elev);gap:12px;align-items:flex-start"><span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg('rooftop')}</span><span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Rooftop bar · Westlands · KES 1,800 pp</span><div class="reason">${P.mlima.why}</div><div class="mt-2">${tag('Live slot: 8pm for 6', 'ok')}</div></span><span class="match flat">92%</span></x-a></div>`, { tab: 'explore', notop: true }));
+  <div style="position:absolute;left:12px;right:12px;bottom:95px;z-index:15"><x-a class="card row"${go('place')} style="box-shadow:var(--elev);gap:12px;align-items:flex-start"><span class="art" style="width:84px;height:84px;border-radius:12px;flex:none">${artImg('rooftop')}</span><span class="grow"><span class="hl">Mlima Rooftop</span><br><span class="fn mu">Rooftop bar · Westlands · KES 1,800 pp</span><div class="reason">${P.mlima.why}</div><div class="mt-2">${tag('Live slot: 8pm for 6', 'ok')}</div></span><span class="match flat">92%</span></x-a></div>`, { tab: 'explore', notop: true }));
 
 screen('explore-offline', { t: 'Map offline', row: '3.2', f: 'T50', d: 'The map needs a connection; the list from your last visit shows instead, with its time.' }, () => phone(`
   ${largeTitle('Explore', gb('map'))}
@@ -76,7 +76,7 @@ const placeBody = (p = P.mlima, o = {}) => `
   <div class="pad mt-3 row"><span class="fn ok" style="font-weight:600">${p.open}</span><span class="fn mu">· Checked 6 Dec</span></div>
   <x-a class="pad mt-3" data-go="why-this" style="display:block"><div class="card row" style="gap:12px"><span class="match flat" style="height:40px;min-width:52px;font-size:17px">${p.m}%</span><span class="grow"><span class="fn-em">Why it’s a match for you</span><div class="reason">${p.why}</div></span>${ic('chevR', 'sm')}</div></x-a>
   <div class="pad mt-3 row">${tag(p.book[0], p.book[1])}<span class="fn t-2">${o.bookTxt || 'Tables for 6 at 8pm and 9:30pm, from the venue’s booking page, checked 4 min ago'}</span></div>
-  <div class="pad mt-4 btns">${btn('Add to plan', { go: GUEST ? 'account-ask' : 'add-to-plan', icon: 'plus' })}${btn('Book with Tilly', { kind: 'tint', go: GUEST ? 'account-ask' : 'book-tilly', icon: 'sparkle' })}</div>
+  <div class="pad mt-4 btns">${btn('Add to plan', { go: 'add-to-plan', icon: 'plus' })}${btn('Book with Tilly', { kind: 'tint', go: 'book-tilly', icon: 'sparkle' })}</div>
   <div class="mt-4">${chips((o.vibes || ['Views', 'Cocktails', 'Chill', 'Good for groups', 'Loud after 10']).map(v => chip(v, { sm: true, line: true, go: 'explore-filtered' })))}</div>
   <div class="cp mu pad mt-1">Vibe tags from 23 Takes</div>
   <div class="sec">${sh('Popular here', { sub: 'Dishes and drinks tagged in Takes' })}<div class="shelf">${(o.popular || [['Dawa cocktail', '14 Takes', 'cup'], ['Mbuzi skewers', '9 Takes', 'grill'], ['Mango mojito', '6 Takes', 'glass']]).map(([n, c, i]) => `<div class="card" style="width:150px">${ic(i, 'lg')}<div class="hl mt-2">${n}</div><div class="fn mu">${c}</div></div>`).join('')}</div></div>
@@ -86,7 +86,7 @@ const placeBody = (p = P.mlima, o = {}) => `
   <div class="sec">${grp([li({ t: 'Hours', val: o.hours || '4pm–1am', chev: true }), li({ t: 'Address', s: o.address || '9th floor, a made-up tower, Westlands', chev: true }), li({ t: 'Phone', val: '07xx xxx xxx' }), li({ t: 'Facts checked', val: '6 Dec', s: 'From the venue’s own page and a map listing' })], 'Facts')}</div>
   ${o.noEvents ? '' : `<div class="sec">${sh('On here')}<div class="shelf">${eventCard(E.sundown)}</div></div>`}<div style="height:24px"></div>`;
 
-screen('place-guest', { t: 'Place page, no account', row: '3.2', f: 'F4, F10', d: 'The same page without an account: Save works on the phone; Add to plan and Book with Tilly ask for an account first, with Keep on this phone.' }, asGuest(() => phone(placeBody(), { notop: true, onArt: true })));
+screen('place-guest', { t: 'Place page, no account', row: '3.2', f: 'F4, F10', mode: 'guest', d: 'The same page without an account: Save works on the phone; Add to plan and Book with Tilly ask for an account first, with Keep on this phone.' }, () => phone(placeBody(), { notop: true, onArt: true }));
 screen('place', { t: 'Place page', row: '3.2', f: 'F10, T23, T25, T26, T31, T44', d: 'Full place page: art or photo, open and checked date, why it’s a match, booking status, Add to plan (the one filled button), Book with Tilly, vibe tags, Popular here, alerts, Takes, buzz, facts.' }, () => phone(placeBody(), { notop: true, onArt: true }));
 screen('place-2', { t: 'Place page, scrolled', row: '3.2', f: 'T26, T28, T31, F22', d: 'Vibe tags, Popular here, the table alert, Takes and buzz.' }, () => phone(placeBody(), { notop: true, scroll: 560, title: 'Mlima Rooftop' }));
 screen('place-3', { t: 'Place page, facts', row: '3.2', f: 'T25', d: 'Facts with the date they were checked and where they came from; events at the place.' }, () => phone(placeBody(), { notop: true, scroll: 1100, title: 'Mlima Rooftop' }));
@@ -107,13 +107,13 @@ screen('add-to-plan', { t: 'Add to plan', row: '3.2', f: 'F10, F12', d: 'From a 
   notop: true, over: sheet(`<div class="pad"><div class="t2">Add Mlima Rooftop to…</div></div><div class="mt-3">${grp([
     li({ t: 'Friday choma night', s: 'Already pitched by Zawadi · you have 1 of 2 pitches left', lead: `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg('nyama-choma')}</span>`, chev: true, go: 'plan-join' }),
     li({ t: 'Saturday brunch', s: 'Decided: Chai na Chapo', lead: `<span class="art" style="width:44px;height:44px;border-radius:10px;flex:none">${artImg('brunch')}</span>`, val: 'Closed' }),
-  ])}</div><div class="pad mt-4">${btn('New plan with this place', { kind: 'tint', icon: 'plus', go: 'new-plan' })}</div>`, { back: 'place' })
+  ])}</div>${MODE === 'friend' ? '' : `<div class="pad mt-4">${btn('New plan with this place', { kind: 'tint', icon: 'plus', go: 'new-plan' })}</div>`}`, { back: 'place' })
 }));
 
 screen('book-tilly', { t: 'Book with Tilly (entry)', row: '3.2', f: 'F9 entry only', d: 'Entry point only. The booking flow, its status screen and Tilly’s messages are row 3.5, another session.' }, () => phone(placeBody(), {
   notop: true, over: sheet(`<div class="pad"><div class="row">${tag('Tilly', 'tilly', 'sparkle')}</div><div class="t2 mt-2">Book Mlima Rooftop</div>
   <div class="mt-4">${grp([li({ t: 'People', val: '6', chev: true }), li({ t: 'When', val: 'Fri, 8pm', chev: true })])}</div>
-  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. What Tilly sends, the venue’s answer and the booking status are designed in row 3.5.</span></div>
+  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. The booking status is not drawn yet: what Tilly sends and the venue’s answer are row 3.5, and who confirms the winner is row 3.4. Nothing is booked from here.</span></div>
   <div class="mt-4">${btn('Continue', { go: 'place' })}</div></div>`, { back: 'place' })
 }));
 

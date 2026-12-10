@@ -2,9 +2,18 @@
    Every person, venue, event, price and count here is made up. Art is the v3 Nairobi set in art/. */
 const SCREENS = {};
 const ORDER = [];
-let GUEST = false; // true while a no-account screen renders: place cards then open the guest place page
 function screen(id, meta, fn) { SCREENS[id] = Object.assign({ id, fn }, meta); ORDER.push(id); }
-const asGuest = f => () => { GUEST = true; try { return f(); } finally { GUEST = false; } };
+/* Who is using the phone (pr3a fix2). '' is Amani, the organiser. 'guest' is a person with no account. 'friend' is someone Amani invited.
+   The mode travels with every tap (app.js), and go() sends a link meant for Amani's screen to that person's own screen. */
+let MODE = '';
+const ROUTE = {
+  guest: { today: 'today-guest', plans: 'guest-plans', activity: 'guest-activity', me: 'no-account-me', place: 'place-guest', 'plan-join': 'no-account-plan', join: 'guest-join',
+    'add-to-plan': 'account-ask', 'book-tilly': 'account-ask', 'new-plan': 'account-ask', 'plans-empty': 'guest-plans', groups: 'no-account-me', 'take-new': 'account-ask', taste: 'account-ask' },
+  friend: { today: 'today-friend', plans: 'friend-plans', activity: 'friend-activity', 'plan-join': 'plan-join-friend', 'plan-join-2': 'plan-join-friend', 'plan-tonight': 'still-coming',
+    resize: 'still-coming', 'plan-calloff-ask': 'still-coming', 'vote-open': 'vote-open-friend', 'vote-list': 'vote-list-friend', 'vote-ended': 'vote-list-friend', 'vote-none': 'vote-list-friend',
+    decided: 'decided-friend', 'book-entry-note': 'decided-friend', 'new-plan': 'friend-plans', groups: 'friend-plans', 'plans-empty': 'friend-plans', 'pitch-search': 'pitch-search-friend' },
+};
+const to = id => (MODE && ROUTE[MODE] && ROUTE[MODE][id]) || id;
 let LOC = false; // true only on screens drawn after the person allowed location: distances show, otherwise areas only
 const asLocated = f => () => { LOC = true; try { return f(); } finally { LOC = false; } };
 const dist = p => (LOC ? ` · ${p.km}` : '');
@@ -78,7 +87,7 @@ const IC = {
 const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || IC.info}</svg>`;
 
 /* ---------- small parts ---------- */
-const go = id => id ? ` data-go="${id}"` : '';
+const go = id => id ? ` data-go="${to(id)}"` : '';
 const btn = (label, o = {}) => `<x-a class="btn ${o.kind || 'fill'} ${o.size || ''} ${o.auto ? 'auto' : ''} ${o.cls || ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}</x-a>`;
 const chip = (label, o = {}) => `<x-a class="chip ${o.on ? 'on' : ''} ${o.sm ? 'sm' : ''} ${o.line ? 'line' : ''} ${o.glass ? 'glass' : ''}"${go(o.go)}>${o.icon ? ic(o.icon) : ''}${label}${o.down ? ic('chevD', 'sm') : ''}</x-a>`;
 const chips = (items, wrap) => `<div class="chips ${wrap ? 'wrap' : ''}">${items.join('')}</div>`;
@@ -111,7 +120,7 @@ const TABS = [
 function statusBar(onArt) {
   return `<div class="sb ${onArt ? 'on-art' : ''}"><span>9:41</span><i>${ic('data', 'sm')}${ic('wifi', 'sm')}<svg viewBox="0 0 28 14" style="width:27px;height:13px"><rect x=".5" y=".5" width="23" height="13" rx="4" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="9" rx="2" fill="currentColor"/><rect x="25" y="4.5" width="2" height="5" rx="1" fill="currentColor" opacity=".4"/></svg></i></div>`;
 }
-function tabBar(on) {
+function tabBar(on) { // the tab targets follow the mode: a guest or a friend never lands on Amani's tabs
   return `<nav class="tb">${TABS.map(t => `<x-a class="${t.k === on ? 'on' : ''}"${go(t.go)}>${ic(t.i)}${t.l}${t.dot ? '<span class="dot"></span>' : ''}</x-a>`).join('')}</nav>`;
 }
 /* phone(body, {tab, dock, onArt, notop, white, over, scroll}) */
@@ -147,13 +156,13 @@ const PEOPLE = ['Amani K', 'Wanjiku M', 'Otieno O', 'Zawadi N', 'Kip R', 'Njeri 
 // placeCard(place, {size:'', 'tall','wide','sq', go, rank, tag})
 function placeCard(p, o = {}) {
   const t = o.tag ? `<span class="tl">${o.tag}</span>` : '';
-  return `<x-a class="pc ${o.size || ''}"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
+  return `<x-a class="pc ${o.size || ''}"${go(o.go || 'place')} style="position:relative"><div class="art">${artImg(p.art)}${o.size === 'tall' ? '<div class="scrim"></div>' : ''}${t}<span class="tr"><span class="match">${p.m}%</span></span>${o.size === 'tall' ? `<div class="ov"><div class="hl">${p.n}</div><div class="fn">${p.k} · ${p.a}</div></div>` : ''}</div>` +
     `${o.size === 'tall' ? `<div class="reason">${p.why}</div>` : `<div class="nm ell">${p.n}</div><div class="mt ell">${p.k} · ${p.a} · ${p.price}</div><div class="reason ell">${p.why}</div>`}</x-a>`;
 }
 function eventCard(e, o = {}) {
   return `<x-a class="pc ${o.size || ''}"${go(o.go || 'event')}><div class="art">${artImg(e.art)}<span class="tl">${tag(e.when, 'glass')}</span><span class="tr"><span class="match">${e.m}%</span></span></div><div class="nm ell">${e.n}</div><div class="mt ell">${e.at} · ${e.price}</div></x-a>`;
 }
 function listCard(p, o = {}) {
-  return `<x-a class="li"${go(o.go || (GUEST ? 'place-guest' : 'place'))} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a}${dist(p)}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
+  return `<x-a class="li"${go(o.go || 'place')} style="align-items:flex-start;padding:10px 16px"><span class="art" style="width:72px;height:72px;border-radius:12px;flex:none">${artImg(p.art)}</span><span class="tt"><b class="hl ell">${p.n}</b><span>${p.k} · ${p.a}${dist(p)}</span><span class="reason" style="color:var(--text-2)">${p.why}</span></span><span class="match flat">${p.m}%</span></x-a>`;
 }
 const skelCard = (w = 220, h = 148) => `<div style="width:${w}px;flex:none"><div class="sk" style="height:${h}px;border-radius:16px"></div><div class="sk ln mt-2" style="width:70%"></div><div class="sk ln mt-2" style="width:45%"></div></div>`;

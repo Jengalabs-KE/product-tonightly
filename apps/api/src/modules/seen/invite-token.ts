@@ -6,7 +6,7 @@
  * phone number or contact. Payload: 16 bytes of user ID and a 4-byte end time (seconds, big-endian).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { INVITE_DAYS, INVITE_TOKEN } from "./seen-contract";
+import { INVITE_DAYS, INVITE_TOKEN } from "./contract";
 
 const LABEL = "plansy.seen.invite.v1:";
 const SIG_BYTES = 16;

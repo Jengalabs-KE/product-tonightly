@@ -13,7 +13,7 @@ import { memoryKv } from "../kv.web";
 import { SessionStore } from "../session";
 
 const DB = process.env.MOBILE_IT_DB ?? "tonightly_mobile_it";
-const URL_ = `postgresql://postgres:postgres@127.0.0.1:54422/${DB}`;
+const URL_ = `postgresql://postgres:postgres@127.0.0.1:${process.env.TEST_DB_PORT ?? 54422}/${DB}`;
 
 let db: Db;
 let app: ReturnType<typeof buildApp>;

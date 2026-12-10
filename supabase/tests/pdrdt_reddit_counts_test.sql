@@ -6,7 +6,7 @@ select * from no_plan();
 
 -- Fixtures: one Reddit counts source (public.sources + discovery_sources) and three discovery items.
 insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability)
-values ('reddit:testcity', 'partner', 'Discovery: reddit:testcity', 'discovery:reddit:testcity', 'partner', 2, 0.5);
+values ('reddit:testcity', 'feed', 'Discovery: reddit:testcity', 'discovery:reddit:testcity', 'public_page', 2, 0.5);
 create temp table rs as select id from public.sources where key = 'reddit:testcity';
 insert into public.discovery_sources (id, adapter, source_type, licence, source_ref)
 values ('reddit:testcity', 'reddit_counts', 'curated_social', 'reddit-data-api-terms', (select id from rs));
@@ -19,7 +19,7 @@ create or replace function pg_temp.add(p_item text, p_day date, p_n int default 
   insert into public.reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day, mentions, endpoint,
                                             licence_class, fetched_at)
   values ('reddit:testcity', (select id from rs), case when p_item like 'evt_%' then 'event' else 'place' end, p_item,
-          'Nairobi', p_day, p_n, '/r/Nairobi/new', 'partner', now()) $$;
+          'Nairobi', p_day, p_n, '/r/Nairobi/new', 'public_page', now()) $$;
 create or replace function pg_temp.n(p_where text default 'true') returns bigint language plpgsql as $$
 declare n bigint;
 begin execute 'select count(*) from public.reddit_mention_counts where ' || p_where into n; return n; end $$;
@@ -42,7 +42,7 @@ set local role tonightly_discovery;
 select lives_ok($$ insert into public.reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day, mentions,
                    endpoint, licence_class, fetched_at)
                    values ('reddit:testcity', (select id from public.sources where key = 'reddit:testcity'), 'place', 'plc_rc_a',
-                           'Nairobi', current_date, 1, '/r/Nairobi/new', 'partner', now()) $$,
+                           'Nairobi', current_date, 1, '/r/Nairobi/new', 'public_page', now()) $$,
                 'the writer role inserts a count');
 select lives_ok($$ delete from public.reddit_mention_counts where source_key = 'reddit:testcity' and day = current_date $$,
                 'the writer role replaces a day (delete then insert, the re-run rule)');
@@ -51,15 +51,15 @@ reset role;
 -- 3. Only counts: text, links, ids and unknown items are refused ------------------------------------------------
 select throws_ok($$ insert into public.reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day, mentions,
                     endpoint, licence_class, fetched_at) values ('reddit:testcity', (select id from rs), 'place', 'plc_unknown',
-                    'Nairobi', current_date, 1, '/r/Nairobi/new', 'partner', now()) $$,
+                    'Nairobi', current_date, 1, '/r/Nairobi/new', 'public_page', now()) $$,
                  '23503', null, 'a count for an item we do not know is refused (nothing new from a mention)');
 select throws_ok($$ insert into public.reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day, mentions,
                     endpoint, licence_class, fetched_at) values ('reddit:testcity', (select id from rs), 'place', 'plc_rc_a',
-                    'Nairobi', current_date, 1, '/r/Nairobi/comments/abc123/some_title/', 'partner', now()) $$,
+                    'Nairobi', current_date, 1, '/r/Nairobi/comments/abc123/some_title/', 'public_page', now()) $$,
                  '23514', null, 'a post link in the endpoint is refused');
 select throws_ok($$ insert into public.reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day, mentions,
                     endpoint, licence_class, fetched_at) values ('reddit:testcity', (select id from rs), 'place', 'plc_rc_a',
-                    'u/someone said hi', current_date, 1, '/r/Nairobi/new', 'partner', now()) $$,
+                    'u/someone said hi', current_date, 1, '/r/Nairobi/new', 'public_page', now()) $$,
                  '23514', null, 'text in the subreddit column is refused');
 select throws_ok($$ select pg_temp.add('plc_rc_a', current_date, 0) $$, '23514', null, 'a zero count is not stored');
 select ok(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'reddit_mention_counts'

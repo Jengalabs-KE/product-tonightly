@@ -1,0 +1,68 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Prose from '../../components/Prose.astro';
+import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
+// Plansy's published standards against child sexual abuse and exploitation (Google Play's rule for social apps).
+const updated = '8 December 2026';
+const subject = encodeURIComponent('Child safety report');
+---
+<Base title="Child safety standards: Plansy" description={`Plansy's standards against child sexual abuse and exploitation: adults only, zero tolerance, how to report, and what ${COMPANY.name} does.`}>
+  <PageIntro
+    overline="Child safety"
+    title="Zero tolerance for child abuse."
+    lead={`Plansy's standards against child sexual abuse and exploitation (CSAE). Plansy is made by ${COMPANY.name}. Last updated ${updated}.`}
+  />
+
+  <Prose>
+    <h2 id="adults">Plansy is for adults</h2>
+    <p>
+      Plansy is for people aged 18 and over. The app says so when you sign up, and our terms of use require it. If we learn
+      that someone under 18 has an account, we close it and delete their data.
+    </p>
+
+    <h2 id="zero-tolerance">Zero tolerance</h2>
+    <p>Plansy does not allow any content or behaviour that sexually abuses or exploits children. This includes:</p>
+    <ul>
+      <li>child sexual abuse material (CSAM) of any kind, real, drawn or made by AI;</li>
+      <li>sexualising a child in words, photos or videos;</li>
+      <li>grooming: building contact with a child in order to abuse them;</li>
+      <li>sextortion, or trafficking or selling a child;</li>
+      <li>links to, or requests for, any of the above.</li>
+    </ul>
+    <p>This applies everywhere in Plansy: Takes (reviews), photos, comments, profiles, plans, plan chat and messages to us.</p>
+
+    <h2 id="report">How to report</h2>
+    <ul>
+      <li><b>In the app:</b> on a Take, a comment or a person's profile, tap <b>Report</b> and choose "Sexual content" or "Something illegal". Then also email us (below), so a person looks at it first.</li>
+      <li><b>By email:</b> write to <a href={`mailto:${email}?subject=${subject}`}>{email}</a> with "Child safety report" in the subject. Use this for anything in a plan or plan chat too. Tell us where you saw it (a link, the place or plan name, or the person's name in the app). Please do not send us copies of the images.</li>
+    </ul>
+    <p class="callout">
+      If a child is in danger now, call the police on <b>999</b> or <b>112</b>. In Kenya you can also call the
+      <b>Child Helpline on 116</b>, free, at any time.
+    </p>
+
+    <h2 id="what-we-do">What we do</h2>
+    <ul>
+      <li><b>Remove it</b> as soon as we see it, and hide it from everyone while we check.</li>
+      <li><b>Ban the account</b> for good, and stop it coming back with a new account where we can.</li>
+      <li><b>Keep the evidence</b> safely, with access limited to the people handling the case, so the police can use it.</li>
+      <li><b>Report it to the relevant authorities</b>, such as the Directorate of Criminal Investigations and the National Police Service in Kenya, and, where it applies, the National Center for Missing &amp; Exploited Children (NCMEC) CyberTipline.</li>
+      <li><b>Work with the police</b> on any investigation, as the law requires.</li>
+    </ul>
+
+    <h2 id="law">The law we follow</h2>
+    <p>
+      We follow Kenyan law, including the Children Act 2022 and the Computer Misuse and Cybercrimes Act 2018, which make
+      child pornography and the abuse of children online crimes. We also follow the app store rules of Apple and Google.
+    </p>
+
+    <h2 id="contact">Child safety contact</h2>
+    <p>
+      {COMPANY.name} (company number {COMPANY.number}), trading as {COMPANY.tradingAs}, which makes Plansy.
+      Email: <a href={`mailto:${email}?subject=${subject}`}>{email}</a>. This contact can speak about our child safety
+      work and how we handle reports.
+    </p>
+    <p>See also our <a href="/terms/">terms of use</a> and <a href="/support/">support</a>.</p>
+  </Prose>
+</Base>

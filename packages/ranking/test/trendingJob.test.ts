@@ -90,3 +90,61 @@ describe("runTrendingHourly: guards", () => {
     expect(capped.stored.lists[0]!.reasons).toEqual([{ signal: "save", count: 9 }, { signal: "take", count: 1 }]);
   });
 });
+
+describe("runTrendingHourly: ps22 pitch, pick and the lift", () => {
+  const week = [obs("big", "save", 100), obs("big", "take", 50), obs("small", "save", 10), obs("small", "take", 4)];
+  const categories = {
+    "place:big": { cityId: CITY, category: "drinks" },
+    "place:small": { cityId: CITY, category: "drinks" },
+  };
+
+  it("passes the baseline and categories through: the score is the lift", async () => {
+    const { db, stored } = fakeDb({
+      ...base,
+      observations: week,
+      baseline: { "place:big": { save: 400, take: 200 }, "place:small": { save: 20, take: 8 } },
+      baselineDays: 28,
+      categories,
+    });
+    await runTrendingHourly(db, HOUR);
+    expect(stored.lists.map((l) => l.id)).toEqual(["small", "big"]);
+    expect(stored.lists[0]!.score).toBeCloseTo(37 / 21, 3);
+    expect(stored.lists[1]!.score).toBeCloseTo(1, 3);
+  });
+
+  it("passes the Plan counts through: more Plans lift higher than one Plan with the same RSVPs", async () => {
+    const planned = [obs("one", "save", 5), obs("one", "rsvp", 20), obs("many", "save", 5), obs("many", "rsvp", 20)];
+    const { db, stored } = fakeDb({
+      ...base,
+      observations: planned,
+      baseline: {},
+      categories: {},
+      plans: { "place:one": { recent: 1, baseline: 0 }, "place:many": { recent: 6, baseline: 0 } },
+    });
+    await runTrendingHourly(db, HOUR);
+    expect(stored.lists.map((l) => l.id)).toEqual(["many", "one"]);
+    // No history: (10 + min(80, 6 x 13) + 5) / 5 and (10 + 13 + 5) / 5.
+    expect(stored.lists[0]!.score).toBeCloseTo(93 / 5, 3);
+    expect(stored.lists[1]!.score).toBeCloseTo(28 / 5, 3);
+  });
+
+  it("still runs on the old input shape (no baseline): the biggest count leads, as before", async () => {
+    const { db, stored } = fakeDb({ ...base, observations: week });
+    await runTrendingHourly(db, HOUR);
+    expect(stored.lists.map((l) => l.id)).toEqual(["big", "small"]);
+    expect(stored.lists[0]!.score).toBeGreaterThan(100);
+  });
+
+  it("stores pitch and pick counts, but never a count under 3", async () => {
+    const { db, stored } = fakeDb({
+      ...base,
+      observations: [obs("p", "save", 4), obs("p", "take", 2), obs("p", "pitch", 3), obs("p", "pick", 2)],
+    });
+    await runTrendingHourly(db, HOUR);
+    expect(stored.lists[0]!.reasons).toEqual([
+      { signal: "save", count: 4 },
+      { signal: "pitch", count: 3 },
+      { signal: "take", count: 2 },
+    ]);
+  });
+});

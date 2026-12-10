@@ -86,10 +86,10 @@ def test_extract_version_alone_is_not_a_change():
         ("osm", 7, 0, "due"),  # a week to the second
         ("osm", 8, 0, "due"),  # at the 8 day limit it is not yet late
         ("osm", 8, 1, "late"),  # one second past the limit
-        ("overture", 30, -1, "fresh"),
-        ("overture", 30, 0, "due"),
-        ("overture", 35, 0, "due"),
-        ("overture", 35, 1, "late"),
+        ("overture", 7, -1, "fresh"),  # Overture is checked weekly too (pdovt)
+        ("overture", 7, 0, "due"),
+        ("overture", 8, 0, "due"),
+        ("overture", 8, 1, "late"),
         ("wikidata", 30, -1, "fresh"),
         ("wikidata", 30, 0, "due"),
         ("wikidata", 35, 0, "due"),
@@ -235,7 +235,9 @@ def test_run_record_after_a_change_has_the_counts_and_the_mark(world):
 def test_runs_only_what_is_due(world):
     world.snapshots["osm"] = places("node", 10)
     world.snapshots["overture"] = places("ov", 10)
-    world.run()
+    world.run(sources=["osm"])
+    world.clock.now = T0 + timedelta(days=3)
+    world.run(sources=["overture"])  # Overture's last run is three days after OSM's
     world.applied.clear()
 
     world.clock.now = T0 + timedelta(days=7, hours=1)  # OSM is due, Overture is not
@@ -243,9 +245,9 @@ def test_runs_only_what_is_due(world):
     assert (out["osm"].state, out["overture"].state) == ("ok", "not_due")
     assert world.applied == ["osm"]
 
-    world.clock.now = T0 + timedelta(days=30, hours=1)  # Overture is due now
+    world.clock.now = T0 + timedelta(days=10, hours=1)  # Overture is due now
     out = by_source(world.run())
-    assert (out["osm"].state, out["overture"].state) == ("ok", "ok")
+    assert (out["osm"].state, out["overture"].state) == ("not_due", "ok")
 
 
 def test_nothing_runs_when_nothing_is_due(world):
@@ -254,15 +256,20 @@ def test_nothing_runs_when_nothing_is_due(world):
     world.run()
     world.applied.clear()
     world.clock.now = T0 + timedelta(days=1)
-    assert {o.state for o in world.run()} == {"not_due", "no_importer"}  # Wikidata has no importer
+    assert {o.state for o in world.run()} == {"not_due", "no_importer"}  # no Wikidata puller in this world
     assert world.applied == []
     assert len(RunLog(world.data_dir / "refresh").records()) == 2
 
 
-def test_wikidata_is_due_but_reported_as_no_importer_never_as_done(world):
+def test_wikidata_has_an_importer_now():
+    assert refresh.SCHEDULE["wikidata"].has_importer
+    assert "wikidata" in refresh.make_pullers(NAIROBI, Path("."))
+
+
+def test_a_source_with_no_puller_is_reported_as_no_importer_never_as_done(world):
     out = by_source(world.run(sources=["wikidata"]))
     assert out["wikidata"].state == "no_importer"
-    assert "no importer yet" in refresh.describe(out["wikidata"])
+    assert "no importer given" in refresh.describe(out["wikidata"])
     assert RunLog(world.data_dir / "refresh").records() == []  # no record: it stays due
     assert refresh.exit_code(out.values()) == 0
 
@@ -602,3 +609,104 @@ def test_command_without_a_database_url_stops_on_a_live_run(capsys, tmp_path, mo
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert cli.main(["refresh", "--osm-input", str(OSM_OLD)]) == 2
     assert "DATABASE_URL is not set" in capsys.readouterr().err
+
+
+# Only a new release is loaded, also in the forced weekly job ---------------------------------------------
+
+
+def test_a_forced_run_loads_only_a_new_release_unless_reload_is_asked(tmp_path):
+    rec, release, pulls = Recorder(), ["r1"], []
+
+    def puller(area, release=None):
+        pulls.append(release)
+        return Pulled(release or "r1", {"a": "1"}, lambda conn: "loaded")
+
+    def run(**kwargs):
+        return refresh.run_due(
+            area="nairobi", data_dir=tmp_path, sources=["overture"], marker=rec.marker,
+            pullers={"overture": puller}, probes={"overture": lambda area: release[0]},
+            connect=lambda: nullcontext(rec.conn), **kwargs,
+        )[0]
+
+    assert run(force=True).state == "ok" and len(pulls) == 1  # first run: nothing to compare with
+    assert run(force=True).state == "unchanged" and len(pulls) == 1 and rec.conn.commits == 1
+    assert run(reload=True).state == "ok" and len(pulls) == 2 and rec.conn.commits == 2
+    release[0] = "r2"
+    assert run(force=True).state == "ok" and pulls[-1] == "r2"
+
+
+@pytest.mark.parametrize("flags, expected", [(["--force"], (True, False)), (["--reload"], (False, True))])
+def test_the_command_passes_force_and_reload_apart(monkeypatch, tmp_path, flags, expected):
+    seen = {}
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(refresh, "run_due", lambda **kw: seen.update(kw) or [])
+    assert cli.main(["refresh", "--dry-run", *flags]) == 0
+    assert (seen["force"], seen["reload"]) == expected
+
+
+# Foursquare open places ------------------------------------------------------------------------------
+
+FSQ_SAMPLE = FIXTURES / "fsq_places_sample.ndjson"
+
+
+def run_fsq(tmp_path: Path, rec: Recorder, fsq_input, when: datetime = T0, **kwargs):
+    return refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["fsq"], marker=rec.marker,
+        pullers=refresh.make_pullers(NAIROBI, tmp_path, fsq_input=fsq_input),
+        probes=refresh.make_probes(None, fsq_input),
+        connect=lambda: nullcontext(rec.conn), clock=Clock(when), **kwargs,
+    )[0]
+
+
+def fake_fsq_load(monkeypatch):
+    monkeypatch.setattr(refresh.fsq, "load_fsq", lambda conn, places, bbox, version: (
+        refresh.fsq.LoadReport(loaded=len(places)), None))
+
+
+def test_fsq_is_weekly_and_runs_after_osm():
+    assert refresh.SCHEDULE["fsq"].interval == timedelta(days=7)
+    assert refresh.ORDER.index("osm") < refresh.ORDER.index("fsq")
+
+
+def test_no_fsq_file_is_skipped_and_a_named_missing_file_fails(tmp_path, monkeypatch):
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    rec = Recorder()
+    out = run_fsq(tmp_path, rec, None)
+    assert out.state == "skipped" and refresh.exit_code([out]) == 0
+    assert "INGEST_FSQ_PATH" in refresh.describe(out)
+    assert RunLog(tmp_path / "refresh").records() == [] and rec.conn.commits == 0  # no record: it stays due
+    missing = run_fsq(tmp_path, rec, str(tmp_path / "not-there.parquet"))
+    assert missing.state == "error" and refresh.exit_code([missing]) == 3 and rec.conn.commits == 0
+
+
+def test_the_command_passes_without_a_fsq_file(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    assert cli.main(["refresh", "--dry-run", "--source", "osm", "--source", "fsq", "--osm-input", str(OSM_OLD)]) == 0
+    assert "INGEST_FSQ_PATH" in capsys.readouterr().out
+
+
+def test_fsq_loads_only_a_changed_file_and_keeps_the_drift_stop(tmp_path, monkeypatch):
+    fake_fsq_load(monkeypatch)
+    file = tmp_path / "fsq.ndjson"
+    file.write_text(FSQ_SAMPLE.read_text())
+    rec = Recorder()
+    assert run_fsq(tmp_path, rec, str(file)).state == "ok" and rec.conn.commits == 1
+    same = run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=7, hours=1))
+    assert same.state == "unchanged" and rec.conn.commits == 1
+    file.write_text("\n".join(FSQ_SAMPLE.read_text().splitlines()[1:]) + "\n")  # one place gone: more than 5%
+    changed = run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=14, hours=2))
+    assert changed.state == "drift" and rec.conn.commits == 1
+
+
+def test_fsq_vanished_rows_go_to_a_person_as_may_have_closed(tmp_path, monkeypatch):
+    fake_fsq_load(monkeypatch)
+    row = json.loads(FSQ_SAMPLE.read_text().splitlines()[0])
+    rows = [json.dumps({**row, "fsq_place_id": f"fx-{i}", "latitude": -1.30 + i / 10000}) for i in range(40)]
+    file = tmp_path / "big.ndjson"
+    file.write_text("\n".join(rows) + "\n")
+    rec = Recorder()
+    assert run_fsq(tmp_path, rec, str(file)).state == "ok"
+    file.write_text("\n".join(rows[1:]) + "\n")  # 39 of 40: 2.5% off
+    assert run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=8)).state == "ok"
+    assert rec.marked[-1] == ("fsq", ("fx-0",))

@@ -4,21 +4,20 @@ import PageIntro from '../../components/PageIntro.astro';
 // Source: docs/legal/01-privacy-notice.md (Kenya Data Protection Act 2019 wording), cut down to what the
 // app does today. Every row below has a "collected today" line in .handover/plspriv-build.md.
 // Add a row here only when the feature ships; take one out when it goes.
-const email = import.meta.env.PUBLIC_CONTACT_EMAIL as string | undefined;
-const updated = '3 December 2026';
-const version = 'App notice, draft 0.1';
+import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
+const updated = '8 December 2026';
+const version = 'App notice, draft 0.2';
 
 // Anything not decided yet. While this list has an entry the page shows the "draft" line.
 const open: string[] = [
-  'the company name, registration number and address',
+  'our registered office address',
   'our ODPC registration number',
   'our data protection officer',
-  'the AI model provider',
+  'whether we move to a paid AI tier or a provider contract with no training',
   'the speech-to-text provider',
   'the SMS provider',
   'the database and file hosting provider and region',
   'how long backups last',
-  ...(email ? [] : ['the privacy contact email']),
 ];
 const draft = open.length > 0;
 ---
@@ -41,20 +40,20 @@ const draft = open.length > 0;
         <li>We never sell your data and we never use it for ads. The app has no ad tools and sends nothing to outside analytics tools.</li>
         <li>Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.</li>
         <li>Plansy is for people aged 18 and over.</li>
-        <li>You can delete your account. If the app can't do it yet, email us and we will do it within 14 days.</li>
+        <li>You can delete your account in the app, or without the app on our <a href="/delete-account/">delete your account</a> page. It is done within 14 days.</li>
       </ul>
 
       <h2 id="who">Who we are</h2>
       <p>
-        Plansy is run by <span class="tbc">[to be confirmed: company name]</span>, a company registered in Kenya
-        (number <span class="tbc">[to be confirmed]</span>), <span class="tbc">[to be confirmed: address]</span>.
+        Plansy is run by {COMPANY.name}, a private limited company registered in Kenya
+        (company number {COMPANY.number}), trading as {COMPANY.tradingAs}. Registered office: <span class="tbc">[to be confirmed: address]</span>.
         We are the data controller for your data under Kenya's Data Protection Act 2019 ("the Act"). Our ODPC
         registration number is <span class="tbc">[to be confirmed]</span>. Our data protection officer is
         <span class="tbc">[to be confirmed]</span>.
       </p>
       <p>
         Privacy contact:
-        {email ? <a href={`mailto:${email}`}>{email}</a> : <span class="tbc">[to be confirmed: privacy email]</span>}.
+<a href={`mailto:${email}`}>{email}</a>.
       </p>
 
       <h2 id="permissions">What the app asks your phone for</h2>
@@ -78,7 +77,7 @@ const draft = open.length > 0;
             <tr>
               <td>Microphone</td>
               <td>For a voice note of up to 60 seconds: a spoken question to Tilly, or a spoken review.</td>
-              <td>The recording is sent to us and turned into text by a speech-to-text provider (<span class="tbc">[to be confirmed]</span>). We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
+              <td>Spoken questions to Tilly are switched off in this version of the app, and no speech-to-text provider receives any audio yet. When voice is switched on, a speech-to-text provider (<span class="tbc">[to be confirmed]</span>) will turn the recording into text. We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
               <td>Type instead.</td>
             </tr>
             <tr>
@@ -146,7 +145,11 @@ const draft = open.length > 0;
       <h2 id="ai">Tilly and AI</h2>
       <ul>
         <li>Tilly suggests places and drafts replies. These are suggestions. They are not decisions about you.</li>
-        <li>Your questions, and the text from your voice notes, are processed by an AI model provider: <span class="tbc">[to be confirmed: provider name]</span>. We will only use a provider whose contract forbids training its models on your data.</li>
+        <li><b>Today no AI provider receives any of your data.</b> Tilly answers from answers we prepared in advance.</li>
+        <li>When we switch live answers on, Tilly will send your question to an outside AI model. The providers are Groq, Inc., Cerebras Systems Inc. and Google LLC (the Gemini API), tried in that order. All three are in the USA.</li>
+        <li>They get your question and the plan details Tilly needs, such as the area, the time, the budget and the group size. They never get your phone number, your contacts or your precise location.</li>
+        <li>Each provider handles what it receives under its own terms. That may include keeping it for a time and, for Google's free Gemini API tier, using it to improve Google's services. That is why we never send your name, phone number or contacts, and why we ask you not to type personal details into a question. A paid tier or a contract with no training is <span class="tbc">[to be confirmed]</span>.</li>
+        <li>The app asks you first. Before your first question goes to Tilly, a screen says what is sent and to whom. You can say no and still browse.</li>
         <li>When we can't answer from our own places and events, Tilly can search the public web. We send the search words only, never your name or number. The search provider is Brave Search, when live search is switched on.</li>
         <li>You can ask a person to review any automated result that affects you. Email us.</li>
       </ul>
@@ -160,8 +163,8 @@ const draft = open.length > 0;
             <tr><td>People who see your reviews</td><td>Your review, your name and the photos you posted</td><td>You choose who: everyone, friends or only you.</td></tr>
             <tr><td>Database and file hosting</td><td>All app data</td><td>To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
             <tr><td>SMS provider</td><td>Your phone number and the sign-in code</td><td>To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
-            <tr><td>AI model provider</td><td>Your questions to Tilly, with no phone number</td><td>To answer them. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
-            <tr><td>Speech-to-text provider</td><td>Your voice note audio</td><td>To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr><td>AI model providers: Groq, Cerebras and Google (Gemini API), in the USA</td><td>Your question to Tilly and plan details such as area, time, budget and group size. Never your phone number, contacts or precise location.</td><td>To answer your questions, after you say yes. None of them receives anything yet.</td></tr>
+            <tr><td>Speech-to-text provider</td><td>Your voice note audio, once voice is switched on</td><td>To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>. None receives audio in this version.</td></tr>
             <tr><td>Brave Search</td><td>Search words only, when live web search is on</td><td>To answer questions we can't answer ourselves.</td></tr>
             <tr><td>Expo, Apple and Google push services</td><td>Your push address and the notification</td><td>To deliver notifications.</td></tr>
             <tr><td>Authorities</td><td>Only what the law requires</td><td>When a court order or the law requires it. We tell you unless the law forbids it.</td></tr>
@@ -176,7 +179,7 @@ const draft = open.length > 0;
       <h2 id="abroad">Where your data is stored</h2>
       <p>
         Our servers are in <span class="tbc">[to be confirmed: region and country]</span>. Some of the services above are
-        in other countries, such as Apple, Google and Expo's push services. Sending data out of Kenya is called a
+        in other countries, such as Apple, Google and Expo's push services, and the AI model providers in the USA once live answers are on. Sending data out of Kenya is called a
         cross-border transfer under the Act. We only use providers who sign data protection terms with safeguards the ODPC
         accepts. Ask us for a copy of the safeguards.
       </p>
@@ -212,10 +215,10 @@ const draft = open.length > 0;
           <thead><tr><th scope="col">Your right</th><th scope="col">How</th><th scope="col">How fast</th></tr></thead>
           <tbody>
             <tr><td>Know what we hold and why</td><td>This notice</td><td>Now</td></tr>
-            <tr><td>Get a copy of your data</td><td>Email us. The app has a "Download my data" screen under Settings, but it is not connected yet.</td><td>Within 7 days</td></tr>
+            <tr><td>Get a copy of your data</td><td>In the app, under Settings, "Download my data". Or email us.</td><td>Within 7 days</td></tr>
             <tr><td>Move your data to another service</td><td>Email us</td><td>Within 30 days</td></tr>
             <tr><td>Correct it</td><td>In the app, under Settings, "Correct my details". For anything else, email us.</td><td>Within 14 days for email requests</td></tr>
-            <tr><td>Delete your account</td><td>See the next section</td><td>Within 14 days</td></tr>
+            <tr><td>Delete your account</td><td>See the next section, or our <a href="/delete-account/">delete your account</a> page</td><td>Within 14 days</td></tr>
             <tr><td>Restrict how we use it while a correction or complaint is checked</td><td>Email us</td><td>We pause that use while we check</td></tr>
             <tr><td>Take back a consent</td><td>In the app, under Settings, "Permissions". Each switch turns one use off.</td><td>At once</td></tr>
             <tr><td>Object to picks made for you</td><td>Turn off "Personalised picks" in Settings, "Permissions"</td><td>At once</td></tr>
@@ -226,7 +229,7 @@ const draft = open.length > 0;
       </div>
       <p>
         To use a right by email, write to
-        {email ? <a href={`mailto:${email}`}>{email}</a> : <span class="tbc">[to be confirmed: privacy email]</span>}
+        <a href={`mailto:${email}`}>{email}</a>
         from the phone number or email you use with Plansy, so we can find your account.
       </p>
       <p>
@@ -236,11 +239,12 @@ const draft = open.length > 0;
 
       <h2 id="delete">How to delete your account</h2>
       <ul>
-        <li><b>In the app:</b> open your profile, then Settings, then "Delete my account". Type DELETE to confirm. If that screen says deleting from the app "opens soon", it is not connected yet: use the email route below.</li>
-        <li><b>Without the app:</b> email us from the phone number or email you use with Plansy and ask us to delete your account. We will do it within 14 days and tell you when it is done.</li>
+        <li><b>In the app:</b> open your profile (Me), then Settings, then "Delete my account". Type DELETE to confirm.</li>
+        <li><b>Without the app:</b> email us from the phone number or email you use with Plansy and ask us to delete your account. We will do it within 14 days and tell you when it is done. Our <a href="/delete-account/">delete your account</a> page has the details.</li>
       </ul>
       <p>
-        What happens: you are signed out and your profile is hidden at once. Within 14 days we delete your account, profile,
+        What happens: you are signed out and your profile is hidden at once. You have 7 days to change your mind. Then our
+        nightly clean-up deletes the account for good. Within 14 days in all we delete your account, profile,
         plans you organised (the members are told), saves, private answers, and your allergies, diet and faith. Your reviews
         are deleted too, unless you choose to keep them public as "Former user" with no name or photo.
       </p>

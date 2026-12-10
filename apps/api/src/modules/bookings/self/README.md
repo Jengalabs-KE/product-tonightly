@@ -35,12 +35,9 @@ Web guests, members who are not the organiser (the co-organiser included) and pe
 
 ## Hand-over to the integrator
 
-1. `src/app.ts`, in `buildApp` after `mountAsk(app, deps);`:
-   `mountSelfBookings(app, deps); // G4's table (extraRouteTables.selfBookings)`
-   with `import { mountSelfBookings, selfBookingRoutes } from "./modules/bookings/self";`
-2. `extraRouteTables`: add `selfBookings: selfBookingRoutes, // G4`, so `test/route-table.test.ts` counts the routes.
-3. Then drop `mountG4` from `test/contract/bookings-self-helpers.ts` (the app mounts the table itself).
-4. Later: export `./bookings` from `packages/contracts/src/index.ts`, spread `selfBookingRoutes` into `routes`, move the handlers into `allHandlers` and delete `binder.ts` and `contract.ts`.
+Done: `src/app.ts` mounts the table (`mountSelfBookings`, `extraRouteTables.selfBookings`) and the tests use the app as it is. No screen calls these routes yet, and the `booking_selfcheck` timer has no worker handler yet.
+
+Later: export `./bookings` from `packages/contracts/src/index.ts`, spread `selfBookingRoutes` into `routes`, move the handlers into `allHandlers` and delete `binder.ts` and `contract.ts`.
 
 ## Depends on
 

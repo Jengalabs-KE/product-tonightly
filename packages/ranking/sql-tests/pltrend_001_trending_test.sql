@@ -131,7 +131,9 @@ select is(pg_temp.counts('place', pg_temp.tid('21')), '{"save": 6, "link_out": 4
 select is(pg_temp.counts('place', pg_temp.tid('22')), '{"save": 6}'::jsonb,
   'the grill: six saves inside the window; one too old and one in the future are left out');
 select is(pg_temp.counts('place', pg_temp.tid('23')), '{}'::jsonb, 'a low-trust person alone gives no counts');
-select is(pg_temp.counts('event', pg_temp.tid('31')) - 'rsvp', '{"buzz_mention": 5, "new_source": 3}'::jsonb,
+-- ps22: the Plan's pick also counts (one, as the organiser); its pitch was made after the run hour.
+select is((pg_temp.counts('event', pg_temp.tid('31')) ->> 'pick')::int, 1, 'the Plan that picked the new night gives one pick');
+select is(pg_temp.counts('event', pg_temp.tid('31')) - 'rsvp' - 'pick', '{"buzz_mention": 5, "new_source": 3}'::jsonb,
   'the new night: five outside people and three new listing sources; suspect, self and paid posts never count');
 select is((pg_temp.counts('event', pg_temp.tid('31')) ->> 'rsvp')::int,
   (select count(*)::int from public.plan_members where plan_id = pg_temp.tid('41') and state = 'in'),
@@ -203,6 +205,12 @@ select ok(pg_temp.inputs() -> 'queued' ? ('place:' || pg_temp.tid('22')), 'a rej
 select is(private.admin_trending_decide(pg_temp.uid('sam'), (select id from pltrend_e where item_id = pg_temp.tid('31')), 'publish') ->> 'status',
   'published', 'the new night is published');
 select is(pg_temp.feed('event'), array[pg_temp.tid('31')], 'and shows in the event feed');
+-- ps25: an event leaves the public row when it starts, even though it is still on (it has not ended).
+update public.events set starts_at = now() - interval '2 hours', ends_at = now() + interval '3 hours' where id = pg_temp.tid('31');
+select is(pg_temp.feed('event'), '{}'::uuid[], 'an event that started two hours ago is not in the event feed');
+select ok(pg_temp.feed('place') <> '{}'::uuid[], 'a published place is still in the place feed');
+update public.events set starts_at = now() + interval '2 days', ends_at = now() + interval '54 hours' where id = pg_temp.tid('31');
+select is(pg_temp.feed('event'), array[pg_temp.tid('31')], 'a future event is back in the event feed');
 select is(jsonb_array_length(private.admin_trending_list(pg_temp.uid('sam'), 'published', pg_temp.tid('1'))), 2,
   'the console lists the two published items');
 

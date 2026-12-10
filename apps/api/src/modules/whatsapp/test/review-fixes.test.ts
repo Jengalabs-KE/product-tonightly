@@ -154,6 +154,36 @@ describe("a booking request retried after its unit failed", () => {
   });
 });
 
+describe("a booking request retried after the organiser left", () => {
+  it("is refused: the new organiser does not send on the old organiser's tap", async () => {
+    const v = await claimed(true);
+    const org = await signIn(e);
+    const next = await signIn(e);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await next.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const w = tomorrowEvening().proposedWindow;
+    const slot = new Date(Date.parse(w.start) + 30 * 60_000);
+    const code = `TNL-${Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "X")}`;
+    const [b] = await e.admin.sql<{ id: string }[]>`
+      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, code)
+      values (${plan.id}, ${v.placeId}, ${org.userId}, 1, 'whatsapp', 'draft', ${slot}, tstzrange(${w.start}::timestamptz, ${w.end}::timestamptz, '[)'), 2, 'Achieng', ${code})
+      returning id`;
+    const details = { placeId: v.placeId, requestedSlot: slot.toISOString(), windowStart: new Date(w.start).toISOString(), windowEnd: new Date(w.end).toISOString(), partySize: 2, tableName: "Achieng", notes: null };
+    const tap = await org.client.call("createApproval", { body: { action: "booking_send", targetTable: "bookings", targetId: b!.id, details } });
+    await queue({ name: "booking_request", bookingId: b!.id, approvalId: tap.approval.id });
+    await e.drain();
+    // As if the save of that unit had failed, and then the organiser left before the retry.
+    await e.admin.sql`delete from public.whatsapp_booking_threads where booking_ref = ${b!.id}`;
+    await e.restart();
+    await org.client.call("removeMember", { params: { planId: plan.id, userId: org.userId } });
+    await queue({ name: "booking_request", bookingId: b!.id, approvalId: tap.approval.id });
+    await e.drain();
+    expect(await e.admin.sql`select 1 from public.whatsapp_booking_threads where booking_ref = ${b!.id}`).toHaveLength(0);
+    const [audit] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.audit_log where action = 'whatsapp.booking_request' and target_id = ${b!.id}`;
+    expect(audit!.n).toBe(1);
+  });
+});
+
 describe("review round 2", () => {
   it("a venue that changes hands stops getting booking requests until the new owner switches them on; the old number proves nothing", async () => {
     const v = await claimed(true);
@@ -261,7 +291,7 @@ describe("review round 2", () => {
     await api(v.owner, "DELETE", `/venues/${v.placeId}/whatsapp`);
     await e.drain();
     await e.say(v.digits, "START", { venueLine: true });
-    expect(e.lastTo(v.digits)?.text).toContain("switched off on your Tonightly venue page");
+    expect(e.lastTo(v.digits)?.text).toContain("switched off on your Plansy venue page");
     expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
     await e.restart();
     await e.say(v.digits, "START", { venueLine: true });

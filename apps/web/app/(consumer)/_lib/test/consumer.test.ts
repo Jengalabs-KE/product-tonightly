@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isDeletionStatus } from "../../me/privacy/_parts/rights-api";
-import { byline, stars, toRatings, toTake } from "../takes";
+import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, ratingsLink, stars, toRatings, toTake } from "../takes";
 
 const CONSUMER = resolve(import.meta.dirname, "../..");
 const OWNED_ELSEWHERE = ["plans", "night"];
@@ -61,13 +61,19 @@ describe("consumer pages use real routes", () => {
   });
 
   it("each data page reads from the API", () => {
-    const dataPages = ["page.tsx", "explore/page.tsx", "events/page.tsx", "ask/page.tsx", "sitemap.ts",
+    const dataPages = ["page.tsx", "explore/places-explore.tsx", "events/page.tsx", "sitemap.ts",
       "places/[placeId]/[[...slug]]/page.tsx", "events/[eventId]/[[...slug]]/page.tsx",
       "cards/place/[placeId]/route.tsx", "cards/event/[eventId]/route.tsx"];
     for (const p of dataPages) {
       const text = readFileSync(join(CONSUMER, p), "utf8");
       expect({ p, api: /serverApi\(/.test(text) }).toEqual({ p, api: true });
     }
+    // /explore shows that place search unless the fixtures setting is on (lib/config.ts, off by default).
+    const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");
+    expect(explore).toMatch(/if \(exploreSource\(\) !== "fixtures"\) return PlacesExplore\(/);
+    // Ask has its own caller: the API's streaming POST /ask (src/consumer/lib/ask.ts).
+    const ask = readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8");
+    expect(ask).toMatch(/askTilly\(text, \{\s*baseUrl: API_URL_SERVER,/);
     const place = readFileSync(join(CONSUMER, "places/[placeId]/[[...slug]]/page.tsx"), "utf8");
     expect(place).toMatch(/placeTakes\(place\.id\)/);
     expect(place).toMatch(/placeRatings\(place\.id\)/);
@@ -109,6 +115,64 @@ describe("Takes readers", () => {
     expect(toRatings({ tonightly: { state: "odd" } })).toBeNull();
     expect(stars(4.24)).toBe("4.0");
     expect(stars(4.26)).toBe("4.5");
+  });
+});
+
+describe("outside rating on the place page (plan/19 row 2.7)", () => {
+  const base = { tonightly: { state: "rated", label: "4.2", rating: 4.2, count: 12 }, friends: { rating: 4, count: 2 }, removedForRules: null, howRatingsWork: "x" };
+  const outside = {
+    source: "fixture-vendor", label: "Google", via: "third-party data", rating: 4.4, count: 1210, checkedOn: "2026-11-12",
+    moreUrl: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJabcdefghijklmnop",
+    excerpts: [{ author: "A Google Maps reviewer", text: "Lovely terrace.", rating: 5, date: "2026-11-07" }],
+  };
+  const reviewsLink = { text: "Read reviews on Google Maps", url: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJabcdefghijklmnop", source: "Google Maps" };
+
+  it("still reads an older answer without the new fields: no outside row, no link", () => {
+    const r = toRatings(base)!;
+    expect(r.outside).toBeNull();
+    expect(r.reviewsLink).toBeNull();
+    expect(ratingsLink(r)).toBeNull();
+    expect(r.tonightly.rating).toBe(4.2);
+  });
+
+  it("shows the outside row with its source, number, count, via and checked date, and its own link", () => {
+    const r = toRatings({ ...base, outside, reviewsLink })!;
+    expect(r.outside).toMatchObject({ label: "Google", rating: 4.4, count: 1210 });
+    expect(outsideValue(r.outside!)).toBe("4.4 from 1,210 ratings");
+    expect(outsideDetail(r.outside!)).toBe("via third-party data, checked 12 Nov");
+    expect(ratingsLink(r)).toEqual({ text: "See on Google", url: outside.moreUrl });
+    // Never averaged: each row keeps its own number.
+    expect(r.tonightly.rating).toBe(4.2);
+    expect(r.friends).toEqual({ rating: 4, count: 2 });
+  });
+
+  it("credits excerpts with the fixed line and the source, and keeps no other field", () => {
+    const r = toRatings({ ...base, outside: { ...outside, excerpts: [{ ...outside.excerpts[0], name: "Jane Example", profileUrl: "https://x.test" }] } })!;
+    expect(r.outside!.excerpts).toEqual([{ author: "A Google Maps reviewer", text: "Lovely terrace.", rating: 5, date: "2026-11-07" }]);
+    expect(excerptsTitle(r.outside!)).toBe("From Google");
+    expect(checkedText(r.outside!.excerpts[0]!.date)).toBe("7 Nov");
+    const many = toRatings({ ...base, outside: { ...outside, excerpts: Array.from({ length: 7 }, () => outside.excerpts[0]) } })!;
+    expect(many.outside!.excerpts).toHaveLength(5);
+  });
+
+  it("shows Read reviews on Google Maps when there is no outside row", () => {
+    const r = toRatings({ ...base, outside: null, reviewsLink })!;
+    expect(ratingsLink(r)).toEqual({ text: "Read reviews on Google Maps", url: reviewsLink.url });
+  });
+
+  it("drops non-https links and a malformed outside item", () => {
+    expect(toRatings({ ...base, reviewsLink: { ...reviewsLink, url: "javascript:alert(1)" } })!.reviewsLink).toBeNull();
+    expect(toRatings({ ...base, outside: { ...outside, moreUrl: "http://example.com" } })!.outside!.moreUrl).toBeNull();
+    expect(toRatings({ ...base, outside: { ...outside, rating: "4.4" } })!.outside).toBeNull();
+    expect(toRatings({ ...base, outside: { ...outside, label: "" } })!.outside).toBeNull();
+    expect(httpsOnly("https://example.com/a")).toBe("https://example.com/a");
+  });
+
+  it("an outside row with no link and no count still reads", () => {
+    const r = toRatings({ ...base, outside: { ...outside, moreUrl: null, count: null, via: null, checkedOn: null }, reviewsLink })!;
+    expect(outsideValue(r.outside!)).toBe("4.4");
+    expect(outsideDetail(r.outside!)).toBe("");
+    expect(ratingsLink(r)).toBeNull();
   });
 });
 

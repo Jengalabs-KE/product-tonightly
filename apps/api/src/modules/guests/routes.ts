@@ -7,11 +7,13 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import type { GuestCard } from "@tonightly/contracts";
+import type { GuestCard, RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
-import { handler, type Handlers } from "../../lib/http";
+import { handler, type Handler, type Handlers } from "../../lib/http";
+import { GUEST_LINK_MISSES, ipKey } from "../../lib/limits";
+import { requireVoteOpen } from "../plans/flow";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -35,7 +37,7 @@ const LATE_JOIN = true;
  */
 const JOIN_PER_PLAN_HOUR = 20;
 
-interface PlanRow {
+export interface PlanRow {
   id: string;
   status: GuestCard["status"];
   mode: GuestCard["mode"];
@@ -51,7 +53,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -72,7 +74,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  */
-async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
@@ -84,12 +86,20 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
   return p;
 }
 
+/** ps34 T40: the guest behind a plan link and token, for the guest's Square up (modules/squareup). */
+export async function guestByLink(tx: Tx, code: string, header: string | undefined): Promise<{ planId: string; guestId: string; firstName: string }> {
+  const p = await loadPlan(tx, code);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  return { planId: p.id, guestId: g.id, firstName: g.firstName };
+}
+
 /**
  * The guest the token names on this plan, or null with no header (a reader with the link alone).
  * A header that is not a token, a token of another plan, a removed guest, or a token from before
  * the link was reset: 401, on reads too.
  */
-async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
+export async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
   const [g] = await tx<GuestRow[]>`
@@ -254,7 +264,7 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   return { p, g };
 }
 
-export const guestHandlers: Handlers = {
+const linkHandlers = {
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
@@ -288,6 +298,8 @@ export const guestHandlers: Handlers = {
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
+      // ps34 (F20): while join and pitch runs, nobody votes.
+      if (p.mode === "open") await requireVoteOpen(tx, { mode: p.mode, settings: p.settings as Record<string, unknown> });
       const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
       if (!pitch) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
@@ -385,4 +397,26 @@ export const guestHandlers: Handlers = {
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
       return buildCard(tx, { ...p, status: "happened" }, g);
     })),
-};
+} satisfies Handlers;
+
+/**
+ * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
+ * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
+ */
+export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
+  return async (ctx) => {
+    const subject = `ip:${ipKey(ctx.ip)}`;
+    await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
+    try {
+      return await fn(ctx);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "link_gone") await ctx.deps.limiter.hit([GUEST_LINK_MISSES], subject).catch(() => undefined);
+      throw e;
+    }
+  };
+}
+
+export const guestHandlers: Handlers = Object.fromEntries(
+  Object.entries(linkHandlers).map(([name, fn]) => [name, guardLinkMisses(fn as Handler<keyof typeof linkHandlers>)]),
+) as Handlers;
+

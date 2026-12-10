@@ -44,3 +44,13 @@ export const UpdateCrewBody = z
   .partial()
   .refine((b) => b.name !== undefined || b.usualDay !== undefined, { message: "send a name, a usual day, or both" });
 export const AddCrewMemberBody = z.strictObject({ userId: Uuid });
+
+// Crew invite link (plg3c). The owner makes it, turns it off, remakes it; a signed-in person joins by it.
+/** A link code: random, URL-safe, at least 10 characters. */
+export const CrewLinkCode = z.string().regex(/^[A-Za-z0-9_-]{10,32}$/);
+export const CrewLink = z.object({ code: CrewLinkCode, createdAt: IsoTime });
+/** `link` is null when the Crew has no live link (never made, or turned off). */
+export const CrewLinkResponse = z.object({ link: CrewLink.nullable() });
+export const JoinCrewBody = z.strictObject({ linkCode: CrewLinkCode });
+/** `alreadyMember`: the person was in the Crew already, so nothing was added. */
+export const JoinCrewResponse = z.object({ crewId: Uuid, alreadyMember: z.boolean() });

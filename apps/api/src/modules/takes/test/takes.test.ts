@@ -155,7 +155,7 @@ describe("verification and weights", () => {
     const c = await env.place();
     await confirmedBooking(env, c, me.userId);
     const t2 = (await me.api.call("createTake", quick(c))).take;
-    expect(t2.verification).toEqual({ level: "v2", badge: "Booked with Tonightly" });
+    expect(t2.verification).toEqual({ level: "v2", badge: "Booked with Plansy" });
     expect(await weightOf(env, t2.id)).toBe(3);
     const [ev] = await env.admin.sql<{ e: Record<string, string> }[]>`select verification_evidence as e from public.takes where id = ${t2.id}`;
     expect(Object.keys(ev!.e)).toEqual(["booking_id"]);
@@ -284,13 +284,13 @@ describe("location checks", () => {
 });
 
 describe("ratings", () => {
-  it("shows New on Tonightly under 5 Takes, then the weighted number with counts and spread", async () => {
+  it("shows New on Plansy under 5 Takes, then the weighted number with counts and spread", async () => {
     const place = await env.place();
     const people = await Promise.all([1, 2, 3, 4, 5].map(() => env.person()));
     const scores = [5, 4, 4, 3, 2];
     for (let i = 0; i < 4; i++) await people[i]!.api.call("createTake", quick(place, scores[i]!));
     const early = await env.anon.call("getPlaceRatings", { params: { placeId: place } });
-    expect(early.tonightly).toMatchObject({ state: "new", label: "New on Tonightly", rating: null, count: 4, criteria: [] });
+    expect(early.tonightly).toMatchObject({ state: "new", label: "New on Plansy", rating: null, count: 4, criteria: [] });
     const [st] = await env.admin.sql<{ r: number | null }[]>`select tonightly_rating as r from public.place_stats where place_id = ${place}`;
     expect(st!.r).toBeNull();
 
@@ -343,6 +343,126 @@ describe("ratings", () => {
     await me.api.call("deleteTake", { params: { takeId: take.id } });
     const gone = await env.admin.sql`select 1 from public.place_tags where place_id = ${place} and origin = 'takes'`;
     expect(gone).toHaveLength(0);
+  });
+});
+
+describe("outside ratings (plan/19 row 2.7)", () => {
+  const VENDOR = "vendor.ps207";
+  const sql = () => env.admin.sql;
+
+  /** A live place in Kenya with a vendor rating, six excerpts and, if asked, a stored Google place ID. */
+  async function outsidePlace(opts: { googleId?: string } = {}) {
+    const place = await env.place();
+    await sql()`update public.places set country = 'KE' where id = ${place}`;
+    await sql()`insert into public.sources (key, type, name, url_or_handle, licence_class)
+                values (${VENDOR}, 'vendor', 'Test vendor (ps207)', 'vendor.ps207.example', 'vendor') on conflict (key) do nothing`;
+    const [s] = await sql()<{ id: string }[]>`select id from public.sources where key = ${VENDOR}`;
+    await sql()`insert into public.place_ratings_external (place_id, source_id, rating, rating_count, as_of)
+                values (${place}, ${s!.id}, 4.4, 1210, '2026-11-12')`;
+    await sql()`insert into public.place_review_excerpts (place_id, source_id, body, rating, review_date, market)
+                select ${place}::uuid, ${s!.id}::uuid, 'Test excerpt ' || n, 4, date '2026-11-01' + n, 'KE' from generate_series(1, 6) n`;
+    if (opts.googleId) {
+      await sql()`insert into public.place_external_ids (place_id, system, external_id) values (${place}, 'google', ${opts.googleId})`;
+    }
+    return place;
+  }
+  const googleId = () => `ChIJps207${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const setFlag = (scope: string, key: string, on: boolean) =>
+    sql()`insert into public.app_config (scope, key, value) values (${scope}, ${key}, ${sql().json(on)})
+          on conflict (scope, key) do update set value = excluded.value`;
+  const ratings = (place: string) => env.anon.call("getPlaceRatings", { params: { placeId: place } });
+
+  /** Runs `fn` with vendor data switched on, then puts every switch back as it was. */
+  async function withVendorOn(fn: () => Promise<void>, text = false) {
+    const before = await sql()<{ scope: string; key: string; value: unknown }[]>`
+      select scope, key, value from public.app_config
+       where (scope = 'global' and key = 'vendor_sources') or (scope = 'country:KE' and key = 'vendor_review_text')`;
+    try {
+      await setFlag("global", "vendor_sources", true);
+      await setFlag("country:KE", "vendor_review_text", text);
+      await fn();
+    } finally {
+      for (const b of before) {
+        await sql()`update public.app_config set value = ${sql().json(b.value as never)} where scope = ${b.scope} and key = ${b.key}`;
+      }
+      await sql()`update public.sources set paused = false where key = ${VENDOR}`;
+      await sql()`update public.sources set paused = false, opted_out = false where key = 'google'`;
+    }
+  }
+
+  it("switches off (the default): no outside number or text, and the Google Maps link from a stored Google place ID", async () => {
+    const id = googleId();
+    const place = await outsidePlace({ googleId: id });
+    const r = await ratings(place);
+    expect(r.outside).toBeNull();
+    expect(r.reviewsLink).toEqual({
+      text: "Read reviews on Google Maps",
+      source: "Google Maps",
+      url: expect.stringMatching(new RegExp(`^https://www\\.google\\.com/maps/search/\\?api=1&query=.+&query_place_id=${id}$`)),
+    });
+    expect(JSON.stringify(r)).not.toMatch(/Test excerpt|1210|4\.4/);
+  });
+
+  it("no Google place ID stored: no link; a vendor or fixture ID is never sent to Google", async () => {
+    const place = await outsidePlace();
+    await sql()`insert into public.place_external_ids (place_id, system, external_id) values (${place}, ${VENDOR}, ${googleId()})`;
+    await sql()`insert into public.place_external_ids (place_id, system, external_id) values (${place}, 'fixture-vendor', ${`fxv-${randomUUID().slice(0, 8)}`})`;
+    const r = await ratings(place);
+    expect(r.outside).toBeNull();
+    expect(r.reviewsLink).toBeNull();
+  });
+
+  it("vendor data on, review text off: the number with its source, but no excerpts", async () => {
+    const id = googleId();
+    const place = await outsidePlace({ googleId: id });
+    await withVendorOn(async () => {
+      const r = await ratings(place);
+      expect(r.outside).toMatchObject({ source: VENDOR, label: "Google", via: "third-party data", rating: 4.4, count: 1210, checkedOn: "2026-11-12", excerpts: [] });
+      expect(r.outside!.moreUrl).toContain(`query_place_id=${id}`);
+    });
+  });
+
+  it("review text on: at most five credited excerpts, never a reviewer's name", async () => {
+    const place = await outsidePlace();
+    await withVendorOn(async () => {
+      const r = await ratings(place);
+      expect(r.outside!.excerpts).toHaveLength(5);
+      expect(r.outside!.excerpts[0]).toEqual({ author: "A Google Maps reviewer", text: "Test excerpt 6", rating: 4, date: "2026-11-07" });
+      expect(Object.keys(r.outside!.excerpts[0]!).sort()).toEqual(["author", "date", "rating", "text"]);
+      // No stored Google place ID: the row carries no Google link built from the vendor's ID.
+      expect(r.outside!.moreUrl).toBeNull();
+    }, true);
+  });
+
+  it("a paused source gives neither a number nor a link", async () => {
+    const place = await outsidePlace({ googleId: googleId() });
+    await withVendorOn(async () => {
+      await sql()`update public.sources set paused = true where key = ${VENDOR}`;
+      await sql()`update public.sources set paused = true where key = 'google'`;
+      const r = await ratings(place);
+      expect(r.outside).toBeNull();
+      expect(r.reviewsLink).toBeNull();
+      await sql()`update public.sources set paused = false where key = 'google'`;
+      await sql()`update public.sources set opted_out = true where key = 'google'`;
+      expect((await ratings(place)).reviewsLink).toBeNull();
+    });
+  });
+
+  it("outside numbers never change the Takes or Friends numbers", async () => {
+    const place = await outsidePlace();
+    const people = await Promise.all([1, 2, 3, 4, 5].map(() => env.person()));
+    for (const p of people) await p.api.call("createTake", quick(place, 2));
+    const viewer = await env.person();
+    await follow(env, viewer.userId, people[0]!.userId);
+    const off = await viewer.api.call("getPlaceRatings", { params: { placeId: place } });
+    await withVendorOn(async () => {
+      const on = await viewer.api.call("getPlaceRatings", { params: { placeId: place } });
+      expect(on.outside!.rating).toBe(4.4);
+      expect(on.tonightly).toEqual(off.tonightly);
+      expect(on.tonightly.rating).toBe(2);
+      expect(on.friends).toEqual({ rating: 2, count: 1 });
+      expect(on.friends).toEqual(off.friends);
+    }, true);
   });
 });
 

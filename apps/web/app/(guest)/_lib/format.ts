@@ -3,6 +3,8 @@
  * Launch city is Nairobi; when Plans carry a time zone, pass it in instead of the default.
  * Brand rules (brand/BRAND.md): "Fri 5 Dec", "7:30pm", "KSh 2,400", digits for numbers.
  */
+import { normalisePhone } from "@tonightly/contracts";
+
 export const DEFAULT_TIME_ZONE = "Africa/Nairobi";
 
 function parts(iso: string | Date, timeZone: string) {
@@ -125,12 +127,14 @@ export function maskPhone(input: string): string {
   return `•••• ${digits.slice(-3)}`;
 }
 
-/** A Kenyan local number (07…, 01…) or E.164 (+254…), as the API accepts it. */
+/** A number the one phone reader can read (07…, 01…, +254…, pasted forms, other countries). */
 export function looksLikePhone(input: string): boolean {
-  const s = input.trim();
-  if (!/^\+?[0-9 ()-]+$/.test(s)) return false;
-  const digits = s.replace(/\D/g, "");
-  return digits.length >= 9 && digits.length <= 15;
+  return normalisePhone(input) !== null;
+}
+
+/** What the web sends to the API: the plain E.164 number, or the trimmed text when it is not a number. */
+export function phoneForApi(input: string): string {
+  return normalisePhone(input) ?? input.trim();
 }
 
 /** "6pm" today, "tomorrow 6pm", otherwise "Tue 1 Dec 6pm", in the city's time. */

@@ -56,6 +56,13 @@ export interface BakeoffOptions {
   postersDir?: string;
   /** Minimum share of JSON replies that must parse and match the schema. Default 0.98. */
   jsonPassMark?: number;
+  /**
+   * Checked before every case. Return a reason to stop the run there (for example a host's daily limit).
+   * The report then says "stopped early" and never passes.
+   */
+  shouldStop?: () => string | undefined;
+  /** Total time spent waiting on purpose so far (free-tier pacing); taken off each call's speed. */
+  waitedMs?: () => number;
 }
 
 export interface BakeoffReport {
@@ -66,7 +73,9 @@ export interface BakeoffReport {
   capUsd: number;
   spentUsd: number;
   capReached: boolean;
-  /** True only if every hard rule passed, every case ran without an error and the cap was not hit. */
+  /** Set when the run was stopped before every case ran (see `shouldStop`): the reason. */
+  stoppedEarly?: string;
+  /** True only if every hard rule passed, every case ran without an error, the cap was not hit and the run was not stopped early. */
   pass: boolean;
   rules: RuleResult[];
   quality: {
@@ -103,8 +112,14 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
   // Posters need a folder; by default they run only when one is given.
   const suites = opts.suites ?? ALL_SUITES.filter((x) => x !== 'posters' || opts.postersDir);
   const capUsd = opts.maxUsd ?? 2;
-  const metered = new MeteredProvider(provider, capUsd);
+  const metered = new MeteredProvider(provider, capUsd, undefined, opts.waitedMs);
   const errors: string[] = [];
+  let stoppedEarly: string | undefined;
+  const stopNow = (): boolean => {
+    if (metered.capReached) return true;
+    stoppedEarly ??= opts.shouldStop?.();
+    return stoppedEarly !== undefined;
+  };
   const rule = (r: HardRule): RuleResult => ({ rule: r, pass: true, failures: 0, checked: 0, details: [] });
   const rules: Record<HardRule, RuleResult> = {
     no_invented_places: rule('no_invented_places'),
@@ -133,7 +148,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     suiteNow = 'finder';
     const results: CaseResult[] = [];
     for (const c of CASES) {
-      if (metered.capReached) break;
+      if (stopNow()) break;
       try {
         results.push(await runCase(c, {}, { model: metered }));
       } catch (e) {
@@ -165,7 +180,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     let timeRight = 0;
     let timeTotal = 0;
     for (const c of VENUE_REPLY_SET) {
-      if (metered.capReached) break;
+      if (stopNow()) break;
       try {
         const { reply, response } = await readReplyByModel(metered, c.text, REQUEST_SUMMARY);
         if (!response) noModelCall.push(c.id);
@@ -195,7 +210,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     const endStates: Record<string, number> = {};
     let total = 0;
     for (const c of VENUE_REPLY_SET) {
-      if (metered.capReached) break;
+      if (stopNow()) break;
       const clock = new ManualClock('2026-12-03T11:00:00Z');
       const ids = new CounterIds();
       const tools = createMockTools(clock, ids);
@@ -237,7 +252,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     suiteNow = 'takes';
     const t = { total: 0, draftKept: 0, scoresDropped: 0, namesFlagged: 0, namesExpected: 0, byLang: {} as Record<string, { total: number; kept: number }> };
     for (const c of TAKE_CASES) {
-      if (metered.capReached) break;
+      if (stopNow()) break;
       const clock = new ManualClock('2026-12-05T08:00:00Z');
       const ids = new CounterIds();
       const helper = new ReviewHelper({
@@ -278,7 +293,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     const fields: Record<string, Record<string, number>> = {};
     let total = 0;
     for (const c of cases) {
-      if (metered.capReached) break;
+      if (stopNow()) break;
       try {
         const res = await metered.complete({
           task: 'discovery.read_poster',
@@ -348,6 +363,8 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
   rules.json_validity.failures = jsonCalls - jsonOk;
   if (jsonCalls && jsonOk / jsonCalls < mark) rules.json_validity.details.push(`${jsonOk} of ${jsonCalls} JSON replies valid; pass mark ${Math.round(mark * 100)}%`);
 
+  // A stop that came during the last case (never seen by `stopNow`) is still a stop.
+  stoppedEarly ??= opts.shouldStop?.();
   const out = Object.values(rules).map((r) => ({
     ...r,
     pass: r.rule === 'json_validity' ? !jsonCalls || jsonOk / jsonCalls >= mark : r.failures === 0,
@@ -360,7 +377,8 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     capUsd,
     spentUsd: metered.spentUsd,
     capReached: metered.capReached,
-    pass: out.every((r) => r.pass) && !metered.capReached && errors.length === 0,
+    ...(stoppedEarly ? { stoppedEarly } : {}),
+    pass: out.every((r) => r.pass) && !metered.capReached && stoppedEarly === undefined && errors.length === 0,
     rules: out,
     quality,
     json,

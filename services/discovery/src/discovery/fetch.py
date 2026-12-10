@@ -20,14 +20,21 @@ import socket
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
-from .sites import no_parser_site
+from .sites import is_luma_url, no_parser_site
 
 from .optout import OptOutList, host_of
+
+
+def _bare(host: str) -> str:
+    """A host name without `www.`, lower case, no trailing dot: www.x.example and x.example are one host."""
+    return (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
+
 
 USER_AGENT = "PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)"
 ROBOTS_AGENT = "PlansyDiscoveryBot"
@@ -49,7 +56,8 @@ SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com"
 # The official API hosts the social adapters call with a token (plan/10 section 4). Allowed ONLY for a call that
 # carries an Authorization header (the adapters send one; nothing else does), never followed through a redirect, and
 # with no robots.txt check: robots.txt governs crawlers of public pages, not token-authenticated API calls.
-API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com")
+API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com",
+             "www.eventbriteapi.com")  # the Eventbrite API host only; eventbrite web pages stay refused (sites.py)
 # pdrdt (Reddit mention counts): the official API host, and the one token address on www.reddit.com. The token
 # address takes only a form-encoded POST with an Authorization header; every reddit.com page stays refused (sites.py).
 API_HOSTS += ("oauth.reddit.com",)
@@ -133,8 +141,9 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
-KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage")
-KEEP_HEADERS += ("x-ratelimit-used", "x-ratelimit-remaining", "x-ratelimit-reset")  # pdrdt: Reddit's rate-limit headers
+KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage",
+                "x-ratelimit-remaining", "x-rate-limit-remaining")
+KEEP_HEADERS += ("x-ratelimit-used", "x-ratelimit-reset")  # pdrdt: Reddit's other rate-limit headers
 MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
 HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
@@ -241,25 +250,86 @@ class PoliteFetcher:
     max_redirects: int = 5
     #: hosts that are never fetched, by any path (a ticket site that is switched off); subdomains included
     held_hosts: set[str] = field(default_factory=set)
+    #: the one job this fetcher works for (its source id). Only a no-parser site that names this same job
+    #: (sites.Site.job) opens; a discovery source's id alone never does.
+    job: str | None = None
+
+    #: while set (`only_host`), no redirect hop, robots.txt redirect or cached page may leave this host
+    _only: str = ""
+
+    @contextmanager
+    def only_host(self, host: str):
+        """Inside, every request stays on `host` (www. ignored): a redirect to another host is refused
+        before that host is asked anything. Used by sources whose clearance is for one host."""
+        was, self._only = self._only, _bare(host)
+        try:
+            yield self
+        finally:
+            self._only = was
+
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
+    def _off_host(self, url: str) -> bool:
+        return bool(self._only) and _bare(urlsplit(url).hostname or "") != self._only
 
     def is_held(self, host: str) -> bool:
         h = (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
         return any(h == x or h.endswith("." + x) for x in self.held_hosts)
 
-    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None,
+            hop_check: Callable[[str], str | None] | None = None) -> Response:
         """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
-        answer to those comes back as a Response whose `not_modified` is true."""
-        if is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
+        answer to those comes back as a Response whose `not_modified` is true. `hop_check(url)` (the venue
+        page clearance list) is asked before every hop, redirects included: a reason back means that hop is
+        never fetched (`Blocked`)."""
+        if hop_check is None and is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
             return self._api_call("GET", url, headers, None)
         start = url
+        if self._off_host(url):
+            raise Blocked(f"{url}: not on {self._only}, the only host this request may use")
         if self.cache and url in self._pages:
-            return self._pages[url]
+            cached = self._pages[url]
+            if self._off_host(cached.final_url or url):
+                raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
+            if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
+                return cached
         for _ in range(self.max_redirects + 1):
+            if hop_check is not None:
+                why = hop_check(url)
+                if why:
+                    raise Blocked(f"{url}: {why}; never fetched")
             resp = self._get_one(url, headers)
             if resp.status == 304 and headers:
                 return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
+                if self._off_host(url):
+                    raise Blocked(f"{start}: redirects to another host ({_bare(urlsplit(url).hostname or '')}); "
+                                  "not followed, and that host is not asked")
                 continue
             if resp.status >= 400:
                 raise FetchError(f"{url}: HTTP {resp.status}")
@@ -336,7 +406,23 @@ class PoliteFetcher:
         resp.final_url = resp.final_url or url
         return resp
 
-    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+    def may_fetch(self, url: str) -> str | None:
+        """Why `url` would not be fetched by `get` (None: it may be). Every check `get` makes before the
+        request, robots.txt included; nothing but robots.txt is asked. The browser uses this for each of its
+        requests."""
+        try:
+            self._precheck(url)
+        except (Blocked, HostResting) as e:
+            return str(e)
+        return None
+
+    def stop_host(self, url: str, status: int, text: str = "", final_url: str = "", content_type: str = "text/html") -> None:
+        """Apply the block-stop to an answer seen some other way (the browser): 401, 403, 429, a bot check
+        or a login page stops the host exactly as a plain fetch would (raises SourceBlocked)."""
+        self._check_pushback(host_of(url), Response(url=url, status=status, text=text, final_url=final_url or url,
+                                                    content_type=content_type))
+
+    def _precheck(self, url: str):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise Blocked(f"{url}: only http and https are fetched")
@@ -344,9 +430,13 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
-        never = no_parser_site(url)
+        if is_api_host(parts.hostname or ""):
+            raise Blocked(f"{url}: an official API host; called only by its adapter, with a token, over https")
+        never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
+        if is_luma_url(url) and parts.path != self._luma_path:
+            raise Blocked(f"{url}: Luma pages are never read; only the permitted luma feed (D6)")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):
@@ -363,6 +453,10 @@ class PoliteFetcher:
         delay = robots.crawl_delay(ROBOTS_AGENT) if robots is not None else None
         if delay and delay > MAX_CRAWL_DELAY:
             raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
+        return parts, host, robots
+
+    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+        parts, host, robots = self._precheck(url)
         resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
         self._note_server_error(host, resp)
@@ -439,7 +533,7 @@ class PoliteFetcher:
                 np = urlsplit(nxt)
                 if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
                         or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")
-                        or self.is_held(np.hostname or "")):
+                        or self.is_held(np.hostname or "") or self._off_host(nxt)):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
                 if _login_path(np.path):
                     raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")

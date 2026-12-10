@@ -2,7 +2,12 @@ import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as Engin
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
+import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { loadCards } from "../plans/from-request";
+import { advisePlanPlaces, hiddenAreas } from "../advisory/apply";
+import { askRuntime } from "../ask/runtime";
+import { groupChecks, searchOpenFirst } from "../ask/suggest";
+import { pitchIdeasFrom } from "../places/picks";
 import { askLimitChecks, makeRoom } from "../plans/list";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
@@ -107,6 +112,8 @@ export async function addLoopPitch(
     ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
     : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
   if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  // Same rule as a plan made from an Ask: an ended or cancelled event or a closed place cannot be pitched (409, no row).
+  await loadCards(tx, [body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
   const m = await requireMember(tx, planId, userId);
   const row = state.row;
@@ -179,6 +186,7 @@ export const pitchHandlers: Handlers = {
         ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
         : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
       if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+      await loadCards(tx, [body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
 
       const state = await loadPlanState(tx, params.planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
       await requireMember(tx, params.planId, user.userId);
@@ -231,6 +239,49 @@ export const pitchHandlers: Handlers = {
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
     const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
     return { pitches: rows.map((r) => toPitch(r, mine)) };
+  }),
+
+  /**
+   * "Pitch a spot" ideas (plan/19 3b.2): the Plan's area and time, every in member's hard limits
+   * (the ranking SQL with the Plan as context), ordered by the one engine, without what is already
+   * pitched. Group-level flags only, and no counts of what was left out (they could hint at
+   * someone's need).
+   */
+  pitchIdeas: handler("pitchIdeas", async ({ deps, user, params }) => {
+    const plan = await deps.db.service(user.userId, async (tx) => {
+      await requireMember(tx, params.planId, user.userId);
+      const row = await lockPlanRow(tx, params.planId, false);
+      const [area] = row.areaId ? await tx<{ name: string }[]>`select name from public.areas where id = ${row.areaId}` : [];
+      const pitched = await tx<{ id: string }[]>`
+        select coalesce(place_id, event_id) as id from public.pitches where plan_id = ${params.planId} and status = 'active'`;
+      return { row, areaName: area?.name, pitched: pitched.map((r) => r.id) };
+    });
+    const { row } = plan;
+    const start = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+    const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
+    const city = row.citySlug ?? "nairobi";
+    const rt = await askRuntime(deps);
+    const searched = await searchOpenFirst(
+      rt.catalog,
+      user.userId,
+      { city, planId: params.planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined }, limit: 30 },
+      start,
+    );
+    const now = new Date();
+    const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
+    // ps30: area advisories on the outing's day (agreed time, else suggested, else now): a hidden
+    // area's places go, and a warned one's idea carries the staff message.
+    const outing = row.aStart ?? row.wStart ?? now;
+    const { rows, warn } = await advisePlanPlaces(deps, "pitch_ideas", searched, outing);
+    const hidden = row.areaId ? await hiddenAreas(deps, "pitch_ideas", [row.areaId], outing) : undefined;
+    // The Huddle check gives each place's hours for the Plan's window: a place it finds closed is
+    // never an idea; one it cannot tell stays flagged "hours not confirmed".
+    const checks = await groupChecks(deps, user.userId, params.planId, rows.map((r) => r.id));
+    const { ideas } = pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, plan.areaName ? { neighbours: { [plan.areaName]: await rt.catalog.nearAreas(plan.areaName, city) } } : {}, checks);
+    return {
+      ideas: ideas.map((i) => (warn.has(i.id) ? { ...i, flags: [...i.flags, warn.get(i.id)!] } : i)),
+      advisories: [...new Set([...(hidden ? [hidden.sentence] : []), ...ideas.flatMap((i) => warn.get(i.id) ?? [])])],
+    };
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

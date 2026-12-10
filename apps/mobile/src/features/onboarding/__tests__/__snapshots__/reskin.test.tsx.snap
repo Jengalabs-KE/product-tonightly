@@ -572,6 +572,12 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     ink=rgb(211,214,220) "Plansy is for people 18 and over."
     role=link
       ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
+  id=terms-line
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+      bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules"
+    role=link id=terms-link
+      ink=rgb(147,178,255) "Read the Terms of use"
   bg=rgb(23,24,28)
     role=button id=send-code name="Send code" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Send code""
@@ -595,6 +601,12 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     ink=rgb(71,74,81) "Plansy is for people 18 and over."
     role=link
       ink=rgb(27,70,209) "How we use your number and data (Privacy notice)"
+  id=terms-line
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+      bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules"
+    role=link id=terms-link
+      ink=rgb(27,70,209) "Read the Terms of use"
   bg=rgb(245,246,248)
     role=button id=send-code name="Send code" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Send code""
@@ -610,10 +622,6 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
     role=button id=continue-phone name="Continue with phone number" bg=rgb(147,178,255)
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(23,24,28) "Continue with phone number"
-    role=button name="Continue with Apple" bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Apple"
-    role=button name="Continue with Google" bg=rgb(42,44,50)
-      ink=rgb(243,244,246) "Google"
     role=link id=look-around
       ink=rgb(147,178,255) "Just look around first""
 `;
@@ -628,10 +636,6 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
     role=button id=continue-phone name="Continue with phone number" bg=rgb(36,87,245)
       id=phosphor-react-native-device-mobile-regular
       ink=rgb(255,255,255) "Continue with phone number"
-    role=button name="Continue with Apple" bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Apple"
-    role=button name="Continue with Google" bg=rgb(236,237,241)
-      ink=rgb(23,24,28) "Google"
     role=link id=look-around
       ink=rgb(27,70,209) "Just look around first""
 `;

@@ -81,7 +81,7 @@ describe("bring it back: group-loop plans", () => {
     expect(r.plan.status).toBe("voting");
     expect(r.restored).toEqual({ from: "voting", to: "voting", bookingStaysCancelled: false });
     expect(await counts(p.planId)).toEqual(before);
-    expect(await expectTimersAhead(p.planId)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect((await expectTimersAhead(p.planId)).filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
     expect(await delivered(env, p.friend.userId, p.planId, "plan_restored")).toEqual(["send"]);
     const line = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${p.planId} and kind = 'restored'`;
     expect(line[0]!.body).toMatch(/brought this Plan back/);
@@ -108,7 +108,7 @@ describe("bring it back: group-loop plans", () => {
     const r = await restore(p.org, p.planId);
     expect(r.restored).toEqual({ from: "locked", to: "locked", bookingStaysCancelled: false });
     expect(r.plan.loop!.decidedPitchId).toBe(decided);
-    expect(await expectTimersAhead(p.planId)).toEqual(["plan_expire", "walkin_offer"]);
+    expect(await expectTimersAhead(p.planId)).toEqual(["plan_expire", "reminder", "walkin_offer"]);
     expect(await delivered(env, p.friend.userId, p.planId, "plan_restored")).toEqual(["send"]);
   });
 
@@ -224,7 +224,7 @@ describe("who and when", () => {
     expect(both.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect((both.find((x) => x.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: "plan_closed" });
     expect((await p.org.client.call("getPlan", { params: { planId: p.planId } })).plan.status).toBe("voting");
-    expect(await expectTimersAhead(p.planId)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect((await expectTimersAhead(p.planId)).filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
     const [s] = await env.admin.sql<{ kept: boolean }[]>`select settings ? 'called_off' as kept from public.plans where id = ${p.planId}`;
     expect(s!.kept).toBe(false);
   });

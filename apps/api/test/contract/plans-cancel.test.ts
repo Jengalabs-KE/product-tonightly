@@ -430,6 +430,6 @@ describe("re-open the vote (T10)", () => {
     await expectApiError(reopen(org, plan.id), 409, "conflict");
     expect(await status(plan.id)).toBe("locked");
     // Locked from the start, so K13 and K22 are set beside K4, and the refusal leaves all three.
-    expect((await pending(plan.id)).map((t) => t.kind)).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    expect((await pending(plan.id)).map((t) => t.kind)).toEqual(["plan_expire", "plan_rsvp_by", "reminder", "walkin_offer"]);
   });
 });

@@ -38,7 +38,7 @@ def test_osm_joins_overture_one_record_per_venue(src_con, db_conn):
             "SELECT source, licence, attribution FROM place_sources WHERE place_id = %s ORDER BY source", (bar,))
         assert cur.fetchall() == [
             ("osm", "ODbL-1.0", "© OpenStreetMap contributors (ODbL 1.0)"),
-            ("overture", "CDLA-Permissive-2.0", "Overture Maps Foundation"),
+            ("overture", "CDLA-Permissive-2.0", "Overture Maps Foundation, overturemaps.org"),
         ]
         cur.execute("SELECT count(*) FROM places WHERE name = 'Fixture Rooftop Bar'")
         assert cur.fetchone()[0] == 1

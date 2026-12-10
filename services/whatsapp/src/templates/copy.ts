@@ -12,7 +12,7 @@ export const NOTICE_VERSIONS = {
   venueOptIn: 'venue-optin-v1',
 } as const;
 
-const AI = "Tilly (Tonightly's AI booking assistant)";
+const AI = "Tilly (Plansy's AI booking assistant)";
 
 export const copy = {
   // People
@@ -43,7 +43,7 @@ export const copy = {
 
   // Posters
   posterAsk:
-    'Thanks for the poster. Can we use posters you send us to add events to Tonightly? ' +
+    'Thanks for the poster. Can we use posters you send us to add events to Plansy? ' +
     'We read the event details and keep them with a link to the source. We never share your number.',
   posterThanks: "Thanks! We're reading the poster now. The event will show as \"Unconfirmed\" until we check it.",
   posterDeclined: "OK, we won't use it. The image has been deleted.",
@@ -54,15 +54,15 @@ export const copy = {
 
   // Scope guard
   help: (appLink: string) =>
-    'This is the Tonightly plans number. Here you can join and vote on plans, get reminders and booking updates, ' +
+    'This is the Plansy plans number. Here you can join and vote on plans, get reminders and booking updates, ' +
     `and forward event posters. To find places or ask Tilly anything else, open the app: ${appLink}`,
   offTopic: (appLink: string) =>
-    `I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink} Reply STOP to stop messages.`,
+    `I can only help with your Plansy plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink} Reply STOP to stop messages.`,
   findInApp: (appLink: string) => `Tilly can find that for you in the app: ${appLink}`,
-  unsupported: 'I can read text, button taps and photos of posters here. For anything else, open the Tonightly app.',
+  unsupported: 'I can read text, button taps and photos of posters here. For anything else, open the Plansy app.',
 
   // Opt-out
-  stopped: "Done. You won't get any more messages from Tonightly on WhatsApp. Reply START to turn them back on.",
+  stopped: "Done. You won't get any more messages from Plansy on WhatsApp. Reply START to turn them back on.",
   started: "Welcome back. Plan updates are on again. Reply STOP any time to stop them.",
 
   // Venues (always say AI)
@@ -74,26 +74,26 @@ export const copy = {
     `${AI}: thanks. We'll check ${time} on ${day} with the guest and reply here shortly.`,
   venueTapToConfirm: (size: number, day: string, time: string, guest: string) =>
     `${AI}: thank you. To confirm, please tap Yes for this booking: table for ${size} on ${day} at ${time}, guest name ${guest}.`,
-  venueHandedToHuman: `${AI}: thanks. A Tonightly team member will reply here shortly.`,
+  venueHandedToHuman: `${AI}: thanks. A Plansy team member will reply here shortly.`,
   venueCounterAccepted: (time: string, day: string, size: number, guest: string) =>
     `${AI}: the guest is happy with ${time} on ${day}. Please confirm the table for ${size} for ${guest}.`,
   venueClosed: `${AI}: this booking request has closed. Thank you.`,
-  venueStopped: `${AI}: done. Tonightly won't send you booking requests any more. Reply START to turn them back on.`,
-  venueOffOnPage: `${AI}: booking requests are switched off on your Tonightly venue page. Turn them on there to get them again.`,
+  venueStopped: `${AI}: done. Plansy won't send you booking requests any more. Reply START to turn them back on.`,
+  venueOffOnPage: `${AI}: booking requests are switched off on your Plansy venue page. Turn them on there to get them again.`,
   venueStarted: `${AI}: thank you. Booking requests are on again. Reply STOP any time to stop them.`,
   venueNoBooking: `${AI}: thanks. There's no open booking request from us right now.`,
   /** Someone who is not a known venue wrote to the venue number. */
   venueLineOnly: (peopleLink: string) =>
-    `This number is only for venue bookings. To plan a night out with friends, message Tonightly here: ${peopleLink}`,
+    `This number is only for venue bookings. To plan a night out with friends, message Plansy here: ${peopleLink}`,
 
   // Venue claims (the claimant sends CLAIM <code> from the venue's own WhatsApp)
   claimVerified: (venue: string, optedIn: boolean) =>
-    `Thanks. Your claim of ${venue} on Tonightly is confirmed. You can now edit the listing on the venue page.` +
+    `Thanks. Your claim of ${venue} on Plansy is confirmed. You can now edit the listing on the venue page.` +
     (optedIn ? ` ${AI} will send booking requests to this number. Reply STOP any time to stop them.` : ''),
   claimWrongNumber: (venue: string) =>
     `That code is for ${venue}, but this isn't the WhatsApp number on its listing. Send it from the venue's own WhatsApp, or verify another way on the venue page.`,
   claimNeedsReview: (venue: string) =>
-    `Thanks. ${venue} is already claimed on Tonightly, so our team will check your claim and reply on the venue page within a day.`,
+    `Thanks. ${venue} is already claimed on Plansy, so our team will check your claim and reply on the venue page within a day.`,
   optInConfirmed: (venue: string) =>
     `Thanks. ${AI} will now send booking requests for ${venue} to this number, 9am to 9pm. Reply STOP any time to stop them.`,
   claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",

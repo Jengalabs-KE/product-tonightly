@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from .models import RawItem
 
-KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles")
+KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles", "terms")  # terms: search-trend takedowns
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
 
 
@@ -74,6 +74,7 @@ class OptOutList:
     organisers: set[str] = field(default_factory=set)
     place_ids: set[str] = field(default_factory=set)
     handles: set[str] = field(default_factory=set)
+    terms: set[str] = field(default_factory=set)  # search terms taken down (search_trends.py)
     path: Path | None = None
 
     @classmethod
@@ -98,7 +99,7 @@ class OptOutList:
             value = host_of(value) or value.lower()
         elif kind == "urls":
             value = norm_url(value)
-        elif kind in ("venues", "organisers"):
+        elif kind in ("venues", "organisers", "terms"):
             value = norm_name(value)
         elif kind == "handles":
             value = norm_handle(value)

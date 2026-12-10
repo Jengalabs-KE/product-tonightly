@@ -11,10 +11,16 @@ Docker on the host. Your code folder is mounted into the container, so edits tak
 From the repo root, with the database up (`pnpm db:start`):
 
 ```bash
-pnpm import:nairobi                                   # pull the latest Overture release and load it
+pnpm import:nairobi                                   # Overture, then OpenStreetMap (run-nairobi.sh)
 bash services/ingest/bin/run.sh overture --dry-run    # shape and count only, write nothing
 bash services/ingest/bin/run.sh overture --release 2026-11-18.0 --refresh
+bash services/ingest/bin/run.sh osm --area nairobi    # OpenStreetMap venues, matched to the Overture places
+bash services/ingest/bin/run.sh hours --area nairobi  # hours from the OpenStreetMap records already loaded
+bash services/ingest/bin/run.sh refresh --area nairobi --dry-run    # the scheduled refresh: pull and count only
 ```
+
+The database is `INGEST_DATABASE_URL`. **Without it, every command writes to the LOCAL `postgres`
+database.** For staging, follow "OpenStreetMap hours and phones" in `docs/ops/STAGING.md`.
 
 The first run pulls about 58,000 places from the public Overture bucket on S3 (about 15 seconds)
 and saves them to `services/ingest/data/` (git-ignored). Reruns reuse that file unless you pass
@@ -46,10 +52,12 @@ It skips itself when the database is not running.
 `bash services/ingest/run-nairobi.sh` runs the Overture step, then the OSM step:
 
 ```bash
-python -m tonightly_ingest.cli osm --area nairobi              # inside the container; run-nairobi.sh does this
-python -m tonightly_ingest.cli osm --area nairobi --dry-run    # match against the cached Overture extract, write nothing
-python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JSON file
+bash services/ingest/bin/run.sh osm --area nairobi              # the OSM step alone
+bash services/ingest/bin/run.sh osm --area nairobi --dry-run    # match against the cached Overture extract, write nothing
+bash services/ingest/bin/run.sh osm --input data/my-extract.json   # any Overpass JSON file inside services/ingest
 ```
+
+`--dry-run` needs the cached Overture extract: run `overture --dry-run` once first if there is none.
 
 1. **Pull.** One Overpass API query for every named going-out venue in the area (`amenity`,
    `leisure` and `tourism` values in `tonightly_ingest/osm.py`, plus closed ones tagged
@@ -86,6 +94,173 @@ python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JS
 
 The run prints `loaded`, `matched`, `new`, `unsure`, plus `refreshed` and `waiting` on reruns.
 
+## The weekly open-data job (Overture and OpenStreetMap)
+
+The one command a scheduler calls once a week (inside the ingest container, with `DATABASE_URL` set):
+
+```bash
+python -m tonightly_ingest.cli refresh --area nairobi
+```
+
+It runs each source that is due, writes a run record to `data/refresh/runs.jsonl`, and exits 0 when
+all is well, 1 when a place count moved more than 5% (nothing loaded; a person checks, then runs again
+with `--source <name> --accept-drift`), and 3 when a source failed. A stopped source is `SKIPPED`
+and is not a failure.
+
+- **Overture** is checked every 7 days (late after 8). The check reads the newest release name in the
+  public bucket listing. If it is the release we already loaded, nothing is downloaded or loaded and
+  the check counts as a good run (no drift check, no "may have closed"). A new monthly release is
+  downloaded once and loaded. `--force` still makes this check; only `--reload` loads a release again
+  (after a database rebuild, or a purge and unpause): `refresh --source overture --reload`.
+- **OpenStreetMap** is due every 7 days (late after 8). It comes from the Geofabrik Kenya extract, cut
+  to the area's box and shaped by the same rules as the Overpass reader (nodes, and ways at the centre
+  of their bounding box). The download reads robots.txt first, sends a clear User-Agent with no
+  personal contact, skips the file when the published MD5 matches the copy we hold (and sends
+  `If-Modified-Since` otherwise), verifies the MD5 after download (a mismatch loads nothing) and backs
+  off on 429 and 5xx. **It is switched off today** (`config/open-data.json`, `automatic_download:
+  false`): Geofabrik's robots.txt disallows `*.osm.pbf` and `*.md5` (see "Source rules" below). Until
+  Nilay picks a route, the weekly job (`infra/jobs/job-places.sh`) passes `--osm-fetch overpass`. The
+  command's default is still Geofabrik, so without that flag OSM is `SKIPPED`. A file a person saved
+  also works: `refresh --source osm --osm-input kenya-latest.osm.pbf`.
+- Try it without a database or network, on saved files:
+  `python -m tonightly_ingest.cli refresh --area nairobi --dry-run --osm-input tests/fixtures/geofabrik_sample.osm --overture-input tests/fixtures/overture_places_sample.ndjson`
+
+### Switch a source off and on
+
+The kill switch is the source's row in `public.sources`. It is read before any request to the source
+(the source is reported `SKIPPED`: nothing downloaded or written, the other source still runs) and
+again, locked, inside the load, so flipping it mid-run stops the write. The database also refuses any
+new row from a stopped source (error 55000). The same holds for `refresh`, `overture` and `osm`.
+
+```sql
+UPDATE public.sources SET paused = true WHERE key = 'overture';   -- off
+UPDATE public.sources SET paused = false WHERE key = 'overture';  -- on again
+UPDATE public.sources SET paused = true WHERE key = 'osm';        -- off
+UPDATE public.sources SET paused = false WHERE key = 'osm';       -- on again
+```
+
+From the admin console the same change is `private.admin_source_update(actor, source_id,
+'{"paused": true}', reason)`, which is logged. `opted_out = true` is the stronger stop (the source
+asked us to stop); a purge leaves the source paused.
+
+### Takedown path
+
+A takedown request is handled in the admin console: `private.admin_takedown_targets` names the places,
+then `private.admin_takedown_act(actor, request, 'hide' | 'remove', reason)`. Remove calls
+`private.admin_remove_listing`, which sets the place to `removed`, drops every outside value, and keeps
+the outside IDs so the next load finds it. From the moment a request is open
+(`private.admin_takedown_hold`), neither loader updates, re-links or re-publishes that place:
+
+- Overture drops rows for a removed or held place before its upsert (found by the place's Overture ID
+  or one pinned on it). A new Overture ID that is certainly the same venue is not added; its ID is
+  pinned on the removed place. A possible twin is not added either; it goes to the review list.
+- OpenStreetMap skips linked records of removed or held places, pins a certain twin's OSM ID, and
+  sends a possible twin to review (see above).
+- The database keeps a removed row's listing fields and refuses new child rows for it whatever a
+  loader sends (`admin_keep_removed`).
+
+### Provenance and personal data
+
+Every stored record carries the source tag, the source ID, the licence, the credit line, the release
+or extract version and the fetch time (`place_sources`; OSM values also in `place_field_values` under
+the `osm` source). Credits: "Overture Maps Foundation, overturemaps.org", plus Foursquare's notice
+(https://opensource.foursquare.com/places-notice-txt/) on its rows; "© OpenStreetMap contributors"
+(ODbL 1.0). Only venue facts are kept: from OSM we copy type, ID, point and tags, and drop notes to
+mappers, `fixme`, and contact-person or owner tags (`osm.venue_tags`). User names, user IDs and
+changeset IDs are never read.
+
+### Source rules (read 8 Dec 2026)
+
+- https://download.geofabrik.de/robots.txt: `User-agent: *` with `Disallow: *.osm.pbf`, `*.osm.bz2`,
+  `*.osc.gz`, `*.shp.zip`, `state.txt`, `*.state.txt`, `*updates*`, `*.md5`. **This forbids an
+  automated download of the Kenya file and its checksum, so the automatic Geofabrik download ships
+  off.**
+- https://download.geofabrik.de/africa/kenya.html: `kenya-latest.osm.pbf`, 336 MB, a `.md5` next to
+  it, rebuilt daily; "do not contain the user names, user IDs and changeset IDs"; "License: ODbL 1.0".
+- https://download.geofabrik.de/technical.html: updated once a day around 21:00 CET; nothing on user
+  agents, rate limits or checksums.
+- https://www.geofabrik.de/data/download.html: free; "you have to acknowledge OpenStreetMap as the
+  data source. Derived databases have to retain the same license." No usage terms beyond that.
+- https://www.openstreetmap.org/copyright: ODbL; credit OpenStreetMap and its contributors and make
+  clear the data is under the ODbL.
+- https://docs.overturemaps.org/getting-data/: download from the public S3 bucket or the STAC
+  catalogue; no account; no usage or rate limits stated.
+- https://docs.overturemaps.org/attribution/: credit "Overture Maps Foundation, overturemaps.org";
+  places carry per-provider licences (CDLA Permissive 2.0 for most, Apache 2.0 with a notice for
+  Foursquare, CC0 for AllThePlaces). Only the first half of the page loaded; the rest is not checked.
+- https://overturemaps-us-west-2.s3.amazonaws.com/robots.txt and
+  https://docs.overturemaps.org/robots.txt: 404, no robots.txt (so nothing is disallowed).
+- Overpass (overpass-api.de) robots.txt and usage policy: not checked in this round. Overpass is used
+  only when asked for (`--osm-fetch overpass`), which the weekly job does.
+- Library: pyosmium (`osmium` on PyPI, 4.0.2) reads `.osm.pbf` and `.osm` files; BSD-2-Clause. It
+  pulls in `requests` (Apache-2.0).
+
+## Wikidata: landmarks and venues with IDs (switched off today)
+
+`tonightly_ingest/wikidata.py`. Museums, galleries, theatres, cinemas, concert halls, stadiums,
+parks, gardens, malls, hotels, restaurants, bars, clubs, casinos, monuments and attractions in the
+area box, from an allow list of Wikidata classes in the module.
+
+**Status: off.** The `wikidata` source is added **paused** (migration
+`20261209112100_pdwkd_wikidata_source.sql`), because the query service's robots.txt refuses
+automated queries (below). The job is built and tested on saved replies, and loads them with
+`--input`. It sends nothing while the source is paused or `INGEST_CONTACT` is unset.
+
+```bash
+python -m tonightly_ingest.cli wikidata --dry-run --input saved-reply.json       # shape and count
+python -m tonightly_ingest.cli wikidata --input saved-reply.json                  # load (source must be on)
+python -m tonightly_ingest.cli refresh --source wikidata --wikidata-input saved-reply.json --dry-run
+```
+
+### What we read first (8 Dec 2026)
+
+| Page | What it says | What we do |
+|---|---|---|
+| [query.wikidata.org/robots.txt](https://query.wikidata.org/robots.txt) | `User-agent: *` / `Disallow: /sparql` / `Disallow: /bigdata` | **Refuses this job.** The source ships paused; the fetcher reads robots.txt on every run and stops before the query. |
+| [www.wikidata.org/robots.txt](https://www.wikidata.org/robots.txt) | For `*`: `Disallow: /w/` (so the Action API), `Disallow: /wiki/Special:`, but `Allow: /wiki/Special:EntityData/*.` | Entity JSON pages are allowed. Not used: it needs a list of item IDs first. |
+| [Wikidata:Licensing](https://www.wikidata.org/wiki/Wikidata:Licensing) | Structured data (items, properties) is CC0. No attribution required. | Licence `CC0-1.0`; we still credit "Wikidata" and keep the item link. |
+| [WDQS user manual](https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual) | 60 s query limit; 60 s of processing per minute per client; 30 error queries a minute; 429 with Retry-After; a good User-Agent required; 5 parallel queries per IP. (Read from a summary: the limits section was cut off.) | One query, 75 s time-out, Retry-After honoured, back-off 10/20/40 s, 4 tries, a wait over 15 min ends the run. |
+| [Robot policy](https://wikitech.wikimedia.org/wiki/Robot_policy) | Identify the bot in the User-Agent; honour every robots.txt directive; respect Retry-After on 429; one request at a time; pause after 5xx. | As above. |
+| [User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy) | Moved to foundation.wikimedia.org. | **Not checked.** User-Agent follows the usual form `PlansyIngest/0.1 (<INGEST_CONTACT>) python-urllib`. |
+| [Terms of Use](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use) | No blanket ban on automated use; forbids abusive or disruptive automated use and undue load; API users follow the API policies. | Respecting robots.txt keeps us inside them. |
+
+Ways in that robots.txt allows, for Nilay to choose (none built here): the Wikidata JSON dumps
+(dumps.wikimedia.org, very large; cut to the box offline), or Special:EntityData JSON for item IDs we
+already hold (OpenStreetMap's `wikidata=` tags, Overture). Asking Wikimedia about this job is a
+third. Until then, switching the source on does nothing live: robots.txt still refuses.
+
+### Rules the job follows
+
+1. **Kill switch.** `public.sources` row `wikidata` (`dataset`, `open`). `paused` or `opted_out`
+   is read before any request: the run is *skipped*, not failed, and nothing is fetched or
+   written. `refresh` prints the skip and its exit code does not change. The database also refuses
+   new rows from a stopped source (error 55000).
+2. **Contact.** The User-Agent carries `INGEST_CONTACT` (a team web page or email; decision D11,
+   not yet named). Unset: skipped, nothing sent. Never a person's name or personal email.
+3. **Venue facts only.** Item ID, label (English, then Swahili), class, point, official website,
+   street address, closed or dissolved date. The query names only P31, P279, P625, P856, P6375,
+   P576 and P3999, and filters out instances of human. The shaper drops everything else in a reply,
+   any website that is not an http(s) page, and any address holding an email or a phone number.
+4. **Partial replies.** A reply that does not parse, or lacks the result shape, raises: the run
+   ends as `error` and nothing is loaded or marked.
+5. **Match** with `match.py`, as for OpenStreetMap: matched, new or unsure (a `candidates` row and
+   a `verification_queue` item). A closed item never becomes a new place; a closed item matching an
+   open place goes to review, and its "closed" status is not filed.
+6. **Fills gaps only.** `sources.fills_gaps_only` is true for Wikidata, and
+   `private.recompute_place_fields` ranks such a source after every other source of its licence
+   class. So a venue's answer, our checks, Overture and OpenStreetMap always win.
+7. **Provenance.** `place_sources` (source `wikidata`, item ID, licence CC0-1.0, credit
+   "Wikidata", fetch time, release `wikidata-venues/1+<fetch time>`, raw facts with the item URL and
+   extract version), `place_field_values` (source and fetch time per value) and
+   `place_external_ids` (system `wikidata`, item ID).
+8. **Takedowns.** A removed or held place is never updated, re-linked or re-created, also under a
+   new item ID (the matcher's certain twin pins the ID to the removed row; a possible twin goes to a
+   person). To remove Wikidata's values: pause the source (values hide at once,
+   `sources_pause_changed`), then `private.purge_source(<wikidata source id>)` deletes them; a
+   single place goes through the console's Takedowns (`private.admin_takedown_act`).
+9. **Timetable.** `refresh` runs it monthly (late after 35 days) with the 5% drift stop and the
+   "may have closed" mark, like the other sources.
+
 ## Categories
 
 Our 10 categories follow the taxonomy in
@@ -111,5 +286,6 @@ Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture
   yet; the duplicate shows up as two places until a re-match job exists.
 - ODbL share-alike: a public export of a database mixing OSM and Overture needs the lawyer check
   named in the data plan before launch.
-- Places that drop out of a new Overture release are not yet marked; `last_seen` shows it.
+- Relations (big venues drawn as multipolygons) are not read from a Geofabrik file; the Overpass
+  reader still takes them.
 - Google place IDs: added later by live match, only the ID is stored.

@@ -11,8 +11,6 @@ import { EMPTY_BODY, EMPTY_TITLE, NOT_PERSONALISED_LINE, PICK_AREA, SEE_MORE, sh
 
 /** The width of one card on the shelf: the next card shows at its edge on a 390 point phone. */
 export const PICK_CARD_WIDTH = 272;
-/** The page's own side space (Today uses 20; the kit's header adds 16 of its own). */
-const PAGE = 20;
 
 export type TillyPicksViewProps = {
   /** The moment, for the title. City time is worked out from it, never the phone's zone. */
@@ -41,7 +39,7 @@ const DEFAULT_WHERE = { label: "Near you", near: true };
 function TillyLine({ text }: { text: string }) {
   const c = useTheme().colors;
   return (
-    <View testID="picks-line" style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: PAGE, marginBottom: tokens.space[3] }}>
+    <View testID="picks-line" style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: tokens.space.gutter, marginBottom: tokens.space[3] }}>
       <View aria-hidden style={{ width: 28, height: 28, borderRadius: tokens.radius.pill, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}>
         <Icon name="sparkle" size={16} fill color={c["on-accent"]} />
       </View>
@@ -59,12 +57,10 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
   const audience: PicksAudience = { personalised, locationOn };
   const line = personalised ? tillyLineText(cards.length, where) : NOT_PERSONALISED_LINE;
   return (
-    <View testID="tilly-picks" role="region" aria-label={title} aria-busy={state === "loading" || undefined} style={{ marginHorizontal: -PAGE }}>
-      <View style={{ paddingHorizontal: PAGE - tokens.space.gutter }}>
-        <SectionHeader title={title} seeAllLabel={SEE_MORE} onSeeAll={ready ? onSeeMore : undefined} />
-      </View>
+    <View testID="tilly-picks" role="region" aria-label={title} aria-busy={state === "loading" || undefined}>
+      <SectionHeader title={title} seeAllLabel={SEE_MORE} onSeeAll={ready ? onSeeMore : undefined} />
       {state === "loading" ? (
-        <View testID="picks-loading" style={{ flexDirection: "row", gap: tokens.space[3], paddingHorizontal: PAGE, overflow: "hidden" }}>
+        <View testID="picks-loading" style={{ flexDirection: "row", gap: tokens.space[3], paddingHorizontal: tokens.space.gutter, overflow: "hidden" }}>
           {[0, 1, 2].map((i) => <View key={i} style={{ width: PICK_CARD_WIDTH }}><ExploreCard kind="place" title="" meta="" loading /></View>)}
         </View>
       ) : !ready ? (
@@ -74,7 +70,7 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
       ) : (
         <>
           <TillyLine text={line} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: tokens.space[3], paddingHorizontal: PAGE }} testID="picks-shelf">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: tokens.space[3], paddingHorizontal: tokens.space.gutter }} testID="picks-shelf">
             {cards.map((card, i) => (
               <View key={cardKey(card)} style={{ width: PICK_CARD_WIDTH }}>
                 {toldKeys?.has(cardKey(card)) ? (

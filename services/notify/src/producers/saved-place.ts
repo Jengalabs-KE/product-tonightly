@@ -59,6 +59,7 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
       where e.listing_status = 'live' and e.label = 'verified' and e.status = 'scheduled'
         and e.first_seen > $2::timestamptz - interval '26 hours' and e.first_seen <= $2::timestamptz
         and e.starts_at > $2::timestamptz
+        and not private.area_hidden_at(private.event_area(e.id), e.starts_at)
         and ${ageOk("greatest(coalesce(e.age_limit, 0), coalesce(pl.age_limit, 0))", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)
         and not exists (select 1 from public.notifications n where n.user_id = s.user_id
@@ -78,6 +79,8 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
         and d.created_at > $2::timestamptz - interval '26 hours' and d.created_at <= $2::timestamptz
         and (d.valid_to is null or d.valid_to >= $1::date)
         and (d.valid_from is null or d.valid_from <= $1::date + 7)
+        and not private.area_hidden_at(private.place_area(d.place_id), $2::timestamptz)
+        and not private.area_hidden_at(private.place_area(d.place_id), $2::timestamptz + interval '24 hours')
         and ${ageOk("coalesce(pl.age_limit, 0)", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)
         and not exists (select 1 from public.notifications n where n.user_id = s.user_id

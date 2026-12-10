@@ -3,6 +3,8 @@ import { notFound, unauthorised } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
 import { gateWhere, viewerSwitches } from "../consents/switch";
+import { adviseRanked } from "../advisory/apply";
+import { ENGINE_FEEDS, rankFeed } from "./picks";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
@@ -88,10 +90,12 @@ export const discoveryHandlers: Handlers = {
           categories: q.categories,
           subcategories: q.subcategories,
           tagsAll: q.tags,
+          vibes: q.vibes,
           areaIds: q.areaIds,
           radiusKm: q.radiusKm,
           maxTravelMin: q.maxTravelMin,
           openNow: q.openNow,
+          goingOut: q.goingOut,
           minRating: q.minRating,
           maxPriceMinor: q.maxPriceMinor,
           maxPriceBand: q.maxPriceBand as 1 | 2 | 3 | 4 | undefined,
@@ -105,14 +109,16 @@ export const discoveryHandlers: Handlers = {
         offset: q.offset,
       })
       .catch(fromRanking);
-    return r;
+    // ps30: hidden areas left out, warned ones noted, at the search's time (a short page keeps hasMore).
+    const a = await adviseRanked(deps, "search", r.results, q.at ? new Date(q.at) : new Date(), q.city);
+    return { ...r, results: a.rows, advisories: a.advisories };
   }),
 
   getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
     const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
-    return rankingFor(deps)
+    const f = await rankingFor(deps)
       .feed(viewer, params.feed, {
         city: q.city,
         lat: pos.lat,
@@ -126,7 +132,16 @@ export const discoveryHandlers: Handlers = {
         includeWeekend: q.includeWeekend,
         collectionId: q.collectionId,
         occasion: q.occasion,
+        areaId: q.areaId, // ps25
       })
       .catch(fromRanking);
+    const at = q.at ? new Date(q.at) : new Date();
+    const a = await adviseRanked(deps, `feed:${params.feed}`, f.items, at, q.city); // ps30
+    // Today and Explore feeds: the one engine orders the place and event cards and gives each its
+    // match and reason (plan/19 3b.2). Advisories are already applied above. Other feeds keep the SQL's order.
+    if (!ENGINE_FEEDS.has(params.feed)) return { ...f, items: a.rows, advisories: a.advisories };
+    const origin = typeof pos.lat === "number" && typeof pos.lng === "number" ? { lat: pos.lat, lng: pos.lng, kind: "device" as const } : undefined;
+    const ranked = rankFeed(params.feed, a.rows, { at, ...(origin ? { origin } : {}) }, {}, { includeWeekend: q.includeWeekend });
+    return { ...f, items: ranked.items, advisories: a.advisories };
   }),
 };

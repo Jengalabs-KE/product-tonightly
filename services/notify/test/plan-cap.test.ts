@@ -186,15 +186,15 @@ describe("outside the cap", () => {
 });
 
 describe("what the catalogue counts", () => {
-  it("a friend's capped set is It's on, the reminder, a place change and a quick re-pick", () => {
+  it("a friend's capped set is It's on, the reminder, a place change, a quick re-pick and a note or change", () => {
     expect(capTypes("friend")).toEqual({
-      counted: ["plan_locked", "plan_reminder", "plan_place_changed", "plan_quick_repick"],
-      change: ["plan_place_changed", "plan_quick_repick"],
+      counted: ["plan_locked", "plan_reminder", "plan_place_changed", "plan_quick_repick", "plan_changed"],
+      change: ["plan_place_changed", "plan_quick_repick", "plan_changed"],
     });
   });
   it("the organiser's capped set is the prompts, the first reply, the reminder, the booking result and a change", () => {
     expect(capTypes("organiser").counted.sort()).toEqual(
-      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt"].sort(),
+      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt", "plan_changed"].sort(),
     );
   });
   it("nothing capped is also marked outside", () => {
@@ -211,7 +211,7 @@ describe("in-app types: shown in Activity, never pushed, no cap slot", () => {
 
   it("the catalogue has the table's in-app types and none of them carries a cap flag", () => {
     expect(inApp.map((d) => d.type).sort()).toEqual(
-      ["plan_keep_or_cancel", "plan_limit_check", "plan_new_places", "plan_reopened", "plan_repick_ask", "plan_walkin_offer"].sort(),
+      ["plan_keep_or_cancel", "plan_limit_check", "plan_new_places", "plan_reopened", "plan_repick_ask", "plan_walkin_offer", "plan_option_turned_down", "plan_note_updated"].sort(),
     );
     for (const d of inApp) expect(d.planCap, d.type).toBeUndefined();
   });

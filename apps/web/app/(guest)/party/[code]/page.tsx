@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { siteUrl } from "../../_lib/server";
 import { formatWhen } from "../../_lib/format";
+import { inviteTitle } from "../../_og/text";
 import { LinkGone } from "../../_components/LinkGone";
 import { PartyGone } from "../_components/PartyGone";
 import { GuestParty } from "../_components/GuestParty";
@@ -16,14 +17,14 @@ export default async function GuestPartyPage({ params }: Props) {
   return <GuestParty code={code} preview={r.preview} />;
 }
 
-/** The WhatsApp link card: host, party name, date, area. Never the address. */
+/** The WhatsApp link card: "A friend invited you", party name, date, area. No host name, never the address. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { code } = await params;
   const r = await getPartyPreview(code);
   const base = siteUrl();
   if (!r.ok) return { metadataBase: base, title: "Plansy", description: r.reason === "expired" ? "This link has expired. Ask for a new one." : "Party invite." };
   const p = r.preview;
-  const title = `${p.hostFirstName ?? "A friend"} invited you: ${p.title}`;
+  const title = inviteTitle(p.title);
   const description = `${formatWhen(p.planDate, p.window)}${p.areaName ? ` · ${p.areaName}` : ""}. RSVP in your browser. No app needed.`;
   return {
     metadataBase: base,

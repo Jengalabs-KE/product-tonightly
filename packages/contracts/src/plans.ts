@@ -97,6 +97,39 @@ export const PlanCard = z.object({
     line: z.string(),
   }),
 });
+/** One place in a result: counts only, never who. */
+export const PlanResultPlace = z.object({
+  pitchId: Uuid,
+  name: z.string(),
+  in: z.number().int(),
+  maybe: z.number().int(),
+  pass: z.number().int(),
+  picks: z.number().int(),
+});
+/**
+ * The vote's result as it stands (ps34, plan/19 3b.3). `ready` only once everyone who is in has
+ * voted or the time ended; then it carries the winner, the reason and the runner-up. `next` is what
+ * happens next, and who does it: never a dead end.
+ */
+export const PlanLoopResult = z.object({
+  ready: z.boolean(),
+  because: z.enum(["all_voted", "time_ended", "waiting", "join_pitch"]),
+  phase: z.enum(["join_pitch", "vote", "decided", "closed"]),
+  winner: PlanResultPlace.nullable(),
+  reason: z.string().nullable(),
+  runnerUp: PlanResultPlace.nullable(),
+  /** Simply decide: the places turned down so far, so the next best came up. A count of places, never who. */
+  turnedDown: z.array(Uuid),
+  next: z.object({
+    kind: z.enum(["wait_for_votes", "wait_for_pitches", "organiser_confirm", "organiser_pick", "offer_new_options", "book"]),
+    who: z.enum(["group", "organiser"]),
+    pitchId: Uuid.nullable(),
+    until: IsoTime.nullable(),
+    also: z.array(z.enum(["open_vote", "just_pick"])),
+  }),
+});
+export type PlanLoopResult = z.infer<typeof PlanLoopResult>;
+
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -121,6 +154,14 @@ export const PlanLoop = z.object({
   limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
+  /** Open vote: the organiser's "join and pitch until" time (votes open then), or null. */
+  pitchUntil: IsoTime.nullable().optional(),
+  /** The vote's result as it stands: winner, reason, runner-up and the next action (ps34). */
+  result: PlanLoopResult.optional(),
+  /** The organiser's pinned note (T37), or null. */
+  pinnedNote: z.object({ text: z.string(), at: IsoTime }).nullable().optional(),
+  /** Organiser and co-organiser only: how many people "Nudge N people" would reach now (T34). Null for everyone else. */
+  nudgeable: z.number().int().nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -144,6 +185,76 @@ export const PitchAllowance = z.object({
   used: z.number().int(),
   left: z.number().int(),
 });
+
+// A plan made from an Ask (pbp62) -----------------------------------------------------------------
+//
+// "Start a plan with these 3": the request the Ask answered (date, window, area, budget a head, head
+// count) and the cards it showed. The plan keeps all of it. The cards become pitches; the server
+// reads each card's trust label and sources from its own data, never from the caller.
+
+/** One card of the Ask's answer, offered as a pitch. Exactly one of placeId or eventId. */
+export const RequestCardInput = z
+  .strictObject({
+    placeId: Uuid.optional(),
+    eventId: Uuid.optional(),
+    // No `reason` here: a line sent by the caller (e.g. "You've been here 3 times") would reach every member of a shared plan.
+  })
+  .refine((c) => [c.placeId, c.eventId].filter(Boolean).length === 1, { message: "send exactly one of placeId or eventId" });
+
+/**
+ * The one input type of a plan made from an Ask (or from Explore's card list). It carries the five
+ * fields the plan keeps and the cards. A body with `request` does not also send `planDate`,
+ * `proposedWindow`, `areaId`, `headCount` or `options`: the request is where they come from.
+ */
+export const PlanRequestInput = z
+  .strictObject({
+    /** The day, in the city's calendar ("tonight" is today's date). */
+    planDate: IsoDate,
+    /** The time window the Ask meant ("tonight" is the evening). */
+    window: TimeRange,
+    areaId: Uuid.optional(),
+    /** What the Ask said a head, in minor units (2,000 shillings is 200000). */
+    budgetPerHeadMinor: z.number().int().nonnegative().max(100_000_000).optional(),
+    /** Needed with a budget. */
+    currency: CurrencyCode.optional(),
+    /** "4 people". */
+    headCount: z.number().int().min(1).max(40).optional(),
+    /** The cards to pitch. 2 or 3 in Simple mode, up to 6 with the open vote. */
+    cards: z.array(RequestCardInput).min(1).max(6),
+  })
+  .refine((r) => r.budgetPerHeadMinor === undefined || r.currency !== undefined, {
+    message: "say the currency of the budget",
+    path: ["currency"],
+  });
+export type PlanRequestInput = z.infer<typeof PlanRequestInput>;
+
+/** A source a card was found in, with its credit line. */
+export const RequestSource = z.object({ label: z.string(), url: z.string(), seenAt: IsoTime });
+export const RequestTrust = z.enum(["verified", "found", "unconfirmed"]);
+/** A card as the plan kept it when the plan was made (the pitch may change later; this does not). */
+export const PlanRequestCard = z.object({
+  placeId: Uuid.nullable(),
+  eventId: Uuid.nullable(),
+  /** The pitch the card became. */
+  pitchId: Uuid.nullable(),
+  name: z.string(),
+  trust: RequestTrust,
+  sources: z.array(RequestSource),
+  /** Always null for now: no caller line reaches a shared plan. */
+  reason: z.string().nullable(),
+  checkedAt: IsoTime,
+});
+/** What a plan made from an Ask keeps. Null on every other plan. */
+export const PlanRequest = z.object({
+  planDate: IsoDate,
+  window: TimeRange,
+  areaId: Uuid.nullable(),
+  budgetPerHeadMinor: z.number().int().nullable(),
+  currency: z.string().nullable(),
+  headCount: z.number().int().nullable(),
+  cards: z.array(PlanRequestCard),
+});
+export type PlanRequest = z.infer<typeof PlanRequest>;
 
 export const Plan = z.object({
   id: Uuid,
@@ -172,6 +283,8 @@ export const Plan = z.object({
   createdAt: IsoTime,
   /** Present on group-loop Plans (G3) only. */
   loop: PlanLoop.nullable().optional(),
+  /** Present on a Plan made from an Ask (pbp62); null or left out on every other Plan. */
+  request: PlanRequest.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
@@ -182,6 +295,17 @@ export const CancelPlanResponse = PlanResponse.extend({
    * sends the text to the place themselves; Plansy sends nothing to a venue. Given once, here only.
    */
   toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
+});
+/** POST /plans/:planId/restore: Undo right after calling it off, or "Bring it back" later. */
+export const RestorePlanResponse = PlanResponse.extend({
+  restored: z.object({
+    /** The status it had when it was called off. */
+    from: PlanStatus,
+    /** The status it has now: the same stage, but a Plan that was booking or booked comes back `locked`. */
+    to: PlanStatus,
+    /** The cancel ended a venue booking and it stays cancelled: book again for a table. */
+    bookingStaysCancelled: z.boolean(),
+  }),
 });
 /** POST /plans/:planId/reopen. */
 export const ReopenPlanResponse = PlanResponse.extend({
@@ -214,8 +338,10 @@ const CreatePlanFields = z.strictObject({
   crewId: Uuid.optional(),
   cityId: Uuid.optional(),
   areaId: Uuid.optional(),
-  planDate: IsoDate,
-  proposedWindow: TimeRange,
+  /** Needed unless `request` brings it. */
+  planDate: IsoDate.optional(),
+  /** Needed unless `request` brings it. */
+  proposedWindow: TimeRange.optional(),
   deadline: IsoTime.optional(),
   settings: PlanSettingsInput.optional(),
   /** People to invite now (they must share a Crew with you). */
@@ -240,11 +366,28 @@ const CreatePlanFields = z.strictObject({
    * you may invite). The picks are fresh: no votes, and the last winner is not offered again.
    */
   repeatOfPlanId: Uuid.optional(),
+  /**
+   * pbp62, "Start a plan with these 3": the Ask's request and its cards. The plan keeps the date,
+   * the window, the area, the budget a head and the head count, and offers the cards as pitches.
+   * It replaces `planDate`, `proposedWindow`, `areaId`, `headCount` and `options`: send those inside it.
+   */
+  request: PlanRequestInput.optional(),
 });
 export const CreatePlanBody = CreatePlanFields.refine(
   (b) => b.occasion !== undefined || b.repeatOfPlanId !== undefined || b.preset === "dinner" || b.preset === "drinks",
   { message: "say what the plan is for (occasion), or pick the Dinner or Drinks preset", path: ["occasion"] },
-);
+)
+  .refine((b) => b.request !== undefined || (b.planDate !== undefined && b.proposedWindow !== undefined), {
+    message: "say the day and the time window",
+    path: ["planDate"],
+  })
+  .refine(
+    (b) =>
+      b.request === undefined ||
+      (b.planDate === undefined && b.proposedWindow === undefined && b.areaId === undefined && b.headCount === undefined &&
+        b.options === undefined && b.slots === undefined && b.repeatOfPlanId === undefined),
+    { message: "a plan made from a request takes its day, window, area, head count and places from the request", path: ["request"] },
+  );
 
 /** What "same as last time" fills on the create screen (T15). The picks are suggestions to tap, never votes. */
 export const RepeatDraft = z.object({
@@ -290,6 +433,11 @@ export const UpdatePlanBody = z
     repick: z.strictObject({ pitchId: Uuid }),
     /** Group loop (R9): the organiser's "then:" line, at most 200 characters. null (or empty) clears it. */
     thenNote: z.string().trim().max(200).nullable(),
+    /**
+     * Open vote (ps34, F20): "join and pitch until". Until then people join and add places and nobody
+     * votes; the vote opens at this time. Must be in the future and before the cutoff. null clears it.
+     */
+    pitchUntil: IsoTime.nullable(),
   })
   .partial()
   .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
@@ -330,6 +478,8 @@ export const TillyPickProposal = z.object({
   time: TimeRange,
   /** Why Tilly picked it, in words that name nobody's needs. */
   why: z.string(),
+  /** The one engine's score (0 to 1) for this place, for this ask. */
+  matchScore: z.number().optional(),
   /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
   token: z.string(),
   expiresAt: IsoTime,
@@ -685,3 +835,19 @@ export const RepickAskList = z.strictObject({
   asksOn: z.boolean(),
 });
 export const RepickAskResponse = z.strictObject({ ask: RepickAsk });
+
+// The group flow's messages (ps34: T34, T35, T37) ------------------------------------------------
+
+/** POST /plans/:planId/nudge: "Nudge N people". */
+export const NudgeResponse = z.object({ nudged: z.number().int() });
+/** PUT /plans/:planId/still-coming. */
+export const StillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
+export const StillComingResponse = z.object({
+  answer: z.enum(["yes", "no", "late"]),
+  headCount: z.number().int(),
+  /** Shown to the organiser as "Resize the booking?"; null when no table was asked for or nothing changed. */
+  offerResize: z.object({ from: z.number().int(), to: z.number().int(), send: z.enum(["tell_on_arrival", "after_one_tap"]) }).nullable(),
+});
+/** PUT /plans/:planId/note: the organiser's pinned note; null clears it. */
+export const PinNoteBody = z.strictObject({ text: z.string().trim().max(280).nullable() });
+export const PinNoteResponse = z.object({ note: z.string().nullable(), alerted: z.number().int() });

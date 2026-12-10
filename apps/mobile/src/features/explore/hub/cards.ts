@@ -106,10 +106,16 @@ export function cardMatch(match: unknown, category: string | null): CardMatch | 
   return percent === null && reason === null ? null : { percent, reason };
 }
 
-/** "62% match · 0.8 km away · open now", or only the part there is. */
-export function matchText(match: CardMatch | null): string | null {
+/**
+ * Off until the owner decides what the percentage means: the engine's raw score tops out near 60%
+ * on feeds. While off, cards show the reason line only.
+ */
+export const SHOW_MATCH_PERCENT: boolean = false;
+
+/** The reason line; with the percentage on, "62% match · 0.8 km away · open now", or the part there is. */
+export function matchText(match: CardMatch | null, showPercent: boolean = SHOW_MATCH_PERCENT): string | null {
   if (!match) return null;
-  return [match.percent === null ? null : `${match.percent}% match`, match.reason].filter(Boolean).join(" · ") || null;
+  return [!showPercent || match.percent === null ? null : `${match.percent}% match`, match.reason].filter(Boolean).join(" · ") || null;
 }
 
 /** Words for why a card is here, from the feed's `reason`. */

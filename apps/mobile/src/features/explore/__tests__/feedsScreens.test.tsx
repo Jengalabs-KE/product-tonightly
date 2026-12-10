@@ -136,8 +136,8 @@ describe("the five feeds, each on its own screen", () => {
   });
 });
 
-describe("the match and reason on suggestion cards (T23)", () => {
-  const LINE = /62% match · Made-up reason 0/;
+describe("the engine's reason on suggestion cards, percentage off (T23)", () => {
+  const LINE = /Made-up reason 0/;
 
   it("Today shows them on Right now cards", async () => {
     const s = await setup();
@@ -145,6 +145,7 @@ describe("the match and reason on suggestion cards (T23)", () => {
     s.api.matches.on = true;
     render(s.wrap(<TonightScreen />));
     expect((await screen.findAllByText(LINE)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/% match/)).toBeNull();
   });
 
   it("Explore shows them, and a feed screen shows them", async () => {
@@ -156,7 +157,9 @@ describe("the match and reason on suggestion cards (T23)", () => {
     cleanup();
     params.value = { feed: "this_weekend" };
     render(s.wrap(<ExploreScreen />));
-    expect((await screen.findByTestId("feed-item-0")).getAttribute("aria-label")).toContain("62% match · Made-up reason 0");
+    const label = (await screen.findByTestId("feed-item-0")).getAttribute("aria-label");
+    expect(label).toContain("Made-up reason 0");
+    expect(label).not.toContain("% match");
   });
 
   it("a feed row with no match draws neither", async () => {

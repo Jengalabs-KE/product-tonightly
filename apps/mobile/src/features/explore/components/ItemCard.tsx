@@ -134,14 +134,14 @@ function Why({ text }: { text: string | null }) {
 }
 
 /**
- * Why this card is suggested: the engine's score and reason on one line (T23). A place with no reason
+ * Why this card is suggested: the engine's reason, and its score when switched on, on one line (T23). A place with no reason
  * from the engine keeps the feed's own words ("New this week"); with neither, nothing is drawn.
  */
 function Suggested({ item }: { item: HubItem }) {
   if (item.kind !== "place" && item.kind !== "event") return null;
   const match = matchText(item.match);
   const why = item.kind === "place" ? item.why : null;
-  // A score alone does not replace the feed's words: draw both.
+  // A match with no reason does not replace the feed's words: draw both.
   if (item.match?.reason) return <Why text={match} />;
   return (
     <>

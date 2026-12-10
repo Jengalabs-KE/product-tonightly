@@ -110,8 +110,9 @@ export async function requireStaff(deps: Deps, c: Context): Promise<void> {
   const secret = deps.config.staffGatewaySecret;
   if (secret && !safeEqual(c.req.header("x-staff-gateway") ?? "", secret)) throw forbidden("Staff tools open only through the staff gateway.");
   const [live] = await deps.db.service(null, (tx) => tx<{ ok: boolean }[]>`
-    select true as ok from public.api_sessions s
-     where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null and s.expires_at > now()`);
+    select true as ok from public.api_sessions s join public.users u on u.id = s.user_id
+     where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null and s.expires_at > now()
+       and u.deleted_at is null and u.status <> 'suspended'`);
   if (!live) throw unauthorised("You were signed out. Sign in again.");
   if ((await staffRolesOf(deps, claims.sub)).length === 0) throw forbidden("Only staff can read link-out numbers.");
 }

@@ -84,7 +84,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     hashKey: e.API_HASH_KEY ?? LOCAL_HASH_KEY,
     sms: {
       provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none",
-      senderName: e.SMS_SENDER_NAME ?? "Tonightly",
+      senderName: e.SMS_SENDER_NAME ?? "Plansy",
       countries: list(e.SMS_COUNTRIES ?? "254"),
       maxPerHour: int(e.SMS_MAX_PER_HOUR, 300),
       maxPerDay: int(e.SMS_MAX_PER_DAY, 2000),
@@ -105,6 +105,14 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   return cfg;
 }
 
+/** Things that are allowed but should be loud in the log at start (staging only). */
+export function configWarnings(cfg: Config): string[] {
+  const out: string[] = [];
+  if (cfg.env === "staging" && !cfg.guestGatewaySecret)
+    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one rate-limit bucket");
+  return out;
+}
+
 /** True when the staging seeded sign-in is in force: the switch is on and this is staging. */
 export function seedSignInActive(cfg: Config): boolean {
   return cfg.stagingSeedSignIn && cfg.env === "staging";
@@ -119,6 +127,11 @@ export function checkConfig(cfg: Config): void {
     if (cfg.hashKey === LOCAL_HASH_KEY || cfg.hashKey.length < 32) problems.push("API_HASH_KEY");
     if (cfg.env === "production" && cfg.sms.provider === "mock") problems.push("SMS_PROVIDER (mock in production)");
     if (cfg.env === "production" && !cfg.staffGatewaySecret) problems.push("STAFF_GATEWAY_SECRET");
+    // The guest site tells the API each guest's address only with this shared secret. Without it in
+    // production every guest shares one rate-limit bucket; a short one could be guessed, letting a
+    // caller choose the address they are counted under. Staging may run without it (a warning).
+    if (cfg.env === "production" && !cfg.guestGatewaySecret) problems.push("GUEST_GATEWAY_SECRET");
+    if (cfg.guestGatewaySecret && cfg.guestGatewaySecret.length < 32) problems.push("GUEST_GATEWAY_SECRET (32+ characters)");
     if (problems.length) throw new Error(`refusing to start: set ${problems.join(", ")}`);
   }
   if (cfg.accessTokenSeconds < 60 || cfg.accessTokenSeconds > 3600) throw new Error("ACCESS_TOKEN_SECONDS must be 60-3600");

@@ -4,6 +4,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { eventDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
+import { brandWords } from "@/src/lib/brandWords.ts";
 
 export const metadata = { title: "Event" };
 
@@ -50,7 +51,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   const src = (Array.isArray(s.sources) ? s.sources[0] : s.sources) as { name?: string } | null;
                   return (
                     <tr key={String(s.id)}>
-                      <td>{src?.name}</td>
+                      <td>{src?.name ? brandWords(src.name) : null}</td>
                       <td>
                         {/^https?:\/\//.test(String(s.url)) ? (
                           <a href={String(s.url)} target="_blank" rel="noreferrer noopener">

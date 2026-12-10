@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AreaAdvisory } from "./advisory";
 import { IsoTime, Uuid } from "./common";
 
 /**
@@ -26,6 +27,19 @@ export const FEED_NAMES = [
 ] as const;
 export const FeedName = z.enum(FEED_NAMES);
 export type FeedName = z.infer<typeof FeedName>;
+
+/**
+ * The vibe tags (pt26, plan/17 T26): a short list people put on a Take, shown on the place page and
+ * used as Explore chips. Each is a shared tag that already existed; `label` is what the apps show.
+ */
+export const VIBE_TAGS = [
+  { slug: "good-for-dates", label: "Date night" },
+  { slug: "chill", label: "Chill" },
+  { slug: "with-friends", label: "With friends" },
+  { slug: "quick-bite", label: "Quick bite" },
+] as const;
+export type VibeSlug = (typeof VIBE_TAGS)[number]["slug"];
+export const VibeSlug = z.enum(VIBE_TAGS.map((v) => v.slug) as [VibeSlug, ...VibeSlug[]]);
 
 const Slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word");
 const Word = z.string().trim().min(1).max(40);
@@ -75,10 +89,14 @@ export const SearchQuery = z
     subcategories: csv(Word).optional(),
     /** Must have every one of these tags (tag chips). */
     tags: csv(Word).optional(),
+    /** Vibe chips: places whose live Takes carry every one of these (places only). */
+    vibes: csv(VibeSlug, VIBE_TAGS.length).optional(),
     areaIds: csv(Uuid).optional(),
     radiusKm: z.coerce.number().min(0.1).max(100).optional(),
     maxTravelMin: z.coerce.number().int().min(1).max(240).optional(),
     openNow: QBool.optional(),
+    /** Going-out only: leave everyday places (category "other") out. Not a filter on its own; events are not touched. */
+    goingOut: QBool.optional(),
     minRating: z.coerce.number().min(0).max(5).optional(),
     maxPriceMinor: z.coerce.number().int().min(0).max(100_000_000).optional(),
     maxPriceBand: z.coerce.number().int().min(1).max(4).optional(),
@@ -105,6 +123,8 @@ export const FeedQuery = z
     includeWeekend: QBool.optional(),
     collectionId: Uuid.optional(),
     occasion: Slug.optional(),
+    /** One area of the city (ps25). An area of another city gives an empty feed. Missing: every area. */
+    areaId: Uuid.optional(),
   })
   .refine(bothOrNeither, LAT_LNG);
 
@@ -144,6 +164,8 @@ export const SearchResponse = z.object({
   understood: ParsedQuery,
   hasMore: z.boolean(),
   tookMs: z.number(),
+  /** Area advisories on at the search's time (`at`, else now); a hidden area's results are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
 });
 
 /** Facts the mix rules used (B25 MixFacts). */
@@ -167,4 +189,6 @@ export const FeedResponse = z.object({
   coldStart: z.enum(["new_user", "no_follows"]).optional(),
   prompt: z.string().optional(),
   tookMs: z.number(),
+  /** Area advisories on at the feed's time (`at`, else now); a hidden area's cards are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
 });

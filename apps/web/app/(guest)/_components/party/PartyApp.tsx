@@ -237,11 +237,11 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
 
 function downloadIcs(view: PartyView) {
   const w = view.party.window!;
-  const text = icsFile({ uid: view.party.planId, title: view.party.title, start: w.start, end: w.end, location: view.address, description: "Invite on Tonightly." });
+  const text = icsFile({ uid: view.party.planId, title: view.party.title, start: w.start, end: w.end, location: view.address, description: "Invite on Plansy." });
   const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "tonightly-party.ics";
+  a.download = "plansy-party.ics";
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -39,6 +39,14 @@ export function pu2Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** ps30 (area advisories): its table and two actions. Applied after ps2011. */
+export function ps30Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_ps30_advisory\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 /**
  * The things-to-do migration (pex20) redefines three of B21's and B08's functions so they take an
  * activities target. Re-applying B21 above puts the old definitions back, so the same three are
@@ -86,6 +94,7 @@ export class Db {
       for (const sql of pexRedefinitions()) await this.client.query(sql);
     }
     for (const sql of ps2011Migrations()) await this.client.query(sql);
+    for (const sql of ps30Migrations()) await this.client.query(sql);
     for (const sql of pu2Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')

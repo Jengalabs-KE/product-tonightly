@@ -6,7 +6,6 @@ set -euo pipefail
 CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
--- ps2011 (Data quality by area, the hand check): its views and tables. Its two functions are admin_* and go below.
 -- pu2 (Data quality by source): everything its migration (…_pu2_01_source_quality.sql) adds or changes.
 --   views: admin_source_quality, admin_source_quality_areas
 --   trigger and functions of the kill switch: sources_pu2_switched, pu2_source_switched, pu2_show_again,
@@ -25,6 +24,11 @@ do $$ begin
   end if;
 end $$;
 drop trigger if exists sources_pu2_switched on public.sources;
+drop trigger if exists sources_pu2_events_switched on public.sources;
+drop trigger if exists event_sources_pu2_found_again on public.event_sources;
+drop function if exists private.pu2_events_switched(), private.pu2_event_found_again(), private.pu2_show_events_again(),
+  private.pu2_hide_events(uuid);
+drop table if exists private.source_switched_off_events;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());
@@ -41,6 +45,7 @@ drop table if exists private.source_switched_off_places;
 drop index if exists ranking.ranking_tiktok_trend_counts_pu2_source_idx, public.public_discovery_trend_tag_days_pu2_source_idx,
   public.public_discovery_trend_venue_days_pu2_source_idx, public.public_discovery_trend_area_days_pu2_source_idx,
   public.public_discovery_trend_own_posts_pu2_source_idx;
+-- ps2011 (Data quality by area, the hand check): its views and tables. Its two functions are admin_* and go below.
 drop view if exists public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources;
 drop view if exists private.quality_event_area, private.quality_drawable, private.quality_place_area, private.quality_area_rows;
 drop table if exists public.hand_check_items, public.hand_check_runs;

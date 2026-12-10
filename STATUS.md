@@ -1,5 +1,13 @@
 # Status
 
+## 9 Dec 2026: staging moved to today's main (`3d4154c7`, up to "Land ps15")
+
+Nilay asked for it. Same test link: https://pose-variety-representation-dale.trycloudflare.com. Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
+
+## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
+
+On shapes B and C the walk-in offer, plan expiry and re-pick close now count from the winning time slot, not the window start; the cancel tests were out of date. Same code and test changes as `oracle/plshape` and `oracle/plcancel`, applied to current main.
+
 ## 8 Dec 2026: Nilay's review feedback recorded
 
 Nilay reviewed staging and gave 22 points (F1 to F22); each is answered with a build plan in `plan/17-review-feedback-build-plan.md` (Claude Doc: https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe), waiting for his approval, now in the review checklist's "Feedback tracker" and in `plan/16` (top section). Biggest: Today must become an immersive, Netflix-style feed; Tilly must recommend and book; accurate place, review, event and social trending data comes first. **Waiting:** usage 96%, nothing built until the reset (Tue 8 Dec 18:00 EAT). **F8 (Nilay, 8 Dec):** app stays free, so data must be nearly free; Nilay accepts the risk of bot-block-bypassing scrapers but build agents only build free sources and a public-page scraper (see plan/16 F8). Next: a free-source plan; no builds until he approves. **Nothing runs yet (Nilay, 8 Dec):** the full sprint plan is `plan/19-sprint-plan-2026-12-08.md` (F1–F24, T1–T21, N1–N16, all placed in P0–P5); work starts when Nilay says when. The research, source plan, scraper evaluation and own review go into that plan. **Next at the reset:** F1 rename, F2 going-out filter, F3 collections, then F4 to F7; F9 after F8.

@@ -56,6 +56,7 @@ async function run(scheme, idx) {
   await think();
   await tid("phone-input").pressSequentially(local, { delay: TYPE_DELAY });
   await shot("phone");
+  await tap(tid("terms-agree"));
   await tap(tid("send-code"));
   const firstCodeAt = Date.now();
   await tid("code-input").waitFor();
@@ -113,6 +114,7 @@ async function run(scheme, idx) {
     await tid("phone-input").pressSequentially(local);
     // The API allows one code per number every 30 seconds.
     await page.waitForTimeout(Math.max(0, 31_000 - (Date.now() - firstCodeAt)));
+    await tid("terms-agree").click();
     await tid("phone").getByTestId("send-code").click();
     await tid("code-input").waitFor();
     await page.waitForTimeout(500);

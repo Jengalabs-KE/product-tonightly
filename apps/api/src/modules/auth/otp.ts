@@ -21,12 +21,12 @@ function codeHash(deps: Deps, codeId: string, code: string): string {
 }
 
 export function smsText(code: string, minutes: number): string {
-  return `Your Tonightly code is ${code}. It expires in ${minutes} minutes. Never share it.`;
+  return `Your Plansy code is ${code}. It expires in ${minutes} minutes. Never share it.`;
 }
 
 /**
  * Sends a sign-in code. The answer is the same whether or not the number has an account, so the
- * endpoint cannot be used to find out who uses Tonightly.
+ * endpoint cannot be used to find out who uses Plansy.
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = normalise(deps, a.phone);
@@ -139,9 +139,12 @@ export async function verifyOtp(
     let userId = found?.id ?? null;
     let isNew = false;
     if (userId) {
-      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null }[]>`
-        select kind, status, deleted_at from public.users where id = ${userId} for update`;
+      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
+        select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
+          from public.users where id = ${userId} for update`;
       if (u!.status === "suspended") throw forbidden("This account is suspended.");
+      // Inside the grace days the person may sign in and keep the account; after them it is gone.
+      if (u!.deletionDue) throw forbidden("This account has been deleted.");
       // A web guest who signs in from the app becomes a full account with the same number.
       if (u!.kind === "guest" && !a.guestFirstName) {
         await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;

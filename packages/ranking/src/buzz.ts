@@ -177,14 +177,18 @@ export async function readBuzzLabels(db: Queryable, items: { kind: "place" | "ev
 
 /** The buzz sheet: the outside posts and pages counted this week, newest first, with credit links. */
 export async function readBuzzSources(db: Queryable, kind: "place" | "event", id: string, max = 30): Promise<BuzzSource[]> {
-  const rows = (await db.query<{ family: BuzzFamily; channel: BuzzSource["channel"]; source: string; url: string | null; mentions: number; observed_at: Date | string }>(
+  const rows = (await db.query<{ family: BuzzFamily; channel: BuzzSource["channel"]; source: string; url: string | null; mentions: number; observed_at?: Date | string; observedAt?: Date | string }>(
     "select family, channel, source, url, mentions, observed_at from ranking.buzz_sources($1, $2, $3)", [kind, id, max])).rows;
-  return rows.map((r) => ({
-    family: r.family,
-    channel: r.channel,
-    source: r.source,
-    url: r.url,
-    mentions: r.mentions,
-    observedAt: r.observed_at instanceof Date ? r.observed_at.toISOString() : String(r.observed_at),
-  }));
+  return rows.map((r) => {
+    // The API's database client renames columns to camelCase; a plain client leaves them as written.
+    const at = r.observed_at ?? r.observedAt;
+    return {
+      family: r.family,
+      channel: r.channel,
+      source: r.source,
+      url: r.url,
+      mentions: r.mentions,
+      observedAt: at instanceof Date ? at.toISOString() : String(at),
+    };
+  });
 }

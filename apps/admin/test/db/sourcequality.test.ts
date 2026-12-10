@@ -321,7 +321,7 @@ describe("a paused source's data stops showing", () => {
 
   it("photos: a photo from a paused source stops showing; a photo with no source (the venue's own) stays", async () => {
     await db.q(`insert into public.place_photos (place_id, outside_url, origin, source_id) values ($1, 'https://photos.example.test/s.jpg', 'link_only', $2)`, [db.world.place, db.world.page]);
-    await db.q(`insert into public.place_photos (place_id, outside_url, origin) values ($1, 'https://photos.example.test/own.jpg', 'venue')`, [db.world.place]);
+    await db.q(`insert into public.place_photos (place_id, outside_url, origin, consent_kind, consent_at, page_url) values ($1, 'https://photos.example.test/own.jpg', 'venue', 'venue_site_written', now(), 'https://venue.example.test/')`, [db.world.place]);
     const sql = `select count(*) as n from public.place_photos where place_id = $1`;
     expect(await countAsMember(sql, [db.world.place])).toBe(2);
     await pause(db.world.page);
@@ -352,8 +352,25 @@ describe("a paused source's data stops showing", () => {
     expect(await countAsMember(sql, [db.world.event])).toBe(1);
   });
 
+  it("events: the service-key readers lose it too (hidden), and a takedown keeps it hidden when the switch comes back", async () => {
+    await eventFromPage();
+    const status = async () => (await db.one<{ s: string }>(`select listing_status as s from public.events where id = $1`, [db.world.event])).s;
+    await pause(db.world.page);
+    expect(await status()).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status()).toBe("live");
+    await pause(db.world.page);
+    await db.q(
+      `insert into public.takedown_requests (channel, scope, legal_notice, due_at, targets, state)
+       values ('email', 'item', false, now(), $1::jsonb, 'hidden')`,
+      [JSON.stringify([{ table: "events", id: db.world.event }])],
+    );
+    await resume(db.world.page);
+    expect(await status()).toBe("hidden");
+  });
+
   it("trend counts: a paused source's rows are refused, and its counts no longer feed the hourly buzz", async () => {
-    const row = (mentions: number) => ({ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "instagram", channel: "hashtag", voice_key: "*", voices: 1, mentions, observed_at: new Date().toISOString() });
+    const row = (mentions: number) => ({ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "instagram", channel: "hashtag", voice_key: "*", voices: 1, mentions, observed_at: new Date(Date.now() - 60_000).toISOString() });
     const record = (batch: unknown[]) => db.one<{ r: { written: number; skipped: number } }>(`select ranking.record_buzz($1::jsonb) as r`, [JSON.stringify(batch)]).then((x) => x.r);
     expect(await record([row(5)])).toEqual({ written: 1, skipped: 0 });
     const labelled = async () => Number((await db.one<{ n: string }>(`select count(*) as n from ranking.buzz where kind = 'event' and id = $1`, [db.world.event])).n);

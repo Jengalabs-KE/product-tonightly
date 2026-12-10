@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
-cat supabase/migrations/*_b21_*.sql supabase/migrations/*_ps2011_*.sql supabase/migrations/*_pu2_*.sql | docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction
+cat supabase/migrations/*_b21_*.sql supabase/migrations/*_ps2011_*.sql supabase/migrations/*_ps30_advisory.sql supabase/migrations/*_pu2_*.sql | docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction
 # Local stacks only: TOTP is off in supabase/config.jsonc, so allow staff tokens without a second
 # factor. Staging and production never get this row, so the second factor is required there.
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c \

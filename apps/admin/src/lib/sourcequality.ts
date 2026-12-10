@@ -1,7 +1,7 @@
 /**
  * The Data quality page per source (plan/19 row U2): which sources there are, what state each is in,
  * whether its data is fresh, and what it covers in each area. Pure functions: the page and the tests
- * use them. The views behind it are in supabase/migrations/20261209130500_pu2_01_source_quality.sql.
+ * use them. The views behind it are in supabase/migrations/20261212200000_pu2_01_source_quality.sql.
  *
  * The by-area page (ps2011) is lib/handcheck.ts and quality/page.tsx. Nothing here repeats it: the area
  * rows come from the same view, and places per source come from the same view.

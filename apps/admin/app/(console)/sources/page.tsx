@@ -3,6 +3,7 @@ import { sourcesOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 import { sourceState } from "@/src/lib/sourcequality.ts";
+import { brandWords } from "@/src/lib/brandWords.ts";
 
 export const metadata = { title: "Sources" };
 
@@ -101,7 +102,7 @@ export default async function Sources() {
             return (
               <tr key={String(s.id)} data-source={String(s.key)}>
                 <td>
-                  <strong>{String(s.name)}</strong>
+                  <strong>{brandWords(String(s.name))}</strong>
                   <div className="small muted">
                     {String(s.type)} · <code>{String(s.key)}</code> {s.url_or_handle ? `· ${String(s.url_or_handle)}` : ""}
                   </div>
@@ -170,7 +171,7 @@ export default async function Sources() {
                     .filter((s) => s.key !== "staff")
                     .map((s) => (
                       <option key={String(s.id)} value={String(s.id)}>
-                        {String(s.name)} ({String(s.key)})
+                        {brandWords(String(s.name))} ({String(s.key)})
                       </option>
                     ))}
                 </select>

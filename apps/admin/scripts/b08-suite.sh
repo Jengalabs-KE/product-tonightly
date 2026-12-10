@@ -23,6 +23,11 @@ drop view if exists public.admin_source_quality, public.admin_source_quality_are
 -- pu2: its trigger, functions, table and indexes go; B08's own places_read, events_read and event_is_live come back.
 -- (Same list as db-unapply.sh. Places it hid need no un-hiding here: the whole run is rolled back.)
 drop trigger if exists sources_pu2_switched on public.sources;
+drop trigger if exists sources_pu2_events_switched on public.sources;
+drop trigger if exists event_sources_pu2_found_again on public.event_sources;
+drop function if exists private.pu2_events_switched(), private.pu2_event_found_again(), private.pu2_show_events_again(),
+  private.pu2_hide_events(uuid);
+drop table if exists private.source_switched_off_events;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());

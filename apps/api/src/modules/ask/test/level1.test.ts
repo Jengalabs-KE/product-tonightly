@@ -141,11 +141,11 @@ describe("the same route with a model switched on", () => {
 
   it("with a host on, the parse comes from the model; the cards are still hub cards", async () => {
     // The recording key is the finder's own (classifyKey): "finder.classify:" + the normalised text.
-    recordings["finder.classify:rooftop for 6 tonight in westlands"] = {
+    recordings["finder.classify:a cosy rooftop for 6 tonight in westlands"] = {
       reply: { topic: "going_out", intent: "venue", categories: ["drinks"], tags: ["rooftop"], area: "Westlands", when: { kind: "tonight" }, partySize: 6 },
     };
     const { rt, model } = runtime({ mode: "live", recordings });
-    const r = await askLevel1(rt, member(), "rooftop for 6 tonight in Westlands");
+    const r = await askLevel1(rt, member(), "a cosy rooftop for 6 tonight in Westlands");
     expect(r.route).toBe("model");
     expect(r.answer.meta?.parsedBy).toBe("model");
     expect(model.calls).toHaveLength(1);
@@ -158,7 +158,8 @@ describe("the same route with a model switched on", () => {
     const breaker = new BudgetBreaker(clock, NAIROBI, { tier_s: 25, search: 25, pages: 25, social: 10 });
     breaker.trip("tier_s");
     const { rt, model } = runtime({ mode: "live", recordings, breaker });
-    const r = await askLevel1(rt, member(), "pizza in Kileleshwa");
+    // "cosy" is not understood by the rules, so this Ask would go to the model: with the breaker tripped it falls back to them.
+    const r = await askLevel1(rt, member(), "a cosy pizza place in Kileleshwa");
     expect(r.answer.kind).toBe("options");
     expect(r.answer.meta?.parsedBy).toBe("rules");
     expect(model.calls).toHaveLength(0);

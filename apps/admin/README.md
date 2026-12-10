@@ -110,7 +110,7 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   run recorded" is the newest `discovery_runs` row. The scraper jobs keep their own run record in a file
   on the server, which the console cannot read; for a true last run a job must write a `discovery_runs`
   row (`source_id`, `started_at`, and `finished_at` when it ends, plus its counts) for each run.
-- SQL: `supabase/migrations/20261209130500_pu2_01_source_quality.sql` (`admin_source_quality`,
+- SQL: `supabase/migrations/20261212200000_pu2_01_source_quality.sql` (`admin_source_quality`,
   `admin_source_quality_areas`, helper `private.source_quality_extra`). Same readers as the by-area
   views: curator, ops and founder, with the second factor. The migration ends with a list of the read
   paths that honour a paused source (events and places included). A place the switch hid stays readable

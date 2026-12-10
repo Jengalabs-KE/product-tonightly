@@ -24,7 +24,7 @@
  * - Every message says it comes from an AI assistant. Max 6 messages per booking; 3 attempts per plan.
  * - Each outbound message has an idempotency key; inbound replies are de-duplicated by message ID.
  * - "Confirmed" only on a venue's clear yes (confidence at least 0.9) or a partner system success.
- * - At MVP Tonightly moves no deposit money: the organiser pays the venue and taps "I've paid".
+ * - At MVP Plansy moves no deposit money: the organiser pays the venue and taps "I've paid".
  *   The STK push path exists for the sandbox only (`payments: 'sandbox'`).
  * - Every step is written to the audit log.
  */
@@ -33,6 +33,7 @@ import { areaWithNeighbours } from '../fixtures/areas.js';
 import type { ApprovalScope, TapAction, TapVerifier } from '../guardrails/approval.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { checkPlace } from '../guardrails/hard-limits.js';
+import type { ModelCallCap } from '../model/call-cap.js';
 import type { ModelProvider } from '../model/provider.js';
 import type { ToolFailure, Tools, WhatsAppMessage } from '../tools/interfaces.js';
 import type { HardLimits, Place } from '../types.js';
@@ -182,10 +183,12 @@ export interface BookingDeps {
   model: ModelProvider;
   tz?: CityTime;
   /**
-   * 'off' (default, MVP): Tonightly moves no deposit money; the organiser pays the venue directly.
+   * 'off' (default, MVP): Plansy moves no deposit money; the organiser pays the venue directly.
    * 'sandbox': the STK push path, for the Daraja sandbox build (B23) only.
    */
   payments?: 'off' | 'sandbox';
+  /** A daily limit on model reads of venue replies per organiser. Over it, a reply the rules cannot read is "unclear". */
+  cap?: ModelCallCap;
 }
 
 export class BookingAgent {
@@ -295,7 +298,7 @@ export class BookingAgent {
         return this.go(b, 'awaiting_tap', 'agent', { needs: 'organiser tap: Book' });
       case 'link':
         b.handoff = { url: this.d.tools.whatsapp.deepLink(b.venue.ref!, this.userWrittenText(b)), script: this.userWrittenText(b) };
-        return this.go(b, 'handoff_link', 'agent', { reason: 'venue has not opted in to messages from Tonightly' });
+        return this.go(b, 'handoff_link', 'agent', { reason: 'venue has not opted in to messages from Plansy' });
       case 'phone':
         return this.callYourself(b, 'phone-only venue');
       default:
@@ -449,7 +452,11 @@ export class BookingAgent {
     }
     let read: Awaited<ReturnType<typeof readReply>>;
     try {
-      read = await readReply(this.d.model, text, this.requestText(b));
+      read = await readReply(this.d.model, text, this.modelSummary(b), {
+        // The guest's name is held by the code: it is in no prompt, not even when the venue repeats it.
+        names: [b.request.guestFirstName],
+        mayCallModel: () => !this.d.cap || this.d.cap.take(b.request.organiserId, 'booking.read_reply'),
+      });
     } catch (e) {
       // The read failed (for example the model host was down): un-mark it, so the gateway's retry is read.
       if (seenKey) this.seenInbound.delete(seenKey);
@@ -500,7 +507,7 @@ export class BookingAgent {
         if (this.payments === 'off') {
           await this.tellOrganiser(
             b,
-            `${ask} Tonightly does not handle this payment yet: pay the venue directly as they ask, then tap "I've paid". You are booked only when the venue confirms.`,
+            `${ask} Plansy does not handle this payment yet: pay the venue directly as they ask, then tap "I've paid". You are booked only when the venue confirms.`,
             ["I've paid", 'Try elsewhere'],
           );
         } else {
@@ -577,7 +584,7 @@ export class BookingAgent {
     if (b.venue.route !== 'whatsapp' || !(await this.d.tools.whatsapp.canMessage(b.venue.ref!))) {
       // The tap was for sending; for a non-opted-in venue we hand the user a link instead.
       b.handoff = b.venue.ref ? { url: this.d.tools.whatsapp.deepLink(b.venue.ref, this.userWrittenText(b)), script: this.userWrittenText(b) } : { script: 'No booking needed.' };
-      await this.toHuman(b, 'alternative venue cannot be messaged by Tonightly; link handed to the organiser');
+      await this.toHuman(b, 'alternative venue cannot be messaged by Plansy; link handed to the organiser');
       return b;
     }
     await this.sendRequest(b, approvalId);
@@ -594,7 +601,7 @@ export class BookingAgent {
 
   private async onPayDeposit(b: Booking, payerId: string, payerRef: string, approvalId: string): Promise<Booking> {
     if (this.payments !== 'sandbox') {
-      throw new BookingError('Tonightly does not handle deposit payments yet; the organiser pays the venue directly and taps "I\'ve paid"');
+      throw new BookingError('Plansy does not handle deposit payments yet; the organiser pays the venue directly and taps "I\'ve paid"');
     }
     this.need(b, ['deposit_requested']);
     // The payer's own tap, for the amount and till they saw; the PIN is then entered on their own phone.
@@ -617,7 +624,7 @@ export class BookingAgent {
     this.need(b, ['deposit_requested']);
     this.consume(b, 'report_paid', approvalId);
     const dep = b.deposit!;
-    this.log(b, 'user', 'booking.deposit_reported_paid', { amountKes: dep.amountKes, by: 'organiser, outside Tonightly' });
+    this.log(b, 'user', 'booking.deposit_reported_paid', { amountKes: dep.amountKes, by: 'organiser, outside Plansy' });
     const sent = await this.sendService(
       b,
       `The guest says the deposit of ${formatKes(dep.amountKes)} has been paid to you. Please reply YES to confirm the table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)}, name ${b.request.guestFirstName}.`,
@@ -709,7 +716,12 @@ export class BookingAgent {
 
   /** The words the venue sees. Always says it is an AI assistant. */
   requestText(b: Booking): string {
-    return `Hello, this is Tonightly's booking assistant (AI) for a guest. Table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)} (${this.windowText(b)} works). Name: ${b.request.guestFirstName}. Reply YES, NO, or another time.`;
+    return `Hello, this is Plansy's booking assistant (AI) for a guest. Table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)} (${this.windowText(b)} works). Name: ${b.request.guestFirstName}. Reply YES, NO, or another time.`;
+  }
+
+  /** What a model is told about the request when it reads a reply: the table and the time, never the guest's name. */
+  private modelSummary(b: Booking): string {
+    return `Table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)} (${this.windowText(b)} works).`;
   }
 
   private userWrittenText(b: Booking): string {
@@ -758,7 +770,7 @@ export class BookingAgent {
 
   private async sendService(b: Booking, text: string, opts: { overCap?: boolean } = {}): Promise<boolean> {
     if (b.venue.route !== 'whatsapp') return false;
-    const full = `Tonightly booking assistant (AI): ${text}`;
+    const full = `Plansy booking assistant (AI): ${text}`;
     return (await this.trySend(b, { kind: 'service', text: full }, 'service', full, opts)) === 'sent';
   }
 
@@ -800,7 +812,7 @@ export class BookingAgent {
     if (b.venue.ref) await this.d.tools.whatsapp.recordStop(b.venue.ref);
     b.timers = [];
     this.go(b, 'venue_stopped', 'venue', { reason: 'venue asked us to stop messaging' });
-    await this.tellOrganiser(b, `${b.venue.name} asked not to get messages from Tonightly. You can message or call them yourself.`, ['Message the venue', 'Call them yourself']);
+    await this.tellOrganiser(b, `${b.venue.name} asked not to get messages from Plansy. You can message or call them yourself.`, ['Message the venue', 'Call them yourself']);
   }
 
   private async offerAlternatives(b: Booking, reason: string): Promise<void> {
@@ -844,7 +856,7 @@ export class BookingAgent {
   private async toHuman(b: Booking, reason: string): Promise<void> {
     b.timers = [];
     if (b.state !== 'human_help') this.go(b, 'human_help', 'system', { reason });
-    await this.tellOrganiser(b, 'A Tonightly team member is taking over this booking. We will message you shortly.', []);
+    await this.tellOrganiser(b, 'A Plansy team member is taking over this booking. We will message you shortly.', []);
   }
 
   private async tellOrganiser(b: Booking, text: string, buttons: string[]): Promise<void> {

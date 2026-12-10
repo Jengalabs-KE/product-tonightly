@@ -1,4 +1,4 @@
-# Maestro workspace config for the Tonightly app (iOS simulator and Android emulator, on the Mac).
+# Maestro workspace config for the Plansy app (iOS simulator and Android emulator, on the Mac).
 # Every flow is tagged `pending` until its screens exist, so a plain run skips them.
 # To try one by hand: maestro test flows/f01-onboarding.yaml
 flows:

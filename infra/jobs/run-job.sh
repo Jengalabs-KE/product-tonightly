@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# Runs one scheduled server job: places (weekly), events (daily night batch) or trends (hourly watch).
+# Cron starts it (see install-cron.sh); a person can start it by hand the same way.
+#
+#   bash infra/jobs/run-job.sh <places|events|trends> [--dry-run]
+#   bash infra/jobs/run-job.sh <name> -- <command...>      any other command under the same rules (tests use this)
+#
+# What every job gets:
+#   lock      a second start while the job runs does nothing (exit 0, "already running")
+#   retries   JOB_ATTEMPTS tries (default 3), waiting JOB_BACKOFF_SECONDS, then twice that, ... between them
+#   timeout   each try is stopped after JOB_TIMEOUT (default per job, see job_defaults)
+#   record    one line per run in <state>/runs.tsv: started, job, result, attempts, seconds, exit code;
+#             <state>/<job>.last_ok holds the time of the last good run (the health check reads it)
+#   alert     one FAIL alert through infra/monitoring/alert.sh after the last failed try, not again while it
+#             keeps failing, and one RECOVERED alert on the next good run
+#   disk      a job that downloads data does not start when its disk is at JOB_DISK_MAX_PCT (80) or more; it alerts
+#   pruning   its own logs older than JOB_LOG_KEEP_DAYS (14), and the downloads the job names (JOB_PRUNE)
+#
+# --dry-run prints the plan (command, lock, retries, disk guard, alert routes) and runs nothing.
+# Settings: infra/jobs/jobs.env (server only, git-ignored; see jobs.env.example). Names only, never values.
+# Exit: 0 good run, dry run or already running; 1 the job failed or was held back by the disk guard; 2 bad usage.
+set -uo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+ENV_FILE="${JOBS_ENV_FILE:-$HERE/jobs.env}"
+if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+ALERT_SH=${JOBS_ALERT_SH:-$ROOT/infra/monitoring/alert.sh}
+STATE=${JOBS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-jobs}
+
+usage() { sed -n 2,22p "$0" >&2; exit 2; }
+NAME=${1:-}; shift || true
+[[ "$NAME" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || usage
+DRY=0; CMD=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --) shift; CMD=("$@"); break ;;
+    *) echo "Unknown argument: $1" >&2; usage ;;
+  esac
+  shift
+done
+
+# Per-job defaults. Any of them can be changed in jobs.env or the environment.
+DEF_TIMEOUT=1h; DEF_GUARD=""; DEF_PRUNE=""
+case "$NAME" in
+  places) DEF_TIMEOUT=4h; DEF_GUARD="$ROOT/services/ingest"; DEF_PRUNE="$ROOT/services/ingest/data:21" ;;
+  events) DEF_TIMEOUT=6h; DEF_GUARD="$ROOT/services/discovery" ;;
+  trends) DEF_TIMEOUT=5m ;;
+esac
+if [ ${#CMD[@]} -eq 0 ]; then
+  case "$NAME" in
+    places|events|trends) CMD=(bash "$HERE/job-$NAME.sh") ;;
+    *) echo "No built-in job named $NAME; give the command after --" >&2; exit 2 ;;
+  esac
+fi
+ATTEMPTS=${JOB_ATTEMPTS:-3}
+BACKOFF=${JOB_BACKOFF_SECONDS:-60}
+TIMEOUT=${JOB_TIMEOUT:-$DEF_TIMEOUT}
+GUARD=${JOB_DISK_GUARD-$DEF_GUARD}     # empty = this job downloads nothing, no disk guard
+MAX_PCT=${JOB_DISK_MAX_PCT:-80}
+PRUNE=${JOB_PRUNE-$DEF_PRUNE}           # "dir:days" (comma list): files in dir older than days are deleted after a run
+LOG_KEEP=${JOB_LOG_KEEP_DAYS:-14}
+[[ "$ATTEMPTS" =~ ^[1-9][0-9]?$ && "$BACKOFF" =~ ^[0-9]+$ && "$MAX_PCT" =~ ^[0-9]+$ && "$LOG_KEEP" =~ ^[0-9]+$ ]] \
+  || { echo "JOB_ATTEMPTS, JOB_BACKOFF_SECONDS, JOB_DISK_MAX_PCT and JOB_LOG_KEEP_DAYS must be whole numbers" >&2; exit 2; }
+
+if [ "$DRY" = 1 ]; then
+  echo "Job $NAME: DRY RUN, nothing is run."
+  echo "  command:   ${CMD[*]}"
+  echo "  lock:      $STATE/$NAME.lock (a second start does nothing)"
+  echo "  tries:     $ATTEMPTS, waiting ${BACKOFF}s and doubling between them; each try stopped after $TIMEOUT"
+  if [ -n "$GUARD" ]; then echo "  disk:      does not start at ${MAX_PCT}% or more used on $GUARD"
+  else echo "  disk:      no guard (downloads nothing)"; fi
+  echo "  pruning:   logs older than ${LOG_KEEP} days${PRUNE:+; downloads: $PRUNE (dir:days)}"
+  echo "  record:    $STATE/runs.tsv and $STATE/$NAME.last_ok"
+  echo "  alert:     bash infra/monitoring/alert.sh FAIL|RECOVERED (routes: ${ALERT_ROUTES:-log}); not run in a dry run"
+  [ "$NAME" != places ] && [ "$NAME" != events ] && [ "$NAME" != trends ] || bash "$HERE/job-$NAME.sh" --dry-run
+  exit 0
+fi
+
+mkdir -p "$STATE/logs"
+LOG="$STATE/logs/$NAME-$(date +%F).log"
+say() { printf '%s %s %s\n' "$(date -Iseconds)" "$NAME" "$1" | tee -a "$LOG"; }
+
+# The lock is held for the whole run (all tries). A second start sees it taken and does nothing.
+exec 9>"$STATE/$NAME.lock"
+if ! flock -n 9; then
+  echo "Job $NAME is already running; this start does nothing."
+  exit 0
+fi
+
+started=$(date +%s); started_iso=$(date -Iseconds)
+record() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$started_iso" "$NAME" "$1" "$2" "$(( $(date +%s) - started ))" "$3" >>"$STATE/runs.tsv"; }
+FAILING="$STATE/$NAME.failing"
+
+# One FAIL alert per problem: the marker says one was sent. It is written only if the alert went out,
+# so a route that failed is tried again on the next run.
+alert_fail() {
+  if [ -f "$FAILING" ]; then say "still failing; the alert was already sent"; return; fi
+  # pipefail: the pipe fails when alert.sh fails, whatever tee does.
+  if bash "$ALERT_SH" FAIL "Plansy job $NAME: $1" <<<"$2" 2>&1 | tee -a "$LOG"; then
+    printf '%s\t%s\n' "$(date -Iseconds)" "$1" >"$FAILING"
+  fi
+}
+
+prune() {
+  find "$STATE/logs" -maxdepth 1 -type f -name '*.log' -mtime +"$LOG_KEEP" -delete 2>/dev/null || true
+  local spec dir days
+  IFS=',' read -ra specs <<<"$PRUNE"
+  for spec in "${specs[@]}"; do
+    dir=${spec%:*}; days=${spec##*:}
+    [ -d "$dir" ] && [[ "$days" =~ ^[0-9]+$ ]] || continue
+    find "$dir" -maxdepth 1 -type f -mtime +"$days" -print -delete 2>/dev/null | sed 's/^/pruned /' >>"$LOG" || true
+  done
+}
+
+# Disk guard: read df for the job's folder. At MAX_PCT or more the download is not started.
+if [ -n "$GUARD" ]; then
+  pct=$(df -P "$GUARD" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}')
+  if ! [[ "$pct" =~ ^[0-9]+$ ]]; then
+    say "could not read the disk use of $GUARD; not started"
+    record disk_unknown 0 1
+    alert_fail "not started: disk use unknown" "The $NAME job did not start: df could not read $GUARD. Log: $LOG"
+    exit 1
+  fi
+  if [ "$pct" -ge "$MAX_PCT" ]; then
+    say "disk at ${pct}% (limit ${MAX_PCT}%); not started"
+    record skipped_disk 0 1
+    alert_fail "not started, disk at ${pct}%" "The $NAME job downloads data and did not start: the disk holding $GUARD is ${pct}% full (limit ${MAX_PCT}%). Free space (docs/runbooks/full-disk.md), then run it again. Log: $LOG"
+    prune
+    exit 1
+  fi
+fi
+
+container_running() { [ -n "$(timeout 30 docker ps -q --filter "name=^$1\$" 2>/dev/null)" ]; }
+
+# `timeout` stops only the docker client; the import inside the container can go on writing. So after a failed or
+# timed-out try the named container (services/ingest/bin/run.sh reads PLANSY_JOB_CONTAINER) is removed, and the next
+# try starts only when it is gone. Returns 1 if it is still running after three tries to remove it.
+stop_container() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local n=$1 i
+  for i in 1 2 3; do
+    container_running "$n" || return 0
+    say "stopping container $n left running by try $attempt"
+    timeout 60 docker rm -f "$n" >>"$LOG" 2>&1 || true
+  done
+  ! container_running "$n"
+}
+
+attempt=0; rc=1; wait_s=$BACKOFF
+while [ "$attempt" -lt "$ATTEMPTS" ]; do
+  attempt=$((attempt + 1))
+  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt"
+  say "try $attempt of $ATTEMPTS: ${CMD[*]}"
+  timeout --kill-after=60 "$TIMEOUT" "${CMD[@]}" >>"$LOG" 2>&1; rc=$?
+  [ "$rc" = 0 ] && break
+  if [ "$rc" = 124 ]; then say "try $attempt timed out after $TIMEOUT"; else say "try $attempt failed (exit $rc)"; fi
+  if ! stop_container "$PLANSY_JOB_CONTAINER"; then
+    say "container $PLANSY_JOB_CONTAINER is still running and will not stop; not starting another try"
+    break
+  fi
+  if [ "$attempt" -lt "$ATTEMPTS" ]; then sleep "$wait_s"; wait_s=$((wait_s * 2)); fi
+done
+
+if [ "$rc" = 0 ]; then
+  say "ok after $attempt tries"
+  record ok "$attempt" 0
+  printf '%s\t%s\n' "$(date +%s)" "$(date -Iseconds)" >"$STATE/$NAME.last_ok"
+  if [ -f "$FAILING" ]; then
+    if bash "$ALERT_SH" RECOVERED "Plansy job $NAME is working again" <<<"The $NAME job ran fine after $attempt tries." 2>&1 | tee -a "$LOG"; then
+      rm -f "$FAILING"
+    fi
+  fi
+  prune
+  exit 0
+fi
+result=failed; [ "$rc" = 124 ] && result=timeout
+record "$result" "$attempt" "$rc"
+say "$result after $attempt tries (exit $rc)"
+alert_fail "failed after $attempt tries" "The $NAME job failed $attempt times (last exit $rc$([ "$rc" = 124 ] && echo ", timed out after $TIMEOUT")). It runs again at its next time. Log: $LOG"
+prune
+exit 1

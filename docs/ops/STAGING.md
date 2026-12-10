@@ -368,7 +368,7 @@ bash infra/staging/deploy.sh deploy --apply
 bash infra/staging/deploy.sh status
 ```
 
-Must be seen: the migration step applies `20261212430000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
+Must be seen: the migration step applies `20261212450000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
 
 **3. Make a test plan.** These calls make the same kind of plan the web and phone apps make (`"mode":"open"`). A phone build made before this change still makes older plans, and a guest link to one of those says "This link has expired". The calls need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
 

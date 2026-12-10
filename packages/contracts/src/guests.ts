@@ -48,6 +48,19 @@ import type { RouteDef } from "./routes";
  *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that
  *    is not decided, a guest who is not in, or a tap before the night opens (2 hours before the table
  *    time; see apps/api plans/night-window.ts) is 409 conflict and changes nothing;
+ *  - suggesting a place (GET /spots to find it, POST /pitches to add it) follows the member's
+ *    rules: an open plan, one active place per person, the list's room, "Suggest another" in Simple
+ *    mode, suggestions closing before the cutoff, never on an RSVP or pick-a-time plan, listed
+ *    places only. A guest who is out cannot suggest. It is refused (403) while the organiser has
+ *    Tilly's picks off, because the vote does not check limits on a guest's place then; turning them
+ *    off withdraws guests' places. The answer never says whose needs a place does or does not fit.
+ *    No free text from the guest is stored. Removing a guest, or taking back their token, withdraws
+ *    their place (a winning place stays). The card's `suggest` says whether this reader can suggest;
+ *  - asking Tilly (POST /ask): any guest of the plan with a token (in or out), until it has
+ *    happened. Answered from our listings with the rules only: no model call, nothing booked,
+ *    nothing stored but the daily count. It searches the plan's own area and time; no member's
+ *    needs, budget, place or history is read. A fair daily limit per guest and per plan (429
+ *    rate_limited, nothing runs);
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
@@ -81,6 +94,14 @@ export const GuestSlot = z.strictObject({
   mine: z.boolean(),
 });
 
+/**
+ * Whether the reader can suggest a place now. `used`: their one is on the list. `out`: say "I'm in"
+ * first. `full`: the list has no room. `organiser`: only the organiser adds places here. `closed`:
+ * the plan is decided or suggestions have closed.
+ */
+export const GuestSuggest = z.enum(["open", "used", "out", "full", "organiser", "closed"]);
+export type GuestSuggest = z.infer<typeof GuestSuggest>;
+
 export const GuestCard = z.strictObject({
   planId: z.string(),
   status: GuestStatus,
@@ -104,6 +125,7 @@ export const GuestCard = z.strictObject({
   slots: z.array(GuestSlot).optional(),
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
+  suggest: GuestSuggest.optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 
@@ -119,6 +141,38 @@ export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
 export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
 
 export const GuestClaimBody = z.strictObject({ chipId: z.uuid() });
+
+/** A guest looks a place up by name to suggest it. */
+export const GuestSpotsQuery = z.strictObject({ q: z.string().trim().min(2).max(60) });
+export const GuestSpotList = z.strictObject({
+  spots: z.array(z.strictObject({ placeId: z.uuid(), name: z.string(), meta: z.string().nullable() })),
+});
+export type GuestSpotList = z.infer<typeof GuestSpotList>;
+
+/** A guest suggests one listed place or event. No note: a guest's words are never stored. */
+export const GuestPitchBody = z
+  .strictObject({ placeId: z.uuid().optional(), eventId: z.uuid().optional() })
+  .refine((b) => (b.placeId === undefined) !== (b.eventId === undefined), "Send one of placeId or eventId.");
+
+export const GuestAskBody = z.strictObject({ question: z.string().trim().min(2).max(200) });
+/**
+ * Tilly's answer to a guest. `picks`: listings that fit. `nothing`: none found (`picks` may hold the
+ * closest). `unsure`: Tilly could not tell what was asked. `refused`: not about going out.
+ */
+export const GuestAskResult = z.strictObject({
+  kind: z.enum(["picks", "nothing", "unsure", "refused"]),
+  message: z.string(),
+  picks: z.array(
+    z.strictObject({
+      kind: z.enum(["place", "event"]),
+      refId: z.uuid(),
+      name: z.string(),
+      meta: z.string().nullable(),
+      cautions: z.array(z.string()),
+    }),
+  ),
+});
+export type GuestAskResult = z.infer<typeof GuestAskResult>;
 
 export const PlanGuestsParams = z.strictObject({ planId: Uuid });
 export const PlanGuestParams = z.strictObject({ planId: Uuid, guestId: Uuid });
@@ -164,6 +218,12 @@ export const guestRoutes = {
     body: GuestClaimBody, response: GuestJoinResult, status: 201, summary: "Claim a name chip: returns the guest token (shown once) and the card." }),
   hereGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/here", access: "public", limit: "write", params: GuestLinkParams,
     response: GuestCard, status: 200, summary: "A guest's \"We're here\" (header x-guest-token). The plan has happened; no visit is kept." }),
+  findGuestSpots: r({ method: "GET", path: "/guest/plans/:linkCode/spots", access: "public", limit: "read", params: GuestLinkParams,
+    query: GuestSpotsQuery, response: GuestSpotList, status: 200, summary: "Listed places by name, for a guest to suggest (header x-guest-token)." }),
+  pitchGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/pitches", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestPitchBody, response: GuestCard, status: 201, summary: "A guest suggests a place or event (header x-guest-token)." }),
+  askGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/ask", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestAskBody, response: GuestAskResult, status: 200, summary: "A guest asks Tilly about the plan's area and time (header x-guest-token)." }),
 } as const;
 
 /** The organiser's guest routes (group loop). Every one is the organiser's alone. */

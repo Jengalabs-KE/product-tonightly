@@ -191,7 +191,7 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched, initial }: { pla
     setMsg(null);
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source: "search", note: note.trim() || undefined } });
-      const replaced = r.replacedPitchId ? " It replaced your oldest pitch, because the list was full." : "";
+      const replaced = !r.replacedPitchId ? "" : plan.loop ? " It took another spot's place, because the list was full." : " It replaced your oldest pitch, because the list was full.";
       setMsg(r.warning ? { tone: "warning", text: `Pitched.${replaced} Heads up (only you see this): ${r.warning}` } : { tone: "success", text: `Pitched ${p.name}. ${r.allowance.left} left.${replaced}` });
       setNote("");
       onPitched();

@@ -53,7 +53,18 @@ export const STAFF_DECISION_SECTIONS: ReadonlySet<string> = new Set([
   "moderation_actions.staff_id", "reports.decided_by", "verification_queue.assigned_to",
   "verification_queue.decided_by", "takedown_requests.decided_by", "venue_changes.checked_by",
   "spot_checks.checked_by", "merges.by_staff", "agent_pauses.set_by", "staff_roles.granted_by",
-  "purge_runs.requested_by", "payer_pauses.lifted_by",
+  "purge_runs.requested_by", "payer_pauses.lifted_by", "booking_desk_requests.handled_by",
+  "place_photos.consent_by", "place_photos.removed_by",
+]);
+
+/**
+ * Sections where the person acted on a record that is someone else's: why another member can't come
+ * (the organiser never sees who or why), the organiser's booking that a member checked in to. Only the
+ * columns that say what the caller did are kept.
+ */
+export const ACTION_ONLY_SECTIONS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["plan_cants.overridden_by", ["id", "plan_id", "override", "overridden_at"]],
+  ["bookings.checked_in_by", ["id", "plan_id", "arrived_at"]],
 ]);
 
 /** History sections: `<table>_history.changed_by` holds the OLD row of a record the caller only changed. */
@@ -61,7 +72,7 @@ const HISTORY_SECTION = /_history\.changed_by$/;
 
 /**
  * Takes out of the export document what is about other people's cases: the staff-decision sections
- * (all dropped) and every `<table>_history.changed_by` section (kept only for rows whose old row is the
+ * (all dropped), the action-only sections (trimmed to the caller's own action) and every `<table>_history.changed_by` section (kept only for rows whose old row is the
  * caller's own, i.e. `row_data.author_id` is the caller). Counts of what was left out go in `staff_decisions`.
  */
 export function withoutStaffDecisions(doc: Record<string, unknown>, userId: string): Record<string, unknown> {
@@ -72,6 +83,9 @@ export function withoutStaffDecisions(doc: Record<string, unknown>, userId: stri
     if (STAFF_DECISION_SECTIONS.has(name)) {
       counts[name] = rows.length;
       delete tables[name];
+    } else if (ACTION_ONLY_SECTIONS.has(name)) {
+      const keep = ACTION_ONLY_SECTIONS.get(name)!;
+      tables[name] = rows.map((r) => Object.fromEntries(Object.entries(r as object).filter(([k]) => keep.includes(k))));
     } else if (HISTORY_SECTION.test(name)) {
       const own = rows.filter((r) => {
         const data = (r as { row_data?: { author_id?: unknown } } | null)?.row_data;
@@ -129,6 +143,8 @@ function readme(exportedAt: string, sections: string[]): string {
     "",
     "Cases other people decided or records you only changed (reports, takedowns, edits to other people's",
     "Takes or places) are not included; \"staff_decisions\" in data.json only counts how many we left out.",
+    "Where you only acted on someone else's record (such as checking in to their booking), it shows",
+    "what you did and nothing more.",
     "",
     "Sections in data.json (table.column that links the row to you):",
     ...sections.map((s) => `  - ${s}`),

@@ -50,7 +50,7 @@ method, path and access against B30's and B24's real contracts.
 | `GET /me/seen` | B09 over B25's Friends feed | Proposed (shape in `types.ts`) |
 | `POST /me/uploads` | B09 | Proposed (B20's upload shape) |
 | `POST /takes/drafts` | B28 | Proposed |
-| `GET /me/data-requests`, `POST /me/data-requests/export`, `POST /me/delete` | B37 | Proposed (`dev/standins.ts` shows the deletion path) |
+| `GET`, `POST`, `DELETE /me/account-deletion`, `GET /me/data-export` | B37 | Built (API privacy module) |
 | `GET /me/blocks`, `PUT` and `DELETE /users/:id/block` | B09 | Proposed |
 
 ## Privacy rules the code keeps

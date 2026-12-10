@@ -74,8 +74,8 @@ The shelf only picks which of doc `20`'s windows to read. It does not change the
 | 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the Trending lists in one change. **Only the Trending lists read this signal.** Explore, search and Tilly never do (part 7, "Order in Explore and Tilly") | One per outside account, outlet or forwarding person per day (doc `19`) |
 | 6 | `new_source` | A newly found listing source for an event | `event_sources` | 2 | One per source |
 | 7 | `booking` (**new**, `pbp34`) | A booking that reached `confirmed` | `bookings`, `booking_events` (`to_state = 'confirmed'`) | 4 | One per crew, place and day. A booking with no Plan counts its organiser as a crew of one |
-| 8 | `pitch` (`ps22`) | A person pitched the item in a Plan. Never Tilly's pitches, withdrawn pitches, or a pitch whose pitcher is gone | `pitches` | 2 | As 1 |
-| 9 | `pick` (`ps22`) | A Plan's result picked the item. One per Plan: only its latest result counts. A cancelled Plan does not count. Counted as the organiser | `plan_results`, `plans`, `pitches` | 3 | As 1 |
+| 8 | `pitch` (`ps22`) | A person pitched the item in a Plan. Never Tilly's pitches, withdrawn pitches, or a pitch whose pitcher is gone. Once per Plan, at its first pitch, so the count is a count of Plans | `pitches` | 2 | As 1 |
+| 9 | `pick` (`ps22`) | A Plan's result picked the item. One per Plan: only its latest result counts. A cancelled or expired Plan does not count. Counted as the organiser | `plan_results`, `plans`, `pitches` | 3 | As 1 |
 
 All weights, the 7-day window and the half-lives (24 hours for events, 48 for places, as built) live in `app_config` `ranking.trending_now`.
 

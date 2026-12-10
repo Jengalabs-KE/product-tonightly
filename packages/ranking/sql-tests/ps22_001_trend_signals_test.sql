@@ -88,6 +88,27 @@ insert into public.plan_results (plan_id, winning_pitch_id, locked_how, engine_v
 values (pg_temp.tid('64'), pg_temp.tid('75'), 'all_voted', 'test', 'test', pg_temp.h0() - interval '4 hours');
 select is(pg_temp.n('place', pg_temp.tid('23'), 'pick'), 1, 'a low-trust organiser adds no pick');
 
+-- An expired Plan gives no pick either.
+insert into public.plans (id, organiser_id, title, status, plan_date)
+values (pg_temp.tid('65'), pg_temp.tid('104'), 'Test pick plan 5', 'voting', current_date + 2);
+insert into public.pitches (id, plan_id, place_id, pitched_by, created_at)
+values (pg_temp.tid('76'), pg_temp.tid('65'), pg_temp.tid('23'), pg_temp.tid('104'), pg_temp.h0() - interval '8 hours');
+insert into public.plan_results (plan_id, winning_pitch_id, locked_how, engine_version, weights_version, created_at)
+values (pg_temp.tid('65'), pg_temp.tid('76'), 'all_voted', 'test', 'test', pg_temp.h0() - interval '4 hours');
+update public.plans set status = 'expired' where id = pg_temp.tid('65');
+select is(pg_temp.n('place', pg_temp.tid('23'), 'pick'), 1, 'an expired Plan adds no pick');
+
+-- One Plan where three people pitch the same place on three days is one Plan, below the 3 shown.
+insert into public.places (id, name, category, location, listing_status, source_ids, city_id) values
+  (pg_temp.tid('24'), 'Test One Plan Spot', 'food', extensions.st_setsrid(extensions.st_makepoint(36.83, -1.29), 4326)::extensions.geography, 'live', '{}', pg_temp.tid('1'));
+insert into public.plans (id, organiser_id, title, status, plan_date)
+values (pg_temp.tid('81'), pg_temp.tid('101'), 'Test one plan', 'voting', current_date + 2);
+insert into public.pitches (id, plan_id, place_id, pitched_by, status, created_at) values
+  (pg_temp.tid('82'), pg_temp.tid('81'), pg_temp.tid('24'), pg_temp.tid('102'), 'replaced', pg_temp.h0() - interval '50 hours'),
+  (pg_temp.tid('83'), pg_temp.tid('81'), pg_temp.tid('24'), pg_temp.tid('103'), 'replaced', pg_temp.h0() - interval '26 hours'),
+  (pg_temp.tid('84'), pg_temp.tid('81'), pg_temp.tid('24'), pg_temp.tid('104'), 'active', pg_temp.h0() - interval '2 hours');
+select is(pg_temp.n('place', pg_temp.tid('24'), 'pitch'), 1, 'three people on three days in one Plan are one pitch');
+
 -- 3. Baseline and categories ---------------------------------------------------------------------------
 -- A save and a pitch ten days ago are in the baseline, not in the window.
 insert into public.saves (user_id, place_id, created_at) values (pg_temp.tid('102'), pg_temp.tid('23'), pg_temp.h0() - interval '10 days');
@@ -115,7 +136,7 @@ select is(pg_temp.inputs() -> 'plans' -> ('place:' || pg_temp.tid('21')), '{"rec
 -- 4. Privacy and rights --------------------------------------------------------------------------------
 select ok(not pg_temp.inputs()::text ~ '00000000-0000-4000-9400-0000000001',
   'counts only: no ID of a person leaves the function');
-select ok(not pg_temp.inputs()::text ~ '00000000-0000-4000-9400-0000000000[4-7]',
+select ok(not pg_temp.inputs()::text ~ '00000000-0000-4000-9400-0000000000[4-8]',
   'and no ID of a Plan or a pitch');
 
 select has_function_privilege('service_role', 'ranking.trending_inputs(timestamptz)', 'execute') as service_may \gset

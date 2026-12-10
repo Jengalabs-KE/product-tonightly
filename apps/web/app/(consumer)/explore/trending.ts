@@ -28,7 +28,8 @@ const WORDS: Record<Reason["signal"], (n: number) => string> = {
 
 /** "#1 · New · 12 going · 5 saves": the rank and the top two real counts. */
 export function trendLine(item: Pick<TrendingItem, "rank" | "isNew" | "reasons">): string {
-  const counts = item.reasons.filter((r) => r.count > 0).slice(0, 2).map((r) => WORDS[r.signal](r.count));
+  // A newer API may send a signal this build has no words for: leave it out.
+  const counts = item.reasons.filter((r) => r.count > 0 && r.signal in WORDS).slice(0, 2).map((r) => WORDS[r.signal](r.count));
   return [`#${item.rank}`, item.isNew ? "New" : null, ...counts].filter(Boolean).join(" · ");
 }
 

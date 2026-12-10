@@ -4,9 +4,10 @@
 -- stays; this adds:
 --
 --   pitch: a person pitched the item in a Plan. Not Tilly's pitches, not withdrawn ones, not a pitch
---          whose pitcher is gone (null).
+--          whose pitcher is gone (null). Once per Plan (its first pitch), so the count is a count of Plans.
 --   pick:  a Plan's result picked the item. One per Plan: only the Plan's latest result counts, so a
---          re-lock does not count twice. A cancelled Plan does not count. It counts as the organiser.
+--          re-lock does not count twice. A cancelled or expired Plan does not count.
+--          It counts as the organiser.
 --   Both follow the same rules as the other people signals: trusted (trust >= min_trust), active
 --   accounts, one per person, item, signal and day.
 --
@@ -74,14 +75,14 @@ begin
        and pi.created_at > base_since and pi.created_at <= as_of
     union all
     -- Picks: the latest result of each Plan (up to the run), counted once, as the organiser. A
-    -- cancelled Plan does not count.
+    -- cancelled or expired Plan does not count.
     select case when pi.event_id is not null then 'event' else 'place' end, coalesce(pi.event_id, pi.place_id), pl.organiser_id,
            lr.created_at, 'pick', lr.plan_id
       from (select distinct on (r.plan_id) r.plan_id, r.winning_pitch_id, r.created_at
               from public.plan_results r
              where r.created_at <= as_of
              order by r.plan_id, r.created_at desc, r.id desc) lr
-      join public.plans pl on pl.id = lr.plan_id and pl.status <> 'cancelled'
+      join public.plans pl on pl.id = lr.plan_id and pl.status not in ('cancelled', 'expired')
       join public.pitches pi on pi.id = lr.winning_pitch_id
      where lr.created_at > base_since
     union all
@@ -97,10 +98,19 @@ begin
       from own o join public.users u on u.id = o.user_id
      where o.id is not null and u.trust_score >= min_trust and u.status = 'active'
   ),
+  -- A Plan suggests an item once, at its first pitch, however many people or days pitch it again: the app
+  -- shows the pitch count as a number of Plans, and one Plan must never read as several.
+  own_plan as (
+    select o.kind, o.id, o.signal, o.user_id, o.t from own_ok o where o.signal <> 'pitch'
+    union all
+    (select distinct on (o.kind, o.id, o.plan_id) o.kind, o.id, o.signal, o.user_id, o.t
+       from own_ok o where o.signal = 'pitch'
+      order by o.kind, o.id, o.plan_id, o.t)
+  ),
   -- One per trusted person, item, signal and day (days counted back from the run).
   own_one as (
     select o.kind, o.id, o.signal, max(o.t) as t
-      from own_ok o
+      from own_plan o
      group by o.kind, o.id, o.signal, o.user_id, floor(extract(epoch from (as_of - o.t)) / 86400)
   ),
   -- Outside mentions: people (voices), never the venue itself, paid posts or suspect rows.

@@ -26,7 +26,8 @@ const WORDS: Record<Reason["signal"], (n: number) => string> = {
 /** "12 going · 5 saves", the top two real counts. */
 export function trendingWords(reasons: readonly Reason[]): string {
   return reasons
-    .filter((r) => r.count > 0)
+    // A newer API may send a signal this build has no words for: leave it out.
+    .filter((r) => r.count > 0 && r.signal in WORDS)
     .slice(0, 2)
     .map((r) => WORDS[r.signal](r.count))
     .join(" · ");

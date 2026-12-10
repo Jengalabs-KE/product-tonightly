@@ -2,7 +2,7 @@
 // boundary) around TabsLayout (the v2 tab bar) around each tab's own route file from app/(tabs)/.
 // Old screens must keep drawing inside the new shell, in light and in dark. The API is the fakes
 // the screen tests already use (made-up Nairobi from packages/fixtures); nothing leaves the machine.
-import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useTheme as useOldTheme } from "@tonightly/ui-native";
 import { useTheme as useKitV2Theme } from "@tonightly/ui-native/v2";
 import { useEffect, type ComponentType, type ReactNode } from "react";
@@ -178,6 +178,11 @@ async function open(scheme: "light" | "dark") {
   const crashed = vi.spyOn(console, "error");
   const view = render(<RootLayout />);
   await screen.findByRole("tablist", { name: "Main" });
+  // The theme probe and the navigator report from effects, which React may run after the bar is already on the page.
+  await waitFor(() => {
+    expect(seen.old.length).toBeGreaterThan(0);
+    expect(walk.registered.length).toBeGreaterThan(0);
+  });
   return { ...fake, view, crashed };
 }
 
@@ -189,6 +194,7 @@ const settle = () => act(async () => void (await new Promise<void>((r) => setTim
 beforeEach(() => {
   localStorage.clear();
   walk.navigated.length = 0;
+  walk.registered = [];
   seen.old.length = 0;
   seen.v2.length = 0;
   router.push.mockClear();

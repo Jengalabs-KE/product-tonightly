@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "vitest run eval --reporter=verbose",
-    "bakeoff": "vitest run --config vitest.bakeoff.config.ts",
+    "bakeoff": "vitest run --config vitest.bakeoff.config.ts eval/bakeoff/live.bakeoff.ts",
+    "bakeoff:hosts": "vitest run --config vitest.bakeoff.config.ts eval/bakeoff/live.hosts.bakeoff.ts",
     "eval:suites": "vitest run eval/suites.test.ts",
     "eval:live": "vitest run --config vitest.live.config.ts",
     "demo:breaker": "vitest run test/go-live.test.ts -t \"breaker demo\" --reporter=verbose"

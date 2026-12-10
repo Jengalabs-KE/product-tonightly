@@ -242,6 +242,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
           // booking, and nothing was saved since. Same organiser still, same details, within 30 minutes.
           const [mine] = await tx<{ ok: boolean; ageSeconds: number }[]>`
             select (s.value ->> 'bookingId') = ${cmd.bookingId}
+                   and a.user_id = ${d.organiserId}
                    and a.details_hash = private.approval_hash(${tx.json(details as never)})
                    and not exists (select 1 from public.whatsapp_booking_threads t where t.booking_ref = ${cmd.bookingId})
                    and a.used_at > now() - interval '30 minutes' as ok,

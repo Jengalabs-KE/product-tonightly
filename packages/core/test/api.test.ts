@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CATEGORIES, createApi, isCategory, isPlaceCategory, NAIROBI_BBOX, pinFromRow } from "../src";
+import { CATEGORIES, createApi, isCategory, isGoingOut, isPlaceCategory, NAIROBI_BBOX, pinFromRow } from "../src";
 
 describe("categories", () => {
   it("has the 10 top-level categories", () => {
@@ -8,6 +8,17 @@ describe("categories", () => {
     expect(isCategory("casino")).toBe(false);
     expect(isCategory("other")).toBe(false);
     expect(isPlaceCategory("other")).toBe(true);
+  });
+
+  it("counts every category as going out, never Everyday or an office", () => {
+    for (const c of CATEGORIES) expect(isGoingOut(c)).toBe(true);
+    expect(isGoingOut("other", "supermarket")).toBe(false);
+    expect(isGoingOut("casino")).toBe(false);
+    for (const sub of ["coworking_space", "business_center", "Coworking space", "coworking", "business centre"]) {
+      expect(isGoingOut("business", sub)).toBe(false);
+    }
+    expect(isGoingOut("business", "conference-centre")).toBe(true);
+    expect(isGoingOut("food", "cafe")).toBe(true);
   });
 });
 
@@ -35,6 +46,21 @@ describe("api client", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:54321/rest/v1/rpc/places_pins");
     expect(JSON.parse(init.body as string)).toMatchObject({ min_lng: 36.65, cats: ["drinks"] });
+  });
+
+  it("leaves everyday places out of the pin rows", async () => {
+    const row = { x: 36.8, y: -1.3, a: null };
+    const api = createApi({
+      url: "http://x",
+      anonKey: "anon",
+      fetch: async () =>
+        new Response(JSON.stringify([
+          { id: "1", n: "A", c: "drinks", s: "bar", ...row },
+          { id: "2", n: "B", c: "other", s: "supermarket", ...row },
+          { id: "3", n: "C", c: "business", s: "coworking_space", ...row },
+        ])),
+    });
+    expect((await api.placePinRows(NAIROBI_BBOX)).map((r) => r.id)).toEqual(["1"]);
   });
 
   it("throws an ApiError on a failed call", async () => {

@@ -1,0 +1,61 @@
+# Made-up venues for the tests. None of these hosts is real.
+[[site]]
+name = "Jiko Fixture Kitchen"
+host = "jiko.example"
+allowed_paths = ["/menu", "/hours"]
+blocked_paths = ["/menu/private"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-09"
+where = "tests"
+cleared = "yes"
+reason = "made-up fixture"
+
+[[site.page]]
+url = "https://jiko.example/menu"
+kind = "menu"
+
+[[site.page]]
+url = "https://jiko.example/hours"
+kind = "hours"
+
+[[site]]
+name = "Rooftop Fixture Bar"
+host = "rooftop.example"
+allowed_paths = ["/drinks"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-09"
+where = "tests"
+cleared = "yes"
+reason = "made-up fixture"
+
+[[site.page]]
+url = "https://rooftop.example/drinks"
+kind = "prices"
+
+[[site]]
+name = "Guarded Fixture Lounge"
+host = "guarded.example"
+allowed_paths = ["/menu"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-09"
+where = "tests"
+cleared = "yes"
+reason = "made-up fixture"
+
+[[site.page]]
+url = "https://guarded.example/menu"
+kind = "menu"
+
+[[site]]
+name = "Unknown Terms Fixture Cafe"
+host = "unknown.example"
+allowed_paths = []
+robots = "fixture"
+terms = "could not be read"
+checked = "2026-12-09"
+where = "tests"
+cleared = "no"
+reason = "terms unknown: ask the founder"

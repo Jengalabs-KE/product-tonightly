@@ -258,6 +258,20 @@ describe("channel: push first, WhatsApp on the day, SMS only for sign-in", () =>
     expect(decide(facts("night_home_safe", { plan }), cfg)).toMatchObject({ action: "send", channel: "push", fallback: null });
     expect(reason(facts("night_home_safe", { devices: 0, plan }))).toBe("no_channel");
   });
+  it("a 'Home safe?' ask (T42) goes out at 01:30 on the night, push only, past the daily cap", () => {
+    const f = facts("night_home_safe_ask", { now: at("01:30", "2027-02-06"), plan: tonightPlan("booked", at("20:00")), counts: counts({ today: 5, todayCapped: 5 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "send", channel: "push", fallback: null });
+    expect(reason(facts("night_home_safe_ask", { devices: 0, plan: tonightPlan("booked") }))).toBe("no_channel");
+  });
+  it("a 'Home safe?' ask in quiet hours away from the night is never held to the morning", () => {
+    const f = facts("night_home_safe_ask", { now: at("02:00", "2027-02-05"), plan: { ...tonightPlan("happened", at("20:00", "2027-01-29")), date: "2027-01-29" } });
+    expect(decide(f, cfg).action).not.toBe("send");
+    expect(decide(f, cfg).action).not.toBe("defer");
+  });
+  it("a 'Home safe?' ask never reaches someone who left the plan, and the person can turn it off", () => {
+    expect(sent(facts("night_home_safe_ask", { plan: { ...tonightPlan("booked"), member: { state: "out", approved: true } } }))).toBe(false);
+    expect(reason(facts("night_home_safe_ask", { plan: tonightPlan("booked"), prefs: { all: null, type: pref({ push: false, whatsapp: false }) } }))).toBe("type_off");
+  });
   it("no fallback when it is not the day", () => {
     expect(decide(facts("plan_reminder"), cfg)).toMatchObject({ channel: "push", fallback: null });
   });
@@ -325,8 +339,10 @@ describe("stale and closed", () => {
   it("past the type's own time: stale (a 30-minute extension notice an hour later)", () => {
     expect(reason(facts("plan_extended", { createdAt: at("13:00") }))).toBe("stale");
   });
-  it("the Plan moved on: an invite to a locked Plan", () => {
-    expect(reason(facts("plan_invite", { plan: { ...facts("plan_invite").plan!, status: "locked" } }))).toBe("stale");
+  it("the Plan moved on: an invite to a Plan that is over or called off", () => {
+    for (const status of ["happened", "expired", "cancelled"]) {
+      expect(reason(facts("plan_invite", { plan: { ...facts("plan_invite").plan!, status } })), status).toBe("stale");
+    }
   });
   it("the Plan's time changed since the reminder was made", () => {
     expect(reason(facts("plan_reminder", { plan: { ...tonightPlan("booked"), startMoved: true } }))).toBe("stale");

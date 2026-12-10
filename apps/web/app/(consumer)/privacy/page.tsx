@@ -7,7 +7,7 @@ import { Notice, Text } from "@tonightly/ui-web";
 
 export const metadata: Metadata = {
   title: "Privacy at a glance",
-  description: "What Tonightly collects on the web, why, who sees it, how long we keep it, and your rights under the Kenya Data Protection Act.",
+  description: "What Plansy collects on the web, why, who sees it, how long we keep it, and your rights under the Kenya Data Protection Act.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -23,12 +23,12 @@ export default function PrivacyAtAGlance() {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 720 }}>
       <Text variant="title-1" as="h1">Privacy at a glance</Text>
-      <Text variant="body-lg" color="text-2" as="p">What we collect when you use Tonightly on the web, why, and how you stay in control.</Text>
+      <Text variant="body-lg" color="text-2" as="p">What we collect when you use Plansy on the web, why, and how you stay in control.</Text>
       <ul className="c-stack" style={{ margin: 0, paddingLeft: "1.25rem", gap: "0.375rem" }}>
         <li>We never sell your data.</li>
-        <li>We ask before we use anything sensitive (location, allergies, diet, faith), at the moment you need it. You can say no and still use Tonightly.</li>
+        <li>We ask before we use anything sensitive (location, allergies, diet, faith), at the moment you need it. You can say no and still use Plansy.</li>
         <li>Your budget, no-gos and allergies are never shown to friends or venues.</li>
-        <li>Nothing is booked or paid without your tap. Tonightly never holds your money.</li>
+        <li>Nothing is booked or paid without your tap. Plansy never holds your money.</li>
       </ul>
       <section aria-labelledby="collect-h" className="c-panel-flat">
         <Text variant="title-3" as="h2" id="collect-h">What we collect and why</Text>

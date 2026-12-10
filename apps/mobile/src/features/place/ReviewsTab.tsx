@@ -19,6 +19,74 @@ export function takeContext(t: Take, now: Date): string {
   return [when, level, t.editedAt ? "edited" : null].filter(Boolean).join(" · ");
 }
 
+// The outside rating (plan/19 row 2.7). Both fields are optional: an older API leaves them out.
+type Outside = NonNullable<PlaceRatings["outside"]>;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Links out are https only. */
+export function httpsOnly(href: string | null | undefined): string | null {
+  if (!href) return null;
+  try {
+    const u = new URL(href);
+    return u.protocol === "https:" ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "12 Nov" from "2026-11-12"; empty when it cannot be read. */
+export function dayMonth(iso: string | null | undefined): string {
+  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  const day = m ? Number(m[3]) : 0;
+  return month && day >= 1 && day <= 31 ? `${day} ${month}` : "";
+}
+
+/** The outside row, or null when the answer has none (switches off, or an older API). */
+export function outsideOf(r: PlaceRatings | null | undefined): Outside | null {
+  const o = r?.outside;
+  return o && o.label.trim() && Number.isFinite(o.rating) ? o : null;
+}
+
+/** The outside tile: its own source label and number, never mixed with ours. */
+export function outsideTile(o: Outside): { source: string; value: string; sub: string; detail: string } {
+  const sub = o.count === null ? "" : `${o.count.toLocaleString("en-GB")} rating${o.count === 1 ? "" : "s"}`;
+  const checked = dayMonth(o.checkedOn);
+  const detail = [o.via ? `via ${o.via}` : "", checked ? `checked ${checked}` : ""].filter(Boolean).join(", ");
+  return { source: o.label, value: ratingText(o.rating), sub, detail };
+}
+
+/** The link under the tiles: the outside row's own page, else "Read reviews on Google Maps". */
+export function ratingsLinkOf(r: PlaceRatings | null | undefined): { text: string; url: string } | null {
+  const o = outsideOf(r);
+  if (o) {
+    const url = httpsOnly(o.moreUrl);
+    return url ? { text: `See on ${o.label}`, url } : null;
+  }
+  const l = r?.reviewsLink;
+  const url = l ? httpsOnly(l.url) : null;
+  return l && url ? { text: l.text, url } : null;
+}
+
+/** Short outside excerpts, each credited with the fixed line; never a reviewer's name. */
+export function OutsideExcerpts({ outside }: { outside: Outside }) {
+  const t = outsideTile(outside);
+  const list = outside.excerpts.slice(0, 5);
+  if (!list.length) return null;
+  return (
+    <Surface flat style={{ padding: space[4], gap: space[3] }} testID="outside-excerpts">
+      <Text variant="headline" heading>{`From ${outside.label}`}</Text>
+      {t.detail ? <Text variant="footnote" color="text-muted">{`${t.detail}. Not part of the Plansy rating.`}</Text> : null}
+      {list.map((e, i) => (
+        <View key={i} style={{ gap: space[1] }}>
+          <Text variant="footnote" color="text-muted">{[e.author, e.rating !== null ? `${e.rating} ★` : "", dayMonth(e.date)].filter(Boolean).join(" · ")}</Text>
+          <Text variant="body">{e.text}</Text>
+        </View>
+      ))}
+    </Surface>
+  );
+}
+
 const authorName = (t: Take) => (t.formerUser || !t.author ? "Former member" : t.author.firstName ?? (t.author.handle ? `@${t.author.handle}` : "A member"));
 
 /** The spread behind the Plansy rating, shown under the tiles (count and spread on tap: B30). */
@@ -144,6 +212,7 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
           {next ? <Button kind="tinted" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
         </>
       )}
+      {outsideOf(ratings) ? <OutsideExcerpts outside={outsideOf(ratings)!} /> : null}
     </View>
   );
 }

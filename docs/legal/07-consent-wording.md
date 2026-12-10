@@ -25,6 +25,7 @@ Every consent the app asks for is written here, word for word, with an ID and a 
 | C-LIVE | `live_location` **(new type, see note)** | Each time the user taps Share my plan with live location | Consent, per night | 1 |
 | C-CON | `contacts` | First tap on "Invite from contacts" | Consent | 1 |
 | C-MIC | `microphone` | First voice note or spoken Ask | Consent | 1 |
+| C-AI | `ai_assistant` **(new type, 8 Dec 2026)** | The first question to Tilly in the app (typed, tapped or from a link), before it is sent | Consent | 1 |
 | C-NOT | `notifications` | When the user creates or joins a plan | Consent (OS) | 1 |
 | C-SEN | `sensitive_profile` | Onboarding step "Allergies, diet and faith", or the first time the user adds one | Explicit consent | 1 |
 | C-PER | `personalisation` | Sign-up, its own screen | Consent | 1 |
@@ -34,6 +35,7 @@ Every consent the app asks for is written here, word for word, with an ID and a 
 | C-WAG | `whatsapp_group` **(new type, see note)** | Each time a person asks to join a Plansy Plan group, in their own 1:1 chat or on the plan link page, before they get the group invite link | Consent, per Plan group (DRAFT for the advocate) | 1 |
 | C-WAG-T | `whatsapp_group` (pilot only) | Hand-run Plan group test in pilot stage A (WG-T), before the desk adds or invites anyone | Consent, per test plan (DRAFT for the advocate) | 1 |
 | C-POS | `poster_reuse` **(stored on `event_submissions`)** | When a promoter or user submits a poster | Consent | 1 |
+| C-PHO | people in a Take photo (stored on `take_media.people_consent`, not built yet) | Each time an author adds a photo to a Take, or edits one that has no answer | The author's statement that people in the photo agreed (DRAFT for the advocate, `docs/product/23` question 2) | 1 |
 | C-WL | waitlist (stored on `waitlist`) | Landing site sign-up (B05) | Consent | 1 |
 | V-OPT | venue messaging opt-in (stored on `venue_messaging_optins`) | Venue claim flow | Consent of the business | 1 |
 
@@ -76,6 +78,17 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body:** Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
 - **Buttons:** [Allow microphone] [Type instead]
 - **Note:** "never used to train AI" must be true in the speech provider's contract (`dpia/05`).
+
+## C-AI v1: Tilly, the AI helper (app stores)
+
+- **Drafted:** 8 Dec 2026. **Status:** draft. **Why:** Apple's guideline 5.1.2(i) asks apps to name the outside AI service that gets personal data and to ask before the first send. Google expects the same in the Data safety form.
+- **Asked:** before the first question to Tilly leaves the phone; again only if the words change (rule 9). Signed in, the answer is stored with the account; signed out, on the phone.
+- **Title:** Ask Tilly, our AI helper?
+- **Body:** To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. When Tilly looks on the web, search words from your question go to Brave Search. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.
+- **Buttons:** [Allow and ask] [Not now]
+- **If no:** You can still explore places and plan with friends without Tilly.
+- **Settings line:** Tilly, the AI helper [On/Off]. Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results.
+- **Note:** the AI providers are the free hosts in plan/19 rows 1.10 and 1.11; Brave Search is the live web search (decision 18). Not covered yet: event text people send to Tilly (posters, links) is to be read by the same AI services (`apps/api/src/modules/ask/reader.ts`) and is not behind this ask; C-POS does not name them. Fix before that reader is switched on. If the provider list changes, this text gets a new version. A no-training contract or paid tier is an open item (advocate and Nilay).
 
 ## C-NOT v1: notifications
 
@@ -194,6 +207,18 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body (to a user forwarding someone else's poster):** Thanks! We'll use the details to list the event. We won't show the poster unless the organiser agrees.
 - **Note:** no question to the forwarding user; the poster is deleted 30 days after a decision unless the owner agreed (`plan/02`).
 
+## C-PHO v1: who is in this photo (Takes)
+
+> **DRAFT for the advocate.** Added 8 Dec 2026 for T32 (`docs/product/23-review-integrity-and-photo-consent.md`, section 3). Not live: P2 step 2.4 builds it.
+
+- **Drafted:** 8 Dec 2026. **Status:** draft.
+- **Asked:** for each photo, when the author adds it to a Take; and once for each older photo with no answer.
+- **Title:** Who's in this photo?
+- **Body:** Only post people who agreed to be in it. Never post a photo where a child can be recognised. If someone asks us to remove a photo of them, we take it down.
+- **Buttons (same size, nothing pre-selected):** [No one I could recognise] [People who agreed to be posted]
+- **If neither:** the photo is saved but only you can see it: "Only you can see this photo. Tell us who is in it to share it."
+- **Note:** not a data consent from the people in the photo; it records the author's statement, with the time and this version, on `take_media.people_consent` (`no_people` or `people_agreed`; `unset` until answered). Answering never lifts a hide set after a report: that is a separate staff-only state (`hidden_by_report`, `docs/product/23` section 3.2). Whether this is enough under s.32 is advocate question 2 in `docs/product/23`.
+
 ## C-WL v1: waitlist (landing site)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
@@ -219,3 +244,5 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | 29 Nov 2026 | All v1 | First draft | B37 |
 | 30 Nov 2026 | C-CON v1 (still draft, never live) | Body no longer says "we never see your contacts": scrambled numbers can be guessed (`dpia/02`), so the promise was too strong | B37 review |
 | 30 Nov 2026 | C-WAC v1, C-WAG v1, C-WAG-T v1 (new, draft for the advocate); C-WAR "asked when" now includes the 1:1 chat | Decision 36: free 1:1 WhatsApp planning, Plan groups, hand-run test (audit B48 s.4) | WG3 |
+| 8 Dec 2026 | C-AI v1 (new, draft) | App store review: name the AI services and ask before the first question to Tilly | Store readiness |
+| 8 Dec 2026 | C-PHO v1 (new, draft for the advocate) | T32: the line an author sees when adding a photo to a Take (`docs/product/23`) | ps32 |

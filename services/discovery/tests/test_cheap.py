@@ -25,6 +25,8 @@ from conftest import NAIROBI
 TICKETING = Path(__file__).parent / "fixtures" / "ticketing"
 NOW = datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI)
 
+# A made-up permission record (test data only): a ticket source with none is refused (plan/18 2c).
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
 SOURCES = """
 [[sources]]
 id = "ticketing:tsasa"
@@ -32,6 +34,7 @@ adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
 onboarded = true
+PERMIT
 site = "ticketsasa"
 listing_urls = ["https://tsasa.example/events"]
 include = "/events/[a-z0-9-]+$"
@@ -42,6 +45,7 @@ adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
 onboarded = true
+PERMIT
 site = "mookh"
 sitemap_url = "https://mookh.example/sitemap.xml"
 exclude = "/(legal|about-us|features|partners|calendar)/|mookh\\\\.example/$"
@@ -52,10 +56,11 @@ adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
 onboarded = true
+PERMIT
 site = "quicket"
 listing_urls = ["https://quicket.example/events/kenya/"]
 include = "^$"
-"""
+""".replace("PERMIT", PERMIT)
 
 
 @pytest.fixture

@@ -24,8 +24,9 @@ const jobs = [
   { svg: logo("plansy-icon-dark.svg"), size: 1024, file: "icon-dark.png" },
   { svg: GRADIENT_BG, size: 1024, file: "adaptive-icon-background.png" },
   { svg: mark, size: 1024, file: "adaptive-icon-foreground.png", transparent: true, inner: { w: MARK_W, h: MARK_H } },
-  // Splash: the mark alone (shown at 120 pt), no tagline baked in.
-  { svg: logo("plansy-mark.svg"), size: 480, file: "splash-icon.png", transparent: true, inner: { w: 336, h: 480 } },
+  // Splash: the mark alone (shown at 120 pt), no tagline baked in. The light splash is Cobalt, where
+  // LOGO.md allows the white mark only.
+  { svg: mark, size: 512, file: "splash-icon.png", transparent: true, inner: { w: 341, h: 480 } },
   { svg: logo("plansy-mark-dark.svg"), size: 480, file: "splash-icon-dark.png", transparent: true, inner: { w: 336, h: 480 } },
   // Browser tab icon for the Expo web build.
   { svg: logo("plansy-icon-rounded.svg"), size: 48, file: "favicon.png", transparent: true },

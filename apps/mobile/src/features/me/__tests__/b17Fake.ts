@@ -57,6 +57,9 @@ export function b17World() {
   const dataRequests: Array<Record<string, unknown>> = [];
   const blocks = new Set<string>();
   let deleted: Record<string, unknown> | null = null;
+  /** The API's privacy routes (GET/POST/DELETE /me/account-deletion). */
+  let deletion: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
+  let signedOutEverywhere = 0;
   const notServed = new Set<string>();
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
@@ -171,6 +174,27 @@ export function b17World() {
       dataRequests.unshift(r);
       return json(201, { request: r });
     }
+    if (method === "GET" && path === "/me/account-deletion") return json(200, deletion);
+    if (method === "POST" && path === "/me/account-deletion") {
+      if (body!.confirm !== "DELETE") return err(400, "bad_request", "Check the body.");
+      deleted = body!;
+      if (!deletion.scheduled) deletion = { scheduled: true, deleteAt: "2026-12-15T09:00:00.000Z", keepTakes: body!.keepTakes === true, dueBy: "2026-12-16" };
+      return json(202, deletion);
+    }
+    if (method === "DELETE" && path === "/me/account-deletion") {
+      deletion = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
+      return json(200, deletion);
+    }
+    if (method === "GET" && path === "/auth/sessions") {
+      return json(200, { sessions: [
+        { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", method: "phone", platform: "ios", createdAt: iso(500), lastUsedAt: iso(5), expiresAt: iso(-86400), current: true },
+        { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2", method: "phone", platform: "web", createdAt: iso(900), lastUsedAt: iso(60), expiresAt: iso(-86400), current: false },
+      ] });
+    }
+    if (method === "POST" && path === "/auth/sign-out/everywhere") {
+      signedOutEverywhere += 1;
+      return json(200, { ended: 2 });
+    }
     if (method === "POST" && path === "/me/delete") {
       if (body!.confirm !== "DELETE") return err(400, "bad_request", "Type DELETE to confirm.");
       deleted = body!;
@@ -189,6 +213,8 @@ export function b17World() {
     takes, comments, notices, activity, blocks, calls, notServed, dataRequests, profilePrivacy,
     get settings() { return settings; },
     get deleted() { return deleted; },
+    get deletion() { return deletion; },
+    get signedOutEverywhere() { return signedOutEverywhere; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {
       return (async (url: string, init?: RequestInit) => {

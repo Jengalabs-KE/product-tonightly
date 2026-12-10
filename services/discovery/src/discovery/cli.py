@@ -8,6 +8,8 @@
     discovery queue
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
+    discovery charts --city nairobi             # music charts, daily (both sources off; README "Music charts")
+    discovery events-coverage --city nairobi   # live events in the next 14 days, by area and source (counts only)
     discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json   # proposals only, enables nothing
 
 With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
@@ -19,11 +21,13 @@ The schedule (cron, every 15 minutes) calls:
     discovery report --nights 7          # the last 7 night reports and their totals
     discovery health                     # exit 1 when the schedule stopped or a critical alert is open
     discovery alerts                     # open alerts
+    discovery ig-hashtags --city nairobi # once a day: Instagram hashtag counts (off until Meta verifies the app)
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -34,10 +38,12 @@ from pathlib import Path
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
 from .extract import provider_from_env
 from .fetch import PoliteFetcher, fixture_transport, urllib_transport
+from .clearance import venue_gate
 from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
 from .db import connect_postgres, database_url
+from .sites import check_permissions
 from .store import Store
 
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
@@ -57,6 +63,7 @@ def _setup(args):
     fixtures = Path(args.fixtures).resolve() if getattr(args, "fixtures", None) else None
     config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if getattr(args, "config_dir", None) else CONFIG_DIR)
     city = load_city(args.city, config_dir)
+    check_permissions(city)  # a ticket site or Luma switched on with no recorded yes is refused (plan/18 2c)
     now = _now(args, city.tz)
     if fixtures:
         optout = OptOutList.load(fixtures / "optout.json")
@@ -81,7 +88,7 @@ def _setup(args):
         seed_history(store, checks, now)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
                             sleep=(lambda s: None) if fixtures else __import__("time").sleep,
-                            held_hosts=city.held_hosts())
+                            held_hosts=city.held_hosts(data_dir))
     return city, store, fetcher, optout, now, data_dir, venues
 
 
@@ -158,6 +165,11 @@ def render(report: RunReport, verbose: bool = False) -> str:
         lines.append(f"DROPPED BY OPT-OUT OR TAKEDOWN ({len(report.dropped)})")
         lines.extend(f"  {w}: {y}" for w, y in report.dropped)
         lines.append("")
+    if report.not_cleared:
+        lines.append(f"VENUE PAGES NOT CLEARED, NOT READ ({len(report.not_cleared)})")
+        lines.extend(textwrap.fill(f"{u}: {w}", width=110, initial_indent="  ", subsequent_indent="    ")
+                     for _, u, w in report.not_cleared)
+        lines.append("")
     if report.errors:
         lines.append(f"SOURCE NOTES ({len(report.errors)})")
         lines.extend(textwrap.fill(e, width=110, initial_indent="  ", subsequent_indent="    ") for e in report.errors)
@@ -165,8 +177,8 @@ def render(report: RunReport, verbose: bool = False) -> str:
 
 
 def cmd_recheck(args) -> int:
-    city, store, fetcher, optout, now, _, _ = _setup(args)
-    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run)
+    city, store, fetcher, optout, now, data_dir, _ = _setup(args)
+    results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run, gate=venue_gate(city, data_dir))
     writer = _writer(store, city)
     if writer is not None and not args.dry_run:
         writer.load_controls()
@@ -204,8 +216,26 @@ def cmd_takedown(args) -> int:
         url=args.url, venue=args.venue, organiser=args.organiser,
     )
     _after(store, city, now, optout)
+    trend_rows = 0
+    ig_note = ""
+    if args.url:
+        from .trends.job import record_instagram_takedown
+
+        if record_instagram_takedown(store, optout, args.url, now, args.reason) == "none":
+            ig_note = " That Instagram URL matched no trends target (a post, reel or other page): no trend rows touched."
+    if args.venue or args.url or args.domain:
+        # The trends job's counts for that venue, URL or domain go too (its opt-out list is this same list).
+        from .trends.config import TRENDS_CONFIG_DIR, load_trends
+        from .trends.job import forget_by_url, forget_venue_by_name
+
+        if (TRENDS_CONFIG_DIR / f"{args.city}.toml").exists():
+            tcfg = load_trends(args.city)
+            if args.venue:
+                trend_rows += forget_venue_by_name(tcfg, store, args.venue)
+            trend_rows += forget_by_url(tcfg, store, url=args.url, domain=args.domain)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
-          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list.")
+          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list."
+          + (f" {trend_rows} trend rows deleted." if trend_rows else "") + ig_note)
     return 0
 
 
@@ -213,9 +243,60 @@ def cmd_purge(args) -> int:
     city = load_city(args.city)
     store = _store(args)
     res = store.purge_source(args.source, _now(args, city.tz), args.reason)
+    from .charts import ChartStore, load_charts
+
+    if any(s.id == args.source for s in load_charts(args.city, CONFIG_DIR).sources):  # a music chart source (pdmus)
+        charts = ChartStore(store.db).purge(args.source, _now(args, city.tz))
+        store.db.commit()
+        print(f"Purged {charts} stored charts of {args.source}; the source stays stopped.")
     _after(store, city, _now(args, city.tz))
     print(f"Purged {res.target}: {res.sources_hidden} source links removed, {res.items_hidden} items had no other source and are hidden.")
     return 0
+
+
+def cmd_charts(args) -> int:
+    """Music charts (charts.py): the one command the scheduler calls, daily."""
+    from .charts import ChartStore, load_charts, run_charts
+    from .monitor import Alert, AlertBook, Notifier
+
+    fixtures = Path(args.fixtures).resolve() if args.fixtures else None
+    config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if args.config_dir else CONFIG_DIR)
+    cfg = load_charts(args.city, config_dir)
+    now = _now(args, cfg.tz)
+    if fixtures:
+        optout = OptOutList.load(fixtures / "optout.json") if (fixtures / "optout.json").exists() else OptOutList()
+        optout.path = None
+        transport, min_interval, db_path = fixture_transport(fixtures), 0.0, args.db or ":memory:"
+    else:
+        optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+        transport, min_interval, db_path = urllib_transport, max(args.min_interval, 5.0), args.db or str(DEFAULT_DB)
+    if args.dry_run and db_path != ":memory:" and not Path(db_path).exists():
+        db_path = ":memory:"  # a dry run never creates a database
+    url = None if fixtures else database_url(args.database_url)
+    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+    fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
+                            sleep=(lambda s: None) if fixtures else __import__("time").sleep,
+                            cooldowns=store.host_blocks(now), on_block=None if args.dry_run else store.block_host)
+    raised: list[tuple[str, str, str]] = []
+    results = run_charts(cfg, ChartStore(store.db), fetcher, now, dry_run=args.dry_run,
+                         alert=lambda k, s, m: raised.append((k, s, m)), only=args.source)
+    if raised and not args.dry_run:
+        notifier = Notifier(log_path=PACKAGE_ROOT / "var" / "alerts.log" if not fixtures else None)
+        book = AlertBook(store.db, notifier) if store.db.is_pg else None
+        for k, s, m in raised:
+            book.raise_(Alert(k, s, "music_chart", m), now) if book else notifier.notify(Alert(k, s, "music_chart", m), now)
+        store.db.commit()
+    if args.json:
+        print(json.dumps({"dry_run": args.dry_run, "results": [r.__dict__ for r in results],
+                          "alerts": [list(a) for a in raised]}, indent=2))
+    else:
+        print(f"Music charts: {cfg.city} ({'DRY RUN, nothing saved' if args.dry_run else 'saved'})")
+        for r in results:
+            counts = ", ".join(f"{g} {n}" for g, n in r.genre_counts.items())
+            print(f"  {r.source_id:<22} {r.outcome:<15} {r.chart_date or '':<10} {counts or r.detail}")
+        for k, s, m in raised:
+            print(f"  ALERT {s} {k}: {m}", file=sys.stderr)
+    return 1 if any(r.outcome in ("blocked", "failed", "rejected") for r in results) else 0
 
 
 def cmd_queue(args) -> int:
@@ -247,6 +328,24 @@ def cmd_undo_merge(args) -> int:
     return 0
 
 
+def cmd_events_coverage(args) -> int:
+    """Live events starting in the next 14 days, counted by area and by source (plan/19 item 2.6)."""
+    from .event_coverage import count_events, count_rows, live_events, public_event_rows, render
+
+    city = load_city(args.city, Path(args.config_dir) if getattr(args, "config_dir", None) else None)
+    store = _store(args)
+    now = _now(args, city.tz)
+    if store.db.is_pg:
+        # What people see: public.events (live listings, including published form submissions), not the
+        # discovery store. The store is the offline and fixture path only.
+        rows = public_event_rows(store.db, city.id, now, city.tz, days=args.days)
+        cov = count_rows(rows, now, city.tz, city.areas, days=args.days)
+    else:
+        cov = count_events(live_events(store), now, city.tz, city.areas, days=args.days)
+    print(json.dumps(cov.as_dict(), indent=2) if args.json else render(cov, city.name))
+    return 0
+
+
 def cmd_sources(args) -> int:
     city = load_city(args.city, Path(args.fixtures) / "config" if args.fixtures else None)
     print(f"{city.name}: {len(city.sources)} sources")
@@ -267,10 +366,11 @@ def _scheduler(args, clock=None):
     if not url:
         raise SystemExit("this command needs the database: set DISCOVERY_DATABASE_URL or pass --database-url")
     city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    check_permissions(city)
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     store = Store(conn=connect_postgres(url))
     fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
-                           held_hosts=city.held_hosts())
+                           held_hosts=city.held_hosts(PACKAGE_ROOT))
     var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
     # The reader for pages with no markup: none unless the city file's [reader.local] names an endpoint on
     # our own server. A setting that is there but refused is said on stderr, so it is not a silent "off".
@@ -378,7 +478,8 @@ def cmd_seed_probe(args) -> int:
     from .seedprobe import Seed, load_sites, probe_sites, write_proposal
 
     out_path = Path(args.out).resolve()
-    if any(a == "ops" and b == "sources" for a, b in zip(out_path.parts, out_path.parts[1:])):
+    lowered = [p.lower() for p in out_path.parts]
+    if any(a == "ops" and b == "sources" for a, b in itertools.pairwise(lowered)):
         print("Seed finder: the proposal file is never written inside ops/sources. Pick another --out.", file=sys.stderr)
         return 2
     left_out: list[str] = []
@@ -418,6 +519,37 @@ def cmd_seed_probe(args) -> int:
         print(f"  left out {line}")
     print(f"Proposal file: {out} ({c['rows']} rows, all switched off). Nothing was enabled.")
     return 0
+
+
+def cmd_ig_hashtags(args) -> int:
+    """Instagram hashtag counts (source ig:hashtag): the one daily command a scheduler calls. Counts only.
+    Off until Meta verifies the app (enabled and app_verified in the city file); then it prints one skipped line."""
+    from .adapters.base import AdapterContext
+    from .adapters.ig_hashtag import IgHashtagAdapter, LocalBuzzSink, PgBuzzSink
+
+    city = load_city(args.city, Path(args.config_dir) if args.config_dir else CONFIG_DIR)
+    now = _now(args, city.tz)
+    src = city.source(args.source)
+    if src is None or src.adapter != "ig_hashtag":
+        print(f"no ig_hashtag source {args.source!r} in {city.id}", file=sys.stderr)
+        return 2
+    optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+    store = _store(args)
+    writer = _writer(store, city)
+    if writer is not None:
+        writer.ensure_sources(now) if not args.dry_run else writer.load_controls()
+        writer.load_optouts(optout)
+        sink = PgBuzzSink(writer)
+    else:
+        store.ensure_sources(city, now)
+        store.load_optouts_into(optout)
+        sink = LocalBuzzSink(store)
+    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
+                            held_hosts=city.held_hosts())
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=PACKAGE_ROOT)
+    rep = IgHashtagAdapter(src, ctx).count(sink, dry_run=args.dry_run)
+    print(json.dumps(rep.as_dict()) if args.json else "\n".join(rep.lines))
+    return 1 if rep.failed else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -469,6 +601,13 @@ def build_parser() -> argparse.ArgumentParser:
     pg.add_argument("--reason", required=True)
     common(pg, fixtures=False)
     pg.set_defaults(func=cmd_purge)
+
+    ch = sub.add_parser("charts", help="music charts: dated genre counts per chart (daily; off sources make no request)")
+    ch.add_argument("--source", default="all", help="a chart source id (music:apple:ke), a provider, or all")
+    ch.add_argument("--dry-run", action="store_true", help="fetch and parse, save nothing")
+    ch.add_argument("--json", action="store_true")
+    common(ch)
+    ch.set_defaults(func=cmd_charts)
 
     q = sub.add_parser("queue", help="list items waiting for a person")
     common(q, fixtures=False)
@@ -533,10 +672,36 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true", help="print the counts as JSON")
     sp.set_defaults(func=cmd_seed_probe)
 
+    ec = sub.add_parser("events-coverage", help="count live events in the next 14 days by area and source (counts only)")
+    ec.add_argument("--days", type=int, default=14)
+    ec.add_argument("--json", action="store_true")
+    ec.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    common(ec, fixtures=False)
+    ec.set_defaults(func=cmd_events_coverage)
+
+    ih = sub.add_parser("ig-hashtags", help="count posts per day for venue and event hashtags (official API; off by default)")
+    ih.add_argument("--source", default="ig:hashtag", help="the ig_hashtag source id")
+    ih.add_argument("--dry-run", action="store_true", help="say what would be searched; call nothing, write nothing")
+    ih.add_argument("--json", action="store_true")
+    ih.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    ih.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
+    ih.add_argument("--min-interval", type=float, default=5.0, help="seconds between requests to one host")
+    common(ih, fixtures=False)
+    ih.set_defaults(func=cmd_ig_hashtags)
+
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")
     s.add_argument("--fixtures")
     s.set_defaults(func=cmd_sources)
+
+    from .search_trends import add_commands as add_search_trends  # pdgtr: hourly search-trend counts
+
+    add_search_trends(sub)
+
+    # The Instagram trends job (P2, decision 46): its own commands, its own client, off by default.
+    from .trends.cli import add_parser as add_trends
+
+    add_trends(sub)
     return p
 
 

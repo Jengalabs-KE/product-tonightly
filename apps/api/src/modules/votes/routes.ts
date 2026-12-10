@@ -5,6 +5,7 @@ import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
 import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
+import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
 import type { Tx } from "../../lib/db";
 
@@ -32,6 +33,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   requireLoopOpen(row);
   if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
   if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");
+  await requireVoteOpen(tx, row);
   const [pitch] = await tx<{ id: string }[]>`
     select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'`;
   if (!pitch) throw notFound("No such place in this Plan.");

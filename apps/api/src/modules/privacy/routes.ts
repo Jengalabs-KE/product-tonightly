@@ -2,8 +2,8 @@
  * Delete my account and download my data (B37r, docs/product/12 "Data rights").
  *
  * Deletion: the request marks the account (`users.deleted_at`, DELETION_GRACE_DAYS ahead), records a
- * `data_requests` row and signs the person out on every other device; the asking session can undo until its
- * access token runs out (about 15 minutes; see UNDO_MINUTES). The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
+ * `data_requests` row and signs the person out on every other device; the asking session can undo for
+ * UNDO_MINUTES, and signing in again works for the rest of the grace days. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
  * removes the account and everything that names it, keeps Takes only as "former user" if the person
  * asked, and leaves no raw identifier behind.
  *
@@ -20,9 +20,8 @@ import type { PrivacyCtx } from "./binder";
 import { buildZip } from "./zip";
 
 /**
- * Cap on how long the session that asked for deletion lives. In practice the person can undo until that
- * session's access token runs out (about 15 minutes), because sign-in and refresh do not yet accept an
- * account whose deletion is pending (README, "Needs the auth owner").
+ * Cap on how long the session that asked for deletion lives (a refresh never stretches it). After that
+ * the person signs in again within the grace days to keep the account (README).
  */
 export const UNDO_MINUTES = 30;
 
@@ -164,6 +163,8 @@ export const privacyHandlers: PrivacyHandlers = {
                 where user_id = ${user.userId} and id <> ${user.sessionId} and revoked_at is null`;
       await tx`update public.api_sessions set expires_at = least(expires_at, now() + make_interval(mins => ${UNDO_MINUTES})), updated_at = now()
                 where id = ${user.sessionId}`;
+      // No push to any phone while deletion is pending; a phone registers its token again after "Keep my account".
+      await tx`delete from public.devices where user_id = ${user.userId}`;
       await tx`select private.log('account_deletion_requested', 'users', ${user.userId}, ${tx.json({ keep_takes: keepTakes })})`;
       return readStatus(tx, user.userId);
     });

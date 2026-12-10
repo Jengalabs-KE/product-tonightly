@@ -27,7 +27,7 @@ import { requestDeletion } from "../dev/standins";
 const DB = process.env.MOBILE_IT_DB ?? "tonightly_mobile_it";
 // This test writes places and runs the deletion job: never on the shared database.
 if (!/^[a-z_][a-z0-9_]{2,40}$/.test(DB) || DB === "postgres") throw new Error("MOBILE_IT_DB must be a private database, never postgres");
-const URL_ = `postgresql://postgres:postgres@127.0.0.1:54422/${DB}`;
+const URL_ = `postgresql://postgres:postgres@127.0.0.1:${process.env.TEST_DB_PORT ?? 54422}/${DB}`;
 const PLACE = randomUUID();
 
 let db: Db;

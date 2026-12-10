@@ -18,6 +18,8 @@ insert into anon_readable values ('activities'), ('app_config'), ('areas'), ('ca
   ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies'),
   -- Good-for (pbp41): the ten tags, and the levels that are shown (the rule is in the policy).
   ('good_for_tags'), ('good_for_levels');
+-- ps29 editorial lane: published picks of live places (the rule is in the policy; tested in ps29_editorial_test.sql).
+insert into anon_readable values ('editorial_picks');
 
 -- 1. Row-level security on everywhere ------------------------------------------------------------
 select is(
@@ -75,10 +77,21 @@ select set_eq(
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
         'plan_night', 'upload_links',
+        -- The Crew link: invite links and Crew removals are API only.
+        'crew_invite_links', 'crew_removals',
+        -- pt42: the last "Home safe?" ask per Plan is API-only.
+        'plan_night_asks',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
-        'good_for_evidence', 'good_for_samples'],
+        'good_for_evidence', 'good_for_samples',
+        -- pdig: the Instagram trends job's counts are service-only (the writer's role has its own policies).
+        'discovery_trend_tag_days', 'discovery_trend_venue_days', 'discovery_trend_area_days',
+        'discovery_trend_own_posts', 'discovery_trend_targets', 'discovery_trend_runs',
+        -- pt41: the shared album on a happened Plan is API-only (the API checks member or guest token).
+        'plan_album_photos',
+        -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
+        'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -97,7 +110,9 @@ select set_eq(
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
         'plan_topic_member',
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
-        'activity_has_source'],
+        'activity_has_source',
+        -- ps13: the places search, run as the caller, asks it whether a place is for going out.
+        'is_going_out'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

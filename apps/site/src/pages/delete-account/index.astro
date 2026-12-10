@@ -1,0 +1,81 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Prose from '../../components/Prose.astro';
+import { CONTACT_EMAIL as email, COMPANY, DELETION_DAYS, DELETION_GRACE_DAYS } from '../../lib/company.ts';
+// Google Play's account deletion rule: this page must work without the app and name the app and the developer.
+// Facts: apps/api/src/modules/privacy (DELETION_GRACE_DAYS), private.delete_account, docs/legal/01 section 8.
+const subject = encodeURIComponent('Delete my Plansy account');
+---
+<Base title="Delete your Plansy account" description={`How to delete your Plansy account, in the app or without it, what we delete and what we keep. Plansy is made by ${COMPANY.name}.`}>
+  <PageIntro
+    overline="Your account"
+    title="Delete your Plansy account."
+    lead={`Plansy, by ${COMPANY.name}. You can delete your account in the app, or ask us here without the app. It is done within ${DELETION_DAYS} days.`}
+  />
+
+  <Prose>
+    <h2 id="in-the-app">In the app</h2>
+    <ol>
+      <li>Open Plansy and tap <b>Me</b>.</li>
+      <li>Tap <b>Settings</b>.</li>
+      <li>Under <b>Privacy</b>, tap <b>Delete my account</b>.</li>
+      <li>Choose whether to keep your Takes public as "Former user" (see below).</li>
+      <li>Tap <b>Delete my account</b>, type <b>DELETE</b> and confirm.</li>
+    </ol>
+    <p>You are signed out on your other phones at once, and you can sign in again to keep your account until it is deleted. Want a copy first? In Settings, tap <b>Download my data</b> before you delete.</p>
+
+    <h2 id="without-the-app">Without the app</h2>
+    <ol>
+      <li>Email <a href={`mailto:${email}?subject=${subject}`}>{email}</a> with the subject "Delete my Plansy account".</li>
+      <li>Give the phone number you use with Plansy. Only the owner of that number can ask.</li>
+      <li>We check it is you before we delete anything: we send a code to that number, or ask you to reply from it.</li>
+      <li>We delete the account within {DELETION_DAYS} days and email you when it is done.</li>
+    </ol>
+
+    <h2 id="what-we-delete">What we delete</h2>
+    <p>
+      You are signed out and your profile is hidden at once. You have {DELETION_GRACE_DAYS} days to change your mind: email us
+      and we stop it. Then our nightly clean-up deletes the account for good. Within {DELETION_DAYS} days in all we delete:
+    </p>
+    <ul>
+      <li>your account, phone number and profile (name, photo, area, bio);</li>
+      <li>your allergies, diet and faith, and your private plan answers;</li>
+      <li>your votes, plan chat messages, saves, follows and contact matches;</li>
+      <li>plans and crews you were the only one left in;</li>
+      <li>your photos and files;</li>
+      <li>your questions to Tilly;</li>
+      <li>your Takes (reviews), unless you chose to keep them as "Former user".</li>
+    </ul>
+    <p>
+      <b>Keeping your Takes as "Former user".</b> If you choose this, your Takes stay public with no name, no photo and no
+      link to you. Otherwise they are deleted with the account.
+    </p>
+
+    <h2 id="what-we-keep">What we keep, and for how long</h2>
+    <p>The law, or keeping people safe, needs a few records. We keep only these:</p>
+    <ul>
+      <li><b>Proof of your consents</b> (what you agreed to, and when): 7 years.</li>
+      <li><b>Booking and payment records</b>, without your name or notes: bookings 24 months, payment records 7 years.</li>
+      <li><b>Reports of abuse and bans</b>: 3 years.</li>
+      <li><b>Events you sent us that were listed</b> stay on Plansy, without your contact details.</li>
+      <li><b>Backups</b> clear on their own within <span class="tbc">[to be confirmed]</span> days. We never restore them into use.</li>
+      <li><b>Counts</b> that cannot identify you stay in our statistics.</li>
+    </ul>
+    <p>Plans other people are still in stay for them, without your messages.</p>
+
+    <h2 id="some-data">Delete some data, keep your account</h2>
+    <ul>
+      <li><b>A Take or its photos:</b> open the Take and choose Delete.</li>
+      <li><b>Allergies, diet and faith:</b> Me, Settings, "Allergies, diet and faith". Clear them, or take back your consent; they are deleted at once.</li>
+      <li><b>Permissions</b> (location, contacts, microphone, personalised picks): Me, Settings, "Permissions". Each switch turns one use off.</li>
+      <li><b>Anything else:</b> email <a href={`mailto:${email}`}>{email}</a> and tell us what to delete. We do it within {DELETION_DAYS} days.</li>
+    </ul>
+
+    <h2 id="more">More</h2>
+    <p>
+      Read the <a href="/privacy/app/">app privacy notice</a> for everything we hold and your rights under Kenya's Data
+      Protection Act 2019. Plansy is run by {COMPANY.name} (company number {COMPANY.number}), trading as {COMPANY.tradingAs}.
+    </p>
+  </Prose>
+</Base>

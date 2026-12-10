@@ -1,4 +1,5 @@
 /** Dates, money and small text helpers. Times are shown in Nairobi time, where the venues are. */
+import { normalisePhone } from "@tonightly/contracts";
 
 export const CITY_TZ = "Africa/Nairobi";
 
@@ -65,10 +66,14 @@ export function parseShillings(s: string): number | null {
 
 export const minorToShillings = (minor: number | null | undefined) => (minor === null || minor === undefined ? "" : String(Math.round(minor / 100)));
 
-/** Looks like a phone number we can use (Kenyan or international). */
+/** A number the one phone reader can read (Kenyan, pasted forms or international). */
 export function looksLikePhone(s: string): boolean {
-  const digits = s.replace(/[\s()-]/g, "");
-  return /^\+?\d{9,15}$/.test(digits);
+  return normalisePhone(s) !== null;
+}
+
+/** What the web sends to the API: the plain E.164 number, or the trimmed text when it is not a number. */
+export function phoneForApi(s: string): string {
+  return normalisePhone(s) ?? s.trim();
 }
 
 /** "+254 712 345 214": a business number shown in full (it is public on the listing). */

@@ -36,6 +36,7 @@ id = "ticketing:tsasa"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }
 site = "ticketsasa"
 listing_urls = ["https://tsasa.example/events"]
 include = "/events/[a-z0-9-]+$"
@@ -46,6 +47,7 @@ id = "ticketing:mookh"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }
 site = "mookh"
 sitemap_url = "https://mookh.example/sitemap.xml"
 """,
@@ -55,6 +57,7 @@ id = "ticketing:quicket"
 adapter = "ticketing"
 source_type = "ticketing"
 licence = "public-page-facts"
+permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }
 site = "quicket"
 listing_urls = ["https://quicket.example/events/kenya/"]
 include = "^$"

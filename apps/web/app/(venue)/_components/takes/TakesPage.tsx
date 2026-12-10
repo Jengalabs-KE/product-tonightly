@@ -65,7 +65,7 @@ export function TakesPage() {
         intro="Reply once to each Take, in public. Be polite, never share a guest's details, and never offer anything for a changed review.">
         {error ? <Notice tone="error">{error}</Notice> : null}
         {takes === null && !error ? <Loading label="Loading Takes" /> : null}
-        {takes && takes.length === 0 ? <Text variant="body" color="text-2" as="p">No Takes yet. They appear here when guests review you on Tonightly.</Text> : null}
+        {takes && takes.length === 0 ? <Text variant="body" color="text-2" as="p">No Takes yet. They appear here when guests review you on Plansy.</Text> : null}
       </Section>
       {shown.map((t) => <TakeItem key={t.id} take={t} onChange={setOne} />)}
       {filter === "open" && takes?.length && !shown.length ? <Text variant="body" color="text-2" as="p">You&apos;ve replied to every Take loaded here.</Text> : null}

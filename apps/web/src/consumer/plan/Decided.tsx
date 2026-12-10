@@ -10,7 +10,7 @@ import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
-import { isOpen, windowText } from "./words";
+import { isOpen, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
@@ -20,7 +20,22 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const { plan, pitches, totals } = data;
   const [deciding, setDeciding] = useState(initial?.deciding ?? false);
   const [error, setError] = useState<string | null>(null);
-  if (plan.myRole !== "organiser" || !isOpen(plan.status) || !pitches.length) return null;
+  if (plan.myRole !== "organiser" || !isOpen(plan.status)) return null;
+  const alone = organiserAlone(plan);
+  const unheard = nobodyAnswered(plan);
+  const timeUp = voteTimeUp(plan);
+  if (!pitches.length) {
+    // Nothing to decide on yet: say what to do (F19). The pitch list has the button.
+    if (!unheard && !timeUp) return null;
+    return (
+      <section className="plw-card" aria-labelledby="lock-h">
+        <Heading id="lock-h">{alone ? "It's just you so far" : unheard ? "Nobody has answered yet" : "No place yet"}</Heading>
+        <Text variant="body" color="2" as="p" className="plw-card-note">
+          {alone ? "Add a place, then lock it. Or invite friends to pitch and vote." : "Add a place, then lock it."}
+        </Text>
+      </section>
+    );
+  }
 
   const lock = async () => {
     setDeciding(true);
@@ -48,7 +63,13 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
         <>
           <Heading id="lock-h">Ready to decide?</Heading>
           <Text variant="body" color="2" as="p" className="plw-card-note">
-            {totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted.` : ""} The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.
+            {alone
+              ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
+              : unheard
+              ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
+              : timeUp
+              ? "The time to vote is over. Lock it when you're ready, then check the pick."
+              : `${totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
           <div className="plw-row plw-card-body">
             <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>
@@ -111,7 +132,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const when = windowText(plan);
   const canBook = organiser && !!place && (place.status === "open" || place.status === "unverified");
-  // One filled button here: the WhatsApp message to the venue when it shows, else "Square up".
+  const tonight = onTheNight(plan);
+  // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
+  // the night, else "Square up".
   const waIsMain = canBook && !!wa;
 
   return (
@@ -156,7 +179,8 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         </dl>
         <div className="plw-row plw-gap-top">
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
-          <LinkButton href={`/plans/${plan.id}/square-up`} kind={waIsMain ? "tinted" : "filled"} size="sm">Square up</LinkButton>
+          {tonight ? <LinkButton href={`/night/${plan.id}`} kind={waIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
+          <LinkButton href={`/night/${plan.id}/square-up`} kind={waIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
         {canBook && place ? (
           <div className="plw-stack plw-gap-top">

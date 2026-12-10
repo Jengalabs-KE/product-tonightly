@@ -13,6 +13,7 @@ const REAL = {
   API_HASH_KEY: "y".repeat(40),
   SMS_PROVIDER: "none",
   STAFF_GATEWAY_SECRET: "gateway-secret",
+  GUEST_GATEWAY_SECRET: "g".repeat(40),
 };
 
 describe("STAGING_SEED_SIGNIN switch (config)", () => {

@@ -18,7 +18,7 @@ import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound, rateLimited, unavailable } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { loadGuest, loadPlan } from "../guests/routes";
+import { guardLinkMisses, loadGuest, loadPlan } from "../guests/routes";
 import { requireMember } from "../plans/read";
 import { ALBUM_BUCKET, readSignerFor, signedRead } from "../system/uploads";
 
@@ -242,14 +242,14 @@ export const albumHandlers: Handlers = {
   reportAlbumPhoto: handler("reportAlbumPhoto", ({ deps, user, params, body }) =>
     reportPhoto(deps, user.userId, (tx, lock) => asMember(tx, params.planId, user.userId, lock), params.photoId, body.note)),
 
-  getGuestAlbum: handler("getGuestAlbum", ({ deps, params, c }) =>
-    getAlbum(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock))),
-  startGuestAlbumPhoto: handler("startGuestAlbumPhoto", ({ deps, params, body, c }) =>
-    startPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), body)),
-  finishGuestAlbumPhoto: handler("finishGuestAlbumPhoto", ({ deps, params, c }) =>
-    finishPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId)),
-  removeGuestAlbumPhoto: handler("removeGuestAlbumPhoto", ({ deps, params, c }) =>
-    removePhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId)),
-  reportGuestAlbumPhoto: handler("reportGuestAlbumPhoto", ({ deps, params, body, c }) =>
-    reportPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId, body.note)),
+  getGuestAlbum: guardLinkMisses(handler("getGuestAlbum", ({ deps, params, c }) =>
+    getAlbum(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock)))),
+  startGuestAlbumPhoto: guardLinkMisses(handler("startGuestAlbumPhoto", ({ deps, params, body, c }) =>
+    startPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), body))),
+  finishGuestAlbumPhoto: guardLinkMisses(handler("finishGuestAlbumPhoto", ({ deps, params, c }) =>
+    finishPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId))),
+  removeGuestAlbumPhoto: guardLinkMisses(handler("removeGuestAlbumPhoto", ({ deps, params, c }) =>
+    removePhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId))),
+  reportGuestAlbumPhoto: guardLinkMisses(handler("reportGuestAlbumPhoto", ({ deps, params, body, c }) =>
+    reportPhoto(deps, null, (tx, lock) => asGuest(tx, params.linkCode, guestToken(c), lock), params.photoId, body.note))),
 };

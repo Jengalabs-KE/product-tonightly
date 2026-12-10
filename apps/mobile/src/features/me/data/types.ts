@@ -119,27 +119,14 @@ export type TakeDraft = {
 };
 export type TakeDraftResponse = { draft: TakeDraft };
 
-// PROPOSED: data rights (B37: apps/api/src/modules/privacy) ----------------------------------------
+// Data rights (the API's privacy module, B37r) -------------------------------------------------------
 
-export type DataRequest = {
-  id: Uuid;
-  type: "export" | "delete" | "correct" | "withdraw";
-  status: "received" | "in_progress" | "done" | "rejected";
-  createdAt: IsoTime;
-  dueDate: string;
-  /** Export only: a short-lived link to the file once it is ready. */
-  downloadUrl: string | null;
-  downloadExpiresAt: IsoTime | null;
-};
-export type DataRequestList = { requests: DataRequest[] };
-export type DataRequestResponse = { request: DataRequest };
 export type DeleteAccountBody = {
   /** The person typed this word to confirm. */
   confirm: "DELETE";
   /** Keep my Takes public as "Former user", with no name or photo. */
   keepTakes: boolean;
 };
-export type DeleteAccountResponse = { request: DataRequest; deletesBy: string };
 /** The API's privacy routes (B37r, built): GET/POST/DELETE /me/account-deletion. */
 export type DeletionStatus = { scheduled: boolean; deleteAt: IsoTime | null; keepTakes: boolean; dueBy: string | null };
 

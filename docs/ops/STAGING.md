@@ -173,7 +173,7 @@ docker exec supabase_db_tonightly psql -U postgres -d tonightly_staging -tAc "se
 
 ```bash
 bash services/ingest/bin/run.sh overture --area nairobi --release 2026-11-18.0 --dry-run    # saves the Overture extract the next line needs
-bash services/ingest/bin/run.sh osm --area nairobi --dry-run
+bash services/ingest/bin/run.sh osm --area nairobi --fetch overpass --dry-run
 ```
 
 `--release 2026-11-18.0` is the Overture release staging holds. Without it the command pulls the latest release, and the counts below would compare a different place set. If staging was loaded from another release, use that one instead; the release is printed by the run that loaded it.
@@ -189,7 +189,7 @@ BK=infra/staging/backups/tonightly_staging-before-osm.dump
 staging_guard && [ ! -e "$BK" ] && mkdir -p infra/staging/backups && rm -f "$BK.partial" \
   && docker exec supabase_db_tonightly pg_dump -U postgres -Fc -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging > "$BK.partial" \
   && mv "$BK.partial" "$BK" && [ -s "$BK" ] && ls -lh "$BK" \
-  && bash services/ingest/bin/run.sh osm --area nairobi --review-file data/osm-review-nairobi.jsonl
+  && bash services/ingest/bin/run.sh osm --area nairobi --fetch overpass --review-file data/osm-review-nairobi.jsonl
 ```
 
 If it stops before the load, one of those steps failed. The guard prints `STOP: not staging`; the other steps print nothing, so check the file with `ls -l "$BK"`. `deploy.sh` keeps only the 7 newest dumps, so a later deploy can delete this file. Copy it somewhere safe if you need it for longer.

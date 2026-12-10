@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CBD, E_CBD, E_WEST, P_CBD, P_KILI, P_WEST, PLACE_NAME, WESTLANDS, adv, fakeDeps, ranked } from "./fake";
 
 /**
@@ -7,6 +7,15 @@ import { CBD, E_CBD, E_WEST, P_CBD, P_KILI, P_WEST, PLACE_NAME, WESTLANDS, adv, 
  * the plan engine's database reads and the engine's scoring are stubbed; the advisory reads are real
  * code on the fake database.
  */
+
+// The dates below are fixed, so the clock is too: without this they slip into the past.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T09:00:00.000Z"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const rankingRows = vi.hoisted(() => ({ search: [] as unknown[] }));
 vi.mock("../../../../../../packages/ranking/src/index", async (orig) => ({

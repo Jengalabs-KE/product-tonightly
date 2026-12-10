@@ -85,7 +85,9 @@ select set_eq(
         'discovery_trend_tag_days', 'discovery_trend_venue_days', 'discovery_trend_area_days',
         'discovery_trend_own_posts', 'discovery_trend_targets', 'discovery_trend_runs',
         -- pt41: the shared album on a happened Plan is API-only (the API checks member or guest token).
-        'plan_album_photos'],
+        'plan_album_photos',
+        -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
+        'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

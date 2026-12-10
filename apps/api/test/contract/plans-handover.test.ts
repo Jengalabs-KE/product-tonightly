@@ -356,6 +356,20 @@ describe("the leaving organiser's booking limits end with them", () => {
   });
 });
 
+describe("the leaving organiser's desk requests end with them", () => {
+  it("an open request is dropped, and the new organiser can ask for their own", async () => {
+    const c = await lockedPlan(env);
+    const url = `/plans/${c.planId}/desk-requests`;
+    const ask = { kind: "hold", placeId: c.placeId, slot: c.slot, partySize: 2 };
+    const old = await ok(c.org, "POST", url, ask, 201);
+
+    await leave(c.org, c.planId);
+    const [row] = await env.admin.sql<{ status: string }[]>`select status from public.booking_desk_requests where id = ${old.deskRequest.id}`;
+    expect(row!.status).toBe("dropped");
+    expect((await ok(c.member, "POST", url, ask, 201)).deskRequest.status).toBe("open");
+  });
+});
+
 describe('"Leave the first plan?" by an organiser', () => {
   it("hands over to the co-organiser, by the same rule as Can't make it", async () => {
     const { org, friends, plan } = await planWith(3);

@@ -5,12 +5,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, caller, type TestEnv } from "../helpers";
-import { mountG4, ok, planStatus, sentCounts, testCode } from "./bookings-self-helpers";
+import { ok, planStatus, sentCounts, testCode } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountG4(env);
 });
 afterAll(async () => env.close());
 

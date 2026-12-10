@@ -7,7 +7,8 @@
  * is not cancelled, and the Plan keeps its status (`booked` stays `booked`).
  *
  * The leaver's standing approval ("book inside these limits", G4) stops with them, so nothing is
- * booked on their limits afterwards. The new organiser sets their own.
+ * booked on their limits afterwards. The new organiser sets their own. Their open desk requests (a
+ * hold, or a change to a table) are dropped, so the desk does not act for them.
  *
  * The name on a table is the organiser's. When the organiser changes while a booking stands, this
  * only records that the venue has to be told (a `plan_changes` row, `what = 'booking'`, written by
@@ -19,6 +20,7 @@
  * runs. This file does not import routes.ts or fork.ts.
  */
 import type { Tx } from "../../lib/db";
+import { dropDeskRequests } from "./close";
 import type { PlanRow } from "./engine";
 import { bumpVersion } from "./lock";
 
@@ -49,6 +51,8 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
   for (const a of ended) {
     await tx`select private.log('standing_approval.stopped', 'booking_standing_approvals', ${a.id}, ${tx.json({ planId: row.id })})`;
   }
+
+  await dropDeskRequests(tx, row.id);
 
   const [next] = await tx<{ userId: string; role: string }[]>`
     select user_id, role from public.plan_members

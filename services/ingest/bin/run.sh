@@ -47,9 +47,5 @@ case "${1:-}" in
   --lint)   shift; exec "${run[@]}" --entrypoint ruff "$IMAGE" check --no-cache tonightly_ingest tests "$@" ;;
   # The image's entry point (python -m tonightly_ingest) knows only `overture`; these live in cli.py.
   osm|hours|refresh) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;
-<<<<<<< HEAD
-  *)      exec "${run[@]}" "$IMAGE" "$@" ;;
-=======
   *)        exec "${run[@]}" "$IMAGE" "$@" ;;
->>>>>>> origin/main
 esac

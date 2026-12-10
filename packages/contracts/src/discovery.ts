@@ -140,6 +140,24 @@ const RankedRow = z.object({
   display: Bag,
 });
 
+/**
+ * The one engine's match for a card (plan/19 3b.2, T23): a 0 to 1 score, a one-line reason from
+ * facts we hold ("4 friends saved it · near you · open now") and the signals behind it. Optional:
+ * cards from feeds the engine does not order have none.
+ */
+export const EngineSignals = z.object({
+  fit: z.number(),
+  distance: z.number().nullable(),
+  distanceKm: z.number().nullable(),
+  open: z.boolean().nullable(),
+  taste: z.number().nullable(),
+  trending: z.number().nullable(),
+  friends: z.number().nullable(),
+  budget: z.number().nullable(),
+  quality: z.number().nullable(),
+});
+export const EngineMatch = z.object({ score: z.number(), reason: z.string(), signals: EngineSignals });
+
 export const SearchResult = RankedRow.extend({ kind: z.enum(["place", "event"]), relevance: z.number().nullable() });
 
 export const ParsedQuery = z.object({
@@ -179,7 +197,7 @@ const MixFacts = z.object({
   sold_out: z.boolean().optional(),
 });
 
-export const FeedItem = RankedRow.extend({ reason: Bag, mix: MixFacts });
+export const FeedItem = RankedRow.extend({ reason: Bag, mix: MixFacts, match: EngineMatch.optional() });
 
 export const FeedResponse = z.object({
   feed: FeedName,
@@ -192,3 +210,17 @@ export const FeedResponse = z.object({
   /** Area advisories on at the feed's time (`at`, else now); a hidden area's cards are left out. */
   advisories: z.array(AreaAdvisory).optional(),
 });
+
+/** "Pitch a spot" ideas for a Plan, from the one engine (plan/19 3b.2). Group-level facts only. */
+export const PitchIdea = z.object({
+  kind: z.enum(["place", "event"]),
+  id: Uuid,
+  name: z.string(),
+  area: z.string().nullable(),
+  category: z.string(),
+  pricePerHeadKes: z.number().int().nullable(),
+  /** Group-level flags ("hours not confirmed"); never whose need. */
+  flags: z.array(z.string()),
+  match: EngineMatch,
+});
+export const PitchIdeas = z.object({ ideas: z.array(PitchIdea), advisories: z.array(z.string()) });

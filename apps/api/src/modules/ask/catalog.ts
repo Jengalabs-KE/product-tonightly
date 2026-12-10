@@ -17,8 +17,9 @@ import { rankingDb } from "../places/discovery";
 import { advisoryVersion, adviseTilly, adviseTillyEvents, hiddenAreas, optionAdvice, type OptionTarget } from "../advisory/apply";
 import type { When } from "../advisory/rules";
 import { isEventCurrent, suggestFrom } from "../freshness/rules";
+import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
-import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import { createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
   NAIROBI,
@@ -553,6 +554,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const wanted = tags.map((t) => words(t).toLowerCase());
     const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
 
+    const engineItems: EngineItem[] = [];
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
       const seen = new Set<string>();
@@ -578,7 +580,10 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         if (f.kids && (p.alcoholFocus || !(p.category === "family" || p.tags.some((t) => KID_TAGS.includes(t))))) continue;
         if (!set(p.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && p.booking.kind === "walk_in")) continue;
         const card = placeCard(p, w.from, w.to, tz);
-        if (inParts(card) && sourced(card)) places.push(card);
+        if (inParts(card) && sourced(card)) {
+          places.push(card);
+          engineItems.push(thingPlaceItem(p, w.checkHours));
+        }
       }
     }
 
@@ -609,16 +614,36 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         if (f.kids && !(e.category === "family" || e.tags.some((t) => KID_TAGS.includes(t)))) continue;
         if (!set(e.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && !e.ticketUrl)) continue;
         const card = eventCard(e, tz);
-        if (inParts(card) && sourced(card)) events.push(card);
+        if (inParts(card) && sourced(card)) {
+          events.push(card);
+          engineItems.push(thingEventItem(e));
+        }
       }
     }
 
-    // Tonight: events first, and none is left out for a place. Otherwise the two take turns.
-    if (w.tonight) return [...events, ...places];
+    // The one engine orders the cards (plan/19 3b.2): an event that has started is dropped (T25) and
+    // the rest go by score. Area advisories (ps30) were applied by the searches above. "Tonight":
+    // events first, and none is left out for a place.
+    const byKey = new Map([...places, ...events].map((c) => [`${c.kind}:${c.id}`, c]));
+    const result = orderThings(
+      {
+        surface: "explore",
+        at: this.now(),
+        window: { start: w.from, end: w.to },
+        ...(w.areas?.length ? { areas: w.areas } : {}),
+      },
+      engineItems,
+      { timeZone: tz.timeZone },
+      { eventsFirst: w.tonight },
+    );
+    for (const [why, n] of Object.entries(result.leftOut)) {
+      // Hours and area are the finder's own checks; only what the engine adds is counted here.
+      if (why === "started") leftOut[why] = (leftOut[why] ?? 0) + n;
+    }
     const out: ExploreCard[] = [];
-    for (let i = 0; i < Math.max(places.length, events.length); i++) {
-      if (places[i]) out.push(places[i]!);
-      if (events[i]) out.push(events[i]!);
+    for (const p of result.picks) {
+      const card = byKey.get(`${p.kind}:${p.id}`);
+      if (card) out.push(card);
     }
     return out;
   }

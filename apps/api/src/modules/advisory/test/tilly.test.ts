@@ -9,7 +9,8 @@ import { CBD, E_CBD, E_WEST, P_CBD, P_KILI, P_WEST, PLACE_NAME, WESTLANDS, adv, 
  */
 
 const rankingRows = vi.hoisted(() => ({ search: [] as unknown[] }));
-vi.mock("../../../../../../packages/ranking/src/index", () => ({
+vi.mock("../../../../../../packages/ranking/src/index", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   HashingEmbedder: class {},
   createRanking: () => ({
     search: async () => ({ results: rankingRows.search, understood: {}, hasMore: false, tookMs: 1 }),
@@ -50,7 +51,8 @@ function catalogWith(opts: Parameters<typeof fakeDeps>[0] = { advisories: ADVISO
 }
 
 beforeEach(() => {
-  rankingRows.search = [ranked("place", P_CBD), ranked("place", P_WEST), ranked("place", P_KILI)];
+  // As B25 returns them, with a category: the one engine offers going-out places only.
+  rankingRows.search = [P_CBD, P_WEST, P_KILI].map((id) => ranked("place", id, { category: "food" }));
 });
 
 describe("area lookup (finding 5)", () => {

@@ -24,6 +24,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { changeBooking, FINAL_STATES, type BookingRow } from "../bookings/self/routes";
 import { dropDeskRequests } from "./close";
 import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
+import { requireSameTime } from "./from-item";
 import { repickCloseAtFor, settleLoop } from "./loop";
 import { readPlanView, requireOrganiser } from "./read";
 
@@ -137,6 +138,8 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
   // A stranger gets "no such Plan"; a member who is not the organiser (the co-organiser too) is refused.
   await requireOrganiser(tx, row, by);
   checkPlan(row);
+  // pbp63: a plan made from an event stays on the event's date.
+  requireSameTime(row, body.proposedWindow);
   const zone = row.timeZone ?? "Africa/Nairobi";
   const start = new Date(body.proposedWindow.start);
   const end = new Date(body.proposedWindow.end);

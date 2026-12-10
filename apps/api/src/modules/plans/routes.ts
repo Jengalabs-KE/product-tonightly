@@ -13,6 +13,7 @@ import { addLoopPitch } from "../pitches/routes";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
+import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
@@ -27,7 +28,6 @@ import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
-const MAX_WINDOW_HOURS = 18;
 /** A decided Plan that is still going: invites are still taken. */
 const DECIDED_LIVE = ["locked", "booking", "booked"];
 const OCCASION_WORDS: Record<string, string> = {
@@ -220,6 +220,8 @@ export const planHandlers: Handlers = {
         if (Object.keys(body).length === 1) return;
       }
       requireOpen(row);
+      // pbp63: a plan made from an event keeps the event's date and time.
+      if (body.proposedWindow) requireSameTime(row, body.proposedWindow);
       // "More options" first, so "join and pitch until" sent with it applies to the open vote (ps34, F20).
       if (body.mode === "open" && body.pitchUntil) {
         await openVote(tx, row.id, user.userId);
@@ -281,6 +283,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
       requireOpen(row);
+      requireSameTime(row, body);
       checkWindow(body, await dbNow(tx));
       await tx`update public.plans set agreed_window = tstzrange(${body.start}::timestamptz, ${body.end}::timestamptz, '[)'), updated_at = now()
                 where id = ${row.id}`;
@@ -592,14 +595,16 @@ export async function createLoopPlan(
   const occasion = body.occasion;
   if (!occasion) throw bad("Say what the plan is for.");
   // The contract needs both unless a request brings them; a request is flattened into them before this.
-  const planDate = body.planDate;
-  const proposedWindow = body.proposedWindow;
-  if (!planDate || !proposedWindow) throw bad("Say the day and the time window.");
+  if (!body.planDate || !body.proposedWindow) throw bad("Say the day and the time window.");
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
   if (concierge && (shape !== "rsvp" || body.options?.length !== 1 || body.options[0] !== concierge.placeId))
     throw bad("A pick from Tilly is one place on an RSVP plan.");
   const now = await dbNow(tx);
+  // pbp63: "Plan this" on an event takes the date and time from the event, not from the caller.
+  const fromEvent = request ? await timeFromEvent(tx, request, shape, now) : null;
+  const planDate = fromEvent?.planDate ?? body.planDate;
+  const proposedWindow = fromEvent?.window ?? body.proposedWindow;
   checkWindow(proposedWindow, now);
   if (body.deadline) {
     if (shape === "rsvp") throw bad("An RSVP plan has no cutoff.");
@@ -625,12 +630,13 @@ export async function createLoopPlan(
   }
   const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
-    anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
+    anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2",
+    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}) }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                               deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
     values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
-            ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
+            ${fromEvent?.cityId ?? body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
             tstzrange(${proposedWindow.start}::timestamptz, ${proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
             ${mode}, ${shape}, ${body.headCount ?? null}, ${repeatOfPlanId})
@@ -649,7 +655,7 @@ export async function createLoopPlan(
     const pitch = await addLoopPitch(tx, planId, userId, card?.eventId ? { eventId: target, source: "search" } : { placeId: target, source: "search" });
     if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
-  if (request) await saveRequest(tx, planId, keptRequest(request, kept));
+  if (request) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;

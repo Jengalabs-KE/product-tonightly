@@ -10,8 +10,7 @@ import { fakeIp } from "../../../../test/helpers";
 import { takesEnv, type Person, type TakesEnv } from "../../takes/test/helpers";
 import { makeInviteToken } from "../invite-token";
 import type { SeenRequestOf, SeenResponseOf } from "../mount";
-import { seenRoutes, type SeenRouteName } from "../seen-contract";
-import { mountSeen } from "../seen-module";
+import { seenRoutes, type SeenRouteName } from "../contract";
 
 interface CallError {
   status: number;
@@ -55,7 +54,6 @@ const seen = (p: Person): Seen => seenClient(env, p.token);
 
 beforeAll(async () => {
   env = await takesEnv();
-  mountSeen(env.app, env.deps);
 });
 afterAll(async () => {
   await env?.close();

@@ -7,7 +7,7 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
 // Home is not on the v2 kit yet, so this strip draws with the old kit's parts, through kit.tsx.
 import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";
-import { isActive, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
+import { isActive, onTheNight, planHref, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
 
 export function MyPlansStrip() {
   const { state, api } = useSession();
@@ -32,7 +32,8 @@ export function MyPlansStrip() {
     <Section id="my-plans" title="Your plans" icon="users-three" more={{ href: "/plans", label: "All plans" }}>
       {plans.length ? (
         <div className="c-grid-2">
-          {plans.slice(0, 2).map((p) => (
+          {/* Tonight's plan is never the one left off. */}
+          {[...plans].sort((a, b) => Number(onTheNight(b)) - Number(onTheNight(a))).slice(0, 2).map((p) => (
             <PlanCard
               key={p.id}
               title={planTitle(p)}
@@ -41,8 +42,8 @@ export function MyPlansStrip() {
               deadline={p.deadline && (p.status === "voting" || p.status === "gathering") ? formatDeadline(p.deadline) ?? undefined : undefined}
               people={[]}
               status={p.myRole === "organiser" ? "You're organising" : "You're in it"}
-              actionLabel={p.status === "voting" ? "Vote" : "Open"}
-              onAction={() => router.push(`/plans/${p.id}`)}
+              actionLabel={p.status === "voting" ? "Vote" : onTheNight(p) ? "Open the night" : "Open"}
+              onAction={() => router.push(planHref(p))}
             />
           ))}
         </div>

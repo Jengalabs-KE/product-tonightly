@@ -7,7 +7,7 @@ import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
-import { isActive, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
+import { isActive, planHref, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */
 export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; failed?: boolean; asked?: boolean } }) {
@@ -49,7 +49,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const row = (p: PlanSummary) => {
     const closes = p.deadline && (p.status === "voting" || p.status === "gathering") ? formatDeadline(p.deadline) : null;
     return (
-      <Link key={p.id} href={`/plans/${p.id}`} className="li plw-rowlink">
+      <Link key={p.id} href={planHref(p)} className="li plw-rowlink">
         <span className="grow">
           <span className="t-headline plw-block plw-row-title">{planTitle(p)}</span>
           <span className="t-footnote c-muted">{windowText({ planDate: p.planDate, proposedWindow: null })} · {p.memberCount} {p.memberCount === 1 ? "person" : "people"}{p.myRole === "organiser" ? " · You're organising" : ""}</span>

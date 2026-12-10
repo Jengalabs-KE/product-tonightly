@@ -5,7 +5,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedPlaces, testEnv, fakeIp, type TestEnv } from "./helpers";
-import { mountG4 } from "./contract/bookings-self-helpers";
 
 interface Row { stage: string; title?: string; planId?: string; linkCode?: string | null; status?: string; reused?: boolean; skipped?: string }
 type Api = (method: string, path: string, body?: unknown, token?: string) => Promise<unknown>;
@@ -25,10 +24,11 @@ const SCRIPT = new URL("../scripts/demo-plans.mjs", import.meta.url).href;
 let demo: DemoModule;
 
 /** The API under test, reached the way the script reaches staging (one fresh caller IP per run). */
-function apiFor(env: TestEnv, calls: string[] = []): Api {
+function apiFor(env: TestEnv, calls: string[] = [], without?: RegExp): Api {
   const f = ((url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
-    return env.app.request(url, init);
+    // A path the older API does not serve gets the app's own "No such endpoint." answer.
+    return env.app.request(without?.test(new URL(url).pathname) ? "http://api.test/not-served" : url, init);
   }) as typeof fetch;
   return demo.httpApi("http://api.test", f, { "x-forwarded-for": fakeIp() });
 }
@@ -50,13 +50,12 @@ async function demoPlanCount(env: TestEnv): Promise<number> {
   return r!.n;
 }
 
-let plain: TestEnv; // the API as buildApp makes it today
-let withBookings: TestEnv; // the same API with the self-booking routes mounted
+let plain: TestEnv; // used for refusals, and as an older API that has no self-booking routes
+let withBookings: TestEnv; // the API as buildApp makes it today
 beforeAll(async () => {
   demo = (await import(SCRIPT)) as DemoModule;
   plain = await testEnv({ env: "staging", stagingSeedSignIn: true });
   withBookings = await testEnv({ env: "staging", stagingSeedSignIn: true });
-  mountG4(withBookings);
 });
 afterAll(async () => {
   await plain?.close();
@@ -118,7 +117,7 @@ describe("a run against the API", () => {
   });
 
   it("without the self-booking routes: every other reachable stage, and says why booking and booked are skipped", async () => {
-    const rows = await demo.makeDemoPlans({ api: apiFor(plain), sql: sqlFor(plain), db: DB, log: (l) => logs.push(l) });
+    const rows = await demo.makeDemoPlans({ api: apiFor(plain, [], /\/bookings(\/|$)/), sql: sqlFor(plain), db: DB, log: (l) => logs.push(l) });
     const by = Object.fromEntries(rows.map((r) => [r.stage, r]));
     expect(rows.map((r) => r.stage)).toEqual(demo.STAGES);
     expect(by.draft!.skipped).toMatch(/never makes a draft/);

@@ -9,6 +9,7 @@ import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
+import { mountSelfBookings, selfBookingRoutes } from "./modules/bookings/self";
 import { buzzHandlers } from "./modules/buzz/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
@@ -26,6 +27,7 @@ import { discoveryHandlers } from "./modules/places/discovery";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
+import { mountSeen, seenRoutes } from "./modules/seen";
 import { squareUpHandlers } from "./modules/squareup/routes";
 import { submissionHandlers } from "./modules/submissions/routes";
 import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system/routes";
@@ -86,6 +88,8 @@ export const extraRouteTables = {
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
   linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
   admin: adminActionRoutes, // the admin console's staff actions, mounted by mountAdmin
+  selfBookings: selfBookingRoutes, // G4 self-booking, mounted by mountSelfBookings
+  seen: seenRoutes, // the Seen feed and invite links, mounted by mountSeen
   venue: venueListingRoutes, // ps2010 venue listing (claims as a source), mounted by mountVenue
 } as const;
 
@@ -123,7 +127,9 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
+  mountSeen(app, deps); // the Seen feed and invite links (extraRouteTables.seen)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
+  mountSelfBookings(app, deps); // G4's table (extraRouteTables.selfBookings)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
   mountAdmin(app, deps); // staff actions (extraRouteTables.admin); closed until ADMIN_AUTH_* is set
   mountVenue(app, deps); // ps2010 venue listing (extraRouteTables.venue)

@@ -14,7 +14,7 @@
 import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { readTake } from "../takes/views";
-import { SEEN_PAGE, type SeenFeed, type SeenItem } from "./seen-contract";
+import { SEEN_PAGE, type SeenFeed, type SeenItem } from "./contract";
 
 export interface CircleMember {
   id: string;

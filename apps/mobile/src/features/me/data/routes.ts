@@ -84,7 +84,7 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   createReport: { method: "POST", path: "/reports", access: "user", ...b30 },
   listMyNotices: { method: "GET", path: "/me/moderation-notices", access: "user", ...b30 },
   appealNotice: { method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", ...b30 },
-  getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "pending" },
+  getSeenFeed: { method: "GET", path: "/me/seen", access: "member", owner: "B09", backend: "built" },
   createTakeDraft: { method: "POST", path: "/takes/drafts", access: "member", owner: "B28", backend: "pending" },
   listDataRequests: { method: "GET", path: "/me/data-requests", access: "user", owner: "B37", backend: "pending" },
   requestDataExport: { method: "POST", path: "/me/data-requests/export", access: "user", owner: "B37", backend: "pending" },

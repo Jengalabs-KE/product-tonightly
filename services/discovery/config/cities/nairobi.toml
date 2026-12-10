@@ -191,6 +191,25 @@ venues = []
 full_read_days = 7
 
 [[sources]]
+id = "eventbrite:nairobi"
+adapter = "eventbrite"
+source_type = "ticketing"
+licence = "eventbrite-api-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay has read the Eventbrite API terms (not readable logged out on 8 Dec 2026; README,
+# "Eventbrite"). Official API only (www.eventbriteapi.com), never an eventbrite web page. There is no
+# city search: only the IDs below are read. Token by variable NAME only: PLANSY_EVENTBRITE_TOKEN.
+# The public.sources row starts paused too (migration 20261212260000_pdebr_eventbrite_source).
+enabled = false
+# Each: { kind = "organization" | "venue" | "event", id = "<number>", approved_by = "<who>", approved_on = "YYYY-MM-DD" }
+connections = []
+max_calls_per_run = 60          # well under the documented default of 2,000 calls an hour per token
+max_pages_per_list = 5
+min_interval_seconds = 5        # never less than 5
+
+[[sources]]
 id = "ical:venues"
 adapter = "ical"
 source_type = "calendar_feed"
@@ -283,6 +302,25 @@ cadence = "weekly"
 # Venue and organiser pages. schema.org markup is read by rules; a changed page without markup goes
 # to the model reader (once there is a key) if it passes the keyword filter.
 seeds_file = "config/seeds/nairobi-jsonld.txt"
+
+# --- pdvev: venues' own event pages (plan/19 P2 2.5, 2.6; DECISIONS 46) ---
+[[sources]]
+id = "venue_events:nairobi"
+adapter = "venue_events"
+source_type = "venue_website"
+licence = "venue-own-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay switches it on. Only seed lines whose robots.txt and terms verdict is "allowed" are read.
+# Crawlee runs the queue; every request goes through our polite fetcher. Rules only (JSON-LD, iCal, RSS).
+# Crawlee is installed by services/scrapers/venue-events only: run the source from there.
+enabled = false
+seeds_file = "config/seeds/nairobi-venue-events.txt"
+max_pages = 60                  # pages in one run, all venues together
+max_pages_per_venue = 10        # the seed page plus same-host event links
+verdict_max_age_days = 365      # a clearance older than this is not used
+# --- end pdvev ---
 
 [[sources]]
 id = "vendor:apify"

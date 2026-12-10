@@ -197,6 +197,8 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
   'services/ingest/tonightly_ingest/tiktok_trends_client.py':
     'TikTok Creative Center public trend pages, logged out, robots.txt first; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/wikiviews_client.py':
+    'Wikimedia pageviews API and robots.txt, anonymous, capped at 400 requests a run; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/youtube.py':
     'YouTube Data API v3 inside its free quota (a daily budget below it); no fee; the terms verdict in the code is forbidden, so it makes no request, and the source ships paused',
 };

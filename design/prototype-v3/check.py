@@ -143,6 +143,11 @@ SHARED = ["why-won", "decided", "decided-pick", "decided-second", "decided-solo"
 for sid in SHARED:
     lacks(sid, "halal", "pork", "can’t go past", "Westlands only", "Baraka", "Zawadi", "Kip", "Njeri", "Otieno", "Achieng", "Amani")
 has("why-won", "everyone’s food needs and travel")
+# pr2-r1 finding 1: the shared plan page names only who is going; Maybe, Can't go and not joined are counts
+for sid in ["plan-join", "plan-join-2", "plan-join-friend", "plan-calloff-ask"]:
+    lacks(sid, "Njeri", "Achieng", "Baraka")
+if "Nudge" in text_of.get("plan-join-friend", ""):
+    problems.append("[check] plan-join-friend: a friend is offered the organiser's Nudge")
 # finding 6: location and health consent drawn and linked from the right places; area-only distances before consent
 has("location-consent", "Allow while using Plansy", "Not now"); has("location-consent-now", "Allow while using Plansy", "Not now")
 has("health-consent", "health", "Not now")

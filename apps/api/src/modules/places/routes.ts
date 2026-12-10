@@ -3,6 +3,7 @@ import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
 import { buzzForDetail } from "../buzz/read";
+import { adviseEvents } from "../advisory/apply";
 import { eventWindow } from "../freshness/rules";
 import { placePhotoHandlers, placePhotos } from "./photos";
 import { trendingHandlers } from "./trending";
@@ -147,7 +148,9 @@ export const placeHandlers: Handlers = {
          ${query.placeId ? tx`and e.place_id = ${query.placeId}` : tx``}
          ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
-    return { events: rows.map(eventCard) };
+    // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
+    const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
+    return { events: a.events, advisories: a.advisories };
   }),
 
   getEvent: handler("getEvent", async ({ deps, auth, params }) => {

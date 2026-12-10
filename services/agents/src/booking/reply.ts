@@ -61,7 +61,7 @@ export function readReplyByRules(text: string): VenueReply | undefined {
 }
 
 export const READ_REPLY_SYSTEM = [
-  "You read a restaurant's WhatsApp reply to a table request from Tonightly's booking assistant.",
+  "You read a restaurant's WhatsApp reply to a table request from Plansy's booking assistant.",
   'Return JSON: {"kind": yes|no|full|counter|deposit|question|waitlist|stop|unclear, "confidence": 0-1,',
   '"time": "HH:MM" for another time, "amountKes", "payeeTill", "refundRule", "asks": name|time|party_size|other}.',
   'Say "yes" only for a clear yes to the exact request. If unsure, use a lower confidence.',

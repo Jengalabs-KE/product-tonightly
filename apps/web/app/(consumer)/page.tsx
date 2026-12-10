@@ -13,7 +13,7 @@ import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
-import { windowRange } from "@/src/consumer/lib/windows";
+import { browseRange } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 import Link from "next/link";
 
@@ -32,7 +32,7 @@ export default async function HomePage() {
   const api = serverApi(300);
   const [tiles, tonight, week, places] = await Promise.all([
     homeTiles(api),
-    orUnavailable(api.call("listEvents", { query: { ...windowRange("tonight", now, { includeStarted: true }), limit: 8 } }), { events: [] }),
+    orUnavailable(api.call("listEvents", { query: { ...browseRange("tonight", now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("listEvents", { query: { ...weekRange(now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("searchPlaces", { query: { category: "drinks", near: `${DEFAULT_CITY.centre.lat},${DEFAULT_CITY.centre.lng}`, radiusM: 8000, limit: 8 } }), { places: [] }),
   ]);
@@ -46,7 +46,7 @@ export default async function HomePage() {
   return (
     <>
       <section className="c-hero" aria-labelledby="hero-h">
-        <span className="c-hero-moon" aria-hidden><Mark size={360} disc="#C7B4FF" discOpacity={0.18} label={null} /></span>
+        <span className="c-hero-moon" aria-hidden><Mark size={360} dark label={null} /></span>
         <div className="c-wrap c-hero-in">
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>

@@ -35,17 +35,18 @@ export const DECIDING_MS = 1600;
 
 function Deciding() {
   const theme = useTheme();
-  const [spin] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (theme.reduceMotion) return;
-    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
     a.start();
     return () => a.stop();
-  }, [spin, theme.reduceMotion]);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  }, [pulse, theme.reduceMotion]);
+  // The mark fades, it never turns: the tail of the p always points down and to the left (LOGO.md).
+  const opacity = pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.4, 1] });
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
-      <Animated.View style={{ transform: [{ rotate }] }}><Mark size={96} label={null} /></Animated.View>
+      <Animated.View style={{ opacity }}><Mark size={96} dark label={null} /></Animated.View>
       <Text variant="title-2" heading color="inherit" style={{ color: "#FFFFFF" }}>Deciding…</Text>
       <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
     </View>
@@ -161,7 +162,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             <IconButton icon="x" label="Close" variant="glass" onPress={back} />
           </View>
           <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
-            <Mark size={150} disc="#C7B4FF" discOpacity={0.24} label={null} />
+            <Mark size={150} dark label={null} />
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>

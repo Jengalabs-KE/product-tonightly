@@ -236,7 +236,7 @@ export type PublishItem = {
 };
 export type PublishMenuBody = { items: PublishItem[]; fromDraftId?: Uuid };
 
-// PROPOSED: bookings from Tonightly (V6, read-only) -------------------------------------------------
+// PROPOSED: bookings from Plansy (V6, read-only) -------------------------------------------------
 
 /** bookings.state (B08) without draft and approved, which the venue_bookings view leaves out. */
 export type BookingState =

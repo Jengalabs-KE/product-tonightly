@@ -52,10 +52,30 @@ function applyScroll(root) {
 
 /* Where we are: #<screen-id>--<theme> or #all--<theme> (taps move by the hash, so the one-file page works too);
    ?screen=<id>&theme=<theme> also works (shoot.py and check.py use it). */
+/* On a phone (narrow screen, no screen asked for) the prototype opens straight into the app at full width. */
+const PHONE = matchMedia('(max-width: 600px)').matches && !Q.get('shoot');
+const PHONE_START = 'welcome';
 function route() {
   const h = location.hash.slice(1);
   if (h) { const [id, t] = h.split('--'); return { id: id === 'all' ? '' : id, theme: t || 'light', shoot: '' }; }
+  if (PHONE && !Q.get('screen')) return { id: PHONE_START, theme: 'system', shoot: '' };
   return { id: Q.get('screen') || '', theme: Q.get('theme') || (Q.get('screen') ? 'light' : 'both'), shoot: Q.get('shoot') || '' };
+}
+function phoneFit() {
+  const solo = document.getElementById('solo');
+  if (!solo || !document.body.classList.contains('phone')) return;
+  const k = Math.min(innerWidth / 390, innerHeight / 844);
+  solo.style.transform = `scale(${k})`;
+  solo.style.left = `${Math.max(0, (innerWidth - 390 * k) / 2)}px`;
+}
+if (PHONE) {
+  const st = document.createElement('style');
+  st.textContent = 'body.phone{margin:0;overflow:hidden;height:100vh;height:100dvh}' +
+    'body.phone #solo{position:fixed;top:0;left:0;transform-origin:0 0;margin:0;padding:0}' +
+    'body.phone .side{display:none}' +
+    'body.phone .pmenu{position:fixed;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));z-index:99;font:600 12px/1 -apple-system,system-ui,sans-serif;padding:8px 11px;border-radius:999px;background:#17181Ccc;color:#fff;text-decoration:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}';
+  document.head.appendChild(st);
+  addEventListener('resize', phoneFit);
 }
 const link = (sid, t) => `#${sid || 'all'}--${t}`;
 function main() {
@@ -70,7 +90,9 @@ function main() {
       `<aside class="side"><a href="${link('', 'both')}">← All screens</a><h2>${s.t || id}</h2><p>${s.row ? 'Row ' + s.row + ' · ' : ''}${s.f || ''}</p><p class="mu">${s.d || ''}</p>` +
       `<p><a href="${link(id, theme === 'dark' ? 'light' : 'dark')}">Switch to ${theme === 'dark' ? 'light' : 'dark'}</a></p>` +
       `<p>${idx > 0 ? `<a href="${link(ORDER[idx - 1], theme)}">← ${ORDER[idx - 1]}</a>` : ''}  ${idx < ORDER.length - 1 ? `<a href="${link(ORDER[idx + 1], theme)}">${ORDER[idx + 1]} →</a>` : ''}</p>` +
-      `<p class="mu">Tap anything that looks tappable. Every person, place, price and count is made up.</p></aside>`);
+      `<p class="mu">Tap anything that looks tappable. Every person, place, price and count is made up.</p></aside>`) +
+      (PHONE ? `<a class="pmenu" href="${link('', 'light')}">All screens</a>` : '');
+    if (PHONE) { document.body.classList.add('phone'); phoneFit(); }
     applyScroll(document);
     return;
   }

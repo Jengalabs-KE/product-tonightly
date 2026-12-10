@@ -14,7 +14,7 @@ export function isMine(line: ChatLine, meId: string): boolean {
 /** The name shown above a line. */
 export function authorLabel(line: ChatLine, meId: string, names: ReadonlyMap<string, string>): string {
   if (line.authorKind === "tilly") return "Tilly";
-  if (line.authorKind === "system") return "Tonightly";
+  if (line.authorKind === "system") return "Plansy";
   if (isMine(line, meId)) return "You";
   return names.get(line.authorId ?? "") ?? "Someone";
 }

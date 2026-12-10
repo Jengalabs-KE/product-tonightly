@@ -173,6 +173,9 @@ export const routes = {
     body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
   cancelPlan: r({ method: "POST", path: "/plans/:planId/cancel", access: "user", limit: "write", params: PlanParams,
     response: Pn.CancelPlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
+  restorePlan: r({ method: "POST", path: "/plans/:planId/restore", access: "user", limit: "write", params: PlanParams,
+    response: Pn.RestorePlanResponse, status: 200,
+    summary: "Bring a Plan you called off back (organiser; Undo and \"Bring it back\"), before its time. A cancelled booking stays cancelled." }),
   planPreview: r({ method: "GET", path: "/plans/link/:linkCode", access: "public", limit: "preview",
     params: z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }), response: Pn.PlanPreview,
     status: 200, summary: "What a share link shows before you join." }),
@@ -290,6 +293,8 @@ export const routes = {
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+  listAreas: r({ method: "GET", path: "/areas", access: "public", limit: "read", query: Pl.AreaListQuery,
+    response: Pl.AreaList, status: 200, summary: "The areas of a city (ps25), to narrow places, events and feeds to one." }),
 
   getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,

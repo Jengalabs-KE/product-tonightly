@@ -68,7 +68,7 @@ describe('one message starts a plan with that time', () => {
     await d.say(W.phone, 'what is the weather in Nairobi on Friday', W.name);
     expect(d.sessions()).toHaveLength(0);
     expect(d.texts(W.phone)).toHaveLength(1);
-    expect(d.texts(W.phone)[0]).toContain('I can only help with your Tonightly plans');
+    expect(d.texts(W.phone)[0]).toContain('I can only help with your Plansy plans');
   });
 
   it('the free plan allows 4 plans a month: the fifth is answered with one line and starts nothing', async () => {

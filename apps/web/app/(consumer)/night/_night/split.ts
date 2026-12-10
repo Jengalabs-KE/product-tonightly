@@ -2,6 +2,7 @@
 // property-tested there): even, custom or by item, an optional tip, whole shillings that always add
 // up to the bill. This file only turns what people type into B23's input and its answer into words.
 // Nobody's money passes through Plansy: this is a calculator (founder decision 3).
+import { DEFAULT_COUNTRY, formatPhone, normalisePhone } from "@tonightly/contracts";
 import { MoneyError, formatKsh } from "./b23/money";
 import { SquareUpError, squareUp, type SquareUpInput, type SquareUpResult } from "./b23/squareup";
 
@@ -149,25 +150,8 @@ export function shareLine(state: ShareState, who: { collector: boolean; me: bool
 
 // Phone numbers ---------------------------------------------------------------------------------------
 
-export const DEFAULT_COUNTRY = "254";
-
-/** "0712 345 678", "712345678" or "+254 712 345 678" -> "+254712345678"; null when it is not a number. */
-export function normalisePhone(input: string, country = DEFAULT_COUNTRY): string | null {
-  const trimmed = input.trim();
-  if (!/^\+?[0-9 ()-]+$/.test(trimmed)) return null;
-  const digits = trimmed.replace(/\D/g, "");
-  if (trimmed.startsWith("+")) return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
-  if (digits.startsWith(country) && digits.length === country.length + 9) return `+${digits}`;
-  if (digits.startsWith("0") && digits.length === 10) return `+${country}${digits.slice(1)}`;
-  if (digits.length === 9) return `+${country}${digits}`;
-  return null;
-}
-
-/** "+254712345678" -> "+254 712 345 678", for showing back to the person. */
-export function formatPhone(e164: string): string {
-  const m = /^\+254(\d{3})(\d{3})(\d{3})$/.exec(e164);
-  return m ? `+254 ${m[1]} ${m[2]} ${m[3]}` : e164;
-}
+// The one reader shared with sign-in, contact matching and the phone app (`@tonightly/contracts`).
+export { DEFAULT_COUNTRY, formatPhone, normalisePhone };
 
 /** Splits are only as good as the people in them: a split of `ids` the Plan really has, paid-for-by first. */
 export function orderMembers(paidBy: string, chosen: readonly string[]): string[] {

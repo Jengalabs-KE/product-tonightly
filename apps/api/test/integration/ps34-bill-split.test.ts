@@ -123,7 +123,12 @@ describe("T40 who has paid", () => {
     await expectApiError(share(t.org, t.guestId, "remind"), 409);
     // The guest pays back by M-Pesa from the link.
     const g = (await t.guest.call("guestPaidSquareUp", { params: { linkCode: t.linkCode }, body: { paidIn: "mpesa" } })).squareUp!;
-    expect(g.lines[3]).toMatchObject({ guest: true, state: "marked_paid", paidIn: "mpesa" });
+    expect(g.lines[3]).toMatchObject({ you: true, guest: true, state: "marked_paid", paidIn: "mpesa" });
+    // A guest is told no member ids, and not who the collector is by id.
+    for (const out of [seen, g]) {
+      expect(out).not.toHaveProperty("collectorId");
+      for (const id of [t.org.userId, t.b.userId, t.c.userId]) expect(JSON.stringify(out)).not.toContain(id);
+    }
     await expectApiError(t.guest.call("guestPaidSquareUp", { params: { linkCode: t.linkCode }, body: { paidIn: "mpesa" } }), 409);
 
     // The collector takes cash from Akinyi and confirms the guest: settled, and the number is no longer shown.
@@ -144,5 +149,50 @@ describe("T40 who has paid", () => {
     const r = await t.org.client.call("squareUpShare", { params: { planId: t.planId, userId: t.guestId }, body: { action: "paid_cash" } });
     expect(r.squareUp!.lines[1]).toMatchObject({ state: "confirmed", paidIn: "cash" });
     expect(r.squareUp!.status).toBe("settled");
+  });
+});
+
+describe("T40 a guest's part outlives the guest", () => {
+  it("removing a guest and resetting the link after a split keeps the total and does not settle", async () => {
+    const t = await table();
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: t.linkCode }, body: { firstName: "Guest2" } });
+    const second = caller(env, { headers: { "x-guest-token": j.token } }).client;
+    const [g2] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${t.planId} and first_name = 'Guest2'`;
+    await env.admin.sql`update public.plans set status = 'locked' where id = ${t.planId}`;
+    const members = [t.org.userId, t.b.userId, t.guestId, g2!.id];
+    await t.org.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members, totalCents: 400_000 }) });
+    const share = (userId: string, action: string) =>
+      t.org.client.call("squareUpShare", { params: { planId: t.planId, userId }, body: { action: action as never } });
+    await share(t.b.userId, "paid_cash");
+
+    await t.org.client.call("removeGuest", { params: { planId: t.planId, guestId: t.guestId } });
+    await expectApiError(t.guest.call("getGuestSquareUp", { params: { linkCode: t.linkCode } }), 401);
+    const { linkCode } = await t.org.client.call("resetPlanLink", { params: { planId: t.planId }, query: { confirm: "true" } });
+    const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guests where plan_id = ${t.planId}`;
+    expect(left!.n).toBe(0);
+    await expectApiError(second.call("getGuestSquareUp", { params: { linkCode } }), 401);
+
+    const su = (await t.org.client.call("getSquareUp", { params: { planId: t.planId } })).squareUp!;
+    expect(su.status).toBe("open");
+    expect(su.lines).toHaveLength(4);
+    expect(su.lines.reduce((n, l) => n + l.share, 0)).toBe(su.totalShillings);
+    const orphans = su.lines.filter((l) => l.guest);
+    expect(orphans.map((l) => l.name).sort()).toEqual(["Guest1", "Guest2"]);
+    expect(orphans.map((l) => l.state)).toEqual(["owed", "owed"]);
+    // Money already paid back means the collector cannot drop the bill.
+    await expectApiError(t.org.client.call("discardSquareUp", { params: { planId: t.planId } }), 409);
+
+    // The collector can still confirm one and let the other off; only then is it settled.
+    const idOf = (name: string) => orphans.find((l) => l.name === name)!.userId;
+    expect((await share(idOf("Guest1"), "confirm")).squareUp!.status).toBe("open");
+    const done = (await share(idOf("Guest2"), "waive")).squareUp!;
+    expect(done.status).toBe("settled");
+    expect(done.lines.reduce((n, l) => n + l.share, 0)).toBe(done.totalShillings);
+
+    // The copied name goes when the Plan does; the amounts stay for the Square up's own retention.
+    await env.admin.sql`delete from public.plans where id = ${t.planId}`;
+    const rows = await env.admin.sql<{ firstName: string | null }[]>`
+      select s.first_name from public.square_up_guest_shares s join public.square_ups u on u.id = s.square_up_id where u.id = ${done.id}`;
+    expect(rows.map((r) => r.firstName)).toEqual([null, null]);
   });
 });

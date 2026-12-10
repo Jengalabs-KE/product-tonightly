@@ -203,6 +203,11 @@ describe("ps34: Simply decide with nothing left is not a dead end", () => {
   it("every option turned down: no winner, the organiser is offered new options, opening the vote or just picking", async () => {
     const g = await group(3, { lightGuests: 0, namedGuests: 0 }, "simple");
     for (const placeId of g.places) await g.members[0]!.client.call("rejectOption", { params: { planId: g.planId, pitchId: g.pitch(placeId) } });
+    // Saying it again tells the organiser nothing new.
+    await g.members[0]!.client.call("rejectOption", { params: { planId: g.planId, pitchId: g.pitch(g.places[0]!) } });
+    const [told] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications where type = 'plan_option_turned_down' and payload ->> 'planId' = ${g.planId}`;
+    expect(told!.n).toBe(g.places.length);
     await env.admin.sql`update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${g.planId}`;
     const r = (await view(g.org, g.planId)).loop!.result!;
     expect(r.winner).toBeNull();

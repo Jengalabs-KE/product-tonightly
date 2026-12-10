@@ -133,20 +133,20 @@ export interface StillComingResult {
 /**
  * Apply a "Still coming?" answer (N3). "No" makes the person Can't and drops the head count; with a
  * table asked for at `bookedFor`, the organiser is offered a resize. "Late" and "Yes" keep them Going.
+ * A head count set by hand is the organiser's and does not move: a drop only offers a table one smaller.
  */
 export function answerStillComing(people: Attendee[], personId: PersonId, answer: StillComing, opts: { headCountOverride?: number; bookedFor?: number } = {}): StillComingResult {
   const before = goingCount(people, opts.headCountOverride);
   const me = people.find((p) => p.id === personId);
   const attendance: Attendance = answer === "no" ? "cant" : me?.attendance === "cant" ? "going" : (me?.attendance ?? "going");
-  const after =
-    opts.headCountOverride !== undefined
-      ? Math.max(0, opts.headCountOverride - (answer === "no" && me?.attendance === "going" ? 1 : 0))
-      : goingCount(people.map((p) => (p.id === personId ? { ...p, attendance } : p)));
+  const after = goingCount(people.map((p) => (p.id === personId ? { ...p, attendance } : p)), opts.headCountOverride);
   const out: StillComingResult = { attendance, headCountBefore: before, headCountAfter: after };
-  if (opts.bookedFor !== undefined && after !== opts.bookedFor) {
-    const rule = headCountChange(opts.bookedFor, after);
-    if (rule.send !== "nothing") out.offerResize = { from: opts.bookedFor, to: after, send: rule.send };
-  }
+  const { bookedFor, headCountOverride: byHand } = opts;
+  if (bookedFor === undefined) return out;
+  const dropped = answer === "no" && me?.attendance === "going";
+  const to = byHand === undefined ? after : dropped ? Math.max(0, Math.min(byHand, bookedFor) - 1) : bookedFor;
+  const rule = headCountChange(bookedFor, to);
+  if (rule.send !== "nothing") out.offerResize = { from: bookedFor, to, send: rule.send };
   return out;
 }
 

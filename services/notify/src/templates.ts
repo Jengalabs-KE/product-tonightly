@@ -209,6 +209,7 @@ const RENDER: Record<string, Renderer> = {
     c.payload.change === "note"
       ? fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan))
       : fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
+  plan_note_updated: (c) => fit("Note changed", `The organiser changed the note on the ${occasion(c.plan)} plan.`, planUrl(c.plan)),
   plan_still_coming: (c) => fit("Still coming?", `Yes, no or late for ${occasion(c.plan)}? Tap to answer.`, planUrl(c.plan)),
   plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
   plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),

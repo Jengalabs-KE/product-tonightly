@@ -100,7 +100,10 @@ export const SquareUpLine = z.object({
   due: z.number().int(),
   state: ShareState,
   remindersSent: z.number().int().min(0).max(2),
-  /** ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id. */
+  /**
+   * ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id, or, once they are
+   * removed from the Plan, the share's own id: the collector can still confirm it or let them off.
+   */
   guest: z.boolean().optional(),
   /** The guest's first name; null for members (the app has their profile). */
   name: z.string().nullable().optional(),
@@ -128,6 +131,13 @@ export const SquareUpView = z.object({
 export type SquareUpView = z.infer<typeof SquareUpView>;
 
 export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
+
+/** ps34 T40: what a guest by link sees. No member ids and no collector id: `you` marks their own line. */
+export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, name: true, share: true, due: true, state: true, paidIn: true })
+  .extend({ you: z.boolean() });
+export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({ lines: z.array(GuestSquareUpLine) });
+export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;
+export const GuestSquareUpResponse = z.object({ squareUp: GuestSquareUpView.nullable() });
 
 /** ps34 T40: a guest marks their own share paid from the plan link, by M-Pesa or in cash. */
 export const GuestPaidBody = z.strictObject({ paidIn: PaidIn });
@@ -194,10 +204,10 @@ export const squareUpRoutes = {
   discardSquareUp: r({ method: "DELETE", path: "/plans/:planId/square-up", access: "user", limit: "write", params: PlanParams,
     response: Ok, status: 200, summary: "The collector starts over, only while nobody else has paid." }),
   getGuestSquareUp: r({ method: "GET", path: "/guest/plans/:linkCode/square-up", access: "public", limit: "read",
-    params: SquareUpLinkParams, response: SquareUpResponse, status: 200,
+    params: SquareUpLinkParams, response: GuestSquareUpResponse, status: 200,
     summary: "A guest (x-guest-token) sees the Square up: who has paid and the collector's M-Pesa number (ps34 T40)." }),
   guestPaidSquareUp: r({ method: "POST", path: "/guest/plans/:linkCode/square-up/paid", access: "public", limit: "write",
-    params: SquareUpLinkParams, body: GuestPaidBody, response: SquareUpResponse, status: 200,
+    params: SquareUpLinkParams, body: GuestPaidBody, response: GuestSquareUpResponse, status: 200,
     summary: "A guest marks their own share paid, by M-Pesa or in cash (ps34 T40)." }),
 } as const;
 

@@ -150,13 +150,12 @@ export async function changeBooking(tx: Tx, b: BookingRow, change: Change, what:
 }
 
 /**
- * ps34 T37: the organiser's own booking step changed the booking the group relies on (confirmed, or
- * a table given up): tell the people Going and Maybe, not the organiser who did it. A plan that is
- * called off, expires or happens sends its own message instead, so those paths do not call this.
+ * ps34 T37: the organiser's own booking step lost a confirmed table: tell the people Going and Maybe,
+ * not the organiser who did it. A table being confirmed is not announced. A plan that is called off,
+ * expires or happens sends its own message instead, so those paths do not call this.
  */
 async function alertBooking(tx: Tx, before: BookingRow | null, after: BookingRow, by: string): Promise<void> {
-  if (after.state === before?.state) return;
-  if (after.state !== "confirmed" && before?.state !== "confirmed") return;
+  if (before?.state !== "confirmed" || after.state === "confirmed") return;
   await alertChange(tx, after.planId, "booking", by, { bookingState: after.state });
 }
 

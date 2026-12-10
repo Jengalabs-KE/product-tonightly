@@ -15,7 +15,7 @@
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
-import type { SquareUpSplit, SquareUpView } from "@tonightly/contracts";
+import type { GuestSquareUpView, SquareUpSplit, SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -51,7 +51,10 @@ interface Row {
   postedAt: Date | null;
   createdAt: Date;
 }
-/** One share: a member's (user id) or, ps34 T40, a guest's who came by link (guest id). */
+/**
+ * One share: a member's (user id) or, ps34 T40, a guest's who came by link (guest id). A guest removed since
+ * the split (or dropped by a link reset) still owes: their share stays, named by its own id.
+ */
 interface ShareRow {
   id: string;
   guest: boolean;
@@ -69,16 +72,16 @@ async function shares(tx: Tx, squareUpId: string, only?: string, forUpdate = fal
     select user_id as id, false as guest, null::text as name, amount_minor, state, reminders_sent, paid_in
       from public.square_up_shares where square_up_id = ${squareUpId} ${one("user_id")} ${lock}`;
   const guests = await tx<ShareRow[]>`
-    select s.guest_id as id, true as guest, g.first_name as name, s.amount_minor, s.state, s.reminders_sent, s.paid_in
-      from public.square_up_guest_shares s join public.plan_guests g on g.id = s.guest_id
-     where s.square_up_id = ${squareUpId} ${one("s.guest_id")} ${forUpdate ? tx`for update of s` : tx``}`;
+    select coalesce(guest_id, id) as id, true as guest, first_name as name, amount_minor, state, reminders_sent, paid_in
+      from public.square_up_guest_shares
+     where square_up_id = ${squareUpId} ${only ? tx`and coalesce(guest_id, id) = ${only}` : tx``} ${lock}`;
   return [...members, ...guests];
 }
 
 async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, paidIn: "mpesa" | "cash" | null): Promise<void> {
   if (s.guest)
     await tx`update public.square_up_guest_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
-              updated_at = now() where square_up_id = ${squareUpId} and guest_id = ${s.id}`;
+              updated_at = now() where square_up_id = ${squareUpId} and coalesce(guest_id, id) = ${s.id}`;
   else
     await tx`update public.square_up_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
               updated_at = now() where square_up_id = ${squareUpId} and user_id = ${s.id}`;
@@ -128,6 +131,21 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
   };
 }
 
+/** The same Square up as a guest by link sees it: no member ids, and their own line marked. */
+async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squareUp: GuestSquareUpView | null }> {
+  const full = (await view(tx, r)).squareUp;
+  if (!full) return { squareUp: null };
+  const { collectorId: _collector, lines, ...rest } = full;
+  return {
+    squareUp: {
+      ...rest,
+      lines: lines.map((l) => ({
+        you: l.guest === true && l.userId === guestId, guest: l.guest, name: l.name, share: l.share, due: l.due, state: l.state, paidIn: l.paidIn,
+      })),
+    },
+  };
+}
+
 async function decided(tx: Tx, planId: string, userId: string): Promise<void> {
   await requireMember(tx, planId, userId);
   const [p] = await tx<{ status: string }[]>`select status from public.plans where id = ${planId}`;
@@ -163,9 +181,9 @@ export const squareUpHandlers: Handlers = {
       const inPlan = await tx<{ userId: string }[]>`
         select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])`;
       // ps34 T40: guests who came by the plan link are in the split too, by their guest id.
-      const guests = await tx<{ id: string }[]>`
-        select id from public.plan_guests where plan_id = ${params.planId} and join_approved and id = any (${members}::uuid[])`;
-      const guestIds = new Set(guests.map((g) => g.id));
+      const guests = await tx<{ id: string; firstName: string }[]>`
+        select id, first_name from public.plan_guests where plan_id = ${params.planId} and join_approved and id = any (${members}::uuid[])`;
+      const guestNames = new Map(guests.map((g) => [g.id, g.firstName]));
       if (inPlan.length + guests.length !== members.length) throw bad("Someone in the split isn't in this Plan.");
       const open = await current(tx, params.planId, true);
       if (open?.status === "open") throw new ApiError(409, "conflict", "This Plan already has a Square up. Start over first.");
@@ -187,10 +205,10 @@ export const squareUpHandlers: Handlers = {
         let s = newShare(l.memberId, l.due);
         // Paying the collector back: they paid the bill, so their own part is settled.
         if (l.memberId === user.userId && s.state === "owed") s = confirmReceived(s, { kind: "organiser", memberId: user.userId });
-        if (guestIds.has(l.memberId)) {
+        if (guestNames.has(l.memberId)) {
           // A guest has no app: they see their part on the plan link.
-          await tx`insert into public.square_up_guest_shares (square_up_id, guest_id, amount_minor, state)
-                   values (${row!.id}, ${l.memberId}, ${s.amount * 100}, ${s.state})`;
+          await tx`insert into public.square_up_guest_shares (square_up_id, guest_id, first_name, amount_minor, state)
+                   values (${row!.id}, ${l.memberId}, ${guestNames.get(l.memberId)!}, ${s.amount * 100}, ${s.state})`;
           continue;
         }
         await tx`insert into public.square_up_shares (square_up_id, user_id, amount_minor, state)
@@ -277,7 +295,7 @@ export const squareUpHandlers: Handlers = {
       // Only a guest with a part sees the bill and the number to pay: not one still waiting to be let in.
       const r = await current(tx, g.planId);
       if (!r || (await shares(tx, r.id, g.guestId)).length === 0) return { squareUp: null };
-      return view(tx, r);
+      return guestView(tx, r, g.guestId);
     }))),
 
   guestPaidSquareUp: guardLinkMisses(handler("guestPaidSquareUp", ({ deps, params, body, c }) =>
@@ -296,6 +314,6 @@ export const squareUpHandlers: Handlers = {
       }
       await saveShare(tx, r.id, s, next, body.paidIn);
       await settleIfDone(tx, r.id);
-      return view(tx, await current(tx, g.planId));
+      return guestView(tx, await current(tx, g.planId), g.guestId);
     }))),
 };

@@ -15,6 +15,7 @@ import { v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { queueNotification } from "../whatsapp/notify-lib";
 import { lockPlanRow, type PlanRow } from "./engine";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
@@ -154,8 +155,9 @@ async function bookedFor(tx: Tx, planId: string): Promise<number | undefined> {
 }
 
 /**
- * After someone drops (a "No" to "Still coming?", or Can't after the lock): the head count drops and,
- * when a table was asked for, the organiser is offered "Resize the booking?" (T35). Returns the offer.
+ * After someone drops (a "No" to "Still coming?", or Can't after the lock): when a table was asked for,
+ * the organiser is offered "Resize the booking?" (T35), once per new size. A head count set by hand
+ * (`plans.head_count`) is left as it is. Returns the offer.
  */
 export async function offerResize(tx: Tx, row: PlanRow, people: v2.Attendee[], personId: string, answer: v2.StillComing) {
   const size = await bookedFor(tx, row.id);
@@ -163,11 +165,11 @@ export async function offerResize(tx: Tx, row: PlanRow, people: v2.Attendee[], p
     ...(row.headCount != null ? { headCountOverride: row.headCount } : {}),
     ...(size !== undefined ? { bookedFor: size } : {}),
   });
-  if (row.headCount != null && r.headCountAfter !== row.headCount) {
-    await tx`update public.plans set head_count = ${r.headCountAfter}, updated_at = now() where id = ${row.id}`;
-  }
   if (r.offerResize && row.organiserId && row.organiserId !== personId) {
-    await notify(tx, [row.organiserId], "plan_resize_offer", { planId: row.id, ...r.offerResize });
+    await queueNotification(tx, {
+      userId: row.organiserId, type: "plan_resize_offer", payload: { planId: row.id, ...r.offerResize },
+      dedupeKey: `plan_resize_offer:${row.id}:${r.offerResize.to}`,
+    });
   }
   return r;
 }
@@ -195,7 +197,7 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
     await tx`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
   }
   if (answer === "late" && row.organiserId && row.organiserId !== userId) {
-    await notify(tx, [row.organiserId], "plan_running_late", { planId });
+    await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${userId}` });
   }
   const r = await offerResize(tx, row, before, userId, answer);
   return { answer, headCount: r.headCountAfter, offerResize: r.offerResize ?? null };
@@ -206,10 +208,13 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
 // ---------------------------------------------------------------------------
 
 /** Tell the people Going and Maybe (members) about a note or a change, never the one who made it. */
-export async function alertChange(tx: Tx, planId: string, kind: v2.ChangeKind, by: string | null, extra: Record<string, unknown> = {}): Promise<number> {
+export async function alertChange(
+  tx: Tx, planId: string, kind: v2.ChangeKind, by: string | null, extra: Record<string, unknown> = {},
+  type: "plan_changed" | "plan_note_updated" = "plan_changed",
+): Promise<number> {
   const people = await attendees(tx, planId);
   const who = v2.alertAudience(people, by).filter((id) => people.find((p) => p.id === id)?.kind === "member");
-  await notify(tx, who, "plan_changed", { planId, change: kind, ...extra });
+  await notify(tx, who, type, { planId, change: kind, ...extra });
   return who.length;
 }
 
@@ -219,8 +224,12 @@ async function pinNote(tx: Tx, planId: string, by: string, text: string | null) 
   if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
   const note = text?.trim() || null;
   if (note !== null && note.length > 280) throw bad("A note is at most 280 characters.");
-  await tx`update public.plans set pinned_note = ${note}, pinned_note_at = ${note ? tx`now()` : null}, updated_at = now() where id = ${planId}`;
-  const alerted = note ? await alertChange(tx, planId, "note", by) : 0;
+  const [p] = await tx<{ pushed: boolean }[]>`
+    update public.plans set pinned_note = ${note}, pinned_note_at = ${note ? tx`now()` : null}, updated_at = now() where id = ${planId}
+    returning pinned_note_pushed_at is not null as pushed`;
+  // Only the Plan's first note is pushed; later ones show in the app.
+  const alerted = note ? await alertChange(tx, planId, "note", by, {}, p!.pushed ? "plan_note_updated" : "plan_changed") : 0;
+  if (alerted > 0 && !p!.pushed) await tx`update public.plans set pinned_note_pushed_at = now() where id = ${planId}`;
   return { note, alerted };
 }
 

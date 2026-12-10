@@ -95,8 +95,11 @@ describe("T35 Going, Maybe, Can't and 'Still coming?'", () => {
     expect(answerStillComing(crowd, "amani", "no").offerResize).toBeUndefined();
   });
 
-  it("a head count set by hand drops by one on a 'No' from someone Going", () => {
-    expect(answerStillComing(crowd, "amani", "no", { headCountOverride: 8, bookedFor: 8 })).toMatchObject({ headCountAfter: 7, offerResize: { from: 8, to: 7 } });
+  it("a head count set by hand stays; a 'No' from someone Going only offers a table one smaller", () => {
+    expect(answerStillComing(crowd, "amani", "no", { headCountOverride: 8, bookedFor: 8 })).toMatchObject({ headCountAfter: 8, offerResize: { from: 8, to: 7 } });
+    // Already resized once: the next drop offers one fewer again.
+    expect(answerStillComing(crowd, "amani", "no", { headCountOverride: 8, bookedFor: 7 }).offerResize).toMatchObject({ from: 7, to: 6 });
+    expect(answerStillComing(crowd, "amani", "late", { headCountOverride: 8, bookedFor: 6 }).offerResize).toBeUndefined();
   });
 });
 

@@ -92,11 +92,10 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     await c.akinyi.client.call("setMyState", { params: { planId: c.planId }, body: { state: "maybe" } });
     await c.musa.client.call("setMyState", { params: { planId: c.planId }, body: { state: "out" } });
 
-    // The booking is confirmed: the people Going and Maybe hear, not the organiser who did it, not Musa.
+    // The booking is confirmed: friends are not told (only a confirmed table that is lost is news).
     await w.book();
     await w.saidYes();
-    const booking = (await notes(c.planId, "plan_changed")).filter((n) => n.payload.change === "booking").map((n) => n.userId).sort();
-    expect(booking).toEqual(ids([c.brian, c.sam, c.akinyi]));
+    expect((await notes(c.planId, "plan_changed")).filter((n) => n.payload.change === "booking")).toEqual([]);
 
     // The organiser pins a note: Going and Maybe only. A member cannot pin one.
     const pinned = await c.org.client.call("pinPlanNote", { params: { planId: c.planId }, body: { text: "Meet at the gate at 7:45." } });
@@ -105,6 +104,11 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     expect(noteTo).toEqual(ids([c.brian, c.sam, c.akinyi]));
     expect((await c.sam.client.call("getPlan", { params: { planId: c.planId } })).plan.loop!.pinnedNote!.text).toBe("Meet at the gate at 7:45.");
     await expectApiError(c.sam.client.call("pinPlanNote", { params: { planId: c.planId }, body: { text: "Hi" } }), 403, "forbidden");
+    // A later note, also after the first was cleared, is in the app only: no second push.
+    await c.org.client.call("pinPlanNote", { params: { planId: c.planId }, body: { text: null } });
+    expect((await c.org.client.call("pinPlanNote", { params: { planId: c.planId }, body: { text: "Now 8:00." } })).alerted).toBe(3);
+    expect((await notes(c.planId, "plan_changed")).filter((n) => n.payload.change === "note")).toHaveLength(3);
+    expect(await told(env, c.planId, "plan_note_updated")).toEqual(ids([c.brian, c.sam, c.akinyi]));
 
     // "Still coming?" goes about 2.5 hours before the table, once, to the members Going.
     const [still] = await pending(c.planId, "reminder");
@@ -127,7 +131,31 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     // Sam: Late. Still Going; the organiser hears.
     expect(await c.sam.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "late" } })).toMatchObject({ answer: "late", headCount: 2 });
     expect(await told(env, c.planId, "plan_running_late")).toEqual(ids([c.org]));
+    // Saying it again does not tell the organiser again.
+    await c.sam.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "late" } });
+    expect(await notes(c.planId, "plan_running_late")).toHaveLength(1);
     // Can't cannot answer.
     await expectApiError(c.musa.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "yes" } }), 409, "conflict");
+  });
+
+  it("a head count set by hand is left alone on a drop; the resize is offered once per size", async () => {
+    const c = await crew(env);
+    const [A] = c.places;
+    for (const who of c.all) await c.say(who, A!);
+    const w = await ApiWalk.share(env, c);
+    await c.org.client.call("lockPlan", { params: { planId: c.planId } });
+    w.cancel("K1", "K2");
+    await w.step("T3");
+    await w.book();
+    await env.admin.sql`update public.plans set head_count = 8 where id = ${c.planId}`;
+    await env.admin.sql`update public.bookings set party_size = 8 where plan_id = ${c.planId}`;
+    const headCount = async () => (await env.admin.sql<{ n: number }[]>`select head_count as n from public.plans where id = ${c.planId}`)[0]!.n;
+
+    await c.musa.client.call("setMyState", { params: { planId: c.planId }, body: { state: "out" } });
+    expect(await headCount()).toBe(8);
+    const no = await c.brian.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "no" } });
+    expect(no).toEqual({ answer: "no", headCount: 8, offerResize: { from: 8, to: 7, send: "tell_on_arrival" } });
+    expect(await headCount()).toBe(8);
+    expect((await notes(c.planId, "plan_resize_offer")).map((n) => [n.userId, n.payload.to])).toEqual([[c.org.userId, 7]]);
   });
 });

@@ -73,12 +73,12 @@ async function rejectAsMember(tx: Tx, planId: string, userId: string, pitchId: s
     if (ok.reason === "not_in") throw new ApiError(409, "conflict", "Say you're in first.");
     throw new ApiError(409, "plan_closed", "This Plan is decided or closed.");
   }
-  await tx`insert into public.plan_rejects (pitch_id, plan_id, user_id) values (${pitchId}, ${planId}, ${userId})
-           on conflict (pitch_id, user_id) where user_id is not null do nothing`;
+  const added = await tx`insert into public.plan_rejects (pitch_id, plan_id, user_id) values (${pitchId}, ${planId}, ${userId})
+           on conflict (pitch_id, user_id) where user_id is not null do nothing returning pitch_id`;
   // Their pick on a place they turned down goes: they cannot both pick and turn it down.
   await tx`delete from public.votes where plan_id = ${planId} and user_id = ${userId} and pitch_id = ${pitchId} and kind = 'pick'`;
   // Only the organiser hears, and only that the next best came up (never who).
-  if (row.organiserId && row.organiserId !== userId) {
+  if (added.length > 0 && row.organiserId && row.organiserId !== userId) {
     await tx`insert into public.notifications (user_id, type, payload)
              values (${row.organiserId}, 'plan_option_turned_down', ${tx.json({ planId, pitchId })})`;
   }

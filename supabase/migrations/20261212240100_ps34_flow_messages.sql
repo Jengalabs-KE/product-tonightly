@@ -2,7 +2,8 @@
 --   T34  reminders to people who have not answered (half-time and 1 hour before the cutoff), each once,
 --        and the organiser's "Nudge N people" (each person at most once an hour);
 --   T35  "Still coming? Yes / No / Late", about 2.5 hours before the table, once;
---   T37  the organiser's pinned note, told to the people Going and Maybe.
+--   T37  the organiser's pinned note, told to the people Going and Maybe
+--        (pushed for the first note on a plan only).
 -- Written and read by the API with the service key. Nobody in the group sees who was reminded.
 
 create table public.plan_reminders_sent (
@@ -31,4 +32,5 @@ revoke all on public.plan_still_coming from anon, authenticated;
 
 alter table public.plans
   add column pinned_note     text check (char_length(pinned_note) between 1 and 280),
-  add column pinned_note_at  timestamptz;
+  add column pinned_note_at  timestamptz,
+  add column pinned_note_pushed_at timestamptz;   -- set once the first note has been pushed

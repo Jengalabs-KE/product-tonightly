@@ -211,7 +211,7 @@ describe("in-app types: shown in Activity, never pushed, no cap slot", () => {
 
   it("the catalogue has the table's in-app types and none of them carries a cap flag", () => {
     expect(inApp.map((d) => d.type).sort()).toEqual(
-      ["plan_keep_or_cancel", "plan_limit_check", "plan_new_places", "plan_reopened", "plan_repick_ask", "plan_walkin_offer", "plan_option_turned_down"].sort(),
+      ["plan_keep_or_cancel", "plan_limit_check", "plan_new_places", "plan_reopened", "plan_repick_ask", "plan_walkin_offer", "plan_option_turned_down", "plan_note_updated"].sort(),
     );
     for (const d of inApp) expect(d.planCap, d.type).toBeUndefined();
   });

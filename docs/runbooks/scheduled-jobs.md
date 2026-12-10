@@ -21,6 +21,13 @@ Every job runs through `infra/jobs/run-job.sh`, which adds:
 - **One alert**: after the last failed try, one FAIL alert through `infra/monitoring/alert.sh`, not again while it keeps failing, then one RECOVERED alert on the next good run.
 - **Disk guard**: places and events download data. At 80% disk use or more they do not start, and they alert. Places downloads older than 21 days (`services/ingest/data/`) are deleted after each run.
 
+## Google place IDs stay off
+
+The Google place-ID loader (`services/ingest/tonightly_ingest/google_ids.py`, command `google-ids`) is not one of these
+jobs; nothing schedules it. It stays off unless `GOOGLE_PLACES_API_KEY` **and** `INGEST_GOOGLE_IDS=on` are both set:
+with either one missing it makes no call to Google. Takedown removals of stored Google IDs still run. Turning it on is
+Nilay's decision. Details: `services/ingest/README.md`, "Google place IDs".
+
 ## You are here because
 
 - An alert says `Plansy job places: failed after 3 tries` (or events, or trends), or `not started, disk at 85%`.

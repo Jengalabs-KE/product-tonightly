@@ -51,9 +51,9 @@ import type { RouteDef } from "./routes";
  *  - suggesting a place (GET /spots to find it, POST /pitches to add it) follows the member's
  *    rules: an open plan, one active place per person, the list's room, "Suggest another" in Simple
  *    mode, suggestions closing before the cutoff, never on an RSVP or pick-a-time plan, listed
- *    places only. A guest who is out cannot suggest. It is refused (403) while the organiser has
- *    Tilly's picks off, because the vote does not check limits on a guest's place then; turning them
- *    off withdraws guests' places. The answer never says whose needs a place does or does not fit.
+ *    places only. A guest who is out cannot suggest. The organiser's Tilly's picks setting does not
+ *    change this: a guest's place can be added and counts with picks off, and its hard limits are
+ *    still checked. The answer never says whose needs a place does or does not fit.
  *    No free text from the guest is stored. Removing a guest, or taking back their token, withdraws
  *    their place (a winning place stays). The card's `suggest` says whether this reader can suggest;
  *  - asking Tilly (POST /ask): any guest of the plan with a token (in or out), until it has

@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { bad, conflict, forbidden, notFound, unavailable } from "../../lib/errors";
+import { explorePicksPort } from "../pitches/candidates";
 import { lightClean, redactPII, SuggestAgent, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
 import { askRuntime } from "./runtime";
@@ -109,7 +110,7 @@ export const askHandlers: AskHandlers = {
     const plan = await planForPicks(deps, params.planId, user.userId);
     if (!plan.open) throw conflict("plan_closed", "This Plan is already decided.");
     const rt = await askRuntime(deps);
-    const agent = new SuggestAgent({ ports: suggestPorts(deps, rt.catalog, user.userId), audit: rt.tilly.audit });
+    const agent = new SuggestAgent({ ports: suggestPorts(deps, rt.catalog, user.userId), audit: rt.tilly.audit, explore: explorePicksPort(deps, rt.catalog, user.userId) });
     try {
       const r = await agent.run({ planId: params.planId, trigger: body.trigger, groupSize: plan.groupSize, tillyPicksOn: plan.tillyPicksOn, byUserId: user.userId });
       if (r.kind !== "picked") return { kind: r.kind, message: r.message };

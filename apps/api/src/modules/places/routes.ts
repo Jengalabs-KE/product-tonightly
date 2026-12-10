@@ -3,6 +3,9 @@ import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
 import { buzzForDetail } from "../buzz/read";
+import { adviseEvents } from "../advisory/apply";
+import { eventWindow } from "../freshness/rules";
+import { placePhotoHandlers, placePhotos } from "./photos";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -67,6 +70,8 @@ const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt
 export const placeHandlers: Handlers = {
   // Trending now (pltrend): the feed and the staff queue.
   ...trendingHandlers,
+  // ps204: venue staff add and remove their place's photos.
+  ...placePhotoHandlers,
 
   searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
@@ -78,8 +83,16 @@ export const placeHandlers: Handlers = {
                ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
           from public.places p
          where true
-           ${query.category ? tx`and p.category = ${query.category}` : tx``}
+           ${
+             // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own.
+             query.scope === "all"
+               ? query.category ? tx`and p.category = ${query.category}` : tx``
+               : query.category === "other"
+                 ? tx`and not private.is_going_out(p.category, p.subcategory)`
+                 : tx`and private.is_going_out(p.category, p.subcategory) ${query.category ? tx`and p.category = ${query.category}` : tx``}`
+           }
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
+           ${query.areaId ? tx`and p.area_id = ${query.areaId}` : tx``}
            ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}
            ${near ? tx`and extensions.st_dwithin(p.location, ${near}, ${query.radiusM})` : tx``}
          order by ${query.q ? tx`extensions.similarity(p.name, ${query.q}) desc,` : tx``}
@@ -107,6 +120,8 @@ export const placeHandlers: Handlers = {
       select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
+    // ps204: free photos (venue, venue website, Takes), credited. Never fails the page.
+    const photos = await placePhotos(deps, { id: p.id, name: p.name });
     return {
       place: {
         ...card(p),
@@ -117,19 +132,25 @@ export const placeHandlers: Handlers = {
         lastVerified: iso(lastVerified),
         lastSeen: iso(lastSeen),
         credits,
+        photos,
       },
     };
   }),
 
   listEvents: handler("listEvents", async ({ deps, auth, query }) => {
+    // ps25: no `from` = events that start from now on; an explicit range is the caller's.
+    const w = eventWindow(query, new Date(), 14);
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<EventRow[]>`
       select ${EVENT_CARD(tx)} from public.events e
-       where e.starts_at >= ${query.from ?? tx`now() - interval '6 hours'`}
-         and e.starts_at < ${query.to ?? tx`now() + interval '14 days'`}
+       where e.starts_at >= ${w.from}
+         and e.starts_at < ${w.to}
          ${query.cityId ? tx`and e.city_id = ${query.cityId}` : tx``}
          ${query.placeId ? tx`and e.place_id = ${query.placeId}` : tx``}
+         ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
-    return { events: rows.map(eventCard) };
+    // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
+    const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
+    return { events: a.events, advisories: a.advisories };
   }),
 
   getEvent: handler("getEvent", async ({ deps, auth, params }) => {

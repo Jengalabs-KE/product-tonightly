@@ -3,6 +3,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
+import { loadCards } from "../plans/from-request";
 import { askLimitChecks, makeRoom } from "../plans/list";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
@@ -107,6 +108,8 @@ export async function addLoopPitch(
     ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
     : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
   if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  // Same rule as a plan made from an Ask: an ended or cancelled event or a closed place cannot be pitched (409, no row).
+  await loadCards(tx, [body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
   const m = await requireMember(tx, planId, userId);
   const row = state.row;
@@ -179,6 +182,7 @@ export const pitchHandlers: Handlers = {
         ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
         : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
       if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+      await loadCards(tx, [body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
 
       const state = await loadPlanState(tx, params.planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
       await requireMember(tx, params.planId, user.userId);

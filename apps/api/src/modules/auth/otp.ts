@@ -21,12 +21,12 @@ function codeHash(deps: Deps, codeId: string, code: string): string {
 }
 
 export function smsText(code: string, minutes: number): string {
-  return `Your Tonightly code is ${code}. It expires in ${minutes} minutes. Never share it.`;
+  return `Your Plansy code is ${code}. It expires in ${minutes} minutes. Never share it.`;
 }
 
 /**
  * Sends a sign-in code. The answer is the same whether or not the number has an account, so the
- * endpoint cannot be used to find out who uses Tonightly.
+ * endpoint cannot be used to find out who uses Plansy.
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = normalise(deps, a.phone);

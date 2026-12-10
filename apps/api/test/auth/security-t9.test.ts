@@ -149,6 +149,16 @@ describe("guest link guessing", () => {
     const card = await caller(env, { ip: fakeIp() }).client.call("getGuestPlan", { params: { linkCode: code } });
     expect(card.status).toBeDefined();
   });
+
+  it("the guest album routes count misses and are shut by the same limit", async () => {
+    const code = await liveLink();
+    const prober = caller(env, { ip: fakeIp() });
+    for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
+      await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: bogus() } }), 404, "link_gone");
+    }
+    await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: code } }), 429, "rate_limited");
+    await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
 });
 
 describe("guest site shared secret", () => {

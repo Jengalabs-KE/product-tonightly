@@ -16,7 +16,8 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
         if (name !== "listEvents") throw new Error(`unexpected route ${name}`);
         EventListQuery.parse(req.query); // the route's own contract: a strict object, so no extra key gets through
         // The route's rule (apps/api/src/modules/places/routes.ts): only events that START in [from, to).
-        const [from, to] = [Date.parse(String(req.query.from)), Date.parse(String(req.query.to))];
+        // No `from`: the API starts at now.
+        const [from, to] = [req.query.from ? Date.parse(String(req.query.from)) : Date.now(), Date.parse(String(req.query.to))];
         return { events: (api.events as Array<{ startsAt: string }>).filter((e) => Date.parse(e.startsAt) >= from && Date.parse(e.startsAt) < to) };
       },
     }),
@@ -55,19 +56,19 @@ describe("events page on the shared windows", () => {
     expect(r.html).toContain("Events tonight");
   });
 
-  it("Tonight during the night looks back 3 hours and ends at 05:00, after midnight too", async () => {
-    expect((await page({ when: "tonight" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 20, 30), to: z(6, 5), limit: 100 });
-    expect((await page({}, at(6, 2))).sent).toEqual({ from: z(5, 23), to: z(6, 5), limit: 100 });
+  it("Tonight during the night sends no from (never one at or before now) and ends at 05:00, after midnight too", async () => {
+    expect((await page({ when: "tonight" }, at(5, 23, 30))).sent).toEqual({ to: z(6, 5), limit: 100 });
+    expect((await page({}, at(6, 2))).sent).toEqual({ to: z(6, 5), limit: 100 });
   });
 
-  it("Tonight just after 17:00 asks from 17:00, not earlier", async () => {
-    expect((await page({}, at(4, 17, 30))).sent).toEqual({ from: z(4, 17), to: z(5, 5), limit: 100 });
+  it("Tonight just after 17:00 sends no from, not 17:00", async () => {
+    expect((await page({}, at(4, 17, 30))).sent).toEqual({ to: z(5, 5), limit: 100 });
   });
 
-  it("This weekend asks for Friday 17:00 to Monday 05:00, looking back 3 hours once it has started", async () => {
+  it("This weekend asks for Friday 17:00 to Monday 05:00; once it has started it sends no from", async () => {
     expect((await page({ when: "weekend" }, at(1, 10))).sent).toEqual({ from: z(4, 17), to: z(7, 5), limit: 100 });
     expect((await page({ when: "weekend" }, at(4, 16))).sent).toEqual({ from: z(4, 17), to: z(7, 5), limit: 100 });
-    expect((await page({ when: "weekend" }, at(5, 23, 30))).sent).toEqual({ from: z(5, 20, 30), to: z(7, 5), limit: 100 });
+    expect((await page({ when: "weekend" }, at(5, 23, 30))).sent).toEqual({ to: z(7, 5), limit: 100 });
   });
 
   const started = (title: string, startsAt: string) => ({
@@ -75,19 +76,30 @@ describe("events page on the shared windows", () => {
     placeId: null, venueText: "A made-up venue", priceFromMinor: 0, currency: "KES", status: "scheduled", label: "found", lastChecked: z(4, 9),
   });
 
-  it("at 21:00 Tonight still shows an event that started at 20:00", async () => {
-    api.events = [started("Made-up Gig On Now", z(4, 20))];
-    expect((await page({}, at(4, 21))).html).toContain("Made-up Gig On Now");
+  it("at 21:00 Tonight does not show an event that started at 20:00, but shows one starting at 22:00", async () => {
+    api.events = [started("Made-up Gig On Now", z(4, 20)), started("Made-up Late Gig", z(4, 22))];
+    const html = (await page({}, at(4, 21))).html;
+    expect(html).not.toContain("Made-up Gig On Now");
+    expect(html).toContain("Made-up Late Gig");
   });
 
-  it("on Saturday at 15:00 This weekend still shows an event that started at 14:00", async () => {
+  it("on Saturday at 15:00 This weekend does not show an event that started at 14:00", async () => {
     api.events = [started("Made-up Festival On Now", z(5, 14))];
-    expect((await page({ when: "weekend" }, at(5, 15))).html).toContain("Made-up Festival On Now");
+    expect((await page({ when: "weekend" }, at(5, 15))).html).not.toContain("Made-up Festival On Now");
+  });
+
+  it("never sends a from at or before now, at a time inside and before each window", async () => {
+    for (const [when, now] of [["tonight", at(4, 12)], ["tonight", at(4, 21)], ["weekend", at(1, 10)], ["weekend", at(5, 15)], ["week", at(1, 10)]] as const) {
+      const sent = (await page({ when }, now)).sent as { from?: string; to?: string };
+      expect(sent.to).toBeTruthy();
+      if (sent.from !== undefined) expect(Date.parse(sent.from)).toBeGreaterThan(now.getTime());
+    }
   });
 
   it("Next 7 days is still offered and is not a window", async () => {
     const r = await page({ when: "week" }, at(1, 10));
     expect(r.sent).toEqual({ ...weekRange(at(1, 10)), limit: 100 });
+    expect(r.sent).not.toHaveProperty("from");
     expect(r.html).toContain("Events next 7 days");
   });
 

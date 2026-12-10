@@ -30,7 +30,8 @@ sign-in and refresh load an account whose `deleted_at` is still in the future (`
 the session gets `user.deleteAt` and ends no later than the deletion date, and a refresh never stretches it. Every
 other route still treats the person as signed out (`lib/http.ts` keeps `deleted_at is null`), so only these
 privacy routes answer. Once `deleted_at` has passed, sign-in answers "This account has been deleted."; after the
-sweep the number is free and signs up as a new account. Test: `test/privacy/deletion-signin.test.ts`.
+sweep the number is free and signs up as a new account. Tests: `test/auth/security-t9.test.ts`
+("coming back while deletion is pending") and `test/contract/privacy.test.ts`.
 
 ## Not done here
 

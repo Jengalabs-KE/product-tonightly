@@ -4,6 +4,7 @@ import { formatWhen, people, planTitle } from "../../_lib/format";
 import { isEndedStatus } from "../../_lib/guest/contract";
 import { loadCard } from "../../_lib/guest/session";
 import { heroTitle } from "../../_lib/guest/present";
+import { inviteTitle } from "../../_og/text";
 import { PlanApp } from "../../_components/plan/PlanApp";
 import { GuestApp } from "../../_components/guest/GuestApp";
 import { Message } from "../../_components/guest/Message";
@@ -31,15 +32,14 @@ export default async function GuestPlanPage({ params }: Props) {
   return p.ok ? <PlanApp code={code} preview={p.preview} /> : <PlanApp code={code} preview={null} gone={p.reason} />;
 }
 
-/** The WhatsApp link card: who invited you, what, when. Nothing private, and nothing at all for a wrong token. */
+/** The WhatsApp link card: "A friend invited you", what, when. No first name, nothing private, and nothing at all for a wrong token. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { code } = await params;
   const base = siteUrl();
   const r = await loadCard(code);
   if (r.ok && !isEndedStatus(r.value.status)) {
     const c = r.value;
-    const who = c.organiser ?? "A friend";
-    const title = `${who} invited you: ${heroTitle(c)}`;
+    const title = inviteTitle(heroTitle(c));
     const description = `${c.inCount} in so far. Say if you’re in. No app needed.`;
     return {
       metadataBase: base, title: { absolute: title }, description,
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const p = await getPlanPreview(code);
     if (p.ok) {
       const pv = p.preview;
-      const title = `${pv.organiserFirstName ?? "A friend"} invited you: ${planTitle(pv.title, pv.occasion)}`;
+      const title = inviteTitle(planTitle(pv.title, pv.occasion));
       const description = `${formatWhen(pv.planDate, pv.proposedWindow)} · ${people(pv.memberCount)}. Say if you're in and vote. No app needed.`;
       return {
         metadataBase: base, title: { absolute: title }, description,

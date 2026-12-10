@@ -165,7 +165,7 @@ describe('venue claim by WhatsApp', () => {
   it('from the listed number it confirms the claim and records the opt-in with its evidence', async () => {
     const { d, gw, send } = claimWorld(true);
     await send(V, 'CLAIM qx7p2m');
-    expect(lastText(d, V)).toContain('Your claim of Saffron Yard on Tonightly is confirmed');
+    expect(lastText(d, V)).toContain('Your claim of Saffron Yard on Plansy is confirmed');
     expect(lastText(d, V)).toContain('Reply STOP');
     expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(true);
     expect(gw.ctx.consent.latest(gw.ctx.hasher.hash(V), 'venue_booking_requests')).toMatchObject({ granted: true, source: 'venue_claim_flow', evidenceRef: 'venue_claims:claim_9:terms:venue-terms-v1' });
@@ -248,7 +248,7 @@ describe('plan codes keep their case', () => {
   it('a 6-letter keycode is upper case; a share-link code keeps its case', () => {
     expect(classifyText('join k7q2xd')).toEqual({ kind: 'join', code: 'K7Q2XD' });
     expect(classifyText('JOIN AbCdEf2345')).toEqual({ kind: 'join', code: 'AbCdEf2345' });
-    expect(classifyText('https://tonightly.example/p/AbCdEf2345 see you there')).toEqual({ kind: 'join', code: 'AbCdEf2345' });
+    expect(classifyText('https://plansy.example/p/AbCdEf2345 see you there')).toEqual({ kind: 'join', code: 'AbCdEf2345' });
     expect(classifyText('CLAIM qx7p2m')).toEqual({ kind: 'claim', code: 'QX7P2M' });
     expect(classifyText('I claim this table')).not.toMatchObject({ kind: 'claim' });
   });
@@ -288,7 +288,7 @@ describe('review round 2', () => {
     optIn(d);
     await d.gw.setVenueStatus({ venueId: VENUES.saffron.venueId, optedOut: true });
     await d.say(V, 'START');
-    expect(lastText(d, V)).toContain('switched off on your Tonightly venue page');
+    expect(lastText(d, V)).toContain('switched off on your Plansy venue page');
     expect(d.gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
     optIn(d);
     await d.say(V, 'STOP');

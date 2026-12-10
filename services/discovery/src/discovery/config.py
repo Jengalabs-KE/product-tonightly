@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -84,6 +86,54 @@ def local_reader_from(reader: Any) -> LocalReaderConfig:
     )
 
 
+# The run script's way to name the reader on our own server without editing the city file. Read by name;
+# none of them is a secret. `own_hosts` is never taken from here: an endpoint given this way must be this
+# machine (the night batch and the category job refuse anything else anyway).
+LOCAL_ENDPOINT_ENV = "DISCOVERY_LOCAL_ENDPOINT"
+LOCAL_MODEL_ENV = "DISCOVERY_LOCAL_MODEL"
+LOCAL_PAGE_CAP_ENV = "DISCOVERY_LOCAL_PAGE_CAP"
+LOCAL_PAGE_TIMEOUT_ENV = "DISCOVERY_LOCAL_PAGE_TIMEOUT"
+
+
+def local_reader_override(base: LocalReaderConfig, env: Any = None, *, endpoint: str | None = None,
+                          model: str | None = None, page_cap: int | None = None,
+                          page_timeout: float | None = None) -> LocalReaderConfig:
+    """The `[reader.local]` setting with the run script's values laid over it. A flag wins over the
+    environment, and the environment over the city file. When an endpoint comes from a flag or the
+    environment, `own_hosts` is emptied, so only this machine can pass the address check. Nothing given:
+    the city file's setting, unchanged (off when it has no endpoint)."""
+    env = env if env is not None else {}
+
+    def pick(flag: Any, key: str) -> str:
+        if flag is not None:
+            return str(flag).strip()
+        return str(env.get(key) or "").strip()
+
+    ep = pick(endpoint, LOCAL_ENDPOINT_ENV)
+    md = pick(model, LOCAL_MODEL_ENV)
+    cap = pick(page_cap, LOCAL_PAGE_CAP_ENV)
+    secs = pick(page_timeout, LOCAL_PAGE_TIMEOUT_ENV)
+    if not (ep or md or cap or secs):
+        return base
+
+    def number(text: str, default: float) -> float:
+        if not text:
+            return default
+        try:
+            v = float(text)
+        except ValueError:
+            return 0  # not a number: 0, which leaves the reader off (as in the city file)
+        return v if v == v and v not in (float("inf"), float("-inf")) else 0
+
+    return LocalReaderConfig(
+        endpoint=ep or base.endpoint,
+        model=md or base.model,
+        nightly_page_cap=int(number(cap, base.nightly_page_cap)),
+        page_timeout_seconds=float(number(secs, base.page_timeout_seconds)),
+        own_hosts=[] if ep else list(base.own_hosts),
+    )
+
+
 @dataclass
 class CityConfig:
     id: str
@@ -141,6 +191,42 @@ class CityConfig:
         return [s for s in enabled if s.adapter == name or s.id == name]
 
 
+class PartnerSourceRefused(ValueError):
+    """A partner feed that may not be read: no written agreement on record, or details that could name a person."""
+
+
+PARTNER_ADAPTERS = {"ical", "rss"}
+_PARTNER_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{1,39}$")
+_LONG_NUMBER = re.compile(r"\d[\d\s().-]{7,}\d")
+
+
+def check_partner_source(s: dict[str, Any], today: date | None = None) -> None:
+    """A partner's own feed (`source_type = "partner_feed"`) is read only after a written agreement
+    (plan/18: "Use after a written agreement"). An enabled one needs `name` (the partner business,
+    shown as the credit) and `agreement = { ref = "...", signed = YYYY-MM-DD }`: a short reference to
+    the written yes and its date. Never a person's name, address or phone: the reference may hold
+    letters, digits and . _ / - only. Raised at config load, before any fetch."""
+    sid = s.get("id", "?")
+    if s.get("adapter") not in PARTNER_ADAPTERS:
+        raise PartnerSourceRefused(f"{sid}: a partner feed is read as iCal or RSS (adapter ical or rss)")
+    name, agreement = s.get("name"), s.get("agreement")
+    if name is not None and (not isinstance(name, str) or not (2 <= len(name.strip()) <= 80) or "@" in name
+                             or _LONG_NUMBER.search(name)):
+        raise PartnerSourceRefused(f"{sid}: name is the partner business's name, 2 to 80 characters, no email or phone")
+    if agreement is not None:
+        if not isinstance(agreement, dict) or set(agreement) != {"ref", "signed"}:
+            raise PartnerSourceRefused(f'{sid}: agreement is {{ ref = "...", signed = YYYY-MM-DD }} and nothing else')
+        ref, signed = agreement["ref"], agreement["signed"]
+        if not isinstance(ref, str) or not _PARTNER_REF.match(ref) or _LONG_NUMBER.search(ref):
+            raise PartnerSourceRefused(f"{sid}: agreement ref is a short reference (letters, digits, . _ / -), not a name or number")
+        if isinstance(signed, datetime) or not isinstance(signed, date):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is the date of the written yes, like 2027-01-15")
+        if signed > (today or datetime.now(UTC).date()):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is in the future")
+    if bool(s.get("enabled", True)) and (not name or not agreement):
+        raise PartnerSourceRefused(f"{sid}: a partner feed stays off until its name and written agreement are recorded")
+
+
 def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
     path = (config_dir or CONFIG_DIR) / "cities" / f"{city}.toml"
     if not path.exists():
@@ -152,6 +238,8 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
         options = {k: v for k, v in s.items() if k not in known}
         check_source(s["id"], s["adapter"], options)  # a site with no parser is refused before any fetch
+        if s.get("source_type") == SourceType.PARTNER_FEED:
+            check_partner_source(s)
         sources.append(
             SourceConfig(
                 id=s["id"],

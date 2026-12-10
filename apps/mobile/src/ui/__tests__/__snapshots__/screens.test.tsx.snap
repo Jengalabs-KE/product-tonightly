@@ -812,14 +812,14 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
   ink=rgb(211,214,220) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
   ink=rgb(211,214,220) "Closed now · opens 9pm"
   ink=rgb(158,162,170) "Not claimed by the venue"
-  ink=rgb(158,162,170) "Details checked 3 days ago"
+  ink=rgb(158,162,170) "Checked 1 Dec 2026"
   ink=rgb(158,162,170) "Sources: Made-up data (fixture)"
   role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
-    bg=rgb(42,44,50)
+    id=rating-tile-Friends bg=rgb(42,44,50)
       ink=rgb(158,162,170) "Friends"
       role=heading ink=rgb(243,244,246) "4.6 ★"
       ink=rgb(158,162,170) "2 friends"
-    bg=rgb(42,44,50)
+    id=rating-tile-Plansy bg=rgb(42,44,50)
       ink=rgb(158,162,170) "Plansy"
       role=heading ink=rgb(243,244,246) "4.4 ★"
       ink=rgb(158,162,170) "12 Takes"
@@ -897,14 +897,14 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
   ink=rgb(71,74,81) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
   ink=rgb(71,74,81) "Closed now · opens 9pm"
   ink=rgb(103,106,114) "Not claimed by the venue"
-  ink=rgb(103,106,114) "Details checked 3 days ago"
+  ink=rgb(103,106,114) "Checked 1 Dec 2026"
   ink=rgb(103,106,114) "Sources: Made-up data (fixture)"
   role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
-    bg=rgb(255,255,255)
+    id=rating-tile-Friends bg=rgb(255,255,255)
       ink=rgb(103,106,114) "Friends"
       role=heading ink=rgb(23,24,28) "4.6 ★"
       ink=rgb(103,106,114) "2 friends"
-    bg=rgb(255,255,255)
+    id=rating-tile-Plansy bg=rgb(255,255,255)
       ink=rgb(103,106,114) "Plansy"
       role=heading ink=rgb(23,24,28) "4.4 ★"
       ink=rgb(103,106,114) "12 Takes"

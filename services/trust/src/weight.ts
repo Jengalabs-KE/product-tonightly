@@ -1,7 +1,7 @@
 import type { VerificationLevel } from "./rules";
 
 /**
- * How much one Take counts in the Tonightly rating (docs/product/06, Verification; plan/03 10.3):
+ * How much one Take counts in the Plansy rating (docs/product/06, Verification; plan/03 10.3):
  * unverified 1×, location 2×, booking 3×, receipt 3×; new accounts weigh little for 30 days; and
  * low-trust authors weigh less (their Takes still show; there is no hidden section).
  *

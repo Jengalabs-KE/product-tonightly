@@ -30,6 +30,9 @@ x-api-env: &api-env
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+  # The admin console's actions. Both empty = POST /admin/actions/{name} is closed.
+  ADMIN_AUTH_URL: ${ADMIN_AUTH_URL:-}
+  ADMIN_AUTH_ANON_KEY: ${ADMIN_AUTH_ANON_KEY:-}
 
 services:
   api:

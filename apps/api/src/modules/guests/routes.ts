@@ -7,7 +7,7 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import type { GuestCard } from "@tonightly/contracts";
+import type { GuestCard, RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
@@ -36,7 +36,7 @@ const LATE_JOIN = true;
  */
 const JOIN_PER_PLAN_HOUR = 20;
 
-interface PlanRow {
+export interface PlanRow {
   id: string;
   status: GuestCard["status"];
   mode: GuestCard["mode"];
@@ -52,7 +52,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -73,7 +73,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  */
-async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
@@ -90,7 +90,7 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
  * A header that is not a token, a token of another plan, a removed guest, or a token from before
  * the link was reset: 401, on reads too.
  */
-async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
+export async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
   const [g] = await tx<GuestRow[]>`
@@ -392,7 +392,7 @@ const linkHandlers = {
  * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
  * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
  */
-function guarded<N extends keyof typeof linkHandlers>(fn: Handler<N>): Handler<N> {
+export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
   return async (ctx) => {
     const subject = `ip:${ipKey(ctx.ip)}`;
     await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
@@ -406,6 +406,6 @@ function guarded<N extends keyof typeof linkHandlers>(fn: Handler<N>): Handler<N
 }
 
 export const guestHandlers: Handlers = Object.fromEntries(
-  Object.entries(linkHandlers).map(([name, fn]) => [name, guarded(fn as Handler<keyof typeof linkHandlers>)]),
+  Object.entries(linkHandlers).map(([name, fn]) => [name, guardLinkMisses(fn as Handler<keyof typeof linkHandlers>)]),
 ) as Handlers;
 

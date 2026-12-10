@@ -261,7 +261,7 @@ describe("review round 2", () => {
     await api(v.owner, "DELETE", `/venues/${v.placeId}/whatsapp`);
     await e.drain();
     await e.say(v.digits, "START", { venueLine: true });
-    expect(e.lastTo(v.digits)?.text).toContain("switched off on your Tonightly venue page");
+    expect(e.lastTo(v.digits)?.text).toContain("switched off on your Plansy venue page");
     expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
     await e.restart();
     await e.say(v.digits, "START", { venueLine: true });

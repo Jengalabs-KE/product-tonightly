@@ -33,7 +33,7 @@ async function idTokenSignIn(
     if (link?.status === "suspended") throw new ApiError(403, "forbidden", "This account is suspended.");
     if (link?.deletionDue) throw new ApiError(403, "forbidden", "This account has been deleted.");
     if (!userId) {
-      // No linking by email: a Google or Apple account becomes a new Tonightly account.
+      // No linking by email: a Google or Apple account becomes a new Plansy account.
       userId = await createAccount(tx, { kind: "member", firstName: b.firstName ?? id.givenName });
       await tx`insert into public.auth_identities (provider, subject, user_id) values (${provider}, ${id.subject}, ${userId})`;
       isNew = true;

@@ -177,6 +177,13 @@ describe("who may read the counts", () => {
     expect((await read(`/places/${p}/linkouts`, asMember)).status).toBe(403);
     expect((await read(`/events/${randomUUID()}/linkouts`, asMember)).status).toBe(403);
     expect((await read(`/places/${p}/linkouts`)).status).toBe(200);
+    // A live session is not enough: a suspended account, or one whose deletion is pending, is refused.
+    await env.admin.sql`update public.users set status = 'suspended' where id = ${staffId}`;
+    expect((await read(`/places/${p}/linkouts`)).status).toBe(401);
+    await env.admin.sql`update public.users set status = 'active', deleted_at = now() + interval '7 days' where id = ${staffId}`;
+    expect((await read(`/places/${p}/linkouts`)).status).toBe(401);
+    await env.admin.sql`update public.users set deleted_at = null where id = ${staffId}`;
+    expect((await read(`/places/${p}/linkouts`)).status).toBe(200);
     await env.admin.sql`update public.api_sessions set revoked_at = now() where user_id = ${staffId}`;
     expect((await read(`/places/${p}/linkouts`)).status).toBe(401);
   });

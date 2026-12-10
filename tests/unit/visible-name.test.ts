@@ -27,7 +27,7 @@ const CODE_NAMES: RegExp[] = [
   /\btonightly:\/\//g, // the app's deep link scheme
   /\(\?:tonightly\|plansy\)/g, // a link pattern that accepts both schemes
   // Storage keys on the phone and database session settings.
-  /\btonightly\.(?:session|first-open-seen|onboarding|device-id|ask|hub|settings|low-data|night|plan\.outbox|actor|source|admin_listing|appeal_notice|wa_writer|notify_dry_run)\b/g,
+  /\btonightly\.(?:session|first-open-seen|onboarding|device-id|ask|hub|settings|low-data|night|plan\.outbox|actor|source|admin_listing|appeal_notice|wa_writer|notify_dry_run|storage_reason|terms\.accepted)\b/g,
   /\btonightly-(?:api|notify)\b/g, // token issuer and service names
   /\b(?:ratings|r|o)\??\.tonightly\b/g, // the API's rating field, read
   /\btonightly: (?=z\.|\{)/g, // the API's rating field, declared

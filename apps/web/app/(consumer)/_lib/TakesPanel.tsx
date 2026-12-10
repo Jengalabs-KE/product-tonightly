@@ -43,7 +43,7 @@ export function OutsideExcerpts({ outside }: { outside: OutsideCard }) {
   return (
     <section aria-label={excerptsTitle(outside)} style={{ marginTop: "1rem" }}>
       <Text variant="label" as="h3">{excerptsTitle(outside)}</Text>
-      {detail ? <Text variant="caption" color="muted" as="p">{detail}. Not part of the Tonightly rating.</Text> : null}
+      {detail ? <Text variant="caption" color="muted" as="p">{detail}. Not part of the Plansy rating.</Text> : null}
       <ul className="c-stack" style={{ listStyle: "none", margin: "0.5rem 0 0", padding: 0 }}>
         {outside.excerpts.map((e, i) => (
           <li key={i} className="c-panel-flat">
